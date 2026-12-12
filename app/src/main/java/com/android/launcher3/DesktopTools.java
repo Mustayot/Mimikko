@@ -58,6 +58,7 @@ public final class DesktopTools extends Activity {
         heading.setTextColor(0xff45243d);
         body.addView(heading);
         button(R.string.style_title, this::settings);
+        button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
         button(R.string.desktop_save, () -> new AlertDialog.Builder(this)
                 .setMessage(R.string.snapshot_notice)
                 .setPositiveButton(android.R.string.ok, (d, i) -> pick(SAVE))

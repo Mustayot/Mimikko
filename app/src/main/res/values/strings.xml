@@ -93,4 +93,24 @@
     <string name="tool_unavailable">This action is not available on this device.</string>
     <string name="tool_failed">Could not complete this action. Check the file, access and free space.</string>
     <string name="tool_saved">Saved</string>
+    <string name="plan_title">Planner</string>
+    <string name="plan_note">Note</string>
+    <string name="plan_todo">To-do</string>
+    <string name="plan_event">Schedule entry</string>
+    <string name="plan_alarm">Alarm reminder</string>
+    <string name="plan_help">Your local planner · up to 128 items. Events and alarms use one inexact Android notification, not an alarm clock. Delivery may be late. Changing time zone preserves the instant. Editing reopens an item.</string>
+    <string name="plan_local">Saved locally</string>
+    <string name="plan_wait">Waiting to request</string>
+    <string name="plan_requested">Requested · may be late</string>
+    <string name="plan_blocked">Not scheduled · check notification access</string>
+    <string name="plan_consumed">Reminder processed</string>
+    <string name="plan_done">Complete</string>
+    <string name="plan_edit">Edit</string>
+    <string name="plan_delete">Delete</string>
+    <string name="plan_confirm">Delete this item and cancel its reminder?</string>
+    <string name="plan_ask">Allow notifications</string>
+    <string name="plan_permissions">Notification settings</string>
+    <string name="plan_refresh">Refresh and retry reminders</string>
+    <string name="plan_due">A local reminder is due. Open Planner for details.</string>
+    <string name="plan_error">Check your text, future time, free space or system availability, then refresh.</string>
 </resources>

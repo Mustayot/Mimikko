@@ -26,7 +26,9 @@ def manifest_audit(path):
     require(app.get(ANDROID + "allowBackup") == "false", "Shared backup must be disabled")
     permissions = [node.get(ANDROID + "name") for node in root
                    if node.tag.startswith("uses-permission")]
-    require(permissions == ["android.permission.SET_WALLPAPER_HINTS"], "Unexpected permissions")
+    require(sorted(permissions) == ["android.permission.POST_NOTIFICATIONS",
+                                    "android.permission.RECEIVE_BOOT_COMPLETED",
+                                    "android.permission.SET_WALLPAPER_HINTS"], "Unexpected permissions")
     activities = {a.get(ANDROID + "name"): a for a in app.findall("activity")}
     exported = {k for k, v in activities.items() if v.get(ANDROID + "exported") == "true"}
     require(exported == {HOME, SETUP}, "Unexpected exports")
@@ -43,10 +45,18 @@ def manifest_audit(path):
     require(len(providers) == 1 and providers[0].get(ANDROID + "exported") == "false"
             and providers[0].get(ANDROID + "authorities") == PACKAGE + ".settings",
             "Expected private workspace provider")
-    require(not any(app.findall(tag) for tag in ("service", "activity-alias", "receiver")),
+    receivers = app.findall("receiver")
+    require(len(receivers) == 1 and receivers[0].get(ANDROID + "exported") == "false"
+            and receivers[0].get(ANDROID + "name") == PACKAGE + ".planner.ReminderReceiver",
+            "Expected only the private planner receiver")
+    actions = [node.get(ANDROID + "name") for node in receivers[0].findall("intent-filter/action")]
+    require(sorted(actions) == ["android.intent.action." + name for name in
+                                ("BOOT_COMPLETED", "MY_PACKAGE_REPLACED", "TIMEZONE_CHANGED", "TIME_SET")],
+            "Unexpected planner trigger")
+    require(not any(app.findall(tag) for tag in ("service", "activity-alias")),
             "Unexpected background or entry component")
     print(f"activities={len(activities)} exported={len(exported)} private_providers=1 "
-          "permissions=1 internet=0 services=0 receivers=0")
+          "permissions=3 internet=0 services=0 receivers=1")
 
 
 def apk_audit(path):

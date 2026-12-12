@@ -111,6 +111,23 @@ final class CompanionState {
         }
     }
 
+    /** A collection choice is only a draft; Home keeps its committed state until Apply. */
+    Bird preview(Item item) {
+        if (item.status != Availability.USABLE) throw new IllegalArgumentException("No payload");
+        Bird b = active;
+        switch (item) {
+            case FINCH: return finch;
+            case OWL: return owl;
+            case CAPE: case SCARF:
+                return new Bird(b.character, b.nickname, item, b.color, b.call, b.progress);
+            case PLUM: case TEAL:
+                return new Bird(b.character, b.nickname, b.outfit, item, b.call, b.progress);
+            case HOOT: case CHIRP:
+                return new Bird(b.character, b.nickname, b.outfit, b.color, item, b.progress);
+            default: throw new IllegalArgumentException("Not a bird item");
+        }
+    }
+
     final String displayName;
     final Item avatar;
     final Bird finch, owl, active;

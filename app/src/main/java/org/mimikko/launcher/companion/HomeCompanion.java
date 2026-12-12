@@ -61,6 +61,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.start();
     }
 
+    boolean isMuted() { return settings.getBoolean(MUTED, false); }
+
     boolean hasFigure() { return figure != null; }
 
     void bindState(BirdSelection.Look look, CompanionState.Progress progress, String detail) {

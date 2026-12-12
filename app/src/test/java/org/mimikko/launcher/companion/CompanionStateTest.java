@@ -39,6 +39,25 @@ public final class CompanionStateTest {
         assertEquals(Item.CHIRP, profile.owl.call);
     }
 
+    @Test public void discardedPreviewsAndMissingAssetsLeaveSelectionsAlone() {
+        Bird finch = Bird.seed(false, false, false);
+        Bird owl = Bird.seed(true, true, true);
+        CompanionState saved = new CompanionState("", Item.SUN, Item.FINCH, finch, owl);
+        assertSame(owl, saved.preview(Item.OWL));
+        Bird cape = saved.preview(Item.CAPE);
+        assertEquals(Item.CAPE, cape.outfit);
+        assertEquals(Item.PLUM, cape.color);
+        assertEquals(Item.CHIRP, cape.call);
+        assertEquals(Item.TEAL, saved.preview(Item.TEAL).color);
+        assertEquals(Item.HOOT, saved.preview(Item.HOOT).call);
+        assertThrows(IllegalArgumentException.class, () -> saved.preview(Item.CLASSIC_PACK));
+        assertThrows(IllegalArgumentException.class, () -> saved.preview(Item.SPOKEN_NAME));
+        assertSame(finch, saved.active);
+        assertEquals(Item.SCARF, saved.active.outfit);
+        assertEquals(Item.CHIRP, saved.active.call);
+        assertEquals(Item.PLUM, saved.active.color);
+    }
+
     @Test public void energyDepletesAndRestDoesNotAwardAffection() {
         Event play = Event.touch(Item.FINCH, "play", false);
         Progress start = Bird.seed(false, false, true).progress;

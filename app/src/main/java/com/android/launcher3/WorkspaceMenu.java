@@ -119,7 +119,7 @@ public final class WorkspaceMenu {
         int number = 0;
         for (int i = 0; i < ids.size(); i++) {
             long id = ids.get(i);
-            labels[i] = id == HomePages.SERVICE ? home.getString(R.string.bird_settings)
+            labels[i] = id == HomePages.SERVICE ? home.getString(R.string.service_title)
                     : id == HomePages.COMPANION ? home.getString(R.string.menu_companion)
                     : home.getString(R.string.menu_page, ++number);
         }

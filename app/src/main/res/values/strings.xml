@@ -51,4 +51,26 @@
     <string name="menu_help">Hold the Apps button for this menu. Tap it to open the drawer.</string>
     <string name="menu_pinned">Already pinned. Move the existing icon instead.</string>
     <string name="menu_locked">App or profile unavailable</string>
+    <string name="service_title">Cards and bird settings</string>
+    <string name="manage_cards">Manage cards</string>
+    <string name="card_clock">Device time</string>
+    <string name="card_weather">Weather demo · Live weather unavailable</string>
+    <string name="card_add">Add %1$s</string>
+    <string name="card_hidden">Hidden: %1$s</string>
+    <string name="card_hide">Hide</string>
+    <string name="card_show">Show</string>
+    <string name="card_remove">Remove</string>
+    <string name="card_forget">Remove and clear city and sample</string>
+    <string name="card_up">Move up</string>
+    <string name="card_down">Move down</string>
+    <string name="city_choose">Choose a demo city</string>
+    <string name="city_hint">Name or leave blank for all six</string>
+    <string name="city_none">No city selected. No location access needed.</string>
+    <string name="city_empty">No matching demo city. Leave the search blank to list all six.</string>
+    <string name="city_retry">Search again</string>
+    <string name="sample_none">%1$s · No sample stored</string>
+    <string name="sample_load">Load offline sample</string>
+    <string name="sample_wait">Loading a local demo, not a forecast…</string>
+    <string name="sample_cached">%1$s · Sample only: %2$d °C\nCached %3$s</string>
+    <string name="sample_stale">%1$s · Expired sample: %2$d °C\nCached %3$s</string>
 </resources>

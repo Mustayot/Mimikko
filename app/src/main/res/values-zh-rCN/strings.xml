@@ -21,4 +21,9 @@
     <string name="bird_return">返回角色页</string>
     <string name="bird_omit">模拟缺少渲染器</string>
     <string name="bird_plum">梅紫色羽毛</string>
+    <string name="bird_owl">换成发出两声鸣叫的夜枭</string>
+    <string name="bird_cape">把围巾换成旅行披风</string>
+    <string name="bird_mute">关闭鸟鸣</string>
+    <string name="bird_failed">切换失败，已保留原来的装扮。</string>
+    <string name="bird_missing_clip">模拟更换装扮时缺少音频</string>
 </resources>

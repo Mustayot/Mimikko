@@ -27,6 +27,18 @@
             android:textColor="#513947"
             android:textSize="16sp" />
         <CheckBox
+            android:id="@+id/bird_owl"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/bird_owl" />
+        <CheckBox
+            android:id="@+id/bird_cape"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/bird_cape" />
+        <CheckBox
             android:id="@+id/bird_teal"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -37,7 +49,13 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="48dp"
-            android:text="@string/fixture_muted" />
+            android:text="@string/bird_mute" />
+        <CheckBox
+            android:id="@+id/bird_missing_clip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/bird_missing_clip" />
         <CheckBox
             android:id="@+id/bird_omit"
             android:layout_width="match_parent"

@@ -75,4 +75,22 @@
     <string name="sample_stale">%1$s · 已过期示例：%2$d °C\n缓存于 %3$s</string>
     <string name="widget_not_added">未添加小组件。请检查授权、应用和剩余空间。</string>
     <string name="widget_unavailable">小组件不可用。请将它移除后重新添加以申请授权。</string>
+    <string name="desktop_tools">桌面工具</string>
+    <string name="style_title">桌面个性化</string>
+    <string name="style_classic">经典蔷薇主题（独立配色）</string>
+    <string name="style_dock">为桌面底栏着色</string>
+    <string name="style_fast">加快翻页</string>
+    <string name="style_first">快捷菜单优先显示桌面工具</string>
+    <string name="style_hide">隐藏并暂停伙伴</string>
+    <string name="style_warm">护眼暖色（仅桌面）</string>
+    <string name="style_float">悬浮工具按钮（仅桌面）</string>
+    <string name="desktop_save">保存本地快照</string>
+    <string name="desktop_load">预览并恢复</string>
+    <string name="snapshot_notice">请选择可信的本地文件夹。快照含八项偏好及当前用户单独固定的应用位置。应用指纹可能透露固定了哪些应用。不含文件夹内容、小组件、照片或计划数据。</string>
+    <string name="desktop_preview">移动仍固定的 %1$d 个应用（共 %2$d 个）。保留其他项目，冲突时分配桌面空位。替换以下全部八项设置（● 开，○ 关）：</string>
+    <string name="widget_rebind">不导入小组件。请通过快捷菜单→小组件重新添加缺失的组件并授权。</string>
+    <string name="task_settings">前往系统设置管理应用（不会停止任务）</string>
+    <string name="tool_unavailable">设备不支持该操作。</string>
+    <string name="tool_failed">操作失败，请检查文件、权限和可用空间。</string>
+    <string name="tool_saved">已保存</string>
 </resources>

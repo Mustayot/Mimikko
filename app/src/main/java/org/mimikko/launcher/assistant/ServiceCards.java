@@ -120,6 +120,7 @@ public final class ServiceCards {
             container.addView(body, size);
             if (card == Card.QUICK_MENU) {
                 button(body, R.string.menu_title, launcher::showWorkspaceMenu);
+                button(body, R.string.desktop_tools, v -> com.android.launcher3.DesktopTools.open(launcher));
                 text(body).setText(R.string.menu_help);
             } else if (card == Card.CLOCK) {
                 text(body).setText(title(card));

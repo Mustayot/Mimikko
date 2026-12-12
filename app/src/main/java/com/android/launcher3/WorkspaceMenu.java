@@ -1,6 +1,12 @@
 package com.android.launcher3;
 
+import static com.android.launcher3.DesktopSnapshot.*;
+
 import android.app.AlertDialog;
+import android.graphics.drawable.ColorDrawable;
+import android.view.Gravity;
+import android.widget.Button;
+import android.widget.FrameLayout;
 import android.content.SharedPreferences;
 import android.os.UserHandle;
 import android.view.View;
@@ -20,7 +26,7 @@ import java.util.Set;
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
 public final class WorkspaceMenu {
     private static final String HIDDEN = "drawer.hidden.v1";
-    private static final String REVERSE = "drawer.reverse";
+    private Button floating;
 
     private final Launcher home;
     private final SharedPreferences prefs;
@@ -36,7 +42,26 @@ public final class WorkspaceMenu {
     }
 
     public static boolean reverse(Launcher launcher) {
-        return Utilities.getPrefs(launcher).getBoolean(REVERSE, false);
+        return (DesktopStore.flags(launcher) & REVERSE) != 0;
+    }
+
+    void applyStyle() {
+        int flags = DesktopStore.flags(home);
+        home.getHotseat().getLayout().setBackgroundColor((flags & DOCK_TINT) == 0 ? 0
+                : (flags & CLASSIC) == 0 ? 0xb838524e : 0xb865324f);
+        FrameLayout frame = home.findViewById(android.R.id.content);
+        frame.setForeground((flags & WARM) == 0 ? null : new ColorDrawable(0x25ff9500));
+        if (floating != null) frame.removeView(floating);
+        floating = null;
+        if ((flags & FLOAT) != 0) {
+            floating = new Button(home);
+            floating.setText(R.string.desktop_tools);
+            floating.setOnClickListener(v -> DesktopTools.open(home));
+            int edge = Math.round(48 * home.getResources().getDisplayMetrics().density);
+            FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+            size.topMargin = edge;
+            frame.addView(floating, size);
+        }
     }
 
     private String key(AppInfo app) {
@@ -75,7 +100,11 @@ public final class WorkspaceMenu {
         int[] actions = {R.string.menu_apps, R.string.menu_hidden,
                 reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
                 R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit, R.string.widget_button_text,
-                R.string.wallpaper_button_text, R.string.home_settings};
+                R.string.wallpaper_button_text, R.string.home_settings, R.string.desktop_tools};
+        if ((DesktopStore.flags(home) & TOOLS_FIRST) != 0) {
+            System.arraycopy(actions, 0, actions, 1, actions.length - 1);
+            actions[0] = R.string.desktop_tools;
+        }
         String[] names = new String[actions.length];
         for (int i = 0; i < actions.length; i++) names[i] = home.getString(actions[i]);
         dialog = new AlertDialog.Builder(home)
@@ -86,12 +115,19 @@ public final class WorkspaceMenu {
     }
 
     private void act(int action, View source) {
-        if (action == R.string.menu_apps) {
+        if (action == R.string.desktop_tools) {
+            DesktopTools.open(home);
+        } else if (action == R.string.menu_apps) {
             home.showAppsView(true, true);
         } else if (action == R.string.menu_hidden) {
             showHiddenChoices();
         } else if (action == R.string.menu_forward || action == R.string.menu_reverse) {
-            prefs.edit().putBoolean(REVERSE, action == R.string.menu_reverse).apply();
+            try {
+                new DesktopStore(home).set(DesktopStore.flags(home) ^ REVERSE);
+            } catch (RuntimeException failed) {
+                Toast.makeText(home, R.string.tool_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
             publish();
             home.showAppsView(true, true);
         } else if (action == R.string.menu_refresh) {

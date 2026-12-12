@@ -1,0 +1,208 @@
+package com.android.launcher3;
+
+import static com.android.launcher3.DesktopSnapshot.*;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.concurrent.ForkJoinPool;
+
+/** Private surface. The picker selects one local document; preview never applies it. */
+public final class DesktopTools extends Activity {
+    private static final int SAVE = 1;
+    private static final int LOAD = 2;
+    private static final int[] LABELS = {R.string.style_classic, R.string.style_dock,
+            R.string.menu_reverse, R.string.style_fast, R.string.style_first,
+            R.string.style_hide, R.string.style_warm, R.string.style_float};
+
+    private LinearLayout body;
+    private boolean working;
+
+    public static void open(Context context) {
+        context.startActivity(new Intent(context, DesktopTools.class));
+    }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFitsSystemWindows(true);
+        body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        int gap = Math.round(24 * getResources().getDisplayMetrics().density);
+        body.setPadding(gap, gap * 2, gap, gap * 2);
+        scroll.addView(body);
+        setContentView(scroll);
+        render();
+    }
+
+    private void render() {
+        body.removeAllViews();
+        int flags = DesktopStore.flags(this);
+        boolean rose = (flags & CLASSIC) != 0;
+        body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
+        TextView heading = new TextView(this);
+        heading.setText(R.string.desktop_tools);
+        heading.setTextSize(26);
+        heading.setTextColor(0xff45243d);
+        body.addView(heading);
+        button(R.string.style_title, this::settings);
+        button(R.string.desktop_save, () -> new AlertDialog.Builder(this)
+                .setMessage(R.string.snapshot_notice)
+                .setPositiveButton(android.R.string.ok, (d, i) -> pick(SAVE))
+                .setNegativeButton(android.R.string.cancel, null).show());
+        button(R.string.desktop_load, () -> pick(LOAD));
+        button(R.string.task_settings, () -> {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+            } catch (RuntimeException unavailable) {
+                message(R.string.tool_unavailable);
+            }
+        });
+        button(android.R.string.cancel, this::finish);
+    }
+
+    private void button(int title, Runnable action) {
+        Button view = new Button(this);
+        view.setText(title);
+        view.setOnClickListener(v -> { if (!working) action.run(); });
+        body.addView(view);
+    }
+
+    private void settings() {
+        int flags = DesktopStore.flags(this);
+        boolean[] choice = new boolean[LABELS.length];
+        String[] labels = new String[LABELS.length];
+        for (int i = 0; i < choice.length; i++) {
+            labels[i] = getString(LABELS[i]);
+            choice[i] = (flags & (1 << i)) != 0;
+        }
+        new AlertDialog.Builder(this).setTitle(R.string.style_title)
+                .setMultiChoiceItems(labels, choice, (d, i, value) -> choice[i] = value)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    int value = 0;
+                    for (int i = 0; i < choice.length; i++) if (choice[i]) value |= 1 << i;
+                    try {
+                        new DesktopStore(this).set(value);
+                    } catch (RuntimeException failure) {
+                        message(R.string.tool_failed);
+                        return;
+                    }
+                    reload(false);
+                }).show();
+    }
+
+    private void pick(int request) {
+        Intent intent = new Intent(request == SAVE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                .setType(request == SAVE ? "application/octet-stream" : "*/*");
+        if (request == SAVE) intent.putExtra(Intent.EXTRA_TITLE, "Mimikko.mmd");
+        try {
+            startActivityForResult(intent, request);
+        } catch (RuntimeException unavailable) {
+            message(R.string.tool_unavailable);
+        }
+    }
+
+    @Override protected void onActivityResult(int code, int result, Intent intent) {
+        super.onActivityResult(code, result, intent);
+        if (result != RESULT_OK || (code != SAVE && code != LOAD)) return;
+        Uri uri = intent == null ? null : intent.getData();
+        if (!external(uri)) {
+            message(R.string.tool_failed);
+            return;
+        }
+        working = true;
+        if (code == SAVE) {
+            model(() -> {
+                byte[] bytes = new DesktopStore(this).scan().local.encode();
+                io(() -> {
+                    try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                        if (out == null) throw new java.io.IOException();
+                        out.write(bytes);
+                    }
+                    runOnUiThread(() -> message(R.string.tool_saved));
+                });
+            });
+        } else {
+            io(() -> {
+                DesktopSnapshot desired;
+                try (InputStream in = getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new java.io.IOException();
+                    desired = DesktopSnapshot.read(in);
+                }
+                model(() -> {
+                    DesktopStore.Preview prior = new DesktopStore(this).scan();
+                    runOnUiThread(() -> preview(desired, prior));
+                });
+            });
+        }
+    }
+
+    static boolean external(Uri uri) {
+        return uri != null && "content".equals(uri.getScheme()) && uri.getAuthority() != null
+                && !uri.getAuthority().contains("@") && !LauncherProvider.AUTHORITY.equals(uri.getAuthority());
+    }
+
+    private interface Task { void run() throws Exception; }
+
+    private void model(Task task) {
+        new Handler(LauncherModel.getWorkerLooper()).post(() -> attempt(task));
+    }
+
+    private void io(Task task) {
+        ForkJoinPool.commonPool().execute(() -> attempt(task));
+    }
+
+    private void attempt(Task task) {
+        try {
+            task.run();
+        } catch (Exception failure) {
+            runOnUiThread(() -> message(R.string.tool_failed));
+        }
+    }
+
+    private void preview(DesktopSnapshot desired, DesktopStore.Preview prior) {
+        working = false;
+        if (isFinishing() || isDestroyed()) return;
+        StringBuilder details = new StringBuilder(getString(R.string.desktop_preview,
+                prior.count(desired), desired.spots.size()));
+        for (int i = 0; i < LABELS.length; i++) {
+            details.append((desired.flags & (1 << i)) == 0 ? "\n○ " : "\n● ").append(getString(LABELS[i]));
+        }
+        if (desired.needsWidgets) details.append("\n\n").append(getString(R.string.widget_rebind));
+        new AlertDialog.Builder(this).setTitle(R.string.desktop_load).setMessage(details)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    working = true;
+                    model(() -> {
+                        new DesktopStore(this).apply(desired, prior);
+                        runOnUiThread(() -> reload(desired.needsWidgets));
+                    });
+                }).show();
+    }
+
+    private void reload(boolean widgets) {
+        LauncherAppState.getInstance(this).getModel().forceReload();
+        if (isFinishing() || isDestroyed()) return;
+        render();
+        message(widgets ? R.string.widget_rebind : R.string.tool_saved);
+    }
+
+    private void message(int text) {
+        working = false;
+        Toast.makeText(getApplicationContext(), text, Toast.LENGTH_LONG).show();
+    }
+}

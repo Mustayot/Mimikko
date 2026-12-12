@@ -1,0 +1,57 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:fillViewport="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="24dp"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/fixture_title"
+            android:textSize="24sp"
+            android:textColor="#45243D" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/fixture_help"
+            android:textSize="16sp"
+            android:textColor="#513947" />
+        <org.mimikko.launcher.companion.FigureView
+            android:id="@+id/fixture_figure"
+            android:layout_width="match_parent"
+            android:layout_height="244dp"
+            android:contentDescription="@string/fixture_label" />
+        <CheckBox
+            android:id="@+id/fixture_alternate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/fixture_alternate" />
+        <CheckBox
+            android:id="@+id/fixture_muted"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/fixture_muted" />
+        <CheckBox
+            android:id="@+id/fixture_missing"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/fixture_missing" />
+        <Button
+            android:id="@+id/fixture_back"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:backgroundTint="#783759"
+            android:textColor="#FFFFFF"
+            android:text="@string/fixture_back" />
+    </LinearLayout>
+</ScrollView>

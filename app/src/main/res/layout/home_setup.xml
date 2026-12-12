@@ -45,5 +45,13 @@
             android:layout_height="wrap_content"
             android:text="@string/home_settings"
             android:textColor="#783759" />
+        <Button
+            android:id="@+id/fixture_open"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/fixture_title"
+            android:textColor="#783759"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

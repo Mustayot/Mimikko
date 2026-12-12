@@ -8,4 +8,11 @@
     <string name="home_inactive">Mimikko is not your default Home.</string>
     <string name="home_unknown">Check your default launcher in Home settings.</string>
     <string name="home_unavailable">Open Settings → Apps → Default apps → Home app.</string>
+    <string name="fixture_title">Offline test bird</string>
+    <string name="fixture_help">Original test figure, not restored art. Tap the head to chirp, flick sideways to hop, or tap the belly to sleep. Tap again to wake.</string>
+    <string name="fixture_label">Test bird. Activate to chirp or wake.</string>
+    <string name="fixture_alternate">Teal feathers</string>
+    <string name="fixture_muted">Mute chirp</string>
+    <string name="fixture_missing">Simulate missing audio on next reactions</string>
+    <string name="fixture_back">Back to setup</string>
 </resources>

@@ -1,6 +1,7 @@
 # 0005. Documentation naming and evidence standard
 
 - Status: Accepted
+- Clarification (2026-12-13): preserve historical citations, not live secret prefixes. See the [sensitive data policy](../development/sensitive-data-policy.md).
 - Date: 2026-12-12
 
 ## Context
@@ -28,7 +29,7 @@ is a rule that makes the strength of every claim visible at the point where it i
    gloss in the same sentence.
 2. **Owned file names are lowercase kebab-case** (`.md`, `.py`, `.ps1`, `.json`). The
    fixed root names are the exceptions: `README.md`, `AGENTS.md`, `CONTRIBUTING.md`,
-   `SECURITY.md`, `THIRD_PARTY_NOTICES.md`. Third-party required names
+   `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`. Third-party required names
    (`AndroidManifest.xml`, `apktool.yml`, dex directory names) are never renamed.
 3. **Program identifiers are frozen.** Obfuscated class and package names, Java package
    names, API field names, resource identifiers and in-app strings are program
@@ -52,15 +53,14 @@ is a rule that makes the strength of every claim visible at the point where it i
    repository-relative or workspace-relative paths, with line ranges, that the content
    came from — including material that is excluded from Git, cited as
    `<local-archive>/…`.
-6. **One H1 per file, no skipped heading levels, relative links only**, tables for
-   tabular data, fenced code blocks with a language tag, UTF-8, LF, no BOM, one trailing
+6. **One H1 per file, no skipped heading levels, relative links for repository files**, tables for
+   tabular data, direct citations for runs or external sources, fenced code blocks with a language tag, UTF-8, LF, no BOM, one trailing
    newline. No emoji, no badges, no marketing tone.
-7. **No placeholders.** No `TBD`, no "coming soon", no empty section, no aspirational
+7. **No placeholders.** No unfinished labels, no "coming soon", no empty section, no aspirational
    feature described as existing. If a section cannot be filled with real content, it is
    removed.
-8. **Keys and secrets are redacted** to the first six characters plus `…` with
-   `(full key withheld)`, keeping the algorithm, mode, IV, padding and derivation path.
-   Absolute paths appear only as evidence, and only as placeholders (`<workspace>`,
+8. **Omit secret values.** Historical archive citations used a six-character prefix
+   and a withholding note. Do not copy live credential fragments. Absolute paths appear only as evidence, and only as placeholders (`<workspace>`,
    `<apk-dir>`, `<user-dir>`, `<device>`).
 
 The operational detail — citation form, table conventions, code block rules, the

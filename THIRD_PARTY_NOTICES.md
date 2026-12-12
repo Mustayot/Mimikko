@@ -2,13 +2,10 @@
 
 ## 1. What this repository is, and what it is not
 
-This is a reverse-engineering research repository. It records how a discontinued
-Android launcher application ("Mimikko", package `com.mimikko.mimikkoui`,
-Chinese product name `兽耳桌面`, "beast-ear desktop") is built, what it contains,
-and how a frozen 2019-era build can still be reproduced.
+This private project uses interoperability research to support a [non-commercial reconstruction](docs/product/vision.md) of the classic Android launcher (`com.mimikko.mimikkoui`, `兽耳桌面`, "beast-ear desktop"). The modified archive is a reference, not the maintained application.
 
 **No ownership is claimed over any third-party software, asset or trademark in
-this repository.** The original contribution of this project is limited to:
+this repository.** Project-authored work includes:
 
 - the documentation under `docs/`,
 - the data mappings and contracts under `data/`,
@@ -17,8 +14,7 @@ this repository.** The original contribution of this project is limited to:
 
 The decompiled `com.mimikko.*` code, the application resources and the character
 data are proprietary third-party material. They are present in
-`archived/decoded/` as the maintained legacy implementation, exactly as apktool
-produced them, so that the archived build stays reproducible and auditable. They
+`archived/decoded/` as a frozen reference to the modified build, so that the archived build stays reproducible and auditable. They
 are covered by their owner's terms, not by this project's terms.
 
 Nothing here is offered for redistribution. Nothing here is claimed to be
@@ -26,18 +22,17 @@ MIT-licensed, public domain, or "open source". Where a licence could not be
 established from the material itself, the entry below says
 `licence not determined` instead of guessing.
 
-Redistribution status is stated per component. "yes" means the component's code
-is present in the tracked tree; "no" means it is excluded by `.gitignore` and
-must be supplied locally (see `docs/development/external-assets-and-dependencies.md`).
+**Tracked** describes storage on the existing private remote, not permission to use or distribute a component. [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) lists the exceptions, including the generated [Java reading aid](reference/README.md). Keep attribution and notices with any permitted reuse. The [Launcher3 study](docs/research/launcher-upstream-identification.md) §8.2 records header evidence, not clearance for the fork or its assets.
 
 ## 2. First-party vendor material (proprietary, no licence granted here)
 
-| Component | Availability | Vendored here |
+| Component | Availability | Tracked |
 |---|---|---|
-| Application code, resources and manifest of `com.mimikko.mimikkoui` 4.0.1 (versionCode 114514, minSdk 19, targetSdk 28) `[verified]` | Discontinued consumer product | yes, as decompiled smali and decoded resources |
-| Character asset bundle `acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (47.4 MB), first-party servant data `[verified]` | Delivered by the product's own download service | no, excluded |
+| Application code, resources and manifest of `com.mimikko.mimikkoui` (patched 2.7.6, local label 4.0.1) (versionCode 114514, minSdk 19, targetSdk 28) `[verified]` | Discontinued consumer product | yes, as decompiled smali and decoded resources |
+| Character asset bundle `acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (47.4 MB), first-party servant data `[verified]` | Preserved in the modified build | yes, archived bundle only |
 | Live2D model, texture, motion and voice data extracted from the product and from the follow-up 4.4.2 line `[verified]` | Copyrighted character content | no, excluded |
-| Official APK 2.7.6 (`兽耳桌面_官方原版_2.7.6.apk`, "official 2.7.6 original release") and launcher 1.0.1 `[verified]` | Official vendor download | no, excluded |
+| Official APK 2.7.6 (`兽耳桌面_官方原版_2.7.6.apk`, "official 2.7.6 original release") and launcher 1.0.1 `[verified]` | Official vendor download | yes, `upstream/` |
+| Modified v19 comparison APK | [Version lineage](docs/research/version-lineage.md) §2 | yes, `baseline/archived.apk` |
 
 Trademarks, character designs and voice recordings belong to their owners. This
 project does not license, sublicense or redistribute them.
@@ -48,7 +43,7 @@ Presence was verified by inspecting the decoded package directories under
 `archived/decoded/smali*/`. Versions are given only where a version literal was
 found in the decoded files or in `archived/decoded/original/META-INF/`.
 
-| Component | Package root in the decompiled tree | What it does here | Version | Licence | Redistributed |
+| Component | Package root in the decompiled tree | What it does here | Version | Licence | Tracked |
 |---|---|---|---|---|---|
 | AndroidX Core / AppCompat / Fragment / RecyclerView / CardView / CoordinatorLayout / ViewPager / Transition / Loader / Palette and related | `androidx/**` | Platform compatibility layer | 1.0.0 `[verified]` | Apache-2.0 | yes |
 | Android Architecture Components (runtime, lifecycle, livedata, viewmodel) | `android/arch/**` | Lifecycle-aware components | 1.1.1 `[verified]` | Apache-2.0 | yes |
@@ -103,25 +98,22 @@ found in the decoded files or in `archived/decoded/original/META-INF/`.
 | Skin support loader | `skin/support/**` | Runtime theme/skin swapping | not determined | licence not determined | yes |
 | `com/jungle/mediaplayer` (audio playback helper) | `com/jungle/mediaplayer/**` | Character voice playback | not determined | licence not determined | yes |
 
-## 4. Native libraries — present locally, not redistributed
+## 4. Native libraries in the frozen archive
 
 Ten `.so` files, ABIs `armeabi-v7a` and `x86` only, 2.49 MB in total
 `[verified]`. Identification was done by reading the exported symbol and string
 tables of each file `[verified]`.
 
-| File | Identity | ABIs | Licence | Redistributed |
+| File | Identity | ABIs | Licence | Tracked |
 |---|---|---|---|---|
-| `librsjni.so`, `libRSSupport.so` | Android RenderScript support library (`android/support/v8/renderscript` JNI bridge, "RenderScript JNI") | armeabi-v7a, x86 | Apache-2.0 | no |
-| `libBugly.so` | Tencent Bugly native crash reporter (`printBuglySoArch`, `CrashReport-Native`) | armeabi-v7a, x86 | vendor licence, terms not determined | no |
-| `libpingpp.so` | Ping++ payment SDK helper | armeabi-v7a, x86 | vendor licence, terms not determined | no |
-| `libweibosdkcore.so` | Sina Weibo SDK JNI (`Java_com_sina_weibo_sdk_net_HttpManager_calcOauthSignNative`) | armeabi-v7a, x86 | vendor licence, terms not determined | no |
+| `librsjni.so`, `libRSSupport.so` | Android RenderScript support library (`android/support/v8/renderscript` JNI bridge, "RenderScript JNI") | armeabi-v7a, x86 | Apache-2.0 | yes |
+| `libBugly.so` | Tencent Bugly native crash reporter (`printBuglySoArch`, `CrashReport-Native`) | armeabi-v7a, x86 | vendor licence, terms not determined | yes |
+| `libpingpp.so` | Ping++ payment SDK helper | armeabi-v7a, x86 | vendor licence, terms not determined | yes |
+| `libweibosdkcore.so` | Sina Weibo SDK JNI (`Java_com_sina_weibo_sdk_net_HttpManager_calcOauthSignNative`) | armeabi-v7a, x86 | vendor licence, terms not determined | yes |
 
 These are the only native libraries in the archived build. None of them belongs
 to the Live2D engine: the Cubism 2.0 Java renderer is pure Java, and the only
-RenderScript consumer in the tree is a bitmap blur helper. They are excluded
-from Git and are regenerable from the baseline APK
-(`unzip archived.apk 'lib/*'`), see
-`docs/development/external-assets-and-dependencies.md`.
+RenderScript consumer in the tree is a bitmap blur helper. All ten files are tracked under `archived/decoded/lib/` as [legacy inputs](docs/development/external-assets-and-dependencies.md) §6.3.
 
 ## 5. Web runtime for the Live2D viewer — present locally, not redistributed
 
@@ -129,7 +121,7 @@ from Git and are regenerable from the baseline APK
 project. Everything under `lib/` and `model/` is third-party and excluded from
 Git.
 
-| File | What it is | Version | Licence | Redistributed |
+| File | What it is | Version | Licence | Tracked |
 |---|---|---|---|---|
 | `pixi.min.js` | pixi.js, 2D WebGL renderer | 7.4.2 `[verified]` | MIT `[verified]` (file banner) | no |
 | `pixi6.min.js` | pixi.js, 2D WebGL renderer | 6.5.10 `[verified]` | MIT `[verified]` (file banner) | no |
@@ -137,7 +129,7 @@ Git.
 | `live2dcubismcore.min.js` | Live2D Cubism Core | not determined | proprietary, (C) 2019 Live2D Inc.; the file states it is "Redistributable Code" under Live2D's own agreement `[verified]` | no |
 | `live2d.min.js` | Live2D Cubism 2 runtime for the browser (minified, no banner) | not determined | licence not determined | no |
 
-## 6. Build and analysis toolchain — installed locally, not redistributed
+## 6. Local toolchain and tracked framework
 
 | Tool | Version | Licence | Notes |
 |---|---|---|---|
@@ -146,7 +138,7 @@ Git.
 | jadx | 1.5.1 | Apache-2.0 | Produces the Java tree kept in the local archive (`<local>/decompiled/`). |
 | JDK | Eclipse Temurin 17.0.20.1+1 `[verified]` | GPLv2 with Classpath Exception | Runs apktool, the signer and jadx. |
 | Android SDK platform-tools | 37.0.1 `[verified]` | Apache-2.0 for the tools, plus Google's SDK terms | `adb` and `fastboot`; only needed for device work, not for the build. |
-| Android framework file `1.apk` | 4.04 MB `[verified]` | extracted from the vendor APK | apktool framework cache (`apktool if`), regenerable, not distributed here. |
+| Android framework file `1.apk` | 4.04 MB `[verified]` | extracted from the vendor APK | Tracked framework cache at `dependencies/framework/1.apk`; toolchain jars stay outside Git. |
 
 ## 7. How versions were established
 
@@ -177,6 +169,7 @@ legitimate and welcome change; an unsupported licence claim is a defect.
 
 ## Sources
 
+- [Tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md), [baseline](baseline/README.md), [samples](upstream/README.md) and [framework](dependencies/README.md).
 - `archived/decoded/apktool.yml` (lines 1-20: tool version, sdkInfo, versionInfo)
 - `archived/decoded/original/META-INF/*_*.version`, `original/META-INF/rxjava.properties`
 - `archived/decoded/smali/`, `smali_classes2/`, `smali_classes3/` (package tree, file counts, version literals)

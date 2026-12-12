@@ -760,7 +760,7 @@ index 3214b46..175becc 100644
 +                continue;
 +            }
 diff --git a/src/com/android/launcher3/compat/UserManagerCompatVL.java b/src/com/android/launcher3/compat/UserManagerCompatVL.java
-index bb42573..bad6ea0 100644
+index bb42573..bbb7a54 100644
 --- a/src/com/android/launcher3/compat/UserManagerCompatVL.java
 +++ b/src/com/android/launcher3/compat/UserManagerCompatVL.java
 @@ -16,0 +17 @@
@@ -775,7 +775,22 @@ index bb42573..bad6ea0 100644
 -                Long serial = mUserToSerialMap.get(user);
 -                return serial == null ? 0 : serial;
 +                return cachedSerial(mUserToSerialMap.get(user));
-@@ -93,0 +99 @@ public class UserManagerCompatVL extends UserManagerCompat {
+@@ -90 +95,6 @@ public class UserManagerCompatVL extends UserManagerCompat {
+-            List<UserHandle> users = mUserManager.getUserProfiles();
++            List<UserHandle> users;
++            try {
++                users = mUserManager.getUserProfiles();
++            } catch (SecurityException | IllegalStateException denied) {
++                return;
++            }
+@@ -93 +103,7 @@ public class UserManagerCompatVL extends UserManagerCompat {
+-                    long serial = mUserManager.getSerialNumberForUser(user);
++                    long serial;
++                    try {
++                        serial = mUserManager.getSerialNumberForUser(user);
++                    } catch (SecurityException | IllegalStateException | IllegalArgumentException denied) {
++                        continue;
++                    }
 +                    if (serial < 0) continue;
 diff --git a/src/com/android/launcher3/compat/UserManagerCompatVN.java b/src/com/android/launcher3/compat/UserManagerCompatVN.java
 index 50a0217..65f6b0f 100644
@@ -1010,18 +1025,25 @@ index 06dc7ac..a3741f5 100644
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
 diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
-index 42926fa..aed7632 100644
+index 42926fa..3580e03 100644
 --- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 +++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
-@@ -266 +267 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -77,0 +79,2 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++            java.util.HashSet<com.android.launcher3.util.ComponentKey> incoming =
++                    new java.util.HashSet<>();
+@@ -88,0 +92,3 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
++                    if (item.getTargetComponent() == null || item.user == null
++                            || !incoming.add(new com.android.launcher3.util.ComponentKey(
++                                    item.getTargetComponent(), item.user))) continue;
+@@ -266 +272 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            found = findNextAvailableIconSpaceInScreen(
 +            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
-@@ -272 +273 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -272 +278 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -            for (int screen = 1; screen < screenCount; screen++) {
 +            for (int screen = 0; screen < screenCount; screen++) {
-@@ -274 +275 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+@@ -274 +280 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
 -                if (findNextAvailableIconSpaceInScreen(
 +                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
@@ -1109,7 +1131,7 @@ index 8de0de0..6d83c14 100644
 -                    mValidPackages, sourceSize, nextSize).migrateWorkspace();
 +                    sourceSize, nextSize).migrateWorkspace();
 diff --git a/src/com/android/launcher3/model/LoaderCursor.java b/src/com/android/launcher3/model/LoaderCursor.java
-index bc7da9b..e37a258 100644
+index bc7da9b..e32711b 100644
 --- a/src/com/android/launcher3/model/LoaderCursor.java
 +++ b/src/com/android/launcher3/model/LoaderCursor.java
 @@ -16,0 +17 @@
@@ -1120,20 +1142,23 @@ index bc7da9b..e37a258 100644
 @@ -130 +131 @@ public class LoaderCursor extends CursorWrapper {
 -            serialNumber = getInt(profileIdIndex);
 +            serialNumber = isNull(profileIdIndex) ? -1 : getLong(profileIdIndex);
-@@ -370 +371 @@ public class LoaderCursor extends CursorWrapper {
+@@ -260,0 +262,2 @@ public class LoaderCursor extends CursorWrapper {
++        if (lai != null && (!user.equals(lai.getUser())
++                || !componentName.equals(lai.getComponentName()))) return null;
+@@ -370 +373 @@ public class LoaderCursor extends CursorWrapper {
 -        info.screenId = getInt(screenIndex);
 +        info.screenId = getLong(screenIndex);
-@@ -377 +378 @@ public class LoaderCursor extends CursorWrapper {
+@@ -377 +380 @@ public class LoaderCursor extends CursorWrapper {
 -     * otherwise marks it for deletion.
 +     * otherwise keeps it in storage for the next load.
-@@ -383 +384 @@ public class LoaderCursor extends CursorWrapper {
+@@ -383 +386 @@ public class LoaderCursor extends CursorWrapper {
 -            markDeleted("Item position overlap");
 +            Log.w(TAG, "Layout row deferred until a compatible grid is available");
-@@ -405 +406 @@ public class LoaderCursor extends CursorWrapper {
+@@ -405 +408 @@ public class LoaderCursor extends CursorWrapper {
 -            if (item.screenId >= mIDP.numHotseatIcons) {
 +            if (item.screenId < 0 || item.screenId >= mIDP.numHotseatIcons) {
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..6724d90 100644
+index 4756edc..1844a3e 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
@@ -1141,14 +1166,20 @@ index 4756edc..6724d90 100644
 @@ -18,0 +20,2 @@ package com.android.launcher3.model;
 +import org.mimikko.launcher.companion.HomePages;
 +
-@@ -60 +62,0 @@ import com.android.launcher3.logging.FileLog;
+@@ -24 +26,0 @@ import android.content.Intent;
+-import android.content.IntentFilter;
+@@ -28 +29,0 @@ import android.graphics.Bitmap;
+-import android.os.Handler;
+@@ -59,2 +59,0 @@ import com.android.launcher3.graphics.LauncherIcons;
+-import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -66 +67,0 @@ import com.android.launcher3.util.LooperIdleLock;
+@@ -66,2 +64,0 @@ import com.android.launcher3.util.LooperIdleLock;
 -import com.android.launcher3.util.ManagedProfileHeuristic;
-@@ -227 +228 @@ public class LoaderTask implements Runnable {
+-import com.android.launcher3.util.MultiHashMap;
+@@ -227,22 +224 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
-+        final boolean isSdCardReady = context.getSystemService(android.os.UserManager.class).isUserUnlocked();
-@@ -230,20 +230,0 @@ public class LoaderTask implements Runnable {
+-        final MultiHashMap<UserHandle, String> pendingPackages = new MultiHashMap<>();
+-
 -        boolean clearDb = false;
 -        try {
 -            ImportDataTask.performImportIfPossible(context);
@@ -1168,49 +1199,214 @@ index 4756edc..6724d90 100644
 -            LauncherSettings.Settings.call(contentResolver,
 -                    LauncherSettings.Settings.METHOD_CREATE_EMPTY_DB);
 -        }
--
-@@ -282,0 +264 @@ public class LoaderTask implements Runnable {
++        mUserManager.enableAndResetCache();
+@@ -265,0 +242 @@ public class LoaderTask implements Runnable {
++            ProfileRows rows = new ProfileRows();
+@@ -282 +259 @@ public class LoaderTask implements Runnable {
+-                final LongSparseArray<Boolean> quietMode = new LongSparseArray<>();
 +                final LongSparseArray<Boolean> canReadApps = new LongSparseArray<>();
-@@ -285,0 +268 @@ public class LoaderTask implements Runnable {
+@@ -285,0 +263 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -289,0 +273 @@ public class LoaderTask implements Runnable {
-+                    canReadApps.put(serialNo, userUnlocked && !quietMode.get(serialNo));
-@@ -292 +276 @@ public class LoaderTask implements Runnable {
+@@ -287 +264,0 @@ public class LoaderTask implements Runnable {
+-                    quietMode.put(serialNo, mUserManager.isQuietModeEnabled(user));
+@@ -289,0 +267,2 @@ public class LoaderTask implements Runnable {
++                    canReadApps.put(serialNo,
++                            userUnlocked && !mUserManager.isQuietModeEnabled(user));
+@@ -292 +271 @@ public class LoaderTask implements Runnable {
 -                    if (userUnlocked) {
 +                    if (canReadApps.get(serialNo)) {
-@@ -335,0 +320,15 @@ public class LoaderTask implements Runnable {
-+                            // A paused or locked profile is not evidence of an uninstall.
-+                            if (!canReadApps.get(c.serialNumber)) {
-+                                info = new ShortcutInfo();
-+                                info.itemType = c.itemType;
-+                                info.user = c.user;
-+                                info.intent = intent;
-+                                info.title = info.contentDescription =
-+                                        context.getString(com.android.launcher3.R.string.menu_locked);
-+                                info.iconBitmap = mIconCache.getDefaultIcon(c.user);
-+                                info.isDisabled = ShortcutInfo.FLAG_DISABLED_LOCKED_USER;
-+                                info.rank = c.getInt(rankIndex);
-+                                c.applyCommonProperties(info);
-+                                c.checkAndAddItem(info, mBgDataModel);
+@@ -313 +291,0 @@ public class LoaderTask implements Runnable {
+-                String targetPkg;
+@@ -316,0 +295,6 @@ public class LoaderTask implements Runnable {
++                // A missing user may be temporarily invisible. Preflight the entire cursor so
++                // earlier siblings cannot cause a partially bound folder to auto-dissolve.
++                while (!mStopped && c.moveToNext()) {
++                    rows.observe(c.id, c.container, c.user != null);
++                }
++                c.moveToPosition(-1);
+@@ -319,7 +303 @@ public class LoaderTask implements Runnable {
+-                        if (c.user == null) {
+-                            // User has been deleted, remove the item.
+-                            c.markDeleted("User has been deleted");
+-                            continue;
+-                        }
+-
+-                        boolean allowMissingTarget = false;
++                        if (rows.skip(c.id, c.container)) continue;
+@@ -336,2 +313,0 @@ public class LoaderTask implements Runnable {
+-                            int disabledState = quietMode.get(c.serialNumber) ?
+-                                    ShortcutInfo.FLAG_DISABLED_QUIET_USER : 0;
+@@ -339,11 +315,12 @@ public class LoaderTask implements Runnable {
+-                            targetPkg = cn == null ? intent.getPackage() : cn.getPackageName();
+-
+-                            if (!Process.myUserHandle().equals(c.user)) {
+-                                if (c.itemType == LauncherSettings.Favorites.ITEM_TYPE_SHORTCUT) {
+-                                    c.markDeleted("Legacy shortcuts are only allowed for default user");
+-                                    continue;
+-                                } else if (c.restoreFlag != 0) {
+-                                    // Don't restore items for other profiles.
+-                                    c.markDeleted("Restore from managed profile not supported");
+-                                    continue;
+-                                }
++                            final String targetPkg = cn == null
++                                    ? intent.getPackage() : cn.getPackageName();
++                            boolean visible = ProfileRows.canResolve(canReadApps.get(c.serialNumber),
++                                    () -> (TextUtils.isEmpty(targetPkg)
++                                            || mLauncherApps.isPackageEnabledForProfile(targetPkg, c.user))
++                                            && (cn == null || mLauncherApps
++                                                    .isActivityEnabledForProfile(cn, c.user)));
++                            if (!visible || (!Process.myUserHandle().equals(c.user)
++                                    && (c.itemType == LauncherSettings.Favorites.ITEM_TYPE_SHORTCUT
++                                    || c.restoreFlag != 0))) {
++                                bindUnavailable(c, intent, rankIndex);
 +                                continue;
-+                            }
-@@ -556 +555 @@ public class LoaderTask implements Runnable {
+@@ -356,85 +333 @@ public class LoaderTask implements Runnable {
+-
+-                            // If there is no target package, its an implicit intent
+-                            // (legacy shortcut) which is always valid
+-                            boolean validTarget = TextUtils.isEmpty(targetPkg) ||
+-                                    mLauncherApps.isPackageEnabledForProfile(targetPkg, c.user);
+-
+-                            if (cn != null && validTarget) {
+-                                // If the apk is present and the shortcut points to a specific
+-                                // component.
+-
+-                                // If the component is already present
+-                                if (mLauncherApps.isActivityEnabledForProfile(cn, c.user)) {
+-                                    // no special handling necessary for this item
+-                                    c.markRestored();
+-                                } else {
+-                                    if (c.hasRestoreFlag(ShortcutInfo.FLAG_AUTOINSTALL_ICON)) {
+-                                        // We allow auto install apps to have their intent
+-                                        // updated after an install.
+-                                        intent = pmHelper.getAppLaunchIntent(targetPkg, c.user);
+-                                        if (intent != null) {
+-                                            c.restoreFlag = 0;
+-                                            c.updater().put(
+-                                                    LauncherSettings.Favorites.INTENT,
+-                                                    intent.toUri(0)).commit();
+-                                            cn = intent.getComponent();
+-                                        } else {
+-                                            c.markDeleted("Unable to find a launch target");
+-                                            continue;
+-                                        }
+-                                    } else {
+-                                        // The app is installed but the component is no
+-                                        // longer available.
+-                                        c.markDeleted("Invalid component removed: " + cn);
+-                                        continue;
+-                                    }
+-                                }
+-                            }
+-                            // else if cn == null => can't infer much, leave it
+-                            // else if !validPkg => could be restored icon or missing sd-card
+-
+-                            if (!TextUtils.isEmpty(targetPkg) && !validTarget) {
+-                                // Points to a valid app (superset of cn != null) but the apk
+-                                // is not available.
+-
+-                                if (c.restoreFlag != 0) {
+-                                    // Package is not yet available but might be
+-                                    // installed later.
+-                                    FileLog.d(TAG, "package not yet restored: " + targetPkg);
+-
+-                                    if (c.hasRestoreFlag(ShortcutInfo.FLAG_RESTORE_STARTED)) {
+-                                        // Restore has started once.
+-                                    } else if (installingPkgs.containsKey(targetPkg)) {
+-                                        // App restore has started. Update the flag
+-                                        c.restoreFlag |= ShortcutInfo.FLAG_RESTORE_STARTED;
+-                                        c.updater().commit();
+-                                    } else {
+-                                        c.markDeleted("Unrestored app removed: " + targetPkg);
+-                                        continue;
+-                                    }
+-                                } else if (pmHelper.isAppOnSdcard(targetPkg, c.user)) {
+-                                    // Package is present but not available.
+-                                    disabledState |= ShortcutInfo.FLAG_DISABLED_NOT_AVAILABLE;
+-                                    // Add the icon on the workspace anyway.
+-                                    allowMissingTarget = true;
+-                                } else if (!isSdCardReady) {
+-                                    // SdCard is not ready yet. Package might get available,
+-                                    // once it is ready.
+-                                    Log.d(TAG, "Missing pkg, will check later: " + targetPkg);
+-                                    pendingPackages.addToList(c.user, targetPkg);
+-                                    // Add the icon on the workspace anyway.
+-                                    allowMissingTarget = true;
+-                                } else {
+-                                    // Do not wait for external media load anymore.
+-                                    c.markDeleted("Invalid package removed: " + targetPkg);
+-                                    continue;
+-                                }
+-                            }
+-
+-                            if ((c.restoreFlag & ShortcutInfo.FLAG_SUPPORTS_WEB_UI) != 0) {
+-                                validTarget = false;
+-                            }
+-
+-                            if (validTarget) {
+-                                // The shortcut points to a valid target (either no target
+-                                // or something which is ready to be used)
++                            if ((c.restoreFlag & ShortcutInfo.FLAG_SUPPORTS_WEB_UI) == 0) {
+@@ -453 +346,5 @@ public class LoaderTask implements Runnable {
+-                                        intent, allowMissingTarget, useLowResIcon);
++                                        intent, false, useLowResIcon);
++                                if (info == null) {
++                                    bindUnavailable(c, intent, rankIndex);
++                                    continue;
++                                }
+@@ -463 +360 @@ public class LoaderTask implements Runnable {
+-                                        c.markDeleted("Pinned shortcut not found");
++                                        bindUnavailable(c, intent, rankIndex);
+@@ -495 +392 @@ public class LoaderTask implements Runnable {
+-                                    disabledState |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
++                                    info.isDisabled |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
+@@ -518 +414,0 @@ public class LoaderTask implements Runnable {
+-                                info.isDisabled |= disabledState;
+@@ -556 +452 @@ public class LoaderTask implements Runnable {
 -                                c.markDeleted("Only legacy shortcuts can have null package");
 +                                // Leave hosted widget IDs and spans for a capable host.
-@@ -763 +762,2 @@ public class LoaderTask implements Runnable {
+@@ -711,0 +608 @@ public class LoaderTask implements Runnable {
++            if (!rows.complete()) shortcutKeyToPinnedShortcuts.clear();
+@@ -744,8 +640,0 @@ public class LoaderTask implements Runnable {
+-            if (!isSdCardReady && !pendingPackages.isEmpty()) {
+-                context.registerReceiver(
+-                        new SdCardAvailableReceiver(mApp, pendingPackages),
+-                        new IntentFilter(Intent.ACTION_BOOT_COMPLETED),
+-                        null,
+-                        new Handler(LauncherModel.getWorkerLooper()));
+-            }
+-
+@@ -761,0 +651 @@ public class LoaderTask implements Runnable {
++            if (!rows.complete()) unusedScreens.clear(); // Deferred pages still own their IDs.
+@@ -763 +653,2 @@ public class LoaderTask implements Runnable {
 -            if (unusedScreens.size() != 0) {
 +            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
 +                    || !unusedScreens.isEmpty()) {
-@@ -801,0 +802 @@ public class LoaderTask implements Runnable {
+@@ -772,0 +664,14 @@ public class LoaderTask implements Runnable {
++    private void bindUnavailable(LoaderCursor c, Intent intent, int rankIndex) {
++        ShortcutInfo info = new ShortcutInfo();
++        info.itemType = c.itemType;
++        info.user = c.user;
++        info.intent = intent;
++        info.title = info.contentDescription =
++                mApp.getContext().getString(com.android.launcher3.R.string.menu_locked);
++        info.iconBitmap = mIconCache.getDefaultIcon(c.user);
++        info.isDisabled = ShortcutInfo.FLAG_DISABLED_LOCKED_USER;
++        info.rank = c.getInt(rankIndex);
++        c.applyCommonProperties(info);
++        c.checkAndAddItem(info, mBgDataModel);
++    }
++
+@@ -801,0 +707 @@ public class LoaderTask implements Runnable {
 +            if (mUserManager.isQuietModeEnabled(user) || !mUserManager.isUserUnlocked(user)) continue;
-@@ -810,2 +811 @@ public class LoaderTask implements Runnable {
+@@ -810,2 +716 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +813 @@ public class LoaderTask implements Runnable {
+@@ -813 +718 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +821,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +726,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java
@@ -1277,15 +1473,21 @@ index 032ed78..a14d04e 100644
 +    }
 +
 diff --git a/src/com/android/launcher3/model/PackageUpdatedTask.java b/src/com/android/launcher3/model/PackageUpdatedTask.java
-index 78ecbc6..8228bb2 100644
+index 78ecbc6..8b4ca85 100644
 --- a/src/com/android/launcher3/model/PackageUpdatedTask.java
 +++ b/src/com/android/launcher3/model/PackageUpdatedTask.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
-@@ -86,0 +88,3 @@ public class PackageUpdatedTask extends BaseModelUpdateTask {
-+        // Transient denial or lock must not be interpreted as package removal.
+@@ -86,0 +88,9 @@ public class PackageUpdatedTask extends BaseModelUpdateTask {
++        // A package update may temporarily hide even a valid component. Re-read through the
++        // same non-destructive loader as a cold start. Only OP_REMOVE confirms an uninstall.
++        if (mOp == OP_UPDATE || mOp == OP_ADD) {
++            new com.android.launcher3.MainThreadExecutor().execute(app.getModel()::forceReload);
++            return;
++        }
 +        UserManagerCompat users = UserManagerCompat.getInstance(context);
-+        if (users.isQuietModeEnabled(mUser) || !users.isUserUnlocked(mUser)) return;
++        if (mOp != OP_REMOVE && (users.isQuietModeEnabled(mUser)
++                || !users.isUserUnlocked(mUser))) return;
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
 index 51890d1..fa05fd2 100644
 --- a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java

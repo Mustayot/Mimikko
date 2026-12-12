@@ -12,9 +12,18 @@
    "compiler.err.cant.resolve.location": 12,
    "compiler.err.doesnt.exist": 1
   },
+  "by_top_package": {
+   "com": 13
+  },
+  "per_file": [
+   {
+    "file": "com/mimikko/servant/beans/RewardInfo.java",
+    "diagnostics": 13
+   }
+  ],
   "top_files": [
    {
-    "file": "../../Mimikko/com/mimikko/servant/beans/RewardInfo.java",
+    "file": "com/mimikko/servant/beans/RewardInfo.java",
     "diagnostics": 13
    }
   ],

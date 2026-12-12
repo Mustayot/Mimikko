@@ -19,4 +19,4 @@
 
 | file | diagnostics |
 |---|---|
-| `../../Mimikko/com/mimikko/servant/beans/RewardInfo.java` | 13 |
+| `com/mimikko/servant/beans/RewardInfo.java` | 13 |

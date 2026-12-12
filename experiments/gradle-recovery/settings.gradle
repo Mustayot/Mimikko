@@ -1,12 +1,65 @@
-// The AGP module is opt-in because this host has no Android SDK: `app/` cannot be
-// configured without `platforms/android-<n>/android.jar`, so including it by default
-// would make every other task in this project unusable. Use -PwithAgp to include it and
-// watch it fail with the SDK message recorded in ../../docs/research/source-recovery-pipeline.md.
+// The AGP module is opt-in: including it changes what the default build means, because a
+// host without an Android SDK cannot configure `com.android.application` at all.
+// Use -PwithAgp to include it.
+//
+// The AGP version is a property so the version that actually assembles is a measured fact
+// rather than a guess: -PagpVersion=9.1.0.
+//
+// Two repository-list rules, both learned by measuring this host:
+//   1. --offline reuse is per repository identity, so the base list must match the shape of
+//      the cache the build resolves from: no content filters, one declaration per URL.
+//   2. Some modules are present in that cache's files-2.1 and are still not served to an
+//      offline build. scripts/maven-local-mirror.ps1 lifts exactly those into a plain
+//      maven-layout directory, declared first below. It downloads nothing: it copies files
+//      that are already on disk.
 pluginManagement {
+    def localArchive = providers.gradleProperty('localArchive')
+            .orElse(providers.environmentVariable('MIMIKKO_LOCAL_ARCHIVE'))
+            .getOrElse(new File(rootDir.parentFile.parentFile.parentFile, 'Mimikko-local').absolutePath)
+    def mirrorUrl = providers.gradleProperty('mavenLocalMirror')
+            .orElse(providers.environmentVariable('MIMIKKO_MAVEN_LOCAL'))
+            .getOrElse(new File(localArchive, 'dependencies/maven-local').absolutePath)
+    def agpVersion = providers.gradleProperty('agpVersion').getOrElse('9.1.0')
+
+    plugins {
+        id 'com.android.application' version agpVersion
+    }
     repositories {
+        maven {
+            name = 'mimikkoMavenLocalMirror'
+            url = uri(mirrorUrl)
+            // gradleMetadata() first: several Kotlin modules publish only a
+            // Gradle-version-qualified jar and the .module metadata is what names it.
+            metadataSources {
+                gradleMetadata()
+                mavenPom()
+            }
+        }
+        gradlePluginPortal()
+        mavenCentral()
+        google()
+    }
+}
+
+dependencyResolutionManagement {
+    def localArchive = providers.gradleProperty('localArchive')
+            .orElse(providers.environmentVariable('MIMIKKO_LOCAL_ARCHIVE'))
+            .getOrElse(new File(rootDir.parentFile.parentFile.parentFile, 'Mimikko-local').absolutePath)
+    def mirrorUrl = providers.gradleProperty('mavenLocalMirror')
+            .orElse(providers.environmentVariable('MIMIKKO_MAVEN_LOCAL'))
+            .getOrElse(new File(localArchive, 'dependencies/maven-local').absolutePath)
+
+    repositories {
+        maven {
+            name = 'mimikkoMavenLocalMirror'
+            url = uri(mirrorUrl)
+            metadataSources {
+                gradleMetadata()
+                mavenPom()
+            }
+        }
         google()
         mavenCentral()
-        gradlePluginPortal()
     }
 }
 

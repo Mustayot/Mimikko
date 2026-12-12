@@ -117,6 +117,26 @@ tasks.register('stubClasses', Exec) {
     }
 }
 
+tasks.register('stubClassesJar', Exec) {
+    group = 'build'
+    description = 'Pack the stub classes into a jar for the AGP module to use as compile-only.'
+    dependsOn 'stubClasses'
+    doFirst {
+        def home = javaHomeOrFail()
+        def classes = new File(probeDir.get().asFile, 'stub-classes')
+        def jarFile = new File(probeDir.get().asFile, 'stub-classes.jar')
+        if (jarFile.exists()) {
+            jarFile.delete()
+        }
+        commandLine new File(home, 'bin/jar.exe').absolutePath, 'cf', jarFile.absolutePath,
+                '-C', classes.absolutePath, '.'
+    }
+    doLast {
+        def jarFile = new File(probeDir.get().asFile, 'stub-classes.jar')
+        println "stub_classes_jar_bytes=${jarFile.length()}"
+    }
+}
+
 tasks.register('compileProbe', Exec) {
     group = 'build'
     description = 'Compile the new Java probe against the stub classes.'

@@ -22,4 +22,4 @@
 
 | file | diagnostics |
 |---|---|
-| `../../Mimikko/com/mimikko/servant/activity/SDCardPermissionActivity.java` | 66 |
+| `com/mimikko/servant/activity/SDCardPermissionActivity.java` | 66 |

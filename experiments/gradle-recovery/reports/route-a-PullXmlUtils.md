@@ -21,4 +21,4 @@
 
 | file | diagnostics |
 |---|---|
-| `../../Mimikko/com/mimikko/common/utils/PullXmlUtils.java` | 16 |
+| `com/mimikko/common/utils/PullXmlUtils.java` | 16 |

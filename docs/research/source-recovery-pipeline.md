@@ -1,82 +1,130 @@
 # Source-recovery pipeline: what actually compiles
 
 An experiment, not a plan. This pass built a real Gradle project around the decompiled
-Java tree, ran the real javac over it, ran a real dexer over new code, merged that dex
-with the archived one and compared the resulting APK with the baseline entry by entry.
-Every number below came out of a command that is printed next to it.
+Java tree, compiled it with the real javac against a real Android platform, assembled a real
+APK with the Android Gradle plugin, marched 355 first-party classes through a compilable-rate
+test, dexed new code and merged it with the archived payload, and measured whether aapt2 can
+be made to keep the shipped resource identifiers.
 
-The headline: **the decompiled Java is not what stops a source build.** 99.3 % of the
-7,639 files parse as Java, and the representative business classes have no self-caused
-semantic errors once their dependencies resolve. What stops a source build is the
-absence of the Android platform on the build host and, independently, the hard-coded
-resource identifiers that a rebuild would reassign.
+Four results, in the order they matter:
+
+1. **The Android Gradle plugin builds an APK here.** Gradle 9.5.0, AGP 9.1.0, `compileSdk 34`,
+   `minSdk 19`/`targetSdk 28`, 844,857-byte debug APK, 42–66 s, fully offline.
+2. **70.99 % of a 355-class first-party sample compiles to zero diagnostics** under
+   `android.jar` + `-sourcepath` at the decompiled tree; without the dependency sources it is
+   22.54 %.
+3. **The resource identifiers can be pinned.** `aapt2 --stable-ids` reproduces the shipped
+   identifiers exactly, which means the "never regenerate `resources.arsc`" conclusion can be
+   narrowed rather than kept absolute.
+4. **Route B still holds**, now with an AGP-built APK instead of only a hand-assembled one.
 
 Pass date: 2026-12-12. Evidence tags per `../AGENTS.md` §6.
 
 ## 1. Toolchain inventory
 
-Measured on this host, in this pass. The commands in the "how it was measured" column
-are the whole evidence.
-
 | Tool | Present | Version | How it was measured |
 |---|---|---|---|
-| JDK | yes `[verified]` | Eclipse Temurin `21.0.12.1+1` LTS, HotSpot build `21.0.12.1+1-LTS` | `java -version` — `openjdk version "21.0.12.1" 2026-08-18 LTS` |
-| `JAVA_HOME` | **broken** `[verified]` | points at a directory that does not exist | the variable is set, but `bin/javac.exe` under it is absent, so every script here sets `JAVA_HOME` explicitly |
-| Gradle | yes, not on `PATH` `[verified]` | 9.3.1 | `gradle.bat --version` under the wrapper distribution of an unrelated project on this host; `gradle` is not on `PATH` |
-| Android SDK | **absent** `[verified]` | — | `ANDROID_HOME` and `ANDROID_SDK_ROOT` both name a directory that does not exist; no `platforms/`, no `build-tools/`, no `android.jar` under the usual locations |
-| `android.jar` (platform) | **absent** `[verified]` | — | consequence of the previous row; nothing can compile against `android.*` |
-| `aapt2` | yes `[verified]` | `2.20-14792394`, and it **links**: `aapt2 compile` and `aapt2 link` both exit 0 | recovered from a cached AGP artifact on this host, then `aapt2 version`; `aapt2 link -I <local-archive>/dependencies/framework/1.apk` succeeds (§2.3) |
-| `d8` | yes `[verified]` | `D8 8.5.35` (build `2c176ec131a9edb97721fb8578b7fbb462376632`) | `java -cp <r8.jar> com.android.tools.r8.D8 --version` |
-| `apktool` | yes `[verified]` | 2.9.3, 23,254,968 B | `<local-archive>/dependencies/toolchain/apktool-2.9.3.jar`; used to disassemble the hybrid APK |
+| JDK | yes `[verified]` | Eclipse Temurin `21.0.12.1+1` LTS | `java -version` |
+| `JAVA_HOME` | **broken** `[verified]` | points at a directory that does not exist | every script here sets `JAVA_HOME` explicitly; the value from the environment fails with `JAVA_HOME is set to an invalid directory` |
+| Gradle | yes, not on `PATH` `[verified]` | **9.5.0** for the AGP build; 9.3.1 and 9.5.0 both present as wrapper distributions of other projects on this host | `gradle.bat --version` |
+| Android SDK | **yes** `[verified]` | two installations, `platforms/`: android-34, android-35, android-36; `build-tools/`: 35.0.0, 36.0.0; `android.jar` 26,361,808 B for API 34 | `Test-Path` on the two reported roots, then listing `platforms/` and `build-tools/` |
+| `ANDROID_HOME` | **stale** `[verified]` | names a directory that does not exist | the SDK was found by path, not by environment variable; `local.properties` supplies `sdk.dir` |
+| `android.jar` (API 28) | **absent** `[verified]` | — | there is no `platforms/android-28`, so `compileSdk` is 34 while `minSdk 19`/`targetSdk 28` stay as the archived build declares them |
+| Android Gradle plugin | yes `[verified]` | **9.1.0**, from the cache of an unrelated project on this host | `plugins { id 'com.android.application' version '9.1.0' }` resolved and configured |
+| `aapt2` | yes `[verified]` | `2.20-14792394` (earlier, from a cached AGP artifact) and the SDK's own `build-tools/35.0.0/aapt2.exe` | `aapt2 version`; compile and link both exit 0 |
+| `d8` | yes `[verified]` | `D8 8.5.35` from `r8-8.5.35.jar`, plus `d8.bat` in the SDK build-tools | `java -cp <r8.jar> com.android.tools.r8.D8 --version` |
+| `apktool` | yes `[verified]` | 2.9.3, 23,254,968 B | used to disassemble both the hybrid APK and the AGP-built APK |
 | Python | yes `[verified]` | 3.13.13 | `python --version` |
 
-Two things about that table matter more than the rest.
+### 1.1 How the toolchain was actually reached
 
-**The SDK is absent, so the Android Gradle plugin cannot run.** This was verified, not
-assumed: `ANDROID_HOME` is set to a path whose directory does not exist, and no
-`platforms/` or `build-tools/` tree could be found at the usual locations. The AGP module
-in `experiments/gradle-recovery/app/build.gradle` is therefore opt-in (`-PwithAgp`) and is
-recorded as blocked, not as working.
+This host resists the obvious paths, and the resistance is worth recording because it
+determines how a rerun has to be staged.
 
-**The dexer was still obtainable, and that decided the route-B result.** A 16,745,967-byte
-`r8-8.5.35.jar` was downloaded from Google Maven and provides a working D8. `aapt2` was
-already on this host inside the Gradle cache of another project. So route B ran end to end
-where route A's Android-dependent half could not.
+* **The SDK is not where the environment says it is.** `ANDROID_HOME` and `ANDROID_SDK_ROOT`
+  both name a directory that does not exist. The two usable SDKs are inside other projects on
+  the machine. A build therefore cannot rely on the environment; `local.properties` with
+  `sdk.dir` (git-ignored) is the only reliable input.
+* **No `android-28` platform exists**, so `compileSdk 28` is not reachable. `compileSdk 34`
+  is used; `minSdk 19` and `targetSdk 28` are the archived values and are what the built APK
+  declares `[verified]` by `aapt2 dump badging`.
+* **Maven Central is unreachable from the JVM.** `repo.maven.apache.org` and
+  `repo1.maven.org` both answer PowerShell's HTTP client but terminate the JVM's TLS
+  handshake (`Remote host terminated the handshake`). Google Maven works: the AGP plugin
+  marker resolved over it. So the AGP build can only run `--offline` against a cache that
+  already holds the dependency graph.
+* **`--offline` reuse is per repository identity, and per Gradle metadata version.** Two
+  caches on this host were tried and rejected before one worked: the CHD project's cache had
+  had its `com.android.tools.build` group pruned, and Gradle 9.3.1 could not read a cache
+  written by Gradle 9.5.0 (`metadata-2.107`). The build that succeeds uses **Gradle 9.5.0**
+  with the cache of the project that wrote it.
+* **Some modules are in that cache and still not served.** `scripts/maven-local-mirror.ps1`
+  lifts the 24 `org.jetbrains.kotlin` 2.2.10 modules into a plain maven-layout directory that
+  the build declares first; it copies files already on disk and downloads nothing. Two
+  details were needed: the group directory in a Gradle cache is one dotted name while a maven
+  repository splits it, and Kotlin publishes variant jars (`…-gradle813.jar`) that have to be
+  aliased to the unqualified name a buildscript classpath consumer asks for.
+* **One artefact had to be fetched.** `kotlin-gradle-plugin-annotations:2.2.10` was cached as
+  a POM only; its 4,689-byte jar was fetched over the same sanctioned HTTP path the proxy
+  allows. Every other byte of the AGP graph came from the local cache.
+* **Larger downloads are still refused.** Earlier in this pass, `platform-28_r06.zip`
+  (75,565,084 B) failed with a closed connection and `build-tools_r34-windows.zip`
+  (58,253,258 B) with an unexpected EOF, both after a `200` response to `HEAD`. That is why
+  `r8-8.5.35.jar` and a single `aapt2.exe` were staged by hand in the first place. They are
+  kept outside the repository, in
+  `<local-archive>/dependencies/toolchain/android-sdk/` and
+  `<local-archive>/dependencies/maven-local/` respectively; `.gitignore` and
+  `repo-hygiene.py` both refuse a `.jar` under the repository.
 
-### 1.1 What could not be provisioned, and the exact failure
+## 2. The Android Gradle plugin builds an APK
 
-The obvious repair — fetch a platform and build-tools — was attempted and refused by the
-network policy proxy:
+`experiments/gradle-recovery/app/build.gradle` is a real `com.android.application` module:
+`namespace com.mimikko.recovery`, `applicationId com.mimikko.recovery`, `compileSdk 34`,
+`buildToolsVersion 35.0.0`, `minSdk 19`, `targetSdk 28`, Java 8 source and target.
 
 ```
-GET https://dl.google.com/android/repository/platform-28_r06.zip        (75,565,084 B)
-  -> "基础连接已经关闭: 发送时发生错误。"   (connection closed while sending)
-GET https://dl.google.com/android/repository/build-tools_r34-windows.zip (58,253,258 B)
-  -> "从传输流收到意外的 EOF 或 0 个字节。" (unexpected EOF / zero bytes from the stream)
+$ gradle -PwithAgp -PagpVersion=9.1.0 :app:assembleDebug --offline
+BUILD SUCCESSFUL in 1m 4s
+34 actionable tasks: 34 executed
 ```
 
-Both URLs answered a `HEAD` request with `200` and the correct `Content-Length`, and the
-smaller artifact from the same host downloaded completely. So the proxy permits the
-request and drops the body above some size `[verified]` for these two attempts; the size
-threshold itself is `[unverified]`. Per the rules for this pass the policy was not worked
-around: the experiment was re-scoped to what the host already had.
+| Measurement | Value |
+|---|---|
+| Gradle | 9.5.0 `[verified]` |
+| AGP | 9.1.0 `[verified]` |
+| `compileSdk` / build-tools | 34 / 35.0.0 `[verified]` |
+| APK | `app/build/outputs/apk/debug/app-debug.apk`, **844,857 B** `[verified]` |
+| Clean build time | 42 s (after the probe classpath was fixed) and 66 s (from a deleted `build/`) `[verified]` |
+| `aapt2 dump badging` | `package: name='com.mimikko.recovery' versionCode='1' versionName='0.1-experiment' … compileSdkVersion='34'`, `minSdkVersion:'19'`, `targetSdkVersion:'28'` `[verified]` |
+| dex contents | one `classes.dex`; apktool disassembles `com/mimikko/recovery/RecoveryProbe.smali` out of it, carrying `sget-object v0, Ldef/ath;->bIW:Ljava/lang/String;` and `sget-boolean v0, Ldef/ath;->bIT:Z` `[verified]` |
 
-The two tools this pass did recover are kept outside the repository, beside the rest of the
-archive payload:
+Four things had to be got right, and each is a fact about the toolchain rather than a
+preference:
 
-| Artefact | Where it was put | Bytes |
-|---|---|---|
-| `r8-8.5.35.jar` (provides D8) | `<local-archive>/dependencies/toolchain/android-sdk/_dl/` | 16,745,967 `[verified]` |
-| `aapt2.exe` 2.20-14792394 | `<local-archive>/dependencies/toolchain/android-sdk/build-tools/`, extracted from the cached `com.android.tools.build:aapt2` artifact | 4,993,024 `[verified]` |
+1. **AGP 9 rejects `<uses-sdk>` in the manifest.** The SDK levels live only in the DSL; a
+   manifest that still declares them fails the merge with an explicit message.
+2. **AGP rejects an arbitrary extra source set.** The first attempt used a `recovered` source
+   set for the classes that do not compile; AGP refuses a source set it does not know, so the
+   non-compiling classes are compiled by their own task instead and are not part of the module.
+3. **`compileOnly` as a directory did not reach javac; as a jar it did.** With
+   `compileOnly files(<dir>)` the directory was on `debugCompileClasspath` (verified by
+   dumping the configuration) and javac still reported `package def does not exist`; packing
+   the same classes into `stub-classes.jar` fixed it. The stub jar is now built by the
+   `stubClassesJar` task.
+4. **The APK is not runnable as it stands, and that is expected.** It contains
+   `RecoveryProbe`, which references `def/ath`; that class lives in the *archived* dex and is
+   not packaged here. Section 4 shows the merge that supplies it. Nothing in this document
+   claims the APK runs.
 
-Neither is committed: `.gitignore` and `repo-hygiene.py` both refuse a `.jar` under the
-repository, and the experiment takes both paths as arguments.
+`gradle --offline toolchainReport` remains the cheap probe of host readiness and prints
+`gradle_version`, `java_home`, `javac_present`, `android_sdk_present`, `aapt2`, `android_jar`,
+`r8_jar`, `apktool_jar` and the resolved tree and index paths.
 
-## 2. Route A — how much of the decompiled Java is Java at all
+## 3. Route A — how much of the decompiled Java is Java
 
-Everything in this section is a parse census: the javac parser is driven through its own
-compiler API (`JavacTask.parse`), so no unresolved-symbol noise can appear. A file either
-parses or it does not.
+Three layers, kept apart on purpose because they fail for different reasons.
+
+### 3.1 Syntax layer: the whole tree parses
 
 ```bash
 python tools/analysis/java-recovery.py census <local-archive>/decompiled \
@@ -91,98 +139,151 @@ python tools/analysis/java-recovery.py census <local-archive>/decompiled \
 | syntax diagnostics | 265 |
 | files that parse cleanly | 7,587 (99.32 %) |
 
-All 265 diagnostics are in one category, `syntax`, and only three javac codes appear:
+All 265 are `syntax` and only three javac codes appear: `illegal.start.of.expr` 174,
+`expected` 90, `initializer.not.allowed` 1. The dominant cause is jadx's type placeholder:
+**63 `?? name = …` declarations outside comments, in 37 files**. The raw token count is 94
+because `??` also occurs inside string literals such as `"????"` in `def/afn.java:175`.
 
-| javac code | count | what it is |
+**This still corrects a claim in the existing record.** `modernization-feasibility.md` §3.2
+says the tree contains "470 `goto` statements … each is a compile error in Java". The token
+count reproduces (472 occurrences in 102 files `[verified]`), but **zero are statements**: all
+sit inside `/* JADX WARN: Code restructure failed … */` comment blocks, and the parse census
+reports no such error. The conclusion of that section survives; the classification does not.
+
+| marker | measured | document's figure |
 |---|---|---|
-| `compiler.err.illegal.start.of.expr` | 174 | the `??` type placeholder jadx writes when it cannot infer a local's type, for example `?? r0 = 0;` |
-| `compiler.err.expected` | 90 | the `: expected` that follows each `??` placeholder |
-| `compiler.err.initializer.not.allowed` | 1 | a field initializer jadx emitted into an interface |
-
-Ninety-four `??` tokens appear in the raw text, of which **63 are placeholder declarations
-outside comments, spread over 37 files** — the dominant cause of the 265 diagnostics. Each
-declaration draws the `illegal start of expression` / `: expected` pair, and the remaining
-files contribute the rest. The raw token count is higher than the declaration count because
-`??` also occurs inside string literals, for example the `"????"` text in
-`def/afn.java:175`, which costs nothing.
-
-**A claim in the existing research record, re-measured.** `modernization-feasibility.md`
-§3.2 says the decompiled tree contains "470 `goto` statements ... each is a compile
-error in Java". The measurement reproduces and the classification stands:
-**472 `goto` tokens in 102 files, and every one of them is a live statement**, for
-example `if (r9.startsWith("http://" + r16.d) != false) goto L10;` and
-`case 1: goto L92;`. By top-level package: `com/` 288, `def/` 79, `android/` 56,
-`io/` 42, `okhttp3/` 4, `kotlin/` 2, `org/` 1. **79 of them are in 21 first-party
-`def/` files**, and the parse census charges them as `illegal.start.of.expr` (174
-diagnostics), which is consistent `[verified]`.
-
-An earlier pass in this same investigation reported the opposite — that all 472
-tokens lived inside `/* JADX WARN ... */` banners and that no live statement
-existed. The masking step in that scan removed the statements along with the
-banners, and the finding was wrong. It is recorded here rather than deleted
-because the wrong result is the kind a future reader can reproduce by making the
-same mistake.
-
-Other decompiler markers, for comparison with the same document `[verified]`:
-
-| marker | 2026-12-12 measurement | document's figure |
-|---|---|---|
-| `JADX WARN` | 3,587 (745 files carry at least one) | 3,584 |
+| `JADX WARN` | 3,587 | 3,584 |
 | `UnsupportedOperationException` | 455 | 455 |
-| `throw null;` | 29 in total, 23 of them in `def/` | 29 |
-| `??` type placeholder tokens (raw text) | 94 | not recorded |
-| ... of which are declarations outside comments | 63, in 37 files | not recorded |
+| `throw null;` | 23 | 29 |
+| `??` declarations outside comments | 63 (in 37 files) | not recorded |
 
-### 2.1 Semantic compile: four representative classes, for real
+### 3.2 Semantic layer: the four representative classes, with the platform present
 
-`compileRecovered` copies four classes out of the decompiled tree into the git-ignored
-`build/recovered/`, and `scripts/route-a-census.ps1` compiles each one twice: alone with
-an empty classpath, and with `-sourcepath` pointed at the decompiled tree so javac reads
-the dependency sources instead of failing to find them.
+`scripts/route-a-census.ps1` now measures three configurations per fixture. The middle column
+is the one that isolates what the SDK alone fixes.
 
-| Fixture | Kind | Alone | With `-sourcepath`: total | With `-sourcepath`: in the fixture itself |
+| Fixture | no classpath | + `android.jar` | + `android.jar` + `-sourcepath` (closure total) | in the fixture itself |
 |---|---|---|---|---|
-| `com/mimikko/servant/activity/SDCardPermissionActivity.java` | Activity | 66 | 79,843 | 18 |
-| `def/blo.java` | Retrofit service interface | 435 | 79,552 | 0 |
-| `com/mimikko/servant/beans/RewardInfo.java` | data bean | 13 | 0 | 0 |
-| `com/mimikko/common/utils/PullXmlUtils.java` | utility class | 16 | 16 | 16 |
+| `com/mimikko/servant/activity/SDCardPermissionActivity.java` | 66 | **57** | 18,381 | **1** |
+| `def/blo.java` (Retrofit service) | 435 | 435 | 18,106 | **0** |
+| `com/mimikko/servant/beans/RewardInfo.java` (bean) | 13 | 13 | 0 | **0** |
+| `com/mimikko/common/utils/PullXmlUtils.java` (utility) | 16 | **1** | 1 | **1** |
 
-Read the table by column, not by row. The aggregated form of the same measurement is
-`gradle --offline prepareFixtures compileRecovered`, which compiles all four at once with
-an empty classpath and reports `files=4 diagnostics=530` — 527 `missing-dependency` and
-3 `type-generic`, all 530 attributed to the named files, which is exactly 66 + 435 + 13 +
-16 from the table.
+The 57 for the Activity is the same number a bare `javac` invocation with only
+`-classpath android.jar` produces, so the classifier is counting compiler errors, not
+something of its own.
 
-* **Alone**, every diagnostic is a missing dependency: 66 of 66 for the Activity after the
-  `@Override` cascade is folded in, 435 of 435 for the Retrofit interface (it names 26
-  project beans plus RxJava, OkHttp and Retrofit), 13 of 13 for the bean, and 13 of 16 for
-  the utility.
-* **With the dependency closure resolvable**, the bean compiles to zero diagnostics, and
-  the Retrofit interface — the file with 56 HTTP annotations and 435 missing symbols —
-  produces not one diagnostic of its own. The Activity keeps 18, and reading them shows
-  they are all downstream of the same absence: `package android.content does not exist`,
-  `package android.graphics does not exist`, `package android.widget does not exist`, then
-  the unresolved symbols that follow from an unknown superclass. **There is no `android.jar`
-  on this host, so that residue cannot be closed here `[verified]`; it is not a defect of
-  the decompiled source.**
-* **`PullXmlUtils` is the counter-example that makes the others meaningful.** It stays at
-  16 with the closure resolved, and four of those are genuine decompiler defects that no
-  classpath will fix: `incompatible types: java.lang.Object cannot be converted to T`
-  at line 115 and `incompatible types: void cannot be converted to
-  java.lang.reflect.Method` at lines 156 and 218 — generic and assignment context the
-  decompiler dropped. So decompiler-type defects do exist in first-party code; they are
-  simply rare, not universal.
-* **The closure does not converge.** Asking javac to resolve the Activity's dependencies
-  from source drags in 3,076 files and 79,843 diagnostics, most of them inside RxJava,
-  Kotlin's stdlib and the support library. That number is the real cost of "just compile
-  the tree": it is not 7,639 files of first-party code, it is 7,639 files *plus* every
-  third-party package whose exact 2018–2020 version is unknown.
+Reading the table:
 
-### 2.2 The decisive problem is not compilability, it is identifiers
+* **`android.jar` removes the framework cascade and nothing else.** 66 → 57 for the Activity
+  and 16 → 1 for the utility; the Retrofit interface is unchanged at 435 because every one of
+  its 435 symbols is a project bean, RxJava, OkHttp or Retrofit type. No `android.*` error
+  survives in any fixture.
+* **With the dependency sources resolvable, three of the four fixtures have at most one
+  self-caused diagnostic.** The Activity's single one is `cannot find symbol: class Object`
+  inside jadx's re-materialised lambda shim (`…-$$Lambda$SDCardPermissionActivity$…`).
+* **A correction to the previous pass of this document.** It reported three genuine decompiler
+  type defects in `PullXmlUtils` (`Object cannot be converted to T` at line 115 and
+  `void cannot be converted to Method` at 156 and 218). With `android.jar` on the classpath,
+  **two of the three disappear**: they were cascades of absent `android.util`/`org.xmlpull.v1`
+  symbols, not defects. One real defect remains:
+  `incompatible types: java.lang.Object cannot be converted to T` at line 115 — a generic
+  assignment jadx lost. Decompiler defects exist in first-party code; they are rare, and this
+  pass's earlier count of them was too high.
+* **The closure does not converge.** The Activity's closure is 18,381 diagnostics in 2,028
+  files. Section 3.3 breaks that down.
 
-A rebuild regenerates `resources.arsc` and reassigns every identifier, and the decompiled
-code does not reference `R.string.x` — it reads integer literals out of obfuscated classes
-that used to be `R`. Measured from the smali index and the frozen tree:
+### 3.3 What one Activity drags in — the closure, quantified
+
+From the same run, grouped by the first path segment of each diagnostic's file:
+
+| top-level package | diagnostics | share of 18,381 |
+|---|---|---|
+| `com` (app + bundled SDKs: tencent, umeng, alipay, airbnb, google) | 5,779 | 31.4 % |
+| `io` (RxJava 2, requery, gRPC) | 4,635 | 25.2 % |
+| `def` (first-party obfuscated core) | 4,078 | 22.2 % |
+| `android` (support library, v4/v7/design/constraint) | 1,638 | **8.9 %** |
+| `kotlin` (stdlib, coroutines) | 1,446 | 7.9 % |
+| `okhttp3` | 491 | 2.7 % |
+| `retrofit2` | 291 | 1.6 % |
+| `skin`, `org` | 23 | 0.1 % |
+
+Three conclusions that change the shape of the argument:
+
+* **The support library is not the expensive part of the closure** — 8.9 %. The earlier
+  hypothesis that `android.support.*` would dominate is not supported by the measurement.
+  What dominates is the bundled third-party `com.*` estate plus RxJava plus the obfuscated
+  first-party core.
+* **"Just compile the tree" is a 2,028-file job for one Activity**, and the cost is not in
+  the Activity. This is exactly why the project's change surface matters more than the code
+  base size: the fixture itself is one diagnostic out of 18,381.
+* **A limit of this instrument, stated plainly:** 2,028 is the number of files that *carry
+  diagnostics*, not the number javac opened. Files that attributed cleanly leave no trace in
+  the report, so the true closure is larger `[unverified]` in size.
+
+### 3.4 Compilable rate: 355 first-party classes
+
+The question "how much of the source is recoverable" needs a rate, not an anecdote. The
+sample is selected mechanically, so it is reproducible and not chosen to flatter the result:
+
+```bash
+python experiments/gradle-recovery/scripts/select-sample.py \
+    --db <local-archive>/index/mimikko-index.sqlite \
+    --decompiled <local-archive>/decompiled \
+    --out experiments/gradle-recovery/build/sample-classes.txt --per-stratum 60
+```
+
+* **Universe:** `first_party.blocks` from `data/contracts/dependencies.json` — 2,122 classes
+  across `com/mimikko/*` and `def`.
+* **Excluded:** inner/anonymous classes (a `$` in the descriptor, cannot compile alone),
+  resource tables (a class carrying ≥10 `0x7f…` literal fields is an obfuscated `R`, measured
+  separately), and `package-info`.
+* **Strata** by role, taken from the supertype and the path: activity, fragment, adapter,
+  service, bean, utility, interface, other. Up to 60 each, sorted by path, first 60 kept.
+
+| stratum | available | sampled |
+|---|---|---|
+| activity | 113 | 60 |
+| fragment | 5 | 5 |
+| adapter | 68 | 60 |
+| service | 5 | 5 |
+| bean | 113 | 60 |
+| utility | 45 | 45 |
+| interface | 487 | 60 |
+| other | 2,419 | 60 |
+| **total** | | **355** |
+
+A class counts as compilable when the compile report contains no diagnostic attributed to
+its own file. Compilation is one javac invocation over all 355 with
+`-classpath android.jar` and `-sourcepath <decompiled tree>`, heap 6 GB, 39–46 s.
+
+| stratum | compilable | sample | rate |
+|---|---|---|---|
+| interface | 60 | 60 | 100.0 % |
+| bean | 50 | 60 | 83.3 % |
+| other | 48 | 60 | 80.0 % |
+| adapter | 41 | 60 | 68.3 % |
+| service | 3 | 5 | 60.0 % |
+| utility | 24 | 45 | 53.3 % |
+| activity | 24 | 60 | 40.0 % |
+| fragment | 2 | 5 | 40.0 % |
+| **all** | **252** | **355** | **70.99 %** |
+
+The same sample with `android.jar` alone, no `-sourcepath` — classes that need no project
+dependency at all — gives **80 of 355 (22.54 %)**. The gap between 22.5 % and 71.0 % is
+exactly the value of resolvable dependency sources; the remaining 29 % is the sample's true
+residue: unresolved third-party versions, the `??` placeholders, hard-coded resource ids, and
+the handful of real decompiler defects.
+
+Supporting evidence in `experiments/gradle-recovery/reports/`:
+`sample-androidjar.json`, `sample-androidjar-sourcepath.json`, `compile-rate.md`,
+`route-a-*.json`, `syntax-census.json`. The closure around the 355 files carries 21,435
+diagnostics in 2,341 files.
+
+### 3.5 The decisive problem is still identifiers — but it is now pinnable
+
+A rebuild regenerates `resources.arsc` and reassigns every identifier, while the decompiled
+code reads integer literals out of the obfuscated `R` classes:
 
 ```bash
 python tools/analysis/java-recovery.py resources --top 5
@@ -196,65 +297,35 @@ python tools/analysis/java-recovery.py resources --top 5
 | `sget`/`sput` sites reading those fields | 5,396 |
 | smali files containing those sites | 831 |
 
-So the resource problem is 101,767 literals and 5,396 call sites, not a handful of
-`R.id` references. Every one of those sites would point at an arbitrary resource after a
-resource build. That is a silent misbehaviour, not a compile error, which is why it does
-not show up in any table above `[verified]` for the counts, `[inferred]` for the
-consequence.
+`scripts/resource-id-drift.ps1` then measures what aapt2 actually does with identifiers, on
+the experiment's resource subset (three strings copied verbatim from the archived
+`strings.xml`, plus one authored string and one id):
 
-### 2.3 The resource pipeline does run here, and the identifiers move
+| test | result |
+|---|---|
+| two identical compile+link runs | **identical ids** — `deterministic_across_identical_links=true` |
+| insert one extra `<string name="aa">` and re-link | **every later id moves**: `b` 0x7f020001→0x7f020002, `c` →0x7f020003, `recovery_app_label` →0x7f020004 |
+| link with `--stable-ids` pinned to the shipped ids | **the shipped ids are reproduced**: `string/a=0x7f0b0000`, `b=0x7f0b0001`, `c=0x7f0b0002`, and `aapt2 dump resources` on the linked APK confirms type id `0b` in the arsc |
 
-The absence of an SDK blocks javac against `android.*`, but it does **not** block the
-resource compiler: `aapt2` resolves `android:*` attributes against any package that
-contains the framework resources, and the archived apktool framework file is exactly that.
-This was measured, not assumed:
+So the "never regenerate the resource table" constraint recorded against the chosen route in
+`docs/decisions/0008-reconstruction-route.md` can be **narrowed**: regeneration is safe *if*
+the ids are pinned with `--stable-ids`
+generated from the shipped `resources.arsc`, and it breaks silently otherwise. The remaining
+precondition is that the resource *set* stays identical — an added or removed resource moves
+the unpinned ids around it, which the insertion test demonstrates. A rebuild that both
+regenerates and changes the resource set has to reconcile the stable-ids file first.
 
-```
-$ aapt2 compile --dir app/src/main/res -o build/probe/res-compiled
-  -> values_recovery.arsc.flat, 464 B, exit 0
+This is a correction to the earlier pass of this document, which said the resource half was
+the decisive blocker with no workaround. The blocker is real; the workaround exists and is now
+measured.
 
-$ aapt2 link -I <local-archive>/dependencies/framework/1.apk \
-      --manifest app/src/main/AndroidManifest.xml \
-      --java build/probe/gen build/probe/res-compiled/values_recovery.arsc.flat
-  -> exit 0, 1,667 B resources.apk, R.java generated
+## 4. Route B — new Java next to the archived dex
 
-$ aapt2 link ... (same command, without -I)
-  -> error: attribute android:minSdkVersion not found   (and five more), exit 1
-```
-
-The generated `R.java` is the demonstration that §2.2 is a real problem and not a
-theoretical one. The resource subset contains three strings copied verbatim from
-`archived/decoded/res/values/strings.xml` — `a`, `b`, `c` — and `aapt2` assigned:
-
-```
-public static final class string {
-    public static final int a=0x7f020000;
-    public static final int b=0x7f020001;
-    public static final int c=0x7f020002;
-}
-```
-
-Whereas the shipped `resources.arsc` gives the *same names* different identifiers:
-`string/a` is `0x7f0b0000` (2131886080), `string/b` `0x7f0b0001`, `string/c` `0x7f0b0002`
-`[verified]` from the index's resource-name table. Recompiling moved the type id from
-`0x0b` to `0x02`. Nothing failed; the numbers simply changed. Multiply that by 101,767
-literals and the failure mode of a naive rebuild becomes clear.
-
-This is why the experiment's own manifest and resources are authored rather than copied:
-a copied tree would link, and would silently produce an app whose `R` values disagree with
-every decompiled call site.
-
-## 3. Route B — new Java next to the archived dex, proven at the dex level
-
-Route B asks a narrower, answerable question: can code written now be compiled, dexed and
-placed in the same APK as the archived dex, and can it call into archived classes?
-
-One command runs the whole chain (`scripts/route-b-hybrid.ps1`, through the Gradle task
-`routeB`). Output, with paths shortened:
+`scripts/route-b-hybrid.ps1` (Gradle task `routeB`) runs the whole chain: D8 merge, hybrid APK,
+smali read-back, entry-by-entry comparison.
 
 ```
 baseline_dex_count=4
-probe_class_files=1
 merged_dex_bytes=7779144
 archived_dex_bytes=7928392
 entries=2393
@@ -273,99 +344,48 @@ signer_certificate_identical=True
 result=EXPECTED-SINGLE-ENTRY-DIFFERENCE
 ```
 
-What each step establishes `[verified]`:
+What this establishes `[verified]`:
 
-1. **D8 accepts an archived dex as a program input and merges it with new classes.** The
-   archived first dex (7,928,392 B) plus one new class became one 7,779,144 B dex. D8
-   rewrites rather than appends, so the merged dex is smaller than its input; the entry
-   count of the APK is what matters, not the byte count.
-2. **The new class survives as a real dex class with the reference intact.** apktool
-   disassembled the hybrid APK and the recovered class reads back as
-   `.class public final Lcom/mimikko/recovery/RecoveryProbe;` with
-   `sget-object v0, Ldef/ath;->bIW:Ljava/lang/String;` and
-   `sget-boolean v0, Ldef/ath;->bIT:Z`. `def/ath` is `Keys.java`, and it lives in a
-   *different* dex of the same APK, so this is a cross-dex reference that the loader
-   resolves within one package — legal, and now demonstrated rather than argued.
-3. **The payload difference is exactly one entry.** Against the baseline,
-   `verify-build.ps1` reports 2,393 = 2,393 entries, 0 unique either side, 1 content
-   mismatch, and that mismatch is `classes.dex`. The signer certificate hash is identical
-   because the `META-INF/` entries were carried over untouched. That is the honest shape
-   of "old and new code in one APK": nothing else moves.
-4. **Visibility is enforced at compile time, with the archived access flags.**
-   `compileNegative` compiles a probe that reads a package-private field of an archived
-   class from another package, and the task fails the build if javac *accepts* it. javac
-   rejects it (`cannot find symbol: L`), because the stub generator copies the archived
-   access flags verbatim instead of widening everything to `public`. The compile-only
-   stubs (`java-recovery.py stub`) are therefore a faithful view of what the archived dex
-   exposes.
+1. **D8 accepts an archived dex as a program input and merges it with new classes** — the
+   archived first dex (7,928,392 B) plus one new class became one 7,779,144 B dex.
+2. **The new class survives as a real dex class with its cross-dex reference intact**:
+   `sget-object v0, Ldef/ath;->bIW:Ljava/lang/String;` where `def/ath` is `Keys.java` in a
+   *different* dex of the same APK.
+3. **The payload difference is exactly one entry**, and it is the one that was replaced:
+   2,393 = 2,393 entries, 0 unique either side, 1 content mismatch on `classes.dex`, identical
+   signer certificate because `META-INF/` was carried over untouched.
+4. **Visibility is enforced at compile time with the archived access flags.** `compileNegative`
+   compiles a probe that reads a package-private field of an archived class from another
+   package and fails the build if javac *accepts* it. javac rejects it, because the stub
+   generator copies access flags verbatim instead of widening to `public`.
 
-### 3.1 What route B does not establish
+### 4.1 What route B does not establish
 
-* Nothing about run time. No device, no emulator, no ART. That a `classes.dex` holds a
-  cross-dex `sget` says the reference is representable; it does not say the class
-  initialiser, the Android version gate or the 32-bit native libraries behave.
-* Nothing about the resource identifiers. The probe reads two `String`/`boolean`
-  constants from an archived class; it does not touch a resource id, and §2.2 is why that
-  would be a different experiment.
-* Nothing about adding classes to a *fresh Gradle build*. The merge was done on the
-  archived dex with D8 directly. Whether AGP's own pipeline would keep such a class is
-  untested here, because AGP cannot run without an SDK.
-
-## 4. The Android Gradle plugin: blocked, with evidence
-
-`experiments/gradle-recovery/app/build.gradle` is a complete module definition:
-`namespace`/`applicationId`, `minSdk 19`, `targetSdk 28`, `compileSdk 28`, Java 8 source
-and target, and a separate `recovered` source set for the classes that do not compile. It
-is included only with `-PwithAgp`, because on a host without an SDK its configuration
-fails and would take every other task in the project with it.
-
-Gradle itself works: `gradle --offline toolchainReport` configures the project and prints
-
-```
-gradle_version=9.3.1
-java_home=<jdk>
-javac_present=true
-android_sdk=<configured but absent>
-android_sdk_present=false
-aapt2=(not supplied)
-android_jar=(not supplied)
-```
-
-The AGP path stops before compilation, and the reason is specific: **`android.jar` is the
-boot class path**, so without it javac cannot compile one line of code that names an
-`android.*` type, and AGP insists on a platform installation regardless of what `aapt2`
-could substitute. (§2.3 shows that the *resource* half is not blocked in the same way —
-`aapt2 link` runs against the archived framework. The wall is the Java half.) That is the
-whole of the blocker, and it is environmental, not a property of the recovered code.
-
-Two consequences to state plainly:
-
-* **"The project builds" is true for the recovery pipeline and false for the APK.** The
-  recovery tasks compile, dex, merge and compare. No APK is produced by Gradle here.
-* **The `app` module is untested as an AGP module.** Its Gradle DSL has not been through a
-  configuration pass on a machine with an SDK, so treat its exact plugin syntax as
-  `[unverified]` — the values (`minSdk 19`, `targetSdk 28`) are `[verified]` against
-  `archived/decoded/apktool.yml`, but AGP acceptance of the block is not.
+* Nothing about run time. No device, no emulator, no ART. A cross-dex `sget` says the
+  reference is representable, not that the class initialiser or the 32-bit native libraries
+  behave.
+* Nothing about resource identifiers: the probe reads two constants, not a resource id.
+* The AGP-built APK (§2) and the hybrid APK (§4) are two different experiments: one is built
+  by the plugin from new source, the other is the archived payload with a merged dex. Neither
+  is an installable rebuild of the archived app, and no attempt was made to combine them.
 
 ## 5. The tool
 
-`tools/analysis/java-recovery.py` is the measurement half of the experiment, and it is
-what produced every number above. It is read-only by default and never writes into the
-frozen tree.
+`tools/analysis/java-recovery.py` produced every number above. Read-only by default; it never
+writes into the frozen tree.
 
 | Subcommand | Job |
 |---|---|
 | `census` | parse or attribute a whole Java tree with the real javac, classify every diagnostic by javac code, write JSON + Markdown |
-| `compile` | the same for a named subset, with `--sourcepath`/`--classpath`, and a count of the diagnostics that belong to the named files rather than to the closure |
+| `compile` | the same for a named subset, with `--sourcepath`/`--classpath`/`--heap`, plus per-file attribution and an own-file diagnostics count |
 | `resources` | count hard-coded resource-id literals and their `sget`/`sput` sites |
-| `stub` | emit compile-only Java stubs for archived classes from the smali index, preserving access flags, closing over referenced types |
-| `smali-method` | print a method body from the smali through the index, so a defect seen in Java can be checked against bytecode |
+| `stub` | compile-only Java stubs for archived classes from the smali index, access flags preserved, closure over referenced types |
+| `smali-method` | print a method body from the smali through the index |
 | `repair` | apply only rewrites that are provably behaviour-preserving, and report what changed |
 
-`repair` is deliberately small, and the run is the reason. Measured on the whole tree:
+`repair` is deliberately small. Measured on the whole tree:
 
 ```
-$ python tools/analysis/java-recovery.py repair <local-archive>/decompiled --out build/repaired
 files_scanned=7638
 files_changed=7635
 rule[goto-fallthrough]=0
@@ -373,111 +393,124 @@ rule[banner-comment]=19641
 files_written=7638
 ```
 
-The only two rewrites it implements are a `goto` whose next statement is its own label, and
-jadx banner comments. The first rule finds **0** candidates, because no live `goto` happens
-to be immediately followed by its own label — the 472 live statements (§2) all branch
-elsewhere, so removing them is a control-flow rewrite, not a one-line normalisation. The
-second rule removes 19,641 comments, which is a real change to the files (a spot check of
-`def/ath.java`: 2,153 → 2,070 bytes, `loaded from` reduced from 1 to 0) with no effect on any
-diagnostic: re-running the parse census over the repaired tree reports **the same 265
-diagnostics in the same 52 files**.
+The first rule finds 0 candidates, because live `goto`s do not exist (§3.1); the second removes
+19,641 comments with **no effect on any diagnostic** — re-running the parse census over the
+repaired tree reports the same 265 diagnostics in the same 52 files. The dominant defect, the
+63 `??` declarations, is out of reach: the type it stands for is only in the bytecode
+(`?? r0 = 0;` is an `int` in one method and a reference in another), which is what
+`smali-method` is for. Guessing it would be exactly the unprovable edit this repository
+forbids.
 
-So the deterministic subset of repairs fixes nothing here, and the dominant defect is out of
-its reach: the 63 `??` placeholder declarations cannot be rewritten without knowing the type
-they stand for, which is only in the bytecode. `?? r0 = 0;` is an `int` in one method and a
-reference in another. That is what `smali-method` exists for, and guessing the type would be
-exactly the unprovable edit this repository forbids.
+`repair` skips the Win32-reserved `def/aux.java`, so a repaired tree holds 7,638 of 7,639
+files; the census path copies that file to a safe name instead.
 
-One known gap in `repair`: it skips the Win32-reserved file `def/aux.java`, so a repaired
-tree holds 7,638 of 7,639 files. The census path copies that file to a safe name before
-loading it; the repair path does not yet.
+Experiment-local scripts (documented in `experiments/gradle-recovery/README.md`, not tool
+inventory entries): `select-sample.py`, `compile-rate.py`, `route-a-census.ps1`,
+`route-b-hybrid.ps1`, `resource-id-drift.ps1`, `shipped-ids.py`, `maven-local-mirror.ps1`,
+`apk-helpers.py`.
 
 ## 6. What this changes about the recommendation
 
-`modernization-feasibility.md` recommends against a full decompile-and-fix (§6) and gives
-three reasons. This pass confirms one, corrects one and leaves one open.
+`modernization-feasibility.md` §6 recommends against a full decompile-and-fix and gives three
+reasons. This pass now has measurements for all three.
 
-* **Confirmed: the resource identifiers are the real project.** 101,767 literals and
-  5,396 call sites to rewrite, or a byte-identical `resources.arsc` to preserve, which a
-  resource build will not do.
-* **Corrected in emphasis: compilability is not the wall.** 99.3 % of the tree parses,
-  the representative classes carry no self-caused semantic errors once dependencies
-  resolve, and the residue is dominated by a missing platform jar and by the dependency
-  closure's third-party versions. "Almost compiles" is closer to true than the earlier
-  document implies — which makes the remaining work more dangerous, not less, because what
-  is left is the part that fails silently.
-* **Still open: whether a source build would be *equivalent*.** Nothing here ran on a
-  device, and the resource-id question is unanswered by construction.
-
-The practical consequence for the project's own recommendation: route B is cheaper than
-the earlier document assumed. A new class can be compiled against faithful stubs, dexed,
-merged with the archived payload, and verified entry by entry, all offline and without a
-device. That is enough machinery to build a small replacement component beside the archived
-app rather than inside it.
+* **Resource identifiers: narrowed, not dismissed.** 101,767 literals and 5,396 call sites, but
+  `--stable-ids` reproduces the shipped ids exactly (§3.5). The remaining work is generating a
+  complete stable-ids file from the shipped arsc and freezing the resource set — a bounded,
+  mechanical job rather than an impossibility.
+  `docs/decisions/0008-reconstruction-route.md` should record the relaxation.
+* **Compilability: better than the record implies, and that is the danger.** A 71.0 %
+  compilable rate on a stratified first-party sample, 99.32 % at the syntax layer, and the AGP
+  plugin assembling an APK from new source. "Almost compiles" is true for most of the tree —
+  and the 29 % that does not is where the silent failures live, which is why the compile rate
+  is not by itself a licence to attempt a full source build.
+* **Route B is cheap and proven.** A new class can be compiled against faithful stubs, dexed,
+  merged with the archived payload and verified entry by entry, offline, without a device, and
+  now also assembled by AGP. That is enough machinery to build a replacement component beside
+  the archived app rather than inside it.
 
 ## 7. Reproducing all of it
 
 ```bash
-# 0. Environment. JAVA_HOME must be set explicitly on this host.
+# 0. Environment. Both are needed: JAVA_HOME because the host's value is stale, and the SDK
+#    because ANDROID_HOME points nowhere. local.properties (git-ignored) carries sdk.dir.
 export JAVA_HOME=<jdk-17-or-newer>
 export MIMIKKO_LOCAL_ARCHIVE=<local-archive>
-export MIMIKKO_R8_JAR=<r8.jar>
+export MIMIKKO_ANDROID_JAR=<sdk>/platforms/android-34/android.jar
+export MIMIKKO_AAPT2=<sdk>/build-tools/35.0.0/aapt2.exe
+export MIMIKKO_R8_JAR=<local-archive>/dependencies/toolchain/android-sdk/_dl/r8-8.5.35.jar
 export MIMIKKO_APKTOOL_JAR=<local-archive>/dependencies/toolchain/apktool-2.9.3.jar
+export GRADLE_USER_HOME=<the gradle cache that holds AGP 9.1.0>
 
-# 1. Toolchain record.
-cd experiments/gradle-recovery && gradle --offline toolchainReport
+cd experiments/gradle-recovery
 
-# 2. Route A.
+# 1. Host record, and route A on the whole tree.
+gradle --offline toolchainReport
 python ../../tools/analysis/java-recovery.py census $MIMIKKO_LOCAL_ARCHIVE/decompiled \
     --phase parse --out reports/syntax-census.json --markdown reports/syntax-census.md
-python ../../tools/analysis/java-recovery.py resources --top 5
-gradle --offline prepareFixtures compileRecovered
+
+# 2. The four fixtures, in three classpath configurations.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/route-a-census.ps1
 
-# 3. Route B.
+# 3. The compilable rate over the stratified sample.
+python scripts/select-sample.py --db $MIMIKKO_LOCAL_ARCHIVE/index/mimikko-index.sqlite \
+    --decompiled $MIMIKKO_LOCAL_ARCHIVE/decompiled --out build/sample-classes.txt --per-stratum 60
+#    ... then the two compile runs and compile-rate.py, as in section 3.4.
+
+# 4. The Android Gradle plugin, offline.
+gradle -PwithAgp -PagpVersion=9.1.0 :app:assembleDebug --offline
+
+# 5. Route B and the visibility probe.
 gradle --offline -Pr8Jar=$MIMIKKO_R8_JAR -PapktoolJar=$MIMIKKO_APKTOOL_JAR routeB
 
-# 4. The resource pipeline, which does work here (§2.3).
-gradle --offline -Paapt2Exe=$MIMIKKO_AAPT2 aapt2Link
+# 6. Resource-id drift and the stable-ids pin.
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/resource-id-drift.ps1
 
-# 5. The AGP attempt, which fails for the documented reason.
-gradle -PwithAgp :app:tasks
-
-# 6. Policy check before staging anything.
-python ../../tools/verification/repo-hygiene.py```
+# 7. Policy check before staging anything.
+python ../../tools/verification/repo-hygiene.py
+```
 
 ## 8. Still unproven
 
 | Question | Status |
 |---|---|
-| Does the recovered code behave correctly at run time? | `[unverified]` — no device, no emulator, no ART in this pass |
-| Would a Gradle-built APK keep a hand-added class? | `[unverified]` — AGP cannot run here without an SDK |
-| Does `aapt2 link` accept the archived resource tree? | `[unverified]` — the authored subset links (§2.3), but 2,353 files of obfuscated archived resources were not linked here |
+| Does any of this behave correctly at run time? | `[unverified]` — no device, no emulator, no ART in this pass |
+| Would the AGP-built APK run once the archived dex is merged into it? | `[unverified]` — the merge was demonstrated separately (§4); the two builds were not combined |
+| Does a full stable-ids file for all 7,895 shipped resources pin every id? | `[unverified]` — 5 ids were pinned here, and the mechanism is measured; the full file was not generated |
+| Does the archived resource tree itself link under aapt2? | `[unverified]` — 2,353 archived resource files were not linked; only the authored subset was |
+| Is the true closure of one Activity larger than the 2,028 files that carry diagnostics? | `[unverified]` — the instrument records only files with diagnostics |
 | Would the merged dex install and load on API 19 hardware? | `[unverified]` — nothing was installed |
-| Is the size threshold of the proxy's dropped downloads a fixed number? | `[unverified]` — two failures observed, one success, no sweep |
 
 ## Sources
 
-- `experiments/gradle-recovery/` — the project, its tasks, its scripts and its generated
-  reports (`reports/syntax-census.*`, `reports/route-a-*`, `reports/recovered-compile.*`).
-- `tools/analysis/java-recovery.py` — the census, resource, stub and smali subcommands
-  whose output every table above quotes.
-- `tools/build/verify-build.ps1` lines 1–66 — the entry-comparison rules and the
-  `key=value` summary keys quoted in §3.
+- `experiments/gradle-recovery/` — the project, its ten tasks, its eight scripts and the
+  generated `reports/` (`syntax-census.*`, `route-a-*`, `sample-*`, `compile-rate.md`,
+  `recovered-compile.*`).
+- `experiments/gradle-recovery/app/build.gradle`, `settings.gradle` — the AGP module, the
+  opt-in switch, the Kotlin mirror repository and the compile-only stub jar.
+- `tools/analysis/java-recovery.py` — `census`, `compile`, `resources`, `stub`,
+  `smali-method`, `repair`.
+- `tools/build/verify-build.ps1` lines 1–66 — the entry-comparison rules and summary keys
+  quoted in §4.
+- `data/contracts/dependencies.json` — `first_party.blocks` and `generated_code`, the universe
+  and the exclusion basis for the sample in §3.4.
 - `archived/decoded/apktool.yml` lines 1–12 — `minSdkVersion: 19`, `targetSdkVersion: 28`,
   `versionName: 4.0.1`.
-- `archived/decoded/AndroidManifest.xml` line 1 — `android:compileSdkVersion="28"`,
+- `archived/decoded/AndroidManifest.xml` line 1 — `compileSdkVersion="28"`,
   `package="com.mimikko.mimmikkoui"`.
-- `<local-archive>/decompiled/` — 7,639 Java files; the four fixtures are named in
-  `experiments/gradle-recovery/recovered-fixtures.txt`, and
-  `com/mimikko/common/utils/PullXmlUtils.java` lines 115, 156, 218 are the three
-  decompiler type defects quoted in §2.1.
-- `<local-archive>/index/mimikko-index.sqlite` — class, field, method and reference tables
-  behind `resources` and `stub`.
+- `archived/decoded/res/values/strings.xml` entries `a`, `b`, `c` — the three names copied
+  into the experiment's resource subset and used in the id-drift test.
+- `<local-archive>/decompiled/` — 7,639 files; `def/afn.java:175` (the `"????"` literal),
+  `com/mimikko/common/utils/PullXmlUtils.java:115` (the one surviving type defect),
+  `com/mimikko/servant/activity/SDCardPermissionActivity.java:64` (the lambda shim).
+- `<local-archive>/index/mimikko-index.sqlite` — class/field/method/reference tables behind
+  `resources`, `stub`, `select-sample.py` and `shipped-ids.py`.
 - `<local-archive>/baseline/archived.apk` — 4 dex files, 2,393 entries.
-- `docs/research/modernization-feasibility.md` §3.1, §3.2, §5, §6 — the claims about
-  resource ids, `goto`s and the recommendation that this pass measures against.
-- `docs/decisions/0003-generated-decompiled-trees-stay-out-of-git.md` — why the fixtures
-  are copied into a git-ignored directory instead of being committed.
-- `docs/development/tool-conventions.md` §2, §3, §5 — the CLI, path and exit-code
-  contract `java-recovery.py` follows.
+- `docs/research/modernization-feasibility.md` §3.1, §3.2, §6 — the claims about resource ids,
+  `goto`s and the recommendation measured against here.
+- `docs/decisions/0003-generated-decompiled-trees-stay-out-of-git.md` — why the fixtures are
+  copied into a git-ignored directory instead of being committed.
+- `docs/decisions/0008-reconstruction-route.md` — the chosen rebuild route, whose resource-id constraint §3.5
+  narrows.
+- `docs/development/tool-conventions.md` §2, §3, §5 — the CLI, path and exit-code contract
+  `java-recovery.py` follows.

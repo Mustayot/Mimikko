@@ -376,10 +376,16 @@ def summarise(data, root):
     by_cat = collections.Counter()
     by_code = collections.Counter()
     by_file = collections.Counter()
+    by_pkg = collections.Counter()
     for d in diags:
         by_cat[classify(d.get("code"), d.get("message"))] += 1
         by_code[d.get("code")] += 1
         by_file[d.get("file")] += 1
+        # Attribution by top-level package answers the question the total hides: when a
+        # compile with -sourcepath reports tens of thousands of diagnostics, this says how
+        # much of it belongs to third-party packages that were pulled in as dependencies.
+        path = (d.get("file") or "").replace("\\", "/")
+        by_pkg[path.split("/")[0] if "/" in path else "(root)"] += 1
     summary = {
         "phase": data.get("phase"),
         "files": data.get("files"),
@@ -388,7 +394,9 @@ def summarise(data, root):
         "files_with_diagnostics": len(by_file),
         "by_category": dict(by_cat.most_common()),
         "by_code": dict(by_code.most_common(40)),
-        "top_files": [{"file": rel(f, root), "diagnostics": n} for f, n in by_file.most_common(20)],
+        "by_top_package": dict(by_pkg.most_common(20)),
+        "per_file": [{"file": f, "diagnostics": n} for f, n in sorted(by_file.items(), key=lambda kv: (-kv[1], kv[0]))],
+        "top_files": [{"file": f, "diagnostics": n} for f, n in by_file.most_common(20)],
     }
     return summary, diags
 
@@ -452,7 +460,7 @@ def cmd_census(args):
         if not files:
             fail("no .java files under %s" % root, 2)
         out_json = args.out or os.path.join(tempfile.mkdtemp(prefix="java-recovery-out-"), "census.json")
-        data = driver.run(args.phase, files, out_json, sourcepath=args.sourcepath, classpath=args.classpath)
+        data = driver.run(args.phase, files, out_json, sourcepath=args.sourcepath, classpath=args.classpath, heap=getattr(args, 'heap', '2g'))
     finally:
         driver.cleanup()
 
@@ -462,7 +470,8 @@ def cmd_census(args):
     if args.out:
         ensure_parent(args.out)
         with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump({"summary": summary, "diagnostics": diags}, fh, indent=1, ensure_ascii=False)
+            payload = {"summary": summary} if getattr(args, "summary_only", False) else {"summary": summary, "diagnostics": diags}
+            json.dump(payload, fh, indent=1, ensure_ascii=False)
     if args.markdown:
         ensure_parent(args.markdown)
         with open(args.markdown, "w", encoding="utf-8") as fh:
@@ -477,11 +486,16 @@ def cmd_census(args):
     return 1 if summary["diagnostics"] else 0
 
 
+def read_list_file(path):
+    """One path per line. A UTF-8 BOM is tolerated: PowerShell writes one by default."""
+    with open(path, encoding="utf-8-sig") as fh:
+        return [line.strip() for line in fh if line.strip()]
+
+
 def cmd_compile(args):
     files = list(args.files)
     if args.list:
-        with open(args.list, encoding="utf-8") as fh:
-            files += [line.strip() for line in fh if line.strip()]
+        files += read_list_file(args.list)
     if not files:
         fail("no input files; pass paths or --list", 2)
     missing = [f for f in files if not os.path.isfile(f)]
@@ -490,7 +504,7 @@ def cmd_compile(args):
     driver = Driver(java_home(args.javac))
     try:
         out_json = args.out or os.path.join(tempfile.mkdtemp(prefix="java-recovery-out-"), "compile.json")
-        data = driver.run(args.phase, files, out_json, sourcepath=args.sourcepath, classpath=args.classpath)
+        data = driver.run(args.phase, files, out_json, sourcepath=args.sourcepath, classpath=args.classpath, heap=getattr(args, 'heap', '2g'))
     finally:
         driver.cleanup()
     if args.root:
@@ -509,7 +523,8 @@ def cmd_compile(args):
     if args.out:
         ensure_parent(args.out)
         with open(args.out, "w", encoding="utf-8") as fh:
-            json.dump({"summary": summary, "diagnostics": diags}, fh, indent=1, ensure_ascii=False)
+            payload = {"summary": summary} if getattr(args, "summary_only", False) else {"summary": summary, "diagnostics": diags}
+            json.dump(payload, fh, indent=1, ensure_ascii=False)
     if args.markdown:
         ensure_parent(args.markdown)
         with open(args.markdown, "w", encoding="utf-8") as fh:
@@ -963,6 +978,9 @@ def build_parser():
     p.add_argument("--sourcepath")
     p.add_argument("--classpath")
     p.add_argument("--javac", help="path to javac.exe")
+    p.add_argument("--heap", default="2g", help="heap for the javac driver JVM, e.g. 6g for a whole-tree attribution")
+    p.add_argument("--summary-only", dest="summary_only", action="store_true",
+                   help="write only the summary to --out, not the per-diagnostic list (keeps a big closure report small)")
     p.set_defaults(func=cmd_census)
 
     p = sub.add_parser("compile", help="attribute a named subset of files")
@@ -975,6 +993,9 @@ def build_parser():
     p.add_argument("--sourcepath")
     p.add_argument("--classpath")
     p.add_argument("--javac", help="path to javac.exe")
+    p.add_argument("--heap", default="2g", help="heap for the javac driver JVM, e.g. 6g for a large closure")
+    p.add_argument("--summary-only", dest="summary_only", action="store_true",
+                   help="write only the summary to --out, not the per-diagnostic list (keeps a big closure report small)")
     p.set_defaults(func=cmd_compile)
 
     p = sub.add_parser("resources", help="count hard-coded resource-id literals")

@@ -14,9 +14,18 @@
    "compiler.err.doesnt.exist": 4,
    "compiler.err.prob.found.req": 3
   },
+  "by_top_package": {
+   "com": 16
+  },
+  "per_file": [
+   {
+    "file": "com/mimikko/common/utils/PullXmlUtils.java",
+    "diagnostics": 16
+   }
+  ],
   "top_files": [
    {
-    "file": "../../Mimikko/com/mimikko/common/utils/PullXmlUtils.java",
+    "file": "com/mimikko/common/utils/PullXmlUtils.java",
     "diagnostics": 16
    }
   ],

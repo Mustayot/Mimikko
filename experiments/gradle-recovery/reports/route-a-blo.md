@@ -19,4 +19,4 @@
 
 | file | diagnostics |
 |---|---|
-| `../../Mimikko/def/blo.java` | 435 |
+| `def/blo.java` | 435 |

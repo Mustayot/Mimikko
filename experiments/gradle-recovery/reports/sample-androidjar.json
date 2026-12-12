@@ -1,0 +1,1231 @@
+{
+ "summary": {
+  "phase": "analyze",
+  "files": 355,
+  "outcome": "ok",
+  "diagnostics": 9313,
+  "files_with_diagnostics": 275,
+  "by_category": {
+   "missing-dependency": 9044,
+   "type-generic": 222,
+   "modifier-access": 31,
+   "other": 12,
+   "syntax": 4
+  },
+  "by_code": {
+   "compiler.err.cant.resolve.location": 5501,
+   "compiler.err.doesnt.exist": 2030,
+   "compiler.err.method.does.not.override.superclass": 594,
+   "compiler.err.cant.resolve": 522,
+   "compiler.err.cant.resolve.location.args": 345,
+   "compiler.err.non-static.cant.be.ref": 83,
+   "compiler.err.prob.found.req": 61,
+   "compiler.err.cant.deref": 53,
+   "compiler.err.cant.resolve.args": 52,
+   "compiler.err.mod.not.allowed.here": 29,
+   "compiler.err.ref.ambiguous": 19,
+   "compiler.err.cant.apply.symbols": 4,
+   "compiler.err.name.clash.same.erasure.no.override.1": 4,
+   "compiler.err.not.encl.class": 4,
+   "compiler.err.illegal.start.of.expr": 2,
+   "compiler.err.operator.cant.be.applied.1": 2,
+   "compiler.err.expected": 1,
+   "compiler.err.cyclic.inheritance": 1,
+   "compiler.err.intf.expected.here": 1,
+   "compiler.err.override.meth": 1,
+   "compiler.err.override.static": 1,
+   "compiler.err.override.weaker.access": 1,
+   "compiler.err.report.access": 1,
+   "compiler.err.name.clash.same.erasure.no.hide": 1
+  },
+  "by_top_package": {
+   "com": 8992,
+   "def": 321
+  },
+  "per_file": [
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/RestoreBackupActivity.java",
+    "diagnostics": 381
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.java",
+    "diagnostics": 239
+   },
+   {
+    "file": "com/mimikko/servant/utils/g.java",
+    "diagnostics": 237
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java",
+    "diagnostics": 220
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/beans/models/ScheduleEntity.java",
+    "diagnostics": 187
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/sign/SignActivity.java",
+    "diagnostics": 181
+   },
+   {
+    "file": "com/mimikko/mimikkoui/share_feature/ShareActivity.java",
+    "diagnostics": 158
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/amway/DailyAmwayListActivity.java",
+    "diagnostics": 153
+   },
+   {
+    "file": "com/mimikko/servant/service/ServantControllerService.java",
+    "diagnostics": 137
+   },
+   {
+    "file": "com/mimikko/common/network/a.java",
+    "diagnostics": 128
+   },
+   {
+    "file": "com/mimikko/mimikkoui/compressor/compression/b.java",
+    "diagnostics": 123
+   },
+   {
+    "file": "com/mimikko/mimikkoui/analytics/bugly/a.java",
+    "diagnostics": 122
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/amway/DailyAmwayDetailActivity.java",
+    "diagnostics": 119
+   },
+   {
+    "file": "com/mimikko/mimikkoui/eyeshield/setting/EyeShieldSettingActivity.java",
+    "diagnostics": 114
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news/NewsActivity.java",
+    "diagnostics": 109
+   },
+   {
+    "file": "com/mimikko/servant/utils/d.java",
+    "diagnostics": 107
+   },
+   {
+    "file": "com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java",
+    "diagnostics": 106
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/resignin/ReSignActivity.java",
+    "diagnostics": 103
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_store/ui/WebShopActivity.java",
+    "diagnostics": 103
+   },
+   {
+    "file": "com/mimikko/servant/utils/f.java",
+    "diagnostics": 103
+   },
+   {
+    "file": "com/mimikko/mimikkoui/weather_widget_feature/beans/models/WeatherPluginItemEntity.java",
+    "diagnostics": 97
+   },
+   {
+    "file": "com/mimikko/common/AppBaseLife.java",
+    "diagnostics": 96
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/adapters/a.java",
+    "diagnostics": 96
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java",
+    "diagnostics": 94
+   },
+   {
+    "file": "com/mimikko/schedule/adapters/ScheduleListAdapter.java",
+    "diagnostics": 94
+   },
+   {
+    "file": "com/mimikko/mimikkoui/analytics/bugly/UpgradeActivity.java",
+    "diagnostics": 93
+   },
+   {
+    "file": "com/mimikko/mimikkoui/ui_toolkit_library/adapter/BaseRecyclerAdapter.java",
+    "diagnostics": 92
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/bangumi/ui/BangumiSearchActivity.java",
+    "diagnostics": 91
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/durban/DurbanActivity.java",
+    "diagnostics": 91
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java",
+    "diagnostics": 85
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/ui/GalleryAlbumActivity.java",
+    "diagnostics": 84
+   },
+   {
+    "file": "com/mimikko/mimikkoui/desktopresolver/ResolverEmuiActivity.java",
+    "diagnostics": 79
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpActivity.java",
+    "diagnostics": 79
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.java",
+    "diagnostics": 77
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/utils/ScheduleUtils.java",
+    "diagnostics": 74
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/ui/GalleryActivity.java",
+    "diagnostics": 72
+   },
+   {
+    "file": "com/mimikko/common/utils/eventbus/a.java",
+    "diagnostics": 67
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.java",
+    "diagnostics": 67
+   },
+   {
+    "file": "def/bcq.java",
+    "diagnostics": 67
+   },
+   {
+    "file": "com/mimikko/mimikkoui/city_picker/CityPickerActivity.java",
+    "diagnostics": 66
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/record/SignRecordActivity.java",
+    "diagnostics": 66
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/game/GameActivity.java",
+    "diagnostics": 66
+   },
+   {
+    "file": "com/mimikko/common/utils/AutoAdapter.java",
+    "diagnostics": 64
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperMainAdapter.java",
+    "diagnostics": 61
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/ui/servicepage/a.java",
+    "diagnostics": 60
+   },
+   {
+    "file": "com/mimikko/common/utils/g.java",
+    "diagnostics": 59
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/utils/db/CustomSchemaUpdater.java",
+    "diagnostics": 59
+   },
+   {
+    "file": "com/mimikko/user/function/feedback/detail/FeedbackDetailAdapter.java",
+    "diagnostics": 59
+   },
+   {
+    "file": "com/mimikko/mimikkoui/analytics/AnalyticsAppLife.java",
+    "diagnostics": 58
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/bangumi/BangumiCenterActivity.java",
+    "diagnostics": 58
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/ui/AlbumActivity.java",
+    "diagnostics": 58
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/ServiceCardEditActivity.java",
+    "diagnostics": 56
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpListActivity.java",
+    "diagnostics": 55
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news_search/NewsSearchActivity.java",
+    "diagnostics": 54
+   },
+   {
+    "file": "def/bis.java",
+    "diagnostics": 54
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/resign/ReplenishSignActivity.java",
+    "diagnostics": 53
+   },
+   {
+    "file": "com/mimikko/mimikkoui/web_library/sonic/BaseSonicActivity.java",
+    "diagnostics": 53
+   },
+   {
+    "file": "com/mimikko/schedule/adapters/ScheduleTabLayoutAdapter.java",
+    "diagnostics": 52
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news/NewsDetailActivity.java",
+    "diagnostics": 51
+   },
+   {
+    "file": "com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseSkinActivity.java",
+    "diagnostics": 51
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/allapps/d.java",
+    "diagnostics": 49
+   },
+   {
+    "file": "def/awi.java",
+    "diagnostics": 49
+   },
+   {
+    "file": "com/mimikko/common/utils/a.java",
+    "diagnostics": 48
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/model/MimikkoLauncherModel.java",
+    "diagnostics": 47
+   },
+   {
+    "file": "com/mimikko/user/function/task/TaskListAdapter.java",
+    "diagnostics": 45
+   },
+   {
+    "file": "com/mimikko/user/function/feedback/edit/FeedbackAnnexAdapter.java",
+    "diagnostics": 44
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/ui/CameraActivity.java",
+    "diagnostics": 43
+   },
+   {
+    "file": "com/mimikko/servant/function/appearance/adater/AppearanceListAdapter.java",
+    "diagnostics": 43
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/utils/DevelopAppLife.java",
+    "diagnostics": 42
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/beans/NewsModel.java",
+    "diagnostics": 42
+   },
+   {
+    "file": "com/mimikko/mimikkoui/note/adapter/NoteListAdapter.java",
+    "diagnostics": 42
+   },
+   {
+    "file": "com/mimikko/live2d/view/a.java",
+    "diagnostics": 41
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/LocationPremissionActivity.java",
+    "diagnostics": 41
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/FloatBallSettingActivity.java",
+    "diagnostics": 39
+   },
+   {
+    "file": "com/mimikko/servant/utils/ServantInitUtils.java",
+    "diagnostics": 39
+   },
+   {
+    "file": "com/mimikko/mimikkoui/note/adapter/NoteLetterAdapter.java",
+    "diagnostics": 38
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_library/utils/b.java",
+    "diagnostics": 38
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/bangumi/ui/BangumiListAdapter.java",
+    "diagnostics": 36
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/utils/db/CustomDatabaseSource.java",
+    "diagnostics": 36
+   },
+   {
+    "file": "def/bcs.java",
+    "diagnostics": 36
+   },
+   {
+    "file": "com/mimikko/live2d/framework/j.java",
+    "diagnostics": 35
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HomeWifiActivity.java",
+    "diagnostics": 35
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/fragment/a.java",
+    "diagnostics": 34
+   },
+   {
+    "file": "com/mimikko/user/adapter/title/c.java",
+    "diagnostics": 34
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperSearchHistoryAdapter.java",
+    "diagnostics": 34
+   },
+   {
+    "file": "com/mimikko/user/adapter/ExchangeInviteAdapter.java",
+    "diagnostics": 33
+   },
+   {
+    "file": "com/mimikko/user/function/award/MyAwardAdapter.java",
+    "diagnostics": 33
+   },
+   {
+    "file": "com/mimikko/mimikkoui/compressor/compression/MediaController.java",
+    "diagnostics": 32
+   },
+   {
+    "file": "com/mimikko/mimikkoui/eyeshield/setting/TempModeAdapter.java",
+    "diagnostics": 32
+   },
+   {
+    "file": "com/mimikko/mimikkoui/note/adapter/a.java",
+    "diagnostics": 32
+   },
+   {
+    "file": "com/mimikko/schedule/utils/audiopicker/b.java",
+    "diagnostics": 32
+   },
+   {
+    "file": "com/mimikko/mimikkoui/fetaure_note/activities/NoteEditActivity.java",
+    "diagnostics": 31
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/ServiceCardEditAdapter.java",
+    "diagnostics": 31
+   },
+   {
+    "file": "com/mimikko/common/ui/search_history/SearchHistoryView.java",
+    "diagnostics": 30
+   },
+   {
+    "file": "com/mimikko/mimikkoui/float_ball/funs/screen_shoot/ScreenShootActivity.java",
+    "diagnostics": 30
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/dailyshare/DailyShareActivity.java",
+    "diagnostics": 30
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperPickerAdapter.java",
+    "diagnostics": 30
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/adapters/b.java",
+    "diagnostics": 29
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/utils/a.java",
+    "diagnostics": 29
+   },
+   {
+    "file": "com/mimikko/mimikkoui/fetaure_note/activities/NoteTodoActivity.java",
+    "diagnostics": 29
+   },
+   {
+    "file": "com/mimikko/servant/utils/ResumeUtils.java",
+    "diagnostics": 29
+   },
+   {
+    "file": "com/mimikko/user/function/award/c.java",
+    "diagnostics": 29
+   },
+   {
+    "file": "def/bir.java",
+    "diagnostics": 28
+   },
+   {
+    "file": "com/mimikko/common/utils/b.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/common/utils/e.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/mimikkoui/analytics/a.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/mimikkoui/city_picker/CityPickerToolbar.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/amway/DailyAmwayAdapter.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news/NewsCommonAdapter.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/user/function/feedback/list/FeedbackListAdapter.java",
+    "diagnostics": 27
+   },
+   {
+    "file": "com/mimikko/common/ui/settinglist/ListItem.java",
+    "diagnostics": 26
+   },
+   {
+    "file": "com/mimikko/common/utils/c.java",
+    "diagnostics": 26
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/record/SigninRecordAdapter.java",
+    "diagnostics": 26
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/beans/DailySuggestionModel.java",
+    "diagnostics": 26
+   },
+   {
+    "file": "com/mimikko/schedule/adapters/base/BaseSwipeRecyclerAdapter.java",
+    "diagnostics": 26
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/resign/ReplenishDateAdapter.java",
+    "diagnostics": 25
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/MimikkoSpecLauncherAppWidgetProviderInfo.java",
+    "diagnostics": 25
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_library/utils/c.java",
+    "diagnostics": 25
+   },
+   {
+    "file": "com/mimikko/live2d/view/Live2dView.java",
+    "diagnostics": 24
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news_search/NewsSearchAdapter.java",
+    "diagnostics": 24
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/fragment/CompatActivity.java",
+    "diagnostics": 24
+   },
+   {
+    "file": "com/mimikko/mimikkoui/float_ball/menu/a.java",
+    "diagnostics": 23
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderPasswordActivity.java",
+    "diagnostics": 23
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/overpanel/a.java",
+    "diagnostics": 23
+   },
+   {
+    "file": "def/boh.java",
+    "diagnostics": 23
+   },
+   {
+    "file": "com/mimikko/live2d/framework/d.java",
+    "diagnostics": 22
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/a.java",
+    "diagnostics": 22
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/e.java",
+    "diagnostics": 21
+   },
+   {
+    "file": "com/mimikko/common/network/c.java",
+    "diagnostics": 20
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/adapters/d.java",
+    "diagnostics": 20
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/beans/models/Schedule.java",
+    "diagnostics": 20
+   },
+   {
+    "file": "def/bfv.java",
+    "diagnostics": 20
+   },
+   {
+    "file": "com/mimikko/common/network/e.java",
+    "diagnostics": 19
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_store/ui/CommodityRecommendationActivity.java",
+    "diagnostics": 19
+   },
+   {
+    "file": "com/mimikko/mimikkoui/note/ui/list/a.java",
+    "diagnostics": 19
+   },
+   {
+    "file": "com/mimikko/servant/utils/a.java",
+    "diagnostics": 19
+   },
+   {
+    "file": "com/mimikko/common/SchemeFilterActivity.java",
+    "diagnostics": 18
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_library/utils/d.java",
+    "diagnostics": 18
+   },
+   {
+    "file": "com/mimikko/servant/service/BootstrapService.java",
+    "diagnostics": 18
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperCategoryAdapter.java",
+    "diagnostics": 18
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperCollectionAdapter.java",
+    "diagnostics": 18
+   },
+   {
+    "file": "com/mimikko/live2d/framework/c.java",
+    "diagnostics": 17
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/beans/RemoteShareInfo.java",
+    "diagnostics": 17
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperListAdapter.java",
+    "diagnostics": 17
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperSettingWeeklyAdapter.java",
+    "diagnostics": 17
+   },
+   {
+    "file": "com/mimikko/common/bean/a.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "com/mimikko/live2d/framework/k.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/QuestionActivity.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "com/mimikko/mimikkoui/weather_widget_feature/beans/models/WeatherPluginItem.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "com/mimikko/user/adapter/title/UserTitleMultipleAdapter.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperSettingRandomAdapter.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/MimikkoStartActivity.java",
+    "diagnostics": 15
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuPoolAdapter.java",
+    "diagnostics": 15
+   },
+   {
+    "file": "com/mimikko/mimikkoui/ui_toolkit_library/skin/service/UpdateMimikkoProcessSkinDataService.java",
+    "diagnostics": 15
+   },
+   {
+    "file": "com/mimikko/wallpaper/adapters/WallpaperSpecialAdapter.java",
+    "diagnostics": 15
+   },
+   {
+    "file": "com/mimikko/common/App.java",
+    "diagnostics": 14
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/adapters/HelpListAdapter.java",
+    "diagnostics": 14
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/beans/HelpModel.java",
+    "diagnostics": 14
+   },
+   {
+    "file": "def/bot.java",
+    "diagnostics": 14
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news/NewsSpecialAdapter.java",
+    "diagnostics": 13
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/workspace/a.java",
+    "diagnostics": 13
+   },
+   {
+    "file": "com/mimikko/mimikkoui/providers/IFloatBallProvider.java",
+    "diagnostics": 13
+   },
+   {
+    "file": "com/mimikko/schedule/adapters/ScheduleNewTaskListAdapter.java",
+    "diagnostics": 13
+   },
+   {
+    "file": "com/mimikko/schedule/utils/audiopicker/g.java",
+    "diagnostics": 13
+   },
+   {
+    "file": "com/mimikko/servant/beans/RewardInfo.java",
+    "diagnostics": 13
+   },
+   {
+    "file": "com/mimikko/common/ui/search_history/SearchHistoryAdapter.java",
+    "diagnostics": 12
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/AboutActivity.java",
+    "diagnostics": 12
+   },
+   {
+    "file": "com/mimikko/servant/utils/e.java",
+    "diagnostics": 12
+   },
+   {
+    "file": "com/mimikko/common/DebugAppLife.java",
+    "diagnostics": 11
+   },
+   {
+    "file": "com/mimikko/mimikkoui/note/base/BaseFragment.java",
+    "diagnostics": 11
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_service/IServantService.java",
+    "diagnostics": 11
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/GamesInformation.java",
+    "diagnostics": 10
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/SetDefaultGuideActivity.java",
+    "diagnostics": 10
+   },
+   {
+    "file": "com/mimikko/user/adapter/a.java",
+    "diagnostics": 10
+   },
+   {
+    "file": "def/awg.java",
+    "diagnostics": 10
+   },
+   {
+    "file": "def/bct.java",
+    "diagnostics": 10
+   },
+   {
+    "file": "com/mimikko/common/bean/b.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "com/mimikko/common/network/ErrorCode.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "com/mimikko/mimikkoui/analytics/bugly/b.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/SignInformation.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "com/mimikko/schedule/utils/audiopicker/a.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantItemModel.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "com/mimikko/live2d/framework/h.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/desktopresolver/guide/activity/SetDefDskGuideActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/DesktopSettingActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/DevelopActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/DrawerSettingActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/LauncherLabActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/LauncherSettingActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/QuickMenuSettingActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/ScrollSettingActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/utils/b.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/bangumi/ui/c.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/mimikkoui/note/base/BaseActivity.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantProductData.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/servant/utils/h.java",
+    "diagnostics": 8
+   },
+   {
+    "file": "com/mimikko/live2d/framework/L2DEyeBlink.java",
+    "diagnostics": 7
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/beans/HelpTypeModel.java",
+    "diagnostics": 7
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantAppearance.java",
+    "diagnostics": 7
+   },
+   {
+    "file": "com/mimikko/servant/utils/c.java",
+    "diagnostics": 7
+   },
+   {
+    "file": "def/boj.java",
+    "diagnostics": 7
+   },
+   {
+    "file": "com/mimikko/common/bean/f.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/common/utils/eventbus/EventTag.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/live2d/framework/e.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/RelenishDataBean.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/WeekSignStatus.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/widget/photoview/c.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_service/IUpdateServantEvent.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/mimikkoui/weather_widget_feature/beans/WeatherItem.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantProduct.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/wallpaper/services/WallpaperServiceImpl.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/mimikko/common/bean/ShareInfo.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/live2d/view/b.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/SignRecordWrapper.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/beans/HelpItemModel.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/services/MimikkoLauncherOpenService.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistent/providers/IServiceCardProvider.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/mimikkoui/toolkit/widget/MTabItem.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/schedule/utils/audiopicker/c.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/schedule/utils/audiopicker/i.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/servant/beans/PackageInfo.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantColor.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantVoicePackage.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantVoicePackageItem.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/servant/beans/VerifyAppearanceResponse.java",
+    "diagnostics": 5
+   },
+   {
+    "file": "com/mimikko/common/bean/d.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/common/utils/eventbus/EventThread.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/live2d/framework/i.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/live2d/framework/m.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikko/skin/SkinResTableImpl.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/resign/b.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/sign/a.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/beans/NewsType.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/beans/TabModel.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher_info_assistant/bangumi/model/BanTabModel.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/beans/models/Models.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_library/utils/a.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/MvpActivity.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/weather_widget_feature/beans/models/Models.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/mimikkoui/weather_widget_feature/plugins/base/a.java",
+    "diagnostics": 4
+   },
+   {
+    "file": "com/mimikko/common/b.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/common/bean/e.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/live2d/framework/b.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/ServantSignStatus.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/float_ball/e.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/providers/IEyeShieldProvider.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/providers/IQuickMenuProvider.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_library/utils/PullXmlUtils.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_service/IServantControllerService.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/task/ui/d.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/servant/beans/ItemPage.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantMotionPackage.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/boi.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/common/bean/c.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/config/enums/Career.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/config/enums/Language.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/settings/a.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/utils/eventbus/b.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/utils/h.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/utils/i.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/ReSignTimes.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/beans/SignRecordBean.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/apphider/b.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/hotseat/a.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/a.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/a.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/mimikkoui/servant_service/IAppResumeService.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/schedule/utils/audiopicker/f.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/servant/beans/ServantFileAction.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/servant/beans/SignInformation.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/servant/beans/ViewMatrix.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "com/mimikko/common/utils/PullXmlUtils.java",
+    "diagnostics": 1
+   },
+   {
+    "file": "com/mimikko/common/utils/f.java",
+    "diagnostics": 1
+   },
+   {
+    "file": "com/mimikko/mimikkoui/photo_process/album/d.java",
+    "diagnostics": 1
+   },
+   {
+    "file": "com/mimikko/mimikkoui/task/c.java",
+    "diagnostics": 1
+   }
+  ],
+  "top_files": [
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/RestoreBackupActivity.java",
+    "diagnostics": 381
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/NewBackupActivity.java",
+    "diagnostics": 239
+   },
+   {
+    "file": "com/mimikko/servant/utils/g.java",
+    "diagnostics": 237
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java",
+    "diagnostics": 220
+   },
+   {
+    "file": "com/mimikko/mimikkoui/schedule_library/beans/models/ScheduleEntity.java",
+    "diagnostics": 187
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/sign/SignActivity.java",
+    "diagnostics": 181
+   },
+   {
+    "file": "com/mimikko/mimikkoui/share_feature/ShareActivity.java",
+    "diagnostics": 158
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/amway/DailyAmwayListActivity.java",
+    "diagnostics": 153
+   },
+   {
+    "file": "com/mimikko/servant/service/ServantControllerService.java",
+    "diagnostics": 137
+   },
+   {
+    "file": "com/mimikko/common/network/a.java",
+    "diagnostics": 128
+   },
+   {
+    "file": "com/mimikko/mimikkoui/compressor/compression/b.java",
+    "diagnostics": 123
+   },
+   {
+    "file": "com/mimikko/mimikkoui/analytics/bugly/a.java",
+    "diagnostics": 122
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/amway/DailyAmwayDetailActivity.java",
+    "diagnostics": 119
+   },
+   {
+    "file": "com/mimikko/mimikkoui/eyeshield/setting/EyeShieldSettingActivity.java",
+    "diagnostics": 114
+   },
+   {
+    "file": "com/mimikko/mimikkoui/information_feature/function/news/NewsActivity.java",
+    "diagnostics": 109
+   },
+   {
+    "file": "com/mimikko/servant/utils/d.java",
+    "diagnostics": 107
+   },
+   {
+    "file": "com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java",
+    "diagnostics": 106
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_checkin/function/resignin/ReSignActivity.java",
+    "diagnostics": 103
+   },
+   {
+    "file": "com/mimikko/mimikkoui/feature_store/ui/WebShopActivity.java",
+    "diagnostics": 103
+   },
+   {
+    "file": "com/mimikko/servant/utils/f.java",
+    "diagnostics": 103
+   }
+  ],
+  "own_file_diagnostics": 9313
+ }
+}

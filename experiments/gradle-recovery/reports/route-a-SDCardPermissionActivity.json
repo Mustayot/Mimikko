@@ -15,9 +15,18 @@
    "compiler.err.cant.resolve.location.args": 4,
    "compiler.err.cant.resolve": 2
   },
+  "by_top_package": {
+   "com": 66
+  },
+  "per_file": [
+   {
+    "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+    "diagnostics": 66
+   }
+  ],
   "top_files": [
    {
-    "file": "../../Mimikko/com/mimikko/servant/activity/SDCardPermissionActivity.java",
+    "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
     "diagnostics": 66
    }
   ],

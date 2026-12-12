@@ -38,19 +38,23 @@ understanding plus a route, not a finished application
 | Pure-logic classes (beans, utilities) | `source-ready` | `RewardInfo` and the log utility compile to **0** errors once `-sourcepath` is pointed at the tree | `source-recovery-pipeline.md` §2.1 |
 | Readable semantic reference | `documented` + generated | For the 143 classes the symbol map touches, `tools/analysis/reference-src.py join` writes a reference view outside Git: the recovered Java with an English header naming the class, its status, the recovery source and every mapped member with its semantic name and confidence (141 files, reproducible — `verify` reports `missing=0 stale=0`) | `../../data/mappings/reference-src-summary.json`, `../../data/mappings/symbols/README.md` |
 | Android-facing classes (activities, presenters) | `legacy-only` | They fail only on the absent `android.jar`; 18 residual errors in the representative activity are all `android.*` cascades | `source-recovery-pipeline.md` §2.1 |
-| Whole-application source build | `legacy-only` | No Android SDK on the host and no `android.jar`, so `com.android.application` cannot be configured. `aapt2` and `d8` were recovered and do run | `source-recovery-pipeline.md` §1 |
+| Whole-application source build | `source-ready` for 71 % of the first-party classes | A real AGP 9.1.0 / Gradle 9.5.0 build assembles an 844,857-byte debug APK (`compileSdk 34`, `minSdk 19`, `targetSdk 28`, `classes.dex` 2,419,884 B). On a reproducible 355-class sample, 252 classes compile with `android.jar` + `-sourcepath` (70.99 %) and 80 (22.54 %) with `android.jar` alone | `source-recovery-pipeline.md` §2, §3.4, `../../experiments/gradle-recovery/README.md` |
 
 ## 3. What "restored" would have to mean
 
-Four separate thresholds, and the pass moved past only the first two:
+Four separate thresholds. The pass reaches the first fully, the second and third
+for a measured fraction of the tree, and the fourth only in its static half:
 
 1. **Understood** — the behaviour is written down with evidence. Reached for the
    areas in §2 marked `documented`.
 2. **Rebuildable as source in isolation** — recovered code compiles. Reached for
-   pure-logic classes only.
-3. **Integrated and packaging** — new source in the same APK as the legacy DEX,
-   replacing the baseline entry for entry. Reached as a *mechanism* (route B),
-   demonstrated with a probe class, not applied to a feature.
+   252 of a reproducible 355-class first-party sample (70.99 %) with `android.jar`
+   and `-sourcepath`, and for every interface, bean, adapter and utility in that
+   sample before the strata are weighed.
+3. **Integrated and packaging** — new source in an Android package, built by real
+   Android tooling. Reached as a *mechanism* twice over: the hybrid merge into the
+   baseline `classes.dex`, and an AGP 9.1.0 build producing an 844,857-byte debug
+   APK. Demonstrated with probe classes, not yet applied to a feature.
 4. **Behaviourally equivalent** — differential tests pass. Reached for the
    *static* half only: `tests/behaviour/Test-ApkSurface.ps1` asserts, and passes,
    that the rebuilt package keeps the baseline's manifest surface (identity,
@@ -66,9 +70,9 @@ Four separate thresholds, and the pass moved past only the first two:
 
 | Risk | Consequence | Mitigation in place |
 |---|---|---|
-| No Android SDK on the host | The full source build cannot be attempted here at all | Route B is proven with `aapt2`/`d8` recovered from local caches; the missing piece is recorded, with the reproduction command |
+| No Android SDK on the host | The full source build cannot be attempted here at all | Two working SDKs were found outside the environment (`ANDROID_HOME` is stale), and the AGP build now runs offline against a Gradle 9.5.0 distribution and a populated plugin cache; the paths are recorded in `source-recovery-pipeline.md` §1 |
 | Live2D Cubism 2 is an unsupported generation; the `.cmo3` authoring files exist nowhere in scope | A future engine upgrade is mostly an art rework, not a code port; 9 `.moc` files exist and must be redrawn | `IPlatformManager` (`framework/b`) is a ready seam; no licence text ships in the tree, and Cubism 2.x support status is `[unverified]` |
-| Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Route decision 0008 item 5: reuse the frozen `res/` and `public.xml`, never regenerate |
+| Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Measured and bounded: identical resource sets link to identical ids, but inserting one string moves every later id; `aapt2 --stable-ids` fed a file built from the shipped table restores the factory ids exactly. Route decision 0008 item 5 requires that file on every link |
 | 32-bit native libraries only | A 64-bit-only device cannot install any build, rebuilt or not | Unchanged by this project; documented in `../architecture/rendering-live2d.md` §7 |
 | The signing key is lost | No in-place upgrade, ever | Unchanged; documented in `../development/known-limitations.md` §1 |
 | No device | The runtime half of behavioural equivalence is unobservable: launch, rendering, permission prompts, voice playback | The static half is now a gate (`tests/behaviour/`), so a rebuild cannot silently lose a component, a permission or a public member; the device steps stay in `review-report.md`'s design |
@@ -76,9 +80,10 @@ Four separate thresholds, and the pass moved past only the first two:
 
 ## 5. What to do next, in order
 
-1. Obtain an Android SDK (or an `android.jar` for API 28) and turn the
-   `experiments/gradle-recovery` skeleton into a real `com.android.application`
-   build. Every other step is gated on this.
+1. Freeze a complete `--stable-ids` file for all 7,895 shipped resource ids, then
+   link the whole resource set through it and diff the resulting table against the
+   shipped one. That is the last unmeasured step between "an APK builds" and "the
+   APK's resources are the shipped resources".
 2. Convert the 92 Launcher3 classes with first-party call edges, one at a time,
    against the upstream `android-8.1.0_r1` source, and re-verify entry
    equivalence after each.

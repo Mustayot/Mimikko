@@ -22,16 +22,28 @@ findings bound what that buys:
   (79 of them in 21 first-party `def/` files), 63 `??` placeholder declarations
   whose type exists only in the bytecode, and `throw null` bodies where the
   decompiler gave up `[verified]`.
-- Resource ids are a correctness hazard, not an effort problem. 101,767 field
-  initialisers carry a `0x7f……` literal across 898 classes. A class whose resource
-  id was `0x7f0b0000` before an `aapt2` rebuild becomes `0x7f020000` after it, with
-  no error raised `[verified]`. A reconstruction that silently renumbers resource
-  ids produces a program that builds and misbehaves.
-- 530 compile errors across four representative classes, of which 527 are missing
-  dependencies and 3 are genuine decompiler defects; with `-sourcepath` pointed at
-  the tree, two of the four classes compile to zero errors and the two Android
-  ones fail only on the absent `android.jar`
-  (`../research/source-recovery-pipeline.md` §2.1) `[verified]`.
+- Resource ids are a correctness hazard unless they are pinned. 101,767 field
+  initialisers carry a `0x7f……` literal across 898 classes. Linking the same
+  resource set twice gives identical ids, but inserting one string moves every
+  later id, with no error raised; `aapt2 --stable-ids` fed a file generated from
+  the shipped table restores the factory ids exactly (`string/a=0x7f0b0000` and
+  so on) `[verified]`. So the hazard is bounded rather than fatal: it is fatal only
+  for the resources a stable-ids file omits.
+- The framework cascade is not the obstacle, once an SDK is present. With
+  `android.jar` on the classpath and no other change, the representative activity
+  drops from 66 errors to 57 and every `android.*` error disappears; a utility
+  class drops from 16 to 1, and that one is a genuine decompiler defect
+  (`Object cannot be converted to T`). A retrofit-style class and a bean compile
+  to zero errors on their own `[verified]`.
+- What actually limits route A is the dependency closure. Compiling one activity
+  with `android.jar` and `-sourcepath` pointed at the decompiled tree produces
+  18,381 diagnostics across 2,028 files: 31.4 % from bundled `com.*` vendors,
+  25.2 % RxJava/requery, 22.2 % the first-party `def/` core, 8.9 % the support
+  library, 7.9 % Kotlin. Over a reproducible 355-class sample the compilable rate
+  is **252 / 355 = 70.99 %**, against 80 / 355 = 22.54 % with `android.jar` alone
+  (`../research/source-recovery-pipeline.md` §3.3, §3.4) `[verified]`. **29 % of
+  the first-party classes do not compile even when their dependencies are
+  reachable as source.**
 
 **Route B — new source beside the old bytecode.** Proven end to end: `javac`
 compiles new Java, `d8` merges it with the baseline `classes.dex`, the package
@@ -41,6 +53,12 @@ result reads the new cross-dex reference back
 (`Ldef/ath;->bIW:Ljava/lang/String;`) `[verified]`. Visibility rules hold: a
 cross-package access to a package-private field is rejected by `javac`, and the
 negative probe turns the build red when it succeeds `[verified]`.
+
+The same route also runs through a real Android Gradle Plugin build: AGP 9.1.0 on
+Gradle 9.5.0 with `compileSdk 34`, producing an 844,857-byte debug APK whose
+`classes.dex` is 2,419,884 bytes and whose manifest still declares
+`minSdkVersion 19` / `targetSdkVersion 28` `[verified]`. That is the difference
+between "new source can be compiled" and "new source is an Android application".
 
 **Route C — rebuild on mature upstream components.** The desktop core is AOSP
 `packages/apps/Launcher3` at `android-8.1.0_r1`, pinned by package inventory and
@@ -73,19 +91,30 @@ mechanism, route A as a per-class tool**:
 4. Decompiled Java is recovered per class only where it compiles and its
    behaviour is checked (the `RewardInfo` and the log-utility paths qualify). No
    file is accepted because it compiles.
-5. Resource ids are never regenerated. The reconstruction reuses the frozen
-   tree's `res/` and its `public.xml` id table so that ids keep their values;
-   anything that would renumber them is rejected.
+5. Resource ids are pinned, not regenerated. The reconstruction reuses the frozen
+   tree's `res/` and its `public.xml` id table, and any `aapt2 link` it runs passes
+   a `--stable-ids` file generated from that table. Regenerating the table is
+   allowed only with such a file; adding or removing a resource without extending
+   it is exactly the silent-renumbering case that was measured.
 
 ## Why not full route A
 
-It is dominated on every axis the brief asks to compare, and one of them is
-decisive: route A's failure mode is silent. A wrong `goto` fails the build, which
-is cheap. A renumbered resource id, a `??` guessed as the wrong type, or a
-`throw null` left in place fails at runtime, on a device this project has never
-had. Two of the three research documents that describe the app say the same thing
-in different words: the decompiled Java is an excellent *description* of the
-program and a poor *implementation* of it.
+It is not dominated by effort — it is dominated by what its failures look like,
+and the pass measured both. On the evidence: a 70.99 % compilable rate leaves
+roughly 615 of the 2,122 first-party classes needing hand repair before the build
+is even attempted, and the residual defects are the ones a compiler cannot see —
+`throw null` where the decompiler gave up, `??` placeholders whose type exists only
+in the bytecode, and 472 live `goto`s in 102 files. The resource-id hazard is now
+bounded by `--stable-ids`, so it stops being the decisive argument it was; what
+replaces it is the closure: 2,028 files and 18,381 diagnostics to compile one
+activity, most of it bundled third-party code that this project must not rewrite
+and cannot replace offline.
+
+Route C avoids that closure entirely for the 752 Launcher3 classes with no
+first-party edge, and route B keeps the result runnable while the 2,122-class
+layer is written. Route A is retained where it wins: classes that compile and whose
+behaviour is checked, which on the sample is most interfaces, beans, adapters and
+utilities.
 
 ## Consequences
 

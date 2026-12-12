@@ -12,9 +12,18 @@
    "compiler.err.cant.resolve.location": 322,
    "compiler.err.doesnt.exist": 113
   },
+  "by_top_package": {
+   "def": 435
+  },
+  "per_file": [
+   {
+    "file": "def/blo.java",
+    "diagnostics": 435
+   }
+  ],
   "top_files": [
    {
-    "file": "../../Mimikko/def/blo.java",
+    "file": "def/blo.java",
     "diagnostics": 435
    }
   ],

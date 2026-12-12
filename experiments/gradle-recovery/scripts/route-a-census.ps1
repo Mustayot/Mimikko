@@ -33,7 +33,8 @@
 [CmdletBinding()]
 param(
     [string]$LocalArchive,
-    [string]$OutDir
+    [string]$OutDir,
+    [string]$AndroidJar
 )
 
 Set-StrictMode -Version Latest
@@ -46,6 +47,11 @@ if (-not $LocalArchive) {
     $LocalArchive = if ($env:MIMIKKO_LOCAL_ARCHIVE) { $env:MIMIKKO_LOCAL_ARCHIVE } else { Join-Path (Split-Path -Parent $repoRoot) 'Mimikko-local' }
 }
 if (-not $OutDir) { $OutDir = Join-Path $projectDir 'reports' }
+if (-not $AndroidJar -and $env:MIMIKKO_ANDROID_JAR) { $AndroidJar = $env:MIMIKKO_ANDROID_JAR }
+if (-not $AndroidJar -or -not (Test-Path -LiteralPath $AndroidJar)) {
+    Write-Error 'error: no platform android.jar; pass -AndroidJar or set MIMIKKO_ANDROID_JAR'
+    exit 2
+}
 
 $decompiled = Join-Path $LocalArchive 'decompiled'
 if (-not (Test-Path $decompiled)) {
@@ -76,6 +82,13 @@ foreach ($line in Get-Content $manifest) {
     $isolatedText = ($isolated -join ' ')
     $isolatedCount = if ($isolatedText -match 'diagnostics=(\d+)') { [int]$Matches[1] } else { -1 }
 
+    # Second configuration: with the platform android.jar, still without the dependency
+    # sources. This isolates what the SDK alone fixes.
+    $withJar = & python $tool compile --phase analyze --root $decompiled --classpath $AndroidJar `
+        $source
+    $withJarText = ($withJar -join ' ')
+    $withJarCount = if ($withJarText -match 'diagnostics=(\d+)') { [int]$Matches[1] } else { -1 }
+
     # The resolved run's JSON is huge — one dependency closure is ~80,000 diagnostics — so
     # it goes to the git-ignored build directory, not to reports/. The printed counts are
     # the committed evidence; the file is there for a deeper look.
@@ -83,7 +96,7 @@ foreach ($line in Get-Content $manifest) {
     New-Item -ItemType Directory -Force -Path $scratchDir | Out-Null
     $resolvedJson = Join-Path $scratchDir ("route-a-" + $stem + "-resolved.json")
     $resolved = & python $tool compile --phase analyze --sourcepath $decompiled --root $decompiled `
-        --out $resolvedJson $source
+        --classpath $AndroidJar --heap 6g --out $resolvedJson $source
     $resolvedText = ($resolved -join ' ')
     $resolvedCount = if ($resolvedText -match 'diagnostics=(\d+)') { [int]$Matches[1] } else { -1 }
     $ownCount = if ($resolvedText -match 'own_file_diagnostics=(\d+)') { [int]$Matches[1] } else { -1 }
@@ -91,19 +104,20 @@ foreach ($line in Get-Content $manifest) {
     $rows += [pscustomobject]@{
         fixture  = $relative
         isolated = $isolatedCount
+        withjar  = $withJarCount
         resolved = $resolvedCount
         own      = $ownCount
         exit     = $isolatedCode
     }
-    Write-Output ("fixture=" + $relative + " isolated_diagnostics=" + $isolatedCount +
+    Write-Output ("fixture=" + $relative + " isolated=" + $isolatedCount + " androidjar=" + $withJarCount +
         " resolved_total=" + $resolvedCount + " resolved_own_file=" + $ownCount)
 }
 
 Write-Output ''
-Write-Output '| fixture | isolated | resolved closure total | diagnostics in the fixture itself |'
-Write-Output '|---|---|---|---|'
+Write-Output '| fixture | no classpath | + android.jar | + android.jar + -sourcepath (closure total) | in the fixture itself |'
+Write-Output '|---|---|---|---|---|'
 foreach ($r in $rows) {
-    Write-Output ("| ``" + $r.fixture + "`` | " + $r.isolated + " | " + $r.resolved + " | " + $r.own + " |")
+    Write-Output ("| ``" + $r.fixture + "`` | " + $r.isolated + " | " + $r.withjar + " | " + $r.resolved + " | " + $r.own + " |")
 }
 Write-Output ''
 Write-Output ("fixtures=" + $rows.Count)

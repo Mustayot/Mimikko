@@ -2,15 +2,18 @@ plugins {
     id 'com.android.application'
 }
 
-// This module is the target shape of the recovery, not a working build on this host.
-// `com.android.application` refuses to configure without an SDK: it needs
-// platforms/android-<n>/android.jar for the resource link and for javac's boot class
-// path. The SDK is absent here, and the failure is recorded verbatim in
-// ../../docs/research/source-recovery-pipeline.md. Include the module with -PwithAgp to
-// reproduce it.
+// This module is the target shape of the recovery. It builds with an SDK present; on a
+// host without one, `com.android.application` refuses to configure, because aapt2 and
+// javac both need a platform. Include it with -PwithAgp and a `local.properties` that
+// names the SDK.
 android {
     namespace 'com.mimikko.recovery'
-    compileSdk 28
+    // compileSdk is not the archived value: the archived build used 28 and no android-28
+    // platform exists on this host. minSdk/targetSdk below are the archived values and are
+    // what the shipped manifest declares; compileSdk only selects the API surface javac and
+    // aapt2 compile against.
+    compileSdk 34
+    buildToolsVersion '35.0.0'
 
     defaultConfig {
         applicationId 'com.mimikko.recovery'
@@ -28,13 +31,11 @@ android {
     }
 
     sourceSets {
-        // The recovered classes are compiled by their own task, not by this module: they
-        // do not compile, which is the finding, and a green build has to stay green.
+        // Only the new Java is in the module's source set. The recovered classes are
+        // compiled by their own task against a stub classpath (they do not compile, which is
+        // the finding), and AGP rejects an arbitrary extra source set anyway.
         main {
             java.srcDirs = ['src/main/java']
-        }
-        recovered {
-            java.srcDirs = ['src/recovered/java']
         }
     }
 
@@ -42,5 +43,28 @@ android {
         debug {
             minifyEnabled false
         }
+    }
+}
+
+// The probe calls into the archived application through compile-only stubs generated from
+// the smali index by the root project's `stubClasses` task. They are never packaged: at run
+// time the archived dex supplies the real `def/ath`.
+def stubClassesJar = rootProject.layout.buildDirectory.file('probe/stub-classes.jar').get().asFile
+def stubClassesDir = rootProject.layout.buildDirectory.dir('probe/stub-classes').get().asFile
+dependencies {
+    compileOnly files(stubClassesJar)
+}
+
+tasks.named('preBuild').configure {
+    dependsOn rootProject.tasks.named('stubClassesJar')
+}
+
+tasks.register('dumpProbeClasspath') {
+    doLast {
+        def names = configurations.getByName('debugCompileClasspath').files.collect { it.name }
+        println "probe_stub_dir_exists=" + stubClassesDir.isDirectory()
+        println "classpath_entry_count=" + names.size()
+        println "stub_on_classpath=" + names.any { it.contains('stub-classes') || it.contains('probe') }
+        println "sample=" + names.findAll { it.contains('stub') || it.contains('probe') }
     }
 }

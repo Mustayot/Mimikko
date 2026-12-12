@@ -13,85 +13,302 @@
    "compiler.err.expected": 90,
    "compiler.err.initializer.not.allowed": 1
   },
-  "top_files": [
+  "by_top_package": {
+   "com": 132,
+   "def": 74,
+   "android": 26,
+   "kotlin": 21,
+   "io": 12
+  },
+  "per_file": [
    {
-    "file": "../../Mimikko/com/umeng/analytics/pro/g.java",
+    "file": "com/umeng/analytics/pro/g.java",
     "diagnostics": 30
    },
    {
-    "file": "../../Mimikko/kotlin/collections/ah.java",
+    "file": "kotlin/collections/ah.java",
     "diagnostics": 18
    },
    {
-    "file": "../../Mimikko/com/umeng/commonsdk/internal/utils/g.java",
+    "file": "com/umeng/commonsdk/internal/utils/g.java",
     "diagnostics": 15
    },
    {
-    "file": "../../Mimikko/com/tencent/mm/opensdk/diffdev/a/e.java",
+    "file": "com/tencent/mm/opensdk/diffdev/a/e.java",
     "diagnostics": 12
    },
    {
-    "file": "../../Mimikko/def/ass.java",
+    "file": "def/ass.java",
     "diagnostics": 12
    },
    {
-    "file": "../../Mimikko/def/xl.java",
+    "file": "def/xl.java",
     "diagnostics": 9
    },
    {
-    "file": "../../Mimikko/android/support/v7/widget/ActionMenuView.java",
+    "file": "android/support/v7/widget/ActionMenuView.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/com/tencent/bugly/crashreport/common/info/b.java",
+    "file": "com/tencent/bugly/crashreport/common/info/b.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/com/tencent/bugly/crashreport/crash/b.java",
+    "file": "com/tencent/bugly/crashreport/crash/b.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/com/umeng/commonsdk/internal/utils/k.java",
+    "file": "com/umeng/commonsdk/internal/utils/k.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/com/umeng/commonsdk/statistics/idtracking/ImprintHandler.java",
+    "file": "com/umeng/commonsdk/statistics/idtracking/ImprintHandler.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/com/umeng/socialize/net/dplus/cache/CacheExector.java",
+    "file": "com/umeng/socialize/net/dplus/cache/CacheExector.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/def/aqz.java",
+    "file": "def/aqz.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/def/arq.java",
+    "file": "def/arq.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/def/asy.java",
+    "file": "def/asy.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/def/aue.java",
+    "file": "def/aue.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/def/bvb.java",
+    "file": "def/bvb.java",
     "diagnostics": 6
    },
    {
-    "file": "../../Mimikko/android/support/constraint/ConstraintLayout.java",
+    "file": "android/support/constraint/ConstraintLayout.java",
     "diagnostics": 3
    },
    {
-    "file": "../../Mimikko/android/support/constraint/solver/widgets/ConstraintWidgetContainer.java",
+    "file": "android/support/constraint/solver/widgets/ConstraintWidgetContainer.java",
     "diagnostics": 3
    },
    {
-    "file": "../../Mimikko/android/support/constraint/solver/widgets/WidgetContainer.java",
+    "file": "android/support/constraint/solver/widgets/WidgetContainer.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "android/support/v4/content/res/GrowingArrayUtils.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "android/support/v7/widget/ActivityChooserView.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "android/support/v7/widget/StaggeredGridLayoutManager.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/alipay/sdk/net/a.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/alipay/sdk/packet/c.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/android/launcher3/DropTargetBar.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/android/launcher3/Workspace.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/android/launcher3/testing/MemoryDumpActivity.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/googlecode/mp4parser/authoring/tracks/m.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/mimikkoui/share_feature/ShareActivity.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/mimikko/servant/function/debug/a.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/tencent/bugly/proguard/ac.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/tencent/bugly/proguard/ap.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/umeng/commonsdk/internal/utils/d.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/umeng/commonsdk/stateless/e.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/umeng/commonsdk/statistics/idtracking/s.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/umeng/socialize/handler/SinaSimplyHandler.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "com/umeng/socialize/net/utils/UClient.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/afl.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/aqy.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/arv.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/axl.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/ayb.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/bgw.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "def/bze.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "io/reactivex/internal/operators/flowable/FlowableScan.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "io/reactivex/internal/operators/observable/ObservableGroupBy.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "io/reactivex/internal/operators/observable/ObservableScan.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "io/requery/sql/EntityWriter.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "kotlin/io/n.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "android/support/v4/widget/AutoSizeableTextView.java",
+    "diagnostics": 2
+   },
+   {
+    "file": "def/ard.java",
+    "diagnostics": 2
+   }
+  ],
+  "top_files": [
+   {
+    "file": "com/umeng/analytics/pro/g.java",
+    "diagnostics": 30
+   },
+   {
+    "file": "kotlin/collections/ah.java",
+    "diagnostics": 18
+   },
+   {
+    "file": "com/umeng/commonsdk/internal/utils/g.java",
+    "diagnostics": 15
+   },
+   {
+    "file": "com/tencent/mm/opensdk/diffdev/a/e.java",
+    "diagnostics": 12
+   },
+   {
+    "file": "def/ass.java",
+    "diagnostics": 12
+   },
+   {
+    "file": "def/xl.java",
+    "diagnostics": 9
+   },
+   {
+    "file": "android/support/v7/widget/ActionMenuView.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/tencent/bugly/crashreport/common/info/b.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/tencent/bugly/crashreport/crash/b.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/umeng/commonsdk/internal/utils/k.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/umeng/commonsdk/statistics/idtracking/ImprintHandler.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "com/umeng/socialize/net/dplus/cache/CacheExector.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "def/aqz.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "def/arq.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "def/asy.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "def/aue.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "def/bvb.java",
+    "diagnostics": 6
+   },
+   {
+    "file": "android/support/constraint/ConstraintLayout.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "android/support/constraint/solver/widgets/ConstraintWidgetContainer.java",
+    "diagnostics": 3
+   },
+   {
+    "file": "android/support/constraint/solver/widgets/WidgetContainer.java",
     "diagnostics": 3
    }
   ],

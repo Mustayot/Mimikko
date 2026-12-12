@@ -32,8 +32,9 @@
         second, independent confirmation that no payload entry differs.
 
 .PARAMETER ReferenceApk
-    The reference APK, normally the archived baseline in the local archive
-    (<local>/baseline/archived.apk). It is not tracked in this repository.
+    The reference APK. Defaults to baseline/archived.apk in this repository,
+    which is the archived baseline and is now tracked (docs/decisions/0009).
+    Pass an explicit path when comparing against another build.
 
 .PARAMETER CandidateApk
     The APK under test, normally the signed output of sign-apk.ps1.
@@ -62,7 +63,7 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
+    [Parameter(Mandatory = $false)]
     [string]$ReferenceApk,
 
     [Parameter(Mandatory = $true)]
@@ -204,6 +205,16 @@ function Get-EntryHashMap {
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+if ([string]::IsNullOrWhiteSpace($ReferenceApk)) {
+    $defaultReference = Join-Path ([System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))) 'baseline/archived.apk'
+    if (-not (Test-Path -LiteralPath $defaultReference)) {
+        Write-Output 'result=FAIL'
+        Write-Output ('problem=No -ReferenceApk supplied and the tracked baseline is missing at ' + $defaultReference)
+        exit 1
+    }
+    $ReferenceApk = $defaultReference
+}
+
 foreach ($path in @($ReferenceApk, $CandidateApk)) {
     if (-not (Test-Path -LiteralPath $path)) { Fail "APK not found: '$path'" }
 }

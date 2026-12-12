@@ -9,21 +9,27 @@
     rebuild never needs credentials and the rebuilt payload can be compared
     with the baseline before any signature is applied.
 
-    The script is defensive on purpose. Four inputs are known to be absent
-    from Git and are supplied from the local archive or the toolchain cache:
+    The script is defensive on purpose. Every input that a rebuild needs is
+    either in this repository or supplied from the local archive or the
+    toolchain cache:
 
         apktool.jar          -> provision-toolchain.ps1 cache
-        framework/1.apk      -> <LocalArchive>/dependencies/framework/1.apk
+        framework/1.apk      -> dependencies/framework/1.apk (tracked), else
+                                <LocalArchive>/dependencies/framework/1.apk
         assets/servants/<bundle>.zip
-                             -> <LocalArchive>/assets/servants/<bundle>.zip
-        lib/ (10 .so files)  -> <LocalArchive>/dependencies/lib/
+                             -> archived/decoded/assets/servants/ (tracked), else
+                                <LocalArchive>/assets/servants/<bundle>.zip
+        lib/ (10 .so files)  -> archived/decoded/lib/ (tracked), else
+                                <LocalArchive>/dependencies/lib/
 
     The character bundle is a first-party asset and the native libraries are
-    third-party binary blobs; both are excluded from version control. Building
-    without them produces an APK that is NOT byte-equivalent to the baseline
-    (the bundle is 47.4 MB of one payload entry, the libraries are ten payload
-    entries), so the script refuses to build unless both are present in the
-    decoded tree. -StageAssets copies them in from the local archive.
+    third-party binary blobs. Both are tracked since the repository became the
+    primary working copy (docs/decisions/0009), and both can still be staged from
+    the local archive for an older checkout. Building without them produces an
+    APK that is NOT byte-equivalent to the baseline (the bundle is 47.4 MB of one
+    payload entry, the libraries are ten payload entries), so the script refuses
+    to build unless both are present in the decoded tree. -StageAssets copies
+    them in from the local archive when they are absent.
 
 .PARAMETER ApktoolJar
     Path to apktool.jar. Defaults to the provisioned cache copy, falling back
@@ -239,8 +245,8 @@ if (-not (Test-Path -LiteralPath $libDirInTree)) {
         Copy-Item -LiteralPath $libDirInArchive -Destination $libDirInTree -Recurse -Force
         Write-Result 'native_libs' 'STAGED-FROM-LOCAL-ARCHIVE'
     } else {
-        Fail ("Native library directory is missing: '$libDirInTree'. The ten third-party .so files are excluded " +
-              "from version control and must be supplied from '$libDirInArchive'. Re-run with -StageAssets. " +
+        Fail ("Native library directory is missing: '$libDirInTree'. The ten third-party .so files are tracked in " +
+              "this repository and can also be supplied from '$libDirInArchive'. Re-run with -StageAssets. " +
               "Building without them yields an APK that is missing ten payload entries and is not equivalent " +
               "to the reference baseline, so the build is refused.")
     }
@@ -264,8 +270,8 @@ if (-not (Test-Path -LiteralPath $bundleInTree)) {
         Copy-Item -LiteralPath $bundleInArchive -Destination $bundleInTree -Force
         Write-Result 'character_bundle' 'STAGED-FROM-LOCAL-ARCHIVE'
     } else {
-        Fail ("Required first-party asset is missing: '$bundleInTree'. This file is excluded from version control " +
-              "and must be supplied from the local archive at '$bundleInArchive'. " +
+        Fail ("Required first-party asset is missing: '$bundleInTree'. It is tracked in this repository and can " +
+              "also be supplied from the local archive at '$bundleInArchive'. " +
               "Re-run with -StageAssets, or copy it into place manually. Building without it yields an APK that is not " +
               "equivalent to the reference baseline, so the build is refused.")
     }
@@ -284,6 +290,7 @@ $FrameworkDir = [System.IO.Path]::GetFullPath($FrameworkDir)
 $frameworkApk = Join-Path $FrameworkDir '1.apk'
 if (-not (Test-Path -LiteralPath $frameworkApk)) {
     $seedCandidates = @(
+        (Join-Path $repoRoot 'dependencies/framework/1.apk'),
         (Join-Path $LocalArchive 'dependencies/framework/1.apk')
     )
     $seed = $null
@@ -292,7 +299,8 @@ if (-not (Test-Path -LiteralPath $frameworkApk)) {
     }
     if ($null -eq $seed) {
         Fail ("apktool framework 1.apk not found. Expected it at '$frameworkApk' or seeded from " +
-              "'$LocalArchive/dependencies/framework/1.apk'. The framework file is a regenerable apktool cache " +
+              "'$repoRoot/dependencies/framework/1.apk' or '$LocalArchive/dependencies/framework/1.apk'. " +
+              "The framework file is a regenerable apktool cache " +
               "extracted from the target ROM; pass -FrameworkDir <dir> if you keep it elsewhere.")
     }
     if (-not (Test-Path -LiteralPath $FrameworkDir)) { New-Item -ItemType Directory -Force -Path $FrameworkDir | Out-Null }

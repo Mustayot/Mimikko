@@ -17,8 +17,18 @@ and reports findings for:
 
 It is quiet on a clean tree: one line, exit code 0. Any error-level finding makes
 it exit 1, so it can gate acceptance or run in CI. Findings inside the frozen
-decompiled tree under archived/decoded/ are reported as "vendored" and do not
-gate unless --gate-vendored is passed.
+decompiled tree under archived/decoded/ and inside the generated Java reference
+tree under reference/ are reported as "vendored" and do not gate unless
+--gate-vendored is passed.
+
+Two narrower categories are also non-gating and are counted separately, so that
+the report stays honest without turning a documented decision into a violation:
+
+  vendored           findings inside third-party material kept verbatim
+  tracked-by-design  a forbidden file type or an oversized file at a path that
+                     TRACKED_BY_DESIGN names, i.e. a build input the repository
+                     now carries on purpose (see
+                     docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md)
 
 Requires: Python 3.9+ (standard library only).
 
@@ -89,12 +99,31 @@ PLACEHOLDER_RE = re.compile(
     r"(?i)^(?:<.*>|x{3,}|\*{3,}|\.{3,}|-+|redacted|removed|withheld|changeme|"
     r"example|placeholder|dummy|none|null|todo|your[-_ ].*)$")
 
-# The frozen decompiled tree is a third-party artefact kept verbatim. Its
-# literals (the vendor's own asset key, hardcoded Windows paths inside
-# bundled SDKs, raster resources) cannot be cleaned without falsifying the
-# record it exists to preserve, so findings inside it are reported as
-# "vendored" and do not gate acceptance unless --gate-vendored is passed.
-VENDORED_PREFIXES = ("archived/decoded/",)
+# The frozen decompiled tree and the Java tree derived from it are third-party
+# artefacts kept verbatim. Their literals (the vendor's own asset key, hardcoded
+# Windows paths inside bundled SDKs, raster resources) cannot be cleaned without
+# falsifying the record they exist to preserve, so findings inside them are
+# reported as "vendored" and do not gate acceptance unless --gate-vendored is
+# passed.
+VENDORED_PREFIXES = ("archived/decoded/", "reference/")
+
+# Build inputs the repository carries on purpose since it became the primary
+# working copy for remote contributors. A forbidden type or an oversized file at
+# one of these paths is a documented decision, not a violation: it is reported as
+# "tracked-by-design" with the reason, and it does not gate. The decision record
+# is docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md.
+TRACKED_BY_DESIGN = (
+    ("archived/decoded/assets/servants/",
+     "first-party character bundle; a rebuild without it is not comparable to the baseline"),
+    ("archived/decoded/lib/",
+     "ten native libraries, two ABIs; a rebuild without them differs from the baseline"),
+    ("baseline/",
+     "the reference baseline APK; verify-build.ps1 compares against it"),
+    ("upstream/",
+     "official vendor samples kept for cross-version comparison"),
+    ("dependencies/framework/",
+     "apktool framework cache; regenerable, kept so an offline host can build"),
+)
 
 CHECKS = ("drive-letter-path", "absolute-user-path", "reserved-name",
           "forbidden-type", "large-file", "secret-pattern")
@@ -218,6 +247,14 @@ def scan_text(text: str) -> list[tuple[str, int, str]]:
     return found
 
 
+def tracked_by_design_reason(rel: str) -> str | None:
+    """Return the documented reason a payload path is tracked, or None."""
+    for prefix, reason in TRACKED_BY_DESIGN:
+        if rel.startswith(prefix):
+            return reason
+    return None
+
+
 def run(root: str, excludes: list[str], max_size_mb: float, strict: bool,
         enabled: set[str], respect_gitignore: bool = True) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
@@ -272,8 +309,16 @@ def run(root: str, excludes: list[str], max_size_mb: float, strict: bool,
                 severity = "warning"
             findings.append(Finding(check, severity, rel, lineno, detail))
     for item in findings:
-        if item.path.startswith(VENDORED_PREFIXES) and item.severity in ("error", "warning"):
+        if item.severity not in ("error", "warning"):
+            continue
+        if item.path.startswith(VENDORED_PREFIXES):
             item.severity = "vendored"
+            continue
+        if item.check in ("forbidden-type", "large-file"):
+            reason = tracked_by_design_reason(item.path)
+            if reason:
+                item.severity = "tracked-by-design"
+                item.detail = f"{item.detail} ({reason})"
     return findings, scanned
 
 
@@ -318,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     errors = [item for item in findings if item.severity == "error"]
     warnings = [item for item in findings if item.severity == "warning"]
     vendored = [item for item in findings if item.severity == "vendored"]
+    by_design = [item for item in findings if item.severity == "tracked-by-design"]
     failing = (bool(errors) or (args.strict and bool(warnings))
                or (args.gate_vendored and bool(vendored)))
 
@@ -328,6 +374,7 @@ def main(argv: list[str] | None = None) -> int:
             "errors": len(errors),
             "warnings": len(warnings),
             "vendored": len(vendored),
+            "tracked_by_design": len(by_design),
             "findings": [item.as_dict() for item in findings],
         }, indent=2))
     elif not findings:
@@ -336,7 +383,8 @@ def main(argv: list[str] | None = None) -> int:
         for item in findings:
             print(item)
         print(f"repo-hygiene: {len(errors)} error(s), {len(warnings)} warning(s), "
-              f"{len(vendored)} vendored, {scanned} files scanned")
+              f"{len(vendored)} vendored, {len(by_design)} tracked-by-design, "
+              f"{scanned} files scanned")
 
     return 0 if (args.no_fail or not failing) else 1
 

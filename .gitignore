@@ -37,8 +37,6 @@
 # =============================================================================
 
 # 1.1 Legacy trees that are moved to the local archive in the cleanup phase.
-#     reference/     two full Java decompilations, 3 APKs incl. the 74 MB
-#                    baseline, 2 official upstream APKs.
 #     research/      Chinese exploration notes plus extracted Live2D models,
 #                    textures, voice files and render experiments.
 #     docs/evidence/ screenshots, logcat dumps, UI XML dumps. They carry device
@@ -47,7 +45,12 @@
 #     docs/planning/ and docs/diagnostics/ hold the pre-rewrite Chinese notes;
 #     their conclusions are rewritten into docs/architecture, docs/research and
 #     docs/decisions, and the raw notes go to the local archive.
-/reference/
+#
+#     reference/ used to be here as well: it held the two generated Java trees
+#     when the repository was a local-only working copy. One of those trees is
+#     now tracked on purpose at reference/source/, together with a curated subset
+#     at reference/annotated/; see section 8 at the end of this file, which
+#     overrides the exclusions below for those paths only.
 /research/
 /docs/evidence/
 /docs/planning/
@@ -288,3 +291,30 @@ logcat*.txt
 # - No case-only path collisions and no illegal characters exist in the tracked
 #   tree; see docs/development/third-party-material.md for the check that
 #   proves it.
+
+# =============================================================================
+# 8. Archive payload tracked on purpose — overrides sections 1 and 2
+# =============================================================================
+# The exclusions above were written when this repository was a local-only working
+# copy whose build inputs came from a sibling directory. It is now the primary
+# working copy for remote contributors, so the inputs a rebuild and a behaviour
+# comparison need are tracked here instead of being supplied out of band:
+#
+#   archived/decoded/assets/servants/*.zip   first-party character bundle, 47.4 MB
+#   archived/decoded/lib/                    ten native libraries, two ABIs
+#   baseline/archived.apk                    the reference baseline of the rebuild
+#   upstream/*.apk                           the two official vendor samples
+#   reference/source/                        generated Java reference tree
+#   reference/annotated/                     curated semantic reference subset
+#
+# Git resolves ignore rules last-match-wins, so these negations must stay at the
+# end of the file. What is still excluded: signing material, toolchain jars, the
+# rebuilt APK copy, build outputs, caches and every v01-v18 patched APK.
+# The reasoning is in docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md.
+
+!/archived/decoded/assets/servants/*.zip
+!/archived/decoded/lib/
+!/archived/decoded/lib/**
+!/baseline/*.apk
+!/upstream/*.apk
+!/dependencies/framework/*.apk

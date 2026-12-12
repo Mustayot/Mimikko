@@ -29,12 +29,14 @@ The build smoke runner aggregates exit codes. A zero exit can include documented
 Use JDK 17 and the pinned toolchain. The required legacy payload is tracked under ADR 0009.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/provision-toolchain.ps1 -BuildOnly
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/rebuild.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/verify-build.ps1 -CandidateApk tools/build/.cache/out/v19-unsigned.apk
+python -B tools/verification/ci.py rebuild
 ```
 
-See [build guide](build-guide.md) for details. Signing is separate. Do not treat a different signing certificate as a payload mismatch.
+[verified] A direct Windows build from the checked-out decode produced [six payload mismatches](https://github.com/Mustayot/Mimikko/actions/runs/49000139205). [The layout audit](https://github.com/Mustayot/Mimikko/actions/runs/49000916013/job/150717230133) identified six raw inputs whose only difference was CRLF versus LF. The [staging recipe](../../tools/verification/ci.py) restores CRLF for those six files in a temporary copy. No APK supplies assembly bytes. Neither the checkout nor the verifier is normalized.
+
+The recipe belongs to one locked Git tree. Slots are zero-based within the eligible raw inputs (assets first, then raw resource directories; sort paths by Unicode code point, skip files over 8 MiB, files containing NUL and files without LF). Each selected slot must also match its expected line count. To audit locally, enumerate `raw_inputs` in the verification tool and compare the selected files before and after staging. Reassess the recipe if the preserved tree or filtering rules ever change. Do not regenerate it in CI from the expected output.
+
+For a private local diagnostic, use the [build guide](build-guide.md). Signing is separate. Do not treat a different signing certificate as a payload mismatch.
 
 ## Reconstruction and optional suites
 
@@ -65,11 +67,11 @@ python -B tools/verification/ci.py rebuild
 
 - **Repository integrity** checks the recorded Git tree for the frozen decode and SHA-256 for the four tracked APKs. It checks UTF-8/LF, one title, a final Sources section and simple relative Markdown links in the root engineering guides and development docs. Code fences are examples, not links. Review anchors, external URLs, evidence and technical claims manually. The hygiene gate rejects errors and reports warning counts; run the clone-level command privately for details.
 - **Legacy unsigned reconstruction** follows repository success. Only a PR changing exclusively root or documentation Markdown can omit it. Main and manual runs always include it. Smoke exercises the existing self-comparison and official negative control. The signed historical pair remains NOT_RUN. For the synthetic bad-jar, duplicate-name, case-sensitive name, service payload and signature controls, run `python -B -m unittest discover -s tests/ci -p windows_controls.py -v`.
-- **Fresh payload evidence** comes from the rebuild, not the smoke suite. The gate verifies apktool, uses a new temporary framework and output directory, forces assembly and compares each decompressed payload by name and SHA-256. Signature differences are counted separately. An unsigned result need not have the same total entry count or whole-file digest. A failed comparison calls for the legacy reproduction commands above; inspect the detailed report locally, never in a PR log.
+- **Fresh payload evidence** comes from the rebuild, not the smoke suite. The gate verifies apktool, uses a new temporary framework and output directory, forces assembly and compares each decompressed payload by name and SHA-256. Signature differences are counted separately. An unsigned result need not have the same total entry count or whole-file digest. On failure, read the category counts first. Run the underlying comparison privately to inspect entry details. Never post its raw report.
 
 ### Maintain the gates
 
-Keep checkout credentials disabled and permissions read-only. Do not print raw scanner, signer, archive or build output. Do not upload APKs, logs or caches. Only the public apktool jar is needed; reuse a verified local copy, not a shared Actions cache containing private inputs. For a tool update, review its source and checksum in the provisioner, then test both an empty and a populated cache. Review action changes against the upstream release before updating full commit pins. Hosted runner patch versions can move; the build checks Java 17 rather than promising an identical host image.
+Keep checkout credentials disabled and permissions read-only. Do not print raw scanner, signer, archive or build output. Do not upload APKs, logs or caches. Only the public apktool jar is needed for the build tooling; reuse a verified local copy, not a shared Actions cache containing private inputs. For a tool update, review its source and checksum in the provisioner, then test both an empty and a populated cache. Review action changes against the upstream release before updating full commit pins. Hosted runner patch versions can move; the build checks Java 17 rather than promising an identical host image.
 
 Do not refresh the [input lock](../../tools/verification/ci.py) to silence a failure. Verify the [baseline](../../baseline/README.md), [samples](../../upstream/README.md), [framework](../../dependencies/README.md) and preservation decision first. An intentional legacy change needs the [legacy procedure](legacy-implementation-policy.md). When the maintained application arrives, add a distinct job using its real wrapper, verified dependencies, build and tests. Keep device evidence separate; neither legacy job validates application behavior.
 

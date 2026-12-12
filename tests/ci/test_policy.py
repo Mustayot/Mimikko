@@ -3,7 +3,6 @@
 import sys
 import unittest
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/verification"))
@@ -25,26 +24,35 @@ class EngineeringDocumentTests(unittest.TestCase):
 
 
 class StagingTests(unittest.TestCase):
-    def test_only_line_endings_of_unchanged_raw_text_can_be_restored(self):
+    def test_only_selected_text_changes_in_the_temporary_copy(self):
         with TemporaryDirectory() as temp:
             work = Path(temp)
             source = work / "source"
-            sample = work / "vendor.zip"
             files = {
-                "assets/unchanged.txt": (b"a\nb\n", b"a\r\nb\n"),
-                "res/raw/raw.txt": (b"x\ny", b"x\r\ny"),
-                "assets/edited.txt": (b"new\n", b"old\r\n"),
-                "assets/binary.bin": (b"\0\n", b"\0\r\n"),
-                "res/values/strings.xml": (b"src\n", b"src\r\n"),
+                "assets/a.txt": b"a\nb\n",
+                "assets/binary.bin": b"\0\n",
+                "assets/c.txt": b"not selected\n",
+                "res/raw/z.txt": b"x\ny",
+                "res/values/strings.xml": b"not raw\n",
             }
-            with ZipFile(sample, "w") as archive:
-                for name, (decoded, original) in files.items():
-                    path = source / name
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(decoded)
-                    archive.writestr(name.replace("raw.txt", "renamed.txt"), original)
-            staged = ci.prepare_decode(work, source, sample)
-            for name, (decoded, original) in files.items():
-                self.assertEqual((source / name).read_bytes(), decoded)
-                expected = original if name in {"assets/unchanged.txt", "res/raw/raw.txt"} else decoded
-                self.assertEqual((staged / name).read_bytes(), expected)
+            for name, data in files.items():
+                path = source / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+            staged = ci.prepare_decode(work, source, {0: 2, 2: 1})
+            for name, data in files.items():
+                self.assertEqual((source / name).read_bytes(), data)
+                if name in {"assets/a.txt", "res/raw/z.txt"}:
+                    data = data.replace(b"\n", b"\r\n")
+                self.assertEqual((staged / name).read_bytes(), data)
+
+    def test_changed_or_missing_slot_fails(self):
+        with TemporaryDirectory() as temp:
+            work = Path(temp)
+            source = work / "source"
+            (source / "assets").mkdir(parents=True)
+            (source / "assets/file").write_bytes(b"one\n")
+            with self.assertRaises(SystemExit):
+                ci.prepare_decode(work / "drift", source, {0: 2})
+            with self.assertRaises(SystemExit):
+                ci.prepare_decode(work / "missing", source, {1: 1})

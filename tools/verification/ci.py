@@ -19,7 +19,6 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
-from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "tools/build/.cache"
@@ -65,80 +64,39 @@ def capture(*args: str, expected: int = 0) -> str:
     return output
 
 
-def line_endings(data: bytes) -> bytes:
-    return data.replace(b"\r\n", b"\n")
+# The archived tree is pinned above. The original raw files used CRLF, while
+# Git has LF. This is a packaging recipe, NOT a comparator exception. Identify
+# each file by ordered text slot plus a line-count guard within that exact tree.
+# See the provenance and review procedure in docs/development/build-and-test.md.
+CRLF_LAYOUT = {1: 97, 2: 1188, 3: 21, 4: 26, 14: 34, 15: 42}
 
 
 def raw_inputs(source: Path):
-    for directory in [source / "assets", *source.glob("res/raw*")]:
+    """Enumerate eligible raw inputs in a platform-independent order."""
+    for directory in [source / "assets", *sorted(source.glob("res/raw*"), key=lambda p: p.name)]:
         for path in sorted(directory.rglob("*"), key=lambda p: p.as_posix()):
             if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
                 continue
             data = path.read_bytes()
-            if b"\0" in data or b"\n" not in data:
-                continue
-            yield path.relative_to(source).as_posix(), data
-
-
-def record_layout() -> None:
-    """Describe only newline metadata, never filenames or payload bytes."""
-    with ZipFile(BASELINE) as archive:
-        for index, (name, data) in enumerate(raw_inputs(Path("archived/decoded"))):
-            if name not in archive.namelist():
-                continue
-            packed = archive.read(name)
-            if data == packed or line_endings(data) != line_endings(packed):
-                continue
-            flags = [row.endswith(b"\r") for row in packed.split(b"\n")[:-1]]
-            print(f"Line mapping #{index}: lines={len(flags)}, CRLF={sum(flags)}")
-            if not all(flags) and any(flags):
-                minority = int(sum(flags) <= len(flags) // 2)
-                positions = [i for i, flag in enumerate(flags) if flag == minority]
-                print(f"Mixed ending: {minority} on {positions[:50]}")
+            if b"\0" not in data and b"\n" in data:
+                yield path.relative_to(source), data
 
 
 def prepare_decode(work: Path, source: Path = Path("archived/decoded"),
-                   vendor: Path = Path("upstream/official-2.7.6.apk")) -> Path:
-    """Recover raw text line endings from the independent, pinned vendor sample.
-
-    Never take application bytes from the acceptance baseline. Only restore CRLF
-    positions in unchanged UTF-8 text. Compiled resources and DEX are not inputs.
-    """
+                   layout: dict[int, int] = CRLF_LAYOUT) -> Path:
+    """Stage source bytes only; neither APK nor verifier output enters assembly."""
     target = work / "decoded"
     shutil.copytree(source, target)
-    counts = Counter()
-    with ZipFile(vendor) as sample:
-        # Resource repackaging can change a raw resource's path. Match by
-        # normalized bytes rather than guessing based on the obfuscated name.
-        layouts = {}
-        for entry in sample.infolist():
-            if not entry.filename.startswith(("assets/", "res/")) or entry.file_size > 8 * 1024 * 1024:
-                continue
-            data = sample.read(entry)
-            if b"\0" in data or b"\n" not in data:
-                continue
-            key = hashlib.sha256(line_endings(data)).digest()
-            if layouts.setdefault(key, data) != data:
-                layouts[key] = None
-        for name, data in raw_inputs(source):
-            path = target / name
-            original = layouts.get(hashlib.sha256(line_endings(data)).digest())
-            if original is None:
-                continue
-            if data == original or line_endings(data) != line_endings(original):
-                continue
-            data.decode("utf-8")
-            # Keep every source byte except CR immediately before LF. The
-            # independent sample supplies only a per-line CR flag.
-            lines = line_endings(data).split(b"\n")
-            flags = [row.endswith(b"\r") for row in original.split(b"\n")[:-1]]
-            restored = b"".join(row + (b"\r\n" if cr else b"\n")
-                                for row, cr in zip(lines, flags)) + lines[-1]
-            require(restored == original, "Ambiguous text line ending layout.")
-            path.write_bytes(restored)
-            counts["assets" if name.startswith("assets/") else "raw resources"] += 1
-    print(f"Vendor text line endings restored in staging: {counts['assets']} assets, "
-          f"{counts['raw resources']} raw resources.", flush=True)
+    restored = 0
+    for slot, (name, data) in enumerate(raw_inputs(source)):
+        if slot not in layout:
+            continue
+        require(data.count(b"\n") == layout[slot] and b"\r" not in data,
+                "Raw text layout changed; check the frozen input and line-ending recipe.")
+        (target / name).write_bytes(data.replace(b"\n", b"\r\n"))
+        restored += 1
+    require(restored == len(layout), "Missing raw text input for CRLF reconstruction.")
+    print(f"CRLF restored in {restored} staged files; checkout unchanged.", flush=True)
     return target
 
 
@@ -197,7 +155,6 @@ def check_document(path: str, data: bytes, tracked: set[str]) -> None:
 
 def repository() -> None:
     check_inputs()
-    record_layout()
     tracked = set(capture("git", "ls-files", "-z").rstrip("\0").split("\0"))
     require({p for p in tracked if p.lower().endswith(".apk")} == set(APK_HASHES),
             "APK inventory changed; review the tracking policy.")
@@ -267,6 +224,7 @@ def rebuild() -> None:
         report = json.loads(powershell("tools/build/verify-build.ps1", "-Json",
                                        "-ReferenceApk", BASELINE, "-CandidateApk", candidate))
         require(report["result"] == "PASS" and report["reference_entries"] == 2393
+                and report["candidate_entries"] == 2390 and report["signature_only_in_reference"] == 3
                 and report["unexpected_differences"] == 0 and report["candidate_signer_count"] == 0,
                 "Unexpected baseline, signer or payload result; repeat the comparison locally.")
         print(f"Reference: 2393; candidate: {int(report['candidate_entries'])}; "

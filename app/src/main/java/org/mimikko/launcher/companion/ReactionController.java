@@ -7,8 +7,8 @@ import java.util.function.LongSupplier;
 public final class ReactionController {
     public enum Hit { HEAD, BODY, MISS }
     public enum Gesture { TAP, FLICK }
-    public enum Voice { CHIRP, NONE }
-    public enum Lips { TWEET, CLOSED }
+    public enum Voice { CHIRP, HOOT, NONE }
+    public enum Lips { TWEET, HOOT, CLOSED }
 
     /** A missing device or track is a silent result, never a reason to retry a cue. */
     public interface Audio {
@@ -43,10 +43,10 @@ public final class ReactionController {
         public final long generation;
         private final long startMs;
 
-        private Command(Motion motion, Voice voice, long generation, long startMs) {
+        private Command(Motion motion, Voice voice, Lips lips, long generation, long startMs) {
             this.motion = motion;
             this.voice = voice;
-            this.lips = motion == Motion.SLEEP ? Lips.CLOSED : Lips.TWEET;
+            this.lips = lips;
             this.generation = generation;
             this.startMs = startMs;
         }
@@ -72,7 +72,8 @@ public final class ReactionController {
                     (float) (motion.durationMs - elapsed) / motion.fadeOutMs));
             movement = fade * (float) Math.sin(Math.PI * phase);
             // Authored mouth track. No dependence on audio output, mute or motion completion.
-            mouthOpen = command.lips == Lips.TWEET && elapsed >= 20 && elapsed < 170;
+            mouthOpen = command.lips == Lips.HOOT ? Hoot.mouthOpen(elapsed)
+                    : command.lips == Lips.TWEET && elapsed >= 20 && elapsed < 170;
         }
     }
 
@@ -81,6 +82,7 @@ public final class ReactionController {
     private final Audio audio;
     private Command current;
     private boolean sleeping;
+    private boolean owl;
     private boolean muted;
     private boolean audible;
     private boolean paused;
@@ -91,6 +93,13 @@ public final class ReactionController {
         this.clock = clock;
         this.choose = choose;
         this.audio = audio;
+    }
+
+    void selectBird(boolean owl) {
+        if (this.owl == owl) return;
+        stop();
+        sleeping = false;
+        this.owl = owl;
     }
 
     /** Returns only a newly accepted command. A miss or unavailable category leaves playback alone. */
@@ -104,9 +113,11 @@ public final class ReactionController {
         }
         stop();
         sleeping = next == Motion.SLEEP;
-        Voice voice = muted || !hasTrack || sleeping ? Voice.NONE : Voice.CHIRP;
-        current = new Command(next, voice, ++generation, now);
+        Lips lips = sleeping ? Lips.CLOSED : (owl ? Lips.HOOT : Lips.TWEET);
+        Voice voice = muted || !hasTrack || sleeping ? Voice.NONE : (owl ? Voice.HOOT : Voice.CHIRP);
         audible = voice != Voice.NONE && audio.play(voice);
+        // Anchor motion at the attempted start, not before output setup or focus acquisition.
+        current = new Command(next, voice, lips, ++generation, clock.getAsLong());
         return current;
     }
 

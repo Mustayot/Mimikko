@@ -1,0 +1,281 @@
+// Recovery pipeline, driven by Gradle but not by the Android Gradle plugin.
+//
+// This host has no Android SDK, so `aapt2 link` cannot resolve a platform jar and
+// `com.android.application` cannot be configured (see the -PwithAgp module). What is
+// left, and what these tasks do, is the part of a real Android build that does not need
+// the platform: javac against compile-only stubs generated from the smali index, D8 from
+// a locally supplied r8 jar, and the resource compiler if a caller supplies both aapt2
+// and a platform android.jar.
+//
+// Task inventory:
+//   toolchainReport   what this host actually has (JDK, aapt2, D8, apktool, SDK)
+//   stubSources       compile-only Java stubs for the archived classes the probe calls
+//   stubClasses       javac those stubs
+//   compileProbe      javac the new probe sources against the stub classes
+//   compileNegative   the cross-package probe, which must be rejected
+//   dexProbe          D8 the probe into classes.dex
+//   routeB            D8 merge + hybrid APK + entry comparison (scripts/route-b-hybrid.ps1)
+//   prepareFixtures   copy the representative decompiled classes into build/recovered
+//   compileRecovered  javac them for real and report the error census
+//   syntaxCensus      java-recovery.py census over the whole decompiled tree
+//   aapt2Link         resource compile + link (needs aapt2 and a platform android.jar)
+//   checkRecovery     aggregate gate
+//
+// Every external path is a Gradle property with an environment-variable fallback and a
+// directory-relative default. Nothing here names a drive letter.
+
+plugins {
+    id 'base'
+}
+
+ext.repoRoot = projectDir.parentFile.parentFile
+ext.localArchive = file(findProperty('localArchive')
+        ?: System.getenv('MIMIKKO_LOCAL_ARCHIVE')
+        ?: new File(repoRoot.parentFile, 'Mimikko-local').absolutePath)
+ext.decompiledTree = new File(localArchive, 'decompiled')
+ext.indexDb = new File(localArchive, 'index/mimikko-index.sqlite')
+ext.pythonExe = findProperty('pythonExe') ?: 'python'
+ext.aapt2Exe = findProperty('aapt2Exe') ?: System.getenv('MIMIKKO_AAPT2')
+ext.androidJar = findProperty('androidJar') ?: System.getenv('MIMIKKO_ANDROID_JAR')
+ext.r8Jar = findProperty('r8Jar') ?: System.getenv('MIMIKKO_R8_JAR')
+ext.apktoolJar = findProperty('apktoolJar') ?: System.getenv('MIMIKKO_APKTOOL_JAR')
+ext.probeDir = layout.buildDirectory.dir('probe')
+
+def javaHomeOrFail = {
+    def home = System.getenv('JAVA_HOME')
+    if (!home || !new File(home, 'bin/javac.exe').isFile()) {
+        throw new GradleException('error: JAVA_HOME must point at a JDK 17+; it is ' + home)
+    }
+    return home
+}
+
+tasks.register('toolchainReport') {
+    group = 'verification'
+    description = 'Print what this host actually provides for an Android build.'
+    doLast {
+        def home = System.getenv('JAVA_HOME')
+        def sdk = System.getenv('ANDROID_HOME')
+        println "gradle_version=${gradle.gradleVersion}"
+        println "java_home=${home ?: '(unset)'}"
+        println "javac_present=${home != null && new File(home, 'bin/javac.exe').isFile()}"
+        println "android_sdk=${sdk ?: '(unset)'}"
+        println "android_sdk_present=${sdk != null && new File(sdk).isDirectory()}"
+        println "aapt2=${aapt2Exe ?: '(not supplied)'}"
+        println "android_jar=${androidJar ?: '(not supplied)'}"
+        println "r8_jar=${r8Jar ?: '(not supplied)'}"
+        println "apktool_jar=${apktoolJar ?: '(not supplied)'}"
+        println "decompiled_tree=${decompiledTree}"
+        println "decompiled_tree_present=${decompiledTree.isDirectory()}"
+        println "index_db_present=${indexDb.isFile()}"
+    }
+}
+
+tasks.register('syntaxCensus', Exec) {
+    group = 'verification'
+    description = 'Parse every decompiled Java file with the real javac and classify the defects.'
+    workingDir repoRoot
+    doFirst {
+        if (!decompiledTree.isDirectory()) {
+            throw new GradleException("error: decompiled tree not found at ${decompiledTree}; pass -PlocalArchive=<dir>")
+        }
+    }
+    commandLine pythonExe, 'tools/analysis/java-recovery.py', 'census', decompiledTree.absolutePath,
+            '--phase', 'parse',
+            '--out', new File(projectDir, 'reports/syntax-census.json').absolutePath,
+            '--markdown', new File(projectDir, 'reports/syntax-census.md').absolutePath
+    ignoreExitValue = true
+    doLast { println "census_task_exit=${executionResult.get().exitValue}" }
+}
+
+tasks.register('stubSources', Exec) {
+    group = 'build'
+    description = 'Generate compile-only Java stubs for archived classes from the smali index.'
+    workingDir repoRoot
+    doFirst {
+        if (!indexDb.isFile()) {
+            throw new GradleException("error: index database not found at ${indexDb}; pass -PlocalArchive=<dir>")
+        }
+    }
+    commandLine pythonExe, 'tools/analysis/java-recovery.py', 'stub',
+            '--db', indexDb.absolutePath,
+            '--class', 'Ldef/ath;', '--class', 'Ldef/aab;',
+            '--out', new File(probeDir.get().asFile, 'stubs').absolutePath
+}
+
+tasks.register('stubClasses', Exec) {
+    group = 'build'
+    description = 'Compile the generated stubs. They are a classpath, never packaged.'
+    dependsOn 'stubSources'
+    doFirst {
+        def home = javaHomeOrFail()
+        def out = new File(probeDir.get().asFile, 'stub-classes')
+        out.mkdirs()
+        def stubs = fileTree(new File(probeDir.get().asFile, 'stubs')).matching { include '**/*.java' }.files
+        commandLine([new File(home, 'bin/javac.exe').absolutePath,
+                     '-source', '8', '-target', '8', '-nowarn', '-encoding', 'UTF-8',
+                     '-d', out.absolutePath] + stubs.collect { it.absolutePath })
+    }
+}
+
+tasks.register('compileProbe', Exec) {
+    group = 'build'
+    description = 'Compile the new Java probe against the stub classes.'
+    dependsOn 'stubClasses'
+    doFirst {
+        def home = javaHomeOrFail()
+        def out = new File(probeDir.get().asFile, 'classes')
+        out.mkdirs()
+        def srcs = fileTree('app/src/main/java').matching { include '**/*.java' }.files
+        def stubClasses = new File(probeDir.get().asFile, 'stub-classes')
+        commandLine([new File(home, 'bin/javac.exe').absolutePath,
+                     '-source', '8', '-target', '8', '-nowarn', '-encoding', 'UTF-8',
+                     '-cp', stubClasses.absolutePath,
+                     '-d', out.absolutePath] + srcs.collect { it.absolutePath })
+    }
+}
+
+tasks.register('compileNegative', Exec) {
+    group = 'verification'
+    description = 'The cross-package access probe must be rejected by javac.'
+    dependsOn 'stubClasses'
+    doFirst {
+        def home = javaHomeOrFail()
+        def out = new File(probeDir.get().asFile, 'negative-classes')
+        out.mkdirs()
+        def src = file('app/src/negative/java/com/mimikko/recovery/VisibilityProbe.java')
+        def stubClasses = new File(probeDir.get().asFile, 'stub-classes')
+        commandLine([new File(home, 'bin/javac.exe').absolutePath,
+                     '-source', '8', '-target', '8', '-nowarn', '-encoding', 'UTF-8',
+                     '-cp', stubClasses.absolutePath,
+                     '-d', out.absolutePath, src.absolutePath])
+    }
+    ignoreExitValue = true
+    doLast {
+        def code = executionResult.get().exitValue
+        if (code == 0) {
+            throw new GradleException('error: the cross-package probe compiled; the stub generator widened visibility')
+        }
+        println "negative_probe=REJECTED-AS-EXPECTED exit=${code}"
+    }
+}
+
+tasks.register('dexProbe', Exec) {
+    group = 'build'
+    description = 'Run D8 over the compiled probe classes and emit classes.dex.'
+    dependsOn 'compileProbe'
+    doFirst {
+        if (!r8Jar || !new File(r8Jar).isFile()) {
+            throw new GradleException('error: r8 jar not supplied; pass -Pr8Jar=<r8.jar> or set MIMIKKO_R8_JAR')
+        }
+        def home = javaHomeOrFail()
+        def out = new File(probeDir.get().asFile, 'dex')
+        out.mkdirs()
+        def classes = fileTree(new File(probeDir.get().asFile, 'classes')).matching { include '**/*.class' }.files
+        commandLine([new File(home, 'bin/java.exe').absolutePath, '-cp', r8Jar,
+                     'com.android.tools.r8.D8', '--min-api', '19', '--output', out.absolutePath]
+                + classes.collect { it.absolutePath })
+    }
+    doLast {
+        def dex = new File(probeDir.get().asFile, 'dex/classes.dex')
+        println "probe_dex_bytes=${dex.length()}"
+    }
+}
+
+tasks.register('routeB', Exec) {
+    group = 'verification'
+    description = 'D8 merge, hybrid APK copy, smali read-back and entry-by-entry comparison.'
+    dependsOn 'dexProbe', 'compileNegative'
+    workingDir repoRoot
+    def args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                new File(projectDir, 'scripts/route-b-hybrid.ps1').absolutePath,
+                '-ProbeClasses', new File(probeDir.get().asFile, 'classes').absolutePath]
+    if (r8Jar) { args += ['-R8Jar', r8Jar] }
+    if (apktoolJar) { args += ['-ApktoolJar', apktoolJar] }
+    commandLine(['powershell'] + args)
+}
+
+tasks.register('prepareFixtures', Copy) {
+    group = 'verification'
+    description = 'Copy the representative decompiled classes into build/recovered (git-ignored).'
+    from(decompiledTree) {
+        include 'com/mimikko/servant/activity/SDCardPermissionActivity.java'
+        include 'def/blo.java'
+        include 'com/mimikko/servant/beans/RewardInfo.java'
+        include 'com/mimikko/common/utils/PullXmlUtils.java'
+    }
+    into layout.buildDirectory.dir('recovered')
+}
+
+tasks.register('compileRecovered', Exec) {
+    group = 'verification'
+    description = 'Compile the representative decompiled classes for real and report the error census.'
+    dependsOn 'prepareFixtures'
+    workingDir repoRoot
+    doFirst {
+        def recovered = layout.buildDirectory.dir('recovered').get().asFile
+        def sources = fileTree(recovered).matching { include '**/*.java' }.files
+        commandLine pythonExe, 'tools/analysis/java-recovery.py', 'compile',
+                '--phase', 'analyze',
+                '--out', new File(projectDir, 'reports/recovered-compile.json').absolutePath,
+                '--markdown', new File(projectDir, 'reports/recovered-compile.md').absolutePath
+        args(sources.collect { it.absolutePath })
+    }
+    ignoreExitValue = true
+    doLast { println "recovered_compile_task_exit=${executionResult.get().exitValue}" }
+}
+
+// aapt2 needs a package to resolve android:* attributes against. A platform android.jar is
+// the usual choice, but the archived apktool framework file does the same job for linking:
+// it is the vendor framework resource package. That is why the resource half of a build
+// works on a host with no SDK while the Java half does not.
+def aapt2IncludePath = {
+    def path = androidJar ?: new File(localArchive, 'dependencies/framework/1.apk').absolutePath
+    if (!new File(path).isFile()) {
+        throw new GradleException("error: no include package for aapt2 link; pass -PandroidJar=<android.jar or framework apk>. Tried ${path}")
+    }
+    return path
+}
+
+tasks.register('aapt2Compile', Exec) {
+    group = 'build'
+    description = 'Compile the resource subset to flat files with aapt2.'
+    workingDir projectDir
+    doFirst {
+        if (!aapt2Exe || !new File(aapt2Exe).isFile()) {
+            throw new GradleException('error: no aapt2 supplied; pass -Paapt2Exe=<path> or set MIMIKKO_AAPT2')
+        }
+        def compiled = new File(probeDir.get().asFile, 'res-compiled')
+        compiled.mkdirs()
+        commandLine aapt2Exe, 'compile', '--dir', 'app/src/main/res', '-o', compiled.absolutePath
+    }
+}
+
+tasks.register('aapt2Link', Exec) {
+    group = 'build'
+    description = 'Link the compiled resources into resources.apk and generate R.java.'
+    dependsOn 'aapt2Compile'
+    workingDir projectDir
+    doFirst {
+        def includePath = aapt2IncludePath()
+        println "aapt2_include=${includePath}"
+        def flat = fileTree(new File(probeDir.get().asFile, 'res-compiled')).matching { include '**/*.flat' }.files
+        def args = [aapt2Exe, 'link',
+                    '-o', new File(probeDir.get().asFile, 'resources.apk').absolutePath,
+                    '-I', includePath,
+                    '--manifest', 'app/src/main/AndroidManifest.xml',
+                    '--java', new File(probeDir.get().asFile, 'gen').absolutePath]
+        commandLine(args + flat.collect { it.absolutePath })
+    }
+    doLast {
+        def apk = new File(probeDir.get().asFile, 'resources.apk')
+        def rjava = new File(probeDir.get().asFile, 'gen/com/mimikko/recovery/R.java')
+        println "aapt2_resources_bytes=${apk.length()}"
+        println "aapt2_r_java_present=${rjava.isFile()}"
+    }
+}
+
+tasks.register('checkRecovery') {
+    group = 'verification'
+    description = 'Aggregate gate for the recovery experiment.'
+    dependsOn 'toolchainReport', 'syntaxCensus'
+}

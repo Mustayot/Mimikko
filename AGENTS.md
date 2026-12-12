@@ -39,6 +39,10 @@ patched release, not a fork.
 | Why is the repository shaped this way? | `docs/decisions/0001`–`0006`. |
 | What is still broken or unproven? | `docs/development/known-limitations.md`. Read it before you claim anything works. |
 | Which facts about the frozen tree are pinned? | `archived/README.md` and `tests/build/Test-ArchivedDecoded.ps1`. If the two disagree, the test is right and the document is stale. |
+| What is the machine-readable structure of the whole tree? | The code index at `<local>/index/mimikko-index.sqlite`, built by `tools/analysis/code-index.py build`; its contents and measured numbers are in `docs/research/code-index.md`. Regenerate it, never commit it. |
+| What does an obfuscated symbol mean, and how sure is that? | `data/mappings/symbols/<module>.json` for the authored claims, merged into `data/mappings/symbol-map.json`; schema and status vocabulary in `data/mappings/symbols/README.md`. |
+| Which classes are third-party and which are business code? | `data/contracts/dependencies.json` (per-class verdicts, tool-generated) with `docs/research/business-code-scope.md` for the reasoning and the scope numbers. |
+| What does the rebuild look like so far, and what failed? | `experiments/<name>/README.md` for each experiment, and `docs/research/source-recovery-pipeline.md` for the compile results and blockers. `app/` holds the formal source once a route is chosen, and does not exist before that. |
 
 `archived/decoded/` is the only buildable thing in the repository. `docs/`,
 `data/`, `tools/` and `tests/` are authored material.

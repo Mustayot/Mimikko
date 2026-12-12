@@ -1,0 +1,2362 @@
+{
+  "schema_version": 1,
+  "module": "character",
+  "generated": "2026-12-12",
+  "symbols": [
+    {
+      "id": "Ljp/live2d/Live2D;",
+      "owner": "Ljp/live2d/Live2D;",
+      "kind": "class",
+      "name": "Live2D",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2DSdkVersionRegistry",
+      "module": "character",
+      "description": "Vendor SDK entry class that holds the version literal, the draw-method-version selector, the error code and the static initialisation of the engine.",
+      "confidence": "high",
+      "status": "third-party",
+      "evidence": [
+        "archived/decoded/smali_classes2/jp/live2d/Live2D.smali:1-52,120-199",
+        "code-index: classes where descriptor like 'Ljp/live2d%' -> 25 classes, no .source attribute on any of them"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ljp/live2d/Live2D;->dLt:Ljava/lang/String;",
+      "owner": "Ljp/live2d/Live2D;",
+      "kind": "field",
+      "name": "dLt",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "SDK_VERSION",
+      "module": "character",
+      "description": "Compiled version literal of the embedded Live2D Cubism 2 Java SDK, whose value is 2.0.06.",
+      "confidence": "high",
+      "status": "third-party",
+      "evidence": [
+        "archived/decoded/smali_classes2/jp/live2d/Live2D.smali:52 (.field public static final dLt:Ljava/lang/String; = \"2.0.06\")",
+        "code-index: fields of Ljp/live2d/Live2D; shows initial value 2.0.06"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ljp/live2d/Live2D;->aLo()Ljava/lang/String;",
+      "owner": "Ljp/live2d/Live2D;",
+      "kind": "method",
+      "name": "aLo",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getVersionString",
+      "module": "character",
+      "description": "Returns the same 2.0.06 literal again, so the version is present twice in the class.",
+      "confidence": "high",
+      "status": "third-party",
+      "evidence": [
+        "archived/decoded/smali_classes2/jp/live2d/Live2D.smali:164-170"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ljp/live2d/ALive2DModel;",
+      "owner": "Ljp/live2d/ALive2DModel;",
+      "kind": "class",
+      "name": "ALive2DModel",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "AbstractLive2DModelRuntime",
+      "module": "character",
+      "description": "Abstract vendor model runtime that owns load/update/draw and the per-parameter writes; the app supplies the concrete subclass def/btw.",
+      "confidence": "high",
+      "status": "third-party",
+      "evidence": [
+        "archived/decoded/smali_classes2/jp/live2d/ALive2DModel.smali (1,175 lines, 49 methods, 996 instructions)",
+        "code-index: methods of Ldef/aud; call ALive2DModel.aLe/aLf/update/d(Ljava/lang/String;FF)/c(Ljava/lang/String;FF)/mK/qT/getCanvasWidth/getCanvasHeight"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ljp/live2d/b;",
+      "owner": "Ljp/live2d/b;",
+      "kind": "class",
+      "name": "b",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "unknownVendorModelCore",
+      "module": "character",
+      "description": "Large obfuscated vendor class inside jp.live2d (1,842 lines, 35 methods, 1,663 instructions) whose specific responsibility was not established this pass.",
+      "confidence": "low",
+      "status": "undetermined",
+      "evidence": [
+        "archived/decoded/smali_classes2/jp/live2d/b.smali (no .source attribute; size and instruction counts from code-index)",
+        "docs/architecture/rendering-live2d.md §2 (calls it an obfuscated SDK-internal class)"
+      ],
+      "alternatives": ["deformEngine", "rasterizer"]
+    },
+    {
+      "id": "Ljp/live2d/motion/b;",
+      "owner": "Ljp/live2d/motion/b;",
+      "kind": "class",
+      "name": "Live2DMotion",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2DMotionParser",
+      "module": "character",
+      "description": "Parses a Cubism 2 .mtn motion from raw bytes into a playable motion object and reports the failure string 'Illegal state . @Live2DMotion loadMotion()'.",
+      "confidence": "high",
+      "status": "third-party",
+      "evidence": [
+        "code-index: Ldef/aud; -> R calls Ljp/live2d/motion/b;->ah([B)Ljp/live2d/motion/b;",
+        "code-index: strings of Ljp/live2d/motion/b; contain 'Illegal state . @Live2DMotion loadMotion()'"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ljp/live2d/physics/PhysicsHair;",
+      "owner": "Ljp/live2d/physics/PhysicsHair;",
+      "kind": "class",
+      "name": "PhysicsHair",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "PhysicsHairChain",
+      "module": "character",
+      "description": "Vendor pendulum-chain physics used by the legacy .physics.json rig, with Src/Target and five inner helper classes.",
+      "confidence": "high",
+      "status": "third-party",
+      "evidence": [
+        "archived/decoded/smali_classes2/jp/live2d/physics/PhysicsHair.smali (963 lines) plus Src, Target, a-e inner classes (8 classes in the package)",
+        "code-index: pkg jp/live2d/physics -> 8 classes"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/a;",
+      "owner": "Lcom/mimikko/live2d/framework/a;",
+      "kind": "class",
+      "name": "a",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "HitArea",
+      "module": "character",
+      "description": "Value object holding one named hit area: an integer gesture kind (TAP = 1, second constant = 2), an action name and a part name.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/a.smali:1-102 (.source \"HitArea.java\")",
+        "code-index: classes with source_file HitArea.java"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/a;->TAP:I",
+      "owner": "Lcom/mimikko/live2d/framework/a;",
+      "kind": "field",
+      "name": "TAP",
+      "descriptor": null,
+      "type": "I",
+      "semantic_name": "ACTION_TAP",
+      "module": "character",
+      "description": "Gesture discriminator value 1 that must equal the value passed by Live2dManager for a single tap.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/a.smali:7",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:136-207 (compares hitArea.getAction() with the caller-supplied gesture)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/a;->bMC:I",
+      "owner": "Lcom/mimikko/live2d/framework/a;",
+      "kind": "field",
+      "name": "bMC",
+      "descriptor": null,
+      "type": "I",
+      "semantic_name": "ACTION_FLICK",
+      "module": "character",
+      "description": "Second gesture discriminator value 2, compared against the gesture code used for a flick.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/a.smali:9-10",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:635-675 (flick path passes gesture code 2)"
+      ],
+      "alternatives": ["ACTION_LONG_PRESS"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/a;->getAction()I",
+      "owner": "Lcom/mimikko/live2d/framework/a;",
+      "kind": "method",
+      "name": "getAction",
+      "descriptor": "()I",
+      "type": null,
+      "semantic_name": "getAction",
+      "module": "character",
+      "description": "Returns the gesture kind this hit area reacts to.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/a.smali:68-75"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/a;->getActionName()Ljava/lang/String;",
+      "owner": "Lcom/mimikko/live2d/framework/a;",
+      "kind": "method",
+      "name": "getActionName",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getActionName",
+      "module": "character",
+      "description": "Returns the action name that is forwarded to the servant controller as an order when the area is hit.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/a.smali:77-84",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:172-183"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/b;",
+      "owner": "Lcom/mimikko/live2d/framework/b;",
+      "kind": "class",
+      "name": "b",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "IPlatformManager",
+      "module": "character",
+      "description": "Interface that isolates the engine from the platform: asset reads, model construction, texture upload and logging; implemented by def/aue.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/b.smali:1-20 (.source \"IPlatformManager.java\", is an interface)",
+        "archived/decoded/smali_classes3/def/aue.smali (.source \"PlatformManager.java\")"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/b;->eJ(Ljava/lang/String;)[B",
+      "owner": "Lcom/mimikko/live2d/framework/b;",
+      "kind": "method",
+      "name": "eJ",
+      "descriptor": "(Ljava/lang/String;)[B",
+      "type": null,
+      "semantic_name": "readAssetBytes",
+      "module": "character",
+      "description": "Reads a whole asset by path and returns its decrypted bytes.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/b.smali:10-11",
+        "archived/decoded/smali_classes3/def/aue.smali (eJ: auh.open -> auc.D -> aum.w)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/b;->eL(Ljava/lang/String;)Ljp/live2d/ALive2DModel;",
+      "owner": "Lcom/mimikko/live2d/framework/b;",
+      "kind": "method",
+      "name": "eL",
+      "descriptor": "(Ljava/lang/String;)Ljp/live2d/ALive2DModel;",
+      "type": null,
+      "semantic_name": "loadModelFromPath",
+      "module": "character",
+      "description": "Builds a model object from the bytes of a .moc file; def/aue implements it as eJ followed by def/btw.ag(byte[]).",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/b.smali:16-17",
+        "code-index: calls of Ldef/aue;->eL -> Ldef/aue;->eJ, Ldef/btw;->ag([B)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "class",
+      "name": "c",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DBaseModel",
+      "module": "character",
+      "description": "Model container that loads moc/textures/physics/hit-areas/pose/motions, owns the two motion managers, the physics and pose subsystems, and forwards state setters to the vendor model.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:1-853 (.source \"L2DBaseModel.java\"; 21 methods, 719 instructions)",
+        "archived/decoded/smali_classes3/def/aud.smali:2 (.super Lcom/mimikko/live2d/framework/c;)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->eM(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "eM",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadModel",
+      "module": "character",
+      "description": "Releases any previous model, loads the .moc through the platform manager, checks Live2D.getError() and builds the model matrix from the canvas size.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:495-599",
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (call at .line 121)"
+      ],
+      "alternatives": ["loadModelData"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->s(ILjava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "s",
+      "descriptor": "(ILjava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadTexture",
+      "module": "character",
+      "description": "Uploads texture at the given index by delegating to platform manager a(model, index, path).",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:817-853",
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (call at .line 128)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->eO(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "eO",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadPhysics",
+      "module": "character",
+      "description": "Parses a .physics.json into L2DPhysics and stores it; exceptions are logged as 'loadPhysics: '.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:661-719",
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (call at .line 137)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->eP(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "eP",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadHitAreas",
+      "module": "character",
+      "description": "Parses a .hitarea.json into L2DHitAreas and stores it; exceptions are logged as 'loadHitAreas: '.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:721-779",
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (call at .line 145)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->eN(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "eN",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadPose",
+      "module": "character",
+      "description": "Parses a pose definition into the L2DPose runtime; the shipped pack contains no pose file, so this path only runs if a costume supplies one.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:601-659",
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (call at .line 154)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->R(Ljava/lang/String;Ljava/lang/String;)Ljp/live2d/motion/a;",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "R",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)Ljp/live2d/motion/a;",
+      "type": null,
+      "semantic_name": "loadMotion",
+      "module": "character",
+      "description": "Reads a .mtn through the platform manager, parses it with Live2DMotion and caches it under the given name when a name is supplied.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:152-206",
+        "code-index: callers of R -> Ldef/aud;->c(Ljava/lang/String;II)V, Ldef/aud;->eS(Ljava/lang/String;)V"
+      ],
+      "alternatives": ["loadMotionByName"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->S(Ljava/lang/String;Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "S",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadExpression",
+      "module": "character",
+      "description": "Parses a .exp.json into L2DExpressionMotion; it has zero call sites in this build, so expression playback is unreachable.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:208-264",
+        "code-index: callers of Lcom/mimikko/live2d/framework/c;->S(Ljava/lang/String;Ljava/lang/String;)V -> 0 call site(s)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->a(Ljava/lang/String;FF)Z",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Ljava/lang/String;FF)Z",
+      "type": null,
+      "semantic_name": "hitTestPart",
+      "module": "character",
+      "description": "Hit test for one part name: resolves the part id, takes its vertex array and checks the point against the part bounding box.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:311-457",
+        "archived/decoded/smali_classes3/def/aud.smali:1742-1793 (per-hit-area loop calling it)"
+      ],
+      "alternatives": ["isHit"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->s(FF)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "s",
+      "descriptor": "(FF)V",
+      "type": null,
+      "semantic_name": "setGazeTarget",
+      "module": "character",
+      "description": "Stores the smoothed gaze/drag coordinates that the update loop writes to PARAM_EYE_BALL_X and PARAM_EYE_BALL_Y.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:805-815",
+        "archived/decoded/smali_classes3/def/aud.smali (PARAM_EYE_BALL_X written from field bMV, PARAM_EYE_BALL_Y from bMW)"
+      ],
+      "alternatives": ["setDrag"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->i(FFF)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "i",
+      "descriptor": "(FFF)V",
+      "type": null,
+      "semantic_name": "setAccel",
+      "module": "character",
+      "description": "Stores the three accelerometer components used for the head/body angle parameters.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:781-794",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1464-1484 (feeds AccelHelper Yx/Yy/Yz)"
+      ],
+      "alternatives": ["setAcceleration"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/c;->aC(F)V",
+      "owner": "Lcom/mimikko/live2d/framework/c;",
+      "kind": "method",
+      "name": "aC",
+      "descriptor": "(F)V",
+      "type": null,
+      "semantic_name": "setMouthOpen",
+      "module": "character",
+      "description": "Stores the value that the update loop writes to PARAM_MOUTH_OPEN_Y with weight 0.8; every caller passes the manager's bMR field, which is only ever 0.0f.",
+      "confidence": "high",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:459-466",
+        "archived/decoded/smali_classes3/def/aud.smali (PARAM_MOUTH_OPEN_Y written from bMR with 0.8f)",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:47,93 (bMR only initialised/reset to 0.0f)"
+      ],
+      "alternatives": ["setLipSyncValue"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/d;",
+      "owner": "Lcom/mimikko/live2d/framework/d;",
+      "kind": "class",
+      "name": "d",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DExpressionMotion",
+      "module": "character",
+      "description": "Expression playback object that parses a Cubism 2 .exp.json and applies fade/value sets to the model; wired but unreachable in this build.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/d.smali:1-688 (.source \"L2DExpressionMotion.java\")",
+        "code-index: 0 call sites for framework/c;->S"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/e;",
+      "owner": "Lcom/mimikko/live2d/framework/e;",
+      "kind": "class",
+      "name": "e",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DHitAreas",
+      "module": "character",
+      "description": "Collection of HitArea entries parsed from .hitarea.json, queried one by one during a touch.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/e.smali:1-185 (.source \"L2DHitAreas.java\")",
+        "archived/decoded/smali_classes3/def/aud.smali:1742-1793"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/e;->js(I)Lcom/mimikko/live2d/framework/a;",
+      "owner": "Lcom/mimikko/live2d/framework/e;",
+      "kind": "method",
+      "name": "js",
+      "descriptor": "(I)Lcom/mimikko/live2d/framework/a;",
+      "type": null,
+      "semantic_name": "getHitArea",
+      "module": "character",
+      "description": "Returns the hit area at an index, used by the model's hit test loop together with getCount().",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/e.smali:158-185",
+        "archived/decoded/smali_classes3/def/aud.smali:1759-1787"
+      ],
+      "alternatives": ["get"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/h;",
+      "owner": "Lcom/mimikko/live2d/framework/h;",
+      "kind": "class",
+      "name": "h",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DMotionManager",
+      "module": "character",
+      "description": "Motion queue used twice by the model: one instance for body motions and one for lip-sync clips.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/h.smali:1-127 (.source \"L2DMotionManager.java\")",
+        "archived/decoded/smali/com/mimikko/live2d/framework/c.smali:119-131 (fields bMH and bMI are both L2DMotionManager)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/h;->a(Ljp/live2d/motion/a;I)I",
+      "owner": "Lcom/mimikko/live2d/framework/h;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Ljp/live2d/motion/a;I)I",
+      "type": null,
+      "semantic_name": "startMotion",
+      "module": "character",
+      "description": "Enqueues a parsed motion for playback with a priority and returns a reservation id.",
+      "confidence": "medium",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/h.smali:42-66",
+        "archived/decoded/smali_classes3/def/aud.smali:1238-1243,1378-1380 (both motion paths call it)"
+      ],
+      "alternatives": ["pushMotion"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/h;->b(Ljp/live2d/ALive2DModel;)Z",
+      "owner": "Lcom/mimikko/live2d/framework/h;",
+      "kind": "method",
+      "name": "b",
+      "descriptor": "(Ljp/live2d/ALive2DModel;)Z",
+      "type": null,
+      "semantic_name": "updateMotionQueue",
+      "module": "character",
+      "description": "Advances the queued motion and writes its parameter values into the model; returns whether a motion is still playing.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/h.smali:67-90",
+        "code-index: Ldef/aud;->update() calls it once per frame"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/i;",
+      "owner": "Lcom/mimikko/live2d/framework/i;",
+      "kind": "class",
+      "name": "i",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DPosePartGroup",
+      "module": "character",
+      "description": "Ninety-nine-line pose helper carrying a part id and a single apply method, used as the element type of the pose runtime's array.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/i.smali:1-99 (.source \"L2DPose.java\"; <init>(String), c(ALive2DModel))",
+        "code-index: Lcom/mimikko/live2d/framework/k;->a(Ljp/live2d/ALive2DModel;[Lcom/mimikko/live2d/framework/i;)V"
+      ],
+      "alternatives": ["L2DPosePart"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/j;",
+      "owner": "Lcom/mimikko/live2d/framework/j;",
+      "kind": "class",
+      "name": "j",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DPhysics",
+      "module": "character",
+      "description": "Physics rig parser and driver for .physics.json, applying PhysicsHair chains to the model every frame.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/j.smali:1-486 (.source \"L2DPhysics.java\"; Z([B), a(ALive2DModel))",
+        "code-index: Ldef/aud;->update() calls j.a(ALive2DModel)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/k;",
+      "owner": "Lcom/mimikko/live2d/framework/k;",
+      "kind": "class",
+      "name": "k",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DPose",
+      "module": "character",
+      "description": "Pose runtime that applies part-group opacity/fade rules to the model; also carries the .source name L2DPose.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/k.smali:1-781 (.source \"L2DPose.java\"; aa([B), a(ALive2DModel), d(ALive2DModel))",
+        "code-index: Ldef/aud;->update() calls k.a(ALive2DModel)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/l;",
+      "owner": "Lcom/mimikko/live2d/framework/l;",
+      "kind": "class",
+      "name": "l",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DStandardID",
+      "module": "character",
+      "description": "Table of the standard Cubism 2 parameter, part and reference-id names used by the framework.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/l.smali:1-100 (.source \"L2DStandardID.java\"; PARAM_*/PARTS_*/D_REF constants)",
+        "code-index: fields of Lcom/mimikko/live2d/framework/l;"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/l;->bNW:Ljava/lang/String;",
+      "owner": "Lcom/mimikko/live2d/framework/l;",
+      "kind": "field",
+      "name": "bNW",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PARAM_MOUTH_OPEN_Y",
+      "module": "character",
+      "description": "Standard id constant whose value is PARAM_MOUTH_OPEN_Y, the parameter the lip-sync path drives.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/l.smali:51",
+        "archived/decoded/smali_classes3/def/aud.smali (same literal written in update())"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/m;",
+      "owner": "Lcom/mimikko/live2d/framework/m;",
+      "kind": "class",
+      "name": "m",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DTargetPoint",
+      "module": "character",
+      "description": "Smoothed gaze target: set() stores the touch point and update() eases the current value toward it each frame.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/m.smali:1-349 (.source \"L2DTargetPoint.java\"; set(FF), update(), getX(), getY())",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:419,450,1396-1415"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/n;",
+      "owner": "Lcom/mimikko/live2d/framework/n;",
+      "kind": "class",
+      "name": "n",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "L2DViewMatrix",
+      "module": "character",
+      "description": "Camera matrix that combines the pack's viewMatrix, the pan/scale limits and the model transform for the current frame.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/n.smali:1-756 (.source \"L2DViewMatrix.java\"; j(FFF), x(FF), Yi(), Yj(), min/max scale)",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:455-521 (j/x and scale-limit notifications)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/framework/o;",
+      "owner": "Lcom/mimikko/live2d/framework/o;",
+      "kind": "class",
+      "name": "o",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2DFramework",
+      "module": "character",
+      "description": "Framework singleton that holds the registered IPlatformManager instance.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/framework/o.smali:1-36 (.source \"Live2DFramework.java\"; Ys(), a(IPlatformManager))"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "class",
+      "name": "a",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2dManager",
+      "module": "character",
+      "description": "Abstract manager that owns the view reference, the current model, the pending reload flag and the pending order, and performs all model work on the GL thread.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:1-1214 (.source \"Live2dManager.java\"; 39 methods, 1,054 instructions)",
+        "archived/decoded/smali_classes3/def/bkx.smali:1-3 (.super Lcom/mimikko/live2d/view/a;)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->f(Ljavax/microedition/khronos/opengles/GL10;)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "f",
+      "descriptor": "(Ljavax/microedition/khronos/opengles/GL10;)V",
+      "type": null,
+      "semantic_name": "onFrameUpdate",
+      "module": "character",
+      "description": "Per-frame entry: drives Live2dView.update(), performs a pending model load on the GL thread and replays a pending ServantOrder once the model exists.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:774-938",
+        "archived/decoded/smali/com/mimikko/live2d/view/b.smali:133 (renderer calls it)"
+      ],
+      "alternatives": ["updateAndDraw"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->a(Landroid/content/Context;IFF)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Landroid/content/Context;IFF)V",
+      "type": null,
+      "semantic_name": "dispatchTouchToHitArea",
+      "module": "character",
+      "description": "Hit-tests the model, compares the hit area's action with the gesture code and forwards the action name to Live2dHelper when they match.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:136-207"
+      ],
+      "alternatives": ["handleTouch"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->a(Landroid/content/Context;FF)Z",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Landroid/content/Context;FF)Z",
+      "type": null,
+      "semantic_name": "onTap",
+      "module": "character",
+      "description": "Handles a single tap by dispatching gesture code 1 and always returns true.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:593-633",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView$3.smali:57-119 (single caller)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->b(Landroid/content/Context;FF)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "b",
+      "descriptor": "(Landroid/content/Context;FF)V",
+      "type": null,
+      "semantic_name": "onFlick",
+      "module": "character",
+      "description": "Handles a drag past the flick threshold by dispatching gesture code 2.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:635-675",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:305-344 (distance > 100.0f triggers it)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->eW(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "eW",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "requestModelReload",
+      "module": "character",
+      "description": "Arms a full model reload by storing the new .model.json path and setting the reload flag consumed on the next GL frame.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:744-772",
+        "archived/decoded/smali_classes3/def/bkx.smali:745 (only call site)"
+      ],
+      "alternatives": ["setModelPath"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->cz(Landroid/content/Context;)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "cz",
+      "descriptor": "(Landroid/content/Context;)V",
+      "type": null,
+      "semantic_name": "onShakeDetected",
+      "module": "character",
+      "description": "Dispatches the hard-coded action name 'shake' to Live2dHelper when the accelerometer reports a shake.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:712-742",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1423-1460"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->a(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;Z)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;Z)V",
+      "type": null,
+      "semantic_name": "playOrder",
+      "module": "character",
+      "description": "Plays an order: start the sound, start the lip-sync clip for that sound path, start the body motion with the order's fade times and schedule the idle delay.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:481-591"
+      ],
+      "alternatives": ["executeOrder"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->a(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;)V",
+      "type": null,
+      "semantic_name": "setPendingOrder",
+      "module": "character",
+      "description": "Stores an order to be executed on the next frame instead of immediately.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:472-479",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:899-921 (consumed in f())"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->Zi()V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "Zi",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "releaseModel",
+      "module": "character",
+      "description": "Releases the current model and nulls the field, guarded by the object monitor.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:98-134"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->s(FF)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "s",
+      "descriptor": "(FF)V",
+      "type": null,
+      "semantic_name": "setGazeTarget",
+      "module": "character",
+      "description": "Forwards the smoothed gaze coordinates to the model if one is loaded.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:1183-1214",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1400-1415"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->isTouchable()Z",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "isTouchable",
+      "descriptor": "()Z",
+      "type": null,
+      "semantic_name": "isTouchable",
+      "module": "character",
+      "description": "Gate consulted before any touch dispatch; the base implementation always returns true and the app subclass overrides it.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:1013-1019",
+        "archived/decoded/smali_classes3/def/bkx.smali:832-847 (override)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/a;->playSound(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;)V",
+      "owner": "Lcom/mimikko/live2d/view/a;",
+      "kind": "method",
+      "name": "playSound",
+      "descriptor": "(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;)V",
+      "type": null,
+      "semantic_name": "playSound",
+      "module": "character",
+      "description": "Abstract hook through which the manager makes the app play the order's audio; implemented by ServantManager.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:1180-1181",
+        "archived/decoded/smali_classes3/def/bkx.smali:968-1011"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/b;",
+      "owner": "Lcom/mimikko/live2d/view/b;",
+      "kind": "class",
+      "name": "b",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2dRenderer",
+      "module": "character",
+      "description": "GLSurfaceView.Renderer that paces frames with Thread.sleep, clears, delegates update to the manager and draws the model with GLES1 fixed-function calls.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/b.smali:1-388 (.source \"Live2dRenderer.java\"; 6 methods)",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1248-1252 (setRenderer)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/b;->onDrawFrame(Ljavax/microedition/khronos/opengles/GL10;)V",
+      "owner": "Lcom/mimikko/live2d/view/b;",
+      "kind": "method",
+      "name": "onDrawFrame",
+      "descriptor": "(Ljavax/microedition/khronos/opengles/GL10;)V",
+      "type": null,
+      "semantic_name": "onDrawFrame",
+      "module": "character",
+      "description": "The single frame loop: early-out when paused, sleep to a 16 ms budget, glClear, manager.f(), view-matrix multiply, model update and model draw.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/b.smali:78-278"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/b;->cJ(Z)V",
+      "owner": "Lcom/mimikko/live2d/view/b;",
+      "kind": "method",
+      "name": "cJ",
+      "descriptor": "(Z)V",
+      "type": null,
+      "semantic_name": "setRunning",
+      "module": "character",
+      "description": "Sets the flag that makes onDrawFrame return immediately, i.e. pauses and resumes rendering without tearing down the surface.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/b.smali:57-64,82-86",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:975"
+      ],
+      "alternatives": ["setPaused"]
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView;",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView;",
+      "kind": "class",
+      "name": "Live2dView",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2dView",
+      "module": "character",
+      "description": "GLSurfaceView subclass that renders the character inside the launcher window, owns the touch/gaze/accelerometer input and the per-frame update.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1-1510 (.source \"Live2dView.java\"; 27 methods, 1,388 instructions)",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:45 (.super Landroid/opengl/GLSurfaceView;)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView;->onTouchEvent(Landroid/view/MotionEvent;)Z",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView;",
+      "kind": "method",
+      "name": "onTouchEvent",
+      "descriptor": "(Landroid/view/MotionEvent;)Z",
+      "type": null,
+      "semantic_name": "onTouchEvent",
+      "module": "character",
+      "description": "Routes DOWN/MOVE/UP/CANCEL to the touch helpers, defers taps to the GestureDetector and returns false entirely while the manager reports the view as locked.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1014-1239"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView;->update()V",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView;",
+      "kind": "method",
+      "name": "update",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "updateInputs",
+      "module": "character",
+      "description": "Per-frame input step: advance the gaze target, detect shakes and push gaze plus accelerometer values into the manager and renderer; called from the GL thread only.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1392-1510",
+        "code-index: only caller is Lcom/mimikko/live2d/view/a;->f(GL10)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView;->setLive2DManager(Lcom/mimikko/live2d/view/a;)V",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView;",
+      "kind": "method",
+      "name": "setLive2DManager",
+      "descriptor": "(Lcom/mimikko/live2d/view/a;)V",
+      "type": null,
+      "semantic_name": "setLive2DManager",
+      "module": "character",
+      "description": "Stores the manager and installs a new renderer built from it.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1241-1253"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView;->onResume()V",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView;",
+      "kind": "method",
+      "name": "onResume",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "onResume",
+      "module": "character",
+      "description": "Un-pauses the renderer, makes the view visible and schedules the accelerometer start 200 ms later.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:960-1012"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView;->onPause()V",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView;",
+      "kind": "method",
+      "name": "onPause",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "onPause",
+      "module": "character",
+      "description": "Cancels the pending runnables and schedules the accelerometer stop 200 ms later.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:918-958"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/live2d/view/Live2dView$3;->onSingleTapConfirmed(Landroid/view/MotionEvent;)Z",
+      "owner": "Lcom/mimikko/live2d/view/Live2dView$3;",
+      "kind": "method",
+      "name": "onSingleTapConfirmed",
+      "descriptor": "(Landroid/view/MotionEvent;)Z",
+      "type": null,
+      "semantic_name": "onSingleTapConfirmed",
+      "module": "character",
+      "description": "Converts a confirmed tap into a manager.onTap call with the touch coordinates mapped through the view transform.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView$3.smali:57-119"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aud;",
+      "owner": "Ldef/aud;",
+      "kind": "class",
+      "name": "aud",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2dModel",
+      "module": "character",
+      "description": "The app's concrete model: parses the model setting, loads the moc/textures/physics/hit-areas, plays motions and lip-sync clips, advances the simulation and draws.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1-3 (.source \"Live2dModel.java\"; .super Lcom/mimikko/live2d/framework/c; 12 methods, 1,736 instructions)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aud;->a(Ljavax/microedition/khronos/opengles/GL10;Ljava/lang/String;)V",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Ljavax/microedition/khronos/opengles/GL10;Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "loadModelFromSetting",
+      "module": "character",
+      "description": "The full load: open the model setting, decrypt it, parse it, then load moc, textures, physics, hit areas, pose and the motion table, in that order.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206",
+        "code-index: call sites inside it at .line 95,101,102,110,115,117,119,121,128,132-137,140-145,149-154,159,183-191"
+      ],
+      "alternatives": ["loadModel"]
+    },
+    {
+      "id": "Ldef/aud;->c(Ljava/lang/String;II)V",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "c",
+      "descriptor": "(Ljava/lang/String;II)V",
+      "type": null,
+      "semantic_name": "playMotionFile",
+      "module": "character",
+      "description": "Loads a .mtn by path, applies the fade-in/fade-out times and enqueues it on the body motion manager.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1219-1246",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:527-542"
+      ],
+      "alternatives": ["startMotion"]
+    },
+    {
+      "id": "Ldef/aud;->eS(Ljava/lang/String;)V",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "eS",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "startLipSyncMotion",
+      "module": "character",
+      "description": "Derives the lip-sync .mtn from the sound path, checks it exists and enqueues it on the second motion manager; logs 'startLipSyncMotion: '.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1298-1388"
+      ],
+      "alternatives": ["playLipSync"]
+    },
+    {
+      "id": "Ldef/aud;->update()V",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "update",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "updateSimulation",
+      "module": "character",
+      "description": "Advances motion, physics and pose, then writes PARAM_ANGLE_*, PARAM_BODY_ANGLE_X, PARAM_BREATH, PARAM_EYE_BALL_* and PARAM_MOUTH_OPEN_Y into the vendor model.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1421-1740",
+        "code-index: its call targets are framework/h.b, framework/j.a, framework/k.a, ALive2DModel.aLe/aLf/d/c/update; strings at .line 221-249"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aud;->y(FF)Lcom/mimikko/live2d/framework/a;",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "y",
+      "descriptor": "(FF)Lcom/mimikko/live2d/framework/a;",
+      "type": null,
+      "semantic_name": "hitTest",
+      "module": "character",
+      "description": "Iterates the hit-area collection and returns the first area whose part bounding box contains the point, or null.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1742-1793",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:157-183"
+      ],
+      "alternatives": ["findHitArea"]
+    },
+    {
+      "id": "Ldef/aud;->c(Ljavax/microedition/khronos/opengles/GL10;)V",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "c",
+      "descriptor": "(Ljavax/microedition/khronos/opengles/GL10;)V",
+      "type": null,
+      "semantic_name": "draw",
+      "module": "character",
+      "description": "Draw pass: applies the model matrix, calls the vendor model's pre-draw and draw, and optionally a debug overlay.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1248-1296",
+        "archived/decoded/smali/com/mimikko/live2d/view/b.smali:143-147"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aud;->release()V",
+      "owner": "Ldef/aud;",
+      "kind": "method",
+      "name": "release",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "release",
+      "module": "character",
+      "description": "Releases the vendor model's GL resources; returns immediately when no model is loaded.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:1390-1419"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aub;",
+      "owner": "Ldef/aub;",
+      "kind": "class",
+      "name": "aub",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2dDefine",
+      "module": "character",
+      "description": "Constant table for the character subsystem: asset path segments, file extensions, motion names, view constants and the debug flags.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aub.smali:1-92 (.source \"Live2dDefine.java\")"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aub;->bOL:Ljava/lang/String;",
+      "owner": "Ldef/aub;",
+      "kind": "field",
+      "name": "bOL",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "MODEL_SETTING_SUFFIX",
+      "module": "character",
+      "description": "The '.model.json' suffix appended when resolving a costume's model setting path.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aub.smali:19"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aub;->bOO:Ljava/lang/String;",
+      "owner": "Ldef/aub;",
+      "kind": "field",
+      "name": "bOO",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "DIR_LIPSYNC",
+      "module": "character",
+      "description": "The 'lipsync' path segment, peer of the 'sounds' segment used in lip-sync path rewriting.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aub.smali:25",
+        "archived/decoded/smali_classes3/def/auc.smali:191-205"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aub;->bPf:Ljava/lang/String;",
+      "owner": "Ldef/aub;",
+      "kind": "field",
+      "name": "bPf",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "MOTION_IDLE",
+      "module": "character",
+      "description": "Compiled motion name 'idle', one of the seven names the app can request by string.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aub.smali:59-71 (idle, idle_prepare_sleep, idle_sleep, in_sleep, pinch_in, pinch_out, shake)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aub;->bOX:F",
+      "owner": "Ldef/aub;",
+      "kind": "field",
+      "name": "bOX",
+      "descriptor": null,
+      "type": "F",
+      "semantic_name": "DEFAULT_VIEW_SCALE_X",
+      "module": "character",
+      "description": "First float of the compiled default view box (2.2f), followed by 0.6f, -1.0f, 1.0f and the ±8.0f limits.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aub.smali:43-57"
+      ],
+      "alternatives": ["VIEW_SCALE"]
+    },
+    {
+      "id": "Ldef/auc;",
+      "owner": "Ldef/auc;",
+      "kind": "class",
+      "name": "auc",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Live2dHelper",
+      "module": "character",
+      "description": "Singleton holding the registered ILive2dHelper and forwarding stream transforms, asset defaults, order dispatch and lip-sync path derivation to it.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auc.smali:1-234 (.source \"Live2dHelper.java\"; 10 methods)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/auc;->D(Ljava/io/InputStream;)Ljava/io/InputStream;",
+      "owner": "Ldef/auc;",
+      "kind": "method",
+      "name": "D",
+      "descriptor": "(Ljava/io/InputStream;)Ljava/io/InputStream;",
+      "type": null,
+      "semantic_name": "wrapInputStream",
+      "module": "character",
+      "description": "Applies the helper's stream transform (the AES decrypting stream) to an asset stream, or passes it through when no helper is registered.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auc.smali:53-72"
+      ],
+      "alternatives": ["decryptStream"]
+    },
+    {
+      "id": "Ldef/auc;->c(Landroid/content/Context;Ljava/lang/String;Z)V",
+      "owner": "Ldef/auc;",
+      "kind": "method",
+      "name": "c",
+      "descriptor": "(Landroid/content/Context;Ljava/lang/String;Z)V",
+      "type": null,
+      "semantic_name": "dispatchAction",
+      "module": "character",
+      "description": "Sends an action name (tap/flick/shake) to the registered helper, logging 'doOrder: nothing done' when none is registered.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auc.smali:87-116"
+      ],
+      "alternatives": ["doOrder"]
+    },
+    {
+      "id": "Ldef/auc;->eR(Ljava/lang/String;)Ljava/lang/String;",
+      "owner": "Ldef/auc;",
+      "kind": "method",
+      "name": "eR",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "lipSyncPathForSound",
+      "module": "character",
+      "description": "Asks the helper for an override and otherwise rewrites sounds->lipsync and .ogg->.mtn to produce the lip-sync clip path.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auc.smali:162-211",
+        "archived/decoded/smali_classes3/def/bkw.smali:192-198 (helper always returns null, so the rewrite always runs)"
+      ],
+      "alternatives": ["getLipSyncPath"]
+    },
+    {
+      "id": "Ldef/auc;->eQ(Ljava/lang/String;)Ljava/lang/String;",
+      "owner": "Ldef/auc;",
+      "kind": "method",
+      "name": "eQ",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "defaultAssetPath",
+      "module": "character",
+      "description": "Returns the platform default path for a missing asset key (model/physics/hit_areas); the servant helper answers only for physics and hit_areas.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auc.smali:139-160",
+        "archived/decoded/smali_classes3/def/bkw.smali:73-190"
+      ],
+      "alternatives": ["getDefaultModelFile"]
+    },
+    {
+      "id": "Ldef/aua;",
+      "owner": "Ldef/aua;",
+      "kind": "class",
+      "name": "aua",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ILive2dHelper",
+      "module": "character",
+      "description": "Interface between the Live2D package and whichever module hosts the character: stream transform, action dispatch, idle scheduling, default asset paths and app context.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aua.smali:1-35 (.source \"ILive2dHelper.java\"; 6 abstract methods)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aue;",
+      "owner": "Ldef/aue;",
+      "kind": "class",
+      "name": "aue",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "PlatformManager",
+      "module": "character",
+      "description": "Implementation of IPlatformManager: opens and decrypts assets, builds the model from bytes and uploads textures, and holds the GL-side loader reference.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aue.smali:1-260 (.source \"PlatformManager.java\"; eJ/eK/eL/a/d/log)",
+        "code-index: Ldef/aue;->eJ calls Ldef/auh;->open, Ldef/auc;->D, Ldef/aum;->w; eL calls eJ and Ldef/btw;->ag([B)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aui;",
+      "owner": "Ldef/aui;",
+      "kind": "class",
+      "name": "aui",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "LoadUtil",
+      "module": "character",
+      "description": "GL-side loader helper that turns an image stream into a texture bound to the model.",
+      "confidence": "medium",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aui.smali:1-325 (.source \"LoadUtil.java\"; a(GL10,InputStream,boolean))",
+        "code-index: Ldef/aue;->a calls Ldef/aui;->a(GL10,InputStream,Z)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/auh;",
+      "owner": "Ldef/auh;",
+      "kind": "class",
+      "name": "auh",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "FileManager",
+      "module": "character",
+      "description": "Resolves assets:// and file:// paths to streams and answers existence questions for model files.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auh.smali:1-197 (.source \"FileManager.java\"; open(String), eT(String), e(String[]))",
+        "code-index: Ldef/aue;->eJ and Ldef/aud;->a(GL10,String) call auh.open/eT"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aum;",
+      "owner": "Ldef/aum;",
+      "kind": "class",
+      "name": "aum",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Utils",
+      "module": "character",
+      "description": "Small static utility set for the Live2D package: read a stream fully, close silently, and resolve the lip-sync path through Live2dHelper.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aum.smali:1-150 (.source \"Utils.java\"; eR(String), w(InputStream), b(Closeable))"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/auj;",
+      "owner": "Ldef/auj;",
+      "kind": "class",
+      "name": "auj",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ModelSetting",
+      "module": "character",
+      "description": "Interface over a parsed .model.json exposing the model file, texture list, physics file, hit-area file, pose file and motion table.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auj.smali:1-110 (.source \"ModelSetting.java\")",
+        "archived/decoded/smali_classes3/def/auk.smali:1-1540 (.source \"ModelSettingJson.java\", the implementation)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/auj;->YC()Ljava/lang/String;",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "YC",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getModelName",
+      "module": "character",
+      "description": "Returns the setting's name entry (the costume's display name), which the model appends to its log tag rather than using as a path.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auk.smali:75-108 (reads the JSON key \"name\" twice)",
+        "archived/decoded/smali_classes3/def/aud.smali:503-533 (YC at .line 110-111, concatenated into the TAG field, never used as a path)"
+      ],
+      "alternatives": ["getModelDisplayName"]
+    },
+    {
+      "id": "Ldef/auj;->YD()Ljava/lang/String;",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "YD",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getModelFile",
+      "module": "character",
+      "description": "Returns the setting's model entry, i.e. the .moc path relative to the model-setting directory, which the loader joins with that directory to form the asset path.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auk.smali:110-143 (reads the JSON key \"model\" twice, returns its string value)",
+        "archived/decoded/smali_classes3/def/aud.smali:541-612 (YD at .line 115 and .line 117, joined with the base dir and passed to eM at .line 121)",
+        "code-index: methods of Ldef/auj; -> YD ()Ljava/lang/String;"
+      ],
+      "alternatives": ["getModel"]
+    },
+    {
+      "id": "Ldef/auj;->YF()[Ljava/lang/String;",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "YF",
+      "descriptor": "()[Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getTextureFiles",
+      "module": "character",
+      "description": "Returns the setting's texture file-name list, iterated to build per-texture paths that are then uploaded by index.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:614-632 (YF at .line 122, then array-length/new-array loop at .line 123-124 feeding s(I,String) at .line 128)",
+        "archived/decoded/smali_classes3/def/auk.smali:186-217 (YF builds the array; the per-index accessor jz reads the \"textures\" array at .line 84)",
+        "code-index: methods of Ldef/auj; -> YF ()[Ljava/lang/String;"
+      ],
+      "alternatives": ["getTextures"]
+    },
+    {
+      "id": "Ldef/auj;->YH()Ljava/lang/String;",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "YH",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getPhysicsFile",
+      "module": "character",
+      "description": "Returns the physics file path from the setting, consumed by loadPhysics.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (YH at .line 132, eO at .line 137)"
+      ],
+      "alternatives": ["getPhysics"]
+    },
+    {
+      "id": "Ldef/auj;->YG()Ljava/lang/String;",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "YG",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getHitAreaFile",
+      "module": "character",
+      "description": "Returns the hit-area file path from the setting, consumed by loadHitAreas.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (YG at .line 140, eP at .line 145)"
+      ],
+      "alternatives": ["getHitAreas"]
+    },
+    {
+      "id": "Ldef/auj;->YI()Ljava/lang/String;",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "YI",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getPoseFile",
+      "module": "character",
+      "description": "Returns the pose file path from the setting, consumed by loadPose.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:390-1206 (YI at .line 149, eN at .line 154)"
+      ],
+      "alternatives": ["getPose"]
+    },
+    {
+      "id": "Ldef/auk;",
+      "owner": "Ldef/auk;",
+      "kind": "class",
+      "name": "auk",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ModelSettingJson",
+      "module": "character",
+      "description": "The .model.json parser: reads the stock Cubism 2 setting schema (model, textures, physics, hit_areas, motions, layout) from an already-decrypted stream.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auk.smali:1-1540 (.source \"ModelSettingJson.java\"; 37 methods)",
+        "archived/decoded/smali_classes3/def/aud.smali:492-496 (constructed from the decrypted stream)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/auj;->t(Ljava/util/Map;)Z",
+      "owner": "Ldef/auj;",
+      "kind": "method",
+      "name": "t",
+      "descriptor": "(Ljava/util/Map;)Z",
+      "type": null,
+      "semantic_name": "readLayoutInto",
+      "module": "character",
+      "description": "Fills a caller-supplied map with the model's layout block (width, height, x, y and the rest) and returns whether a layout block was present.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aud.smali:822-901 (new HashMap at .line 158, t(map) at .line 159, then get(\"width\")/get(\"height\")/get(\"x\") consumed at .line 160-165)",
+        "archived/decoded/smali_classes3/def/auk.smali:1322-1423 (implementation, reads the JSON key \"layout\")",
+        "code-index: methods of Ldef/auj; -> t (Ljava/lang/String;I)I and t (Ljava/util/Map;)Z"
+      ],
+      "alternatives": ["getLayout", "fillLayoutMap"]
+    },
+    {
+      "id": "Ldef/aul;",
+      "owner": "Ldef/aul;",
+      "kind": "class",
+      "name": "aul",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "TouchManager",
+      "module": "character",
+      "description": "Turns raw touch coordinates into drag/fling distances and passes them to the gaze target; also exposes the flick and tap thresholds.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aul.smali:1-578 (.source \"TouchManager.java\"; 25 methods)",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:254-350 (usage)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aul;->z(FF)V",
+      "owner": "Ldef/aul;",
+      "kind": "method",
+      "name": "z",
+      "descriptor": "(FF)V",
+      "type": null,
+      "semantic_name": "touchesBegan",
+      "module": "character",
+      "description": "Records the down point and resets the drag accumulation; called from ACTION_DOWN.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aul.smali:547-578",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:390-392"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aul;->A(FF)V",
+      "owner": "Ldef/aul;",
+      "kind": "method",
+      "name": "A",
+      "descriptor": "(FF)V",
+      "type": null,
+      "semantic_name": "touchesMoved",
+      "module": "character",
+      "description": "Accumulates the move delta; called from ACTION_MOVE before the gaze target is updated.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aul.smali:178-200",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:254-256"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aul;->Zb()F",
+      "owner": "Ldef/aul;",
+      "kind": "method",
+      "name": "Zb",
+      "descriptor": "()F",
+      "type": null,
+      "semantic_name": "getFlickDistance",
+      "module": "character",
+      "description": "Returns the accumulated fling distance that the view compares against 100.0f to decide whether a drag is a flick.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aul.smali:274-291",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:305-313"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/aul;->Zc()Z",
+      "owner": "Ldef/aul;",
+      "kind": "method",
+      "name": "Zc",
+      "descriptor": "()Z",
+      "type": null,
+      "semantic_name": "isTapEnabled",
+      "module": "character",
+      "description": "First of two flags ANDed before the flick branch is taken.",
+      "confidence": "low",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/aul.smali:293-300",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:288-300"
+      ],
+      "alternatives": ["isFlickEnabled"]
+    },
+    {
+      "id": "Ldef/auf;",
+      "owner": "Ldef/auf;",
+      "kind": "class",
+      "name": "auf",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "AccelHelper",
+      "module": "character",
+      "description": "Accelerometer pipeline that derives the three head/body angles and a shake magnitude used by the view.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/auf.smali:1-722 (.source \"AccelHelper.java\"; 21 methods)",
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1418-1507 (per-frame consumption)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/auf;->Yv()F",
+      "owner": "Ldef/auf;",
+      "kind": "method",
+      "name": "Yv",
+      "descriptor": "()F",
+      "type": null,
+      "semantic_name": "getShakeMagnitude",
+      "module": "character",
+      "description": "Returns the shake strength that the view compares against 2.0f to fire the shake action.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali:1423-1433"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkw;",
+      "owner": "Ldef/bkw;",
+      "kind": "class",
+      "name": "bkw",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantLive2dHelper",
+      "module": "character",
+      "description": "The ILive2dHelper implementation for the character: decrypts streams, forwards actions as orders, schedules the idle timer and supplies the default physics/hit-area paths.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkw.smali:1-207 (.source \"ServantLive2dHelper.java\"; 7 methods)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkw;->c(Landroid/content/Context;Ljava/lang/String;Z)V",
+      "owner": "Ldef/bkw;",
+      "kind": "method",
+      "name": "c",
+      "descriptor": "(Landroid/content/Context;Ljava/lang/String;Z)V",
+      "type": null,
+      "semantic_name": "forwardOrder",
+      "module": "character",
+      "description": "Passes an action name to ServantHelper, which turns it into an IServantService.doOrder call.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkw.smali:47-58",
+        "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:222-241"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkw;->eQ(Ljava/lang/String;)Ljava/lang/String;",
+      "owner": "Ldef/bkw;",
+      "kind": "method",
+      "name": "eQ",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "defaultAssetPath",
+      "module": "character",
+      "description": "Maps 'physics' and 'hit_areas' to the packaged fallback files, and logs 'can not found mode file' and returns null for 'model'.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkw.smali:73-190 (literals at :175 and :180)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkw;->eR(Ljava/lang/String;)Ljava/lang/String;",
+      "owner": "Ldef/bkw;",
+      "kind": "method",
+      "name": "eR",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "noLipSyncOverride",
+      "module": "character",
+      "description": "Always returns null, which is what forces Live2dHelper's own sounds-to-lipsync path rewrite to run.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkw.smali:192-198"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkx;",
+      "owner": "Ldef/bkx;",
+      "kind": "class",
+      "name": "bkx",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantManager",
+      "module": "character",
+      "description": "The app's concrete Live2dManager: creates the view, resolves costume paths for reloads, drives the shake/touch flags and plays orders through the servant service.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx.smali:1-3 (.source \"ServantManager.java\"; .super Lcom/mimikko/live2d/view/a;)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkx;->a(Landroid/content/Context;Lcom/mimikko/live2d/view/a$a;)Lcom/mimikko/live2d/view/Live2dView;",
+      "owner": "Ldef/bkx;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Landroid/content/Context;Lcom/mimikko/live2d/view/a$a;)Lcom/mimikko/live2d/view/Live2dView;",
+      "type": null,
+      "semantic_name": "createView",
+      "module": "character",
+      "description": "Creates the Live2dView for the current context, registers the manager on it and returns it to the presenter.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx.smali:549-578",
+        "archived/decoded/smali_classes3/def/bkz.smali:143-147 (the caller that stores the result)"
+      ],
+      "alternatives": ["getView"]
+    },
+    {
+      "id": "Ldef/bkx;->aj(Ljava/lang/String;Ljava/lang/String;)V",
+      "owner": "Ldef/bkx;",
+      "kind": "method",
+      "name": "aj",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "reloadCostume",
+      "module": "character",
+      "description": "Resolves the model-setting path for a costume and colour pair, arms the reload when the file exists and shows a failure toast otherwise.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx.smali:683-778",
+        "archived/decoded/smali_classes3/def/bkx$2.smali:115-129 (called from onReload)"
+      ],
+      "alternatives": ["onAppearanceColorChanged"]
+    },
+    {
+      "id": "Ldef/bkx;->Zk()[F",
+      "owner": "Ldef/bkx;",
+      "kind": "method",
+      "name": "Zk",
+      "descriptor": "()[F",
+      "type": null,
+      "semantic_name": "getViewMatrixArray",
+      "module": "character",
+      "description": "Returns the 16-float view matrix for the current view type, obtained from the servant resolver.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx.smali:383-398",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:859-876 (installed after load)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkx;->playSound(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;)V",
+      "owner": "Ldef/bkx;",
+      "kind": "method",
+      "name": "playSound",
+      "descriptor": "(Lcom/mimikko/mimikkoui/servant_service/ServantOrder;)V",
+      "type": null,
+      "semantic_name": "playSound",
+      "module": "character",
+      "description": "Plays the order's voice through the servant service boundary implemented by this class.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx.smali:968-1011"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkx;->Zh()V",
+      "owner": "Ldef/bkx;",
+      "kind": "method",
+      "name": "Zh",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "destroy",
+      "module": "character",
+      "description": "Tears down the manager's view and service bindings; called by the presenter when the character widget is removed.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx.smali:270-381",
+        "archived/decoded/smali_classes3/def/bkz.smali:158-177 (caller)"
+      ],
+      "alternatives": ["release"]
+    },
+    {
+      "id": "Ldef/bkx$2;",
+      "owner": "Ldef/bkx$2;",
+      "kind": "class",
+      "name": "bkx$2",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantManagerUpdateCallback",
+      "module": "character",
+      "description": "IUpdateServantEvent stub that receives order, reload and reset callbacks from ServantControllerService and feeds them into the manager.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx$2.smali:1-188 (.super Lcom/mimikko/mimikkoui/servant_service/IUpdateServantEvent$Stub; .source \"ServantManager.java\")"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkx$2;->onReload(Ljava/lang/String;Ljava/lang/String;)V",
+      "owner": "Ldef/bkx$2;",
+      "kind": "method",
+      "name": "onReload",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "onReload",
+      "module": "character",
+      "description": "Receives the new appearance/colour ids from the controller service and forwards them to ServantManager.reloadCostume.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkx$2.smali:115-129"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkz;",
+      "owner": "Ldef/bkz;",
+      "kind": "class",
+      "name": "bkz",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantViewPresenter",
+      "module": "character",
+      "description": "Binds the character view into the launcher: creates the manager and the Live2dView on demand and tears them down on detach.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkz.smali:1-318 (.source \"ServantViewPresenter.java\")"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bkz;->a(Lcom/mimikko/mimikkoui/servant_service/IServantBindViewCallBack;)Landroid/view/View;",
+      "owner": "Ldef/bkz;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Lcom/mimikko/mimikkoui/servant_service/IServantBindViewCallBack;)Landroid/view/View;",
+      "type": null,
+      "semantic_name": "getServantView",
+      "module": "character",
+      "description": "Stores the bind callback and returns a freshly created character view for the launcher to add to its widget layer.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkz.smali:87-103,114-153"
+      ],
+      "alternatives": ["createView"]
+    },
+    {
+      "id": "Ldef/bkz;->ays()V",
+      "owner": "Ldef/bkz;",
+      "kind": "method",
+      "name": "ays",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "releaseView",
+      "module": "character",
+      "description": "Destroys the current manager and drops both the manager and the view reference.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bkz.smali:155-178"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/service/ServantControllerService;",
+      "owner": "Lcom/mimikko/servant/service/ServantControllerService;",
+      "kind": "class",
+      "name": "ServantControllerService",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantControllerService",
+      "module": "character",
+      "description": "Exported service that owns the character control plane: it receives order/idle/costume broadcasts, resolves catalogue records and pushes orders or reloads to the bound views.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali:1706-2075,2090-2212,2707-2875",
+        "code-index: strings in onCreate register 'order', 'com.mimikko.servant.action.IDLE', 'APPEARANCE_COLOR', 'CHANGE_SERVANT'"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/service/ServantControllerService;->r(Landroid/content/Intent;)Z",
+      "owner": "Lcom/mimikko/servant/service/ServantControllerService;",
+      "kind": "method",
+      "name": "r",
+      "descriptor": "(Landroid/content/Intent;)Z",
+      "type": null,
+      "semantic_name": "handleControlIntent",
+      "module": "character",
+      "description": "Broadcast dispatcher: order, action_servant_order, action_debug_mode, IDLE, reset_pos, APPEARANCE_COLOR and CHANGE_SERVANT, each turned into a handler post or a callback fan-out.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali:1706-2075"
+      ],
+      "alternatives": ["onReceive"]
+    },
+    {
+      "id": "Lcom/mimikko/servant/service/ServantControllerService;->a(Ljava/lang/String;IZLjava/lang/String;)V",
+      "owner": "Lcom/mimikko/servant/service/ServantControllerService;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Ljava/lang/String;IZLjava/lang/String;)V",
+      "type": null,
+      "semantic_name": "setupOrder",
+      "module": "character",
+      "description": "Turns an action name into a ServantOrder: resolves catalogue candidates by category, filters empty results and subscribes to the play step.",
+      "confidence": "medium",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali:2090-2212"
+      ],
+      "alternatives": ["requestOrder"]
+    },
+    {
+      "id": "Lcom/mimikko/servant/service/ServantControllerService;->ak(Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;",
+      "owner": "Lcom/mimikko/servant/service/ServantControllerService;",
+      "kind": "method",
+      "name": "ak",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;",
+      "type": null,
+      "semantic_name": "queryCatalogue",
+      "module": "character",
+      "description": "Looks up catalogue rows for an action name and level; its body is 739 lines and was not read in full, so the exact query is inferred from its position in the setupOrder chain.",
+      "confidence": "low",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali:574-1313",
+        "code-index: lambda$njUBCMEtZIGp3EQbG_Qf3mVBrXU calls ak from the setupOrder map step"
+      ],
+      "alternatives": ["getActions", "findActionsByCategory"]
+    },
+    {
+      "id": "Lcom/mimikko/mimikkoui/servant_library/utils/b;->c(Landroid/content/Context;Ljava/lang/String;Z)V",
+      "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+      "kind": "method",
+      "name": "c",
+      "descriptor": "(Landroid/content/Context;Ljava/lang/String;Z)V",
+      "type": null,
+      "semantic_name": "doOrderOnMusicStream",
+      "module": "character",
+      "description": "doOrder with STREAM_MUSIC for the character's voice; the entry point the Live2D helper uses for taps, flicks and shakes.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:222-241"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/mimikkoui/servant_library/utils/b;->doOrder(Landroid/content/Context;Ljava/lang/String;IZLjava/lang/String;)V",
+      "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+      "kind": "method",
+      "name": "doOrder",
+      "descriptor": "(Landroid/content/Context;Ljava/lang/String;IZLjava/lang/String;)V",
+      "type": null,
+      "semantic_name": "doOrder",
+      "module": "character",
+      "description": "Forwards the order to the bound IServantService instance when the service connection is up.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:258-290"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/utils/g;->doOrder(Landroid/content/Context;Ljava/lang/String;IZLjava/lang/String;)V",
+      "owner": "Lcom/mimikko/servant/utils/g;",
+      "kind": "method",
+      "name": "doOrder",
+      "descriptor": "(Landroid/content/Context;Ljava/lang/String;IZLjava/lang/String;)V",
+      "type": null,
+      "semantic_name": "broadcastOrder",
+      "module": "character",
+      "description": "Packs the request into an Intent with action 'order' and a ServantOrderSrc extra and broadcasts it to the controller service.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali:2694-2736"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/utils/g;->d(Landroid/content/Context;J)V",
+      "owner": "Lcom/mimikko/servant/utils/g;",
+      "kind": "method",
+      "name": "d",
+      "descriptor": "(Landroid/content/Context;J)V",
+      "type": null,
+      "semantic_name": "scheduleIdle",
+      "module": "character",
+      "description": "Broadcasts 'com.mimikko.servant.action.IDLE' with an idle_delay extra so the controller can return the character to its idle cycle after a line finishes.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali:2658-2692",
+        "archived/decoded/smali/com/mimikko/live2d/view/a.smali:568-581 (caller passes the order duration)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/utils/g;->e(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+      "owner": "Lcom/mimikko/servant/utils/g;",
+      "kind": "method",
+      "name": "e",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "resolveModelSettingPath",
+      "module": "character",
+      "description": "Builds the on-disk .model.json path for a default appearance id, an appearance id and a colour id.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali:2738",
+        "archived/decoded/smali_classes3/def/bkx.smali:690-698 (caller)"
+      ],
+      "alternatives": ["getModelPath"]
+    },
+    {
+      "id": "Lcom/mimikko/servant/beans/ServantItemModel;->favorability:I",
+      "owner": "Lcom/mimikko/servant/beans/ServantItemModel;",
+      "kind": "field",
+      "name": "favorability",
+      "descriptor": null,
+      "type": "I",
+      "semantic_name": "favorability",
+      "module": "character",
+      "description": "Current affection value of a character; only its own accessors touch the field, and the getter is called by the character-chooser adapter, never by the renderer.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "code-index: fields of Lcom/mimikko/servant/beans/ServantItemModel;",
+        "code-index: field_refs name=favorability -> getFavorability/setFavorability/toString of the same bean only",
+        "code-index: callers of getFavorability -> Lcom/mimikko/servant/function/choose/ServantChooseActivity$a;->a"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/beans/ServantItemModel;->maxFavorability:I",
+      "owner": "Lcom/mimikko/servant/beans/ServantItemModel;",
+      "kind": "field",
+      "name": "maxFavorability",
+      "descriptor": null,
+      "type": "I",
+      "semantic_name": "maxFavorability",
+      "module": "character",
+      "description": "Upper bound of the affection value for the character's current level, read only by the same chooser adapter to render progress.",
+      "confidence": "medium",
+      "status": "no-rename",
+      "evidence": [
+        "code-index: fields of Lcom/mimikko/servant/beans/ServantItemModel;",
+        "code-index: callers of getMaxFavorability -> Lcom/mimikko/servant/function/choose/ServantChooseActivity$a;->a"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/beans/RewardInfo;->energy:I",
+      "owner": "Lcom/mimikko/servant/beans/RewardInfo;",
+      "kind": "field",
+      "name": "energy",
+      "descriptor": null,
+      "type": "I",
+      "semantic_name": "energy",
+      "module": "character",
+      "description": "Current energy value in the reward/status payload returned by the dead backend; its getter is called by the my-servant page and by no renderer class.",
+      "confidence": "medium",
+      "status": "no-rename",
+      "evidence": [
+        "code-index: fields of Lcom/mimikko/servant/beans/RewardInfo; (energy, maxEnergy, love, maxLove, level, levelInfo, nickNames)",
+        "code-index: callers of getEnergy -> Lcom/mimikko/servant/function/myservant/b;->b, axU"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/beans/RewardInfo;->love:I",
+      "owner": "Lcom/mimikko/servant/beans/RewardInfo;",
+      "kind": "field",
+      "name": "love",
+      "descriptor": null,
+      "type": "I",
+      "semantic_name": "love",
+      "module": "character",
+      "description": "Affection value in the same reward payload, paired with maxLove and read by the my-servant page.",
+      "confidence": "medium",
+      "status": "no-rename",
+      "evidence": [
+        "code-index: fields of Lcom/mimikko/servant/beans/RewardInfo;",
+        "code-index: callers of getLove -> Lcom/mimikko/servant/function/myservant/b;->b"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/beans/ServantStatus;->love:J",
+      "owner": "Lcom/mimikko/servant/beans/ServantStatus;",
+      "kind": "field",
+      "name": "love",
+      "descriptor": null,
+      "type": "J",
+      "semantic_name": "love",
+      "module": "character",
+      "description": "Persisted affection total for a character, serialised as a long in the servant status bean.",
+      "confidence": "medium",
+      "status": "no-rename",
+      "evidence": [
+        "code-index: fields of Lcom/mimikko/servant/beans/ServantStatus; (level, love:J, signCount, lastSignDate, lastRewardDate, lastShareDate)"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/btw;",
+      "owner": "Ldef/btw;",
+      "kind": "class",
+      "name": "btw",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ConcreteLive2DModel",
+      "module": "character",
+      "description": "The app's subclass of the vendor ALive2DModel that supplies the abstract load, texture, pre-draw, draw and release hooks.",
+      "confidence": "medium",
+      "status": "candidate",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/btw.smali:1-171 (.super Ljp/live2d/ALive2DModel;; no .source attribute)",
+        "code-index: Ldef/aue;->eL calls Ldef/btw;->ag([B); Ldef/aud;->c(GL10) calls Ldef/btw;->d(GL10)"
+      ],
+      "alternatives": ["ServantModel", "LAppModel"]
+    }
+  ]
+}

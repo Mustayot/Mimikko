@@ -1,0 +1,14 @@
+# Representative classes copied out of the generated jadx tree at experiment time.
+#
+# Format: <path relative to the decompiled tree> <tab> <why this class is in the set>
+#
+# These files are NOT in this repository and must not be added to it: the decompiled
+# Java trees are generated material excluded from version control
+# (docs/decisions/0003-generated-decompiled-trees-stay-out-of-git.md, AGENTS.md section 8).
+# The `prepareFixtures` Gradle task copies them into build/recovered/, which is
+# git-ignored, so the experiment compiles the real files without committing them.
+
+com/mimikko/servant/activity/SDCardPermissionActivity.java	Activity: ARouter annotations, an anonymous Consumer lambda, hard-coded R field reads, overridden lifecycle methods
+def/blo.java	Retrofit service interface: 56 HTTP annotations, RxJava return types, overloaded obfuscated method names
+com/mimikko/servant/beans/RewardInfo.java	Data bean: survived de-obfuscation intact, Gson field annotations, nested type
+com/mimikko/common/utils/PullXmlUtils.java	Utility class: generics, reflection, an inner enum, Android framework imports

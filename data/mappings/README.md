@@ -10,12 +10,21 @@ v19 build, plus the search indexes that make the obfuscated code navigable.
 | `class-name-map.json` | every recovered `def/` class name, one record per class | ~1.2 MB |
 | `class-name-index.md` | the same data as tables, sorted by original name, plus the full list of unrecovered classes | ~420 KB |
 | `keyword-index.md` | Chinese UI text to string resource to code, and endpoint / preference-key constants per class | ~80 KB |
+| `symbol-map.json` | the merged semantic name map: 290 symbols across the character, launcher and network modules, with evidence, confidence and status | ~250 KB |
+| `symbols/` | one file per analysis module, plus the schema and status vocabulary in `symbols/README.md`; only `tools/analysis/symbol-map.py` writes the merged file | ~250 KB |
 | `deobfuscation-rules.md` | the derivation rules, the rejected rules, the failure modes | - |
 | `README.md` | this file | - |
 
+`class-name-map.json` and `symbol-map.json` answer different questions and are not
+interchangeable: the first recovers a *name* from the `.source` attribute the
+compiler left behind, the second records what a symbol *does*, with a confidence
+level and evidence. Neither is a behaviour contract; for behaviour read
+`../architecture/` and `../research/`.
+
 ## Provenance
 
-All four are generated from the archived build that stays in the repository:
+All of these except `symbol-map.json` and `symbols/` are generated from the archived
+build that stays in the repository:
 `archived/decoded/**`. Nothing here depends on `<local>/decompiled/**` or
 `<local>/deobfuscated/**`; both of those trees are excluded from the repository,
 and every path stored in these files points into `archived/decoded` only.

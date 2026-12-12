@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+// This module is the target shape of the recovery, not a working build on this host.
+// `com.android.application` refuses to configure without an SDK: it needs
+// platforms/android-<n>/android.jar for the resource link and for javac's boot class
+// path. The SDK is absent here, and the failure is recorded verbatim in
+// ../../docs/research/source-recovery-pipeline.md. Include the module with -PwithAgp to
+// reproduce it.
+android {
+    namespace 'com.mimikko.recovery'
+    compileSdk 28
+
+    defaultConfig {
+        applicationId 'com.mimikko.recovery'
+        // Pinned to the archived build so that anything measured here is comparable with
+        // it: archived/decoded/apktool.yml carries minSdkVersion 19 and targetSdkVersion 28.
+        minSdk 19
+        targetSdk 28
+        versionCode 1
+        versionName '0.1-experiment'
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    sourceSets {
+        // The recovered classes are compiled by their own task, not by this module: they
+        // do not compile, which is the finding, and a green build has to stay green.
+        main {
+            java.srcDirs = ['src/main/java']
+        }
+        recovered {
+            java.srcDirs = ['src/recovered/java']
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+    }
+}

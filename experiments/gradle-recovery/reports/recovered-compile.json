@@ -1,0 +1,3752 @@
+{
+ "summary": {
+  "phase": "analyze",
+  "files": 4,
+  "outcome": "ok",
+  "diagnostics": 530,
+  "files_with_diagnostics": 4,
+  "by_category": {
+   "missing-dependency": 527,
+   "type-generic": 3
+  },
+  "by_code": {
+   "compiler.err.cant.resolve.location": 378,
+   "compiler.err.doesnt.exist": 134,
+   "compiler.err.method.does.not.override.superclass": 9,
+   "compiler.err.cant.resolve.location.args": 4,
+   "compiler.err.prob.found.req": 3,
+   "compiler.err.cant.resolve": 2
+  },
+  "top_files": [
+   {
+    "file": "../../../../def/blo.java",
+    "diagnostics": 435
+   },
+   {
+    "file": "../../../../com/mimikko/servant/activity/SDCardPermissionActivity.java",
+    "diagnostics": 66
+   },
+   {
+    "file": "../../../../com/mimikko/common/utils/PullXmlUtils.java",
+    "diagnostics": 16
+   },
+   {
+    "file": "../../../../com/mimikko/servant/beans/RewardInfo.java",
+    "diagnostics": 13
+   }
+  ],
+  "own_file_diagnostics": 530
+ },
+ "diagnostics": [
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.content.res does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 4,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.util does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 5,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.util does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 13,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package org.xmlpull.v1 does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 89,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlResourceParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 154,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 173,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.content does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 4,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.graphics does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 5,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.net does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 6,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.support.annotation does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 7,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.support.v4.app does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 8,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.widget does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 9,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class e\n  location: package com.mimikko.common.utils"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 10,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.mimikkoui.ui_toolkit_library.view.base.activities does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 11,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class b\n  location: package com.mimikko.servant"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 12,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.umeng.socialize.net.dplus does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 13,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class atr\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 14,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class bjn\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 15,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class bjo\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 16,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class fc\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 17,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class ff\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 18,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class hs\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 19,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class jb\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 20,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class yt\n  location: package def"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 21,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package io.reactivex.functions does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 25,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve",
+   "message": "cannot find symbol\n  symbol: class BaseSkinActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 23,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve",
+   "message": "cannot find symbol\n  symbol: class ff"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 27,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class TextView\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 29,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class yt\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: package def"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 4,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 5,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 6,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 7,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 8,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 9,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 10,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 11,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 12,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 13,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 14,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.beans.models does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 15,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.function.task does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 16,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package io.reactivex does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 18,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 19,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 20,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 21,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 22,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 23,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 24,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 25,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 26,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 27,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 28,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package retrofit2.http does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.function.task does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 40,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 40,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 49,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 49,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 49,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 49,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package y does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package y does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserInformation\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 63,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 63,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 63,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 63,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserVipSampleInfo\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 67,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 67,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 67,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 71,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 71,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 71,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 71,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserInformation\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 75,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 75,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 75,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 75,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserInvitationExchange\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 79,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 79,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 79,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.function.award does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 83,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 83,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 83,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserInfoModel\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 87,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 87,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 87,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 87,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class blk\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 91,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 91,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 91,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 91,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class bll\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 95,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 95,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 95,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserVipInfoBean\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 99,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 99,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 99,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 103,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 103,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 103,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class OSSBean\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 118,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 118,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 118,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 133,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 133,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 133,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 138,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 138,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 138,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 142,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 142,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 142,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 142,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserInformation\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 151,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 151,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 151,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 151,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 155,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 155,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 155,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 155,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserTitle\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 159,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 159,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 159,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 159,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class InviteExchangeItem\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 163,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 163,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 163,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.function.feedback.list does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 163,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.user.function.feedback.list does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 172,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 172,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 172,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 176,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 176,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 176,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 176,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 181,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 181,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 181,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 185,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 185,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 185,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 185,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 185,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UpdateUserInfo\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 189,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package okhttp3 does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 189,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 189,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 189,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 189,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserInformation\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 194,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 194,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 194,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 199,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 199,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 199,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 204,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 204,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 204,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 209,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 209,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 209,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 214,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 214,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 219,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 219,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 224,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 224,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 229,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 229,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 234,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 234,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 239,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 239,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 244,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 244,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 249,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 249,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 253,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 253,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 253,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 257,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 257,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 257,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 257,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class InvitationCode\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 262,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 262,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 262,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 266,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 266,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 266,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 266,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class InviteExchangeResponse\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 271,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 271,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 271,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 271,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class AwardExchangeModel\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 276,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 276,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 276,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class UserEntity\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 280,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 280,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 280,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class blj\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 284,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Observable\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 284,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.bean does not exist"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 284,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class blh\n  location: interface def.blo"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 31,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class fc\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 34,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class fc\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 110,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class NonNull\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 110,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class NonNull\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 9,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 12,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 15,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 18,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 21,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 24,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 27,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 105,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.NickName"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.NickName"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 111,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.NickName"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 92,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.Level"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 95,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.Level"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 35,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 33,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 34,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 40,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 40,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 40,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 37,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 38,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 39,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 42,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 43,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 44,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 49,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 47,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 48,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Part\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 51,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 52,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 53,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Multipart\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Part\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 59,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 56,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 57,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 58,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Multipart\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 61,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 62,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 65,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 66,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 69,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 70,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 73,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 74,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 77,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 78,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 81,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 82,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 85,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 86,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 89,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 90,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 93,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 94,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 97,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 98,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 101,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 102,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 105,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 106,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 107,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 110,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 111,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 112,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 118,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 118,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 115,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 116,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 117,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 120,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 121,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 122,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 125,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 126,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 127,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 133,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 133,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 130,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 131,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 132,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 138,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 138,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 136,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 137,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 142,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 140,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 141,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 144,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 145,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 146,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 151,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 149,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 150,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 155,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 155,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 153,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 154,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 159,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 159,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 157,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 158,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 163,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 163,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 161,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 162,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 165,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 166,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 172,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 172,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 172,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 169,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 170,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 171,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 176,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 174,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 175,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 181,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 181,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 181,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 178,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 179,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 180,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 185,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 183,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 184,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 189,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Body\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 187,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 188,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 194,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 194,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 194,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 191,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 192,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 193,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 199,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 199,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 199,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 196,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 197,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 198,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 204,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 204,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 204,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 201,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 202,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 203,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 209,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 209,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 209,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 206,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 207,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 208,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 214,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 211,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 212,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 213,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 219,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 216,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 217,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 218,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 224,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 221,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 222,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 223,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 229,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 226,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 227,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 228,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 234,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 231,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 232,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 233,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 239,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 236,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 237,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 238,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 244,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 241,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 242,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 243,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 249,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 246,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 247,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 248,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 253,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 251,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 252,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 257,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 255,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 256,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 262,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 259,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 260,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 261,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 266,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Query\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 264,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 265,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 271,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 268,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 269,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 270,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 276,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 276,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 276,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Field\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 273,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class FormUrlEncoded\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 274,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 275,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class POST\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 280,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Path\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 278,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 279,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 284,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Path\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 282,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Headers\n  location: interface def.blo"
+  },
+  {
+   "file": "def/blo.java",
+   "line": 283,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class GET\n  location: interface def.blo"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 70,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 70,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Xml\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 115,
+   "kind": "ERROR",
+   "code": "compiler.err.prob.found.req",
+   "message": "incompatible types: java.lang.Object cannot be converted to T"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 122,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Log\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Log\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 156,
+   "kind": "ERROR",
+   "code": "compiler.err.prob.found.req",
+   "message": "incompatible types: void cannot be converted to java.lang.reflect.Method"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Log\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 218,
+   "kind": "ERROR",
+   "code": "compiler.err.prob.found.req",
+   "message": "incompatible types: void cannot be converted to java.lang.reflect.Method"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 42,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 44,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable atr\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class TextView\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 46,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method eP(boolean)\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 47,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method setTitle(java.lang.String)\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 50,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 52,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable bjn\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 52,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable bjo\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 56,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 60,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 62,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Consumer\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 63,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 62,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 75,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable ActivityCompat\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 79,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 81,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable super\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 82,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable e\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 87,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 89,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 92,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 94,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package PorterDuff does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 94,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 98,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable e\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 102,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable ActivityCompat\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 109,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 111,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable super\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 112,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class jb\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 112,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable hs\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 129,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable atr\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 130,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method finish()\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Intent\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Intent\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Uri\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method getPackageName()\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 137,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable CommonNetImpl\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  }
+ ]
+}

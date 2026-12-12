@@ -17,10 +17,27 @@ envelope of every Retrofit call; its `code` field is the server result code.
 | `msg` | `String` | same |
 | `body` | `T` | same |
 
-The success value of `code` was **not** established. The comparison site is
-inside obfuscated code and a targeted scan of every class that calls
-`HttpResult.getCode()` did not surface it. Do not assume `200`; a replacement
-server should be tested against the client rather than guessed at.
+The success value of `code` is **0**. The comparison site is
+`BaseObserver.a(HttpResult)` (`com/mimikko/common/network/c.smali`, `.method` at
+`:177`), read instruction by instruction:
+
+```
+:192  if-nez v0, :cond_0      # v0 = getCode(); code == 0 -> success
+      :200  onSuccess(body)   # the body accessor is XB(), not getBody()
+      :202  a(true, null)
+:212  const/16 v1, 0x193      # 403 -> authentication failure
+:216  const/4  v1, 0x6        # 6   -> authentication failure
+      AuthInvaildCallback.onCalled()
+```
+
+`[verified]`. Two consequences a replacement server has to honour:
+
+- **Two** codes mean "authentication failed", not one: `403` (`0x193`) and `6`. Both
+  reach the single registered `AuthInvaildCallback`; every other non-zero code goes to
+  `r(code, msg)` and then `ErrorCode.jk(code)`.
+- The success value is `0`, **not `200`**. A server that puts `200` in `code` is
+  treated as a generic server error. This agrees with `ErrorCode$Error` mapping
+  `EMPTY` to `0` (section 2).
 
 ## 2. `ErrorCode$Error` - the named server error table
 
@@ -254,16 +271,21 @@ observable behaviour of the app and are worth reproducing verbatim:
 
 ## 9. Not established
 
-- The success value of `HttpResult.code` (see section 1).
 - What the H5 shop page does with each `ShopJsMethods` ordinal; only the enum
   ordering is verified here.
 - Whether `ErrorCode$Error.code` values are also returned by the newer 4.4.x
   line. Its protobuf status codes are a different set and were not mapped.
+
 ## Sources
 
 - `archived/decoded/smali/com/mimikko/common/bean/d.smali`
+- `archived/decoded/smali/com/mimikko/common/network/c.smali` (`BaseObserver.java`,
+  lines 95-166, 177-330, 352-402, 410-510, 549-558 — the envelope dispatch, the
+  throwable classifier and every error hook)
 - `archived/decoded/smali/com/mimikko/common/network/ErrorCode.smali`,
-  `ErrorCode$Error.smali`
+  `ErrorCode$Error.smali` (error lookup at 96-169, user-visible branches at 187-338)
+- code-index: `tools/analysis/code-index.py callers <index> 'Lcom/mimikko/common/network/ErrorCode;->jk'`
+  returns exactly two call sites, both inside `c.a(HttpResult)` at `c.smali:177`
 - `archived/decoded/smali_classes2/com/mimikko/servant/beans/ServantAppearanceData.smali`
 - `archived/decoded/smali_classes2/com/mimikko/servant/beans/VoicePackageInfo.smali`
 - `archived/decoded/smali/com/mimikko/mimikkoui/feature_checkin/beans/SignRecord.smali`

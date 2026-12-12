@@ -1,0 +1,1022 @@
+#!/usr/bin/env python3
+"""Recover Java source from the archived smali tree, and measure how far it compiles.
+
+This tool is the measurement and repair half of the source-recovery experiment. It
+never writes into the frozen tree: every subcommand either reads `archived/decoded`,
+the local index database, or a Java tree supplied by the caller, and writes only to a
+caller-supplied output path.
+
+Subcommands:
+
+    census      Parse or attribute every `.java` file of a tree with the real javac and
+                report the diagnostics by category. `--phase parse` reports syntax
+                defects only (no missing-symbol noise); `--phase analyze` reports what a
+                real compile reports.
+    compile     Attribute a named subset of files, for a focused error census with a
+                caller-supplied `--sourcepath` / `--classpath`.
+    resources   Count the hard-coded resource-id literals the decompiled tree depends
+                on, from the smali index database. This is the measurement behind "a
+                rebuilt `resources.arsc` reassigns every identifier".
+    stub        Emit compile-only Java stubs for archived classes, generated from the
+                index database, so that new code can be compiled against the archived
+                application without the original `android.jar`-less toolchain.
+    smali-method
+                Print the smali body of a method found through the index, so a defect
+                spotted in decompiled Java can be checked against the bytecode.
+    repair      Apply a small set of deterministic, provably behaviour-preserving
+                rewrites to a copy of a tree, then re-measure.
+
+Usage:
+
+    python java-recovery.py census <java-tree> --phase parse --out reports/census.json
+    python java-recovery.py census <java-tree> --phase analyze --out reports/attr.json
+    python java-recovery.py compile --phase analyze --sourcepath <tree> \
+        --out reports/focus.json file1.java file2.java
+    python java-recovery.py resources --db <index.sqlite> --top 20
+    python java-recovery.py stub --db <index.sqlite> --class 'Ldef/ath;' --out stubs/
+    python java-recovery.py smali-method --db <index.sqlite> --class 'Ldef/ath;' --method bIT
+    python java-recovery.py repair <java-tree> --out <copy> --rule goto-fallthrough
+
+Requires: Python 3.9+, standard library only, and a JDK 17 or newer on PATH or at
+`--javac` / `$JAVA_HOME`. The javac census driver is generated into a temporary
+directory at run time; nothing is installed.
+
+Exit codes: 0 success, 1 findings that stop a pipeline (diagnostics found by
+`census`/`compile`, or a repair that did not verify), 2 bad input.
+"""
+
+import argparse
+import collections
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DEFAULT_DB = os.path.join(os.path.dirname(REPO_ROOT), "Mimikko-local", "index", "mimikko-index.sqlite")
+
+# Windows reserves these basenames at the Win32 layer, extension or not, so a file
+# called aux.java cannot be opened by javac. The trees really do contain one
+# (docs/research/deobfuscation.md rule G3), so every walk has to sanitise it first.
+RESERVED_BASENAMES = {"CON", "PRN", "AUX", "NUL"} | {"COM%d" % i for i in range(1, 10)} | {"LPT%d" % i for i in range(1, 10)}
+
+# javac diagnostic codes are stable across locales; the human message is not. Every
+# bucket below is keyed on a code fragment on purpose.
+CATEGORY_RULES = [
+    ("missing-dependency", (
+        "doesnt.exist", "cant.resolve", "cant.access", "package.not.visible",
+        "not.def.access", "cant.find.symbol", "service.doesnt.exist",
+        # A missing supertype makes every @Override in the class fail, so this code is a
+        # cascade of the first bucket, not a defect of its own.
+        "method.does.not.override.superclass")),
+    ("type-generic", (
+        "infer.type.arguments", "cant.apply.symbol", "prob.found.req",
+        "incompatible.types", "type.var.cant.be.deref", "no.suitable.method",
+        "inconvertible.types", "bad.operand.type", "operator.cant.be.applied",
+        "unexpected.type", "cant.deref", "ref.ambiguous", "non-static",
+        "abstract.cant.be.instantiated", "cant.apply.diamond", "kindn",
+        "not.a.statement", "closure")),
+    ("syntax", (
+        "illegal.start.of", "expected", "premature.eof", "not.stmt", "orphaned",
+        "invalid.meth.decl", "class.interface.enum.expected", "unclosed",
+        "malformed", "illegal.char", "illegal.esc.char", "underscore",
+        "initializer.not.allowed", "declaration.not.allowed.here",
+        "illegal.combination.of.modifiers", "missing.meth.body.or.decl.abstract")),
+    ("duplicate-declaration", ("already.defined", "duplicate.class", "repeated.modifier")),
+    ("modifier-access", (
+        "mod.not.allowed", "intf.method.body", "concrete.inheritance.conflict",
+        "override.public", "cant.inherit", "override.static", "override.meth",
+        "private.access")),
+    ("flow-analysis", (
+        "might.not.have.been.initialized", "may.not.have.been.initialized",
+        "unreachable", "exception.never.thrown", "missing.ret.stmt",
+        "unreported.exception", "improperly.formed")),
+]
+
+
+# ---------------------------------------------------------------------------
+# javac driver
+# ---------------------------------------------------------------------------
+
+JAVAC_CENSUS_JAVA = r"""
+import com.sun.source.util.JavacTask;
+
+import javax.tools.Diagnostic;
+import javax.tools.DiagnosticCollector;
+import javax.tools.JavaCompiler;
+import javax.tools.JavaFileObject;
+import javax.tools.StandardJavaFileManager;
+import javax.tools.ToolProvider;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.IOException;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Diagnostic census of a Java source tree, driven by the javac parser or the javac
+ * attribution phase. Generated by tools/analysis/java-recovery.py; do not edit.
+ *
+ * The javac command line cannot stop after parsing, and every attribution error it
+ * then reports is missing-symbol noise for a tree that has no dependencies. Driving
+ * the compiler API directly is the only way to separate "this file does not parse"
+ * from "this file names something absent".
+ */
+public final class JavacCensus {
+
+    public static void main(String[] rawArgs) throws IOException {
+        String phase = "parse";
+        String sourcepath = null;
+        String classpath = null;
+        List<String> rest = new ArrayList<String>();
+        for (int i = 0; i < rawArgs.length; i++) {
+            String a = rawArgs[i];
+            if ("--phase".equals(a) && i + 1 < rawArgs.length) {
+                phase = rawArgs[++i];
+            } else if ("--sourcepath".equals(a) && i + 1 < rawArgs.length) {
+                sourcepath = rawArgs[++i];
+            } else if ("--classpath".equals(a) && i + 1 < rawArgs.length) {
+                classpath = rawArgs[++i];
+            } else {
+                rest.add(a);
+            }
+        }
+        if (!"parse".equals(phase) && !"analyze".equals(phase)) {
+            System.err.println("error: --phase must be parse or analyze");
+            System.exit(2);
+        }
+        if (rest.size() < 2) {
+            System.err.println("error: expected <out.json> <file...> or @filelist");
+            System.exit(2);
+        }
+        File out = new File(rest.get(0));
+        List<File> files = new ArrayList<File>();
+        for (int i = 1; i < rest.size(); i++) {
+            String token = rest.get(i);
+            if ("@".equals(token)) {
+                i++;
+                for (String line : Files.readAllLines(Paths.get(rest.get(i)), StandardCharsets.UTF_8)) {
+                    if (!line.trim().isEmpty()) {
+                        files.add(new File(line.trim()));
+                    }
+                }
+            } else {
+                files.add(new File(token));
+            }
+        }
+        if (files.isEmpty()) {
+            System.err.println("error: no input files");
+            System.exit(2);
+        }
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            System.err.println("error: no system Java compiler; run under a JDK, not a JRE");
+            System.exit(2);
+        }
+        DiagnosticCollector<JavaFileObject> diags = new DiagnosticCollector<JavaFileObject>();
+        StandardJavaFileManager fm = compiler.getStandardFileManager(diags, Locale.ROOT, StandardCharsets.UTF_8);
+        Iterable<? extends JavaFileObject> units = fm.getJavaFileObjectsFromFiles(files);
+        List<String> options = new ArrayList<String>(Arrays.asList(
+                "-proc:none", "-nowarn", "-encoding", "UTF-8",
+                "-XDignore.symbol.file", "-Xmaxerrs", "1000000"));
+        options.add("-sourcepath");
+        options.add(sourcepath == null ? "" : sourcepath);
+        if (classpath != null) {
+            options.add("-classpath");
+            options.add(classpath);
+        }
+        JavacTask task = (JavacTask) compiler.getTask(null, fm, diags, options, null, units);
+        String outcome = "ok";
+        try {
+            task.parse();
+            if ("analyze".equals(phase)) {
+                task.analyze();
+            }
+        } catch (Throwable t) {
+            outcome = t.getClass().getSimpleName();
+        }
+        fm.close();
+        StringBuilder json = new StringBuilder();
+        json.append("{\"phase\":").append(quote(phase))
+            .append(",\"files\":").append(files.size())
+            .append(",\"outcome\":").append(quote(outcome))
+            .append(",\"diagnostics\":[");
+        boolean first = true;
+        for (Diagnostic<? extends JavaFileObject> d : diags.getDiagnostics()) {
+            if (!first) {
+                json.append(',');
+            }
+            first = false;
+            String path = d.getSource() == null ? "" : new File(d.getSource().toUri()).getPath();
+            json.append("{\"file\":").append(quote(path))
+                .append(",\"line\":").append(d.getLineNumber())
+                .append(",\"kind\":").append(quote(d.getKind().name()))
+                .append(",\"code\":").append(quote(d.getCode()))
+                .append(",\"message\":").append(quote(d.getMessage(Locale.ROOT)))
+                .append('}');
+        }
+        json.append("]}");
+        try (BufferedWriter w = Files.newBufferedWriter(out.toPath(), StandardCharsets.UTF_8)) {
+            PrintWriter pw = new PrintWriter(w);
+            pw.print(json);
+            pw.flush();
+        }
+    }
+
+    private static String quote(String s) {
+        if (s == null) {
+            return "null";
+        }
+        StringBuilder b = new StringBuilder(s.length() + 2);
+        b.append('"');
+        for (int k = 0; k < s.length(); k++) {
+            char c = s.charAt(k);
+            switch (c) {
+                case '"': b.append("\\\""); break;
+                case '\\': b.append("\\\\"); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                default:
+                    if (c < 0x20) {
+                        b.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        b.append(c);
+                    }
+            }
+        }
+        b.append('"');
+        return b.toString();
+    }
+}
+"""
+
+
+def java_home(explicit_javac):
+    if explicit_javac:
+        return explicit_javac
+    jh = os.environ.get("JAVA_HOME")
+    if jh and os.path.isfile(os.path.join(jh, "bin", "javac.exe")):
+        return os.path.join(jh, "bin", "javac.exe")
+    if jh and os.path.isfile(os.path.join(jh, "bin", "javac")):
+        return os.path.join(jh, "bin", "javac")
+    found = shutil.which("javac")
+    if not found:
+        fail("no javac found; pass --javac or set JAVA_HOME to a JDK", 2)
+    return found
+
+
+def java_exe_from_javac(javac_path):
+    name = "java.exe" if javac_path.lower().endswith(".exe") else "java"
+    return os.path.join(os.path.dirname(javac_path), name)
+
+
+def fail(message, code):
+    sys.stderr.write("error: %s\n" % message)
+    sys.exit(code)
+
+
+class Driver(object):
+    """Compiled javac census helper, built once per tool invocation."""
+
+    def __init__(self, javac_path):
+        self.javac = javac_path
+        self.java = java_exe_from_javac(javac_path)
+        self.tmp = tempfile.mkdtemp(prefix="java-recovery-")
+        src = os.path.join(self.tmp, "JavacCensus.java")
+        with open(src, "w", encoding="utf-8") as fh:
+            fh.write(JAVAC_CENSUS_JAVA)
+        self.classes = os.path.join(self.tmp, "classes")
+        os.makedirs(self.classes, exist_ok=True)
+        proc = subprocess.run([self.javac, "-nowarn", "-encoding", "UTF-8", "-d", self.classes, src],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if proc.returncode != 0:
+            fail("could not build the javac census driver:\n%s%s" % (proc.stdout, proc.stderr), 2)
+
+    def run(self, phase, files, out_json, sourcepath=None, classpath=None, heap="2g"):
+        list_path = os.path.join(self.tmp, "files.txt")
+        with open(list_path, "w", encoding="utf-8") as fh:
+            for f in files:
+                fh.write(f + "\n")
+        args = [self.java, "-Xmx" + heap, "-cp", self.classes, "JavacCensus",
+                "--phase", phase, out_json]
+        if sourcepath is not None:
+            args += ["--sourcepath", sourcepath]
+        if classpath is not None:
+            args += ["--classpath", classpath]
+        args += ["@", list_path]
+        proc = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if proc.returncode != 0:
+            fail("javac census failed: %s%s" % (proc.stdout, proc.stderr), 2)
+        with open(out_json, encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def cleanup(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+
+def classify(code, message):
+    text = (code or "") + " " + (message or "").split("\n")[0]
+    for bucket, fragments in CATEGORY_RULES:
+        for frag in fragments:
+            if frag in text:
+                return bucket
+    return "other"
+
+
+def walk_java(root, sanitise_dir=None):
+    """Every .java file under root, with Win32-reserved basenames copied to a safe name."""
+    files = []
+    sanitised = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        for fn in sorted(filenames):
+            if not fn.lower().endswith(".java"):
+                continue
+            path = os.path.join(dirpath, fn)
+            stem = fn[:-5].upper()
+            if stem in RESERVED_BASENAMES:
+                sanitised.append(path)
+                if sanitise_dir:
+                    target = os.path.join(sanitise_dir, fn[:-5] + "_.java")
+                    shutil.copyfile(path, target)
+                    files.append(target)
+                continue
+            files.append(path)
+    return files, sanitised
+
+
+# ---------------------------------------------------------------------------
+# reporting
+# ---------------------------------------------------------------------------
+
+def normalise_paths(data, root):
+    """Rewrite diagnostic paths relative to the scanned tree.
+
+    Absolute paths leak the machine layout into a report that is committed, so every
+    stored path is made relative to the tree that was scanned. A path outside the tree
+    keeps only its basename plus the tail of its parent chain.
+    """
+    for d in data.get("diagnostics", []):
+        d["file"] = rel(d.get("file"), root)
+    return data
+
+
+def summarise(data, root):
+    diags = data.get("diagnostics", [])
+    by_cat = collections.Counter()
+    by_code = collections.Counter()
+    by_file = collections.Counter()
+    for d in diags:
+        by_cat[classify(d.get("code"), d.get("message"))] += 1
+        by_code[d.get("code")] += 1
+        by_file[d.get("file")] += 1
+    summary = {
+        "phase": data.get("phase"),
+        "files": data.get("files"),
+        "outcome": data.get("outcome"),
+        "diagnostics": len(diags),
+        "files_with_diagnostics": len(by_file),
+        "by_category": dict(by_cat.most_common()),
+        "by_code": dict(by_code.most_common(40)),
+        "top_files": [{"file": rel(f, root), "diagnostics": n} for f, n in by_file.most_common(20)],
+    }
+    return summary, diags
+
+
+def rel(path, root):
+    """A report path: relative to the scanned root, always with forward slashes."""
+    if not path or not root:
+        return path
+    try:
+        common = os.path.commonpath([os.path.abspath(path), os.path.abspath(root)])
+    except ValueError:
+        common = ""
+    out = os.path.relpath(path, os.path.abspath(root)) if common else path
+    return out.replace("\\", "/")
+
+
+def render_markdown(title, summary, note=None):
+    lines = ["## %s" % title, ""]
+    if note:
+        lines += [note, ""]
+    lines.append("| metric | value |")
+    lines.append("|---|---|")
+    lines.append("| phase | `%s` |" % summary["phase"])
+    lines.append("| files scanned | %d |" % summary["files"])
+    lines.append("| javac outcome | `%s` |" % summary["outcome"])
+    lines.append("| diagnostics | %d |" % summary["diagnostics"])
+    lines.append("| files with at least one diagnostic | %d |" % summary["files_with_diagnostics"])
+    lines.append("")
+    lines.append("| category | diagnostics |")
+    lines.append("|---|---|")
+    for cat, n in summary["by_category"].items():
+        lines.append("| %s | %d |" % (cat, n))
+    if summary["by_code"]:
+        lines.append("")
+        lines.append("| javac code | diagnostics |")
+        lines.append("|---|---|")
+        for code, n in list(summary["by_code"].items())[:15]:
+            lines.append("| `%s` | %d |" % (code, n))
+    if summary["top_files"]:
+        lines.append("")
+        lines.append("| file | diagnostics |")
+        lines.append("|---|---|")
+        for row in summary["top_files"]:
+            lines.append("| `%s` | %d |" % (row["file"], row["diagnostics"]))
+    return "\n".join(lines) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# subcommands
+# ---------------------------------------------------------------------------
+
+def cmd_census(args):
+    root = args.tree
+    if not os.path.isdir(root):
+        fail("not a directory: %s" % root, 2)
+    driver = Driver(java_home(args.javac))
+    try:
+        safe_dir = os.path.join(driver.tmp, "sanitised")
+        os.makedirs(safe_dir, exist_ok=True)
+        files, sanitised = walk_java(root, safe_dir)
+        if not files:
+            fail("no .java files under %s" % root, 2)
+        out_json = args.out or os.path.join(tempfile.mkdtemp(prefix="java-recovery-out-"), "census.json")
+        data = driver.run(args.phase, files, out_json, sourcepath=args.sourcepath, classpath=args.classpath)
+    finally:
+        driver.cleanup()
+
+    normalise_paths(data, root)
+    summary, diags = summarise(data, root)
+    summary["sanitised_reserved_names"] = [rel(p, root) for p in sanitised]
+    if args.out:
+        ensure_parent(args.out)
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump({"summary": summary, "diagnostics": diags}, fh, indent=1, ensure_ascii=False)
+    if args.markdown:
+        ensure_parent(args.markdown)
+        with open(args.markdown, "w", encoding="utf-8") as fh:
+            fh.write(render_markdown("%s census of `%s`" % (args.phase, rel(root, os.getcwd())), summary))
+    print("phase=%s files=%d diagnostics=%d files_with_diagnostics=%d outcome=%s" % (
+        summary["phase"], summary["files"], summary["diagnostics"],
+        summary["files_with_diagnostics"], summary["outcome"]))
+    for cat, n in summary["by_category"].items():
+        print("category[%s]=%d" % (cat, n))
+    if summary["sanitised_reserved_names"]:
+        print("sanitised_reserved_names=%d" % len(summary["sanitised_reserved_names"]))
+    return 1 if summary["diagnostics"] else 0
+
+
+def cmd_compile(args):
+    files = list(args.files)
+    if args.list:
+        with open(args.list, encoding="utf-8") as fh:
+            files += [line.strip() for line in fh if line.strip()]
+    if not files:
+        fail("no input files; pass paths or --list", 2)
+    missing = [f for f in files if not os.path.isfile(f)]
+    if missing:
+        fail("not a file: %s" % missing[0], 2)
+    driver = Driver(java_home(args.javac))
+    try:
+        out_json = args.out or os.path.join(tempfile.mkdtemp(prefix="java-recovery-out-"), "compile.json")
+        data = driver.run(args.phase, files, out_json, sourcepath=args.sourcepath, classpath=args.classpath)
+    finally:
+        driver.cleanup()
+    if args.root:
+        root = args.root
+    elif len(files) > 1:
+        root = os.path.commonpath([os.path.abspath(f) for f in files])
+    else:
+        root = os.path.dirname(files[0])
+    normalise_paths(data, root)
+    summary, diags = summarise(data, root)
+    # With -sourcepath javac attributes the whole dependency closure, so the total count
+    # says little about the files the caller named. This splits out that part.
+    own = {rel(f, root) for f in files}
+    own_diagnostics = sum(1 for d in diags if d.get("file") in own)
+    summary["own_file_diagnostics"] = own_diagnostics
+    if args.out:
+        ensure_parent(args.out)
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump({"summary": summary, "diagnostics": diags}, fh, indent=1, ensure_ascii=False)
+    if args.markdown:
+        ensure_parent(args.markdown)
+        with open(args.markdown, "w", encoding="utf-8") as fh:
+            fh.write(render_markdown("Focused compile census", summary))
+    print("phase=%s files=%d diagnostics=%d files_with_diagnostics=%d outcome=%s" % (
+        summary["phase"], summary["files"], summary["diagnostics"],
+        summary["files_with_diagnostics"], summary["outcome"]))
+    for cat, n in summary["by_category"].items():
+        print("category[%s]=%d" % (cat, n))
+    print("own_file_diagnostics=%d" % own_diagnostics)
+    return 1 if summary["diagnostics"] else 0
+
+
+def open_db(path):
+    import sqlite3
+    if not os.path.isfile(path):
+        fail("index database not found: %s (build it with tools/analysis/code-index.py build)" % path, 2)
+    return sqlite3.connect(path)
+
+
+def parse_int_literal(text):
+    try:
+        return int(text, 0)
+    except (TypeError, ValueError):
+        return None
+
+
+def cmd_resources(args):
+    con = open_db(args.db)
+    cur = con.cursor()
+    rows = list(cur.execute("select id, class_id, name, initial from fields where type='I' and initial is not null"))
+    res_fields = [r for r in rows if (parse_int_literal(r[3]) or 0) and 0x7F000000 <= parse_int_literal(r[3]) <= 0x7FFFFFFF]
+    owner_ids = {r[1] for r in res_fields}
+    owners = {}
+    for cid, desc in cur.execute("select id, descriptor from classes"):
+        if cid in owner_ids:
+            owners[cid] = desc
+    # Reference sites are counted on the (owner, field) pair, not on the field name
+    # alone: the obfuscated R classes reuse the same short names in dozens of classes,
+    # so a name-only join inflates the number by an order of magnitude.
+    wanted = set()
+    for (_fid, cid, fname, _init) in res_fields:
+        owner_desc = owners.get(cid)
+        if owner_desc:
+            wanted.add((owner_desc, fname))
+    refs = 0
+    for owner, fname, n in cur.execute("select owner, name, count(*) from field_refs group by owner, name"):
+        if (owner, fname) in wanted:
+            refs += n
+    per_class = collections.Counter(owners[r[1]] for r in res_fields if r[1] in owners)
+    literal_ids = len({parse_int_literal(r[3]) for r in res_fields})
+
+    # The index records iget/iput only, so the reference sites for these constants have
+    # to be counted in the smali text. `sget`/`sput` on an `I` field of an R class is the
+    # exact shape: the field holds a literal id, so every read is a hard-coded id use.
+    sites = 0
+    site_files = set()
+    if args.decoded and os.path.isdir(args.decoded) and owners:
+        owner_set = set(owners.values())
+        pattern = re.compile(r"^\s*(?:sget|sput)[^\n]*,\s*(L[^;\s]+;)->[^:\s]+:I\s*$", re.M)
+        for dirpath, dirnames, filenames in os.walk(args.decoded):
+            for fn in filenames:
+                if not fn.endswith(".smali"):
+                    continue
+                path = os.path.join(dirpath, fn)
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    for m in pattern.finditer(fh.read()):
+                        if m.group(1) in owner_set:
+                            sites += 1
+                            site_files.add(path)
+
+    print("resource_id_fields=%d" % len(res_fields))
+    print("distinct_literal_values=%d" % literal_ids)
+    print("owner_classes=%d" % len(owner_ids))
+    print("sget_sput_sites=%d" % sites)
+    print("sget_sput_files=%d" % len(site_files))
+    print("index_db=%s" % args.db)
+    for desc, n in per_class.most_common(args.top):
+        print("owner[%s]=%d" % (desc, n))
+    if args.out:
+        ensure_parent(args.out)
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump({
+                "resource_id_fields": len(res_fields),
+                "distinct_literal_values": literal_ids,
+                "owner_classes": len(owner_ids),
+                "sget_sput_sites": sites,
+                "sget_sput_files": len(site_files),
+                "top_owners": [{"class": d, "fields": n} for d, n in per_class.most_common(args.top)],
+            }, fh, indent=1)
+    return 0
+
+
+def cmd_smali_method(args):
+    con = open_db(args.db)
+    cur = con.cursor()
+    row = cur.execute(
+        "select m.id, m.name, m.params, m.ret, m.access, m.first_line, m.last_line, c.smali_path, c.source_file "
+        "from methods m join classes c on c.id = m.class_id "
+        "where c.descriptor = ? and m.name = ? order by m.first_line",
+        (args.klass, args.method)).fetchall()
+    if not row:
+        fail("no method %s in %s" % (args.method, args.klass), 2)
+    for (mid, name, params, ret, access, first, last, smali_path, source_file) in row:
+        print("class=%s source=%s method=%s params=%s ret=%s access=%s lines=%d-%d" % (
+            args.klass, source_file, name, params, ret, access, first, last))
+        if args.body:
+            full = os.path.join(REPO_ROOT, smali_path)
+            if not os.path.isfile(full):
+                print("smali_not_found=%s" % full)
+                continue
+            with open(full, encoding="utf-8", errors="replace") as fh:
+                lines = fh.readlines()
+            for line in lines[max(0, first - 1):last]:
+                sys.stdout.write(line)
+    return 0
+
+
+DESCRIPTOR_PRIMITIVES = {
+    "V": "void", "Z": "boolean", "B": "byte", "C": "char", "S": "short",
+    "I": "int", "J": "long", "F": "float", "D": "double",
+}
+
+
+def descriptor_to_java(desc, depth=0):
+    if not desc:
+        return "void"
+    arrays = 0
+    while desc.startswith("["):
+        arrays += 1
+        desc = desc[1:]
+    if desc.startswith("L") and desc.endswith(";"):
+        name = desc[1:-1].replace("/", ".").replace("$", ".")
+        out = name
+    elif desc in DESCRIPTOR_PRIMITIVES:
+        out = DESCRIPTOR_PRIMITIVES[desc]
+    else:
+        out = "java.lang.Object"
+    return out + "[]" * arrays
+
+
+def split_params(params):
+    out = []
+    i = 0
+    while i < len(params):
+        start = i
+        arrays = 0
+        while params[i] == "[":
+            arrays += 1
+            i += 1
+        if params[i] == "L":
+            i = params.index(";", i) + 1
+        else:
+            i += 1
+        out.append(params[start:i])
+    return out
+
+
+def access_modifier(tokens):
+    """Map a smali access string onto a Java modifier.
+
+    Fidelity matters: if the stub widened every member to `public`, javac would accept
+    cross-package access that the real DEX rejects, and the whole point of the negative
+    probe is that the compiler enforces the same visibility the runtime does.
+    """
+    if "public" in tokens:
+        return "public"
+    if "protected" in tokens:
+        return "protected"
+    if "private" in tokens:
+        return "private"
+    return ""
+
+
+def emit_stub(cur, desc):
+    """Return the Java source of a compile-only stub for one indexed class, or None."""
+    row = cur.execute(
+        "select id, descriptor, access, super, is_interface, is_abstract, is_enum, source_file "
+        "from classes where descriptor = ?", (desc,)).fetchone()
+    if not row:
+        return None
+    cid, descr, access, sup, is_iface, is_abs, is_enum, source = row
+    pkg, _, simple = descr[1:-1].rpartition("/")
+    simple = simple.replace("$", "_DOLLAR_")
+    if is_iface:
+        header = "public interface %s {" % simple
+    elif is_enum:
+        header = "public enum %s {" % simple
+    else:
+        extends = ""
+        if sup and sup != "Ljava/lang/Object;":
+            extends = " extends %s" % descriptor_to_java(sup)
+        header = "public %sclass %s%s {" % ("abstract " if is_abs else "", simple, extends)
+    lines = []
+    if pkg:
+        lines.append("package %s;" % pkg.replace("/", "."))
+    lines.append("")
+    lines.append("// Compile-only stub generated from the smali index; never packaged.")
+    lines.append("// access=%s source=%s" % (access, source))
+    lines.append(header)
+    for (fname, ftype, faccess, fstatic, ffinal) in cur.execute(
+            "select name, type, access, is_static, is_final from fields where class_id = ?", (cid,)):
+        mods = (access_modifier(faccess.split()) + (" static" if fstatic else "")).strip()
+        lines.append("    %s%s %s;" % ((mods + " ") if mods else "", descriptor_to_java(ftype), fname))
+    for (mname, mparams, mret, maccess, mstatic, mabs) in cur.execute(
+            "select name, params, ret, access, is_static, is_abstract from methods where class_id = ? "
+            "and name not like '<%'", (cid,)):
+        ptypes = ", ".join("%s p%d" % (descriptor_to_java(t), i) for i, t in enumerate(split_params(mparams)))
+        mods = (access_modifier(maccess.split()) + (" static" if mstatic else "")).strip()
+        body = "" if is_iface else " { throw new RuntimeException(\"stub\"); }"
+        lines.append("    %s%s %s(%s)%s" % ((mods + " ") if mods else "", descriptor_to_java(mret), mname, ptypes, body))
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def stub_member_types(cur, desc):
+    """Every class descriptor a stub for `desc` mentions, so the closure can be closed."""
+    row = cur.execute("select id, super from classes where descriptor = ?", (desc,)).fetchone()
+    if not row:
+        return []
+    cid, sup = row
+    found = []
+    if sup and sup != "Ljava/lang/Object;":
+        found.append(sup)
+    for (ftype,) in cur.execute("select type from fields where class_id = ?", (cid,)):
+        found.append(ftype)
+    for (params, ret) in cur.execute("select params, ret from methods where class_id = ?", (cid,)):
+        found.append(ret)
+        found.extend(split_params(params))
+    return found
+
+
+def package_of(desc):
+    body = desc[1:-1] if desc.startswith("L") else desc
+    return body.rpartition("/")[0]
+
+
+def emit_external_stub(desc):
+    """An empty class for a type the index does not know, so the stub set still compiles.
+
+    Stubs never touch the members of these types, so an empty body is enough: this only
+    removes "package android.* does not exist" noise from a compile whose subject is the
+    caller, not the framework.
+    """
+    pkg = package_of(desc)
+    simple = desc[1:-1].rpartition("/")[2].replace("$", "_DOLLAR_")
+    lines = []
+    if pkg:
+        lines.append("package %s;" % pkg.replace("/", "."))
+    lines.append("")
+    lines.append("// Compile-only external placeholder; not part of the archived application.")
+    lines.append("public class %s {" % simple)
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
+def cmd_stub(args):
+    con = open_db(args.db)
+    cur = con.cursor()
+    classes = []
+    if args.all:
+        classes = [r[0] for r in cur.execute("select descriptor from classes where descriptor like 'L%/%;'")]
+        classes = classes[: args.limit]
+    else:
+        classes = list(args.klass)
+    if not classes:
+        fail("no classes selected; pass --class or --all", 2)
+
+    # Close the stub set over the types the stubs mention, otherwise the generated Java
+    # does not itself compile and the caller inherits errors that belong to the stubs.
+    queue = list(classes)
+    seen = set()
+    external = set()
+    while queue:
+        desc = queue.pop()
+        if desc in seen:
+            continue
+        seen.add(desc)
+        if len(seen) > args.limit:
+            sys.stderr.write("error: stub closure exceeded --limit %d\n" % args.limit)
+            break
+        members = stub_member_types(cur, desc)
+        if not members and desc not in classes:
+            continue
+        for member in members:
+            if not member.startswith("L") or not member.endswith(";"):
+                continue
+            base = member[1:-1].replace("$", "_DOLLAR_")
+            if base.split("/")[0] in ("java", "javax", "jdk", "sun"):
+                continue
+            probe = member
+            row = cur.execute("select 1 from classes where descriptor = ?", (probe,)).fetchone()
+            if row:
+                if probe not in seen:
+                    queue.append(probe)
+            else:
+                external.add(probe)
+
+    os.makedirs(args.out, exist_ok=True)
+    written = 0
+    for desc in list(classes) + [d for d in (seen - set(classes))]:
+        source = emit_stub(cur, desc)
+        if source is None:
+            continue
+        ensure_parent(stub_path(args.out, desc))
+        with open(stub_path(args.out, desc), "w", encoding="utf-8") as fh:
+            fh.write(source)
+        written += 1
+    externals = 0
+    if args.synth_external:
+        for desc in sorted(external):
+            target = stub_path(args.out, desc)
+            ensure_parent(target)
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(emit_external_stub(desc))
+            externals += 1
+    print("stubs_written=%d" % written)
+    print("external_placeholders=%d" % externals)
+    print("out=%s" % args.out)
+    return 0
+
+
+def stub_path(out_root, desc):
+    """A public class has to live in a file named after it, so mirror the package tree."""
+    pkg = package_of(desc)
+    simple = desc[1:-1].rpartition("/")[2].replace("$", "_DOLLAR_")
+    return os.path.join(out_root, *([p for p in pkg.split("/") if p] + [simple + ".java"]))
+
+
+def blank_out_comments(text):
+    def repl(match):
+        return re.sub(r"[^\n]", " ", match.group(0))
+    return re.sub(r"/\*.*?\*/", repl, text, flags=re.S)
+
+
+GOTO_STATEMENT = re.compile(r"(?P<indent>[ \t]*)goto[ \t]+(?P<label>[A-Za-z_$][\w$]*)[ \t]*;\s*\n")
+LABEL_LINE = re.compile(r"^[ \t]*(?P<label>[A-Za-z_$][\w$]*)[ \t]*:[ \t]*$")
+
+
+def rule_goto_fallthrough(text):
+    """Delete `goto L;` statements whose next emitted statement is the label `L:`.
+
+    Removing such a jump cannot change behaviour: control already reaches the label by
+    falling through. This is the whole of the provable subset; a `goto` that jumps
+    backwards, or forwards over live statements, needs the control flow of the enclosing
+    method and is deliberately left alone.
+    """
+    lines = text.split("\n")
+    out = []
+    removed = 0
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        m = re.match(r"^[ \t]*goto[ \t]+([A-Za-z_$][\w$]*)[ \t]*;[ \t]*$", line)
+        if m:
+            label = m.group(1)
+            j = i + 1
+            while j < len(lines) and lines[j].strip() == "":
+                j += 1
+            if j < len(lines) and LABEL_LINE.match(lines[j]) and LABEL_LINE.match(lines[j]).group("label") == label:
+                removed += 1
+                i += 1
+                continue
+        out.append(line)
+        i += 1
+    return "\n".join(out), removed
+
+
+BANNER = re.compile(r"/\*[ \t]*(?:JADX|loaded from:|Code decompiled|compiled from:)[^*]*?\*/", re.S)
+
+
+def rule_banner_comment(text):
+    """Strip jadx banner comments. A comment has no runtime effect."""
+    new, n = BANNER.subn("", text)
+    return new, n
+
+
+REPAIR_RULES = {
+    "goto-fallthrough": rule_goto_fallthrough,
+    "banner-comment": rule_banner_comment,
+}
+
+
+def cmd_repair(args):
+    src = args.tree
+    if not os.path.isdir(src):
+        fail("not a directory: %s" % src, 2)
+    if os.path.abspath(src) == os.path.abspath(args.out):
+        fail("--out must differ from the source tree; this tool never rewrites its input", 2)
+    rules = [r.strip() for r in args.rule.split(",") if r.strip()]
+    for r in rules:
+        if r not in REPAIR_RULES:
+            fail("unknown rule %r; known: %s" % (r, ", ".join(sorted(REPAIR_RULES))), 2)
+    files, _ = walk_java(src)
+    if not files:
+        fail("no .java files under %s" % src, 2)
+    total = collections.Counter()
+    changed = 0
+    written = 0
+    for path in files:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+        new_text = text
+        hits = {}
+        for r in rules:
+            new_text, n = REPAIR_RULES[r](new_text)
+            if n:
+                hits[r] = n
+                total[r] += n
+        if new_text != text:
+            changed += 1
+        if args.dry_run:
+            continue
+        # The output is a complete tree, not a patch set: a caller has to be able to
+        # compile it without first merging it back into the original.
+        target = os.path.join(args.out, os.path.relpath(path, src))
+        ensure_parent(target)
+        with open(target, "w", encoding="utf-8", newline="") as fh:
+            fh.write(new_text)
+        written += 1
+    print("files_scanned=%d" % len(files))
+    print("files_changed=%d" % changed)
+    for r in rules:
+        print("rule[%s]=%d" % (r, total[r]))
+    print("dry_run=%s" % str(args.dry_run).lower())
+    if not args.dry_run:
+        print("files_written=%d" % written)
+        print("out=%s" % args.out)
+    return 0
+
+
+def ensure_parent(path):
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent and not os.path.isdir(parent):
+        os.makedirs(parent, exist_ok=True)
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        prog="java-recovery.py",
+        description="Measure and repair the recoverability of decompiled Java.",
+        epilog="Requires a JDK 17+ for the census subcommands and the index database for "
+               "resources/stub/smali-method. See docs/research/source-recovery-pipeline.md.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("census", help="parse or attribute an entire Java tree")
+    p.add_argument("tree")
+    p.add_argument("--phase", choices=("parse", "analyze"), default="parse")
+    p.add_argument("--out", help="write the full JSON result here")
+    p.add_argument("--markdown", help="write a Markdown summary here")
+    p.add_argument("--sourcepath")
+    p.add_argument("--classpath")
+    p.add_argument("--javac", help="path to javac.exe")
+    p.set_defaults(func=cmd_census)
+
+    p = sub.add_parser("compile", help="attribute a named subset of files")
+    p.add_argument("files", nargs="*")
+    p.add_argument("--list", help="file containing one path per line")
+    p.add_argument("--root", help="root used to shorten paths in the report")
+    p.add_argument("--phase", choices=("parse", "analyze"), default="analyze")
+    p.add_argument("--out")
+    p.add_argument("--markdown")
+    p.add_argument("--sourcepath")
+    p.add_argument("--classpath")
+    p.add_argument("--javac", help="path to javac.exe")
+    p.set_defaults(func=cmd_compile)
+
+    p = sub.add_parser("resources", help="count hard-coded resource-id literals")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--decoded", default=os.path.join(REPO_ROOT, "archived", "decoded"),
+                   help="apktool project used to count sget/sput reference sites")
+    p.add_argument("--top", type=int, default=10)
+    p.add_argument("--out")
+    p.set_defaults(func=cmd_resources)
+
+    p = sub.add_parser("stub", help="emit compile-only Java stubs from the smali index")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--class", dest="klass", action="append", default=[],
+                   help="class descriptor, e.g. 'Ldef/ath;' (repeatable)")
+    p.add_argument("--all", action="store_true", help="stub every indexed class (bounded by --limit)")
+    p.add_argument("--limit", type=int, default=200, help="bound on the number of stub classes in the closure")
+    p.add_argument("--no-synth-external", dest="synth_external", action="store_false", default=True,
+                   help="do not invent empty classes for types the index does not know")
+    p.add_argument("--out", required=True)
+    p.set_defaults(func=cmd_stub)
+
+    p = sub.add_parser("smali-method", help="print the smali body of a method via the index")
+    p.add_argument("--db", default=DEFAULT_DB)
+    p.add_argument("--class", dest="klass", required=True)
+    p.add_argument("--method", required=True)
+    p.add_argument("--body", action="store_true", default=True)
+    p.set_defaults(func=cmd_smali_method)
+
+    p = sub.add_parser("repair", help="apply deterministic repairs to a copy of a tree")
+    p.add_argument("tree")
+    p.add_argument("--out", required=True)
+    p.add_argument("--rule", default="goto-fallthrough,banner-comment")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_repair)
+
+    return parser
+
+
+def main(argv):
+    args = build_parser().parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

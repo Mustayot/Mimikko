@@ -1,0 +1,139 @@
+{
+ "summary": {
+  "phase": "analyze",
+  "files": 1,
+  "outcome": "ok",
+  "diagnostics": 16,
+  "files_with_diagnostics": 1,
+  "by_category": {
+   "missing-dependency": 13,
+   "type-generic": 3
+  },
+  "by_code": {
+   "compiler.err.cant.resolve.location": 9,
+   "compiler.err.doesnt.exist": 4,
+   "compiler.err.prob.found.req": 3
+  },
+  "top_files": [
+   {
+    "file": "../../Mimikko/com/mimikko/common/utils/PullXmlUtils.java",
+    "diagnostics": 16
+   }
+  ],
+  "own_file_diagnostics": 16
+ },
+ "diagnostics": [
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.content.res does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 4,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.util does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 5,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.util does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 13,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package org.xmlpull.v1 does not exist"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 89,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlResourceParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 128,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 154,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 173,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 70,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class XmlPullParser\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 70,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Xml\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 115,
+   "kind": "ERROR",
+   "code": "compiler.err.prob.found.req",
+   "message": "incompatible types: java.lang.Object cannot be converted to T"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 122,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Log\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 147,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Log\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 156,
+   "kind": "ERROR",
+   "code": "compiler.err.prob.found.req",
+   "message": "incompatible types: void cannot be converted to java.lang.reflect.Method"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 167,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Log\n  location: class com.mimikko.common.utils.PullXmlUtils<T>"
+  },
+  {
+   "file": "com/mimikko/common/utils/PullXmlUtils.java",
+   "line": 218,
+   "kind": "ERROR",
+   "code": "compiler.err.prob.found.req",
+   "message": "incompatible types: void cannot be converted to java.lang.reflect.Method"
+  }
+ ]
+}

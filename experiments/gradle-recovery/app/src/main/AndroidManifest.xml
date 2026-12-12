@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Minimal manifest for the recovery experiment. The SDK levels and the package shape are
+    copied from archived/decoded/AndroidManifest.xml (compileSdkVersion 28) and
+    archived/decoded/apktool.yml (minSdkVersion 19, targetSdkVersion 28). The application
+    id is deliberately different: this is a different application identity, never an
+    update of the archived build.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.mimikko.recovery">
+
+    <uses-sdk
+        android:minSdkVersion="19"
+        android:targetSdkVersion="28" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/recovery_app_label">
+
+        <meta-data
+            android:name="com.mimikko.recovery.BASELINE_PACKAGE"
+            android:value="com.mimikko.mimikkoui" />
+    </application>
+</manifest>

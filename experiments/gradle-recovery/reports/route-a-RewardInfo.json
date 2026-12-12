@@ -1,0 +1,116 @@
+{
+ "summary": {
+  "phase": "analyze",
+  "files": 1,
+  "outcome": "ok",
+  "diagnostics": 13,
+  "files_with_diagnostics": 1,
+  "by_category": {
+   "missing-dependency": 13
+  },
+  "by_code": {
+   "compiler.err.cant.resolve.location": 12,
+   "compiler.err.doesnt.exist": 1
+  },
+  "top_files": [
+   {
+    "file": "../../Mimikko/com/mimikko/servant/beans/RewardInfo.java",
+    "diagnostics": 13
+   }
+  ],
+  "own_file_diagnostics": 13
+ },
+ "diagnostics": [
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 9,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 12,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 15,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 18,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 21,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 24,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 27,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 105,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.NickName"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 108,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.NickName"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 111,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.NickName"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 92,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.Level"
+  },
+  {
+   "file": "com/mimikko/servant/beans/RewardInfo.java",
+   "line": 95,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class zt\n  location: class com.mimikko.servant.beans.RewardInfo.Level"
+  }
+ ]
+}

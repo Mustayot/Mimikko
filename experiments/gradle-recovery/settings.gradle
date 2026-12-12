@@ -1,0 +1,17 @@
+// The AGP module is opt-in because this host has no Android SDK: `app/` cannot be
+// configured without `platforms/android-<n>/android.jar`, so including it by default
+// would make every other task in this project unusable. Use -PwithAgp to include it and
+// watch it fail with the SDK message recorded in ../../docs/research/source-recovery-pipeline.md.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'mimikko-gradle-recovery'
+
+if (providers.gradleProperty('withAgp').isPresent()) {
+    include ':app'
+}

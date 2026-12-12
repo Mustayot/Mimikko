@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Resource subset for the aapt2 path.
+
+    Everything here is authored, except the entries marked "copied": those are verbatim
+    copies of entries from archived/decoded/res/values/strings.xml, which is already in
+    this repository, chosen so that the resource compiler is fed real archived material
+    and not only invented strings. Nothing outside this file is copied out of the frozen
+    tree.
+-->
+<resources>
+    <string name="recovery_app_label">Mimikko recovery experiment</string>
+
+    <!-- copied: archived/decoded/res/values/strings.xml, entries a, b, c -->
+    <string name="a">D</string>
+    <string name="b">M</string>
+    <string name="c">Y</string>
+
+    <item name="recovery_probe_container" type="id" />
+</resources>

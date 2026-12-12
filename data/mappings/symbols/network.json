@@ -1,0 +1,1325 @@
+{
+  "schema_version": 1,
+  "module": "network",
+  "generated": "2026-12-12",
+  "symbols": [
+    {
+      "id": "Ldef/blo;",
+      "owner": "Ldef/blo;",
+      "kind": "class",
+      "name": "Ldef/blo;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "UserService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 56 HTTP-method annotations covering user, login, OAuth bind/unbind, suggestions, missions, exchange and upload endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/blo.smali:1-1885",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bky;",
+      "owner": "Ldef/bky;",
+      "kind": "class",
+      "name": "Ldef/bky;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 17 HTTP-method annotations covering servant package, nickname, voice, reward and exchange-reward endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bky.smali:1-543",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/awc;",
+      "owner": "Ldef/awc;",
+      "kind": "class",
+      "name": "Ldef/awc;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "CheckInService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 14 HTTP-method annotations covering daily sign-in, re-sign, sharing and per-day game list endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awc.smali:1-409",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bmi;",
+      "owner": "Ldef/bmi;",
+      "kind": "class",
+      "name": "Ldef/bmi;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "WallpaperService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 8 HTTP-method annotations covering wallpaper category, collection and wallpaper-list endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bmi.smali:1-350",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/axy;",
+      "owner": "Ldef/axy;",
+      "kind": "class",
+      "name": "Ldef/axy;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "NewsCenterService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 6 HTTP-method annotations covering news, day-recommendation and daily-buzz endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/axy.smali:1-209",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjx;",
+      "owner": "Ldef/bjx;",
+      "kind": "class",
+      "name": "Ldef/bjx;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "WeatherService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 5 HTTP-method annotations covering weather endpoints, two of which take their URL from @Url.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjx.smali:1-152",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/axa;",
+      "owner": "Ldef/axa;",
+      "kind": "class",
+      "name": "Ldef/axa;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "HelpService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 4 HTTP-method annotations covering help-entry and introduction endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/axa.smali:1-146",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bal;",
+      "owner": "Ldef/bal;",
+      "kind": "class",
+      "name": "Ldef/bal;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "BanService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 4 HTTP-method annotations covering bangumi (anime) list, keyword and subscription endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bal.smali:1-134",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/axr;",
+      "owner": "Ldef/axr;",
+      "kind": "class",
+      "name": "Ldef/axr;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "BuyService",
+      "module": "network",
+      "description": "Retrofit 2 service interface declaring 2 HTTP-method annotations covering commodity and VIP purchase endpoints, both declared as GET.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/axr.smali:1-95",
+        "code-index: 9 retrofit interfaces carry 116 @GET/@POST annotations in total"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/ath;",
+      "owner": "Ldef/ath;",
+      "kind": "class",
+      "name": "Ldef/ath;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Keys",
+      "module": "network",
+      "description": "Static switchboard holding the H5 and static base URLs, the AppID literal, the AES key literal and four feature flags; one boolean field moves the whole H5 surface between production and dev.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/ath.smali:1-225",
+        "code-index refs: field bIT is read by the Retrofit builder"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;",
+      "owner": "Ldef/bjn;",
+      "kind": "class",
+      "name": "Ldef/bjn;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "PreferenceKey",
+      "module": "network",
+      "description": "Static-constant class holding 41 SharedPreferences key and preferences-file-name literals; it is the single largest source of preference key strings in the app.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:6-100",
+        "measured: 41 public static final String fields"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjo;",
+      "owner": "Ldef/bjo;",
+      "kind": "class",
+      "name": "Ldef/bjo;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "PreferenceUtils",
+      "module": "network",
+      "description": "Factory returning the typed SharedPreferences handles for each preferences file (mimikko_sp, mimikko_servant_sp, mimikko_user_sp, mimikko_launcher_setting_sp, mimikko_wallpaper).",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjo.smali:19-327"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bju;",
+      "owner": "Ldef/bju;",
+      "kind": "class",
+      "name": "Ldef/bju;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "UserKeys",
+      "module": "network",
+      "description": "Second constant class holding the six user-related preference keys and the mimikko_user_sp file name.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bju.smali:6-28"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjv;",
+      "owner": "Ldef/bjv;",
+      "kind": "class",
+      "name": "Ldef/bjv;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "UserHelper",
+      "module": "network",
+      "description": "Single-method helper that opens the mimikko_user_sp SharedPreferences file.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjv.smali:13-29"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/cmp;",
+      "owner": "Ldef/cmp;",
+      "kind": "class",
+      "name": "Ldef/cmp;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "SkinPreference",
+      "module": "network",
+      "description": "Skin/theme preference singleton backed by a SharedPreferences file literally named meta-data, with the keys skin-name, skin-strategy and skin-user-theme-json.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/cmp.smali:7-45"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/zt;",
+      "owner": "Ldef/zt;",
+      "kind": "class",
+      "name": "Ldef/zt;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "SerializedName",
+      "module": "network",
+      "description": "Gson SerializedName annotation renamed by ProGuard, with value() and the alternate array; every wire field name in the app comes from its values.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/def/zt.smali:1-36"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bgw;",
+      "owner": "Ldef/bgw;",
+      "kind": "class",
+      "name": "Ldef/bgw;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "FileUtils",
+      "module": "network",
+      "description": "Path and file helper: exposes the app files root and joins path segments, which together define where servant packages live on disk.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bgw.smali:1061-1072,1141-1158"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bma;",
+      "owner": "Ldef/bma;",
+      "kind": "class",
+      "name": "Ldef/bma;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "UserUtils",
+      "module": "network",
+      "description": "Singleton holding the logged-in user record, the token and the VIP info; carries the local-persistence patches that let the app remember an id and an avatar with no server.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/def/bma.smali:135-246,402-410,1328-1367"
+      ],
+      "alternatives": [
+        "UserManager"
+      ]
+    },
+    {
+      "id": "Ldef/bmc;",
+      "owner": "Ldef/bmc;",
+      "kind": "class",
+      "name": "Ldef/bmc;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "VipProfileUtils",
+      "module": "network",
+      "description": "Builds VIP view profiles and privilege items and persists the privilege blob under the key_vip_privileges preference key.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bmc.smali:38-717"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/utils/f;",
+      "owner": "Lcom/mimikko/servant/utils/f;",
+      "kind": "class",
+      "name": "Lcom/mimikko/servant/utils/f;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantStatusMaster",
+      "module": "network",
+      "description": "Holds and persists every servant setting (appearance, colour, level, language, nickname, mute and notice flags) through reactive SharedPreferences preferences.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/utils/f.smali:276-1030",
+        "code-index: 3 call sites for getPrefs"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/utils/g;",
+      "owner": "Lcom/mimikko/servant/utils/g;",
+      "kind": "class",
+      "name": "Lcom/mimikko/servant/utils/g;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ServantUtils",
+      "module": "network",
+      "description": "Servant asset helper: builds the per-servant package directory under the files root and names the files inside it (meta.json, actions.json, action_categories.json, default_file_list.json).",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali:43-49,3941-3952"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/settings/b;",
+      "owner": "Lcom/mimikko/common/settings/b;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/settings/b;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "SettingsConstant",
+      "module": "network",
+      "description": "Holds the settings_key_* preference keys for grid size, dock, icon scale, effect type, quick-menu behaviour and the H5 URL overrides.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/settings/b.smali:1-112"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/bean/d;",
+      "owner": "Lcom/mimikko/common/bean/d;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/bean/d;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "HttpResult",
+      "module": "network",
+      "description": "The wire envelope of every Retrofit call: an int code, a String msg and a generic body, with the JSON keys code, msg and body fixed by annotation.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/bean/d.smali:1-117",
+        "data/contracts/retrofit-endpoints.json"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/bean/c;",
+      "owner": "Lcom/mimikko/common/bean/c;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/bean/c;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "HttpResponseV2",
+      "module": "network",
+      "description": "Single-value body wrapper whose only field serialises as Value; 23 endpoints return HttpResult<HttpResponseV2<T>> rather than HttpResult<T>.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/bean/c.smali:1-96",
+        "code-index: generic signatures of def/blo, def/bky, def/awc, def/axa, def/bmi"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/bean/f;",
+      "owner": "Lcom/mimikko/common/bean/f;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/bean/f;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "PagedDataSet",
+      "module": "network",
+      "description": "Paged body wrapper with total, page and a rows list; 15 endpoints return HttpResult<PagedDataSet<T>>.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/bean/f.smali:1-165",
+        "code-index: generic signatures of the paged endpoints"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/bean/e;",
+      "owner": "Lcom/mimikko/common/bean/e;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/bean/e;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "KeyValuePair",
+      "module": "network",
+      "description": "Key Value pair bean serialised as Key and Value, used as the servant package response body.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/bean/e.smali:1-122"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/network/a;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "ApiTool",
+      "module": "network",
+      "description": "Builds the single Retrofit client over OkHttp with the Gson and RxJava 2 adapters, and subscribes observables on IO while observing on main.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:313-404,153-274"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/network/c;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "BaseObserver",
+      "module": "network",
+      "description": "Abstract RxJava observer that unwraps the HttpResult envelope and dispatches every failure path; its default failure handling is a toast, not silence.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:177-330,393-510,549-558"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/b;",
+      "owner": "Lcom/mimikko/common/network/b;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/network/b;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "AuthInvaildCallback",
+      "module": "network",
+      "description": "Eight-line callback interface whose onCalled() is invoked when the server reports an authentication failure.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/b.smali:1-8"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/d;",
+      "owner": "Lcom/mimikko/common/network/d;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/network/d;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "Payload",
+      "module": "network",
+      "description": "Marker interface with toJson() that the request-side payload types implement.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/d.smali:1-8"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/e;",
+      "owner": "Lcom/mimikko/common/network/e;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/network/e;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "RetryWithDelay",
+      "module": "network",
+      "description": "RxJava Function that resubscribes with a delay, used to retry a failed request.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/e.smali:1-211"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/b;",
+      "owner": "Lcom/mimikko/common/b;",
+      "kind": "class",
+      "name": "Lcom/mimikko/common/b;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": "LocalResolver",
+      "module": "network",
+      "description": "Client for the login-state ContentProvider channel at content://<applicationId>; every accessor is nullable because the call helper swallows exceptions.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/b.smali:14-380"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/user/provider/UserProvider;",
+      "owner": "Lcom/mimikko/user/provider/UserProvider;",
+      "kind": "class",
+      "name": "Lcom/mimikko/user/provider/UserProvider;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": null,
+      "module": "network",
+      "description": "Exported ContentProvider at authority com.mimikko.mimikkoui that answers 20 call() method strings for login, token, VIP, skin and sign records; the class name is already readable so it keeps its name.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/user/provider/UserProvider.smali:1-1688",
+        "archived/decoded/AndroidManifest.xml:215"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/provider/ServantProvider;",
+      "owner": "Lcom/mimikko/servant/provider/ServantProvider;",
+      "kind": "class",
+      "name": "Lcom/mimikko/servant/provider/ServantProvider;",
+      "descriptor": null,
+      "type": null,
+      "semantic_name": null,
+      "module": "network",
+      "description": "Non-exported ContentProvider at authority com.mimikko.mimikkoui.servant that answers seven call() method strings for view matrices and servant preferences; the class name is already readable.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/provider/ServantProvider.smali:1-664",
+        "archived/decoded/AndroidManifest.xml:142"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->a(Lcom/mimikko/common/bean/d;)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Lcom/mimikko/common/bean/d;)V",
+      "type": null,
+      "semantic_name": "handleEnvelope",
+      "module": "network",
+      "description": "Reads HttpResult.getCode and treats 0 as success, 403 and 6 as an authentication failure and everything else as a server error.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:177-330",
+        "code-index: if-nez on getCode() at c.smali:192; 0x193 at :212; 0x6 at :216"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->onError(Ljava/lang/Throwable;)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "onError",
+      "descriptor": "(Ljava/lang/Throwable;)V",
+      "type": null,
+      "semantic_name": "dispatchTransportFailure",
+      "module": "network",
+      "description": "Unwraps the root cause, logs it, then routes HttpException and HttpRetryException through their numeric status and every other throwable through its class name.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:410-510"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->ey(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "ey",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "showThrowableFailure",
+      "module": "network",
+      "description": "Maps a throwable class name to a client-local error code and hands it to the error presenter.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:95-108"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->ez(Ljava/lang/String;)I",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "ez",
+      "descriptor": "(Ljava/lang/String;)I",
+      "type": null,
+      "semantic_name": "classifyThrowable",
+      "module": "network",
+      "description": "Returns 900 for ConnectException, UnknownHostException and android.system.GaiException, 901 for SocketTimeoutException and 1000 for anything else.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:110-166"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->jj(I)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "jj",
+      "descriptor": "(I)V",
+      "type": null,
+      "semantic_name": "showHttpFailure",
+      "module": "network",
+      "description": "Forwards an HTTP status code to the error presenter with a null message.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:393-402"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->r(ILjava/lang/String;)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "r",
+      "descriptor": "(ILjava/lang/String;)V",
+      "type": null,
+      "semantic_name": "showServerError",
+      "module": "network",
+      "description": "Default server-error handler: it is not a no-op, it calls ErrorCode.n so the user sees a toast.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:549-558",
+        "code-index: 1 call site to ErrorCode.n from c.smali:549"
+      ],
+      "alternatives": [
+        "onServerError"
+      ]
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->cE(Z)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "cE",
+      "descriptor": "(Z)V",
+      "type": null,
+      "semantic_name": "onRequestFinished",
+      "module": "network",
+      "description": "Terminal hook of the failure chain and the only genuinely empty default override in BaseObserver.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:387-390"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/c;->onSuccess(Ljava/lang/Object;)V",
+      "owner": "Lcom/mimikko/common/network/c;",
+      "kind": "method",
+      "name": "onSuccess",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "type": null,
+      "semantic_name": "onSuccess",
+      "module": "network",
+      "description": "Abstract success callback that every presenter implements; the name survives ProGuard and needs no rename.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/c.smali:541-547"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/ErrorCode;->jk(I)Lcom/mimikko/common/network/ErrorCode$Error;",
+      "owner": "Lcom/mimikko/common/network/ErrorCode;",
+      "kind": "method",
+      "name": "jk",
+      "descriptor": "(I)Lcom/mimikko/common/network/ErrorCode$Error;",
+      "type": null,
+      "semantic_name": "findErrorByCode",
+      "module": "network",
+      "description": "Linear scan of the 103 ErrorCode records by numeric code; returns null when no record matches.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/ErrorCode.smali:96-129"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/ErrorCode;->jl(I)Ljava/lang/String;",
+      "owner": "Lcom/mimikko/common/network/ErrorCode;",
+      "kind": "method",
+      "name": "jl",
+      "descriptor": "(I)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "errorMessageByCode",
+      "module": "network",
+      "description": "Same scan returning the prepared message, or the empty string when the code is unknown.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/ErrorCode.smali:131-169"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/ErrorCode;->n(Landroid/content/Context;I)V",
+      "owner": "Lcom/mimikko/common/network/ErrorCode;",
+      "kind": "method",
+      "name": "n",
+      "descriptor": "(Landroid/content/Context;I)V",
+      "type": null,
+      "semantic_name": "showError",
+      "module": "network",
+      "description": "Branches on the code: broadcasts a logout for 403, a QQ-bind for 16 and a version-deprecated for 601, shows an update dialog for 601, toasts the message otherwise and shows nothing at all when the message is empty.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/ErrorCode.smali:187-338"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;->cl(Landroid/content/Context;)Lretrofit2/Retrofit;",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "method",
+      "name": "cl",
+      "descriptor": "(Landroid/content/Context;)Lretrofit2/Retrofit;",
+      "type": null,
+      "semantic_name": "getRetrofit",
+      "module": "network",
+      "description": "Double-checked singleton that builds the Retrofit instance with the base URL literal chosen by the Keys environment boolean.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:313-404"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;->cm(Landroid/content/Context;)Lokhttp3/z;",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "method",
+      "name": "cm",
+      "descriptor": "(Landroid/content/Context;)Lokhttp3/z;",
+      "type": null,
+      "semantic_name": "buildOkHttpClient",
+      "module": "network",
+      "description": "Builds the OkHttp client with a 100 MiB disk cache under cacheDir/http, 15 s timeouts, the identity header interceptor and the cache-forcing network interceptor.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:405-515"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;->a(Lio/reactivex/Observable;Lio/reactivex/Observer;)V",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Lio/reactivex/Observable;Lio/reactivex/Observer;)V",
+      "type": null,
+      "semantic_name": "subscribeIoMain",
+      "module": "network",
+      "description": "Subscribes an observable on the IO scheduler and delivers results to the main thread.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:153-209"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;->a(Lio/reactivex/Observable;Lio/reactivex/Observer;Ldef/bnu;)V",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "method",
+      "name": "a",
+      "descriptor": "(Lio/reactivex/Observable;Lio/reactivex/Observer;Ldef/bnu;)V",
+      "type": null,
+      "semantic_name": "subscribeWithErrorPresenter",
+      "module": "network",
+      "description": "Same subscription plus an error-presenter handle that receives the failure.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:210-274"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;->N(Ljava/io/File;)Lokhttp3/y$b;",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "method",
+      "name": "N",
+      "descriptor": "(Ljava/io/File;)Lokhttp3/y$b;",
+      "type": null,
+      "semantic_name": "buildMultipartFilePart",
+      "module": "network",
+      "description": "Wraps a file into a multipart request-body part for the upload endpoints.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:58-85"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/network/a;->XG()V",
+      "owner": "Lcom/mimikko/common/network/a;",
+      "kind": "method",
+      "name": "XG",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "resetClient",
+      "module": "network",
+      "description": "Nulls the cached Retrofit instances so the next call rebuilds them.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/network/a.smali:86-101"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/b;->Xq()Z",
+      "owner": "Lcom/mimikko/common/b;",
+      "kind": "method",
+      "name": "Xq",
+      "descriptor": "()Z",
+      "type": null,
+      "semantic_name": "isLogin",
+      "module": "network",
+      "description": "Patched to return true unconditionally, so the app always believes a user is logged in.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/b.smali:164-171",
+        "code-index: .locals 3 with a single const/4 v0, 0x1 and return"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/b;->call(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "owner": "Lcom/mimikko/common/b;",
+      "kind": "method",
+      "name": "call",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "type": null,
+      "semantic_name": "callProvider",
+      "module": "network",
+      "description": "Single transport for the whole login-state channel: ContentResolver.call on the provider URI, returning null when anything throws.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/b.smali:284-309"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/common/b;->getToken()Ljava/lang/String;",
+      "owner": "Lcom/mimikko/common/b;",
+      "kind": "method",
+      "name": "getToken",
+      "descriptor": "()Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getToken",
+      "module": "network",
+      "description": "Reads the get_token provider method; the name survives ProGuard unchanged.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/common/b.smali:324-347"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bma;->aCV()V",
+      "owner": "Ldef/bma;",
+      "kind": "method",
+      "name": "aCV",
+      "descriptor": "()V",
+      "type": null,
+      "semantic_name": "restoreUserRecord",
+      "module": "network",
+      "description": "Loads the user record from the database by key_user_id and, when there is none, fabricates an in-memory record from key_local_id and key_local_avatar instead of writing the database.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/def/bma.smali:135-246"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bma;->Xq()Z",
+      "owner": "Ldef/bma;",
+      "kind": "method",
+      "name": "Xq",
+      "descriptor": "()Z",
+      "type": null,
+      "semantic_name": "isLogin",
+      "module": "network",
+      "description": "Second copy of the always-logged-in patch, this one in the user singleton rather than the provider client.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali/def/bma.smali:402-409"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/user/provider/UserProvider;->call(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "owner": "Lcom/mimikko/user/provider/UserProvider;",
+      "kind": "method",
+      "name": "call",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "type": null,
+      "semantic_name": "call",
+      "module": "network",
+      "description": "Dispatches the 20 provider method strings; the override name is fixed by the framework and keeps its name.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/user/provider/UserProvider.smali:1-1688"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/provider/ServantProvider;->call(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "owner": "Lcom/mimikko/servant/provider/ServantProvider;",
+      "kind": "method",
+      "name": "call",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/String;Landroid/os/Bundle;)Landroid/os/Bundle;",
+      "type": null,
+      "semantic_name": "call",
+      "module": "network",
+      "description": "Dispatches the seven servant provider method strings, including save_view_matrix and generate_view_id.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/provider/ServantProvider.smali:1-664"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Lcom/mimikko/servant/utils/f;->setAppearanceId(Ljava/lang/String;)V",
+      "owner": "Lcom/mimikko/servant/utils/f;",
+      "kind": "method",
+      "name": "setAppearanceId",
+      "descriptor": "(Ljava/lang/String;)V",
+      "type": null,
+      "semantic_name": "setAppearanceId",
+      "module": "network",
+      "description": "Stores the selected outfit id; the name survives ProGuard and is part of the local dress-up persistence path.",
+      "confidence": "high",
+      "status": "no-rename",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/servant/utils/f.smali:906-920"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bgw;->ga(Landroid/content/Context;)Ljava/lang/String;",
+      "owner": "Ldef/bgw;",
+      "kind": "method",
+      "name": "ga",
+      "descriptor": "(Landroid/content/Context;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "getFilesRoot",
+      "module": "network",
+      "description": "Returns context.getFilesDir() as an absolute path, which is the root of the servant package tree.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bgw.smali:1141-1158"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bgw;->e([Ljava/lang/String;)Ljava/lang/String;",
+      "owner": "Ldef/bgw;",
+      "kind": "method",
+      "name": "e",
+      "descriptor": "([Ljava/lang/String;)Ljava/lang/String;",
+      "type": null,
+      "semantic_name": "joinPath",
+      "module": "network",
+      "description": "Joins path segments into one path string; used to compose filesDir/servants/<servantId>/.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bgw.smali:1061-1072"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->bQW:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "bQW",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PREFS_FILE_MAIN",
+      "module": "network",
+      "description": "Name of the main SharedPreferences file, mimikko_sp.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:11"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cNc:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cNc",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PREFS_FILE_SERVANT",
+      "module": "network",
+      "description": "Name of the servant SharedPreferences file, mimikko_servant_sp.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:17"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cXY:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cXY",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PREFS_FILE_USER",
+      "module": "network",
+      "description": "Name of the user SharedPreferences file, mimikko_user_sp.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:29"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cXZ:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cXZ",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PREFS_FILE_LAUNCHER_SETTINGS",
+      "module": "network",
+      "description": "Name of the launcher-settings SharedPreferences file, mimikko_launcher_setting_sp.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:31"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cYa:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cYa",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PREFS_FILE_CITY_WEATHER",
+      "module": "network",
+      "description": "Name of the city-weather SharedPreferences file, mimikko_city_weather_sp.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:39"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cYb:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cYb",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "PREFS_FILE_WALLPAPER",
+      "module": "network",
+      "description": "Name of the wallpaper SharedPreferences file, mimikko_wallpaper.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:41"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cYf:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cYf",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_USER_ID",
+      "module": "network",
+      "description": "Preference key key_user_id, the id used to reload the user record from the database.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:53"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cYi:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cYi",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_GENDER",
+      "module": "network",
+      "description": "Preference key for the user's gender; the shipped literal is the misspelled ker_gender and must be reproduced verbatim.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:59"
+      ],
+      "alternatives": [
+        "KEY_GENDER_TYPO"
+      ]
+    },
+    {
+      "id": "Ldef/bjn;->cYv:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cYv",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_WEEKLY_WALLPAPER_STATE",
+      "module": "network",
+      "description": "Preference key weekly_wallpaper_state, the state of the weekly wallpaper rotation.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:71"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bjn;->cYw:Ljava/lang/String;",
+      "owner": "Ldef/bjn;",
+      "kind": "field",
+      "name": "cYw",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_RANDOM_WALLPAPER_STATE",
+      "module": "network",
+      "description": "Preference key random_wallpaper_state, the state of the random wallpaper rotation.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bjn.smali:73"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bju;->cZi:Ljava/lang/String;",
+      "owner": "Ldef/bju;",
+      "kind": "field",
+      "name": "cZi",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_USER_INFORMATION",
+      "module": "network",
+      "description": "Preference key key_user_information, a cached serialised user profile.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bju.smali:19"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/bju;->cZj:Ljava/lang/String;",
+      "owner": "Ldef/bju;",
+      "kind": "field",
+      "name": "cZj",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_VIP_PRIVILEGES",
+      "module": "network",
+      "description": "Preference key key_vip_privileges, the cached VIP privilege list.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/bju.smali:21"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/cmp;->ehR:Ljava/lang/String;",
+      "owner": "Ldef/cmp;",
+      "kind": "field",
+      "name": "ehR",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_SKIN_NAME",
+      "module": "network",
+      "description": "Skin preference key skin-name inside the preferences file named meta-data.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/cmp.smali:9"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/cmp;->ehS:Ljava/lang/String;",
+      "owner": "Ldef/cmp;",
+      "kind": "field",
+      "name": "ehS",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_SKIN_STRATEGY",
+      "module": "network",
+      "description": "Skin preference key skin-strategy inside the preferences file named meta-data.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/cmp.smali:11"
+      ],
+      "alternatives": []
+    },
+    {
+      "id": "Ldef/cmp;->ehT:Ljava/lang/String;",
+      "owner": "Ldef/cmp;",
+      "kind": "field",
+      "name": "ehT",
+      "descriptor": null,
+      "type": "Ljava/lang/String;",
+      "semantic_name": "KEY_SKIN_USER_THEME_JSON",
+      "module": "network",
+      "description": "Skin preference key skin-user-theme-json holding the serialised user theme.",
+      "confidence": "high",
+      "status": "confirmed",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/cmp.smali:13"
+      ],
+      "alternatives": []
+    }
+  ]
+}

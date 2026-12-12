@@ -1,0 +1,490 @@
+{
+ "summary": {
+  "phase": "analyze",
+  "files": 1,
+  "outcome": "ok",
+  "diagnostics": 66,
+  "files_with_diagnostics": 1,
+  "by_category": {
+   "missing-dependency": 66
+  },
+  "by_code": {
+   "compiler.err.doesnt.exist": 26,
+   "compiler.err.cant.resolve.location": 25,
+   "compiler.err.method.does.not.override.superclass": 9,
+   "compiler.err.cant.resolve.location.args": 4,
+   "compiler.err.cant.resolve": 2
+  },
+  "top_files": [
+   {
+    "file": "../../Mimikko/com/mimikko/servant/activity/SDCardPermissionActivity.java",
+    "diagnostics": 66
+   }
+  ],
+  "own_file_diagnostics": 66
+ },
+ "diagnostics": [
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 3,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.content does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 4,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.graphics does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 5,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.net does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 6,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.support.annotation does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 7,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.support.v4.app does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 8,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package android.widget does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 9,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.common.utils does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 10,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.mimikko.mimikkoui.ui_toolkit_library.view.base.activities does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 11,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class b\n  location: package com.mimikko.servant"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 12,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package com.umeng.socialize.net.dplus does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 13,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 14,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 15,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 16,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 17,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 18,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 19,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 20,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package def does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 21,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package io.reactivex.functions does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 25,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve",
+   "message": "cannot find symbol\n  symbol: class BaseSkinActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 23,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve",
+   "message": "cannot find symbol\n  symbol: class ff"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 27,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class TextView\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 29,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class yt\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 31,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class fc\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 34,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class fc\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 110,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class NonNull\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 110,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class NonNull\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 42,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 44,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable atr\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class TextView\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 45,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 46,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method eP(boolean)\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 47,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method setTitle(java.lang.String)\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 50,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 52,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable bjn\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 52,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable bjo\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 54,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 56,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 60,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 62,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Consumer\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 63,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 62,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 75,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable ActivityCompat\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 79,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 81,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable super\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 82,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable e\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 87,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 89,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 92,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 94,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package PorterDuff does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 94,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 98,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable e\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 102,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable ActivityCompat\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 109,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 111,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable super\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 112,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class jb\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 113,
+   "kind": "ERROR",
+   "code": "compiler.err.method.does.not.override.superclass",
+   "message": "method does not override or implement a method from a supertype"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 112,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable hs\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 123,
+   "kind": "ERROR",
+   "code": "compiler.err.doesnt.exist",
+   "message": "package b does not exist"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 129,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable atr\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 130,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method finish()\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Intent\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   class Intent\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable Uri\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 135,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location.args",
+   "message": "cannot find symbol\n  symbol:   method getPackageName()\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  },
+  {
+   "file": "com/mimikko/servant/activity/SDCardPermissionActivity.java",
+   "line": 137,
+   "kind": "ERROR",
+   "code": "compiler.err.cant.resolve.location",
+   "message": "cannot find symbol\n  symbol:   variable CommonNetImpl\n  location: class com.mimikko.servant.activity.SDCardPermissionActivity"
+  }
+ ]
+}

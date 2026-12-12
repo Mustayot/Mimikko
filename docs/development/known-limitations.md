@@ -33,6 +33,10 @@ rows above because they are narrower than a project-level limitation.
 | No whole-file SHA-256 is reproducible for an APK: zip timestamps and the signature block are non-deterministic | `build-guide.md` §4, `../../archived/README.md` |
 | The character bundle is verified by size only; its recorded SHA-256 is not checked automatically | `external-assets-and-dependencies.md` §3 |
 | jadx output depends on the jadx version, so a regenerated Java tree is not bit-stable across versions | `external-assets-and-dependencies.md` §9 |
+| No Android SDK exists on the reconstruction host, so `com.android.application` cannot be configured and no class referencing `android.*` can be compiled. `aapt2` (2.20) and `d8`/`r8` (8.5.35) were recovered from local caches and do run | `../research/source-recovery-pipeline.md` §1, §3 |
+| No JDK 17 exists on the host (only Temurin 21), and `JAVA_HOME` points at a non-existent directory, so the JDK-17 precondition in `AGENTS.md` §5 was not satisfiable during the reconstruction pass; the build/verify loop was not re-run | `../research/source-recovery-pipeline.md` §1, `build-guide.md` §2 |
+| Two large upstream downloads (platform-28, build-tools r34) were dropped mid-stream by the network policy proxy while small files from the same host succeeded, so provisioning an SDK was abandoned rather than worked around | `../research/source-recovery-pipeline.md` §1 |
+| Behaviour equivalence between the frozen build and any reconstruction is designed but not observed: no device and no emulator with a 32-bit ABI | `../research/review-report.md` §behaviour-comparison test design |
 | The frozen tree itself trips the hygiene scanner: resource art, the vendor's own key constants, the public `CERT.RSA` and two hardcoded drive-path literals inside third-party smali. These are reclassified as `vendored` and do not gate, because they are part of the archived record | `sensitive-data-policy.md` §7, `testing-and-verification.md` §5. Measured result on this tree: `0 error(s), 0 warning(s), 890 vendored` |
 
 ## 3. What is not on this list

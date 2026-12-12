@@ -1,0 +1,1347 @@
+{
+  "dependencies": [
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 2374,
+      "confidence": {
+        "high": 2339,
+        "medium": 35
+      },
+      "fields": 16393,
+      "id": "com.android.support:support-compat",
+      "licence": "Apache-2.0",
+      "methods": 18948,
+      "name": "Android Support Library v4/v7/design/constraint",
+      "notes": "Bundled with the app's own resources; no version constant survives in the smali.",
+      "package_prefixes": [
+        "android/support"
+      ],
+      "upstream_coordinate": "com.android.support:support-v4, support-v7, design, constraint",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 1630,
+      "confidence": {
+        "high": 1565,
+        "medium": 65
+      },
+      "fields": 4947,
+      "id": "io.reactivex.rxjava2:rxjava",
+      "licence": "Apache-2.0",
+      "methods": 9337,
+      "name": "RxJava 2 + RxAndroid",
+      "notes": "Both the core and the Android scheduler module are present.",
+      "package_prefixes": [
+        "io/reactivex"
+      ],
+      "upstream_coordinate": "io.reactivex.rxjava2:rxjava, io.reactivex.rxjava2:rxandroid",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "patched-legacy",
+      "classes": 882,
+      "confidence": {
+        "high": 848,
+        "medium": 34
+      },
+      "fields": 9369,
+      "id": "com.android.launcher3:aosp-fork",
+      "licence": "Apache-2.0 upstream, modified in-tree",
+      "methods": 5728,
+      "name": "AOSP Launcher3 (Mimikko fork)",
+      "notes": "Vendored AOSP Launcher3 source that Mimikko edited: launcher3 classes call first-party `def/` methods directly, so it is a fork, not a library that can be swapped back to an AOSP artifact.",
+      "package_prefixes": [
+        "com/android/launcher3"
+      ],
+      "upstream_coordinate": null,
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": "No upstream revision is recoverable. The fork does contain a BuildConfig-shaped class, `Lcom/android/launcher3/g;`, whose `VERSION_NAME` is `2.7.6` - the application's own version - which is evidence of an in-tree fork rather than of the AOSP base the fork started from."
+    },
+    {
+      "additional_versions": [
+        {
+          "evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/umeng/socialize/umengqq/BuildConfig; (`archived/decoded/smali_classes2/com/umeng/socialize/umengqq/BuildConfig.smali`)",
+          "version": "1.0"
+        },
+        {
+          "evidence": "Umeng socialize SDK version sent in the request header: '6.9.2' @archived/decoded/smali_classes2/com/umeng/socialize/net/base/SocializeRequest.smali:line 337",
+          "version": "6.9.2"
+        }
+      ],
+      "category": "proprietary-dependency",
+      "classes": 707,
+      "confidence": {
+        "high": 704,
+        "medium": 3
+      },
+      "fields": 3022,
+      "id": "com.umeng:umeng-common",
+      "licence": "Umeng SDK licence (closed, binary distribution)",
+      "methods": 4615,
+      "name": "Umeng common / analytics / socialize",
+      "notes": "Analytics, push-token plumbing and the share SDK family; the socialize half wraps QQ, WeChat and Weibo clients.",
+      "package_prefixes": [
+        "com/umeng"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.0.2",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/umeng/commonsdk/BuildConfig; (`archived/decoded/smali_classes2/com/umeng/commonsdk/BuildConfig.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 486,
+      "confidence": {
+        "high": 432,
+        "medium": 54
+      },
+      "fields": 679,
+      "id": "org.jetbrains.kotlin:kotlin-stdlib",
+      "licence": "Apache-2.0",
+      "methods": 4609,
+      "name": "Kotlin standard library and reflection",
+      "notes": "Only a part of the stdlib kept the `kotlin/` package; the rest was renamed into `def/`, which is why `def/` cannot be read as first-party code.",
+      "package_prefixes": [
+        "kotlin"
+      ],
+      "upstream_coordinate": "org.jetbrains.kotlin:kotlin-stdlib, kotlin-reflect",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 447,
+      "confidence": {
+        "high": 375,
+        "medium": 72
+      },
+      "fields": 859,
+      "id": "io.requery:requery",
+      "licence": "Apache-2.0",
+      "methods": 2908,
+      "name": "requery (SQLite ORM and RxJava adapter)",
+      "notes": "Requires an annotation processor at build time; the generated DAO code is part of the first-party tree, not of this package.",
+      "package_prefixes": [
+        "io/requery"
+      ],
+      "upstream_coordinate": "io.requery:requery, io.requery:requery-android",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 415,
+      "confidence": {
+        "high": 236,
+        "medium": 179
+      },
+      "fields": 1185,
+      "id": "com.github.bumptech.glide:glide",
+      "licence": "Apache-2.0 (BSD for the 3.x line)",
+      "methods": 2414,
+      "name": "Glide 4",
+      "notes": "The image pipeline behind most list and wallpaper screens; its internal packages were ProGuard-renamed into `def/`.",
+      "package_prefixes": [
+        "com/bumptech/glide"
+      ],
+      "upstream_coordinate": "com.github.bumptech.glide:glide",
+      "version": "4.7.1",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/bumptech/glide/a; (`archived/decoded/smali/com/bumptech/glide/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 254,
+      "confidence": {
+        "high": 221,
+        "medium": 33
+      },
+      "fields": 1234,
+      "id": "com.squareup.okhttp3:okhttp",
+      "licence": "Apache-2.0",
+      "methods": 2345,
+      "name": "OkHttp 3 (and Okio)",
+      "notes": "Okio is shaded inside the same package tree; the Public Suffix List blob ships as `unknown/okhttp3/.../publicsuffixes.gz`.",
+      "package_prefixes": [
+        "okhttp3"
+      ],
+      "upstream_coordinate": "com.squareup.okhttp3:okhttp",
+      "version": "3.11.0",
+      "version_confidence": "high",
+      "version_evidence": "User-Agent literal in `okhttp3/internal/Version`: 'okhttp/3.11.0' @archived/decoded/smali_classes2/okhttp3/internal/Version.smali (line unknown)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 249,
+      "confidence": {
+        "high": 249
+      },
+      "fields": 750,
+      "id": "com.alipay.sdk:alipaysdk",
+      "licence": "Alipay SDK licence (closed, binary distribution)",
+      "methods": 1209,
+      "name": "Alipay SDK (+ mRPC, security module)",
+      "notes": "Payment channel; the security module contains its own native and obfuscated layers.",
+      "package_prefixes": [
+        "com/alipay"
+      ],
+      "upstream_coordinate": null,
+      "version": "15.6.8",
+      "version_confidence": "high",
+      "version_evidence": "`PayTask.getVersion()` return literal: '15.6.8' @archived/decoded/smali/com/alipay/sdk/app/PayTask.smali (line unknown)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 225,
+      "confidence": {
+        "high": 213,
+        "medium": 12
+      },
+      "fields": 678,
+      "id": "com.aliyun.dpa:oss-android-sdk",
+      "licence": "MIT (published source)",
+      "methods": 1866,
+      "name": "Alibaba Cloud OSS Android SDK",
+      "notes": "Object storage client behind wallpaper, avatar and voice uploads; signs requests with the app's own STS credentials.",
+      "package_prefixes": [
+        "com/alibaba/sdk/android"
+      ],
+      "upstream_coordinate": "com.aliyun.dpa:oss-android-sdk",
+      "version": "2.9.4",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/alibaba/sdk/android/oss_android_sdk/BuildConfig; (`archived/decoded/smali/com/alibaba/sdk/android/oss_android_sdk/BuildConfig.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [
+        {
+          "evidence": "Beta/upgrade SDK version literal: '1.3.5' @archived/decoded/smali_classes2/com/tencent/bugly/beta/Beta.smali:line 153",
+          "version": "1.3.5"
+        }
+      ],
+      "category": "proprietary-dependency",
+      "classes": 214,
+      "confidence": {
+        "high": 214
+      },
+      "fields": 1305,
+      "id": "com.tencent.bugly:bugly",
+      "licence": "Tencent SDK licence (closed, binary distribution)",
+      "methods": 1687,
+      "name": "Tencent Bugly + Beta/Tinker hotfix",
+      "notes": "Crash reporting, upgrade channel and Tinker patch application; ships `libBugly.so` and a `BuglyFileProvider`.",
+      "package_prefixes": [
+        "com/tencent/bugly"
+      ],
+      "upstream_coordinate": null,
+      "version": "2.6.5",
+      "version_confidence": "high",
+      "version_evidence": "crash-report SDK version literal: '2.6.5' @archived/decoded/smali_classes2/com/tencent/bugly/crashreport/common/info/a.smali:line 39",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 172,
+      "confidence": {
+        "high": 132,
+        "medium": 40
+      },
+      "fields": 323,
+      "id": "com.annimon:stream",
+      "licence": "Apache-2.0",
+      "methods": 612,
+      "name": "annimon Stream (Java 8 streams backport)",
+      "notes": "Backport used because minSdk is 19; the operator classes account for about 100 of the classes.",
+      "package_prefixes": [
+        "com/annimon/stream"
+      ],
+      "upstream_coordinate": "com.annimon:stream",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 171,
+      "confidence": {
+        "high": 166,
+        "medium": 5
+      },
+      "fields": 404,
+      "id": "com.google.code.gson:gson",
+      "licence": "Apache-2.0",
+      "methods": 991,
+      "name": "Gson",
+      "notes": "Both the reflective and the streaming (`stream.*`) halves are present.",
+      "package_prefixes": [
+        "com/google/gson"
+      ],
+      "upstream_coordinate": "com.google.code.gson:gson",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 162,
+      "confidence": {
+        "high": 128,
+        "medium": 34
+      },
+      "fields": 2096,
+      "id": "com.airbnb.android:lottie",
+      "licence": "Apache-2.0",
+      "methods": 968,
+      "name": "Lottie",
+      "notes": "Vector animation player, used for the character UI and onboarding.",
+      "package_prefixes": [
+        "com/airbnb/lottie"
+      ],
+      "upstream_coordinate": "com.airbnb.android:lottie",
+      "version": "2.7.0",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/airbnb/lottie/a; (`archived/decoded/smali/com/airbnb/lottie/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 144,
+      "confidence": {
+        "high": 144
+      },
+      "fields": 510,
+      "id": "com.tencent.mm.opensdk:wechat-sdk",
+      "licence": "WeChat OpenSDK licence (closed, binary distribution)",
+      "methods": 613,
+      "name": "WeChat OpenSDK",
+      "notes": "Login, share and pay callbacks; `wxapi.WXEntryActivity` is the app's registration point.",
+      "package_prefixes": [
+        "com/tencent/mm"
+      ],
+      "upstream_coordinate": null,
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 129,
+      "confidence": {
+        "high": 86,
+        "medium": 43
+      },
+      "fields": 322,
+      "id": "com.liulishuo.filedownloader:library",
+      "licence": "Apache-2.0",
+      "methods": 997,
+      "name": "FileDownloader",
+      "notes": "Download engine for voice packages and wallpaper; registers two services from the manifest.",
+      "package_prefixes": [
+        "com/liulishuo/filedownloader"
+      ],
+      "upstream_coordinate": "com.liulishuo.filedownloader:library",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 114,
+      "confidence": {
+        "high": 67,
+        "medium": 47
+      },
+      "fields": 720,
+      "id": "com.googlecode.mp4parser:isoparser",
+      "licence": "Apache-2.0",
+      "methods": 1010,
+      "name": "mp4parser (isoparser)",
+      "notes": "MP4 container parsing for the media player.",
+      "package_prefixes": [
+        "com/googlecode/mp4parser"
+      ],
+      "upstream_coordinate": "com.googlecode.mp4parser:isoparser",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 104,
+      "confidence": {
+        "high": 102,
+        "medium": 2
+      },
+      "fields": 180,
+      "id": "com.squareup.retrofit2:retrofit",
+      "licence": "Apache-2.0",
+      "methods": 404,
+      "name": "Retrofit 2 (Gson converter, RxJava2 adapter)",
+      "notes": "The HTTP method annotations (`Lretrofit2/http/GET;`) are the marker that identifies the library's own classes and the app's interfaces.",
+      "package_prefixes": [
+        "retrofit2"
+      ],
+      "upstream_coordinate": "com.squareup.retrofit2:retrofit, converter-gson, adapter-rxjava2",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 98,
+      "confidence": {
+        "high": 77,
+        "medium": 21
+      },
+      "fields": 1782,
+      "id": "com.jungle.mediaplayer",
+      "licence": "unknown, no licence file in the tree",
+      "methods": 560,
+      "name": "Jungle media player (MP4/TS engine)",
+      "notes": "Media player widgets and an MP4/TS engine built on the same mp4parser/AOSP media classes; the engine half was renamed into `def/` and is attributed by supertype and string evidence.",
+      "package_prefixes": [
+        "com/jungle/mediaplayer"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.8",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/jungle/mediaplayer/a; (`archived/decoded/smali/com/jungle/mediaplayer/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 83,
+      "confidence": {
+        "high": 68,
+        "medium": 15
+      },
+      "fields": 1868,
+      "id": "skin.support:skin-support",
+      "licence": "Apache-2.0",
+      "methods": 511,
+      "name": "Android-Skin-Loader (skin-support)",
+      "notes": "Runtime skin swapping; the launcher's theme system is built on it.",
+      "package_prefixes": [
+        "skin/support"
+      ],
+      "upstream_coordinate": "skin.support:skin-support, skin-support-constraint-layout",
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lskin/support/constraint/a; (`archived/decoded/smali_classes2/skin/support/constraint/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 80,
+      "confidence": {
+        "high": 70,
+        "medium": 10
+      },
+      "fields": 76,
+      "id": "com.alibaba:arouter-api",
+      "licence": "Apache-2.0",
+      "methods": 232,
+      "name": "ARouter",
+      "notes": "Route table and the generated `ARouter$$Group$$*` classes; the group classes are generated from first-party `@Route` annotations.",
+      "package_prefixes": [
+        "com/alibaba/android/arouter"
+      ],
+      "upstream_coordinate": "com.alibaba:arouter-api",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 66,
+      "confidence": {
+        "high": 66
+      },
+      "fields": 262,
+      "id": "com.yanzhenjie:recyclerview-swipe",
+      "licence": "Apache-2.0",
+      "methods": 459,
+      "name": "YanRecyclerView (swipe menu)",
+      "notes": "Swipe-to-reveal menus in the note, store and settings lists.",
+      "package_prefixes": [
+        "com/yanzhenjie"
+      ],
+      "upstream_coordinate": "com.yanzhenjie:recyclerview-swipe",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 64,
+      "confidence": {
+        "high": 52,
+        "medium": 12
+      },
+      "fields": 113,
+      "id": "android.arch:lifecycle-runtime",
+      "licence": "Apache-2.0",
+      "methods": 253,
+      "name": "Android Architecture Components (lifecycle, paging, room stubs)",
+      "notes": "Superseded upstream by AndroidX but shipped as the arch namespace.",
+      "package_prefixes": [
+        "android/arch"
+      ],
+      "upstream_coordinate": "android.arch.lifecycle:runtime, android.arch.persistence.room:*",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 64,
+      "confidence": {
+        "high": 64
+      },
+      "fields": 335,
+      "id": "com.tencent.sonic:sonic-sdk",
+      "licence": "Apache-2.0 (published source)",
+      "methods": 449,
+      "name": "Tencent Sonic (web acceleration)",
+      "notes": "WebView offline acceleration for the news and store pages.",
+      "package_prefixes": [
+        "com/tencent/sonic"
+      ],
+      "upstream_coordinate": "com.tencent.sonic:sdk",
+      "version": "3.0.0",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/tencent/sonic/sdk/BuildConfig; (`archived/decoded/smali_classes2/com/tencent/sonic/sdk/BuildConfig.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 58,
+      "confidence": {
+        "high": 55,
+        "medium": 3
+      },
+      "fields": 149,
+      "id": "com.github.CymChad:BaseRecyclerViewAdapterHelper",
+      "licence": "Apache-2.0",
+      "methods": 478,
+      "name": "BaseRecyclerViewAdapterHelper",
+      "notes": "Adapter base class used by nearly every list screen.",
+      "package_prefixes": [
+        "com/chad/library"
+      ],
+      "upstream_coordinate": "com.github.CymChad:BaseRecyclerViewAdapterHelper",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 53,
+      "confidence": {
+        "high": 53
+      },
+      "fields": 140,
+      "id": "com.pingplusplus:pingpp",
+      "licence": "Ping++ SDK licence (closed, binary distribution)",
+      "methods": 315,
+      "name": "Ping++ payment SDK",
+      "notes": "Payment aggregation layer; ships `libpingpp.so` for its crypto and owns the `WXPayEntryActivity` alias target.",
+      "package_prefixes": [
+        "com/pingplusplus"
+      ],
+      "upstream_coordinate": null,
+      "version": "2.2.6",
+      "version_confidence": "high",
+      "version_evidence": "`PingppDataCollection` sdkVersion literal: '2.2.6' @archived/decoded/smali_classes2/com/pingplusplus/android/PingppDataCollection.smali (line unknown)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 40,
+      "confidence": {
+        "high": 35,
+        "medium": 5
+      },
+      "fields": 35,
+      "id": "org.aspectj:aspectjrt",
+      "licence": "EPL-1.0",
+      "methods": 243,
+      "name": "AspectJ runtime",
+      "notes": "Runtime for compile-time-woven aspects; the woven advice itself is compiler-generated code inside the first-party classes.",
+      "package_prefixes": [
+        "org/aspectj"
+      ],
+      "upstream_coordinate": "org.aspectj:aspectjrt",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 34,
+      "confidence": {
+        "high": 34
+      },
+      "fields": 1641,
+      "id": "com.aleaf:elasticityview",
+      "licence": "unknown, published as a source library",
+      "methods": 269,
+      "name": "ElasticityView",
+      "notes": "Bounce-scroll container used in the note and assistant pages.",
+      "package_prefixes": [
+        "com/aleaf/eleastictyview"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.1",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/aleaf/eleastictyview/a; (`archived/decoded/smali/com/aleaf/eleastictyview/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 34,
+      "confidence": {
+        "high": 33,
+        "medium": 1
+      },
+      "fields": 1465,
+      "id": "com.trello.rxlifecycle2:rxlifecycle",
+      "licence": "Apache-2.0",
+      "methods": 168,
+      "name": "RxLifecycle 2",
+      "notes": "Binds Rx subscriptions to activity lifecycles.",
+      "package_prefixes": [
+        "com/trello/rxlifecycle2"
+      ],
+      "upstream_coordinate": "com.trello.rxlifecycle2:rxlifecycle-android",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 31,
+      "confidence": {
+        "high": 26,
+        "medium": 5
+      },
+      "fields": 220,
+      "id": "com.amap.api:location",
+      "licence": "AMap SDK licence (closed, binary distribution)",
+      "methods": 372,
+      "name": "AMap (Gaode) location SDK",
+      "notes": "City lookup and weather positioning; `APSService` is registered from the manifest.",
+      "package_prefixes": [
+        "com/amap",
+        "com/autonavi"
+      ],
+      "upstream_coordinate": null,
+      "version": "3.2.0",
+      "version_confidence": "high",
+      "version_evidence": "AMap location `getVersion()` literal: '3.2.0' @archived/decoded/smali/com/amap/api/location/a.smali (line unknown)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 30,
+      "confidence": {
+        "high": 30
+      },
+      "fields": 1607,
+      "id": "com.uchia:patternview",
+      "licence": "unknown, published as a source library",
+      "methods": 199,
+      "name": "PatternView (pattern lock)",
+      "notes": "Pattern-lock widget behind the app-hider password screen.",
+      "package_prefixes": [
+        "com/uchia/patternview"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/uchia/patternview/a; (`archived/decoded/smali_classes2/com/uchia/patternview/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 30,
+      "confidence": {
+        "high": 25,
+        "medium": 5
+      },
+      "fields": 219,
+      "id": "jp.live2d:cubism2",
+      "licence": "Live2D Proprietary Software Licence",
+      "methods": 237,
+      "name": "Live2D Cubism SDK 2",
+      "notes": "The character renderer. Pure Java, no native library; the in-house `com.mimikko.live2d` wrapper on top of it is first-party.",
+      "package_prefixes": [
+        "jp/live2d"
+      ],
+      "upstream_coordinate": null,
+      "version": "2.0.06",
+      "version_confidence": "high",
+      "version_evidence": "`Live2D.dLt` version constant: '2.0.06' @archived/decoded/smali_classes2/jp/live2d/Live2D.smali (line unknown)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 28,
+      "confidence": {
+        "high": 26,
+        "medium": 2
+      },
+      "fields": 64,
+      "id": "org.greenrobot:greendao",
+      "licence": "Apache-2.0",
+      "methods": 193,
+      "name": "greenDAO",
+      "notes": "Only the annotations and async helper survive; requery is the ORM actually used at runtime.",
+      "package_prefixes": [
+        "org/greenrobot"
+      ],
+      "upstream_coordinate": "org.greenrobot:greendao",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 24,
+      "confidence": {
+        "high": 24
+      },
+      "fields": 1367,
+      "id": "com.google.android:flexbox",
+      "licence": "Apache-2.0",
+      "methods": 71,
+      "name": "FlexboxLayout",
+      "notes": "Google's flexbox layout manager, used by the launcher and feature screens.",
+      "package_prefixes": [
+        "com/google/android/flexbox"
+      ],
+      "upstream_coordinate": "com.google.android:flexbox",
+      "version": "0.2.2",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/google/android/flexbox/a; (`archived/decoded/smali/com/google/android/flexbox/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 24,
+      "confidence": {
+        "high": 24
+      },
+      "fields": 60,
+      "id": "com.sina.weibo:sdk",
+      "licence": "Weibo SDK licence (closed, binary distribution)",
+      "methods": 142,
+      "name": "Sina Weibo SDK",
+      "notes": "Login and share; ships `libweibosdkcore.so`.",
+      "package_prefixes": [
+        "com/sina"
+      ],
+      "upstream_coordinate": null,
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 24,
+      "confidence": {
+        "high": 24
+      },
+      "fields": 1435,
+      "id": "com.zaaach:citypicker",
+      "licence": "Apache-2.0",
+      "methods": 60,
+      "name": "CityPicker",
+      "notes": "City list UI for the weather widget; data comes from the bundled `assets/china_cities.db`.",
+      "package_prefixes": [
+        "com/zaaach/citypicker"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/zaaach/citypicker/a; (`archived/decoded/smali_classes2/com/zaaach/citypicker/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 23,
+      "confidence": {
+        "high": 23
+      },
+      "fields": 146,
+      "id": "com.github.aigestudio:WheelPicker",
+      "licence": "Apache-2.0",
+      "methods": 272,
+      "name": "WheelPicker",
+      "notes": "Date/time wheel used by the schedule and birthday pickers.",
+      "package_prefixes": [
+        "com/aigestudio/wheelpicker"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.1.2",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/aigestudio/wheelpicker/a; (`archived/decoded/smali/com/aigestudio/wheelpicker/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 22,
+      "confidence": {
+        "high": 22
+      },
+      "fields": 79,
+      "id": "com.daimajia.swipelayout",
+      "licence": "MIT",
+      "methods": 154,
+      "name": "AndroidSwipeLayout",
+      "notes": "Swipe layout used by the check-in and message lists.",
+      "package_prefixes": [
+        "com/daimajia/swipe"
+      ],
+      "upstream_coordinate": "com.daimajia.swipelayout:library",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 22,
+      "confidence": {
+        "high": 20,
+        "medium": 2
+      },
+      "fields": 72,
+      "id": "com.github.chrisbanes:PhotoView",
+      "licence": "Apache-2.0",
+      "methods": 161,
+      "name": "PhotoView",
+      "notes": "Pinch-zoom image view for the album and wallpaper preview.",
+      "package_prefixes": [
+        "com/github/chrisbanes/photoview"
+      ],
+      "upstream_coordinate": "com.github.chrisbanes:PhotoView",
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/github/chrisbanes/photoview/a; (`archived/decoded/smali/com/github/chrisbanes/photoview/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 20,
+      "confidence": {
+        "high": 20
+      },
+      "fields": 56,
+      "id": "androidx.core:core",
+      "licence": "Apache-2.0",
+      "methods": 216,
+      "name": "AndroidX core / versionedparcelable / media",
+      "notes": "A handful of AndroidX classes imported by newer SDKs while the rest of the app still uses the support library; both are present.",
+      "package_prefixes": [
+        "androidx"
+      ],
+      "upstream_coordinate": "androidx.core:core, androidx.versionedparcelable:versionedparcelable",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 19,
+      "confidence": {
+        "high": 19
+      },
+      "fields": 95,
+      "id": "com.dd:circular-progress-button",
+      "licence": "Apache-2.0",
+      "methods": 99,
+      "name": "CircularProgressButton (processbutton)",
+      "notes": "Download/login buttons that morph into a progress spinner.",
+      "package_prefixes": [
+        "com/dd/processbutton"
+      ],
+      "upstream_coordinate": "com.github.dmytrodanylyk:circular-progress-button",
+      "version": "1.0.4",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/dd/processbutton/a; (`archived/decoded/smali/com/dd/processbutton/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 19,
+      "confidence": {
+        "high": 19
+      },
+      "fields": 1251,
+      "id": "com.kyleduo:switchbutton",
+      "licence": "Apache-2.0",
+      "methods": 99,
+      "name": "SwitchButton",
+      "notes": "Settings toggles; the launcher settings screens use it heavily.",
+      "package_prefixes": [
+        "com/kyleduo"
+      ],
+      "upstream_coordinate": "com.kyleduo.switchbutton:library",
+      "version": "2.0.0",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/kyleduo/switchbutton/a; (`archived/decoded/smali/com/kyleduo/switchbutton/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 18,
+      "confidence": {
+        "high": 18
+      },
+      "fields": 1290,
+      "id": "com.daasuu:EasingInterpolator",
+      "licence": "Apache-2.0",
+      "methods": 34,
+      "name": "EasingInterpolator",
+      "notes": "Easing curves for the launcher's transition animations.",
+      "package_prefixes": [
+        "com/daasuu/ei"
+      ],
+      "upstream_coordinate": "com.daasuu:EasingInterpolator",
+      "version": "1.0.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/daasuu/ei/a; (`archived/decoded/smali/com/daasuu/ei/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 15,
+      "confidence": {
+        "high": 15
+      },
+      "fields": 54,
+      "id": "github.hellocsl:guidebanner",
+      "licence": "Apache-2.0",
+      "methods": 65,
+      "name": "GuideBanner / gallery layout manager",
+      "notes": "Gallery-style LayoutManager for the wallpaper strip.",
+      "package_prefixes": [
+        "github/hellocsl"
+      ],
+      "upstream_coordinate": "com.github.hellocsl:GuideBanner",
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lgithub/hellocsl/layoutmanager/gallery/a; (`archived/decoded/smali_classes2/github/hellocsl/layoutmanager/gallery/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 13,
+      "confidence": {
+        "high": 13
+      },
+      "fields": 105,
+      "id": "com.makeramen:roundedimageview",
+      "licence": "Apache-2.0",
+      "methods": 119,
+      "name": "RoundedImageView",
+      "notes": "Circular/rounded avatars for the user and servant cards.",
+      "package_prefixes": [
+        "com/makeramen"
+      ],
+      "upstream_coordinate": "com.makeramen:roundedimageview",
+      "version": "2.3.0",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/makeramen/roundedimageview/a; (`archived/decoded/smali/com/makeramen/roundedimageview/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 12,
+      "confidence": {
+        "high": 12
+      },
+      "fields": 62,
+      "id": "me.relex:circleindicator",
+      "licence": "Apache-2.0",
+      "methods": 49,
+      "name": "CircleIndicator",
+      "notes": "Page dots for the onboarding and banner carousels.",
+      "package_prefixes": [
+        "me/relex/circleindicator"
+      ],
+      "upstream_coordinate": "me.relex:circleindicator",
+      "version": "1.2.2",
+      "version_confidence": "high",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lme/relex/circleindicator/a; (`archived/decoded/smali_classes2/me/relex/circleindicator/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 8,
+      "confidence": {
+        "high": 8
+      },
+      "fields": 11,
+      "id": "org.ahocorasick:ahocorasick",
+      "licence": "Apache-2.0",
+      "methods": 35,
+      "name": "Aho-Corasick string matcher",
+      "notes": "Multi-pattern search, used for the app-hider / keyword filters.",
+      "package_prefixes": [
+        "org/ahocorasick"
+      ],
+      "upstream_coordinate": "org.ahocorasick:ahocorasick",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 7,
+      "confidence": {
+        "high": 7
+      },
+      "fields": 16,
+      "id": "com.tbruyelle.rxpermissions2:rxpermissions",
+      "licence": "Apache-2.0",
+      "methods": 49,
+      "name": "RxPermissions",
+      "notes": "Runtime permission requests as Rx streams.",
+      "package_prefixes": [
+        "com/tbruyelle"
+      ],
+      "upstream_coordinate": "com.tbruyelle.rxpermissions2:rxpermissions",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 5,
+      "confidence": {
+        "high": 5
+      },
+      "fields": 6,
+      "id": "com.jakewharton.rxbinding2:rxbinding",
+      "licence": "Apache-2.0",
+      "methods": 13,
+      "name": "RxBinding 2",
+      "notes": "View event streams; only the internal support package survives.",
+      "package_prefixes": [
+        "com/jakewharton/rxbinding2"
+      ],
+      "upstream_coordinate": "com.jakewharton.rxbinding2:rxbinding",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 5,
+      "confidence": {
+        "high": 5
+      },
+      "fields": 8,
+      "id": "org.json:json",
+      "licence": "JSON licence (public domain style)",
+      "methods": 38,
+      "name": "org.json (Alipay variant)",
+      "notes": "Package is `org/json/alipay`, i.e. Alipay's fork of org.json, so it ships with the payment SDK rather than on its own.",
+      "package_prefixes": [
+        "org/json"
+      ],
+      "upstream_coordinate": "org.json:json",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 5,
+      "confidence": {
+        "high": 5
+      },
+      "fields": 26,
+      "id": "org.slf4j:slf4j-api",
+      "licence": "MIT",
+      "methods": 98,
+      "name": "slf4j API",
+      "notes": "Pulled in transitively; the binding was removed by ProGuard, which leaves the API present with no logging backend.",
+      "package_prefixes": [
+        "org/slf4j"
+      ],
+      "upstream_coordinate": "org.slf4j:slf4j-api",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "proprietary-dependency",
+      "classes": 3,
+      "confidence": {
+        "high": 3
+      },
+      "fields": 13,
+      "id": "com.tencent.connect:qq-sdk",
+      "licence": "Tencent OpenAPI licence (closed, binary distribution)",
+      "methods": 18,
+      "name": "QQ Connect / Tencent OpenAPI",
+      "notes": "QQ login and share; the app id `tencent1105785185` is baked into the manifest's `AuthActivity` filter.",
+      "package_prefixes": [
+        "com/tencent/connect",
+        "com/tencent/tauth",
+        "com/tencent/open"
+      ],
+      "upstream_coordinate": null,
+      "version": "5.2.0",
+      "version_confidence": "high",
+      "version_evidence": "Tencent OpenAPI version literal: '5.2.0' @archived/decoded/smali_classes2/com/tencent/tauth/AuthActivity.smali:line 98",
+      "version_note": null
+    }
+  ],
+  "first_party": {
+    "blocks": [
+      {
+        "block": "com/mimikko/mimikkoui",
+        "classes": 1052,
+        "fields": 3986,
+        "methods": 8695
+      },
+      {
+        "block": "def (obfuscated core)",
+        "classes": 371,
+        "fields": 1885,
+        "methods": 4056
+      },
+      {
+        "block": "com/mimikko/user",
+        "classes": 330,
+        "fields": 1149,
+        "methods": 2946
+      },
+      {
+        "block": "com/mimikko/servant",
+        "classes": 200,
+        "fields": 667,
+        "methods": 1956
+      },
+      {
+        "block": "com/mimikko/common",
+        "classes": 77,
+        "fields": 388,
+        "methods": 524
+      },
+      {
+        "block": "com/mimikko/wallpaper",
+        "classes": 57,
+        "fields": 208,
+        "methods": 558
+      },
+      {
+        "block": "com/mimikko/schedule",
+        "classes": 53,
+        "fields": 256,
+        "methods": 443
+      },
+      {
+        "block": "com/mimikko/live2d",
+        "classes": 26,
+        "fields": 166,
+        "methods": 218
+      },
+      {
+        "block": "com/mimikko/launcher_settings_service",
+        "classes": 1,
+        "fields": 0,
+        "methods": 2
+      },
+      {
+        "block": "com/mimikko/mimikko",
+        "classes": 1,
+        "fields": 2,
+        "methods": 5
+      }
+    ],
+    "classes": 2168,
+    "fields": 8707,
+    "methods": 19403
+  },
+  "generated_by": "tools/analysis/dependency-id.py export",
+  "generated_code": {
+    "by_origin": {
+      "aapt-resource-table": 597,
+      "gradle-build-config": 62,
+      "java8-desugaring": 1130,
+      "synthetic": 55
+    },
+    "classes": 1844,
+    "fields": 113058,
+    "methods": 3124
+  },
+  "index": {
+    "classes": 16160,
+    "database": "mimikko-index.sqlite",
+    "files_indexed": 16160,
+    "schema_version": "1",
+    "source_tree": "archived/decoded"
+  },
+  "method": "per-class multi-detector attribution over the code index; see data/contracts/dependencies.md",
+  "schema_version": 1,
+  "totals": {
+    "by_category": {
+      "compiler-generated": {
+        "classes": 1844,
+        "fields": 113058,
+        "methods": 3124
+      },
+      "first-party": {
+        "classes": 2168,
+        "fields": 8707,
+        "methods": 19403
+      },
+      "opensource-dependency": {
+        "classes": 7623,
+        "fields": 45496,
+        "methods": 53055
+      },
+      "patched-legacy": {
+        "classes": 882,
+        "fields": 9369,
+        "methods": 5728
+      },
+      "proprietary-dependency": {
+        "classes": 1455,
+        "fields": 6239,
+        "methods": 9208
+      },
+      "undetermined": {
+        "classes": 2188,
+        "fields": 5798,
+        "methods": 13357
+      }
+    },
+    "classes": 16160,
+    "fields": 188667,
+    "methods": 103875
+  },
+  "undetermined": {
+    "classes": 2188,
+    "fields": 5798,
+    "library_candidates": {
+      "com.airbnb.android:lottie": 17,
+      "com.amap.api:location": 8,
+      "com.android.launcher3:aosp-fork": 30,
+      "com.android.support:support-compat": 23,
+      "com.annimon:stream": 18,
+      "com.daimajia.swipelayout": 2,
+      "com.github.bumptech.glide:glide": 33,
+      "com.google.code.gson:gson": 4,
+      "com.googlecode.mp4parser:isoparser": 39,
+      "com.jungle.mediaplayer": 3,
+      "com.liulishuo.filedownloader:library": 10,
+      "com.squareup.okhttp3:okhttp": 1,
+      "com.trello.rxlifecycle2:rxlifecycle": 2,
+      "com.uchia:patternview": 6,
+      "com.zaaach:citypicker": 2,
+      "io.reactivex.rxjava2:rxjava": 132,
+      "io.requery:requery": 36,
+      "jp.live2d:cubism2": 20,
+      "org.ahocorasick:ahocorasick": 1,
+      "org.aspectj:aspectjrt": 28,
+      "org.greenrobot:greendao": 5,
+      "org.jetbrains.kotlin:kotlin-stdlib": 43,
+      "org.slf4j:slf4j-api": 1,
+      "skin.support:skin-support": 4
+    },
+    "methods": 13357
+  }
+}

@@ -1,0 +1,13 @@
+# Machine-specific and generated material for this experiment.
+#
+# local.properties carries an absolute SDK path for the AGP module. It must never be
+# committed: it is machine state, and AGENTS.md forbids absolute personal paths in the
+# repository. Commit nothing from this list.
+build/
+.gradle/
+local.properties
+*.class
+*.dex
+*.apk
+*.jar
+*.log

@@ -257,11 +257,35 @@ permission produced `[verified]` for the code, `[reported]` for the diagnosis
 `BaseObserver` is an abstract class whose contract is
 `onSuccess(T)` (abstract, `c.smali:541`) plus optional overrides
 `a(ErrorCode$Error)` (`:328`), `a(Z, ErrorCode$Error)` (`:339`), `aG(Z)` (`:352`),
-`cE(Z)` (`:387`), `r(int, String)` (`:549`) `[verified]`. **All error overrides are
-no-ops by default.** A presenter that overrides only `onSuccess` and `cE(Z)` — logging —
-produces exactly the "tap does nothing, no toast, nothing in logcat but a debug line"
-behaviour the prior pass chased `[verified]` for the mechanism, `[reported]` for which
-screens exhibit it.
+`cE(Z)` (`:387`), `r(int, String)` (`:549`) `[verified]`.
+
+The earlier claim in this section — that **all error overrides are no-ops by
+default** — is `[reportedly superseded]`. Re-read instruction by instruction, only one
+of them is empty:
+
+| Override | Line | Default behaviour |
+|---|---|---|
+| `r(int, String)` | `:549` | calls `ErrorCode.n(context, code)`, which toasts the code's message, broadcasts on 403 / 16 / 601, and shows a modal upgrade dialog on 601 |
+| `onError(Throwable)` | `:410` | unwraps the root cause and logs it, then routes `HttpException` and `HttpRetryException` status codes through `jj(int)` → `r(...)`, and every other throwable through `ey(...)` → `ez(...)` → 900 / 901 / 1000 → `ErrorCode.n` |
+| `a(ErrorCode$Error)` / `a(Z, ErrorCode$Error)` | `:328`, `:339` | delegate to `cE(Z)` |
+| `cE(Z)` | `:387` | the only genuinely empty default: `return-void` |
+
+`[verified]`. So a transport failure on a screen that overrides nothing still shows
+the "your network is unstable" toast (code 900) `[verified]` for the code path,
+`[inferred]` for what the user sees.
+
+The real silent-failure mechanism is a different one: **an unrecognised `code`**.
+`ErrorCode.jl(int)` returns the empty string when no record matches
+(`ErrorCode.smali:131-169`), `ErrorCode.jk(int)` returns `null` (`:96-129`), and
+`ErrorCode.n` short-circuits on that empty message (`:191-200`, jumping to `:340`, the
+bare `return-void`), so an unknown non-zero code produces **no UI at all**. Note
+also that success is `code == 0`, not 200, and that both `403` and `6` are treated as
+authentication failures (`c.smali:192`, `:212`, `:216`) `[verified]`.
+
+That is why a presenter overriding only `onSuccess` and `cE(Z)` — logging — still
+produces "tap does nothing, no toast, nothing in logcat but a debug line": not because
+the defaults are empty, but because the code it receives maps to no known error
+`[verified]` for the mechanism, `[reported]` for which screens exhibit it.
 
 This matters for any stub-server work: a wrong field name in a canned response is
 indistinguishable, at the UI level, from a dead server `[inferred]`.
@@ -549,13 +573,20 @@ serve a 4.4.x client, and vice versa. The two are separate backends.
 4. "Login state is faked" `[reported]` → more precisely, `LocalResolver.Xq()`
    (`is_login`) is patched to `return true`; the provider channel and every other method
    on it are authentic `[verified]`.
+5. "All `BaseObserver` error overrides are no-ops by default, hence the silence"
+   `[reported]` → only `cE(Z)` (`c.smali:387`) is empty. `r(int, String)` (`:549`) and
+   `onError(Throwable)` (`:410`) both classify the failure and reach `ErrorCode.n`, which
+   toasts a known message. The silence comes from an **unknown `code`**: `ErrorCode.jl(int)`
+   then returns `""` and that presenter short-circuits it. The success value is `code == 0`,
+   not 200. See §4.1 `[verified]`.
 
 ## Sources
 
 - `archived/decoded/smali_classes3/def/ath.smali` (`Keys.java`, lines 1-225)
 - `archived/decoded/smali/com/mimikko/common/network/a.smali` (`ApiTool.java`, lines 58-99, 123-275, 296-410, 405-515)
 - `archived/decoded/smali/com/mimikko/common/network/a$a.smali`, `a$c.smali`, `a$d.smali`, `a$e.smali`
-- `archived/decoded/smali/com/mimikko/common/network/b.smali` (`AuthInvaildCallback.java`), `c.smali` (`BaseObserver.java`, lines 177-560), `d.smali` (`Payload.java`), `e.smali` (`RetryWithDelay.java`), `ErrorCode*.smali`
+- `archived/decoded/smali/com/mimikko/common/network/b.smali` (`AuthInvaildCallback.java`), `c.smali` (`BaseObserver.java`, lines 95-166 for the throwable classifier, 177-330 for the envelope dispatch, 352-402, 410-510 for `onError`, 541-558 for `onSuccess` and `r(int, String)`), `d.smali` (`Payload.java`), `e.smali` (`RetryWithDelay.java`), `ErrorCode*.smali` (`ErrorCode.smali` lines 96-129 for `jk`, 131-169 for `jl`, 187-340 for `n`)
+- code-index: `tools/analysis/code-index.py callers <index> 'Lcom/mimikko/common/network/ErrorCode;->jk'` returns two call sites, both inside `c.a(HttpResult)` at `c.smali:177`; `... 'Lcom/mimikko/common/network/ErrorCode;->n'` returns four, including `c.r(int, String)` at `c.smali:549`
 - `archived/decoded/smali/com/mimikko/common/bean/d.smali` (`HttpResult.java`)
 - `archived/decoded/smali/com/mimikko/common/b.smali` (`LocalResolver.java`, lines 14-380)
 - `archived/decoded/smali/com/mimikko/common/AppBaseLife.smali:75-86`

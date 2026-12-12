@@ -1,0 +1,1243 @@
+{
+  "counts": {
+    "classes_with_symbols": 143,
+    "files_written": 141,
+    "member_symbols": 163,
+    "missing_source": 2,
+    "render_failures": 0,
+    "resolved": 141,
+    "with_class_symbol": 124
+  },
+  "entries": [
+    {
+      "descriptor": "Lcom/android/launcher3/CellLayout;",
+      "member_symbols": 9,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/CellLayout.java",
+      "recovered": null,
+      "source": "com/android/launcher3/CellLayout.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/ExtendedEditText;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/ExtendedEditText.java",
+      "recovered": null,
+      "source": "com/android/launcher3/ExtendedEditText.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/PagedView;",
+      "member_symbols": 3,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/PagedView.java",
+      "recovered": null,
+      "source": "com/android/launcher3/PagedView.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/Workspace;",
+      "member_symbols": 2,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/Workspace.java",
+      "recovered": null,
+      "source": "com/android/launcher3/Workspace.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/dragndrop/DragLayer;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/dragndrop/DragLayer.java",
+      "recovered": null,
+      "source": "com/android/launcher3/dragndrop/DragLayer.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/dragndrop/DragView;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/dragndrop/DragView.java",
+      "recovered": null,
+      "source": "com/android/launcher3/dragndrop/DragView.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/pageindicators/PageIndicator;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/pageindicators/PageIndicator.java",
+      "recovered": null,
+      "source": "com/android/launcher3/pageindicators/PageIndicator.java"
+    },
+    {
+      "descriptor": "Lcom/android/launcher3/pageindicators/PageIndicatorDots;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/android/launcher3/pageindicators/PageIndicatorDots.java",
+      "recovered": null,
+      "source": "com/android/launcher3/pageindicators/PageIndicatorDots.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/b;",
+      "member_symbols": 3,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/common/b.java",
+      "recovered": null,
+      "source": "com/mimikko/common/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/bean/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/bean/c.java",
+      "recovered": null,
+      "source": "com/mimikko/common/bean/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/bean/d;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/bean/d.java",
+      "recovered": null,
+      "source": "com/mimikko/common/bean/d.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/bean/e;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/bean/e.java",
+      "recovered": null,
+      "source": "com/mimikko/common/bean/e.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/bean/f;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/bean/f.java",
+      "recovered": null,
+      "source": "com/mimikko/common/bean/f.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/network/ErrorCode;",
+      "member_symbols": 3,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/common/network/ErrorCode.java",
+      "recovered": null,
+      "source": "com/mimikko/common/network/ErrorCode.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/network/a;",
+      "member_symbols": 6,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/common/network/a.java",
+      "recovered": null,
+      "source": "com/mimikko/common/network/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/network/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/network/b.java",
+      "recovered": null,
+      "source": "com/mimikko/common/network/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/network/c;",
+      "member_symbols": 8,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/common/network/c.java",
+      "recovered": null,
+      "source": "com/mimikko/common/network/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/network/d;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/network/d.java",
+      "recovered": null,
+      "source": "com/mimikko/common/network/d.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/network/e;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/network/e.java",
+      "recovered": null,
+      "source": "com/mimikko/common/network/e.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/common/settings/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/common/settings/b.java",
+      "recovered": null,
+      "source": "com/mimikko/common/settings/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/a;",
+      "member_symbols": 4,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/framework/a.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/b;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/framework/b.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/c;",
+      "member_symbols": 11,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/framework/c.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/d;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/d.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/d.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/e;",
+      "member_symbols": 1,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/framework/e.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/e.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/h;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/framework/h.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/h.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/i;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/i.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/i.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/j;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/j.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/j.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/k;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/k.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/k.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/l;",
+      "member_symbols": 1,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/framework/l.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/l.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/m;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/m.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/m.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/n;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/n.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/n.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/framework/o;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/live2d/framework/o.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/framework/o.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/view/Live2dView;",
+      "member_symbols": 5,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/view/Live2dView.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/view/Live2dView.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/view/a;",
+      "member_symbols": 12,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/view/a.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/view/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/live2d/view/b;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/live2d/view/b.java",
+      "recovered": null,
+      "source": "com/mimikko/live2d/view/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/MimikkoStartActivity;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/mimikko/mimikkoui/launcher3/MimikkoStartActivity.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/MimikkoStartActivity.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher;",
+      "member_symbols": 7,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/allapps/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/allapps/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/allapps/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/allapps/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/allapps/c.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/allapps/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/d;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/allapps/d.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/allapps/d.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/e;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/allapps/e.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/allapps/e.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/apphider/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/apphider/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/apphider/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/apphider/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/apphider/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/apphider/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/apphider/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/apphider/c.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/apphider/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/c.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/hotseat/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/hotseat/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/hotseat/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/hotseat/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/hotseat/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/hotseat/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/model/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/model/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/model/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/model/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/model/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/model/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/model/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/model/c.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/model/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/model/d;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/model/d.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/model/d.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/model/e;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/model/e.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/model/e.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/model/f;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/model/f.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/model/f.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/overpanel/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/overpanel/c.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/overpanel/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/overpanel/d;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/overpanel/d.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/overpanel/d.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/c;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/c.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/shadowlayer/c.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/b;",
+      "member_symbols": 1,
+      "modules": [
+        "launcher"
+      ],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/e;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/e.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/e.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/views/a;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/views/a.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/views/a.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/launcher3/views/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "com/mimikko/mimikkoui/launcher3/views/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/launcher3/views/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/mimikkoui/servant_library/utils/b.java",
+      "recovered": null,
+      "source": "com/mimikko/mimikkoui/servant_library/utils/b.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/beans/RewardInfo;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/servant/beans/RewardInfo.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/beans/RewardInfo.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/beans/ServantItemModel;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/servant/beans/ServantItemModel.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/beans/ServantItemModel.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/beans/ServantStatus;",
+      "member_symbols": 1,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/servant/beans/ServantStatus.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/beans/ServantStatus.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/provider/ServantProvider;",
+      "member_symbols": 1,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/servant/provider/ServantProvider.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/provider/ServantProvider.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/service/ServantControllerService;",
+      "member_symbols": 3,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/servant/service/ServantControllerService.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/service/ServantControllerService.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/utils/f;",
+      "member_symbols": 1,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/servant/utils/f.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/utils/f.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/servant/utils/g;",
+      "member_symbols": 3,
+      "modules": [
+        "character"
+      ],
+      "output": "com/mimikko/servant/utils/g.java",
+      "recovered": null,
+      "source": "com/mimikko/servant/utils/g.java"
+    },
+    {
+      "descriptor": "Lcom/mimikko/user/provider/UserProvider;",
+      "member_symbols": 1,
+      "modules": [
+        "network"
+      ],
+      "output": "com/mimikko/user/provider/UserProvider.java",
+      "recovered": null,
+      "source": "com/mimikko/user/provider/UserProvider.java"
+    },
+    {
+      "descriptor": "Ldef/ath;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/Keys.java",
+      "recovered": "Keys",
+      "source": "def/Keys.java"
+    },
+    {
+      "descriptor": "Ldef/aua;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/ILive2dHelper.java",
+      "recovered": "ILive2dHelper",
+      "source": "def/ILive2dHelper.java"
+    },
+    {
+      "descriptor": "Ldef/aub;",
+      "member_symbols": 4,
+      "modules": [
+        "character"
+      ],
+      "output": "def/Live2dDefine.java",
+      "recovered": "Live2dDefine",
+      "source": "def/Live2dDefine.java"
+    },
+    {
+      "descriptor": "Ldef/auc;",
+      "member_symbols": 4,
+      "modules": [
+        "character"
+      ],
+      "output": "def/Live2dHelper.java",
+      "recovered": "Live2dHelper",
+      "source": "def/Live2dHelper.java"
+    },
+    {
+      "descriptor": "Ldef/aud;",
+      "member_symbols": 7,
+      "modules": [
+        "character"
+      ],
+      "output": "def/Live2dModel.java",
+      "recovered": "Live2dModel",
+      "source": "def/Live2dModel.java"
+    },
+    {
+      "descriptor": "Ldef/aue;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/PlatformManager.java",
+      "recovered": "PlatformManager",
+      "source": "def/PlatformManager.java"
+    },
+    {
+      "descriptor": "Ldef/auf;",
+      "member_symbols": 1,
+      "modules": [
+        "character"
+      ],
+      "output": "def/AccelHelper.java",
+      "recovered": "AccelHelper",
+      "source": "def/AccelHelper.java"
+    },
+    {
+      "descriptor": "Ldef/auh;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/FileManager.java",
+      "recovered": "FileManager",
+      "source": "def/FileManager.java"
+    },
+    {
+      "descriptor": "Ldef/aui;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/LoadUtil.java",
+      "recovered": "LoadUtil",
+      "source": "def/LoadUtil.java"
+    },
+    {
+      "descriptor": "Ldef/auj;",
+      "member_symbols": 7,
+      "modules": [
+        "character"
+      ],
+      "output": "def/ModelSetting.java",
+      "recovered": "ModelSetting",
+      "source": "def/ModelSetting.java"
+    },
+    {
+      "descriptor": "Ldef/auk;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/ModelSettingJson.java",
+      "recovered": "ModelSettingJson",
+      "source": "def/ModelSettingJson.java"
+    },
+    {
+      "descriptor": "Ldef/aul;",
+      "member_symbols": 4,
+      "modules": [
+        "character"
+      ],
+      "output": "def/TouchManager.java",
+      "recovered": "TouchManager",
+      "source": "def/TouchManager.java"
+    },
+    {
+      "descriptor": "Ldef/aum;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/Utils.java",
+      "recovered": "Utils",
+      "source": "def/Utils.java"
+    },
+    {
+      "descriptor": "Ldef/awc;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/CheckInService.java",
+      "recovered": "CheckInService",
+      "source": "def/CheckInService.java"
+    },
+    {
+      "descriptor": "Ldef/axa;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/HelpService.java",
+      "recovered": "HelpService",
+      "source": "def/HelpService.java"
+    },
+    {
+      "descriptor": "Ldef/axr;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/BuyService.java",
+      "recovered": "BuyService",
+      "source": "def/BuyService.java"
+    },
+    {
+      "descriptor": "Ldef/axy;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/NewsCenterService.java",
+      "recovered": "NewsCenterService",
+      "source": "def/NewsCenterService.java"
+    },
+    {
+      "descriptor": "Ldef/bal;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/BanService.java",
+      "recovered": "BanService",
+      "source": "def/BanService.java"
+    },
+    {
+      "descriptor": "Ldef/bgw;",
+      "member_symbols": 2,
+      "modules": [
+        "network"
+      ],
+      "output": "def/FileUtils.java",
+      "recovered": "FileUtils",
+      "source": "def/FileUtils.java"
+    },
+    {
+      "descriptor": "Ldef/bjn;",
+      "member_symbols": 10,
+      "modules": [
+        "network"
+      ],
+      "output": "def/PreferenceKey.java",
+      "recovered": "PreferenceKey",
+      "source": "def/PreferenceKey.java"
+    },
+    {
+      "descriptor": "Ldef/bjo;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/PreferenceUtils.java",
+      "recovered": "PreferenceUtils",
+      "source": "def/PreferenceUtils.java"
+    },
+    {
+      "descriptor": "Ldef/bju;",
+      "member_symbols": 2,
+      "modules": [
+        "network"
+      ],
+      "output": "def/UserKeys.java",
+      "recovered": "UserKeys",
+      "source": "def/UserKeys.java"
+    },
+    {
+      "descriptor": "Ldef/bjv;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/UserHelper.java",
+      "recovered": "UserHelper",
+      "source": "def/UserHelper.java"
+    },
+    {
+      "descriptor": "Ldef/bjx;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/WeatherService.java",
+      "recovered": "WeatherService",
+      "source": "def/WeatherService.java"
+    },
+    {
+      "descriptor": "Ldef/bkw;",
+      "member_symbols": 3,
+      "modules": [
+        "character"
+      ],
+      "output": "def/ServantLive2dHelper.java",
+      "recovered": "ServantLive2dHelper",
+      "source": "def/ServantLive2dHelper.java"
+    },
+    {
+      "descriptor": "Ldef/bkx;",
+      "member_symbols": 5,
+      "modules": [
+        "character"
+      ],
+      "output": "def/ServantManager.java",
+      "recovered": "ServantManager",
+      "source": "def/ServantManager.java"
+    },
+    {
+      "descriptor": "Ldef/bky;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/ServantService.java",
+      "recovered": "ServantService",
+      "source": "def/ServantService.java"
+    },
+    {
+      "descriptor": "Ldef/bkz;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "def/ServantViewPresenter.java",
+      "recovered": "ServantViewPresenter",
+      "source": "def/ServantViewPresenter.java"
+    },
+    {
+      "descriptor": "Ldef/blo;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/UserService.java",
+      "recovered": "UserService",
+      "source": "def/UserService.java"
+    },
+    {
+      "descriptor": "Ldef/bma;",
+      "member_symbols": 2,
+      "modules": [
+        "network"
+      ],
+      "output": "def/UserUtils.java",
+      "recovered": "UserUtils",
+      "source": "def/UserUtils.java"
+    },
+    {
+      "descriptor": "Ldef/bmc;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/VipProfileUtils.java",
+      "recovered": "VipProfileUtils",
+      "source": "def/VipProfileUtils.java"
+    },
+    {
+      "descriptor": "Ldef/bmi;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/WallpaperService.java",
+      "recovered": "WallpaperService",
+      "source": "def/WallpaperService.java"
+    },
+    {
+      "descriptor": "Ldef/btw;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/btw.java",
+      "recovered": null,
+      "source": "def/btw.java"
+    },
+    {
+      "descriptor": "Ldef/cmp;",
+      "member_symbols": 3,
+      "modules": [
+        "network"
+      ],
+      "output": "def/SkinPreference.java",
+      "recovered": "SkinPreference",
+      "source": "def/SkinPreference.java"
+    },
+    {
+      "descriptor": "Ldef/gl;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/AnimationLayerSet.java",
+      "recovered": "AnimationLayerSet",
+      "source": "def/AnimationLayerSet.java"
+    },
+    {
+      "descriptor": "Ldef/gm;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/CircleRevealOutlineProvider.java",
+      "recovered": "CircleRevealOutlineProvider",
+      "source": "def/CircleRevealOutlineProvider.java"
+    },
+    {
+      "descriptor": "Ldef/gn;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/PropertyListBuilder.java",
+      "recovered": "PropertyListBuilder",
+      "source": "def/PropertyListBuilder.java"
+    },
+    {
+      "descriptor": "Ldef/go;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/PropertyResetListener.java",
+      "recovered": "PropertyResetListener",
+      "source": "def/PropertyResetListener.java"
+    },
+    {
+      "descriptor": "Ldef/gp;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/RevealOutlineAnimation.java",
+      "recovered": "RevealOutlineAnimation",
+      "source": "def/RevealOutlineAnimation.java"
+    },
+    {
+      "descriptor": "Ldef/gq;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/RoundedRectRevealOutlineProvider.java",
+      "recovered": "RoundedRectRevealOutlineProvider",
+      "source": "def/RoundedRectRevealOutlineProvider.java"
+    },
+    {
+      "descriptor": "Ldef/gr;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/SpringAnimationHandler.java",
+      "recovered": "SpringAnimationHandler",
+      "source": "def/SpringAnimationHandler.java"
+    },
+    {
+      "descriptor": "Ldef/gs;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/BadgeInfo.java",
+      "recovered": "BadgeInfo",
+      "source": "def/BadgeInfo.java"
+    },
+    {
+      "descriptor": "Ldef/gt;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/BadgeRenderer.java",
+      "recovered": "BadgeRenderer",
+      "source": "def/BadgeRenderer.java"
+    },
+    {
+      "descriptor": "Ldef/gu;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/FolderBadgeInfo.java",
+      "recovered": "FolderBadgeInfo",
+      "source": "def/FolderBadgeInfo.java"
+    },
+    {
+      "descriptor": "Ldef/gv;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/BaseFlags.java",
+      "recovered": "BaseFlags",
+      "source": "def/BaseFlags.java"
+    },
+    {
+      "descriptor": "Ldef/gw;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/FeatureFlags.java",
+      "recovered": "FeatureFlags",
+      "source": "def/FeatureFlags.java"
+    },
+    {
+      "descriptor": "Ldef/gx;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/CustomActionsPopup.java",
+      "recovered": "CustomActionsPopup",
+      "source": "def/CustomActionsPopup.java"
+    },
+    {
+      "descriptor": "Ldef/gy;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/FocusIndicatorHelper.java",
+      "recovered": "FocusIndicatorHelper",
+      "source": "def/FocusIndicatorHelper.java"
+    },
+    {
+      "descriptor": "Ldef/gz;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/FocusedItemDecorator.java",
+      "recovered": "FocusedItemDecorator",
+      "source": "def/FocusedItemDecorator.java"
+    },
+    {
+      "descriptor": "Ldef/ha;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/ViewGroupFocusHelper.java",
+      "recovered": "ViewGroupFocusHelper",
+      "source": "def/ViewGroupFocusHelper.java"
+    },
+    {
+      "descriptor": "Ldef/hb;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/DumpTargetWrapper.java",
+      "recovered": "DumpTargetWrapper",
+      "source": "def/DumpTargetWrapper.java"
+    },
+    {
+      "descriptor": "Ldef/hc;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/FileLog.java",
+      "recovered": "FileLog",
+      "source": "def/FileLog.java"
+    },
+    {
+      "descriptor": "Ldef/hd;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/LoggerUtils.java",
+      "recovered": "LoggerUtils",
+      "source": "def/LoggerUtils.java"
+    },
+    {
+      "descriptor": "Ldef/he;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/UserEventDispatcher.java",
+      "recovered": "UserEventDispatcher",
+      "source": "def/UserEventDispatcher.java"
+    },
+    {
+      "descriptor": "Ldef/hg;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/ImportDataTask.java",
+      "recovered": "ImportDataTask",
+      "source": "def/ImportDataTask.java"
+    },
+    {
+      "descriptor": "Ldef/hh;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/LauncherDbUtils.java",
+      "recovered": "LauncherDbUtils",
+      "source": "def/LauncherDbUtils.java"
+    },
+    {
+      "descriptor": "Ldef/hi;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/LossyScreenMigrationTask.java",
+      "recovered": "LossyScreenMigrationTask",
+      "source": "def/LossyScreenMigrationTask.java"
+    },
+    {
+      "descriptor": "Ldef/hj;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/RestoreDbTask.java",
+      "recovered": "RestoreDbTask",
+      "source": "def/RestoreDbTask.java"
+    },
+    {
+      "descriptor": "Ldef/zt;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "def/SerializedName.java",
+      "recovered": "SerializedName",
+      "source": "def/SerializedName.java"
+    },
+    {
+      "descriptor": "Ljp/live2d/ALive2DModel;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "jp/live2d/ALive2DModel.java",
+      "recovered": null,
+      "source": "jp/live2d/ALive2DModel.java"
+    },
+    {
+      "descriptor": "Ljp/live2d/Live2D;",
+      "member_symbols": 2,
+      "modules": [
+        "character"
+      ],
+      "output": "jp/live2d/Live2D.java",
+      "recovered": null,
+      "source": "jp/live2d/Live2D.java"
+    },
+    {
+      "descriptor": "Ljp/live2d/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "jp/live2d/b.java",
+      "recovered": null,
+      "source": "jp/live2d/b.java"
+    },
+    {
+      "descriptor": "Ljp/live2d/motion/b;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "jp/live2d/motion/b.java",
+      "recovered": null,
+      "source": "jp/live2d/motion/b.java"
+    },
+    {
+      "descriptor": "Ljp/live2d/physics/PhysicsHair;",
+      "member_symbols": 0,
+      "modules": [],
+      "output": "jp/live2d/physics/PhysicsHair.java",
+      "recovered": null,
+      "source": "jp/live2d/physics/PhysicsHair.java"
+    }
+  ],
+  "generated": "2026-12-12",
+  "generator": "tools/analysis/reference-src.py join",
+  "schema_version": 1,
+  "tree": "deobfuscated"
+}

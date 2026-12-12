@@ -45,6 +45,10 @@
 .PARAMETER Force
     Re-download even when a verified artifact is already cached.
 
+.PARAMETER BuildOnly
+    Provision or check only apktool for unsigned reconstruction. Do not fetch
+    signing or device tools. Existing full-toolchain callers are unchanged.
+
 .PARAMETER SkipPlatformTools
     Do not provision Android platform-tools. The apktool build and the signing
     step do not need them; only adb-based install workflows do.
@@ -77,6 +81,7 @@ param(
     [string]$CacheDir,
     [switch]$Check,
     [switch]$Force,
+    [switch]$BuildOnly,
     [switch]$SkipPlatformTools,
     [string]$PlatformToolsSha256,
     [string]$JavaHome
@@ -139,7 +144,14 @@ function Resolve-RepoRoot {
 
 function Get-Sha256 {
     param([Parameter(Mandatory)][string]$Path)
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToUpperInvariant()
+    $stream = [System.IO.File]::OpenRead($Path)
+    $hasher = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '')
+    } finally {
+        $hasher.Dispose()
+        $stream.Dispose()
+    }
 }
 
 function Write-Result {
@@ -225,6 +237,7 @@ function Install-Jar {
     Write-Result "$label.status" 'DOWNLOADING'
     Write-Result "$label.url" $Artifact.Url
     try {
+        $ProgressPreference = 'SilentlyContinue'
         Invoke-WebRequest -Uri $Artifact.Url -OutFile $tmp -UseBasicParsing -TimeoutSec 300
     } catch {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force }
@@ -251,10 +264,11 @@ function Install-Jar {
 }
 
 foreach ($artifact in $Artifacts) {
+    if ($BuildOnly -and $artifact.Name -ne 'apktool') { continue }
     Install-Jar -Artifact $artifact
 }
 
-if ($SkipPlatformTools) {
+if ($BuildOnly -or $SkipPlatformTools) {
     Write-Result 'platform-tools.status' 'SKIPPED'
 } else {
     $ptDir     = Join-Path $CacheDir 'platform-tools'

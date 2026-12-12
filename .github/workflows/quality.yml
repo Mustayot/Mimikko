@@ -9,20 +9,58 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: quality-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  quality:
-    runs-on: windows-latest
-    timeout-minutes: 20
+  repository:
+    name: Repository integrity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      legacy: ${{ steps.scope.outputs.legacy }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+          show-progress: false
+          fetch-depth: 2
+      - name: Check CI policy tests
+        run: python3 -B -m unittest discover -s tests/ci
+      - name: Check engineering documents, frozen inputs and hygiene
+        run: python3 -B tools/verification/ci.py repository
+      - name: Select legacy validation
+        id: scope
+        run: |
+          # For a PR, compare the tested merge with its first parent (the base).
+          # No API file limit; a missing parent or any error defaults to rebuilding.
+          legacy=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+             git diff --quiet HEAD^1 HEAD -- . ':(exclude)docs/**/*.md' ':(exclude,top,glob)*.md'; then
+            legacy=false
+            echo "Documentation-only PR: legacy checks NOT_RUN"
+          fi
+          echo "legacy=$legacy" >> "$GITHUB_OUTPUT"
+
+  legacy:
+    name: Legacy unsigned reconstruction
+    needs: repository
+    if: needs.repository.outputs.legacy != 'false'
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
         with:
-          python-version: '3.11'
-      - name: Repository hygiene
-        shell: powershell
-        run: python tools/verification/repo-hygiene.py
-      - name: Legacy structural and comparator tests
-        shell: powershell
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/build/run-all.ps1
+          persist-credentials: false
+          show-progress: false
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13'
+      - name: Check legacy structure, comparator and rejection controls
+        run: python -B tools/verification/ci.py smoke
+      - name: Verify apktool, build from scratch and compare payloads
+        shell: pwsh
+        run: |
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          python -B tools/verification/ci.py rebuild

@@ -95,10 +95,10 @@ function Fail {
 
 function Test-SignatureEntry {
     param([string]$Name)
-    if ($Name -notlike 'META-INF/*') { return $false }
+    if (-not $Name.StartsWith('META-INF/', [StringComparison]::Ordinal)) { return $false }
     $rest = $Name.Substring('META-INF/'.Length)
     if ($rest.Contains('/')) { return $false }   # META-INF/services/* is payload
-    return (($rest -match '^MANIFEST\.MF$') -or ($rest -match '\.(SF|RSA|DSA|EC)$'))
+    return (($rest -cmatch '^MANIFEST\.MF$') -or ($rest -cmatch '\.(SF|RSA|DSA|EC)$'))
 }
 
 function Get-FileHashBytes {
@@ -189,7 +189,7 @@ function Get-SignerInfo {
 
 function Get-EntryHashMap {
     param($Zip, [System.Security.Cryptography.SHA256]$Hasher)
-    $map = @{}
+    $map = [hashtable]::new([StringComparer]::Ordinal)
     foreach ($entry in $Zip.Entries) {
         $stream = $entry.Open()
         try {
@@ -227,10 +227,18 @@ try {
     $refZip = [System.IO.Compression.ZipFile]::OpenRead($ReferenceApk)
     $candZip = [System.IO.Compression.ZipFile]::OpenRead($CandidateApk)
 
-    $refNames = @{}
-    foreach ($entry in $refZip.Entries) { $refNames[$entry.FullName] = $true }
-    $candNames = @{}
-    foreach ($entry in $candZip.Entries) { $candNames[$entry.FullName] = $true }
+    # ZIP names are case sensitive. A repeated name cannot be given an
+    # unambiguous payload identity, even when the final occurrence matches.
+    $refNames = [hashtable]::new([StringComparer]::Ordinal)
+    $candNames = [hashtable]::new([StringComparer]::Ordinal)
+    foreach ($entry in $refZip.Entries) {
+        if ($refNames.ContainsKey($entry.FullName)) { Fail 'Duplicate reference entry.' }
+        $refNames.Add($entry.FullName, $true)
+    }
+    foreach ($entry in $candZip.Entries) {
+        if ($candNames.ContainsKey($entry.FullName)) { Fail 'Duplicate candidate entry.' }
+        $candNames.Add($entry.FullName, $true)
+    }
 
     $onlyReference = New-Object System.Collections.Generic.List[string]
     foreach ($name in $refNames.Keys) { if (-not $candNames.ContainsKey($name)) { $onlyReference.Add($name) } }

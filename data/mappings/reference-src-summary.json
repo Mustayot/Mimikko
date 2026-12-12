@@ -1,0 +1,19 @@
+{
+  "counts": {
+    "classes_with_symbols": 143,
+    "files_written": 141,
+    "member_symbols": 163,
+    "missing_source": 2,
+    "render_failures": 0,
+    "resolved": 141,
+    "with_class_symbol": 124
+  },
+  "generated": "2026-12-12",
+  "generator": "tools/analysis/reference-src.py join",
+  "missing_classes": [
+    "Lcom/mimikko/live2d/view/Live2dView$3;",
+    "Ldef/bkx$2;"
+  ],
+  "schema_version": 1,
+  "tree": "deobfuscated"
+}

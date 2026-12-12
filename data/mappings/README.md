@@ -11,6 +11,7 @@ v19 build, plus the search indexes that make the obfuscated code navigable.
 | `class-name-index.md` | the same data as tables, sorted by original name, plus the full list of unrecovered classes | ~420 KB |
 | `keyword-index.md` | Chinese UI text to string resource to code, and endpoint / preference-key constants per class | ~80 KB |
 | `symbol-map.json` | the merged semantic name map: 290 symbols across the character, launcher and network modules, with evidence, confidence and status | ~250 KB |
+| `reference-src-summary.json` | what the generated semantic reference tree contains: 143 classes touched, 141 files written, 2 anonymous inner classes with no standalone source. The tree itself is derived vendor code and stays outside Git | <1 KB |
 | `symbols/` | one file per analysis module, plus the schema and status vocabulary in `symbols/README.md`; only `tools/analysis/symbol-map.py` writes the merged file | ~250 KB |
 | `deobfuscation-rules.md` | the derivation rules, the rejected rules, the failure modes | - |
 | `README.md` | this file | - |

@@ -1,5 +1,7 @@
 # Governance report
 
+Historical snapshot from the initial governance pass. Its exclusion rules, counts and results describe that earlier state, not the current checkout. For current tracking use [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md); for current engineering policy use [ADR 0010](../decisions/0010-engineering-foundation.md). Preserve the recorded measurements rather than silently updating them.
+
 What this pass changed, measured rather than asserted. Pass date 2026-12-12.
 
 ## 1. Final directory structure

@@ -8,10 +8,7 @@ project after you change it.
 
 `archived/decoded/` is an apktool project: 16,160 smali files across four dex roots,
 2,353 resource files, `AndroidManifest.xml`, `apktool.yml`, `META-INF/`, `original/`,
-`unknown/`, `kotlin/`, and — restored from the local archive rather than tracked — the
-character bundle and ten native libraries. It is 18,663 files / 187.12 MB on a full
-local tree, of which 18,652 files / 137.23 MB is what version control actually holds
-`[verified]`.
+`unknown/`, `kotlin/`, the tracked character bundle and ten native libraries. ADR 0009 supersedes the earlier exclusion policy. Historical counts belong to the archived build record.
 
 It contains no Java or Kotlin sources, no Gradle project and no native source. It is
 the decode of a real APK: the last patched build of the official 2.7.6 desktop release,
@@ -43,14 +40,14 @@ Four reasons, each sufficient on its own.
 
 ## 3. What may change inside it
 
-A change to `archived/decoded/` is allowed only when **all four** conditions hold:
+Reconstruction does not modify the baseline. An exceptional baseline repair requires a separate documented decision and **all four** conditions:
 
 1. **A stated reason.** The commit message names the defect or research question the
    change serves. "Cleanup", "formatting" and "consistency" are not reasons.
 2. **No alternative outside the tree.** Documentation, tooling, analysis and contracts
    all live elsewhere. A change here has to be a change to the program's behaviour or
    its packaged content, because that is the only thing this tree can express.
-3. **A rebuild and a comparison.** `rebuild.ps1 -StageAssets` then `verify-build.ps1`
+3. **A rebuild and a comparison.** `rebuild.ps1` then `verify-build.ps1`
    against the reference baseline, with the result in the commit message. A payload
    difference you did not intend is a failure, not a detail; an intended one is
    described entry by entry.
@@ -122,30 +119,16 @@ The patch lineage ends at the frozen build. This is a decision, not an oversight
 - **The platform window has closed.** `minSdk 19` / `targetSdk 28` with 32-bit-only
   native libraries means the package is already uninstallable on a 64-bit-only
   userspace, and its target SDK is far outside current platform requirements.
-- **The project's purpose is understanding, not distribution.** Producing new APKs
+- **The archived patch lineage is a reference, not the maintained application.** Producing new APKs
   would add third-party distribution surface without adding a research result.
 
 The prohibition is explicit in the governance rules (SPEC §10) and is restated in
 `AGENTS.md` §9 and `CONTRIBUTING.md`. Building the archived tree to prove it still
 reproduces is permitted and encouraged; producing a new numbered version is not.
 
-## 7. The excluded companion material
+## 7. Companion material and current tracking
 
-`archived/decoded/lib/` and `archived/decoded/assets/servants/*.zip` are part of the
-tree conceptually and absent from version control by policy. They are restored by
-`rebuild.ps1 -StageAssets` from `<local-archive>/dependencies/lib/` and
-`<local-archive>/assets/servants/`:
-
-- the ten `.so` files are third-party binaries, exactly recoverable from the baseline
-  APK with per-file hashes verified
-  (`../decisions/0006-native-libraries-are-excluded-from-version-control.md`);
-- the 49,705,224-byte character bundle is first-party product content and is not
-  recomputable at all.
-
-Consequence, stated plainly: a fresh clone cannot build byte-faithfully. The build
-refuses loudly rather than producing a plausible-looking APK that is silently
-different. Both are recorded decisions
-(`../decisions/0004-non-distributable-inputs-come-from-a-local-archive.md`).
+ADR 0009 tracks the character bundle, ten native libraries, baseline APK, official samples and framework input in the private working copy. A normal clone does not require staging these inputs. Restore a missing input from the tracked revision first; the optional staging mode is for older or incomplete checkouts. The source reconstruction proceeds separately under ADR 0008. No new numbered legacy patches or public distribution are authorized.
 
 ## Sources
 

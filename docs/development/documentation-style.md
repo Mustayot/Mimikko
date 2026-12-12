@@ -9,7 +9,7 @@ and the comment blocks in `tools/` and `tests/`.
 
 ## 1. Language
 
-English only. No Chinese prose anywhere in an authored file.
+English is authoritative for active engineering prose, issues, PRs, commits, code comments and handoffs. Direct maintainer communication may use their preferred language.
 
 Two exceptions, both narrow:
 
@@ -45,8 +45,7 @@ Correcting either in prose makes the document wrong.
 
 ## 3. Evidence tags
 
-Every non-trivial factual claim carries exactly one tag, inline, immediately after
-the claim:
+Material empirical or reconstructed technical claims carry an evidence grade at the claim, table column or clearly scoped evidence section. Normative instructions do not require evidence tags:
 
 | Tag | Means | How you earn it |
 |---|---|---|
@@ -57,8 +56,7 @@ the claim:
 
 Rules that are actually enforced in review:
 
-- Facts, not sentences, carry the tag. A whole paragraph is never `[verified]`; the
-  three numbers in it are.
+- Facts, not sentences, carry the tag. A scoped grade must not hide mixed evidence strengths.
 - A tag on a table column header covers every cell in that column.
 - Never promote `[reported]` to `[verified]` without doing the work yourself.
 - Two sources disagreeing: resolve it if you can prove which is right, otherwise
@@ -107,12 +105,7 @@ Inline, in backticks, path first, line last, no parentheses around the path:
   not read it".
 - Line numbers refer to the file as it is in the tree right now. If a file changed,
   re-check the number rather than trusting the previous citation.
-- Never cite a path that does not resolve. The two generated Java trees are not in this
-  repository at any path — the historic in-tree locations `reference/decompiled/` and
-  `reference/deobfuscated/` no longer exist. Cite them as `<local-archive>/decompiled/…`
-  and say that it is archive material.
-- A citation earns `[verified]` only if you re-read it. Otherwise it is `[reported]`
-  with the same path.
+- Never cite a path that does not resolve. The tracked generated view is `reference/source/`; the earlier `reference/decompiled/` and `reference/deobfuscated/` paths are historical. ADR 0009 controls current tracking.
 
 ## 6. Links
 

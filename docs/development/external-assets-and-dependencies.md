@@ -2,8 +2,7 @@
 
 ## 1. Two kinds of external input
 
-A contributor needs both kinds before the archived build or any of the research
-tooling will run. The toolchain is provisioned and hash-checked; the archive
+The archived build requires a provisioned toolchain and the tracked legacy inputs. Read-only research tools have their own prerequisites. The toolchain is provisioned and hash-checked; the archive
 payload is supplied from a local archive, and the part of it that a rebuild or a
 comparison needs is now also tracked in this repository (ADR
 `../decisions/0009-track-the-build-inputs-in-the-private-remote.md`).

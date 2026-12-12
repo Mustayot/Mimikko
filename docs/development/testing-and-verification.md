@@ -1,5 +1,7 @@
 # Testing and verification
 
+This document retains historical test mechanics and recorded measurements. For current change-specific requirements use [build and test matrix](build-and-test.md). An exit of zero can include skips; a self-comparison does not establish fresh rebuild equivalence.
+
 Every check in this repository is a script that exits 0 or non-zero. There is no
 test framework, no test runner dependency and no network requirement anywhere in the
 list. This document says what exists, what each check proves, and — in §6 — what none
@@ -116,7 +118,7 @@ Run these before staging anything. Stop at the first non-zero exit.
 | 1 | `python tools\verification\repo-hygiene.py` | Always |
 | 2 | `powershell -NoProfile -ExecutionPolicy Bypass -File tests\build\run-all.ps1` | Always |
 | 3 | `python tools\analysis\deobfuscation-map.py verify --decoded archived/decoded --map data/mappings/class-name-map.json` | When anything in `data/mappings/` changed, or `archived/decoded/` changed |
-| 4 | Build loop: `rebuild.ps1 -StageAssets`, then `verify-build.ps1` | When `archived/decoded/` or `tools/build/` changed |
+| 4 | Build loop: `rebuild.ps1`, then `verify-build.ps1` | When `archived/decoded/` or `tools/build/` changed |
 | 5 | `python tools\verification\apk-diff.py` against the same pair | When a comparison result is disputed |
 | 6 | `git status --porcelain` and `git ls-files --others --exclude-standard` read line by line | Always, last |
 

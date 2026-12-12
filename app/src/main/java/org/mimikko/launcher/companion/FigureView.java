@@ -19,7 +19,7 @@ public class FigureView extends View {
     private final ReactionController controller;
     private final FigureAudio audio;
     private int variant;
-    private boolean alternate, owl, cape;
+    private boolean alternate, owl, cape, hoot, decorated;
     private boolean missing;
     private boolean active;
 
@@ -54,17 +54,25 @@ public class FigureView extends View {
     }
 
     final void applyLook(BirdSelection.Look next) {
-        if (owl != next.owl) {
+        if (owl != next.owl || hoot != next.hoot) {
             // A down event on the old character cannot become an up event on the new one.
             boolean wasActive = active;
             setActive(false);
             controller.selectBird(next.owl);
+            controller.selectCall(next.hoot);
             setActive(wasActive);
         }
         audio.setClip(next.pcm);
         owl = next.owl;
+        hoot = next.hoot;
         cape = next.cape;
         setAlternate(next.teal);
+    }
+
+    final void setProgress(CompanionState.Progress progress) {
+        controller.setProgress(progress);
+        decorated = progress.feathers > 0;
+        invalidate();
     }
 
     public void setAlternate(boolean value) {
@@ -125,17 +133,22 @@ public class FigureView extends View {
     }
 
     final boolean tap(Hit target) {
-        if (!active || controller.react(target, Gesture.TAP, !missing) == null) return false;
+        if (!active) return false;
+        ReactionController.Command command = controller.react(target, Gesture.TAP, !missing);
+        if (command == null) return false;
+        reacted(command.motion);
         invalidate();
         return true;
     }
+
+    void reacted(ReactionController.Motion motion) {}
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (!active) return;
         Frame frame = controller.frame();
-        renderer.draw(canvas, getWidth(), getHeight(), frame, owl, cape, alternate);
+        renderer.draw(canvas, getWidth(), getHeight(), frame, owl, cape, alternate, decorated);
         if (frame.command != null) postInvalidateOnAnimation();
     }
 }

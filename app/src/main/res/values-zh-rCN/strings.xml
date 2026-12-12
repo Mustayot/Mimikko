@@ -16,13 +16,47 @@
     <string name="fixture_missing">模拟后续动作缺少音频</string>
     <string name="fixture_back">返回设置</string>
     <string name="bird_settings">测试小鸟设置</string>
-    <string name="bird_help">这是原创测试形象，并非旧版角色。在桌面点头听鸟鸣或叫醒它，点肚子让它入睡。在小鸟上双指张开换成青绿色，捏合换成梅紫色。</string>
+    <string name="bird_help">独立示例，并非原版角色。摸头增加 1 点好感、消耗 1 点体力，每 3 点好感升一级。体力耗尽再摸头会休息。点肚子休息并回满体力，再点唤醒。双指张开或捏合切换青绿或梅紫。</string>
     <string name="bird_sleep">睡觉或唤醒</string>
     <string name="bird_return">返回角色页</string>
     <string name="bird_omit">模拟缺少渲染器</string>
     <string name="bird_plum">梅紫色羽毛</string>
-    <string name="bird_owl">换成发出两声鸣叫的夜枭</string>
+    <string name="bird_owl">把小雀换成夜枭</string>
     <string name="bird_cape">把围巾换成旅行披风</string>
+    <string name="bird_hoot">双音咕咕声（关闭则为短鸣）</string>
+    <string name="local_status">%1$s %2$s · 本机档案\n%3$s</string>
+    <string name="local_progress">%1$s · 等级 %2$d\n好感 %3$d · 体力 %4$d/%5$d · 羽毛 %6$d</string>
+    <string name="local_edit">编辑本机档案与小鸟昵称</string>
+    <string name="local_retry">重新加载本机档案</string>
+    <string name="local_name">你的显示名称</string>
+    <string name="local_guest">访客</string>
+    <string name="local_avatar">用 ☾ 月亮头像替换 ☀ 太阳</string>
+    <string name="local_nickname">当前小鸟昵称（仅显示，不朗读）</string>
+    <string name="local_finch">小雀</string>
+    <string name="local_owl">夜枭</string>
+    <string name="local_claim">领取 %1$d 级羽毛</string>
+    <string name="local_no_reward">每升一级可领一根羽毛</string>
+    <string name="local_catalog">本机收藏 · 点选使用</string>
+    <string name="local_usable">%1$s · 免费</string>
+    <string name="local_missing">%1$s · 缺少录音</string>
+    <string name="local_unavailable">%1$s · 暂无可用的授权资源</string>
+    <string name="local_hidden">请先关闭模拟渲染器缺失。</string>
+    <string name="local_failure">本机档案读写失败。请检查存储空间并重新打开桌面。</string>
+    <!-- CompanionState.Item order -->
+    <string-array name="local_items">
+        <item>太阳头像</item>
+        <item>月亮头像</item>
+        <item>小雀</item>
+        <item>夜枭</item>
+        <item>围巾</item>
+        <item>披风</item>
+        <item>梅紫色</item>
+        <item>青绿色</item>
+        <item>短鸣</item>
+        <item>双音咕咕声</item>
+        <item>昵称语音</item>
+        <item>经典角色包</item>
+    </string-array>
     <string name="bird_mute">关闭鸟鸣</string>
     <string name="bird_failed">切换失败，已保留原来的装扮。</string>
     <string name="bird_missing_clip">模拟更换装扮时缺少音频</string>

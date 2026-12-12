@@ -82,7 +82,8 @@ public final class ReactionController {
     private final Audio audio;
     private Command current;
     private boolean sleeping;
-    private boolean owl;
+    private boolean owl, hoot;
+    private CompanionState.Progress progress;
     private boolean muted;
     private boolean audible;
     private boolean paused;
@@ -100,6 +101,13 @@ public final class ReactionController {
         stop();
         sleeping = false;
         this.owl = owl;
+        hoot = owl;
+    }
+
+    void selectCall(boolean hoot) { this.hoot = hoot; }
+
+    void setProgress(CompanionState.Progress progress) {
+        this.progress = progress;
     }
 
     /** Returns only a newly accepted command. A miss or unavailable category leaves playback alone. */
@@ -113,8 +121,8 @@ public final class ReactionController {
         }
         stop();
         sleeping = next == Motion.SLEEP;
-        Lips lips = sleeping ? Lips.CLOSED : (owl ? Lips.HOOT : Lips.TWEET);
-        Voice voice = muted || !hasTrack || sleeping ? Voice.NONE : (owl ? Voice.HOOT : Voice.CHIRP);
+        Lips lips = sleeping ? Lips.CLOSED : (hoot ? Lips.HOOT : Lips.TWEET);
+        Voice voice = muted || !hasTrack || sleeping ? Voice.NONE : (hoot ? Voice.HOOT : Voice.CHIRP);
         audible = voice != Voice.NONE && audio.play(voice);
         // Anchor motion at the attempted start, not before output setup or focus acquisition.
         current = new Command(next, voice, lips, ++generation, clock.getAsLong());
@@ -125,7 +133,14 @@ public final class ReactionController {
         if (sleeping) return gesture == Gesture.TAP ? Motion.WAKE : null;
         if (gesture == Gesture.FLICK) return Motion.HOP;
         if (hit == Hit.BODY) return Motion.SLEEP;
-        if (current != null) return null; // Both head variants have the lowest priority.
+        if (current != null) return null; // Never spend energy on an interrupted tap.
+        if (progress != null) {
+            if (progress.energy == 0) return Motion.SLEEP;
+            if (progress.level() >= 2) {
+                int choice = choose.applyAsInt(3);
+                return choice == 0 ? Motion.HOP : choice == 1 ? Motion.BOB : Motion.TILT;
+            }
+        }
         return choose.applyAsInt(2) == 0 ? Motion.BOB : Motion.TILT;
     }
 

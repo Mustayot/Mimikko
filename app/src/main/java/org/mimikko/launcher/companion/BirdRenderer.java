@@ -17,7 +17,7 @@ final class BirdRenderer {
     }
 
     void draw(Canvas canvas, int width, int height, Frame frame,
-            boolean owl, boolean cape, boolean alternate) {
+            boolean owl, boolean cape, boolean alternate, boolean decorated) {
         pose.update(width, height, frame);
         canvas.save();
         float cx = width / 2f;
@@ -69,6 +69,16 @@ final class BirdRenderer {
         } else {
             canvas.drawRoundRect(-30, -5, 30, 6, 5, 5, paint);
             canvas.drawRoundRect(9, 2, 19 + flap, 25, 4, 4, paint);
+        }
+        if (decorated) {
+            paint.setColor(0xFFFFD360);
+            canvas.save();
+            canvas.rotate(-30, -14, 8);
+            canvas.drawOval(-20, -3, -8, 19, paint);
+            paint.setColor(0xFF78432F);
+            paint.setStrokeWidth(1.5f);
+            canvas.drawLine(-14, 2, -14, 21, paint);
+            canvas.restore();
         }
         canvas.restore();
     }

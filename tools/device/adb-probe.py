@@ -16,6 +16,7 @@ Requires:
     a device or emulator visible to `adb devices`
 
 Usage:
+    python adb-probe.py home-check before --apk app-debug.apk --fallback test.home/.Main
     python adb-probe.py devices
     python adb-probe.py info --serial emulator-5554
     python adb-probe.py install --apk build/app.apk --reinstall
@@ -33,6 +34,8 @@ Exit codes: 0 success, 1 command/device failure, 2 bad input.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -371,6 +374,124 @@ def cmd_wait(args) -> int:
     return 1
 
 
+CANDIDATE = "org.mimikko.launcher"
+LAUNCHER = CANDIDATE + "/com.android.launcher3.Launcher"
+SETUP = CANDIDATE + "/" + CANDIDATE + ".SetupActivity"
+STAGES = ("before", "declined", "home", "away", "stopped", "restored")
+
+
+class CheckFailed(Exception):
+    """Only fixed, non-identifying diagnostics may reach the console."""
+
+
+def expect(ok, message):
+    if not ok:
+        raise CheckFailed(message)
+
+
+def component(value):
+    match = re.fullmatch(r"([A-Za-z][\w.]*)/(\.?[A-Za-z_$][\w.$]*)", value, re.ASCII)
+    if not match:
+        raise ValueError
+    package, activity = match.groups()
+    if activity.startswith("."):
+        activity = package + activity
+    return package + "/" + activity
+
+
+def inspect_home(adb, stage, fallback, target, digest):
+    def shell(*args):
+        return adb.text("shell", *args)
+
+    expect(shell("getprop", "ro.kernel.qemu") == "1"
+           or shell("getprop", "ro.boot.qemu") == "1", "expected an Android emulator")
+    expect(shell("am", "get-current-user") == "0", "expected the isolated primary test user")
+    if stage == "before":
+        expect(not shell("pm", "list", "packages", "-u", CANDIDATE),
+               "candidate or related data present; use a fresh image")
+    else:
+        path = shell("pm", "path", "--user", "0", CANDIDATE)
+        match = re.fullmatch(r"package:(/data/app/[\w./~+=-]+/base\.apk)", path, re.ASCII)
+        expect(match, "expected one installed base APK")
+        # Never interpolate arbitrary package-manager output into the remote shell.
+        actual = shell("sha256sum", match[1])
+        expect(actual.split() == [digest, match[1]], "installed APK does not match the local build")
+
+    default = shell("cmd", "package", "resolve-activity", "--brief", "--user", "0",
+                    "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+    expected = fallback if stage in ("before", "declined", "restored") else LAUNCHER
+    expect(default and component(default.splitlines()[-1]) == expected,
+           "unexpected Home resolution; check the default in Settings")
+
+    # A launcher may remain alive behind a different foreground activity.
+    resumed = shell("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+    matches = re.findall(r"(?:topResumedActivity|mResumedActivity)[:=]\s*"
+                         r"ActivityRecord\{\S+\s+u(\d+)\s+(\S+)", resumed)
+    foreground = {"away": target, "stopped": target, "declined": SETUP}.get(stage, expected)
+    expect(len(matches) == 1 and matches[0][0] == "0" and component(matches[0][1]) == foreground,
+           "expected one matching resumed activity; check the screen and display mode")
+
+    if stage not in ("before", "restored"):
+        if stage == "stopped":
+            # A failed transport or missing pidof is not process death.
+            expect(re.fullmatch(r"[0-9]+", shell("pidof", "system_server")),
+                   "process probe unavailable")
+            rc, out = adb.run("shell", "pidof", CANDIDATE, "2>&1", check=False)
+            expect(rc == 1 and not out.strip(), "process exit not confirmed; do not count cold restart")
+        else:
+            expect(re.fullmatch(r"[0-9]+", shell("pidof", CANDIDATE)),
+                   "expected the launcher process to be alive")
+
+    api = shell("getprop", "ro.build.version.sdk")
+    abis = shell("getprop", "ro.product.cpu.abilist")
+    pages = shell("getconf", "PAGE_SIZE")
+    known = {"arm64-v8a", "armeabi-v7a", "armeabi", "x86_64", "x86", "riscv64"}
+    expect(re.fullmatch(r"[0-9]{2,3}", api) and set(abis.split(",")) <= known
+           and pages in ("4096", "16384", "65536"), "unsupported emulator configuration output")
+    return dict(checkpoint=stage, api=int(api), abis=abis.split(","), page_bytes=int(pages),
+                apk_sha256=digest, installed_match=stage != "before")
+
+
+def cmd_home_check(args) -> int:
+    try:
+        if not 1 <= args.timeout <= 300:
+            raise ValueError
+        fallback = component(args.fallback)
+        target = component(args.target) if args.target else None
+        if bool(target) != (args.stage in ("away", "stopped")):
+            raise ValueError
+        packages = [CANDIDATE, fallback.split("/")[0]]
+        if target:
+            packages.append(target.split("/")[0])
+        if len(set(packages)) != len(packages) or "android" in packages:
+            raise ValueError
+        checksum = hashlib.sha256()
+        with open(args.apk, "rb") as source:
+            for block in iter(lambda: source.read(65536), b""):
+                checksum.update(block)
+        digest = checksum.hexdigest()
+    except (OSError, ValueError):
+        print("error: check APK, timeout and distinct test components; see home-check --help",
+              file=sys.stderr)
+        return 2
+    try:
+        adb = build_adb(args)
+        devices = adb.text("devices")
+        match = re.fullmatch(r"List of devices attached\s+(emulator-[0-9]+)\s+device", devices)
+        expect(match, "connect only one disposable emulator and no other devices")
+        adb.serial = match[1]
+        result = inspect_home(adb, args.stage, fallback, target, digest)
+    except CheckFailed as exc:
+        print(f"error: {exc}; verify manually and restore fallback Home", file=sys.stderr)
+        return 1
+    except (AdbError, ValueError, OSError):
+        print("error: check adb and emulator output; verify manually and restore fallback Home",
+              file=sys.stderr)
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--adb", help="path to the adb executable")
@@ -384,6 +505,19 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Requires: python 3.9+, Android platform-tools (adb), a connected device.",
     )
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("home-check", help="read-only standalone Home checkpoint",
+                       description="One disposable offline emulator, no other devices. No role changes.",
+                       epilog="Requires: Python 3.9+, Android platform-tools. Example: "
+                       "adb-probe.py home-check before --apk app-debug.apk --fallback test.home/.Main. "
+                       "Exit 0: checkpoint only; 1: not confirmed; 2: bad input.")
+    p.add_argument("stage", choices=STAGES, help="observe after the corresponding manual step")
+    p.add_argument("--apk", required=True, help="local audited standalone debug APK")
+    p.add_argument("--fallback", required=True, help="original Home component (package/class)")
+    p.add_argument("--target", help="foreground test component, only for away and stopped")
+    p.add_argument("--adb", help="path to adb")
+    p.add_argument("--timeout", type=int, default=15, help="per command, 1-300 seconds (default 15)")
+    p.set_defaults(func=cmd_home_check, serial=None)
 
     p = sub.add_parser("devices", parents=[common], help="list attached devices")
     p.set_defaults(func=cmd_devices)

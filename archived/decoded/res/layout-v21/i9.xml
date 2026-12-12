@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <View android:id="@id/wp" android:background="@color/ah" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_horizontal" android:id="@id/s0" android:background="@drawable/bu" android:padding="10.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="80.0dip" android:layout_centerHorizontal="true" app:tp="@drawable/lg" />
+    <android.support.v7.widget.RecyclerView android:id="@id/a2i" android:clipChildren="false" android:clipToPadding="false" android:layout_width="308.0dip" android:layout_height="308.0dip" android:layout_centerInParent="true" android:overScrollMode="never" />
+    <TextView android:textSize="13.0sp" android:textColor="@color/kz" android:id="@id/ac6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="30.0dip" android:text="@string/a5m" android:layout_below="@id/a2i" android:layout_centerHorizontal="true" android:textAlignment="center" />
+    <RelativeLayout android:id="@id/uo" android:background="@drawable/b0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="30.0dip" android:layout_below="@id/a2i" android:layout_centerHorizontal="true">
+        <TextView android:textSize="13.0sp" android:textColor="@color/kz" android:id="@id/ac4" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a5l" android:layout_centerInParent="true" android:textAlignment="center" android:paddingStart="20.0dip" android:paddingEnd="20.0dip" />
+        <android.support.v7.widget.AppCompatImageView android:id="@id/ry" android:paddingTop="3.0dip" android:paddingBottom="5.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentTop="true" android:paddingStart="5.0dip" android:paddingEnd="3.0dip" android:layout_alignEnd="@id/ac4" app:tp="@drawable/f8" />
+    </RelativeLayout>
+    <RelativeLayout android:gravity="center_horizontal" android:id="@id/ur" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true">
+        <com.makeramen.roundedimageview.RoundedImageView android:id="@id/rw" android:background="@drawable/b0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="fitCenter" android:layout_above="@id/uq" android:layout_centerHorizontal="true" android:backgroundTint="@color/ah" app:rm="10.0dip" />
+        <LinearLayout android:gravity="center_horizontal" android:layout_gravity="center_horizontal" android:orientation="vertical" android:id="@id/uq" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="60.0dip" android:layout_alignParentBottom="true">
+            <android.support.v7.widget.RecyclerView android:id="@id/a2j" android:paddingTop="20.0dip" android:paddingBottom="20.0dip" android:clipToPadding="false" android:layout_width="308.0dip" android:layout_height="348.0dip" android:overScrollMode="never" />
+        </LinearLayout>
+    </RelativeLayout>
+</merge>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:background="@color/ek" android:layout_width="fill_parent" android:layout_height="?f"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.v7.widget.AppCompatImageView android:id="@id/pi" android:paddingLeft="10.0dip" android:paddingTop="16.0dip" android:paddingRight="10.0dip" android:paddingBottom="16.0dip" android:layout_width="?f" android:layout_height="?f" android:scaleType="fitCenter" android:layout_centerVertical="true" android:layout_alignParentStart="true" app:tp="@drawable/jl" />
+    <TextView android:textSize="@dimen/bs" android:textColor="@color/et" android:gravity="center" android:id="@id/a9u" android:paddingLeft="16.0dip" android:paddingRight="16.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" />
+    <android.support.v7.widget.AppCompatImageView android:id="@id/pl" android:background="?si" android:paddingLeft="10.0dip" android:paddingTop="16.0dip" android:paddingRight="10.0dip" android:paddingBottom="16.0dip" android:layout_width="?f" android:layout_height="?f" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:tp="@drawable/jm" />
+</RelativeLayout>

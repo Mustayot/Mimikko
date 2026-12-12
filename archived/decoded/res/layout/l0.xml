@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:background="@drawable/pa" android:paddingTop="@dimen/fn" android:paddingBottom="@dimen/fn" android:layout_width="wrap_content" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="13.0sp" android:textColor="#99ffffff" android:layout_gravity="center_horizontal" android:id="@id/a42" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <RelativeLayout android:layout_gravity="center_horizontal" android:layout_width="30.0dip" android:layout_height="30.0dip" android:layout_marginTop="5.0dip">
+        <android.support.v7.widget.AppCompatTextView android:id="@id/a3z" android:background="@drawable/p3" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+        <TextView android:textSize="13.0sp" android:textColor="@color/mg" android:id="@id/a40" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" />
+        <android.support.v7.widget.AppCompatTextView android:textColor="@color/mg" android:id="@id/a41" android:background="@drawable/p4" android:visibility="gone" android:layout_width="2.0dip" android:layout_height="2.0dip" android:layout_below="@id/a40" android:layout_centerHorizontal="true" />
+    </RelativeLayout>
+</LinearLayout>

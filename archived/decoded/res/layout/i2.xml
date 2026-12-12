@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/a94" android:background="@color/lc" android:paddingRight="15.0dip" android:clickable="true" android:layout_width="fill_parent" android:layout_height="49.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/zm" android:paddingLeft="15.0dip" android:clickable="true" android:layout_width="wrap_content" android:layout_height="fill_parent">
+        <android.support.v7.widget.AppCompatImageView android:id="@id/zl" android:duplicateParentState="true" android:layout_width="20.0dip" android:layout_height="20.0dip" app:tp="@drawable/jn" app:wd="@color/i7" />
+        <TextView android:textSize="18.0sp" android:textColor="@color/i8" android:ellipsize="end" android:id="@id/zy" android:duplicateParentState="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip" android:layout_marginRight="10.0dip" android:text="@string/eb" android:singleLine="true" />
+    </LinearLayout>
+    <View android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_weight="1.0" />
+    <FrameLayout android:id="@id/zz" android:layout_width="wrap_content" android:layout_height="fill_parent" />
+    <LinearLayout android:gravity="center" android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="20.0dip">
+        <TextView android:textSize="12.0sp" android:textColor="@android:color/white" android:id="@id/zx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:text="00:00" />
+    </LinearLayout>
+</LinearLayout>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <TextView android:id="@id/k2" android:layout_alignTop="@id/ba" android:layout_marginEnd="@dimen/hb" android:layout_alignParentEnd="true" style="@style/fa" />
+    <com.android.launcher3.views.RecyclerViewFastScroller android:id="@id/k1" android:layout_width="@dimen/hk" android:layout_height="wrap_content" android:layout_alignTop="@id/ba" android:layout_alignParentBottom="true" android:layout_marginEnd="@dimen/h8" android:layout_alignParentEnd="true" launcher:c_="true" />
+</merge>

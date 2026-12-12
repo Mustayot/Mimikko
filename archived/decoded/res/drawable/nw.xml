@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:state_checked="true">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:height="@dimen/il" android:width="@dimen/il" />
+                    <solid android:color="@android:color/transparent" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/im" android:top="@dimen/io" android:right="@dimen/im" android:bottom="@dimen/in">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g8" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/ir" android:top="@dimen/ir" android:right="@dimen/ir" android:bottom="@dimen/ir">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g5" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_enabled="false">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:height="@dimen/il" android:width="@dimen/il" />
+                    <solid android:color="@android:color/transparent" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/im" android:top="@dimen/io" android:right="@dimen/im" android:bottom="@dimen/in">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g8" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/ir" android:top="@dimen/ir" android:right="@dimen/ir" android:bottom="@dimen/ir">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g6" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_checked="true" android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:height="@dimen/il" android:width="@dimen/il" />
+                    <solid android:color="@color/g2" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/im" android:top="@dimen/io" android:right="@dimen/im" android:bottom="@dimen/in">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g8" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/ir" android:top="@dimen/ir" android:right="@dimen/ir" android:bottom="@dimen/ir">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g4" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_checked="false" android:state_pressed="true">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:height="@dimen/il" android:width="@dimen/il" />
+                    <solid android:color="@color/g3" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/im" android:top="@dimen/io" android:right="@dimen/im" android:bottom="@dimen/in">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g8" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/ir" android:top="@dimen/ir" android:right="@dimen/ir" android:bottom="@dimen/ir">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g7" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item android:state_checked="true" android:state_pressed="false">
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:height="@dimen/il" android:width="@dimen/il" />
+                    <solid android:color="@android:color/transparent" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/im" android:top="@dimen/io" android:right="@dimen/im" android:bottom="@dimen/in">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g8" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/ir" android:top="@dimen/ir" android:right="@dimen/ir" android:bottom="@dimen/ir">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g4" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item>
+                <shape android:shape="oval">
+                    <size android:height="@dimen/il" android:width="@dimen/il" />
+                    <solid android:color="@android:color/transparent" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/im" android:top="@dimen/io" android:right="@dimen/im" android:bottom="@dimen/in">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g8" />
+                </shape>
+            </item>
+            <item android:gravity="center" android:left="@dimen/ir" android:top="@dimen/ir" android:right="@dimen/ir" android:bottom="@dimen/ir">
+                <shape android:shape="oval">
+                    <solid android:color="@color/g7" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ap" parent="@android:style/TextAppearance.Material.Widget.Button.Borderless.Colored" />
+    <style name="aq" parent="@android:style/TextAppearance.Material.Widget.Button.Colored" />
+    <style name="gn" parent="@style/gk">
+        <item name="android:actionOverflowMenuStyle">@style/gc</item>
+        <item name="android:contextPopupMenuStyle">@style/gf</item>
+    </style>
+    <style name="jd" parent="@style/jc" />
+    <style name="jg" parent="@style/jb" />
+    <style name="ji" parent="@style/jh" />
+    <style name="jk" parent="@style/jj" />
+</resources>

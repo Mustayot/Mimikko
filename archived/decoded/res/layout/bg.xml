@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="@string/qh" style="@style/r5" />
+    <LinearLayout android:orientation="vertical" style="@style/ft">
+        <com.mimikko.common.ui.settinglist.ListItem android:id="@id/os" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true">
+            <TextView android:id="@id/d5" android:text="@string/d8" android:layout_alignParentEnd="true" style="@style/r4" />
+        </com.mimikko.common.ui.settinglist.ListItem>
+    </LinearLayout>
+    <TextView android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/ih" android:text="@string/jm" android:singleLine="false" style="@style/r5" />
+    <LinearLayout android:orientation="vertical" style="@style/ft">
+        <com.mimikko.common.ui.settinglist.ListItem android:id="@id/ou" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true">
+            <TextView android:id="@id/dc" android:text="@string/d8" android:layout_toLeftOf="@id/db" style="@style/r4" />
+            <TextView android:id="@id/db" android:text="@string/a7s" android:layout_toLeftOf="@id/dd" style="@style/r3" />
+            <TextView android:id="@id/dd" android:text="@string/dy" android:layout_alignParentEnd="true" style="@style/r3" />
+            <TextView android:id="@id/da" android:text="@string/d2" android:layout_alignParentEnd="true" style="@style/r4" />
+        </com.mimikko.common.ui.settinglist.ListItem>
+        <View style="@style/r1" />
+        <com.mimikko.common.ui.settinglist.ListItem android:gravity="center_horizontal" android:id="@id/ow" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true">
+            <TextView android:id="@id/e4" android:text="@string/d8" android:layout_toLeftOf="@id/e3" style="@style/r4" />
+            <TextView android:id="@id/e3" android:text="@string/a7s" android:layout_toLeftOf="@id/e5" style="@style/r3" />
+            <TextView android:id="@id/e2" android:text="@string/d2" android:layout_alignParentEnd="true" style="@style/r4" />
+            <TextView android:id="@id/e5" android:text="@string/dy" android:layout_alignParentEnd="true" style="@style/r3" />
+        </com.mimikko.common.ui.settinglist.ListItem>
+        <View style="@style/r1" />
+        <com.mimikko.common.ui.settinglist.ListItem android:id="@id/ov" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true">
+            <TextView android:id="@id/e0" android:text="@string/d2" android:layout_alignParentEnd="true" style="@style/r4" />
+            <TextView android:id="@id/e1" android:text="@string/dy" android:layout_alignParentEnd="true" style="@style/r3" />
+        </com.mimikko.common.ui.settinglist.ListItem>
+        <View style="@style/r1" />
+        <com.mimikko.common.ui.settinglist.ListItem android:id="@id/ot" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true">
+            <TextView android:id="@id/cw" android:text="@string/d2" android:layout_alignParentEnd="true" style="@style/r4" />
+            <TextView android:id="@id/cx" android:text="@string/dy" android:layout_alignParentEnd="true" style="@style/r3" />
+        </com.mimikko.common.ui.settinglist.ListItem>
+    </LinearLayout>
+    <TextView android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/ih" android:text="@string/ba" style="@style/r5" />
+    <LinearLayout android:orientation="vertical" style="@style/ft">
+        <TextView android:paddingTop="5.0dip" android:paddingBottom="5.0dip" android:text="@string/b_" android:singleLine="false" style="@style/ki" />
+    </LinearLayout>
+    <TextView android:textColor="@color/kr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/ih" android:text="@string/b8" style="@style/qu" />
+</LinearLayout>

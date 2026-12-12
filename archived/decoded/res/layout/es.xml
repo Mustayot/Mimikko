@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <View android:id="@id/ae6" android:background="@color/mg" android:layout_width="1.0dip" android:layout_height="14.0dip" android:layout_marginEnd="5.0dip" app:lg="@id/a_8" app:ln="@id/a_8" app:m8="@id/a_8" />
+    <TextView android:id="@id/a_8" android:layout_marginBottom="10.0dip" android:text="@string/a_n" app:lh="@id/ze" app:m5="@id/ze" style="@style/qr" />
+    <com.aigestudio.wheelpicker.widgets.WheelDatePicker android:id="@id/ze" android:background="@color/lj" android:layout_width="wrap_content" android:layout_height="120.0dip" app:lh="@id/a24" app:lm="z4" app:m5="z4" app:m8="z4" />
+    <RelativeLayout android:id="@id/a24" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="30.0dip" android:layout_marginStart="20.0dip" android:layout_marginEnd="20.0dip" app:lg="z4" app:lm="z4" app:m5="z4">
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/c9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentLeft="true" app:ch="@drawable/m0" app:jo="true" />
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/c_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentRight="true" app:ch="@drawable/m3" app:jo="false" />
+    </RelativeLayout>
+</android.support.constraint.ConstraintLayout>

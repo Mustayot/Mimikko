@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.mimikko.mimikkoui.photo_process.durban.view.GestureCropImageView android:id="@id/nm" android:padding="@dimen/gc" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <com.mimikko.mimikkoui.photo_process.durban.view.OverlayView android:id="@id/aeh" android:padding="@dimen/gc" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+</merge>

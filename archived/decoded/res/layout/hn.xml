@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.StaticRatioImageView android:id="@id/aey" android:layout_width="fill_parent" android:layout_height="fill_parent" android:scaleType="fitXY" app:rb="1.0" />
+    <TextView android:textSize="12.0sp" android:background="@drawable/pi" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_alignBottom="@id/aey" />
+    <com.mimikko.mimikkoui.toolkit.widget.MarqueeTextView android:textSize="12.0sp" android:textColor="#ffffffff" android:ellipsize="marquee" android:id="@id/aez" android:layout_width="fill_parent" android:layout_height="wrap_content" android:singleLine="true" android:layout_alignBottom="@id/aey" android:marqueeRepeatLimit="marquee_forever" android:layout_marginStart="8.0dip" />
+</RelativeLayout>

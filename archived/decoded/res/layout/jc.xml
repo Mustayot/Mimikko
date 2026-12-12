@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/t0" android:background="@drawable/t5" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <ImageView android:id="@id/sz" android:background="@drawable/t5" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <ImageView android:id="@id/lr" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/t8" />
+    <ImageView android:id="@id/ls" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:src="@drawable/t_" />
+    <TextView android:textSize="16.0sp" android:textColor="@android:color/white" android:ellipsize="end" android:id="@id/a73" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" />
+    <TextView android:textSize="16.0sp" android:textColor="@android:color/white" android:ellipsize="end" android:id="@id/a74" android:visibility="visible" android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" />
+</RelativeLayout>

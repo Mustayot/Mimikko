@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.mimikkoui.information_feature.function.dailyshare.DailyShareView android:layout_width="fill_parent" android:layout_height="wrap_content" app:ho="aeb"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout android:id="@id/bl" android:background="@drawable/ay" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <com.mimikko.mimikkoui.toolkit.widget.StaticRatioRoundImageView android:id="@id/g7" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="8.0dip" android:layout_marginTop="4.0dip" android:layout_marginRight="8.0dip" android:layout_marginBottom="4.0dip" app:rb="0.48" app:rm="3.0dip" />
+        <View android:background="@drawable/pk" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginLeft="8.0dip" android:layout_marginRight="8.0dip" android:layout_marginBottom="-15.0dip" android:layout_alignTop="@id/g7" android:layout_alignBottom="@id/ga" />
+        <TextView android:textSize="13.299988sp" android:textColor="#ffffffff" android:ellipsize="end" android:id="@id/ga" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="12.0dip" android:layout_marginTop="12.0dip" android:layout_marginRight="12.0dip" android:maxLines="1" />
+    </RelativeLayout>
+    <com.mimikko.mimikkoui.toolkit.widget.StaticRatioRoundImageView android:id="@id/gb" android:layout_width="fill_parent" android:layout_height="wrap_content" app:rb="0.48" app:rm="4.0dip" />
+</com.mimikko.mimikkoui.information_feature.function.dailyshare.DailyShareView>

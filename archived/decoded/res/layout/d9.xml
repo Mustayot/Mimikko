@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.mimikkoui.ui_toolkit_library.widget.MToolbar android:id="@id/a9i" android:background="?e5" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="?f"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:gravity="center_vertical" android:layout_width="fill_parent" android:layout_height="?f">
+        <EditText android:textSize="13.0sp" android:textColor="@android:color/white" android:textColorHint="@color/la" android:gravity="center_vertical" android:id="@id/a4r" android:background="@drawable/p7" android:layout_width="0.0dip" android:layout_height="32.0dip" android:hint="@string/sd" android:singleLine="true" android:drawablePadding="2.0dip" android:layout_weight="1.0" android:inputType="text" android:imeOptions="actionSearch" android:textCursorDrawable="@drawable/cq" android:drawableStart="@drawable/l2" android:paddingStart="4.0dip" android:paddingEnd="4.0dip" android:layout_marginStart="@dimen/fn" android:layout_marginEnd="@dimen/fq" />
+        <TextView android:textSize="@dimen/de" android:textColor="@android:color/white" android:gravity="end" android:id="@id/eh" android:background="?si" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/g4" android:layout_marginEnd="@dimen/fn" />
+    </LinearLayout>
+</com.mimikko.mimikkoui.ui_toolkit_library.widget.MToolbar>

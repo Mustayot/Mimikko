@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:id="@id/bo" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="48.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:id="@id/h0" android:background="?sh" android:clickable="true" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="@dimen/dt" android:textColor="?e5" android:gravity="center" android:layout_gravity="center" android:id="@id/gz" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="删除" android:drawablePadding="5.0dip" android:textAlignment="center" app:ft="?e5" app:fz="@drawable/e8" />
+    </FrameLayout>
+</LinearLayout>

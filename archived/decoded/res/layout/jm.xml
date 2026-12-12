@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.notification.NotificationFooterLayout android:layout_gravity="center_vertical" android:background="?ql" android:clipChildren="false" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:gravity="end|center" android:orientation="horizontal" android:id="@id/my" android:padding="@dimen/ku" android:clipChildren="false" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <View android:layout_gravity="start|center" android:id="@id/yy" android:background="@drawable/cz" android:layout_width="@dimen/id" android:layout_height="@dimen/id" android:layout_marginStart="@dimen/ic" />
+</com.android.launcher3.notification.NotificationFooterLayout>

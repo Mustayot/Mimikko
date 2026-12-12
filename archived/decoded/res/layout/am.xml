@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.v4.widget.NestedScrollView android:scrollbars="none" android:fadingEdge="none" android:layout_width="fill_parent" android:layout_height="wrap_content" android:overScrollMode="never">
+        <LinearLayout android:orientation="vertical" android:paddingBottom="50.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:orientation="vertical" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="8.0dip">
+                <TextView android:textSize="@dimen/dt" android:textColor="@color/ko" android:gravity="center_vertical" android:id="@id/a_y" android:paddingTop="8.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="@string/a8b" android:drawablePadding="10.0dip" android:drawableStart="@drawable/m8" />
+                <View android:background="@color/gc" android:layout_width="fill_parent" android:layout_height="1.0px" android:layout_marginTop="4.0dip" android:layout_marginStart="13.0dip" />
+                <EditText android:textSize="@dimen/dt" android:textColor="@color/lr" android:textColorHint="@color/lp" android:gravity="top" android:id="@id/il" android:background="@null" android:focusable="true" android:layout_width="fill_parent" android:layout_height="140.0dip" android:layout_marginTop="7.0dip" android:layout_marginBottom="7.0dip" android:hint="@string/a81" android:maxLength="500" android:inputType="textMultiLine" android:imeOptions="actionDone" android:layout_marginStart="13.0dip" android:layout_marginEnd="13.0dip" />
+                <TextView android:textSize="@dimen/dt" android:textColor="@color/lr" android:gravity="center_vertical" android:layout_gravity="end" android:id="@id/a_w" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="7.0dip" android:text="500" android:layout_marginEnd="13.0dip" />
+            </LinearLayout>
+            <TextView android:textSize="@dimen/dt" android:textColor="@color/ko" android:gravity="center_vertical" android:id="@id/a_x" android:background="@color/da" android:paddingTop="8.0dip" android:paddingBottom="8.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="8.0dip" android:text="@string/a8a" android:drawablePadding="10.0dip" android:drawableStart="@drawable/m8" />
+            <android.support.v7.widget.RecyclerView android:layout_gravity="center_vertical" android:orientation="vertical" android:id="@id/a2a" android:background="@color/da" android:padding="10.0dip" android:scrollbars="none" android:fadingEdge="none" android:layout_width="fill_parent" android:layout_height="wrap_content" android:overScrollMode="never" app:l2="android.support.v7.widget.GridLayoutManager" app:ti="3" />
+        </LinearLayout>
+    </android.support.v4.widget.NestedScrollView>
+    <Button android:textSize="@dimen/dt" android:textColor="@color/kz" android:layout_gravity="bottom" android:id="@id/co" android:background="@color/c_" android:layout_width="fill_parent" android:layout_height="40.0dip" android:text="@string/a87" />
+</FrameLayout>

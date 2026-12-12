@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="b1" parent="@style/rm" />
+    <style name="b8" parent="@style/rn" />
+    <style name="e2" parent="@style/ro" />
+    <style name="pu" parent="@android:style/Theme.DeviceDefault.Settings">
+        <item name="android:colorEdgeEffect">?android:textColorSecondary</item>
+    </style>
+    <style name="pv" parent="@style/fp">
+        <item name="android:colorPrimaryDark">#ff616161</item>
+        <item name="android:colorEdgeEffect">?android:textColorSecondary</item>
+    </style>
+    <style name="rm" parent="@style/ri">
+        <item name="e4">?android:colorError</item>
+    </style>
+    <style name="rn" parent="@style/rj">
+        <item name="e4">?android:colorError</item>
+    </style>
+    <style name="ro" parent="@style/cj">
+        <item name="android:touchscreenBlocksFocus">true</item>
+        <item name="android:keyboardNavigationCluster">true</item>
+    </style>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.StaticRatioImageView android:id="@id/rp" android:background="@drawable/bn" android:layout_width="fill_parent" android:layout_height="wrap_content" android:scaleType="center" app:rb="1.0" />
+    <CheckBox android:id="@id/ep" android:background="@color/lj" android:focusable="false" android:clickable="false" android:layout_width="13.0dip" android:layout_height="13.0dip" android:layout_marginBottom="7.0dip" android:button="@drawable/cd" android:layout_centerHorizontal="true" android:layout_marginEnd="7.0dip" android:layout_alignParentEnd="true" app:lg="@id/rp" app:lm="@id/rp" />
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/kr" android:ellipsize="marquee" android:gravity="center" android:id="@id/abk" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="6.0dip" android:singleLine="true" android:textAlignment="center" app:m7="@id/rp" />
+</android.support.constraint.ConstraintLayout>

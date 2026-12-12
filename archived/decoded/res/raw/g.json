@@ -1,0 +1,43 @@
+[
+  {
+    "id": -100,
+    "title": "备忘录",
+    "type": 1,
+    "createTime": 1538308843192,
+    "updateTime": 1538308843192,
+    "parentId": -200,
+    "cate": 0,
+    "flag": 31
+  },
+  {
+    "id": -101,
+    "title": "待办",
+    "type": 1,
+    "createTime": 1538308843192,
+    "updateTime": 1538308843192,
+    "parentId": -200,
+    "cate": 1,
+    "flag": 31
+  },
+  {
+    "id": -102,
+    "title": "助手日记",
+    "type": 1,
+    "createTime": 1538308843192,
+    "updateTime": 1538308843192,
+    "parentId": -200,
+    "cate": 2,
+    "flag": 31
+  },
+  {
+    "id": -11,
+    "title": "备忘录介绍ღ( ´･ᴗ･` )",
+    "type": 0,
+    "content": "<div style=\"text-align: center;\">备忘录介绍ღ( ´･ᴗ･` )</div><div><br></div><div>兽耳科技倾情为阁下带来备忘录功能 ٩( •̀ㅂ•́ )۶</div><div>可在桌面界面按住边缘划出 ٩(ˊ•͈ ㅂ •͈ˋ)و&nbsp;</div><div>随手记录阁下的奇思妙想 (๑•̀ㅂ•́)و✧</div><div>也可以当做一个可以随时记录心情的日记本~记下当天发生的有趣和难忘的事情吧~ヽ(｡･ω･｡)ﾉ</div><div><br></div><div>功能介绍：</div><div>- 可更换多种兽耳 Project 信纸</div><div>- 可更换多种字体颜色</div><div>- 可更换文本布局</div><div>- 可更换文本大小</div><div>新* - 新增Todo模板</div><div>新* -&nbsp;原始所有备忘录移至备忘录分区</div><div>新* -&nbsp;将助手日记移至助手日记分区</div><div><br></div><div>目前信纸还比较少~未来会增加更多好看壁纸给大家的|･ω･｀)</div><div><br></div><div><div style=\"text-align: right;\">兽耳科技</div><div style=\"text-align: right;\">2018.9.30</div></div>",
+    "createTime": 1538308843192,
+    "updateTime": 1538308843192,
+    "parentId": -200,
+    "cate": 0,
+    "flag": 27
+  }
+]

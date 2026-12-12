@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="@dimen/c5" android:textColor="@android:color/white" android:gravity="center" android:id="@id/a55" android:layout_width="24.0dip" android:layout_height="wrap_content" />
+    <com.mimikko.mimikkoui.launcher3.customization.allapps.PlainCellLayout android:id="@id/a54" android:paddingRight="8.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+</LinearLayout>

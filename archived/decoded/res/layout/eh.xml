@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.DropTargetBar android:theme="@style/fg" android:layout_gravity="left" android:orientation="vertical" android:paddingTop="@dimen/oj" android:focusable="false" android:visibility="invisible" android:layout_width="@dimen/gj" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.android.launcher3.DeleteDropTarget android:gravity="center" android:id="@id/h1" android:paddingLeft="@dimen/oi" android:paddingRight="@dimen/oi" android:layout_width="fill_parent" android:layout_height="@dimen/gj" />
+    <com.android.launcher3.UninstallDropTarget android:gravity="center" android:id="@id/adf" android:paddingLeft="@dimen/oi" android:paddingRight="@dimen/oi" android:layout_width="fill_parent" android:layout_height="@dimen/gj" android:layout_marginTop="@dimen/oj" />
+    <Space android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" />
+    <com.android.launcher3.InfoDropTarget android:gravity="center" android:id="@id/nw" android:paddingLeft="@dimen/oi" android:paddingRight="@dimen/oi" android:layout_width="fill_parent" android:layout_height="@dimen/gj" android:layout_marginBottom="64.0dip" />
+</com.android.launcher3.DropTargetBar>

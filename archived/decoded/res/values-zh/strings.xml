@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a">日</string>
+    <string name="b">月</string>
+    <string name="c">年</string>
+    <string name="q8">请稍等…</string>
+    <string name="xh">点击加载更多</string>
+    <string name="xi">暂时没有数据</string>
+    <string name="xj">加载出错啦，请稍后重试</string>
+    <string name="xk">正在加载更多数据，请稍后</string>
+    <string name="xl">没有更多数据啦</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:icon="@drawable/ic" android:id="@id/xu" android:title="@string/aar" />
+    <item android:icon="@drawable/ib" android:id="@id/xs" android:title="@string/aap" />
+    <item android:icon="@drawable/ia" android:id="@id/xt" android:title="@string/aaq" />
+</menu>

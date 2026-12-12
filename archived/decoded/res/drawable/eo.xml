@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector android:height="40.0dip" android:width="40.0dip" android:viewportWidth="120.0" android:viewportHeight="120.0"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <group android:translateX="-1441.0" android:translateY="-386.0">
+        <group android:translateX="1472.0" android:translateY="415.0">
+            <path android:fillColor="#ffffffff" android:pathData="M10.1,0h35.8C51.5,0,56,4.5,56,10.1v35.8C56,51.5,51.5,56,45.9,56H10.1 C4.5,56,0,51.5,0,45.9V10.1C0,4.5,4.5,0,10.1,0z M18.6,18.2v4.3c0,1.5,1.3,2.8,2.8,2.8c1.5,0,2.8-1.3,2.8-2.8V11.5 c0-2.5-3-3.7-4.8-2L13,15.9v-4.7c0-1.5-1.3-2.8-2.8-2.8s-2.8,1.3-2.8,2.8v11.5c0,2.5,3,3.7,4.8,2L18.6,18.2z M33.7,9 c-1.2,0-2.2,1-2.2,2.2s1,2.2,2.2,2.2H46c1.2,0,2.2-1,2.2-2.2S47.3,9,46,9H33.7z M33.7,20.2c-1.2,0-2.2,1-2.2,2.2s1,2.2,2.2,2.2 H46c1.2,0,2.2-1,2.2-2.2s-1-2.2-2.2-2.2H33.7z M10.2,31.4c-1.2,0-2.2,1-2.2,2.2s1,2.2,2.2,2.2H46c1.2,0,2.2-1,2.2-2.2 s-1-2.2-2.2-2.2H10.2z M10.2,42.6c-1.2,0-2.2,1-2.2,2.2S9,47,10.2,47H46c1.2,0,2.2-1,2.2-2.2s-1-2.2-2.2-2.2H10.2z" />
+        </group>
+    </group>
+</vector>

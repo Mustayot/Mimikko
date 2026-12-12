@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/mu" android:layout_width="@android:dimen/notification_large_icon_width" android:layout_height="@android:dimen/notification_large_icon_height" android:src="@drawable/ic_launcher_48dp" android:scaleType="center" />
+    <LinearLayout android:orientation="vertical" android:id="@id/vj" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0" android:paddingStart="@dimen/dj" android:paddingEnd="@dimen/dj">
+        <TextView android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="16.0sp" android:id="@id/a92" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <ProgressBar android:id="@id/a0_" android:layout_width="fill_parent" android:layout_height="wrap_content" style="?android:progressBarStyleHorizontal" />
+        <TextView android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" android:textSize="12.0sp" android:id="@id/fk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4.0dip" android:singleLine="true" />
+    </LinearLayout>
+    <ImageView android:id="@id/zk" android:padding="@dimen/dj" android:layout_width="36.0dip" android:layout_height="36.0dip" android:src="@android:drawable/ic_media_pause" />
+    <ImageView android:id="@id/eh" android:padding="@dimen/dj" android:layout_width="36.0dip" android:layout_height="36.0dip" android:src="@android:drawable/ic_menu_close_clear_cancel" />
+</LinearLayout>

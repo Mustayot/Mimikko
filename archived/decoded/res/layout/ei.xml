@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout style="@style/qe"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.photo_process.album.widget.AlbumToolbar android:id="@id/hq" android:background="@color/ek" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="?f" />
+    <LinearLayout android:orientation="vertical" android:id="@id/py" android:background="@color/en" android:paddingTop="@dimen/ga" android:layout_alignParentBottom="true" style="@style/qo">
+        <LinearLayout android:id="@id/tg" style="@style/qo">
+            <TextView android:id="@id/a_h" android:text="@string/iv" style="@style/qq" />
+            <TextView android:id="@id/a_i" android:text="@string/iw" style="@style/qq" />
+        </LinearLayout>
+        <LinearLayout style="@style/qf">
+            <FrameLayout android:id="@id/tc" style="@style/qh">
+                <ImageView android:id="@id/pz" android:src="@drawable/ty" style="@style/qn" />
+            </FrameLayout>
+            <FrameLayout android:id="@id/td" style="@style/qh">
+                <ImageView android:id="@id/q0" android:src="@drawable/tz" style="@style/qn" />
+            </FrameLayout>
+            <FrameLayout android:id="@id/te" style="@style/qh">
+                <ImageView android:id="@id/q1" android:src="@drawable/u1" style="@style/qn" />
+            </FrameLayout>
+            <FrameLayout android:id="@id/tf" style="@style/qh">
+                <ImageView android:id="@id/q2" android:src="@drawable/u0" style="@style/qn" />
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <FrameLayout android:id="@id/fm" android:background="@color/eo" android:layout_above="@id/py" android:layout_below="@id/hq" style="@style/qe">
+        <ImageView android:layout_gravity="center" android:id="@id/nn" android:layout_width="@dimen/gd" android:layout_height="@dimen/gd" app:tp="@drawable/cp" />
+        <com.mimikko.mimikkoui.photo_process.durban.view.CropView android:id="@id/fx" android:alpha="0.0" style="@style/qe" />
+    </FrameLayout>
+</RelativeLayout>

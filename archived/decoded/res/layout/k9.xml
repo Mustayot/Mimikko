@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView android:textSize="13.0sp" android:gravity="center_vertical" android:id="@id/a92" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="40.0dip" android:drawablePadding="6.6999817dip" android:drawableStart="@drawable/m8" android:fontFamily="sans-serif-medium" style="@style/h6"
+  xmlns:android="http://schemas.android.com/apk/res/android" />

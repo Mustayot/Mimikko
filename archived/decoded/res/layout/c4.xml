@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.v4.widget.NestedScrollView android:layout_width="fill_parent" android:layout_height="fill_parent" android:fillViewport="true" android:overScrollMode="never"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <View android:id="@id/m4" android:layout_width="fill_parent" android:layout_height="@dimen/of" />
+        <android.support.constraint.ConstraintLayout android:id="@id/wl" android:clipChildren="false" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <TextView android:textSize="@dimen/du" android:textColor="#ffffffff" android:id="@id/a9a" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="16.0dip" android:text="开通会员获得海量福利哦 (*´ ▽ `*)" android:paddingStart="13.0dip" android:paddingEnd="13.0dip" app:m8="z4" />
+            <android.support.v4.view.ViewPager android:id="@id/aei" android:clipChildren="false" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="0.0dip" android:overScrollMode="never" android:paddingStart="@dimen/op" android:paddingEnd="@dimen/op" android:layout_marginStart="12.0dip" android:layout_marginEnd="24.0dip" app:m8="@id/a9a" />
+            <TextView android:textSize="13.0sp" android:textStyle="bold" android:textColor="#ff333333" android:id="@id/acr" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="230.0dip" android:paddingStart="20.0dip" app:m7="@id/a9a" />
+            <com.mimikko.user.widget.NoScrollableRecyclerView android:id="@id/a2o" android:clickable="false" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="170.0dip" android:overScrollMode="never" android:paddingStart="10.0dip" android:paddingEnd="10.0dip" app:l2="android.support.v7.widget.GridLayoutManager" app:m7="@id/acr" app:ti="4" />
+            <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="#ff333333" android:gravity="center" android:layout_gravity="center_horizontal" android:id="@id/acq" android:background="@drawable/be" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="50.0dip" android:shadowColor="#ffe4dd7f" android:shadowDx="0.0" android:shadowDy="4.0" android:shadowRadius="10.0" android:textAlignment="center" android:paddingStart="30.0dip" android:paddingEnd="30.0dip" app:lm="z4" app:m5="z4" app:m7="@id/a2o" />
+        </android.support.constraint.ConstraintLayout>
+    </FrameLayout>
+</android.support.v4.widget.NestedScrollView>

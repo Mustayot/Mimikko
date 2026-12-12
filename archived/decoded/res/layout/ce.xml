@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.v7.widget.CardView android:foreground="?sh" app:ca="@color/a1" app:cb="@dimen/bl" app:cc="@dimen/bl" app:ce="false" style="@style/q4"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <ImageView android:id="@id/pj" android:background="?sh" android:src="@drawable/tj" android:scaleType="center" android:contentDescription="@string/ck" style="@style/q4" />
+</android.support.v7.widget.CardView>

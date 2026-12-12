@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <ImageView android:id="@id/mu" android:layout_width="138.69998dip" android:layout_height="116.29999dip" android:layout_marginTop="62.299988dip" android:tint="@color/c_" android:layout_alignParentTop="true" android:layout_centerHorizontal="true" app:tp="@drawable/hl" />
+    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="32.69998dip" android:layout_marginTop="67.29999dip" android:layout_marginRight="32.69998dip" android:layout_below="@id/mu" android:layout_centerHorizontal="true">
+        <LinearLayout android:layout_gravity="center_horizontal" android:orientation="vertical" android:id="@id/a1i" android:background="@drawable/b3" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/adp" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <ImageView android:id="@id/adk" android:tint="@color/c_" android:layout_marginStart="14.5dip" app:tp="@drawable/mg" style="@style/fk" />
+                <EditText android:id="@id/jg" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_marginRight="@dimen/fy" android:hint="@string/ac9" android:maxEms="18" android:singleLine="true" android:layout_weight="1.0" android:inputType="text" style="@style/f_" />
+                <android.support.v7.widget.AppCompatImageView android:id="@id/adu" android:layout_width="30.0dip" android:layout_height="30.0dip" android:foregroundGravity="center" android:paddingStart="5.0dip" android:paddingEnd="5.0dip" app:tp="@drawable/h8" />
+            </LinearLayout>
+            <View android:id="@id/wf" android:background="@color/gc" android:paddingLeft="4.0dip" android:paddingRight="4.0dip" android:layout_width="fill_parent" android:layout_height="1.0dip" />
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/adq" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <ImageView android:id="@id/a0j" android:tint="@color/c_" android:layout_marginStart="14.5dip" app:tp="@drawable/k7" style="@style/fk" />
+                <EditText android:id="@id/iz" android:layout_width="fill_parent" android:layout_height="wrap_content" android:hint="@string/wm" android:maxEms="18" android:inputType="textPassword" style="@style/f_" />
+            </LinearLayout>
+        </LinearLayout>
+        <RelativeLayout android:id="@id/adv" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="9.699982dip">
+            <TextView android:textSize="12.0sp" android:textColor="@color/c_" android:id="@id/aa6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/abu" android:layout_alignParentStart="true" />
+            <TextView android:textSize="12.0sp" android:textColor="@color/c_" android:id="@id/ab_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ul" android:layout_alignParentEnd="true" />
+        </RelativeLayout>
+        <com.dd.processbutton.iml.ActionProcessButton android:textSize="13.299988sp" android:textColor="@android:color/white" android:id="@id/we" android:layout_width="fill_parent" android:layout_height="39.69998dip" android:layout_marginTop="31.0dip" android:text="@string/qg" app:q_="@color/fe" app:qa="@color/im" app:qb="@color/c_" app:qc="@color/ca" app:qd="@color/ig" app:qe="6.0dip" app:qf="@string/a7b" app:qg="@string/jc" app:qh="@string/q7" style="?android:borderlessButtonStyle" />
+        <LinearLayout android:gravity="center_horizontal" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="49.69998dip">
+            <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:id="@id/u_" android:layout_width="wrap_content" android:layout_height="wrap_content">
+                <ImageView android:id="@id/r4" android:layout_width="37.69998dip" android:layout_height="37.69998dip" app:tp="@drawable/k9" />
+                <TextView android:textSize="10.699982sp" android:textColor="@color/kr" android:id="@id/ab8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6.299988dip" android:layout_marginBottom="6.299988dip" android:text="@string/x9" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:id="@id/vc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="40.299988dip">
+                <ImageView android:id="@id/sl" android:layout_width="37.69998dip" android:layout_height="37.69998dip" app:tp="@drawable/no" />
+                <TextView android:textSize="10.699982sp" android:textColor="@color/kr" android:id="@id/ada" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6.299988dip" android:layout_marginBottom="6.299988dip" android:text="@string/aej" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:textSize="12.0sp" android:textColor="@color/kr" android:id="@id/aaq" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="11.0dip" android:text="@string/ie" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true" />
+</RelativeLayout>

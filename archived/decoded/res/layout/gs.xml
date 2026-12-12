@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center" android:orientation="vertical" android:background="?sh" android:layout_width="fill_parent" android:layout_height="48.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="@dimen/dt" android:textColor="@color/c_" android:id="@id/a88" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="清空历史记录" android:drawablePadding="8.0dip" app:ft="@color/c_" app:fz="@drawable/e8" />
+</LinearLayout>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MimikkoSpecWidgetsPreview
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <Group iconbitmapresourcesname="ic_launcher_foreground" packagename="com.mimikko.mimikkoui.weather_widget_feature" title="兽耳天气" titlesectionname="M" usinglowresicon="false">
+        <GroupItem classname="com.mimikko.mimikkoui.weather_widget_feature.plugins.PreviousWeatherTimePlugin" packagename="com.mimikko.mimikkoui.weather_widget_feature" />
+        <GroupItem classname="com.mimikko.mimikkoui.weather_widget_feature.plugins.LauncherWeatherTimePlugin" packagename="com.mimikko.mimikkoui.weather_widget_feature.plugins" />
+    </Group>
+    <Group iconbitmapresourcesname="ic_launcher_foreground" packagename="com.mimikko.mimikkoui.weather_widget_feature" title="兽耳天气" titlesectionname="M" usinglowresicon="false">
+        <GroupItem classname="com.mimikko.mimikkoui.weather_widget_feature.plugins.BottleInWeatherTimePlugin" packagename="com.mimikko.mimikkoui.weather_widget_feature.plugins" />
+        <GroupItem classname="com.mimikko.mimikkoui.weather_widget_feature.plugins.BottleOutWeatherTimePlugin" packagename="com.mimikko.mimikkoui.weather_widget_feature.plugins" />
+    </Group>
+    <Group iconbitmapresourcesname="ic_launcher_foreground" packagename="com.mimikko.mimikkoui.weather_widget_feature" title="兽耳VIP天气" titlesectionname="M" usinglowresicon="false">
+        <GroupItem classname="com.mimikko.mimikkoui.weather_widget_feature.plugins.StationBoardWeatherTimePlugin" packagename="com.mimikko.mimikkoui.weather_widget_feature.plugins" />
+    </Group>
+    <Group iconbitmapresourcesname="ic_launcher_foreground" packagename="com.mimikko.mimikkoui.servant_board_feature.widgets" title="助手语音" titlesectionname="Z" usinglowresicon="false">
+        <GroupItem classname="com.mimikko.mimikkoui.servant_board_feature.widgets.ServantBoardContainer" packagename="com.mimikko.mimikkoui.servant_board_feature.widgets" />
+    </Group>
+</MimikkoSpecWidgetsPreview>

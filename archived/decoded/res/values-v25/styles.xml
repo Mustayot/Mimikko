@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="gs" parent="@style/rk" />
+    <style name="gt" parent="@style/rl" />
+    <style name="rk" parent="@android:style/Theme.Material.NoActionBar" />
+    <style name="rl" parent="@android:style/Theme.Material.Light.NoActionBar" />
+</resources>

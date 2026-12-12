@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:orientation="vertical" android:id="@id/x_" android:background="#bf000000" android:paddingTop="5.0dip" android:paddingBottom="5.0dip" android:layout_width="fill_parent" android:layout_height="@dimen/j2">
+        <LinearLayout android:orientation="horizontal" android:id="@id/gn" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginLeft="8.0dip" android:layout_weight="1.0">
+            <ImageView android:layout_gravity="center_vertical" android:background="@drawable/t8" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="centerCrop" />
+            <TextView android:textSize="16.0sp" android:layout_gravity="bottom" android:id="@id/go" android:paddingLeft="8.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/rp" />
+        </LinearLayout>
+        <View android:layout_width="fill_parent" android:layout_height="6.0dip" />
+        <LinearLayout android:orientation="horizontal" android:id="@id/gp" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginLeft="8.0dip" android:layout_weight="1.0">
+            <ImageView android:layout_gravity="center_vertical" android:background="@drawable/t_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:scaleType="centerCrop" />
+            <TextView android:textSize="16.0sp" android:layout_gravity="bottom" android:id="@id/gs" android:paddingLeft="8.0dip" android:paddingBottom="3.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ro" />
+        </LinearLayout>
+    </LinearLayout>
+</RelativeLayout>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="e">24.0dip</dimen>
+    <dimen name="f">80.0dip</dimen>
+    <dimen name="g">64.0dip</dimen>
+    <dimen name="h">8.0dip</dimen>
+    <dimen name="i">8.0dip</dimen>
+    <dimen name="a1">580.0dip</dimen>
+    <dimen name="bc">16.0dip</dimen>
+    <dimen name="be">20.0dip</dimen>
+    <dimen name="bv">525.0dip</dimen>
+    <dimen name="bw">850.0dip</dimen>
+    <dimen name="c7">12.0dip</dimen>
+    <dimen name="f2">320.0dip</dimen>
+    <dimen name="f5">0.0dip</dimen>
+    <dimen name="f6">2.0dip</dimen>
+    <dimen name="f8">24.0dip</dimen>
+    <dimen name="f9">576.0dip</dimen>
+    <dimen name="f_">320.0dip</dimen>
+    <item type="dimen" name="fc">@dimen/fb</item>
+    <dimen name="ff">160.0dip</dimen>
+    <dimen name="g5">-1000.0dip</dimen>
+    <dimen name="p8">56.0dip</dimen>
+</resources>

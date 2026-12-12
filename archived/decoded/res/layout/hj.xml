@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:paddingTop="6.0dip" android:paddingBottom="6.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.constraint.ConstraintLayout android:layout_gravity="center" android:id="@id/aes" android:layout_width="wrap_content" android:layout_height="wrap_content">
+        <ImageView android:id="@id/aer" android:layout_width="60.0dip" android:layout_height="60.0dip" app:lg="z4" app:ll="1:1" app:lm="z4" app:m5="z4" app:m8="z4" />
+    </android.support.constraint.ConstraintLayout>
+    <TextView android:textSize="13.0sp" android:textColor="@color/jz" android:id="@id/aet" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="17.0dip" android:layout_marginStart="7.0dip" android:layout_toEndOf="@id/aes" />
+    <TextView android:textSize="11.0sp" android:textColor="@color/l9" android:id="@id/aeq" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_below="@id/aet" android:layout_marginStart="7.0dip" android:layout_toStartOf="@id/aeo" android:layout_toEndOf="@id/aes" />
+    <com.mimikko.mimikkoui.ui_toolkit_library.button.StateButton android:textSize="11.0sp" android:textColor="@android:color/white" android:layout_gravity="center" android:id="@id/aeo" android:visibility="gone" android:layout_width="52.0dip" android:layout_height="22.0dip" android:minWidth="0.0dip" android:minHeight="0.0dip" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:r8="4.0dip" style="@style/ew" />
+    <com.mimikko.mimikkoui.ui_toolkit_library.button.StateButton android:textSize="11.0sp" android:textColor="@android:color/white" android:gravity="center" android:id="@id/aep" android:layout_width="17.0dip" android:layout_height="17.0dip" android:layout_marginTop="17.0dip" android:text="1" android:layout_marginStart="4.0dip" android:layout_toEndOf="@id/aet" app:r8="9.0dip" style="@style/ew" />
+    <TextView android:textSize="11.0sp" android:gravity="center|right" android:id="@id/aen" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="17.0dip" android:layout_alignParentRight="true" android:layout_toEndOf="@id/aep" />
+</RelativeLayout>

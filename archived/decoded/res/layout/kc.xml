@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/p9" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="48.0dip" android:paddingStart="16.0dip" android:paddingEnd="10.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="13.0dip" layout="@layout/kg" />
+    <TextView android:id="@id/a92" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0" style="@style/h8" />
+    <LinearLayout android:gravity="end|center" android:orientation="horizontal" android:id="@id/afr" android:layout_width="wrap_content" android:layout_height="fill_parent" android:paddingStart="16.0dip">
+        <TextView android:textColor="@color/ko" android:gravity="start|center" android:id="@id/a7_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textAlignment="viewStart" android:paddingEnd="5.0dip" style="@style/h7" />
+        <android.support.v7.widget.AppCompatImageView android:id="@id/mv" android:layout_width="wrap_content" android:layout_height="wrap_content" app:tp="@drawable/dk" />
+    </LinearLayout>
+</LinearLayout>

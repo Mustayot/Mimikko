@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:background="@color/hx" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:padding="5.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <android.support.v7.widget.AppCompatImageView android:layout_width="20.0dip" android:layout_height="20.0dip" app:tp="@drawable/ix" />
+        <TextView android:textSize="13.0sp" android:textColor="#ff333333" android:gravity="center" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="5.0dip" android:text="@string/a_i" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:id="@id/uc" android:paddingTop="5.0dip" android:paddingBottom="10.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <TextView android:textSize="18.0sp" android:textColor="@drawable/oa" android:gravity="center_horizontal" android:id="@id/ab0" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/a_l" android:layout_weight="1.0" />
+        <TextView android:textSize="24.0sp" android:textColor="@drawable/oa" android:gravity="center_horizontal" android:id="@id/aaz" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/a_k" android:layout_weight="1.0" />
+        <TextView android:textSize="32.0sp" android:textColor="@drawable/oa" android:gravity="center_horizontal" android:id="@id/aay" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/a_j" android:layout_weight="1.0" />
+    </LinearLayout>
+</LinearLayout>

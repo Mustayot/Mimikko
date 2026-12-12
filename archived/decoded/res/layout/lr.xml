@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aigestudio="http://schemas.android.com/apk/res-auto">
+    <com.aigestudio.wheelpicker.WheelPicker android:id="@id/a3q" android:layout_width="fill_parent" android:layout_height="150.0dip" android:layout_centerVertical="true" android:layout_marginEnd="20.0dip" android:layout_toStartOf="@id/a8v" aigestudio:y3="true" aigestudio:y6="true" aigestudio:yb="a1z" aigestudio:ye="15.0sp" aigestudio:yk="5" />
+    <TextView android:id="@id/a8v" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=":" android:layout_centerInParent="true" />
+    <com.aigestudio.wheelpicker.WheelPicker android:id="@id/a3u" android:layout_width="fill_parent" android:layout_height="150.0dip" android:layout_centerVertical="true" android:layout_marginStart="20.0dip" android:layout_toEndOf="@id/a8v" aigestudio:y3="true" aigestudio:y6="true" aigestudio:yb="ve" aigestudio:ye="15.0sp" aigestudio:yk="5" />
+</RelativeLayout>

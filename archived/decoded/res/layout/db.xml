@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.mimikkoui.ui_toolkit_library.widget.MToolbar android:id="@id/a9i" android:background="@android:color/white" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="?f"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout android:gravity="center_vertical" android:layout_width="fill_parent" android:layout_height="?f">
+        <android.support.v7.widget.AppCompatImageView android:id="@id/mi" android:background="?si" android:paddingLeft="10.0dip" android:paddingTop="16.0dip" android:paddingRight="10.0dip" android:paddingBottom="16.0dip" android:visibility="gone" android:layout_width="?f" android:layout_height="?f" android:layout_centerVertical="true" android:layout_alignParentStart="true" app:tp="@drawable/d1" />
+        <TextView android:textSize="@dimen/d_" android:textColor="@color/ko" android:gravity="center" android:id="@id/a92" android:paddingLeft="16.0dip" android:paddingRight="16.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" />
+        <TextView android:textSize="@dimen/de" android:textColor="@color/le" android:gravity="center" android:id="@id/wu" android:visibility="gone" android:layout_width="?f" android:layout_height="?f" android:layout_centerVertical="true" android:paddingEnd="10.0dip" android:layout_alignParentEnd="true" />
+        <android.support.v7.widget.AppCompatImageView android:id="@id/a21" android:background="?si" android:paddingLeft="10.0dip" android:paddingTop="16.0dip" android:paddingRight="10.0dip" android:paddingBottom="16.0dip" android:visibility="gone" android:layout_width="?f" android:layout_height="?f" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+    </RelativeLayout>
+</com.mimikko.mimikkoui.ui_toolkit_library.widget.MToolbar>

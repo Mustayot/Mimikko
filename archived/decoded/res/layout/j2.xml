@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.user.function.main.view.VipPrivilegeLayout android:orientation="vertical" android:background="@drawable/c7" android:paddingBottom="20.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/vb" android:padding="13.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <TextView android:textSize="13.0sp" android:textStyle="bold" android:textColor="#ff333333" android:id="@id/ad2" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="会员权益" android:layout_weight="1.0" />
+        <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="12.0sp" android:textColor="#ff999999" android:id="@id/ad1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="更多权益" app:ft="#ff999999" app:fu="@drawable/ij" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/acy" app:g1="@drawable/mt" style="@style/mj" />
+        <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/acw" app:g1="@drawable/mp" style="@style/mj" />
+        <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/acx" app:g1="@drawable/mq" style="@style/mj" />
+        <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/acz" app:g1="@drawable/mu" style="@style/mj" />
+    </LinearLayout>
+    <TextView android:textSize="13.0sp" android:textStyle="bold" android:textColor="#ff333333" android:gravity="center" android:layout_gravity="center_horizontal" android:id="@id/ab4" android:background="@drawable/be" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10.0dip" android:text="立即开通" android:shadowColor="#ffe4dd7f" android:shadowDx="10.0" android:shadowDy="-10.0" android:shadowRadius="10.0" android:paddingStart="30.0dip" android:paddingEnd="30.0dip" />
+</com.mimikko.user.function.main.view.VipPrivilegeLayout>

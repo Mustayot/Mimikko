@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <View android:id="@id/qm" android:background="@color/mg" android:layout_width="1.0dip" android:layout_height="14.0dip" android:layout_marginEnd="5.0dip" app:lg="@id/aal" app:ln="@id/aal" app:m8="@id/aal" />
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/kz" android:id="@id/aal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="1.5dip" android:text="@string/a_a" android:shadowColor="@color/kz" android:shadowDx="0.0" android:shadowDy="0.0" android:shadowRadius="10.0" app:lh="@id/aam" app:m5="@id/aam" />
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/kz" android:id="@id/aam" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="15.0dip" android:text="@string/a_b" android:shadowColor="@color/kz" android:shadowDx="0.0" android:shadowDy="0.0" android:shadowRadius="10.0" app:lh="@id/a1y" app:m5="@id/a1y" />
+    <RadioGroup android:orientation="vertical" android:id="@id/a1y" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lh="@id/a1f" app:lm="z4" app:m5="z4" app:m8="z4">
+        <RadioButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/a18" android:background="@drawable/cx" android:layout_width="129.0dip" android:layout_height="29.0dip" android:checked="true" android:button="@null" android:text="@string/a_u" />
+        <RadioButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/a15" android:background="@drawable/cx" android:layout_width="129.0dip" android:layout_height="29.0dip" android:layout_marginTop="10.0dip" android:button="@null" android:text="@string/a8t" />
+    </RadioGroup>
+    <RelativeLayout android:id="@id/a1f" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="30.0dip" android:layout_marginStart="20.0dip" android:layout_marginEnd="20.0dip" app:lg="z4" app:lm="z4" app:m5="z4">
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/du" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentLeft="true" app:ch="@drawable/m0" app:jo="true" />
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/dv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentRight="true" app:ch="@drawable/m3" app:jo="false" />
+    </RelativeLayout>
+</android.support.constraint.ConstraintLayout>

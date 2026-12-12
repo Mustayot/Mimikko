@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.v7.widget.ActionBarOverlayLayout android:id="@id/gg" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include layout="@layout/u" />
+    <android.support.v7.widget.ActionBarContainer android:gravity="top" android:id="@id/o" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_alignParentTop="true" android:touchscreenBlocksFocus="true" android:keyboardNavigationCluster="true" style="?h">
+        <android.support.v7.widget.Toolbar android:id="@id/m" android:layout_width="fill_parent" android:layout_height="wrap_content" app:pe="@string/i" style="?wt" />
+        <android.support.v7.widget.ActionBarContextView android:theme="?l" android:id="@id/u" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" style="?a5" />
+    </android.support.v7.widget.ActionBarContainer>
+</android.support.v7.widget.ActionBarOverlayLayout>

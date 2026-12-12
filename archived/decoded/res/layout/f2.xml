@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:id="@id/u4" android:background="@android:color/white" android:paddingTop="@dimen/kj" android:paddingRight="@dimen/kj" android:paddingBottom="@dimen/kj" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <com.mimikko.mimikkoui.note.widgets.SimpleToolbar android:id="@id/u5" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="40.0dip" />
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_centerInParent="true">
+            <com.mimikko.mimikkoui.note.ui.pswd.InputPswdView android:layout_gravity="center" android:id="@id/aef" android:layout_width="wrap_content" android:layout_height="wrap_content" app:j_="#ff333333" app:ja="3.0dip" app:jb="true" app:jc="20.0dip" app:jd="#ff666666" app:je="13.0sp" app:jg="#fff7657c" app:jh="50.0dip" app:ji="4" app:jj="30.0dip" app:jk="30.0dip" />
+            <TextView android:textSize="17.0sp" android:textColor="#fff7657c" android:gravity="center_horizontal" android:id="@id/ab7" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="30.0dip" android:text="@string/gm" />
+            <TextView android:textSize="11.0sp" android:textColor="#ffb8b8b8" android:gravity="center_horizontal" android:id="@id/aa6" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="15.0dip" android:text="@string/ky" />
+        </LinearLayout>
+    </RelativeLayout>
+</FrameLayout>

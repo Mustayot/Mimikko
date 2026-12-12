@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.folder.Folder android:orientation="vertical" android:background="@drawable/ov" android:layout_width="wrap_content" android:layout_height="wrap_content" android:elevation="5.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <com.android.launcher3.folder.FolderPagedView android:id="@id/l0" android:paddingLeft="8.0dip" android:paddingTop="16.0dip" android:paddingRight="8.0dip" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" launcher:pz="@id/l4" />
+    <LinearLayout android:orientation="horizontal" android:id="@id/l1" android:paddingLeft="12.0dip" android:paddingRight="12.0dip" android:clipChildren="false" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <com.android.launcher3.ExtendedEditText android:textSize="@dimen/hx" android:textStyle="bold" android:textColor="?android:textColorTertiary" android:textColorHighlight="?vo" android:textColorHint="?android:textColorHint" android:gravity="center_horizontal" android:layout_gravity="center_vertical" android:id="@id/l3" android:background="@android:color/transparent" android:paddingTop="@dimen/hw" android:paddingBottom="@dimen/hv" android:layout_width="0.0dip" android:layout_height="wrap_content" android:hint="@string/kp" android:singleLine="true" android:layout_weight="1.0" android:imeOptions="flagNoExtractUi" android:fontFamily="sans-serif-condensed" />
+        <com.android.launcher3.pageindicators.PageIndicatorDots android:layout_gravity="center_vertical" android:id="@id/l4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:elevation="1.0dip" />
+    </LinearLayout>
+</com.android.launcher3.folder.Folder>

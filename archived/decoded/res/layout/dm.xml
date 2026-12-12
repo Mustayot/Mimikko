@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.shortcuts.DeepShortcutView android:theme="@style/h3" android:layout_width="@dimen/cu" android:layout_height="@dimen/ct"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <com.android.launcher3.shortcuts.DeepShortcutTextView android:textSize="14.0sp" android:textColor="?android:textColorPrimary" android:gravity="start|center" android:id="@id/ea" android:background="?android:selectableItemBackground" android:drawablePadding="@dimen/e4" android:drawableEnd="@drawable/cj" android:fontFamily="sans-serif" android:textAlignment="viewStart" android:paddingStart="@dimen/e9" android:paddingEnd="@dimen/m1" launcher:ir="a62" launcher:iw="@dimen/e5" launcher:l1="true" style="@style/e8" />
+    <View android:layout_gravity="start|center" android:id="@id/mu" android:layout_width="@dimen/e5" android:layout_height="@dimen/e5" android:layout_marginStart="@dimen/m2" />
+    <View android:layout_gravity="end|bottom|center" android:id="@id/hh" android:background="?qn" android:visibility="gone" android:layout_width="@dimen/e6" android:layout_height="@dimen/m0" />
+</com.android.launcher3.shortcuts.DeepShortcutView>

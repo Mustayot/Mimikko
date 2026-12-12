@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<NoteLetters
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_0" bgUri="color://Note_Letter/#ffffff" desc="默认" id="10000" thumbUri="drawable://Note_Letter/note_thumb_letter_0" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_1" bgUri="color://Note_Letter/#FFE5E5" desc="粉色" id="10001" thumbUri="drawable://Note_Letter/note_thumb_letter_1" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_2" bgUri="color://Note_Letter/#CAE8FE" desc="蓝色" id="10002" thumbUri="drawable://Note_Letter/note_thumb_letter_2" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_03" bgUri="drawable://Note_Letter/note_letter_vip_03" desc="bilibili蓝色" id="1003" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_03" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_01" bgUri="drawable://Note_Letter/note_letter_vip_01" desc="bilibili粉色" id="1001" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_01" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_02" bgUri="drawable://Note_Letter/note_letter_vip_02" desc="bilibili黄色" id="1002" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_02" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_12" bgUri="drawable://Note_Letter/note_letter_12" desc="趴趴米露可" id="10012" thumbUri="drawable://Note_Letter/note_thumb_letter_12" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_13" bgUri="drawable://Note_Letter/note_letter_13" desc="趴趴奈姆利" id="10013" thumbUri="drawable://Note_Letter/note_thumb_letter_13" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_14" bgUri="drawable://Note_Letter/note_letter_14" desc="趴趴梦梦奈" id="10014" thumbUri="drawable://Note_Letter/note_thumb_letter_14" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_04" bgUri="drawable://Note_Letter/note_letter_04" desc="能量魔药" id="10004" thumbUri="drawable://Note_Letter/note_thumb_letter_04" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_05" bgUri="drawable://Note_Letter/note_letter_05" desc="爱情魔药" id="10005" thumbUri="drawable://Note_Letter/note_thumb_letter_05" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_06" bgUri="drawable://Note_Letter/note_letter_06" desc="健康魔药" id="10006" thumbUri="drawable://Note_Letter/note_thumb_letter_06" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_07" bgUri="drawable://Note_Letter/note_letter_07" desc="幸运魔药" id="10007" thumbUri="drawable://Note_Letter/note_thumb_letter_07" type="0" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_04" bgUri="drawable://Note_Letter/note_letter_vip_04" desc="沉睡爱丽丝" id="1004" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_04" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_11" bgUri="drawable://Note_Letter/note_letter_vip_11" desc="甜点下午茶" id="1011" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_11" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_10" bgUri="drawable://Note_Letter/note_letter_vip_10" desc="圣诞夜" id="1010" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_10" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_08" bgUri="drawable://Note_Letter/note_letter_vip_08" desc="午后猫咪" id="1008" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_08" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_06" bgUri="drawable://Note_Letter/note_letter_vip_06" desc="独角兽" id="1006" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_06" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_09" bgUri="drawable://Note_Letter/note_letter_vip_09" desc="森林聚会" id="1009" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_09" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_07" bgUri="drawable://Note_Letter/note_letter_vip_07" desc="海底世界" id="1007" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_07" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_12" bgUri="drawable://Note_Letter/note_letter_vip_12" desc="万圣惊魂" id="1012" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_12" type="1" />
+    <Letter bgThumbUri="drawable://Note_Letter/note_thumb_letter_vip_05" bgUri="drawable://Note_Letter/note_letter_vip_05" desc="春节快乐" id="1005" thumbUri="drawable://Note_Letter/note_thumb_letter_vip_05" type="1" />
+</NoteLetters>

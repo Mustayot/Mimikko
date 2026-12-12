@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/tu" android:background="@drawable/pa" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:paddingStart="16.0dip" style="@style/h9"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/ks" android:gravity="center_vertical" android:id="@id/ac1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="究极封印" android:maxLines="1" android:singleLine="true" android:layout_alignParentLeft="true" />
+    <TextView android:textSize="@dimen/du" android:textColor="@color/kr" android:gravity="center_vertical" android:id="@id/ac2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="究极封印" android:maxLines="1" android:singleLine="true" android:layout_below="@id/ac1" android:layout_alignStart="@id/ac1" />
+    <com.mimikko.mimikkoui.toolkit.widget.SwitchButton android:id="@id/a32" android:layout_width="38.0dip" android:layout_height="22.0dip" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:rz="@color/k9" app:s0="@color/k7" app:s1="@color/c_" app:s2="@color/ka" />
+    <android.support.v7.widget.AppCompatImageView android:id="@id/ru" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:tint="@color/af" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:tp="@drawable/dk" />
+</RelativeLayout>

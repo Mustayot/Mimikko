@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.user.function.main.view.VipLotteryLayout android:background="@drawable/c8" android:padding="12.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:textSize="13.0sp" android:textStyle="bold" android:textColor="@color/ko" android:id="@id/ad0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/ad0" />
+    <TextView android:textSize="11.0sp" android:textStyle="bold" android:textColor="@color/kr" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:text="@string/ad1" android:layout_below="@id/ad0" />
+    <com.airbnb.lottie.LottieAnimationView android:id="@id/sb" android:layout_width="20.0dip" android:layout_height="30.0dip" android:layout_centerVertical="true" android:layout_marginEnd="10.0dip" android:layout_toStartOf="@id/sc" app:np="true" app:ns="lottie/vip_lottery_01.json" app:nu="true" />
+    <com.airbnb.lottie.LottieAnimationView android:id="@id/sc" android:layout_width="20.0dip" android:layout_height="30.0dip" android:layout_centerVertical="true" android:layout_marginEnd="10.0dip" android:layout_toStartOf="@id/sd" app:np="true" app:ns="lottie/vip_lottery_02.json" app:nu="true" />
+    <com.airbnb.lottie.LottieAnimationView android:id="@id/sd" android:layout_width="20.0dip" android:layout_height="30.0dip" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:np="true" app:ns="lottie/vip_lottery_03.json" app:nu="true" />
+</com.mimikko.user.function.main.view.VipLotteryLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="a1">440.0dip</dimen>
+    <item type="dimen" name="a6">60.000004%</item>
+    <item type="dimen" name="a7">90.0%</item>
+    <item type="dimen" name="a8">60.000004%</item>
+    <item type="dimen" name="a9">90.0%</item>
+    <item type="dimen" name="ab">55.000008%</item>
+    <item type="dimen" name="ac">79.99999%</item>
+</resources>

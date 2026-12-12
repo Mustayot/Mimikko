@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<profiles xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <profile launcher:fa="@xml/j" launcher:i8="1" launcher:iq="54.0" launcher:iz="13.0" launcher:pd="4x4" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="4" />
+    <profile launcher:fa="@xml/j" launcher:i8="2" launcher:iq="54.0" launcher:iz="13.0" launcher:pd="5x4" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="5" />
+    <profile launcher:fa="@xml/j" launcher:i8="3" launcher:iq="54.0" launcher:iz="13.0" launcher:pd="4x5" launcher:pm="5" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="4" />
+    <profile launcher:fa="@xml/k" launcher:i8="4" launcher:iq="54.0" launcher:iz="13.0" launcher:pd="5x5" launcher:pm="5" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="5" />
+    <profile launcher:fa="@xml/j" launcher:i8="5" launcher:iq="54.0" launcher:iz="13.0" launcher:pd="6x4" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="6" />
+    <profile launcher:fa="@xml/k" launcher:i8="6" launcher:iq="54.0" launcher:iz="13.0" launcher:pd="6x5" launcher:pm="5" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="6" />
+</profiles>

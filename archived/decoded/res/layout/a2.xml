@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView android:background="@color/da" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ImageView android:id="@id/nq" android:layout_width="114.0dip" android:layout_height="96.0dip" android:layout_marginTop="20.0dip" android:layout_marginBottom="20.0dip" android:tint="@color/c_" app:tp="@drawable/hl" />
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <TextView android:gravity="end" android:text="@string/b5" android:layout_weight="1.0" style="@style/qx" />
+            <TextView android:gravity="start" android:text="@string/b4" android:layout_weight="1.5" style="@style/qx" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="10.0dip">
+            <TextView android:gravity="end" android:text="@string/b3" android:layout_weight="1.0" style="@style/qx" />
+            <TextView android:gravity="start" android:text="@string/b2" android:layout_weight="1.5" style="@style/qx" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="10.0dip">
+            <TextView android:gravity="end" android:text="@string/b1" android:layout_weight="1.0" style="@style/qx" />
+            <TextView android:gravity="start" android:text="@string/b0" android:layout_weight="1.5" style="@style/qx" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="10.0dip">
+            <TextView android:gravity="end" android:text="@string/ax" android:layout_weight="1.0" style="@style/qx" />
+            <TextView android:gravity="start" android:text="@string/aw" android:layout_weight="1.5" style="@style/qx" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="10.0dip">
+            <TextView android:gravity="end" android:text="@string/az" android:layout_weight="1.0" style="@style/qx" />
+            <TextView android:textColor="@color/c_" android:gravity="start" android:id="@id/acp" android:text="@string/ay" android:layout_weight="1.5" style="@style/qx" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

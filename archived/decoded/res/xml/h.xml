@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<favorites
+  xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
+    <folders launcher:container="-100" launcher:screen="0">
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r5" launcher:x="0" launcher:y="0">
+            <folderapp launcher:componentName="tv.danmaku.bili/.ui.splash.SplashActivity" />
+            <folderapp launcher:componentName="com.qq.ac.android/.ui.SplashActivity" />
+            <folderapp launcher:componentName="com.ximalaya.ting.android/.activity.Iogin.WelcomeActivity" />
+            <folderapp launcher:componentName="fm.qingting.qtradio/.WelcomeActivity" />
+            <folderapp launcher:componentName="com.yibasan.lizhifm/.activities.EntryPointActivity" />
+            <folderapp launcher:componentName="com.tencent.qqmusic/.activity.AppStarterActivity" />
+            <folderapp launcher:componentName="com.duomi.android/.DMLauncher" />
+            <folderapp launcher:componentName="com.kanjian.music/.ui.activity.other.SplashActivity" />
+            <folderapp launcher:componentName="com.letv.android.client/.activity.SplashActivity" />
+            <folderapp launcher:componentName="cn.kuwo.player/.activities.EntryActivity" />
+            <folderapp launcher:componentName="com.kugou.android/.app.splash.SplashActivityy" />
+            <folderapp launcher:componentName="com.youku.phone/.ActivityWelcome" />
+            <folderapp launcher:componentName="com.tencent.qqlive/.ona.activity.WelcomeActivity" />
+            <folderapp launcher:componentName="vmovier.com.activity/.ui.login.SplashActivity" />
+            <folderapp launcher:componentName="com.netease.cloudmusic/.activity.LoadingActivity" />
+            <folderapp launcher:componentName="com.yinyuetai.ui/.activity.SplashActivity" />
+            <folderapp launcher:componentName="fm.xiami.main/.SplashActivity" />
+            <folderapp launcher:componentName="com.qiyi.video/.WelcomeActivity" />
+            <folderapp launcher:componentName="com.gwsoft.imusic.controller/.LoadingActivity" />
+            <folderapp launcher:componentName="com.xilu.wybz/.ui.SplashAcitivity" />
+            <folderapp launcher:componentName="com.meizu.media.music/.MusicActivity" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r2" launcher:x="1" launcher:y="0">
+            <folderapp launcher:componentName="com.meitu.meiyancamera/.MyxjActivity" />
+            <folderapp launcher:componentName="com.meitu.meipaimv/.StartupActivity" />
+            <folderapp launcher:componentName="my.beautyCamera/.PocoCamera" />
+            <folderapp launcher:componentName="com.baiwang.styleinstabox/.activity.Main3Activity" />
+            <folderapp launcher:componentName="com.cyberlink.youperfect/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.smartereye.xiaoka/.navigation.NaviActivity" />
+            <folderapp launcher:componentName="com.ucamera.ucam/.StartupActivity" />
+            <folderapp launcher:componentName="com.meitu.kankan/.GalleryPickerActivity" />
+            <folderapp launcher:componentName="com.by.butter.camera/.activity.SplashScreenActivity" />
+            <folderapp launcher:componentName="com.commsource.beautyplus/.HomeActivity" />
+            <folderapp launcher:componentName="com.happybees.watermark/.activity.SplashFragmentAct" />
+            <folderapp launcher:componentName="vStudio.Android.Camera360/.activity.CameraActivity" />
+            <folderapp launcher:componentName="com.wantu.activity/.SplashScreenActivity" />
+            <folderapp launcher:componentName="com.meitu.makeup/.startup.activity.MakeupStartupActivity" />
+            <folderapp launcher:componentName="com.tencent.ttpic/.module.MainActivity" />
+            <folderapp launcher:componentName="com.rcplatform.fontphoto/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.mt.mtxx.mtxx/.TopViewActivity" />
+            <folderapp launcher:componentName="me.airtake/.camera2.CameraActivity" />
+            <folderapp launcher:componentName="my.PCamera/.PocoCamera" />
+            <folderapp launcher:componentName="com.meitu.poster/.startup.SplashActivity" />
+            <folderapp launcher:componentName="com.cyworld.camera/.CameraMain" />
+            <folderapp launcher:componentName="com.jike.searchimage/.ui.ActivityMain" />
+            <folderapp launcher:componentName="com.mt.mttt/.activity.MtttActivity" />
+            <folderapp launcher:componentName="com.mt.mtgif/.ActivityTopView" />
+            <folderapp launcher:componentName="com.cam001.crazyface/.StartActivity" />
+            <folderapp launcher:componentName="com.rongcai.show/.LaunchActivity" />
+            <folderapp launcher:componentName="com.immomo.momo/.android.activity.WelcomeActivity" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r8" launcher:x="2" launcher:y="0">
+            <folderapp launcher:componentName="com.tencent.mobileqq/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.baidu.tieba/.LogoActivity" />
+            <folderapp launcher:componentName="com.tencent.mm/com.tencent.mm.ui.LauncherUI" />
+            <folderapp launcher:componentName="com.sina.weibo/.SplashActivity" />
+            <folderapp launcher:componentName="com.huajiao/.cover.CoverActivity" />
+            <folderapp launcher:componentName="com.panda.videoliveplatform/.activity.WelcomeActivity" />
+            <folderapp launcher:componentName="com.meelive.ingkee/.v1.ui.activity.IngkeeLauncher" />
+            <folderapp launcher:componentName="com.blinnnk.kratos/.view.activity.MainActivity" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r3" launcher:x="3" launcher:y="0">
+            <folderapp launcher:componentName="com.tencent.peng/.RedGame" />
+            <folderapp launcher:componentName="com.tencent.tmgp.cf/.AFMainActivity" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r7" launcher:x="0" launcher:y="1">
+            <folderapp launcher:componentName="com.jingdong.app.mall/.main.MainActivity" />
+            <folderapp launcher:componentName="com.tmall.wireless/.maintab.module.TMMainTabActivity" />
+            <folderapp launcher:componentName="com.achievo.vipshop/.activity.LodingActivity" />
+            <folderapp launcher:componentName="com.suning.mobile.ebuy/.base.host.InitialActivit" />
+            <folderapp launcher:componentName="com.ricebook.highgarden/.ui.LandingActivity" />
+            <folderapp launcher:componentName="com.ganji.android/.control.LaunchActivity" />
+            <folderapp launcher:componentName="com.wanmeizhensuo.zhensuo/.module.personal.ui.SplashActivity" />
+            <folderapp launcher:componentName="com.feiniu.market/.start.activity.WelcomeActivity" />
+            <folderapp launcher:componentName="com.dangdang.buy2/.StratupActivity" />
+            <folderapp launcher:componentName="com.juanpi.ui/.JPWelcomeActivity" />
+            <folderapp launcher:componentName="com.husor.mizhe/.activiry.SplashActivity" />
+            <folderapp launcher:componentName="com.husor.beibei/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.taobao.taobao/com.taobao.tao.welcome.Welcome" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r_" launcher:x="1" launcher:y="1">
+            <folderapp launcher:componentName="com.and.colourmedia.ewifi/.activity.LogoActivity" />
+            <folderapp launcher:componentName="com.intsig.camscanner/.WelcomeActivity" />
+            <folderapp launcher:componentName="com.screeclibinvoke/.ui.activity.AppstartActivity" />
+            <folderapp launcher:componentName="com.zxm.getappclassname/.GetMainActivity" />
+            <folderapp launcher:componentName="com.tsf.shell/.ShellActivity" />
+            <folderapp launcher:componentName="com.baidu.searchbo×/.SplashActivity" />
+            <folderapp launcher:componentName="com.iflytek.inputmethod/.LauncherActivity" />
+            <folderapp launcher:componentName="com.UCMobile/.main.UCMobile" />
+            <folderapp launcher:componentName="com.liulishuo.engzo/.app.activity.LauncherActivity" />
+            <folderapp launcher:componentName="com.youdao.dict/.activity.LaunchActivity" />
+            <folderapp launcher:componentName="cn.dict.android.pro/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.esbook.reader/.activity.ActLoading" />
+            <folderapp launcher:componentName="com.fenbi.android.solar/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.duia.cet6/.ui.welcome.WelcomeActivity" />
+            <folderapp launcher:componentName="com.baidu.homework/.activity.init.InitActivity" />
+            <folderapp launcher:componentName="com.youdao.translator/.activity.LaunchActivity" />
+            <folderapp launcher:componentName="cn.com.langeasy.LangEasyLexis/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.shanbay.words/.startup.SplashActivity" />
+            <folderapp launcher:componentName="com.wenba.bangbang/.activity.CoverActivity" />
+            <folderapp launcher:componentName="com.sogou.activity.src/.SplashActivity" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r6" launcher:x="2" launcher:y="1">
+            <folderapp launcher:componentName="com.tencent.reading/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.tencent.news/.activity.SplashActivity" />
+            <folderapp launcher:componentName="bubei.tingshu/.ui.LOGOActivity" />
+            <folderapp launcher:componentName="com.ss.android.essay.joke/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.zhihu.android/.app.ui.activity.LauncherActivity" />
+            <folderapp launcher:componentName="com.ruguoapp.jike/.business.main.ui.SplashActivity" />
+            <folderapp launcher:componentName="com.pianke.client/.ui.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.ss.dndroid.article.news/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.kuaikan.comic/.ui.LaunchActivity" />
+            <folderapp launcher:componentName="com.qdaily.ui/.LauncherActivity" />
+            <folderapp launcher:componentName="com.ushaqi.zhuishushenqi/.ui.SplashActivity" />
+            <folderapp launcher:componentName="com.qq.reader/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.budejie.www/.activity.LaucherActivity" />
+            <folderapp launcher:componentName="com.happyjuzi.apps.juzi/.MainActivity" />
+            <folderapp launcher:componentName="com.sohu.newsclient/.app.SplashActivity" />
+            <folderapp launcher:componentName="com.wallstreetcn.news/.Root.SplashActivity" />
+            <folderapp launcher:componentName="com.hupu.games/.activity.LaunchActivity" />
+        </folder>
+        <folder launcher:container="-100" launcher:screen="0" launcher:title="@string/r4" launcher:x="3" launcher:y="1">
+            <folderapp launcher:componentName="com.eg.android.AlipayGphone/.AlipayLogin" />
+            <folderapp launcher:componentName="com.sankuai.meituan/.activity.Welcome" />
+            <folderapp launcher:componentName="com.sankuai.meituan.takeoutnew/.ui.page.boot.WelcomeActivity" />
+            <folderapp launcher:componentName="me.ele/.Launcher" />
+            <folderapp launcher:componentName="com.diguayouxi/.ui.FirstActivity" />
+            <folderapp launcher:componentName="ctrip.android.view/.home.CtripDeclarationActivity" />
+            <folderapp launcher:componentName="com.gotokeep.keep/.activity.SplashActivity" />
+            <folderapp launcher:componentName="com.fittimellc.fittime/.module.entry.splash.SplashActivity" />
+            <folderapp launcher:componentName="com.moji.mjweather/.LauncherActivity" />
+            <folderapp launcher:componentName="com.tencent.map/.WelcomeActivity" />
+            <folderapp launcher:componentName="com.baidu.netdisk/.ui.Navigate" />
+        </folder>
+    </folders>
+</favorites>

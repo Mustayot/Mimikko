@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/od" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="185.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.makeramen.roundedimageview.RoundedImageView android:id="@id/o9" android:layout_width="fill_parent" android:layout_height="150.0dip" android:layout_margin="@dimen/g0" app:rm="6.0dip" />
+    <View android:background="@drawable/o9" android:layout_width="fill_parent" android:layout_height="150.0dip" android:layout_margin="5.0dip" />
+    <TextView android:textSize="12.0sp" android:textColor="@android:color/white" android:id="@id/oc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12.0dip" android:layout_marginStart="5.0dip" android:layout_alignStart="@id/o9" />
+    <TextView android:textSize="12.0sp" android:textColor="@color/kr" android:id="@id/o_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_below="@id/o9" android:layout_marginStart="5.0dip" android:layout_alignStart="@id/o9" />
+    <View android:id="@id/oa" android:layout_width="60.0dip" android:layout_height="wrap_content" android:layout_below="@id/o9" android:layout_alignParentBottom="true" android:layout_alignParentEnd="true" />
+    <android.support.v7.widget.AppCompatImageView android:id="@id/ob" android:layout_width="16.0dip" android:layout_height="16.0dip" android:layout_below="@id/o9" android:layout_alignEnd="@id/o9" app:tp="@drawable/d2" />
+</RelativeLayout>

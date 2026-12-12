@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:id="@id/t6" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="20.0dip" android:layout_marginTop="30.0dip">
+        <View android:background="@color/mg" android:layout_width="1.0dip" android:layout_height="10.0dip" />
+        <TextView android:layout_marginLeft="5.0dip" android:text="@string/bz" style="@style/qr" />
+    </LinearLayout>
+    <RelativeLayout android:background="@drawable/ag" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginLeft="15.0dip" android:layout_marginTop="10.0dip" android:layout_marginRight="15.0dip" android:layout_marginBottom="20.0dip" android:layout_above="@id/a26" android:layout_below="@id/t6">
+        <WebView android:scrollbarSize="8.0dip" android:scrollbarThumbVertical="@drawable/p5" android:scrollbarTrackVertical="@drawable/p6" android:id="@id/af2" android:background="@color/lj" android:scrollbars="vertical" android:fadingEdge="none" android:layout_width="fill_parent" android:layout_height="fill_parent" android:overScrollMode="never" />
+    </RelativeLayout>
+    <RelativeLayout android:orientation="horizontal" android:id="@id/a26" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="20.0dip" android:layout_marginRight="20.0dip" android:layout_marginBottom="30.0dip" android:layout_alignParentBottom="true">
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/c4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentLeft="true" app:ch="@drawable/m2" app:jo="true" />
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/c5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentRight="true" app:ch="@drawable/lz" app:jo="false" />
+    </RelativeLayout>
+</RelativeLayout>

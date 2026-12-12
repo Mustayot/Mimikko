@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="g">48.0dip</dimen>
+    <dimen name="bc">12.0dip</dimen>
+    <dimen name="be">14.0dip</dimen>
+    <dimen name="gg">5.5dip</dimen>
+    <dimen name="gm">50.0dip</dimen>
+    <dimen name="gn">44.0dip</dimen>
+    <dimen name="go">18.0dip</dimen>
+    <dimen name="gp">56.0dip</dimen>
+    <dimen name="gq">32.0dip</dimen>
+    <dimen name="gr">6.0dip</dimen>
+    <dimen name="gs">0.0dip</dimen>
+    <dimen name="gu">4.0dip</dimen>
+    <dimen name="gv">48.0dip</dimen>
+    <dimen name="gx">120.0dip</dimen>
+    <dimen name="h1">50.0dip</dimen>
+    <dimen name="h2">74.0dip</dimen>
+    <dimen name="ha">48.0dip</dimen>
+    <dimen name="hc">10.0dip</dimen>
+    <dimen name="hd">24.0dip</dimen>
+    <dimen name="he">58.0dip</dimen>
+    <dimen name="i0">2.0dip</dimen>
+</resources>

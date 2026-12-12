@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:orientation="vertical" android:background="@drawable/wm" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/vs" android:paddingLeft="20.0dip" android:paddingBottom="10.0dip" android:layout_width="180.0dip" android:layout_height="wrap_content" android:layout_alignParentBottom="true">
+        <TextView android:textSize="@dimen/n2" android:textColor="@color/jo" android:id="@id/abz" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/u1" />
+        <TextView android:textSize="@dimen/n2" android:textColor="@color/jo" android:id="@id/ac0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/u2" />
+        <LinearLayout android:gravity="center" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="@dimen/n0" android:layout_marginTop="@dimen/dj">
+            <Button android:textSize="@dimen/n2" android:textColor="@color/jr" android:id="@id/ci" android:tag="btn_dialog_confirm" android:background="@color/jp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a3n" />
+            <Button android:textSize="@dimen/n2" android:textColor="@color/jr" android:id="@id/cc" android:tag="btn_dialog_cancel" android:background="@color/jq" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="@dimen/dj" android:text="@string/a3m" />
+        </LinearLayout>
+        <LinearLayout android:gravity="center" android:orientation="vertical" android:tag="btn_dialog_other" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10.0dip">
+            <TextView android:textSize="@dimen/n3" android:textColor="@color/jp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/u3" />
+            <TextView android:textSize="@dimen/n3" android:textColor="@color/jp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/u4" />
+        </LinearLayout>
+    </LinearLayout>
+</RelativeLayout>

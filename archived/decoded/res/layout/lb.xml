@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="start|center|top" android:orientation="vertical" android:id="@id/z5" android:background="?ss" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include layout="@layout/ld" />
+    <FrameLayout android:id="@id/fl" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="48.0dip">
+        <View android:layout_gravity="top" android:id="@id/a4d" android:background="?st" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="1.0dip" />
+        <android.support.v4.widget.NestedScrollView android:id="@id/a4e" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content">
+                <android.support.v4.widget.Space android:id="@id/a8c" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/ae" />
+                <TextView android:textColor="?sw" android:id="@android:id/message" android:paddingLeft="?ff" android:paddingRight="?ff" android:layout_width="fill_parent" android:layout_height="wrap_content" style="@style/io" />
+                <android.support.v4.widget.Space android:id="@id/a8b" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/nf" />
+            </LinearLayout>
+        </android.support.v4.widget.NestedScrollView>
+        <View android:layout_gravity="bottom" android:id="@id/a4c" android:background="?st" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="1.0dip" />
+    </FrameLayout>
+    <FrameLayout android:id="@id/g1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="48.0dip">
+        <FrameLayout android:id="@id/g0" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+    </FrameLayout>
+    <include android:layout_width="fill_parent" android:layout_height="wrap_content" layout="@layout/lc" />
+</LinearLayout>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:gravity="center_horizontal" android:orientation="vertical" android:paddingLeft="33.0dip" android:paddingRight="33.0dip" style="@style/fv"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <ImageView android:id="@id/wg" android:layout_width="139.0dip" android:layout_height="116.0dip" android:layout_marginTop="62.0dip" android:layout_marginBottom="28.0dip" android:layout_centerHorizontal="true" app:tp="@drawable/hl" />
+    <LinearLayout android:orientation="horizontal" android:id="@id/uv" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_below="@id/wg" android:layout_centerHorizontal="true">
+        <LinearLayout android:orientation="vertical" android:id="@id/zc" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+            <TextView android:textColor="@color/kq" android:layout_gravity="center" android:id="@id/a7x" android:text="@string/x2" style="@style/kk" />
+            <View android:id="@id/a7u" android:background="@color/bg" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginTop="8.0dip" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:id="@id/ht" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+            <TextView android:textColor="@color/kq" android:layout_gravity="center" android:id="@id/a7w" android:text="@string/iz" style="@style/kk" />
+            <View android:id="@id/a7t" android:background="@color/bg" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginTop="8.0dip" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_gravity="center_horizontal" android:orientation="vertical" android:id="@id/ta" android:background="@drawable/b3" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/fn" android:layout_below="@id/uv" android:paddingStart="4.0dip" android:paddingEnd="4.0dip">
+        <android.support.v4.view.ViewPager android:id="@id/aew" android:layout_width="fill_parent" android:layout_height="245.0dip" />
+    </LinearLayout>
+    <com.dd.processbutton.iml.ActionProcessButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/a6e" android:layout_width="fill_parent" android:layout_height="39.69998dip" android:layout_marginTop="22.299988dip" android:text="@string/a68" android:layout_below="@id/ta" android:layout_centerHorizontal="true" app:q_="@color/fe" app:qa="@color/im" app:qb="@color/c_" app:qc="@color/ca" app:qd="@color/ig" app:qe="6.0dip" app:qf="@string/a7b" app:qg="@string/jc" app:qh="@string/q7" style="?android:borderlessButtonStyle" />
+    <TextView android:textSize="12.0sp" android:textColor="@color/kr" android:gravity="center" android:id="@id/aaq" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="11.0dip" android:text="@string/uu" android:layout_alignParentBottom="true" />
+</RelativeLayout>

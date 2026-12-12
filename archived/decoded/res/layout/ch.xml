@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:background="?sh" android:padding="@dimen/bi" style="@style/q9"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/ql" android:layout_width="@dimen/bq" android:layout_height="@dimen/bq" android:scaleType="centerCrop" android:layout_alignParentLeft="true" android:contentDescription="@string/ck" android:layout_alignParentStart="true" />
+    <android.support.v7.widget.AppCompatRadioButton android:id="@id/a11" android:clickable="false" android:layout_alignParentRight="true" android:layout_centerVertical="true" android:layout_alignParentEnd="true" style="@style/q8" />
+    <TextView android:ellipsize="end" android:id="@id/aa9" android:layout_marginLeft="@dimen/bi" android:layout_marginRight="@dimen/bi" android:maxLines="1" android:layout_toLeftOf="@id/a11" android:layout_toRightOf="@id/ql" android:layout_centerVertical="true" android:layout_marginStart="@dimen/bi" android:layout_marginEnd="@dimen/bi" android:layout_toStartOf="@id/a11" android:layout_toEndOf="@id/ql" style="@style/q9" />
+</RelativeLayout>

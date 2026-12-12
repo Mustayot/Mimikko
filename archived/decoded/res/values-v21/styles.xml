@@ -1,0 +1,630 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="d">
+        <item name="android:colorForeground">@color/ac</item>
+        <item name="android:colorControlHighlight">#ffbdbdbd</item>
+        <item name="android:colorPrimary">#ffe0e0e0</item>
+    </style>
+    <style name="e" parent="@style/d">
+        <item name="android:colorForeground">@color/ad</item>
+        <item name="android:colorControlHighlight">#ffdfe1e5</item>
+        <item name="android:colorPrimary">#ff9aa0a6</item>
+    </style>
+    <style name="j" parent="@style/l6">
+        <item name="android:statusBarColor">@color/c_</item>
+    </style>
+    <style name="s" parent="@android:style/TextAppearance.Material" />
+    <style name="t" parent="@android:style/TextAppearance.Material.Body1" />
+    <style name="u" parent="@android:style/TextAppearance.Material.Body2" />
+    <style name="v" parent="@android:style/TextAppearance.Material.Button" />
+    <style name="w" parent="@android:style/TextAppearance.Material.Caption" />
+    <style name="x" parent="@android:style/TextAppearance.Material.Display1" />
+    <style name="y" parent="@android:style/TextAppearance.Material.Display2" />
+    <style name="z" parent="@android:style/TextAppearance.Material.Display3" />
+    <style name="a0" parent="@android:style/TextAppearance.Material.Display4" />
+    <style name="a1" parent="@android:style/TextAppearance.Material.Headline" />
+    <style name="a2" parent="@android:style/TextAppearance.Material.Inverse" />
+    <style name="a3" parent="@android:style/TextAppearance.Material.Large" />
+    <style name="a4" parent="@android:style/TextAppearance.Material.Large.Inverse" />
+    <style name="a5" parent="@android:style/TextAppearance.Material.Medium" />
+    <style name="a6" parent="@android:style/TextAppearance.Material.Medium.Inverse" />
+    <style name="a7" parent="@android:style/TextAppearance.Material.Menu" />
+    <style name="a9" parent="@android:style/TextAppearance.Material.SearchResult.Subtitle" />
+    <style name="a_" parent="@android:style/TextAppearance.Material.SearchResult.Title" />
+    <style name="aa" parent="@android:style/TextAppearance.Material.Small" />
+    <style name="ab" parent="@android:style/TextAppearance.Material.Small.Inverse" />
+    <style name="ac" parent="@android:style/TextAppearance.Material.Subhead" />
+    <style name="ae" parent="@android:style/TextAppearance.Material.Title" />
+    <style name="ai" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Subtitle" />
+    <style name="aj" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Subtitle.Inverse" />
+    <style name="ak" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Title" />
+    <style name="al" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Title.Inverse" />
+    <style name="am" parent="@android:style/TextAppearance.Material.Widget.ActionMode.Subtitle" />
+    <style name="an" parent="@android:style/TextAppearance.Material.Widget.ActionMode.Title" />
+    <style name="ao" parent="@android:style/TextAppearance.Material.Widget.Button" />
+    <style name="at" parent="@style/i1">
+        <item name="android:textSize">@dimen/b9</item>
+        <item name="android:textColor">?android:textColorSecondary</item>
+        <item name="android:fontFamily">@string/a0</item>
+    </style>
+    <style name="au" parent="@android:style/TextAppearance.Material.Widget.PopupMenu.Large" />
+    <style name="av" parent="@android:style/TextAppearance.Material.Widget.PopupMenu.Small" />
+    <style name="aw" parent="@android:style/TextAppearance.Material.Button" />
+    <style name="ax" parent="@android:style/TextAppearance.Material.Widget.TextView.SpinnerItem" />
+    <style name="az" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Subtitle" />
+    <style name="b0" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Title" />
+    <style name="b1" parent="@style/r_" />
+    <style name="b3" parent="@style/ra" />
+    <style name="b8" parent="@style/rb" />
+    <style name="b_" parent="@style/rc" />
+    <style name="bz" parent="@style/rd" />
+    <style name="c4" parent="@style/c5">
+        <item name="android:timePickerDialogTheme">@style/m9</item>
+        <item name="android:datePickerDialogTheme">@style/m9</item>
+        <item name="ae">@style/m_</item>
+        <item name="bi">@style/p3</item>
+        <item name="bj">@style/ou</item>
+        <item name="bl">@style/ox</item>
+        <item name="ct">@style/pd</item>
+        <item name="d3">@style/pb</item>
+        <item name="d7">@style/p_</item>
+        <item name="dx">?e9</item>
+        <item name="e5">@color/dw</item>
+        <item name="e7">@color/dx</item>
+        <item name="hp">@style/pe</item>
+        <item name="o1">@style/oz</item>
+        <item name="o2">@style/p9</item>
+        <item name="ph">@style/pf</item>
+        <item name="tg">?bi</item>
+        <item name="th">@style/pg</item>
+        <item name="uy">@style/pj</item>
+        <item name="vs">@style/ot</item>
+        <item name="wt">@style/ps</item>
+        <item name="xz">android.support.design.theme.MaterialComponentsViewInflater</item>
+    </style>
+    <style name="c7" parent="@style/c8">
+        <item name="android:timePickerDialogTheme">@style/m9</item>
+        <item name="android:datePickerDialogTheme">@style/m9</item>
+        <item name="ae">@style/m_</item>
+        <item name="bi">@style/p3</item>
+        <item name="bj">@style/ou</item>
+        <item name="bl">@style/ow</item>
+        <item name="ct">@style/pd</item>
+        <item name="d3">@style/pb</item>
+        <item name="d7">@style/p_</item>
+        <item name="dx">?e9</item>
+        <item name="e5">@color/dw</item>
+        <item name="e7">@color/dx</item>
+        <item name="hp">@style/pe</item>
+        <item name="o1">@style/oz</item>
+        <item name="o2">@style/p9</item>
+        <item name="ph">@style/pf</item>
+        <item name="tg">?bi</item>
+        <item name="th">@style/pg</item>
+        <item name="uy">@style/pi</item>
+        <item name="vs">@style/ot</item>
+        <item name="wt">@style/ps</item>
+        <item name="xz">android.support.design.theme.MaterialComponentsViewInflater</item>
+    </style>
+    <style name="cn" parent="@android:style/Widget.Material.ActionBar.TabText" />
+    <style name="co" parent="@android:style/Widget.Material.ActionBar.TabView" />
+    <style name="cp" parent="@android:style/Widget.Material.ActionButton" />
+    <style name="cq" parent="@android:style/Widget.Material.ActionButton.CloseMode">
+        <item name="android:minWidth">56.0dip</item>
+    </style>
+    <style name="cr" parent="@android:style/Widget.Material.ActionButton.Overflow" />
+    <style name="cu" parent="@android:style/Widget.Material.AutoCompleteTextView">
+        <item name="android:background">?gi</item>
+    </style>
+    <style name="cv" parent="@android:style/Widget.Material.Button" />
+    <style name="cw" parent="@android:style/Widget.Material.Button.Borderless" />
+    <style name="cx" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textColor">@color/c</item>
+    </style>
+    <style name="d0" parent="@android:style/Widget.Material.Button.Small" />
+    <style name="d1" parent="@android:style/Widget.Material.ButtonBar" />
+    <style name="d3" parent="@android:style/Widget.Material.CompoundButton.CheckBox" />
+    <style name="d4" parent="@android:style/Widget.Material.CompoundButton.RadioButton" />
+    <style name="d8" parent="@android:style/Widget.Material.DropDownItem.Spinner" />
+    <style name="d9" parent="@android:style/Widget.Material.EditText">
+        <item name="android:background">?gi</item>
+    </style>
+    <style name="d_" parent="@android:style/Widget.Material.ImageButton" />
+    <style name="dd" parent="@android:style/Widget.Material.Light.ActionBar.TabText" />
+    <style name="de" parent="@android:style/Widget.Material.Light.ActionBar.TabText" />
+    <style name="df" parent="@android:style/Widget.Material.Light.ActionBar.TabView" />
+    <style name="dg" parent="@android:style/Widget.Material.Light.PopupMenu" />
+    <style name="dh" parent="@style/dg">
+        <item name="android:dropDownHorizontalOffset">-4.0dip</item>
+        <item name="android:overlapAnchor">true</item>
+    </style>
+    <style name="dj" parent="@android:style/Widget.Material.ListPopupWindow" />
+    <style name="dk" parent="@android:style/Widget.Material.ListView" />
+    <style name="dl" parent="@android:style/Widget.Material.ListView.DropDown" />
+    <style name="dm" parent="@style/dk" />
+    <style name="dn" parent="@android:style/Widget.Material.PopupMenu" />
+    <style name="do" parent="@style/dn">
+        <item name="android:dropDownHorizontalOffset">-4.0dip</item>
+        <item name="android:overlapAnchor">true</item>
+    </style>
+    <style name="dq" parent="@android:style/Widget.Material.ProgressBar" />
+    <style name="dr" parent="@android:style/Widget.Material.ProgressBar.Horizontal" />
+    <style name="ds" parent="@android:style/Widget.Material.RatingBar" />
+    <style name="dx" parent="@android:style/Widget.Material.SeekBar" />
+    <style name="dz" parent="@android:style/Widget.Material.Spinner" />
+    <style name="e1" parent="@android:style/Widget.Material.TextView.SpinnerItem" />
+    <style name="e3" parent="@android:style/Widget.Material.Toolbar.Button.Navigation" />
+    <style name="e5" parent="@android:style/Widget">
+        <item name="android:textAppearance">?v4</item>
+        <item name="android:textColor">@color/h_</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:text">@null</item>
+        <item name="android:checkable">false</item>
+        <item name="android:stateListAnimator">@animator/k</item>
+        <item name="cm">@drawable/i0</item>
+        <item name="co">true</item>
+        <item name="cq">@color/h7</item>
+        <item name="cr">16.0dip</item>
+        <item name="cs">6.0dip</item>
+        <item name="cu">@null</item>
+        <item name="cw">24.0dip</item>
+        <item name="cy">true</item>
+        <item name="cz">32.0dip</item>
+        <item name="d4">4.0dip</item>
+        <item name="d5">#00000000</item>
+        <item name="d6">0.0dip</item>
+        <item name="dk">@drawable/i1</item>
+        <item name="dm">2.0dip</item>
+        <item name="dn">18.0dip</item>
+        <item name="do">2.0dip</item>
+        <item name="dp">@color/h8</item>
+        <item name="dq">true</item>
+        <item name="gp">true</item>
+        <item name="is">0.0dip</item>
+        <item name="iy">0.0dip</item>
+        <item name="rj">@color/h9</item>
+        <item name="vr">6.0dip</item>
+        <item name="vy">8.0dip</item>
+    </style>
+    <style name="ea" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:keyboardLayout">@layout/l1</item>
+        <item name="android:colorEdgeEffect">#ff757575</item>
+    </style>
+    <style name="eb" parent="@style/ea">
+        <item name="android:colorAccent">@color/by</item>
+        <item name="ai">#66ffffff</item>
+        <item name="aj">#ccffffff</item>
+        <item name="dx">@color/by</item>
+        <item name="dy">#ff545454</item>
+        <item name="e5">@color/c_</item>
+        <item name="e6">#ff333333</item>
+        <item name="e7">@color/ca</item>
+        <item name="e8">#ff374248</item>
+        <item name="jn">false</item>
+        <item name="jq">false</item>
+        <item name="k8">@layout/l1</item>
+        <item name="ql">#ffffffff</item>
+        <item name="qm">#fff5f5f5</item>
+        <item name="qn">#ffe0e0e0</item>
+        <item name="sh">@drawable/pa</item>
+        <item name="si">?android:selectableItemBackgroundBorderless</item>
+        <item name="vo">#ff545454</item>
+        <item name="vq">#ff545454</item>
+        <item name="yr">@style/pu</item>
+        <item name="z3">#33000000</item>
+        <item name="z4">#44000000</item>
+        <item name="z5">#b0000000</item>
+        <item name="z6">@drawable/st</item>
+        <item name="z7">@android:color/white</item>
+    </style>
+    <style name="fa">
+        <item name="android:textSize">@dimen/hd</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:gravity">center</item>
+        <item name="android:saveEnabled">false</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">@dimen/ha</item>
+        <item name="android:minWidth">@dimen/he</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:alpha">0.0</item>
+        <item name="android:paddingEnd">@dimen/hc</item>
+        <item name="android:elevation">3.0dip</item>
+    </style>
+    <style name="fg">
+        <item name="android:textColorPrimary">?z7</item>
+        <item name="android:textColorSecondary">?z7</item>
+        <item name="android:colorEdgeEffect">?z7</item>
+    </style>
+    <style name="fo" parent="@style/eb">
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+    </style>
+    <style name="fp" parent="@style/fo">
+        <item name="android:textColorPrimary">#ffffffff</item>
+        <item name="android:textColorSecondary">#ffffffff</item>
+        <item name="android:textColorHint">#a0ffffff</item>
+        <item name="android:textColorTertiary">#ccffffff</item>
+        <item name="android:colorControlHighlight">#a0ffffff</item>
+        <item name="android:colorPrimary">#ff333333</item>
+        <item name="ai">#80000000</item>
+        <item name="aj">#7a212121</item>
+        <item name="e8">#ff374248</item>
+        <item name="jn">true</item>
+        <item name="ql">?android:colorPrimary</item>
+        <item name="qm">#ff424242</item>
+        <item name="qn">#ff757575</item>
+        <item name="yr">@style/pv</item>
+    </style>
+    <style name="gc" parent="@style/gn">
+        <item name="android:overlapAnchor">true</item>
+    </style>
+    <style name="ge" parent="@style/l3">
+        <item name="android:backgroundDimAmount">@dimen/lh</item>
+        <item name="android:windowBackground">@drawable/on</item>
+        <item name="android:windowFrame">@null</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowSoftInputMode">adjustPan</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowMinWidthMajor">@dimen/ll</item>
+        <item name="android:windowMinWidthMinor">@dimen/lm</item>
+        <item name="android:windowCloseOnTouchOutside">true</item>
+        <item name="android:windowElevation">@dimen/lj</item>
+        <item name="dx">@color/c_</item>
+        <item name="e5">@color/c_</item>
+    </style>
+    <style name="gf" parent="@style/gk">
+        <item name="android:overlapAnchor">true</item>
+    </style>
+    <style name="gh">
+        <item name="android:textSize">17.0sp</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/pa</item>
+        <item name="android:paddingTop">10.0dip</item>
+        <item name="android:paddingBottom">16.0dip</item>
+        <item name="android:layout_width">0.0dip</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minWidth">146.0dip</item>
+        <item name="android:minHeight">32.0dip</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:layout_weight">1.0</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="gi">
+        <item name="android:backgroundDimAmount">@dimen/lh</item>
+        <item name="android:windowBackground">@null</item>
+        <item name="android:windowFrame">@null</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowSoftInputMode">adjustPan</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowMinWidthMajor">@dimen/ll</item>
+        <item name="android:windowMinWidthMinor">@dimen/lm</item>
+        <item name="android:windowCloseOnTouchOutside">false</item>
+        <item name="android:windowElevation">@dimen/lj</item>
+        <item name="dx">@color/c_</item>
+        <item name="e2">@color/c_</item>
+        <item name="e5">@color/c_</item>
+    </style>
+    <style name="gk" parent="@style/nw">
+        <item name="android:popupElevation">@dimen/lk</item>
+    </style>
+    <style name="gn" parent="@style/gk">
+        <item name="android:actionOverflowMenuStyle">@style/gc</item>
+    </style>
+    <style name="gq">
+        <item name="android:textSize">12.0sp</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:layout_width">0.0dip</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:shadowColor">?z5</item>
+        <item name="android:shadowRadius">2.0</item>
+        <item name="android:drawablePadding">8.0dip</item>
+        <item name="android:layout_weight">1.0</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:stateListAnimator">@animator/p</item>
+        <item name="ft">@android:color/white</item>
+    </style>
+    <style name="gs" parent="@style/re" />
+    <style name="gt" parent="@style/rf" />
+    <style name="gy">
+        <item name="android:colorControlNormal">?e3</item>
+        <item name="android:colorControlActivated">?e1</item>
+        <item name="android:colorButtonNormal">?e0</item>
+        <item name="android:colorControlHighlight">?e2</item>
+        <item name="android:colorPrimary">?e5</item>
+        <item name="android:colorPrimaryDark">?e7</item>
+        <item name="android:colorAccent">?dx</item>
+    </style>
+    <style name="gz" parent="@style/gy" />
+    <style name="h0" parent="@style/gy" />
+    <style name="h2">
+        <item name="android:background">@drawable/cy</item>
+        <item name="android:elevation">@dimen/kr</item>
+        <item name="android:backgroundTint">?qm</item>
+        <item name="android:backgroundTintMode">multiply</item>
+        <item name="android:outlineProvider">none</item>
+    </style>
+    <style name="h3">
+        <item name="android:colorControlHighlight">?qn</item>
+    </style>
+    <style name="jb" parent="@android:style/TextAppearance.Material.Notification" />
+    <style name="jc" parent="@android:style/TextAppearance.Material.Notification.Info" />
+    <style name="jd" parent="@style/jc">
+        <item name="android:textColor">@color/j1</item>
+    </style>
+    <style name="jg" parent="@style/jb">
+        <item name="android:textColor">@color/j1</item>
+    </style>
+    <style name="jh" parent="@android:style/TextAppearance.Material.Notification.Time" />
+    <style name="ji" parent="@style/jh">
+        <item name="android:textColor">@color/j1</item>
+    </style>
+    <style name="jj" parent="@android:style/TextAppearance.Material.Notification.Title" />
+    <style name="jk" parent="@style/jj">
+        <item name="android:textColor">@color/ic</item>
+    </style>
+    <style name="jt" parent="@style/i3">
+        <item name="android:textSize">16.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.03125</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="ju" parent="@style/i2">
+        <item name="android:textSize">14.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.017857144</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="jv" parent="@style/i4">
+        <item name="android:textSize">14.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.08928572</item>
+        <item name="hs">sans-serif-medium</item>
+    </style>
+    <style name="jw" parent="@style/i5">
+        <item name="android:textSize">12.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.033333335</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="jy" parent="@style/i9">
+        <item name="android:textSize">96.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-light</item>
+        <item name="android:letterSpacing">-0.015625</item>
+        <item name="hs">sans-serif-light</item>
+    </style>
+    <style name="jz" parent="@style/i8">
+        <item name="android:textSize">60.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-light</item>
+        <item name="android:letterSpacing">-0.008333334</item>
+        <item name="hs">sans-serif-light</item>
+    </style>
+    <style name="k0" parent="@style/i7">
+        <item name="android:textSize">48.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.0</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="k1" parent="@style/i6">
+        <item name="android:textSize">34.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.007352941</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="k2" parent="@style/i_">
+        <item name="android:textSize">24.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.0</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="k3" parent="@style/iq">
+        <item name="android:textSize">20.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.0125</item>
+        <item name="hs">sans-serif-medium</item>
+    </style>
+    <style name="k4" parent="@style/i1">
+        <item name="android:textSize">12.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">true</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.16666667</item>
+        <item name="hs">sans-serif-medium</item>
+    </style>
+    <style name="k5" parent="@style/io">
+        <item name="android:textSize">16.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.009375</item>
+        <item name="hs">sans-serif</item>
+    </style>
+    <style name="k6" parent="@style/io">
+        <item name="android:textSize">14.0sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.007142857</item>
+        <item name="hs">sans-serif-medium</item>
+    </style>
+    <style name="oi">
+        <item name="android:background">@drawable/r0</item>
+    </style>
+    <style name="oj">
+        <item name="android:textAppearance">?android:textAppearanceButton</item>
+        <item name="android:textSize">@dimen/ko</item>
+        <item name="android:textColor">@color/j2</item>
+    </style>
+    <style name="om" parent="@android:style/Widget">
+        <item name="android:background">?android:colorBackground</item>
+        <item name="android:elevation">@dimen/eo</item>
+        <item name="ba">true</item>
+        <item name="bc">bi</item>
+        <item name="bd">false</item>
+    </style>
+    <style name="oz" parent="@style/mv">
+        <item name="android:textAppearance">?v5</item>
+        <item name="android:textColor">@color/h5</item>
+        <item name="android:paddingLeft">@dimen/jl</item>
+        <item name="android:paddingTop">@dimen/jn</item>
+        <item name="android:paddingRight">@dimen/jm</item>
+        <item name="android:paddingBottom">@dimen/jk</item>
+        <item name="android:insetLeft">0.0dip</item>
+        <item name="android:insetRight">0.0dip</item>
+        <item name="android:insetTop">@dimen/ji</item>
+        <item name="android:insetBottom">@dimen/ji</item>
+        <item name="android:stateListAnimator">@animator/i</item>
+        <item name="b4">@color/h0</item>
+        <item name="f0">@dimen/j_</item>
+        <item name="gp">true</item>
+        <item name="iu">@dimen/jh</item>
+        <item name="j1">@color/h5</item>
+        <item name="rj">@color/h1</item>
+    </style>
+    <style name="p7" parent="@style/oz">
+        <item name="android:stateListAnimator">@animator/j</item>
+    </style>
+    <style name="pu" parent="@android:style/Theme.DeviceDefault.Settings">
+        <item name="android:textColorPrimary">?android:textColorPrimaryInverse</item>
+        <item name="android:textColorSecondary">?android:textColorSecondaryInverse</item>
+        <item name="android:colorEdgeEffect">?android:textColorSecondaryInverse</item>
+    </style>
+    <style name="r8" parent="@android:style/TextAppearance.Material.Widget.PopupMenu.Large" />
+    <style name="r9" parent="@android:style/TextAppearance.Material.Widget.PopupMenu.Small" />
+    <style name="r_" parent="@style/cc">
+        <item name="android:colorControlNormal">?e3</item>
+        <item name="android:colorControlActivated">?e1</item>
+        <item name="android:colorButtonNormal">?e0</item>
+        <item name="android:colorControlHighlight">?e2</item>
+        <item name="android:colorPrimary">?e5</item>
+        <item name="android:colorPrimaryDark">?e7</item>
+        <item name="android:colorAccent">?dx</item>
+        <item name="c">?android:actionBarDivider</item>
+        <item name="d">@drawable/qw</item>
+        <item name="f">?android:actionBarSize</item>
+        <item name="n">?android:actionButtonStyle</item>
+        <item name="s">?android:actionModeBackground</item>
+        <item name="u">?android:actionModeCloseDrawable</item>
+        <item name="a7">?android:actionOverflowButtonStyle</item>
+        <item name="bi">?android:borderlessButtonStyle</item>
+        <item name="c6">?android:buttonStyle</item>
+        <item name="c7">?android:buttonStyleSmall</item>
+        <item name="ck">?android:checkboxStyle</item>
+        <item name="cp">?android:checkedTextViewStyle</item>
+        <item name="fj">?android:dividerHorizontal</item>
+        <item name="fl">?android:dividerVertical</item>
+        <item name="gi">@drawable/i</item>
+        <item name="gj">?android:editTextColor</item>
+        <item name="il">?android:homeAsUpIndicator</item>
+        <item name="nc">?android:listChoiceBackgroundIndicator</item>
+        <item name="nk">?android:listPreferredItemHeightSmall</item>
+        <item name="r7">?android:radioButtonStyle</item>
+        <item name="r9">?android:ratingBarStyle</item>
+        <item name="sh">?android:selectableItemBackground</item>
+        <item name="si">?android:selectableItemBackgroundBorderless</item>
+        <item name="tn">?android:spinnerStyle</item>
+        <item name="vc">?android:textAppearanceLargePopupMenu</item>
+        <item name="vk">?android:textAppearanceSmallPopupMenu</item>
+    </style>
+    <style name="ra" parent="@style/cd">
+        <item name="android:windowElevation">@dimen/ao</item>
+    </style>
+    <style name="rb" parent="@style/ce">
+        <item name="android:colorControlNormal">?e3</item>
+        <item name="android:colorControlActivated">?e1</item>
+        <item name="android:colorButtonNormal">?e0</item>
+        <item name="android:colorControlHighlight">?e2</item>
+        <item name="android:colorPrimary">?e5</item>
+        <item name="android:colorPrimaryDark">?e7</item>
+        <item name="android:colorAccent">?dx</item>
+        <item name="c">?android:actionBarDivider</item>
+        <item name="d">@drawable/qw</item>
+        <item name="f">?android:actionBarSize</item>
+        <item name="n">?android:actionButtonStyle</item>
+        <item name="s">?android:actionModeBackground</item>
+        <item name="u">?android:actionModeCloseDrawable</item>
+        <item name="a7">?android:actionOverflowButtonStyle</item>
+        <item name="bi">?android:borderlessButtonStyle</item>
+        <item name="c6">?android:buttonStyle</item>
+        <item name="c7">?android:buttonStyleSmall</item>
+        <item name="ck">?android:checkboxStyle</item>
+        <item name="cp">?android:checkedTextViewStyle</item>
+        <item name="fj">?android:dividerHorizontal</item>
+        <item name="fl">?android:dividerVertical</item>
+        <item name="gi">@drawable/i</item>
+        <item name="gj">?android:editTextColor</item>
+        <item name="il">?android:homeAsUpIndicator</item>
+        <item name="nc">?android:listChoiceBackgroundIndicator</item>
+        <item name="nk">?android:listPreferredItemHeightSmall</item>
+        <item name="r7">?android:radioButtonStyle</item>
+        <item name="r9">?android:ratingBarStyle</item>
+        <item name="sh">?android:selectableItemBackground</item>
+        <item name="si">?android:selectableItemBackgroundBorderless</item>
+        <item name="tn">?android:spinnerStyle</item>
+        <item name="vc">?android:textAppearanceLargePopupMenu</item>
+        <item name="vk">?android:textAppearanceSmallPopupMenu</item>
+    </style>
+    <style name="rc" parent="@style/cf">
+        <item name="android:windowElevation">@dimen/ao</item>
+    </style>
+    <style name="rd" parent="@style/cg">
+        <item name="android:windowElevation">@dimen/ao</item>
+    </style>
+    <style name="re" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:textColorHintInverse">@color/f</item>
+        <item name="android:textColorHint">@color/e</item>
+        <item name="android:textColorLink">?android:colorAccent</item>
+        <item name="android:buttonBarStyle">?c2</item>
+        <item name="android:buttonBarButtonStyle">?by</item>
+        <item name="android:textColorLinkInverse">?android:colorAccent</item>
+    </style>
+    <style name="rf" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:textColorHintInverse">@color/e</item>
+        <item name="android:textColorHint">@color/f</item>
+        <item name="android:textColorLink">?android:colorAccent</item>
+        <item name="android:buttonBarStyle">?c2</item>
+        <item name="android:buttonBarButtonStyle">?by</item>
+        <item name="android:textColorLinkInverse">?android:colorAccent</item>
+    </style>
+</resources>

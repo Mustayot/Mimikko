@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView android:id="@id/a3e" android:layout_width="fill_parent" android:layout_height="fill_parent" android:fillViewport="true"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:id="@id/a3c" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <RelativeLayout android:id="@id/a44" android:layout_width="fill_parent" android:layout_height="?f">
+                <android.support.v7.widget.AppCompatImageView android:id="@id/a3_" android:padding="@dimen/fn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" app:tp="@drawable/e9" />
+                <android.support.v7.widget.AppCompatImageView android:id="@id/a3f" android:padding="@dimen/fn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:tp="@drawable/e6" />
+            </RelativeLayout>
+            <FrameLayout android:id="@id/agg" android:layout_width="fill_parent" android:layout_height="160.0dip" android:layout_marginTop="-30.0dip">
+                <android.support.v7.widget.AppCompatImageView android:layout_gravity="center" android:id="@id/a3n" android:layout_width="110.0dip" android:layout_height="110.0dip" />
+            </FrameLayout>
+            <TextView android:textSize="15.0sp" android:textColor="@color/mg" android:layout_gravity="center_horizontal" android:id="@id/a3p" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="-4.0dip" />
+            <TextView android:textSize="13.0sp" android:textColor="@color/mg" android:layout_gravity="center_horizontal" android:id="@id/a39" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <TextView android:textSize="40.0sp" android:textColor="@color/mg" android:layout_gravity="center_horizontal" android:id="@id/a43" android:paddingTop="@dimen/g0" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <LinearLayout android:orientation="vertical" android:id="@id/a36" android:background="@drawable/q7" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="20.0dip">
+                <RelativeLayout android:id="@id/a3j" android:background="@drawable/pa" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/da" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                    <android.support.v7.widget.AppCompatImageView android:id="@id/rk" android:layout_centerVertical="true" app:tp="@drawable/if" app:wd="@color/kq" style="@style/fk" />
+                    <TextView android:textColor="@color/j7" android:id="@id/rm" android:text="@string/zs" android:layout_centerVertical="true" android:layout_toEndOf="@id/rk" style="@style/ki" />
+                    <EditText android:textSize="@dimen/dt" android:textColor="@color/ks" android:gravity="end" android:id="@id/a3i" android:background="@null" android:layout_width="150.0dip" android:layout_height="wrap_content" android:maxLines="1" android:maxLength="10" android:layout_centerVertical="true" android:inputType="text" android:layout_marginEnd="30.0dip" android:layout_toStartOf="@id/a3d" android:layout_alignParentEnd="true" />
+                    <android.support.v7.widget.AppCompatImageView android:id="@id/a3d" android:layout_width="16.0dip" android:layout_height="16.0dip" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+                </RelativeLayout>
+                <View android:id="@id/vi" android:visibility="gone" style="@style/qw" />
+                <com.mimikko.common.ui.settinglist.ListItem android:id="@id/a3h" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ei="@color/kq" app:ew="@string/zl" app:io="@drawable/id" app:ip="@color/kq" app:kv="@string/zr" app:kw="@color/kq" />
+                <View style="@style/qw" />
+                <RelativeLayout android:id="@id/a48" android:background="@drawable/pa" android:layout_width="fill_parent" android:layout_height="42.0dip" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                    <android.support.v7.widget.AppCompatImageView android:id="@id/a45" android:tint="@color/kq" android:layout_centerVertical="true" app:tp="@drawable/ig" style="@style/fk" />
+                    <TextView android:textColor="#ffb8b8b8" android:id="@id/a46" android:text="@string/zz" android:layout_centerVertical="true" android:layout_toEndOf="@id/a45" style="@style/ki" />
+                    <com.mimikko.mimikkoui.toolkit.widget.SwitchButton android:id="@id/a47" android:clickable="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="false" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+                </RelativeLayout>
+                <View android:id="@id/aec" style="@style/qw" />
+                <com.mimikko.common.ui.settinglist.ListItem android:id="@id/a3g" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ei="@color/kq" app:ew="8:00" app:io="@drawable/ie" app:ip="@color/kq" app:kv="@string/zq" app:kw="@color/kq" />
+                <View android:id="@id/hi" android:visibility="gone" style="@style/qw" />
+                <RelativeLayout android:id="@id/a3v" android:background="@drawable/pa" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/da" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                    <android.support.v7.widget.AppCompatImageView android:id="@id/rl" android:layout_centerVertical="true" app:tp="@drawable/ih" app:wd="@color/kq" style="@style/fk" />
+                    <TextView android:textColor="@color/j7" android:id="@id/a3w" android:text="@string/zm" android:layout_centerVertical="true" android:layout_toEndOf="@id/rl" style="@style/ki" />
+                    <RadioGroup android:orientation="horizontal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_alignParentEnd="true">
+                        <RadioButton android:textSize="13.0sp" android:textColor="@color/hu" android:id="@id/ge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/yh" />
+                        <RadioButton android:textSize="13.0sp" android:textColor="@color/hu" android:id="@id/zb" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/zg" />
+                    </RadioGroup>
+                </RelativeLayout>
+                <View android:id="@id/sq" style="@style/qw" />
+                <com.mimikko.common.ui.settinglist.ListItem android:id="@id/a3a" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ei="@color/kq" app:ew="2018-01-01" app:io="@drawable/ih" app:ip="@color/kq" app:kv="@string/yh" app:kw="@color/kq" />
+                <RelativeLayout android:id="@id/a3x" android:background="@drawable/pa" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="42.0dip" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                    <android.support.v7.widget.AppCompatImageView android:id="@id/a3s" android:tint="@color/kq" android:layout_centerVertical="true" app:tp="@drawable/ih" style="@style/fk" />
+                    <TextView android:textColor="@color/kq" android:id="@id/a3t" android:text="@string/zg" android:layout_centerVertical="true" android:layout_toEndOf="@id/a3s" style="@style/ki" />
+                    <android.support.v7.widget.AppCompatImageView android:id="@id/bc" android:layout_width="16.0dip" android:layout_height="16.0dip" android:tint="@color/af" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:tp="@drawable/dk" />
+                    <com.mimikko.schedule.view.WeekRepeatPicker android:id="@id/af9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+                </RelativeLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+</ScrollView>

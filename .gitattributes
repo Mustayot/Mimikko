@@ -1,0 +1,149 @@
+# =============================================================================
+# Mimikko — line-ending, diff and language-statistics policy
+# =============================================================================
+#
+# Baseline: normalise every text file to LF in the repository and in the working
+# tree, so that a clone on Windows, Linux or macOS produces byte-identical text.
+# Files that are not text are marked so that Git never attempts to convert,
+# diff or merge them.
+#
+# No Git LFS. Reasons, recorded also in docs/development/third-party-material.md:
+#   1. Every artefact that would justify LFS (APKs, jars, the 47.4 MB character
+#      bundle, Live2D models and voice audio) is excluded from the repository and
+#      served from the local archive instead.
+#   2. The remaining payload is text — 18.6k smali and resource files, 140 MB in
+#      total. LFS would add a server-side quota requirement and a pointer-file
+#      indirection without removing the legal question, and would break
+#      `git clone && apktool b` on hosts that cannot reach an LFS endpoint.
+#   3. LFS pointers are useless for the one thing this repository exists for:
+#      reading and rebuilding the archived tree offline.
+# -----------------------------------------------------------------------------
+
+# Baseline ---------------------------------------------------------------
+* text=auto eol=lf
+
+
+# Text, LF, explicitly -----------------------------------------------
+# Declared explicitly as well as through text=auto, because a stray binary
+# sniff must never silently turn these into "binary" and block diffs.
+
+*.smali     text eol=lf
+*.java      text eol=lf
+*.kt        text eol=lf
+*.xml       text eol=lf
+*.json      text eol=lf
+*.json5     text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.md        text eol=lf
+*.txt       text eol=lf
+*.properties text eol=lf
+*.pro       text eol=lf
+*.js        text eol=lf
+*.mjs       text eol=lf
+*.css       text eol=lf
+*.html      text eol=lf
+*.py        text eol=lf
+*.ps1       text eol=lf
+*.psm1      text eol=lf
+*.sh        text eol=lf
+*.TXT       text eol=lf
+
+# Git's own control files.
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.editorconfig   text eol=lf
+
+# Windows batch files are the one place CRLF is required, because cmd.exe
+# mis-parses LF-only labels. Kept for correctness even though every .cmd in the
+# tree is currently excluded by .gitignore.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+
+
+# Binary, no conversion, no diff -------------------------------------
+# `binary` is Git's built-in macro for `-diff -merge -text`.
+
+*.apk       binary
+*.aab       binary
+*.jar       binary
+*.aar       binary
+*.dex       binary
+*.arsc      binary
+*.so        binary
+*.dll       binary
+*.exe       binary
+*.pyd       binary
+*.moc       binary
+*.moc3      binary
+*.zip       binary
+*.7z        binary
+*.gz        binary
+*.ogg       binary
+*.mp3       binary
+*.wav       binary
+*.m4a       binary
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.webp      binary
+*.ttf       binary
+*.otf       binary
+*.woff      binary
+*.woff2     binary
+*.db        binary
+*.keystore  binary
+*.jks       binary
+*.bks       binary
+*.p12       binary
+*.pfx       binary
+*.pk8       binary
+*.pem       binary
+*.RSA       binary
+*.rsa       binary
+*.SF        binary
+*.kotlin_builtins   binary
+*.kotlin_module     binary
+*.pyc       binary
+
+# apktool keeps the signing certificate and the JAR manifest of the original
+# APK under archived/decoded/original/META-INF/. CERT.RSA is a public
+# certificate, not a private key: it carries no secret, but it is binary.
+/archived/decoded/original/META-INF/CERT.RSA binary
+/archived/decoded/original/META-INF/CERT.SF  binary
+/archived/decoded/original/META-INF/MANIFEST.MF -text
+
+
+# Language statistics and diff noise --------------------------------
+# Nothing under archived/decoded/ is authored here. It is the apktool decoding
+# of a proprietary third-party application, so it must not be presented as this
+# project's source. Marking it vendored keeps it out of GitHub's language
+# breakdown; marking the smali trees generated also collapses them in diffs.
+/archived/decoded/**                linguist-vendored=true
+/archived/decoded/smali/**          linguist-generated=true
+/archived/decoded/smali_classes2/** linguist-generated=true
+/archived/decoded/smali_classes3/** linguist-generated=true
+/archived/decoded/smali_classes4/** linguist-generated=true
+/archived/decoded/res/**            linguist-generated=true
+
+# Vendored web runtime inside the repository-owned viewer. The viewer's own
+# index.html and voice.js are not vendored and are not covered by this rule.
+/tools/assets/live2d-viewer/lib/**  linguist-vendored=true
+
+# Generated data mappings: produced by tools/analysis from the decompiled tree.
+/data/mappings/class-name-map.json  linguist-generated=true
+
+# The frozen tree is a byte-exact record ------------------------------
+# archived/decoded is the apktool decoding of a proprietary third-party
+# application, kept because the build must reproduce it exactly. A large part of
+# it uses CRLF. Normalising those bytes to LF would silently rewrite the record
+# the repository exists to preserve, and a clone would no longer match the tree
+# the baseline APK was verified against. End-of-line conversion and diffing are
+# therefore disabled for this subtree. The rule is placed last on purpose: in
+# .gitattributes the last match wins, so it overrides the *.smali / *.xml text
+# rules above.
+/archived/decoded/** -text
+
+# Excluded-but-present residue is never tracked, so the rules above cannot fire
+# on it; the directory-level rule above is what keeps the decoded tree intact.

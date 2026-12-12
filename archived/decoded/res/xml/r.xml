@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MimikkoAppWidgetSet xmlns:app="http://schemas.android.com/apk/res-auto">
+    <MimikkoAppWidget app:oz="com.mimikko.mimikkoui.weather_widget_feature.plugins.PreviousWeatherTimePlugin" app:p0="1" app:p3="兽耳天气" app:p4="1" app:p5="3" app:p6="com.mimikko.mimikkoui.weather_widget_feature" app:p7="@drawable/a2n" app:p8="ye" app:p9="1" app:p_="3" app:pc="8214" />
+    <MimikkoAppWidget app:oz="com.mimikko.mimikkoui.weather_widget_feature.plugins.LauncherWeatherTimePlugin" app:p0="2" app:p1="true" app:p3="兽耳天气" app:p4="4" app:p5="1" app:p6="com.mimikko.mimikkoui.weather_widget_feature.plugins" app:p7="@drawable/a2k" app:p8="ye" app:p9="4" app:p_="1" app:pc="8214" />
+    <MimikkoAppWidget app:oz="com.mimikko.mimikkoui.weather_widget_feature.plugins.BottleInWeatherTimePlugin" app:p0="4" app:p3="兽耳天气瓶" app:p4="2" app:p5="3" app:p6="com.mimikko.mimikkoui.weather_widget_feature.plugins" app:p7="@drawable/a2l" app:p8="ye" app:p9="2" app:p_="3" app:pc="8214" />
+    <MimikkoAppWidget app:oz="com.mimikko.mimikkoui.weather_widget_feature.plugins.BottleOutWeatherTimePlugin" app:p0="8" app:p3="兽耳天气瓶" app:p4="1" app:p5="3" app:p6="com.mimikko.mimikkoui.weather_widget_feature.plugins" app:p7="@drawable/a2m" app:p8="ye" app:p9="1" app:p_="3" app:pc="8214" />
+    <MimikkoAppWidget app:oz="com.mimikko.mimikkoui.weather_widget_feature.plugins.StationBoardWeatherTimePlugin" app:p0="16" app:p1="true" app:p3="天气站牌" app:p4="4" app:p5="1" app:p6="com.mimikko.mimikkoui.weather_widget_feature.plugins" app:p7="@drawable/a2o" app:p8="ye" app:p9="4" app:p_="1" app:pc="8214" />
+    <MimikkoAppWidget app:oz="com.mimikko.mimikkoui.servant_board_feature.widgets.ServantBoardContainer" app:p0="32" app:p1="true" app:p3="助手语音" app:p4="4" app:p5="1" app:p6="com.mimikko.mimikkoui.servant_board_feature.widgets" app:p7="@drawable/a2j" app:p8="ye" app:p9="4" app:p_="1" app:pc="8215" />
+</MimikkoAppWidgetSet>

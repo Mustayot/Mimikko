@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.views.DoubleShadowBubbleTextView android:textColor="@android:color/white" style="@style/e_"
+  xmlns:android="http://schemas.android.com/apk/res/android" />

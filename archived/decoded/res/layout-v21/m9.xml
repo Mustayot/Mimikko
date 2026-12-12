@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.widget.WidgetsContainerView android:theme="?yr" android:id="@id/aga" android:descendantFocusability="afterDescendants" android:layout_width="fill_parent" android:layout_height="fill_parent" launcher:re="@drawable/ov"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <View android:layout_gravity="center" android:id="@id/a1q" android:focusable="false" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="fill_parent" android:elevation="2.0dip" />
+    <FrameLayout android:layout_gravity="center" android:id="@id/wl" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent" android:elevation="15.0dip">
+        <com.android.launcher3.widget.WidgetsRecyclerView android:id="@id/ag9" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+        <TextView android:layout_gravity="end|center|top" android:id="@id/k2" android:layout_marginEnd="@dimen/hb" style="@style/fa" />
+        <ProgressBar android:layout_gravity="center" android:id="@id/w1" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <com.android.launcher3.views.RecyclerViewFastScroller android:layout_gravity="end" android:id="@id/k1" android:layout_width="@dimen/hk" android:layout_height="fill_parent" android:layout_marginEnd="@dimen/h8" />
+    </FrameLayout>
+</com.android.launcher3.widget.WidgetsContainerView>

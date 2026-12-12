@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.android.launcher3.views.ButtonPreference android:persistent="false" android:title="@string/of" android:key="pref_icon_badging" android:widgetLayout="@layout/js">
+        <intent android:action="android.settings.NOTIFICATION_SETTINGS">
+            <extra android:name=":settings:fragment_args_key" android:value="notification_badging" />
+        </intent>
+    </com.android.launcher3.views.ButtonPreference>
+    <SwitchPreference android:persistent="true" android:title="@string/e_" android:key="pref_add_icon_to_home" android:summary="@string/e9" android:defaultValue="true" />
+    <SwitchPreference android:persistent="true" android:title="@string/cw" android:key="pref_allowRotation" android:defaultValue="@bool/d" />
+    <ListPreference android:persistent="false" android:entries="@array/n" android:title="@string/on" android:key="pref_override_icon_shape" android:summary="%s" android:defaultValue="" android:entryValues="@array/o" />
+</PreferenceScreen>

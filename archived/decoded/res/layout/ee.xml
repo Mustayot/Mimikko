@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/m6" android:gravity="center" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="12.299988dip" android:text="作为感谢老用户一直以来" />
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/m6" android:gravity="center" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="支持兽耳科技的小小报答" />
+    <LinearLayout android:gravity="center" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <TextView android:textSize="@dimen/dt" android:textColor="@color/m6" android:gravity="center" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="特别赠与您" />
+        <TextView android:textSize="@dimen/dt" android:textColor="@color/c_" android:gravity="center" android:id="@id/a5q" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1" />
+        <TextView android:textSize="@dimen/dt" android:textColor="@color/m6" android:gravity="center" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="次" />
+    </LinearLayout>
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/m6" android:gravity="center" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="修改用户ID的机会哦！" />
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/m6" android:gravity="center" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="（4-12非纯数字字符或汉字2-6个）" />
+    <EditText android:id="@id/a5p" android:background="@color/lj" android:layout_width="fill_parent" android:layout_height="19.299988dip" android:layout_marginLeft="11.599976dip" android:layout_marginTop="5.299988dip" android:layout_marginRight="11.599976dip" android:layout_marginBottom="5.299988dip" android:maxLines="1" android:maxLength="12" android:inputType="text" />
+    <View android:background="@color/m5" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginLeft="6.299988dip" android:layout_marginRight="6.299988dip" android:layout_marginBottom="19.699982dip" />
+</LinearLayout>

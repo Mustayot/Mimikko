@@ -1,0 +1,83 @@
+.class final Ldef/als;
+.super Lio/reactivex/Observable;
+.source "ToolbarItemClickObservable.java"
+
+
+# annotations
+.annotation build Landroid/support/annotation/RequiresApi;
+    value = 0x15
+.end annotation
+
+.annotation system Ldalvik/annotation/MemberClasses;
+    value = {
+        Ldef/als$a;
+    }
+.end annotation
+
+.annotation system Ldalvik/annotation/Signature;
+    value = {
+        "Lio/reactivex/Observable<",
+        "Landroid/view/MenuItem;",
+        ">;"
+    }
+.end annotation
+
+
+# instance fields
+.field private final bqm:Landroid/widget/Toolbar;
+
+
+# direct methods
+.method constructor <init>(Landroid/widget/Toolbar;)V
+    .locals 0
+
+    .line 18
+    invoke-direct {p0}, Lio/reactivex/Observable;-><init>()V
+
+    .line 19
+    iput-object p1, p0, Ldef/als;->bqm:Landroid/widget/Toolbar;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method protected subscribeActual(Lio/reactivex/Observer;)V
+    .locals 2
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Lio/reactivex/Observer<",
+            "-",
+            "Landroid/view/MenuItem;",
+            ">;)V"
+        }
+    .end annotation
+
+    .line 23
+    invoke-static {p1}, Lcom/jakewharton/rxbinding2/internal/c;->b(Lio/reactivex/Observer;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_0
+
+    return-void
+
+    .line 26
+    :cond_0
+    new-instance v0, Ldef/als$a;
+
+    iget-object v1, p0, Ldef/als;->bqm:Landroid/widget/Toolbar;
+
+    invoke-direct {v0, v1, p1}, Ldef/als$a;-><init>(Landroid/widget/Toolbar;Lio/reactivex/Observer;)V
+
+    .line 27
+    invoke-interface {p1, v0}, Lio/reactivex/Observer;->onSubscribe(Lio/reactivex/disposables/Disposable;)V
+
+    .line 28
+    iget-object p1, p0, Ldef/als;->bqm:Landroid/widget/Toolbar;
+
+    invoke-virtual {p1, v0}, Landroid/widget/Toolbar;->setOnMenuItemClickListener(Landroid/widget/Toolbar$OnMenuItemClickListener;)V
+
+    return-void
+.end method

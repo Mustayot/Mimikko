@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:id="@id/a2p" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.constraint.Guideline android:orientation="vertical" android:id="@id/lx" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.12" />
+    <android.support.constraint.Guideline android:orientation="vertical" android:id="@id/lw" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.88" />
+    <android.support.constraint.Guideline android:orientation="horizontal" android:id="@id/m0" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.1" />
+    <android.support.constraint.Guideline android:orientation="vertical" android:id="@id/lz" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.25" />
+    <android.support.constraint.Guideline android:orientation="vertical" android:id="@id/ly" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.75" />
+    <android.support.constraint.Guideline android:orientation="vertical" android:id="@id/lv" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.2" />
+    <android.support.constraint.Guideline android:orientation="vertical" android:id="@id/lu" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lq="0.8" />
+    <com.uchia.patternview.UltimatePatternView android:id="@id/z7" android:layout_width="0.0dip" android:layout_height="0.0dip" app:lg="z4" app:ll="3:4" app:lm="@id/lw" app:m5="@id/lx" app:m8="z4" app:m9="0.7" app:x7="@color/cg" app:x8="1.0dip" app:x9="@color/cg" app:x_="3" app:xa="4" app:xc="40.0dip" app:xd="1.0dip" app:xe="27.0sp" app:xf="@color/cg" app:xg="3.0dip" />
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/l8" android:id="@id/a72" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lm="z4" app:m5="z4" app:m7="@id/m0" />
+    <FrameLayout android:id="@id/ec" android:layout_width="0.0dip" android:layout_height="wrap_content" app:lg="z4" app:lm="@id/lu" app:m5="@id/lv" app:m7="@id/z7" app:m9="0.2">
+        <Button android:textColor="@color/cg" android:layout_gravity="center|left" android:id="@id/eb" android:background="@color/lj" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginRight="30.0dip" android:minWidth="100.0dip" android:text="@string/dg" style="@style/es" />
+        <Button android:textColor="@color/cg" android:layout_gravity="center|right" android:id="@id/f0" android:background="@color/lj" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="30.0dip" android:minWidth="100.0dip" android:text="@string/de" style="@style/es" />
+    </FrameLayout>
+    <com.mimikko.mimikkoui.launcher3.customization.apphider.dots.DotsContainer android:layout_gravity="center_vertical" android:id="@id/hl" android:layout_width="0.0dip" android:layout_height="14.0dip" app:lh="@id/z7" app:lm="@id/ly" app:m5="@id/lz" app:m7="@id/a72" app:m9="0.8" />
+</android.support.constraint.ConstraintLayout>

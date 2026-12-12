@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.mimikkoui.launcher3.customization.workspace.MimikkoCellLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:hapticFeedbackEnabled="false" launcher:eg="agc"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:id="@id/agd" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <FrameLayout android:id="@id/ko" android:background="@drawable/ak" android:focusable="true" android:clickable="true" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="14.0sp" android:textColor="@android:color/white" android:gravity="center" android:layout_gravity="center" android:id="@id/aa7" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aet" launcher:g1="@drawable/qn" />
+        </FrameLayout>
+        <LinearLayout android:orientation="vertical" android:id="@id/vr" android:layout_width="fill_parent" android:layout_height="fill_parent">
+            <FrameLayout android:id="@id/kq" android:background="@drawable/ak" android:focusable="true" android:clickable="true" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginBottom="7.0dip" android:layout_weight="1.0">
+                <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="14.0sp" android:textColor="@android:color/white" android:gravity="center" android:layout_gravity="center" android:id="@id/adc" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aet" launcher:g1="@drawable/qo" />
+            </FrameLayout>
+            <FrameLayout android:id="@id/kp" android:background="@drawable/ak" android:focusable="true" android:clickable="true" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="7.0dip" android:layout_weight="1.0">
+                <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="14.0sp" android:textColor="@android:color/white" android:gravity="center" android:layout_gravity="center" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/aeu" launcher:g1="@drawable/qp" />
+            </FrameLayout>
+        </LinearLayout>
+    </FrameLayout>
+</com.mimikko.mimikkoui.launcher3.customization.workspace.MimikkoCellLayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:paddingStart="10.0dip" android:paddingEnd="10.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.v7.widget.AppCompatTextView android:textSize="10.0sp" android:textColor="@color/dp" android:gravity="center" android:id="@id/a5j" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="13.299988dip" android:text="梦梦奈" app:m5="z4" app:m8="z4" />
+    <android.support.v7.widget.AppCompatTextView android:textSize="10.0sp" android:textColor="@color/dp" android:gravity="center" android:id="@id/a1b" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="13.299988dip" android:text="9:20" app:lm="z4" app:m8="z4" />
+    <android.support.v7.widget.AppCompatTextView android:textSize="13.299988sp" android:textColor="@color/dp" android:id="@id/a5h" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_marginTop="4.0dip" android:layout_marginBottom="13.299988dip" android:text="欢迎回来，阁下！梦梦奈等您很久了呢！" app:lm="@id/a1b" app:m5="@id/a5j" app:m7="@id/a5j" />
+</android.support.constraint.ConstraintLayout>

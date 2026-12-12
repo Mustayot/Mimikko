@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <View android:background="@color/mg" android:layout_width="1.0dip" android:layout_height="14.0dip" android:layout_marginRight="5.0dip" app:lg="@id/a_9" app:ln="@id/a_9" app:m8="@id/a_9" />
+    <TextView android:id="@id/a_9" android:layout_marginBottom="15.0dip" android:text="@string/a_o" app:lh="@id/a1x" app:m5="@id/a1x" style="@style/qr" />
+    <RadioGroup android:orientation="vertical" android:id="@id/a1x" android:layout_width="wrap_content" android:layout_height="wrap_content" app:lh="@id/a1g" app:lm="z4" app:m5="z4" app:m8="z4">
+        <RadioButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/a17" android:background="@drawable/cx" android:layout_width="129.0dip" android:layout_height="29.0dip" android:checked="true" android:button="@null" android:text="@string/a7q" />
+        <RadioButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/a19" android:background="@drawable/cx" android:layout_width="129.0dip" android:layout_height="29.0dip" android:layout_marginTop="15.0dip" android:button="@null" android:text="@string/a7r" />
+        <RadioButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/a16" android:background="@drawable/cx" android:layout_width="129.0dip" android:layout_height="29.0dip" android:layout_marginTop="15.0dip" android:button="@null" android:text="@string/a7p" />
+    </RadioGroup>
+    <RelativeLayout android:id="@id/a1g" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="30.0dip" android:layout_marginStart="20.0dip" android:layout_marginEnd="20.0dip" app:lg="z4" app:lm="z4" app:m5="z4">
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/cd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentTop="true" android:layout_alignParentStart="true" app:ch="@drawable/m0" app:jo="true" />
+        <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/ce" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentRight="true" app:ch="@drawable/m3" app:jo="false" />
+    </RelativeLayout>
+</android.support.constraint.ConstraintLayout>

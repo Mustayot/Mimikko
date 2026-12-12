@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="32.69998dip" android:layout_marginRight="32.69998dip">
+        <TextView android:textSize="@dimen/dt" android:textColor="@color/ks" android:layout_gravity="center" android:id="@id/a_m" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+        <Button android:textSize="@dimen/dt" android:textColor="@color/kz" android:gravity="center" android:id="@id/de" android:background="@drawable/bh" android:layout_width="fill_parent" android:layout_height="39.69998dip" android:layout_marginLeft="32.69998dip" android:layout_marginTop="30.0dip" android:layout_marginRight="32.69998dip" android:text="@string/a9k" style="@style/mw" />
+    </LinearLayout>
+</LinearLayout>

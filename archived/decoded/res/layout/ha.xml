@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_vertical" android:id="@id/s4" android:layout_width="40.0dip" android:layout_height="40.0dip" />
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="80.0dip" android:layout_marginStart="10.0dip">
+        <LinearLayout android:gravity="center_vertical" android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="20.0dip" android:layout_centerVertical="true">
+            <TextView android:textSize="13.0sp" android:textStyle="bold" android:textColor="@color/ko" android:id="@id/acd" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" />
+            <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="11.0sp" android:textColor="@color/kr" android:id="@id/acc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:maxLines="1" android:drawablePadding="5.0dip" />
+        </LinearLayout>
+        <TextView android:textSize="11.0sp" android:textStyle="bold" android:textColor="#ffffffff" android:gravity="center" android:layout_gravity="end" android:id="@id/dz" android:background="@drawable/bj" android:paddingTop="8.0dip" android:paddingBottom="8.0dip" android:layout_width="70.0dip" android:layout_height="wrap_content" android:maxLines="1" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+        <View android:background="@color/gc" android:layout_width="fill_parent" android:layout_height="1.0px" android:layout_alignParentBottom="true" />
+    </RelativeLayout>
+</LinearLayout>

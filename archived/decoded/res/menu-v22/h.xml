@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:app="http://schemas.android.com/apk/res-auto"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:icon="@drawable/jh" android:id="@id/x0" android:title="搜索" app:sj="az" />
+    <item android:icon="@drawable/jd" android:id="@id/ww" android:title="新建文件夹" app:sj="az" />
+    <item android:icon="@drawable/jg" android:id="@id/wz" android:title="信纸选择" app:sj="az" />
+    <item android:icon="@drawable/ji" android:id="@id/x1" android:title="商店" android:iconTint="#99000000" app:sj="az" />
+</menu>

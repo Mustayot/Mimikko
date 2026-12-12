@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.v4.widget.NestedScrollView android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="vertical" style="@style/ft">
+            <RelativeLayout android:id="@id/a2t" android:layout_width="fill_parent" android:layout_height="@dimen/da" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                <ImageView android:id="@id/qv" android:layout_centerVertical="true" app:tp="@drawable/gv" style="@style/fk" />
+                <TextView android:text="@string/ph" android:layout_centerVertical="true" android:layout_toEndOf="@id/qv" style="@style/ki" />
+                <EditText android:textSize="@dimen/dt" android:textColor="@color/lr" android:gravity="right" android:id="@id/ix" android:background="@color/lj" android:layout_width="150.0dip" android:layout_height="wrap_content" android:maxLines="1" android:layout_centerVertical="true" android:inputType="text" android:layout_marginEnd="30.0dip" android:layout_toStartOf="@id/qs" android:layout_alignParentEnd="true" />
+                <ImageView android:id="@id/q3" android:padding="2.0dip" android:visibility="gone" android:layout_centerVertical="true" android:layout_marginEnd="10.0dip" android:layout_alignParentEnd="true" app:tp="@drawable/f9" style="@style/fk" />
+                <android.support.v7.widget.AppCompatImageView android:id="@id/qs" android:layout_width="16.0dip" android:layout_height="16.0dip" android:tint="@color/af" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:tp="@drawable/dk" />
+            </RelativeLayout>
+            <View style="@style/r1" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/ox" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true" app:io="@drawable/gt" app:kv="@string/a6g" />
+            <View style="@style/r1" />
+            <RelativeLayout android:id="@id/v2" android:layout_width="fill_parent" android:layout_height="@dimen/da" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                <ImageView android:id="@id/s_" android:layout_centerVertical="true" app:tp="@drawable/h9" style="@style/fk" />
+                <TextView android:id="@id/acm" android:text="@string/uh" android:layout_centerVertical="true" android:layout_toEndOf="@id/s_" style="@style/ki" />
+                <RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent" android:paddingStart="@dimen/dj" android:paddingEnd="@dimen/dj" android:layout_toStartOf="@id/s5" android:layout_toEndOf="@id/acm">
+                    <android.support.v7.widget.RecyclerView android:enabled="false" android:orientation="horizontal" android:id="@id/a2n" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:l2="android.support.v7.widget.LinearLayoutManager" />
+                </RelativeLayout>
+                <android.support.v7.widget.AppCompatImageView android:id="@id/s5" android:layout_width="16.0dip" android:layout_height="16.0dip" android:tint="@color/af" android:layout_centerVertical="true" android:layout_alignParentEnd="true" app:tp="@drawable/dk" />
+            </RelativeLayout>
+            <View style="@style/r1" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/a5k" android:layout_width="fill_parent" android:layout_height="wrap_content" app:io="@drawable/f3" app:kv="当前助手" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:layout_marginTop="@dimen/ih" style="@style/ft">
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/pe" android:layout_width="fill_parent" android:layout_height="wrap_content" app:io="@drawable/gx" app:kv="@string/l3" />
+            <View style="@style/r1" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/pg" android:layout_width="fill_parent" android:layout_height="wrap_content" app:io="@drawable/h1" app:kv="@string/qe" />
+            <View style="@style/r1" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/pd" android:layout_width="fill_parent" android:layout_height="wrap_content" app:io="@drawable/gu" app:kv="@string/g5" />
+            <View style="@style/r1" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/pc" android:layout_width="fill_parent" android:layout_height="wrap_content" app:io="@drawable/gs" app:kv="@string/fd" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:paddingBottom="15.0dip" android:layout_marginTop="@dimen/ih" style="@style/ft">
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/pf" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ii="true" app:io="@drawable/jj" app:kv="@string/ox" />
+            <View style="@style/r1" />
+            <EditText android:textSize="@dimen/dt" android:textColor="@color/lr" android:textColorHint="@color/lp" android:gravity="top" android:id="@id/iw" android:background="@null" android:paddingTop="10.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:hint="@string/oy" android:minLines="5" android:maxLength="255" android:inputType="textMultiLine" android:paddingStart="15.0dip" android:paddingEnd="15.0dip" />
+            <TextView android:textSize="@dimen/dt" android:textColor="@color/lr" android:gravity="center_vertical" android:layout_gravity="end" android:id="@id/ab3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10.0dip" android:layout_marginEnd="15.0dip" />
+        </LinearLayout>
+    </LinearLayout>
+</android.support.v4.widget.NestedScrollView>

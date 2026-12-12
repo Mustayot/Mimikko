@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ah" parent="@android:style/TextAppearance.Material.Widget.ActionBar.Menu" />
+    <style name="ar" parent="@android:style/TextAppearance.Material.Widget.Button.Inverse" />
+    <style name="b1" parent="@style/ri" />
+    <style name="b8" parent="@style/rj" />
+    <style name="cx" parent="@android:style/Widget.Material.Button.Borderless.Colored" />
+    <style name="cz" parent="@android:style/Widget.Material.Button.Colored" />
+    <style name="dt" parent="@android:style/Widget.Material.RatingBar.Indicator" />
+    <style name="du" parent="@android:style/Widget.Material.RatingBar.Small" />
+    <style name="e0" parent="@android:style/Widget.Material.Spinner.Underlined" />
+    <style name="em" parent="@style/p">
+        <item name="ca">?android:colorBackgroundFloating</item>
+    </style>
+    <style name="ri" parent="@style/rg">
+        <item name="d">?android:actionBarItemBackground</item>
+        <item name="q">?android:actionMenuTextAppearance</item>
+        <item name="r">?android:actionMenuTextColor</item>
+        <item name="ey">@drawable/r1</item>
+        <item name="r_">?android:ratingBarStyleIndicator</item>
+        <item name="ra">?android:ratingBarStyleSmall</item>
+    </style>
+    <style name="rj" parent="@style/rh">
+        <item name="d">?android:actionBarItemBackground</item>
+        <item name="q">?android:actionMenuTextAppearance</item>
+        <item name="r">?android:actionMenuTextColor</item>
+        <item name="ey">@drawable/r1</item>
+        <item name="r_">?android:ratingBarStyleIndicator</item>
+        <item name="ra">?android:ratingBarStyleSmall</item>
+    </style>
+</resources>

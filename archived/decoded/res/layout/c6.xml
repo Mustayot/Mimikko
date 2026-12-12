@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:orientation="vertical" android:id="@id/xi" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <LinearLayout android:orientation="vertical" android:id="@id/xj" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/w9" android:layout_width="fill_parent" android:layout_height="wrap_content" app:j3="false" app:kv="@string/aa8" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/adi" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" app:j3="false" app:kv="@string/aab" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/xh" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" app:j3="false" app:kv="@string/aa_" />
+            <com.mimikko.common.ui.settinglist.ListItem android:id="@id/xg" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" app:j3="false" app:kv="@string/aa9" />
+        </LinearLayout>
+        <LinearLayout android:orientation="vertical" android:id="@id/af1" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="@dimen/ih">
+            <RelativeLayout android:layout_width="fill_parent" android:layout_height="42.0dip" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                <TextView android:id="@id/yv" android:text="@string/aa6" android:layout_centerVertical="true" style="@style/ki" />
+                <ImageView android:id="@id/no" android:layout_width="14.0dip" android:layout_height="14.0dip" android:layout_centerVertical="true" android:layout_marginStart="@dimen/g0" android:layout_toEndOf="@id/yv" app:tp="@drawable/ge" />
+                <com.mimikko.mimikkoui.toolkit.widget.SwitchButton android:id="@id/afc" android:clickable="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+            </RelativeLayout>
+            <android.support.v7.widget.RecyclerView android:id="@id/afb" android:focusable="true" android:visibility="gone" android:fadingEdge="none" android:clickable="true" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="8.0dip" android:overScrollMode="never" android:layout_marginStart="15.0dip" />
+            <RelativeLayout android:id="@id/a0v" android:layout_width="fill_parent" android:layout_height="42.0dip" android:paddingStart="10.0dip" android:paddingEnd="10.0dip">
+                <TextView android:id="@id/yu" android:text="@string/aaa" android:layout_centerVertical="true" style="@style/ki" />
+                <ImageView android:id="@id/nj" android:layout_width="14.0dip" android:layout_height="14.0dip" android:layout_centerVertical="true" android:layout_marginStart="@dimen/g0" android:layout_toEndOf="@id/yu" app:tp="@drawable/ge" />
+                <com.mimikko.mimikkoui.toolkit.widget.SwitchButton android:id="@id/a0w" android:clickable="true" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+            </RelativeLayout>
+            <android.support.v7.widget.RecyclerView android:id="@id/a0u" android:focusable="true" android:visibility="gone" android:fadingEdge="none" android:clickable="true" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="8.0dip" android:overScrollMode="never" android:layout_marginStart="15.0dip" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

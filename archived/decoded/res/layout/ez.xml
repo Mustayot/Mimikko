@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:gravity="center" android:orientation="vertical" android:id="@id/vd" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" android:animateLayoutChanges="true">
+        <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_horizontal" android:id="@id/sm" android:layout_width="wrap_content" android:layout_height="150.0dip" app:tp="@drawable/qk" />
+        <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_horizontal" android:id="@id/sa" android:visibility="gone" android:layout_width="100.0dip" android:layout_height="20.0dip" android:layout_marginTop="90.0dip" android:layout_marginEnd="5.0dip" app:tp="@drawable/m5" />
+    </FrameLayout>
+    <com.mimikko.mimikkoui.feature_launcher_init.view.GuideButtonImageView android:id="@id/e_" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="60.0dip" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true" app:ch="@drawable/m3" app:jo="false" />
+</RelativeLayout>

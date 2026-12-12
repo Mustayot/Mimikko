@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/y9" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.NoScrollableViewPager android:id="@id/y8" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_above="@id/xz" android:overScrollMode="never" />
+    <android.support.design.widget.BottomNavigationView android:id="@id/xz" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_alignParentBottom="true" app:jt="false" app:kx="so" app:o9="@menu/g" />
+</RelativeLayout>

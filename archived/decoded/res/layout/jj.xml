@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.notification.NotificationItemView android:theme="@style/h3" android:id="@id/ys" android:layout_width="@dimen/cu" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:orientation="vertical" android:clipChildren="false" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <View android:theme="@style/h2" android:id="@id/m2" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="4.0dip" />
+        <FrameLayout android:id="@id/m3" android:background="?ql" android:layout_width="fill_parent" android:layout_height="@dimen/kx" android:layout_below="@id/m2" android:paddingStart="@dimen/l9" android:paddingEnd="@dimen/l8">
+            <TextView android:textSize="@dimen/ky" android:textColor="?android:textColorPrimary" android:gravity="center_vertical" android:layout_gravity="start" android:id="@id/yr" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/w2" />
+            <TextView android:textSize="@dimen/kw" android:textColor="?android:textColorPrimary" android:gravity="center" android:layout_gravity="end" android:id="@id/yn" android:layout_width="@dimen/kz" android:layout_height="fill_parent" android:fontFamily="sans-serif-medium" />
+        </FrameLayout>
+        <include android:id="@id/wo" android:layout_width="fill_parent" android:layout_height="@dimen/l3" android:layout_below="@id/m3" layout="@layout/jo" />
+        <View android:id="@id/hh" android:background="?qn" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="@dimen/m0" android:layout_below="@id/wo" />
+        <include android:id="@id/l5" android:layout_width="fill_parent" android:layout_height="@dimen/kt" android:layout_below="@id/hh" layout="@layout/jm" />
+        <View android:theme="@style/h2" android:id="@id/m1" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="4.0dip" android:layout_below="@id/l5" />
+    </RelativeLayout>
+</com.android.launcher3.notification.NotificationItemView>

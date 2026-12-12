@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="os" parent="@style/e4">
+        <item name="ue">ew</item>
+        <item name="uq">kk</item>
+    </style>
+</resources>

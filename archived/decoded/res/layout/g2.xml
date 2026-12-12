@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:descendantFocusability="blocksDescendants" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:gravity="center_vertical" android:layout_gravity="center_vertical" android:id="@id/ol" android:paddingLeft="@dimen/dl" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_toLeftOf="@id/ok" android:layout_centerVertical="true" android:layout_toStartOf="@id/ok" style="@style/kc" />
+    <LinearLayout android:gravity="end|center" android:orientation="horizontal" android:id="@id/ok" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_alignParentRight="true" android:layout_alignParentEnd="true">
+        <ImageView android:id="@id/op" android:visibility="gone" app:tp="@drawable/lu" style="@style/fk" />
+        <ImageView android:id="@id/oo" android:visibility="gone" app:tp="@drawable/ls" style="@style/fk" />
+        <ImageView android:id="@id/on" android:visibility="gone" app:tp="@drawable/lq" style="@style/fk" />
+        <Space android:layout_width="14.0dip" android:layout_height="fill_parent" />
+        <RadioButton android:id="@id/om" android:background="@drawable/ka" android:clickable="false" android:layout_width="17.0dip" android:layout_height="17.0dip" android:button="@null" />
+    </LinearLayout>
+</RelativeLayout>

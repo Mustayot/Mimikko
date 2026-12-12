@@ -1,0 +1,100 @@
+# =============================================================================
+# Mimikko — editor defaults
+# =============================================================================
+# Applies to every editor that implements EditorConfig. It is a convenience for
+# people writing documentation and tooling here; it is NOT an invitation to
+# reformat the frozen apktool tree, which is excluded below.
+#
+# The rules match docs/development/sensitive-data-policy.md: UTF-8 without BOM,
+# LF everywhere except Windows batch files, one trailing newline.
+# =============================================================================
+
+root = true
+
+# -----------------------------------------------------------------------------
+# Baseline: every text file
+# -----------------------------------------------------------------------------
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+# -----------------------------------------------------------------------------
+# Data and prose: 2-space indentation
+# -----------------------------------------------------------------------------
+[*.{json,json5,yml,yaml,xml,html,htm,css,scss,js,mjs,ts}]
+indent_style = space
+indent_size = 2
+
+# Markdown tables and long code snippets cannot honour a hard column limit
+# without breaking rendering, so the limit is lifted here on purpose.
+[*.{md,markdown}]
+indent_style = space
+indent_size = 2
+max_line_length = off
+
+# -----------------------------------------------------------------------------
+# Code written in this repository
+# -----------------------------------------------------------------------------
+[*.{py,pyi,ps1,psm1,psd1}]
+indent_style = space
+indent_size = 4
+max_line_length = 100
+
+[*.{java,kt,kts,gradle}]
+indent_style = space
+indent_size = 4
+max_line_length = 120
+
+# -----------------------------------------------------------------------------
+# Android tooling that requires tabs
+# -----------------------------------------------------------------------------
+# ndk-build and AOSP makefiles break with spaces in recipes.
+[{Makefile,makefile,*.mk,Android.mk,Application.mk}]
+indent_style = tab
+indent_size = 4
+max_line_length = off
+
+# -----------------------------------------------------------------------------
+# Windows batch: CRLF is mandatory
+# -----------------------------------------------------------------------------
+[*.{bat,cmd}]
+end_of_line = crlf
+indent_style = space
+indent_size = 4
+
+# -----------------------------------------------------------------------------
+# Frozen apktool tree — read, do not reformat
+# -----------------------------------------------------------------------------
+# archived/decoded is the machine-decoded form of a proprietary APK and is kept
+# byte-faithful so that `apktool b` reproduces it. apktool emits 4-space XML
+# indentation for resources and no indentation at all for smali opcodes; both
+# are declared here so an editor does not silently rewrite the tree.
+[archived/decoded/{smali,smali_classes2,smali_classes3,smali_classes4}/**]
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = false
+max_line_length = off
+
+[archived/decoded/res/**]
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = false
+max_line_length = off
+
+[archived/decoded/{assets,original,kotlin,unknown}/**]
+trim_trailing_whitespace = false
+max_line_length = off
+
+# -----------------------------------------------------------------------------
+# Binary and generated payloads — editors must keep their hands off
+# -----------------------------------------------------------------------------
+[*.{apk,aab,jar,aar,dex,arsc,so,dll,exe,pyd,moc,moc3,zip,7z,gz,ogg,mp3,wav,m4a,png,jpg,jpeg,gif,webp,ttf,otf,woff,woff2,db,keystore,jks,bks,p12,pfx,pk8,pem,RSA,rsa,SF,pyc}]
+charset = unset
+end_of_line = unset
+insert_final_newline = false
+trim_trailing_whitespace = false

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:background="@color/dh" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <include layout="@layout/de" />
+    <include layout="@layout/dl" />
+    <RelativeLayout android:background="@android:color/white" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ListView android:id="@id/vo" android:layout_width="fill_parent" android:layout_height="fill_parent" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@android:color/transparent" android:dividerHeight="0.0dip" />
+        <TextView android:textSize="48.0sp" android:textStyle="bold" android:textColor="@android:color/white" android:gravity="center" android:id="@id/aai" android:background="@drawable/ch" android:visibility="gone" android:layout_width="120.0dip" android:layout_height="120.0dip" android:layout_centerInParent="true" />
+        <com.zaaach.citypicker.view.SideLetterBar android:id="@id/a68" android:layout_width="@dimen/nb" android:layout_height="fill_parent" android:layout_alignParentRight="true" />
+        <ListView android:id="@id/vp" android:background="@android:color/white" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@android:color/transparent" android:dividerHeight="0.0dip" />
+        <include layout="@layout/dk" />
+    </RelativeLayout>
+</LinearLayout>

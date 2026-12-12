@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_gravity="center_vertical" android:id="@id/t4" android:background="@color/ah" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="20.0sp" android:textColor="@color/mg" android:id="@id/hk" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="70.0dip" android:layout_centerHorizontal="true" />
+    <TextView android:textSize="14.0sp" android:textColor="@color/mg" android:id="@id/sn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10.0dip" android:layout_below="@id/hk" android:layout_centerHorizontal="true" />
+    <com.mimikko.schedule.view.ClockView android:id="@id/fu" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20.0dip" android:layout_centerInParent="true" />
+    <android.support.v7.widget.AppCompatButton android:textColor="@color/mg" android:id="@id/gx" android:background="@drawable/ow" android:paddingLeft="40.0dip" android:paddingRight="40.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="40.0dip" android:text="@string/y9" android:layout_above="@id/f6" android:layout_centerHorizontal="true" />
+    <TextView android:textColor="@color/mg" android:gravity="center" android:id="@id/f6" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="26.0dip" android:text="@string/y8" android:layout_alignParentBottom="true" android:layout_centerHorizontal="true" />
+</RelativeLayout>

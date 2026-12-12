@@ -1,0 +1,2954 @@
+{
+ "schema_version": 1,
+ "generated": "2026-12-12",
+ "source": "archived/decoded/smali_classes3/def/*.smali (retrofit2 annotations in bytecode)",
+ "base_url_production": "https://api1.mimikko.cn/",
+ "base_url_test": "http://test.api1.mimikko.cn/",
+ "counts": {
+  "http_method_annotations": 116,
+  "get": 69,
+  "post": 47,
+  "literal_path_methods": 114,
+  "distinct_paths": 109,
+  "distinct_paths_under_client": 102,
+  "dynamic_url_methods": 2,
+  "interface_classes": 9
+ },
+ "endpoints": [
+  {
+   "verb": "POST",
+   "path": "/apiclient/suggestion/add",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "attachList"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "content"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p4",
+     "value": "phoneNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p5",
+     "value": "qqNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p6",
+     "value": "type"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "/apiclient/suggestion/suggestions",
+   "dynamic_url": false,
+   "method": "cg",
+   "signature": "public abstract cg(II)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "page"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "size"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "/apiclient/suggestion/{issuedId}",
+   "dynamic_url": false,
+   "method": "pp",
+   "signature": "public abstract pp(I)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Path",
+     "register": "p1",
+     "value": "issuedId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "apiclient/skin/info",
+   "dynamic_url": false,
+   "method": "jF",
+   "signature": "public abstract jF(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "appearanceId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "apiclient/suggestion/comment/add",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/util/List;Ljava/lang/String;I)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "attachList"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "body"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "issueIid"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "apiclient/suggestion/comment/{issuedId}",
+   "dynamic_url": false,
+   "method": "pq",
+   "signature": "public abstract pq(I)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Path",
+     "register": "p1",
+     "value": "issuedId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "booklet/daily_buzz/articles/latest",
+   "dynamic_url": false,
+   "method": "ahO",
+   "signature": "public abstract ahO()Lio/reactivex/Observable;",
+   "owner": "def/axy",
+   "owner_original": "NewsCenterService",
+   "smali_path": "archived/decoded/smali_classes3/def/axy.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Commodity/BuyCommodity",
+   "dynamic_url": false,
+   "method": "b",
+   "signature": "public abstract b(Ljava/lang/String;III)Lio/reactivex/Observable;",
+   "owner": "def/axr",
+   "owner_original": "BuyService",
+   "smali_path": "archived/decoded/smali_classes3/def/axr.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "commodityId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "channel"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "type"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "num"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Commodity/BuyVip",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/lang/String;III)Lio/reactivex/Observable;",
+   "owner": "def/axr",
+   "owner_original": "BuyService",
+   "smali_path": "archived/decoded/smali_classes3/def/axr.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "vipPriceId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "channel"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "type"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "num"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Commodity/GetUserOwnCommodityByServantId",
+   "dynamic_url": false,
+   "method": "b",
+   "signature": "public abstract b(Ljava/lang/String;Ljava/lang/String;II)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "language"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "servantLevel"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "version"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Download/GetServant",
+   "dynamic_url": false,
+   "method": "jD",
+   "signature": "public abstract jD(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Download/GetServantPackageNickname",
+   "dynamic_url": false,
+   "method": "jB",
+   "signature": "public abstract jB(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantPackageId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Download/GetServantPackageOnlySound",
+   "dynamic_url": false,
+   "method": "F",
+   "signature": "public abstract F(Ljava/lang/String;I)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantPackageId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "version"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/Exchange/Exchange",
+   "dynamic_url": false,
+   "method": "lv",
+   "signature": "public abstract lv(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "exchangeItemId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Exchange/GetExchangeItems",
+   "dynamic_url": false,
+   "method": "cf",
+   "signature": "public abstract cf(II)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Exchange/GetUserExchange",
+   "dynamic_url": false,
+   "method": "aCE",
+   "signature": "public abstract aCE()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Game/GetGamesByMonth",
+   "dynamic_url": false,
+   "method": "d",
+   "signature": "public abstract d(Ljava/lang/String;II)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "date"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/HelpEntry/GetHelpEntriesByTypeId",
+   "dynamic_url": false,
+   "method": "e",
+   "signature": "public abstract e(Ljava/lang/String;II)Lio/reactivex/Observable;",
+   "owner": "def/axa",
+   "owner_original": "HelpService",
+   "smali_path": "archived/decoded/smali_classes3/def/axa.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "helpEntryTypeId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/HelpEntry/GetHelpEntryIsCommon",
+   "dynamic_url": false,
+   "method": "bk",
+   "signature": "public abstract bk(II)Lio/reactivex/Observable;",
+   "owner": "def/axa",
+   "owner_original": "HelpService",
+   "smali_path": "archived/decoded/smali_classes3/def/axa.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/HelpEntry/GetHelpEntryTypeIsCommon",
+   "dynamic_url": false,
+   "method": "bj",
+   "signature": "public abstract bj(II)Lio/reactivex/Observable;",
+   "owner": "def/axa",
+   "owner_original": "HelpService",
+   "smali_path": "archived/decoded/smali_classes3/def/axa.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/HelpEntry/GetIntroduction",
+   "dynamic_url": false,
+   "method": "aec",
+   "signature": "public abstract aec()Lio/reactivex/Observable;",
+   "owner": "def/axa",
+   "owner_original": "HelpService",
+   "smali_path": "archived/decoded/smali_classes3/def/axa.smali",
+   "params": [],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/InvitationCode/GetCanGetInvitaionCodeCounts",
+   "dynamic_url": false,
+   "method": "ls",
+   "signature": "public abstract ls(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "invitationCodeEnum"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/InvitationCode/GetInvitationCode",
+   "dynamic_url": false,
+   "method": "lt",
+   "signature": "public abstract lt(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "invitationCodeEnum"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/News/GetDayRecommends",
+   "dynamic_url": false,
+   "method": "bp",
+   "signature": "public abstract bp(II)Lio/reactivex/Observable;",
+   "owner": "def/axy",
+   "owner_original": "NewsCenterService",
+   "smali_path": "archived/decoded/smali_classes3/def/axy.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/News/GetLastedDayRecommend",
+   "dynamic_url": false,
+   "method": "ahN",
+   "signature": "public abstract ahN()Lio/reactivex/Observable;",
+   "owner": "def/axy",
+   "owner_original": "NewsCenterService",
+   "smali_path": "archived/decoded/smali_classes3/def/axy.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/News/GetLastedDayRecommend",
+   "dynamic_url": false,
+   "method": "aCH",
+   "signature": "public abstract aCH()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/News/GetNewsByDate",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/lang/String;IIZ)Lio/reactivex/Observable;",
+   "owner": "def/axy",
+   "owner_original": "NewsCenterService",
+   "smali_path": "archived/decoded/smali_classes3/def/axy.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "newsType"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "isChoiceness"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/News/GetNewsByFuzzyKey",
+   "dynamic_url": false,
+   "method": "c",
+   "signature": "public abstract c(Ljava/lang/String;III)Lio/reactivex/Observable;",
+   "owner": "def/axy",
+   "owner_original": "NewsCenterService",
+   "smali_path": "archived/decoded/smali_classes3/def/axy.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "key"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "fuzzy"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/News/GetNewsTypes",
+   "dynamic_url": false,
+   "method": "bo",
+   "signature": "public abstract bo(II)Lio/reactivex/Observable;",
+   "owner": "def/axy",
+   "owner_original": "NewsCenterService",
+   "smali_path": "archived/decoded/smali_classes3/def/axy.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=86400",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/RewardRuleInfo/GetSignInformation",
+   "dynamic_url": false,
+   "method": "acV",
+   "signature": "public abstract acV()Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/RewardRuleInfo/GetSignInformation",
+   "dynamic_url": false,
+   "method": "acV",
+   "signature": "public abstract acV()Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/RewardRuleInfo/SignAndSignInformationV2",
+   "dynamic_url": false,
+   "method": "fz",
+   "signature": "public abstract fz(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/RewardRuleInfo/SignAndSignInformationV2/{userName}",
+   "dynamic_url": false,
+   "method": "fy",
+   "signature": "public abstract fy(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Path",
+     "register": "p1",
+     "value": "userName"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/RewardRuleInfo/SignAndSignInformationV3",
+   "dynamic_url": false,
+   "method": "acS",
+   "signature": "public abstract acS()Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Servant/GetIsOpenServantTools",
+   "dynamic_url": false,
+   "method": "ayq",
+   "signature": "public abstract ayq()Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Servant/GetServantList?startIndex=0&count=12",
+   "dynamic_url": false,
+   "method": "ayp",
+   "signature": "public abstract ayp()Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Servant/SetDefaultServant",
+   "dynamic_url": false,
+   "method": "jC",
+   "signature": "public abstract jC(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/Servant/UploadOss",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Lokhttp3/y$b;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Part",
+     "register": "p1",
+     "value": null
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "uploadFileds"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": true
+  },
+  {
+   "verb": "GET",
+   "path": "client/Servant/VerifyFileByLevel",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/lang/String;ILjava/lang/String;I)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "level"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "language"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "version"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Servant/VerifyFileByNickname",
+   "dynamic_url": false,
+   "method": "k",
+   "signature": "public abstract k(Ljava/lang/String;II)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "assistNicknameId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "version"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "level"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/Servant/languages",
+   "dynamic_url": false,
+   "method": "jE",
+   "signature": "public abstract jE(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/ban/GetBangumiHotKeywords",
+   "dynamic_url": false,
+   "method": "bz",
+   "signature": "public abstract bz(II)Lio/reactivex/Observable;",
+   "owner": "def/bal",
+   "owner_original": "BanService",
+   "smali_path": "archived/decoded/smali_classes3/def/bal.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/ban/GetBangumiListByIds",
+   "dynamic_url": false,
+   "method": "aQ",
+   "signature": "public abstract aQ(Ljava/util/List;)Lio/reactivex/Observable;",
+   "owner": "def/bal",
+   "owner_original": "BanService",
+   "smali_path": "archived/decoded/smali_classes3/def/bal.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/ban/GetBangumisByFuzzyKey",
+   "dynamic_url": false,
+   "method": "f",
+   "signature": "public abstract f(Ljava/lang/String;II)Lio/reactivex/Observable;",
+   "owner": "def/bal",
+   "owner_original": "BanService",
+   "smali_path": "archived/decoded/smali_classes3/def/bal.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "key"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/ban/getManyToday",
+   "dynamic_url": false,
+   "method": "acX",
+   "signature": "public abstract acX()Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/ban/getManyToday",
+   "dynamic_url": false,
+   "method": "acX",
+   "signature": "public abstract acX()Lio/reactivex/Observable;",
+   "owner": "def/bal",
+   "owner_original": "BanService",
+   "smali_path": "archived/decoded/smali_classes3/def/bal.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/dailysignin/log/{days}/{startTime}",
+   "dynamic_url": false,
+   "method": "k",
+   "signature": "public abstract k(JI)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Path",
+     "register": "p1",
+     "value": "startTime"
+    },
+    {
+     "annotation": "Path",
+     "register": "p3",
+     "value": "days"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/love/ExchangeReward",
+   "dynamic_url": false,
+   "method": "jz",
+   "signature": "public abstract jz(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/love/GetSharingInfomation",
+   "dynamic_url": false,
+   "method": "acW",
+   "signature": "public abstract acW()Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/love/GetUserServantInstance",
+   "dynamic_url": false,
+   "method": "jy",
+   "signature": "public abstract jy(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/love/getcanresigntimes",
+   "dynamic_url": false,
+   "method": "acT",
+   "signature": "public abstract acT()Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/love/getsignoperation",
+   "dynamic_url": false,
+   "method": "acU",
+   "signature": "public abstract acU()Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/love/resign",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Lokhttp3/ac;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/love/resign",
+   "dynamic_url": false,
+   "method": "e",
+   "signature": "public abstract e(Ljava/util/List;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/love/share",
+   "dynamic_url": false,
+   "method": "fA",
+   "signature": "public abstract fA(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/love/share",
+   "dynamic_url": false,
+   "method": "fA",
+   "signature": "public abstract fA(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/love/sign",
+   "dynamic_url": false,
+   "method": "jA",
+   "signature": "public abstract jA(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/mission/ExchangeMissions",
+   "dynamic_url": false,
+   "method": "lw",
+   "signature": "public abstract lw(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "missionId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/mission/GetUserMissionsGroupByTypeId",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/lang/String;IILjava/lang/Boolean;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "missionTypeId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "isCompeleted"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/mission/GetUserUnionRechargeMissions",
+   "dynamic_url": false,
+   "method": "aCF",
+   "signature": "public abstract aCF()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/roll/RollReward",
+   "dynamic_url": false,
+   "method": "aCI",
+   "signature": "public abstract aCI()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/upload/auth",
+   "dynamic_url": false,
+   "method": "aCL",
+   "signature": "public abstract aCL()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/upload/update",
+   "dynamic_url": false,
+   "method": "c",
+   "signature": "public abstract c(IIIILjava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "themeTypeId"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "pellucidity"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "fuzziness"
+    },
+    {
+     "annotation": "Field",
+     "register": "p4",
+     "value": "themeColor"
+    },
+    {
+     "annotation": "Field",
+     "register": "p5",
+     "value": "imageUrl"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/BindWithEmail",
+   "dynamic_url": false,
+   "method": "aq",
+   "signature": "public abstract aq(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/BindWithOauth",
+   "dynamic_url": false,
+   "method": "k",
+   "signature": "public abstract k(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "type"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "openId"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "access_token"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/BindWithPhoneNumber",
+   "dynamic_url": false,
+   "method": "ap",
+   "signature": "public abstract ap(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phoneNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/GetTitleByUserId",
+   "dynamic_url": false,
+   "method": "ce",
+   "signature": "public abstract ce(II)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/GetUserIsVipByUserId",
+   "dynamic_url": false,
+   "method": "aCC",
+   "signature": "public abstract aCC()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/GetUserOwnInformation",
+   "dynamic_url": false,
+   "method": "aCD",
+   "signature": "public abstract aCD()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/GetUserSignedInformation",
+   "dynamic_url": false,
+   "method": "fx",
+   "signature": "public abstract fx(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/awc",
+   "owner_original": "CheckInService",
+   "smali_path": "archived/decoded/smali_classes3/def/awc.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/GetUserVipByUserId",
+   "dynamic_url": false,
+   "method": "aCB",
+   "signature": "public abstract aCB()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/GetUserVipInfo",
+   "dynamic_url": false,
+   "method": "aCJ",
+   "signature": "public abstract aCJ()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/LoginWithOauth",
+   "dynamic_url": false,
+   "method": "e",
+   "signature": "public abstract e(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/LoginWithPayload",
+   "dynamic_url": false,
+   "method": "d",
+   "signature": "public abstract d(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/ModifyPassword",
+   "dynamic_url": false,
+   "method": "ao",
+   "signature": "public abstract ao(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "oldpasswordhash"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "password"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/ModifyUserName",
+   "dynamic_url": false,
+   "method": "lu",
+   "signature": "public abstract lu(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "userName"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/RegisterByEmailWithUserName",
+   "dynamic_url": false,
+   "method": "b",
+   "signature": "public abstract b(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/RegisterByOauth",
+   "dynamic_url": false,
+   "method": "c",
+   "signature": "public abstract c(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/RegisterByPhoneWithUserName",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Content-Type: application/json",
+    "Accept: application/json",
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/ResetPasswordWithEmail",
+   "dynamic_url": false,
+   "method": "j",
+   "signature": "public abstract j(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "password"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/ResetPasswordWithPhone",
+   "dynamic_url": false,
+   "method": "i",
+   "signature": "public abstract i(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phone"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "password"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UnbindEmailWithEmail",
+   "dynamic_url": false,
+   "method": "au",
+   "signature": "public abstract au(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UnbindEmailWithPhoneNumber",
+   "dynamic_url": false,
+   "method": "as",
+   "signature": "public abstract as(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phoneNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UnbindOauthWithEmail",
+   "dynamic_url": false,
+   "method": "f",
+   "signature": "public abstract f(ILjava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "type"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UnbindOauthWithPhoneNumber",
+   "dynamic_url": false,
+   "method": "e",
+   "signature": "public abstract e(ILjava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "type"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "phoneNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UnbindPhoneNumberWithEmail",
+   "dynamic_url": false,
+   "method": "at",
+   "signature": "public abstract at(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UnbindPhoneNumberWithPhoneNumber",
+   "dynamic_url": false,
+   "method": "ar",
+   "signature": "public abstract ar(Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phoneNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UpUserVipLevel",
+   "dynamic_url": false,
+   "method": "aCK",
+   "signature": "public abstract aCK()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UpdateUserInformation",
+   "dynamic_url": false,
+   "method": "f",
+   "signature": "public abstract f(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UpdateUserOwnInformation",
+   "dynamic_url": false,
+   "method": "g",
+   "signature": "public abstract g(Lokhttp3/ac;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/UploadUserActor",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Lokhttp3/y$b;Ljava/lang/String;Z)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Part",
+     "register": "p1",
+     "value": null
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "fileName"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "isUpload"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": true
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/emailIdVerify",
+   "dynamic_url": false,
+   "method": "lp",
+   "signature": "public abstract lp(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/getUserExpInfo",
+   "dynamic_url": false,
+   "method": "aCG",
+   "signature": "public abstract aCG()Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [],
+   "headers": [
+    "Cache-Control: public, no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/rebindEmail",
+   "dynamic_url": false,
+   "method": "l",
+   "signature": "public abstract l(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "newEmail"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "email"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/rebindPhoneWithValidation",
+   "dynamic_url": false,
+   "method": "m",
+   "signature": "public abstract m(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "newPhone"
+    },
+    {
+     "annotation": "Field",
+     "register": "p2",
+     "value": "phoneNumber"
+    },
+    {
+     "annotation": "Field",
+     "register": "p3",
+     "value": "code"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/rebindemailIdVerify",
+   "dynamic_url": false,
+   "method": "lr",
+   "signature": "public abstract lr(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/rebindsmsIdVerify",
+   "dynamic_url": false,
+   "method": "ln",
+   "signature": "public abstract ln(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phone"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/user/servantStatus",
+   "dynamic_url": false,
+   "method": "jx",
+   "signature": "public abstract jx(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bky",
+   "owner_original": "ServantService",
+   "smali_path": "archived/decoded/smali_classes3/def/bky.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "servantId"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/signinVerify",
+   "dynamic_url": false,
+   "method": "lo",
+   "signature": "public abstract lo(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/smsIdVerify",
+   "dynamic_url": false,
+   "method": "ll",
+   "signature": "public abstract ll(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phone"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/smsPasswordVerify",
+   "dynamic_url": false,
+   "method": "lm",
+   "signature": "public abstract lm(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phone"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/smsSigninVerify",
+   "dynamic_url": false,
+   "method": "lk",
+   "signature": "public abstract lk(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "phone"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/user/verify",
+   "dynamic_url": false,
+   "method": "lq",
+   "signature": "public abstract lq(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/blo",
+   "owner_original": "UserService",
+   "smali_path": "archived/decoded/smali_classes3/def/blo.smali",
+   "params": [
+    {
+     "annotation": "Field",
+     "register": "p1",
+     "value": "email"
+    }
+   ],
+   "headers": [
+    "Cache-Control: no-cache"
+   ],
+   "form_encoded": true,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperCategoryV2/GetAllWallpaperCategories",
+   "dynamic_url": false,
+   "method": "t",
+   "signature": "public abstract t(IIII)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "collectionCount"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperCategoryV2/GetWallpaperCategories",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(IIIZ)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "IsSpecial"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperCollectionV2/GetAllWallpaperCollections",
+   "dynamic_url": false,
+   "method": "w",
+   "signature": "public abstract w(III)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperCollectionV2/GetHotKeywordsList",
+   "dynamic_url": false,
+   "method": "bz",
+   "signature": "public abstract bz(II)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperCollectionV2/GetWallpaperCollectionsByCategoryId",
+   "dynamic_url": false,
+   "method": "h",
+   "signature": "public abstract h(Ljava/lang/String;III)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "categoryId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "POST",
+   "path": "client/wallpaperCollectionV2/GetWallpaperCollectionsByTags",
+   "dynamic_url": false,
+   "method": "a",
+   "signature": "public abstract a(Ljava/util/List;III)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Body",
+     "register": "p1",
+     "value": null
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperV2/GetWallpapersByCategoryId",
+   "dynamic_url": false,
+   "method": "g",
+   "signature": "public abstract g(Ljava/lang/String;III)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "categoryId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/wallpaperV2/GetWallpapersByCollectionId",
+   "dynamic_url": false,
+   "method": "f",
+   "signature": "public abstract f(Ljava/lang/String;III)Lio/reactivex/Observable;",
+   "owner": "def/bmi",
+   "owner_original": "WallpaperService",
+   "smali_path": "archived/decoded/smali_classes3/def/bmi.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "collectionId"
+    },
+    {
+     "annotation": "Query",
+     "register": "p2",
+     "value": "order"
+    },
+    {
+     "annotation": "Query",
+     "register": "p3",
+     "value": "startIndex"
+    },
+    {
+     "annotation": "Query",
+     "register": "p4",
+     "value": "count"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=3600",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/weather/get",
+   "dynamic_url": false,
+   "method": "iB",
+   "signature": "public abstract iB(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bjx",
+   "owner_original": "WeatherService",
+   "smali_path": "archived/decoded/smali_classes3/def/bjx.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "city"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/weather/getCityWeatherUrl",
+   "dynamic_url": false,
+   "method": "iC",
+   "signature": "public abstract iC(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bjx",
+   "owner_original": "WeatherService",
+   "smali_path": "archived/decoded/smali_classes3/def/bjx.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "city"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": "client/weather/threedaysweather",
+   "dynamic_url": false,
+   "method": "iE",
+   "signature": "public abstract iE(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bjx",
+   "owner_original": "WeatherService",
+   "smali_path": "archived/decoded/smali_classes3/def/bjx.smali",
+   "params": [
+    {
+     "annotation": "Query",
+     "register": "p1",
+     "value": "city"
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=1800",
+    "Content-Type: application/json;charset=UTF-8",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": null,
+   "dynamic_url": true,
+   "method": "iD",
+   "signature": "public abstract iD(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bjx",
+   "owner_original": "WeatherService",
+   "smali_path": "archived/decoded/smali_classes3/def/bjx.smali",
+   "params": [
+    {
+     "annotation": "Url",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=100",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  },
+  {
+   "verb": "GET",
+   "path": null,
+   "dynamic_url": true,
+   "method": "iF",
+   "signature": "public abstract iF(Ljava/lang/String;)Lio/reactivex/Observable;",
+   "owner": "def/bjx",
+   "owner_original": "WeatherService",
+   "smali_path": "archived/decoded/smali_classes3/def/bjx.smali",
+   "params": [
+    {
+     "annotation": "Url",
+     "register": "p1",
+     "value": null
+    }
+   ],
+   "headers": [
+    "Cache-Control: public, max-age=100",
+    "token: none"
+   ],
+   "form_encoded": false,
+   "multipart": false
+  }
+ ]
+}

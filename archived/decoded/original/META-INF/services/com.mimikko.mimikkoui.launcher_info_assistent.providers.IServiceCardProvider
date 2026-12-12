@@ -1,0 +1,3 @@
+com.mimikko.mimikkoui.launcher_info_assistant.ui.quickmenu.QuickMenuCardProvider
+com.mimikko.mimikkoui.launcher_info_assistant.ui.usercard.UserCardProviderImpl
+com.mimikko.mimikkoui.information_feature.function.dailyshare.DailyShareCardProvider

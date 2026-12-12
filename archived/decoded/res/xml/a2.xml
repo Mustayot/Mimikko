@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Preference>
+    <TimeBean>
+        <beginHour>6</beginHour>
+        <beginMinute>0</beginMinute>
+        <endHour>9</endHour>
+        <endMinute>0</endMinute>
+        <code>morning</code>
+    </TimeBean>
+    <TimeBean>
+        <beginHour>11</beginHour>
+        <beginMinute>0</beginMinute>
+        <endHour>13</endHour>
+        <endMinute>0</endMinute>
+        <code>noon</code>
+    </TimeBean>
+    <TimeBean>
+        <beginHour>18</beginHour>
+        <beginMinute>0</beginMinute>
+        <endHour>20</endHour>
+        <endMinute>0</endMinute>
+        <code>night</code>
+    </TimeBean>
+    <TimeBean>
+        <beginHour>23</beginHour>
+        <beginMinute>0</beginMinute>
+        <endHour>6</endHour>
+        <endMinute>0</endMinute>
+        <code>latenight</code>
+    </TimeBean>
+</Preference>

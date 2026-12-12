@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WeatherItems xmlns:app="http://schemas.android.com/apk/res-auto">
+    <WeatherItem app:yl="@drawable/a00" app:ym="@drawable/a0j" app:yo="@drawable/a00" app:yq="0" />
+    <WeatherItem app:yl="@drawable/a01" app:ym="@drawable/a0k" app:yo="@drawable/a01" app:yq="1" />
+    <WeatherItem app:yl="@drawable/a02" app:ym="@drawable/a0k" app:yo="@drawable/a02" app:yq="2" />
+    <WeatherItem app:yl="@drawable/a03" app:ym="@drawable/a0m" app:yo="@drawable/a03" app:yq="3" />
+    <WeatherItem app:yl="@drawable/a04" app:yo="@drawable/a04" app:yq="4" />
+    <WeatherItem app:yl="@drawable/a05" app:yo="@drawable/a05" app:yq="5" />
+    <WeatherItem app:yl="@drawable/a06" app:yo="@drawable/a06" app:yq="6" />
+    <WeatherItem app:yl="@drawable/a07" app:yo="@drawable/a07" app:yq="7" />
+    <WeatherItem app:yl="@drawable/a08" app:yo="@drawable/a08" app:yq="8" />
+    <WeatherItem app:yl="@drawable/a09" app:yo="@drawable/a09" app:yq="9" />
+    <WeatherItem app:yl="@drawable/a0_" app:yo="@drawable/a0_" app:yq="10" />
+    <WeatherItem app:yl="@drawable/a0_" app:yo="@drawable/a0_" app:yq="11" />
+    <WeatherItem app:yl="@drawable/a0_" app:ym="@drawable/a0n" app:yo="@drawable/a0_" app:yq="12" />
+    <WeatherItem app:yl="@drawable/a0a" app:yo="@drawable/a0a" app:yq="13" />
+    <WeatherItem app:yl="@drawable/a0b" app:yo="@drawable/a0b" app:yq="14" />
+    <WeatherItem app:yl="@drawable/a0c" app:yo="@drawable/a0c" app:yq="15" />
+    <WeatherItem app:yl="@drawable/a0d" app:yo="@drawable/a0d" app:yq="16" />
+    <WeatherItem app:yl="@drawable/a0e" app:yo="@drawable/a0e" app:yq="17" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="18" />
+    <WeatherItem app:yl="@drawable/a0f" app:yo="@drawable/a0f" app:yq="19" />
+    <WeatherItem app:yl="@drawable/a0i" app:ym="@drawable/a0p" app:yo="@drawable/a0i" app:yq="20" />
+    <WeatherItem app:yl="@drawable/a08" app:yo="@drawable/a08" app:yq="21" />
+    <WeatherItem app:yl="@drawable/a09" app:yo="@drawable/a09" app:yq="22" />
+    <WeatherItem app:yl="@drawable/a0_" app:yo="@drawable/a0_" app:yq="23" />
+    <WeatherItem app:yl="@drawable/a0_" app:yo="@drawable/a0_" app:yq="24" />
+    <WeatherItem app:yl="@drawable/a0_" app:yo="@drawable/a0_" app:yq="25" />
+    <WeatherItem app:yl="@drawable/a0c" app:yo="@drawable/a0c" app:yq="26" />
+    <WeatherItem app:yl="@drawable/a0d" app:yo="@drawable/a0d" app:yq="27" />
+    <WeatherItem app:yl="@drawable/a0e" app:yo="@drawable/a0e" app:yq="28" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="29" />
+    <WeatherItem app:yl="@drawable/a0h" app:ym="@drawable/a0o" app:yo="@drawable/a0h" app:yq="30" />
+    <WeatherItem app:yl="@drawable/a0i" app:ym="@drawable/a0p" app:yo="@drawable/a0i" app:yq="31" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="53" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="54" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="55" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="56" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="57" />
+    <WeatherItem app:yl="@drawable/a0l" app:yo="@drawable/a0g" app:yq="58" />
+    <WeatherItem app:yl="@drawable/a08" app:yo="@drawable/a08" app:yq="301" />
+    <WeatherItem app:yl="@drawable/a0c" app:yo="@drawable/a0c" app:yq="302" />
+    <WeatherItem app:yl="@drawable/a0q" app:yo="@drawable/a0q" app:yq="100000" />
+    <WeatherItem app:yl="@drawable/a0q" app:yo="@drawable/a0q" app:yq="100001" />
+</WeatherItems>

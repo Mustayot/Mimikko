@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WeatherCities xmlns:app="http://schemas.android.com/apk/res-auto">
+    <WeatherCity app:y1="帝都" app:y2="北京" />
+    <WeatherCity app:y1="魔都" app:y2="上海" />
+    <WeatherCity app:y1="金陵" app:y2="南京" />
+    <WeatherCity app:y1="企鹅" app:y2="深圳" />
+    <WeatherCity app:y1="羊城" app:y2="广州" />
+    <WeatherCity app:y1="雾都" app:y2="重庆" />
+    <WeatherCity app:y1="腐都" app:y2="成都" />
+    <WeatherCity app:y1="星城" app:y2="长沙" />
+    <WeatherCity app:y1="冰城" app:y2="哈尔滨" />
+    <WeatherCity app:y1="泉城" app:y2="济南" />
+    <WeatherCity app:y1="春城" app:y2="昆明" />
+    <WeatherCity app:y1="奉天" app:y2="沈阳" />
+    <WeatherCity app:y1="长安" app:y2="西安" />
+</WeatherCities>

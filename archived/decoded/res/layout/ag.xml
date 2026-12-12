@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:background="@color/dh" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.mimikko.mimikkoui.city_picker.CityPickerToolbar android:id="@id/t9" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="?f" />
+    <include layout="@layout/dl" />
+    <RelativeLayout android:background="@android:color/white" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ListView android:id="@id/wi" android:layout_width="fill_parent" android:layout_height="fill_parent" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@android:color/transparent" android:dividerHeight="0.0dip" />
+        <TextView android:textSize="48.0sp" android:textStyle="bold" android:textColor="@android:color/white" android:gravity="center" android:id="@id/a_b" android:background="@drawable/ch" android:visibility="gone" android:layout_width="120.0dip" android:layout_height="120.0dip" android:layout_centerInParent="true" />
+        <com.zaaach.citypicker.view.SideLetterBar android:id="@id/t8" android:layout_width="@dimen/nb" android:layout_height="fill_parent" android:layout_alignParentRight="true" />
+        <ListView android:id="@id/wj" android:background="@android:color/white" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent" android:listSelector="@android:color/transparent" android:cacheColorHint="@android:color/transparent" android:divider="@android:color/transparent" android:dividerHeight="0.0dip" />
+        <include layout="@layout/dk" />
+    </RelativeLayout>
+</LinearLayout>

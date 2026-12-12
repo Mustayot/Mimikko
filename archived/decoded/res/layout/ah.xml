@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:gravity="center_horizontal" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <FrameLayout android:id="@id/hj" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_marginTop="20.0dip" android:layout_weight="1.0">
+            <com.mimikko.mimikkoui.ui_toolkit_library.view.DiyImageView android:layout_gravity="center_horizontal" android:id="@id/pn" android:layout_width="wrap_content" android:layout_height="fill_parent" android:src="@drawable/a2q" android:adjustViewBounds="true" android:maxWidth="480.0dip" android:maxHeight="800.0dip" />
+            <ImageView android:layout_gravity="center_horizontal" android:id="@id/pt" android:layout_width="wrap_content" android:layout_height="fill_parent" android:src="@drawable/a2r" android:adjustViewBounds="true" android:maxWidth="480.0dip" android:maxHeight="800.0dip" android:tint="@color/c_" />
+        </FrameLayout>
+        <TextView android:layout_gravity="center_horizontal" android:id="@id/cf" android:layout_marginTop="20.0dip" android:layout_marginBottom="20.0dip" android:text="@string/ft" style="@style/kf" />
+        <include layout="@layout/d6" />
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip" android:layout_marginTop="10.0dip">
+            <TextView android:id="@id/ack" android:text="@string/a_m" style="@style/kk" />
+            <HorizontalScrollView android:id="@id/mo" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip">
+                <LinearLayout android:orientation="horizontal" android:id="@id/vv" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+            </HorizontalScrollView>
+        </LinearLayout>
+        <LinearLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip" android:layout_marginTop="10.0dip">
+            <TextView android:layout_gravity="center_horizontal" android:id="@id/a9y" android:layout_height="wrap_content" android:text="@string/a7l" style="@style/kk" />
+            <android.support.v7.widget.AppCompatSeekBar android:layout_gravity="center_horizontal" android:id="@id/a2z" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip" android:maxHeight="1.0dip" android:max="201" android:progressDrawable="@drawable/qe" android:minHeight="1.0dip" style="@style/dx" />
+        </LinearLayout>
+        <LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip" android:layout_marginTop="10.0dip" android:layout_marginBottom="10.0dip">
+            <TextView android:layout_gravity="center_horizontal" android:id="@id/aa8" android:text="@string/a8f" style="@style/kk" />
+            <android.support.v7.widget.AppCompatSeekBar android:layout_gravity="center_horizontal" android:id="@id/a30" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="10.0dip" android:maxHeight="1.0dip" android:max="250" android:progressDrawable="@drawable/qe" style="@style/dx" />
+        </LinearLayout>
+    </LinearLayout>
+    <ProgressBar android:id="@id/z8" android:visibility="gone" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" />
+</RelativeLayout>

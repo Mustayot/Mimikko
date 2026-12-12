@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:theme="@style/fg" android:gravity="center_vertical" android:layout_gravity="bottom|center" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" app:ms="true"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/a5r" android:text="@string/fh" app:g1="@drawable/ff" style="@style/gq" />
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/b5" android:text="@string/fj" app:g1="@drawable/e1" style="@style/gq" />
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/afm" android:text="@string/fn" app:g1="@drawable/fj" style="@style/gq" />
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/a69" android:text="@string/fk" app:g1="@drawable/fi" style="@style/gq" />
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:id="@id/bs" android:visibility="gone" android:text="@string/fg" app:g1="@drawable/fe" style="@style/gq" />
+</LinearLayout>

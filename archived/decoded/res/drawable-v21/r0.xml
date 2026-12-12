@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple android:color="@color/io"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/mask">
+        <inset android:insetLeft="@dimen/dv" android:insetRight="@dimen/dv" android:insetTop="@dimen/dw" android:insetBottom="@dimen/dw"
+          xmlns:android="http://schemas.android.com/apk/res/android">
+            <shape android:shape="rectangle">
+                <corners android:radius="@dimen/dz" />
+                <solid android:color="@android:color/white" />
+                <padding android:left="@dimen/dx" android:top="@dimen/dy" android:right="@dimen/dx" android:bottom="@dimen/dy" />
+            </shape>
+        </inset>
+    </item>
+</ripple>

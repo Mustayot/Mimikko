@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:textSize="17.0sp" android:textColor="#ff333333" android:id="@id/a5y" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18.0dip" android:text="@string/dv" android:layout_marginStart="18.0dip" />
+    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <TextView android:textSize="12.0sp" android:textColor="#ff989898" android:id="@id/a5t" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="8.0dip" android:layout_marginStart="18.0dip" />
+        <LinearLayout android:orientation="horizontal" android:paddingTop="18.0dip" android:paddingBottom="@dimen/dk" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/a0k" android:background="?sh" android:clickable="true" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                <ImageView android:layout_width="@dimen/n7" android:layout_height="@dimen/n7" android:scaleType="fitCenter" app:tp="@drawable/li" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/ju" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/n6" android:text="@string/x9" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/a0q" android:background="?sh" android:clickable="true" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                <ImageView android:layout_width="@dimen/n7" android:layout_height="@dimen/n7" android:scaleType="fitCenter" app:tp="@drawable/lj" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/ju" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/n6" android:text="@string/xa" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/aff" android:background="?sh" android:clickable="true" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                <ImageView android:layout_width="@dimen/n7" android:layout_height="@dimen/n7" android:scaleType="fitCenter" app:tp="@drawable/ll" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/ju" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/n6" android:text="@string/aej" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/l_" android:background="?sh" android:clickable="true" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                <ImageView android:layout_width="@dimen/n7" android:layout_height="@dimen/n7" android:scaleType="fitCenter" app:tp="@drawable/lm" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/ju" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/n6" android:text="@string/wt" />
+            </LinearLayout>
+            <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/afe" android:background="?sh" android:clickable="true" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                <ImageView android:layout_width="@dimen/n7" android:layout_height="@dimen/n7" android:scaleType="fitCenter" app:tp="@drawable/lk" />
+                <TextView android:textSize="11.0sp" android:textColor="@color/ju" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="@dimen/n6" android:text="@string/aei" />
+            </LinearLayout>
+        </LinearLayout>
+        <Button android:id="@id/a5v" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="@string/g4" style="@style/gl" />
+    </LinearLayout>
+</LinearLayout>

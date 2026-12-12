@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:id="@id/kt" android:background="@color/b1" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <RelativeLayout android:background="@drawable/pa" android:layout_width="fill_parent" android:layout_height="wrap_content" style="@style/h9">
+            <TextView android:textSize="@dimen/dt" android:textColor="@color/ks" android:gravity="center_vertical" android:id="@id/ab9" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="11.0dip" android:layout_marginBottom="11.0dip" android:text="@string/a9e" android:layout_alignParentLeft="true" />
+            <com.kyleduo.switchbutton.SwitchButton android:id="@id/a31" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" app:ka="@color/bi" app:kj="@color/bj" app:kl="15.0dip" app:km="-2.0dip" app:kt="15.0dip" style="@style/hz" />
+        </RelativeLayout>
+    </FrameLayout>
+    <LinearLayout android:background="@color/b1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="10.0dip">
+        <android.support.v7.widget.RecyclerView android:id="@id/a27" android:background="@null" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</LinearLayout>

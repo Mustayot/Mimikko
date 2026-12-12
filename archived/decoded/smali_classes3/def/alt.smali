@@ -1,0 +1,83 @@
+.class final Ldef/alt;
+.super Lio/reactivex/Observable;
+.source "ToolbarNavigationClickObservable.java"
+
+
+# annotations
+.annotation build Landroid/support/annotation/RequiresApi;
+    value = 0x15
+.end annotation
+
+.annotation system Ldalvik/annotation/MemberClasses;
+    value = {
+        Ldef/alt$a;
+    }
+.end annotation
+
+.annotation system Ldalvik/annotation/Signature;
+    value = {
+        "Lio/reactivex/Observable<",
+        "Ljava/lang/Object;",
+        ">;"
+    }
+.end annotation
+
+
+# instance fields
+.field private final bqm:Landroid/widget/Toolbar;
+
+
+# direct methods
+.method constructor <init>(Landroid/widget/Toolbar;)V
+    .locals 0
+
+    .line 19
+    invoke-direct {p0}, Lio/reactivex/Observable;-><init>()V
+
+    .line 20
+    iput-object p1, p0, Ldef/alt;->bqm:Landroid/widget/Toolbar;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method protected subscribeActual(Lio/reactivex/Observer;)V
+    .locals 2
+    .annotation system Ldalvik/annotation/Signature;
+        value = {
+            "(",
+            "Lio/reactivex/Observer<",
+            "-",
+            "Ljava/lang/Object;",
+            ">;)V"
+        }
+    .end annotation
+
+    .line 24
+    invoke-static {p1}, Lcom/jakewharton/rxbinding2/internal/c;->b(Lio/reactivex/Observer;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_0
+
+    return-void
+
+    .line 27
+    :cond_0
+    new-instance v0, Ldef/alt$a;
+
+    iget-object v1, p0, Ldef/alt;->bqm:Landroid/widget/Toolbar;
+
+    invoke-direct {v0, v1, p1}, Ldef/alt$a;-><init>(Landroid/widget/Toolbar;Lio/reactivex/Observer;)V
+
+    .line 28
+    invoke-interface {p1, v0}, Lio/reactivex/Observer;->onSubscribe(Lio/reactivex/disposables/Disposable;)V
+
+    .line 29
+    iget-object p1, p0, Ldef/alt;->bqm:Landroid/widget/Toolbar;
+
+    invoke-virtual {p1, v0}, Landroid/widget/Toolbar;->setNavigationOnClickListener(Landroid/view/View$OnClickListener;)V
+
+    return-void
+.end method

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="kp" parent="@style/kn" />
+    <style name="kq" parent="@style/kn" />
+    <style name="kr" parent="@style/kw" />
+    <style name="ks" parent="@style/kx" />
+    <style name="kt" parent="@style/ky" />
+    <style name="ku" parent="@style/kz" />
+    <style name="kv" parent="@style/l7" />
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:background="@color/aa" style="@style/q4"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <android.support.design.widget.AppBarLayout android:id="@id/b3" style="@style/q9">
+        <android.support.v7.widget.Toolbar android:id="@id/a9i" style="@style/q5" />
+    </android.support.design.widget.AppBarLayout>
+    <LinearLayout android:gravity="center" android:orientation="vertical" android:layout_below="@id/b3" style="@style/q4">
+        <TextView android:textColor="@color/a5" android:id="@id/aao" style="@style/q8" />
+        <android.support.v7.widget.AppCompatButton android:textColor="@color/a6" android:gravity="center" android:id="@id/ca" android:layout_marginTop="@dimen/bk" android:text="@string/c3" android:drawableLeft="@drawable/tl" android:drawablePadding="@dimen/bp" android:drawableStart="@drawable/tl" style="@style/q8" />
+        <android.support.v7.widget.AppCompatButton android:textColor="@color/a6" android:gravity="center" android:id="@id/cb" android:layout_marginTop="@dimen/bk" android:text="@string/c4" android:drawableLeft="@drawable/tm" android:drawablePadding="@dimen/bp" android:drawableStart="@drawable/tm" style="@style/q8" />
+    </LinearLayout>
+</RelativeLayout>

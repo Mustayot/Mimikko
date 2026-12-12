@@ -1,0 +1,1763 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a">D</string>
+    <string name="b">M</string>
+    <string name="c">Y</string>
+    <string name="d">Remove</string>
+    <string name="e">"The app for this icon isn't installed. You can remove it, or search for the app and install it manually."</string>
+    <string name="f">This app is not installed</string>
+    <string name="g">Search</string>
+    <string name="h">Navigate home</string>
+    <string name="i">Navigate up</string>
+    <string name="j">More options</string>
+    <string name="k">Done</string>
+    <string name="l">See all</string>
+    <string name="m">Choose an app</string>
+    <string name="n">OFF</string>
+    <string name="o">ON</string>
+    <string name="p">sans-serif</string>
+    <string name="q">sans-serif-medium</string>
+    <string name="r">sans-serif-medium</string>
+    <string name="s">sans-serif</string>
+    <string name="t">sans-serif</string>
+    <string name="u">sans-serif</string>
+    <string name="v">sans-serif</string>
+    <string name="w">sans-serif-light</string>
+    <string name="x">sans-serif</string>
+    <string name="y">sans-serif</string>
+    <string name="z">sans-serif</string>
+    <string name="a0">sans-serif-medium</string>
+    <string name="a1">Alt+</string>
+    <string name="a2">Ctrl+</string>
+    <string name="a3">delete</string>
+    <string name="a4">enter</string>
+    <string name="a5">Function+</string>
+    <string name="a6">Meta+</string>
+    <string name="a7">Shift+</string>
+    <string name="a8">space</string>
+    <string name="a9">Sym+</string>
+    <string name="a_">Menu+</string>
+    <string name="aa">Search…</string>
+    <string name="ab">Clear query</string>
+    <string name="ac">Search query</string>
+    <string name="ad">Search</string>
+    <string name="ae">Submit query</string>
+    <string name="af">Voice search</string>
+    <string name="ag">Share with</string>
+    <string name="ah">Share with %s</string>
+    <string name="ai">Collapse</string>
+    <string name="aj">关于兽耳桌面</string>
+    <string name="ak">1 群 54127739</string>
+    <string name="al">10群 607966513</string>
+    <string name="am">11群 609328943</string>
+    <string name="an">2 群 414944669</string>
+    <string name="ao">3 群 174406419</string>
+    <string name="ap">4 群 333211460</string>
+    <string name="aq">5 群 498283310</string>
+    <string name="ar">6 群 54611494</string>
+    <string name="as">7 群 551590304</string>
+    <string name="at">8 群 497218145</string>
+    <string name="au">9 群 298980205</string>
+    <string name="av">官方QQ群</string>
+    <string name="aw"> 百度(现)兽耳科技(原)梦梦奈吧</string>
+    <string name="ax">官方贴吧 :</string>
+    <string name="ay"> https://www.mimikko.cn/</string>
+    <string name="az">官方网址 :</string>
+    <string name="b0"> 公众号兽耳科技</string>
+    <string name="b1">官方微信 :</string>
+    <string name="b2"> @兽耳科技</string>
+    <string name="b3">官方微博 :</string>
+    <string name="b4"> @凉宫御夏</string>
+    <string name="b5">主创微博 :</string>
+    <string name="b6">Overview</string>
+    <string name="b7">账户和绑定设置</string>
+    <string name="b8">    注意：账号绑定或者解绑遇到困难的话可以联系兽耳智能姬QQ3552613679，闲聊禁止哦~</string>
+    <string name="b9">账户安全</string>
+    <string name="b_">    通过除手机以外的任一种方式（邮箱/QQ/微信/用户ID）登录，选择解/换绑手机即可。换绑手机，验证码会直接发送到新手机号上哒~如果解绑其他也是如上操作~</string>
+    <string name="ba">如何解/换绑手机</string>
+    <string name="bb">Add to Home screen</string>
+    <string name="bc">Decrease height</string>
+    <string name="bd">Decrease width</string>
+    <string name="be">Shortcuts</string>
+    <string name="bf">Dismiss</string>
+    <string name="bg">Increase height</string>
+    <string name="bh">Increase width</string>
+    <string name="bi">Move item</string>
+    <string name="bj">Move item here</string>
+    <string name="bk">Move screen to left</string>
+    <string name="bl">Move screen to right</string>
+    <string name="bm">Move to Home screen</string>
+    <string name="bn">Resize</string>
+    <string name="bo">"App isn't available"</string>
+    <string name="bp">"App isn't installed."</string>
+    <string name="bq">添加</string>
+    <string name="br">Touch &amp; hold to place manually</string>
+    <string name="bs">+%d%%</string>
+    <string name="bt">Add to folder: %1$s</string>
+    <string name="bu">Add to folder with %1$s</string>
+    <string name="bv">Item added to folder</string>
+    <string name="bw">后天</string>
+    <string name="bx">阅读并同意</string>
+    <string name="by">"阁下
+确认要进行图标缓存清理么？"</string>
+    <string name="bz">阅读许可协议</string>
+    <string name="c0">所有图片</string>
+    <string name="c1">所有图片/视频</string>
+    <string name="c2">所有视频</string>
+    <string name="c3">拍照片</string>
+    <string name="c4">录视频</string>
+    <string name="c5">选择</string>
+    <string name="c6">你还没有选择媒体文件</string>
+    <string name="c7">你还没有选择图片</string>
+    <string name="c8">你还没有选择视频</string>
+    <string name="c9">好的</string>
+    <string name="c_">文件过大</string>
+    <string name="ca">拍照片</string>
+    <string name="cb">录视频</string>
+    <string name="cc">完成</string>
+    <string name="cd">没有发现媒体文件</string>
+    <string name="ce">没有发现图片文件</string>
+    <string name="cf">没有发现视频文件</string>
+    <string name="cg">获取相机、存储权限失败，请在使用之前在系统设置中授权。</string>
+    <string name="ch">获取相机、存储、录音权限失败，请在使用之前在系统设置中授权。</string>
+    <string name="ci">获取存储权限失败，请在使用之前在系统设置中授权。</string>
+    <string name="cj">不可用的文件，请重试</string>
+    <string name="ck">媒体专辑</string>
+    <string name="cl">没有权限</string>
+    <string name="cm">图片选择</string>
+    <string name="cn">Apps list</string>
+    <string name="co">Home</string>
+    <string name="cp">Loading apps…</string>
+    <string name="cq">No apps found matching \"%1$s\"</string>
+    <string name="cr">Search apps</string>
+    <string name="cs">Search for more apps</string>
+    <string name="ct">全部新番</string>
+    <string name="cu">"Current Display setting doesn't permit rotation"</string>
+    <string name="cv">When phone is rotated</string>
+    <string name="cw">Allow Home screen rotation</string>
+    <string name="cx">每日为阁下推送优质内容</string>
+    <string name="cy">每日分享</string>
+    <string name="cz">每日安利</string>
+    <string name="d0">task_com.mimikko.amway</string>
+    <string name="d1">兽耳桌面2.7.6</string>
+    <string name="d2">+ 绑定</string>
+    <string name="d3">绑定邮箱</string>
+    <string name="d4">绑定社交账号</string>
+    <string name="d5">绑定手机号</string>
+    <string name="d6">购买会员</string>
+    <string name="d7">修改ID</string>
+    <string name="d8">修改密码</string>
+    <string name="d9">自定义换肤</string>
+    <string name="d_">%1$s downloading, %2$s complete</string>
+    <string name="da" />
+    <string name="db">密码找回</string>
+    <string name="dc">删除</string>
+    <string name="dd">放弃修改</string>
+    <string name="de">修改密码</string>
+    <string name="df">再次输入隐藏应用密码</string>
+    <string name="dg">切换为图案解锁</string>
+    <string name="dh">请绘制您的隐藏应用密码</string>
+    <string name="di">请输入您的隐藏应用密码</string>
+    <string name="dj">请绘制原密码以更换解锁方式</string>
+    <string name="dk">请输入原密码以更换解锁方式</string>
+    <string name="dl">切换为数字解锁</string>
+    <string name="dm">输入原隐藏应用密码</string>
+    <string name="dn">设定隐藏应用密码</string>
+    <string name="do">App info</string>
+    <string name="dp">登录</string>
+    <string name="dq">Launcher Info Assistant</string>
+    <string name="dr">邮箱注册</string>
+    <string name="ds">手机注册</string>
+    <string name="dt">切换主题</string>
+    <string name="du">设置密码</string>
+    <string name="dv">分享</string>
+    <string name="dw">提交 (%1$d / %2$d)</string>
+    <string name="dx">抽屉排列设置</string>
+    <string name="dy">解除绑定</string>
+    <string name="dz">解绑邮箱</string>
+    <string name="e0">解绑手机号</string>
+    <string name="e1">解绑QQ</string>
+    <string name="e2">解绑微信</string>
+    <string name="e3">用户中心</string>
+    <string name="e4">个人信息</string>
+    <string name="e5">我的头衔</string>
+    <string name="e6">我的会员</string>
+    <string name="e7">%1$s waiting to install</string>
+    <string name="e8">android.support.design.widget.AppBarLayout$ScrollingViewBehavior</string>
+    <string name="e9">For new apps</string>
+    <string name="e_">Add icon to Home screen</string>
+    <string name="ea">上一步</string>
+    <string name="eb">返回</string>
+    <string name="ec">无法打开文件备份，请将备份文件拷贝至mimikko/backup目录!</string>
+    <string name="ed">备份内容</string>
+    <string name="ee">正在创建备份</string>
+    <string name="ef">删除失败</string>
+    <string name="eg">内容不得为空</string>
+    <string name="eh">备份名称不得为空</string>
+    <string name="ei">备份失败</string>
+    <string name="ej">部分主屏幕数据</string>
+    <string name="ek">不可用</string>
+    <string name="el">备份</string>
+    <string name="em">加载中</string>
+    <string name="en">备份位置</string>
+    <string name="eo">设备存储</string>
+    <string name="ep">文档存储</string>
+    <string name="eq">备份名称</string>
+    <string name="er">备忘录</string>
+    <string name="es">从列表中移除</string>
+    <string name="et">重启中</string>
+    <string name="eu">正在恢复备份</string>
+    <string name="ev">设定</string>
+    <string name="ew">分享</string>
+    <string name="ex">Mimikko 备份文件</string>
+    <string name="ey">分享备份</string>
+    <string name="ez">创建于</string>
+    <string name="f0">壁纸</string>
+    <string name="f1">更新至</string>
+    <string name="f2">全</string>
+    <string name="f3">追番</string>
+    <string name="f4">已追</string>
+    <string name="f5">追番提醒</string>
+    <string name="f6">不提示</string>
+    <string name="f7">助手提醒</string>
+    <string name="f8">阁下，请先拖动一个App到桌面哦～</string>
+    <string name="f9">task_com.mimikko.bangumi</string>
+    <string name="f_">邮箱绑定成功了哟，阁下！</string>
+    <string name="fa">请阁下先绑定一个手机号码或者邮箱，然后再进行密码修改哦~</string>
+    <string name="fb">手机绑定成功了哟，阁下！</string>
+    <string name="fc">绑定成功了哟，阁下！</string>
+    <string name="fd">生日</string>
+    <string name="fe">新建文件夹</string>
+    <string name="ff">批量添加</string>
+    <string name="fg">批量整理</string>
+    <string name="fh">桌面设置</string>
+    <string name="fi">帮助</string>
+    <string name="fj">隐藏应用</string>
+    <string name="fk">公告签到</string>
+    <string name="fl">系统设置</string>
+    <string name="fm">壁纸库</string>
+    <string name="fn">小工具</string>
+    <string name="fo">android.support.design.widget.BottomSheetBehavior</string>
+    <string name="fp">Library</string>
+    <string name="fq">没有更多数据</string>
+    <string name="fr">加载失败，请点我重试</string>
+    <string name="fs">正在加载中...</string>
+    <string name="ft">更换背景图片</string>
+    <string name="fu">恢复默认主题</string>
+    <string name="fv">退出任务</string>
+    <string name="fw">检测中...</string>
+    <string name="fx">检测失败...</string>
+    <string name="fy">好像没有检测到版本...</string>
+    <string name="fz">关闭弹窗默认后台下载哦~</string>
+    <string name="g0">"版本: %1$s
+包大小: %2$s
+更新时间: %3$s"</string>
+    <string name="g1">"更新说明:
+"</string>
+    <string name="g2">补充反馈</string>
+    <string name="g3">正在清理图标缓存，请稍候…</string>
+    <string name="g4">取消</string>
+    <string name="g5">身份</string>
+    <string name="g6">工作党</string>
+    <string name="g7">选择身份</string>
+    <string name="g8">自由业</string>
+    <string name="g9">学生党</string>
+    <string name="g_">密码修改成功了哟，阁下！</string>
+    <string name="ga">来自兽耳桌面的通知</string>
+    <string name="gb">兽耳桌面2.7.6</string>
+    <string name="gc">Character limit exceeded %1$d of %2$d</string>
+    <string name="gd">%1$d / %2$d</string>
+    <string name="ge">签到记录</string>
+    <string name="gf">阁下，数据有异常呢，请移除天气插件重试一下</string>
+    <string name="gg">点击生成邀请码</string>
+    <string name="gh" />
+    <string name="gi">普通用户</string>
+    <string name="gj">不享受加成服务</string>
+    <string name="gk">完成</string>
+    <string name="gl">设置</string>
+    <string name="gm">确认</string>
+    <string name="gn">复制</string>
+    <string name="go">复制成功</string>
+    <string name="gp">个</string>
+    <string name="gq">次</string>
+    <string name="gr">请输入城市名或拼音</string>
+    <string name="gs">热门城市</string>
+    <string name="gt">定位城市</string>
+    <string name="gu">定位失败</string>
+    <string name="gv">正在定位…</string>
+    <string name="gw">没有搜索结果~</string>
+    <string name="gx">选择城市</string>
+    <string name="gy">生成邀请码</string>
+    <string name="gz">创建</string>
+    <string name="h0">Create folder with: %1$s</string>
+    <string name="h1">Custom actions</string>
+    <string name="h2">自定义皮肤</string>
+    <string name="h3">MM月dd日</string>
+    <string name="h4">yyyy年MM月dd日 HH:mm</string>
+    <string name="h5">星期%1$s</string>
+    <string name="h6">周%1$s</string>
+    <string name="h7">yyyy-MM-dd</string>
+    <string name="h8">yyyy-MM-dd HH:mm</string>
+    <string name="h9">yyyy年MM月dd日</string>
+    <string name="h_">HH:mm</string>
+    <string name="ha">日</string>
+    <string name="hb">您的数据有问题，请到系统设置界面清空应用数据哦～</string>
+    <string name="hc">先点击【兽耳桌面】</string>
+    <string name="hd">&lt;font color=#ffffff>先找到并点击&lt;/font> &lt;font color=#3fd8c4>【清除默认】&lt;/font></string>
+    <string name="he">再点击</string>
+    <string name="hf">再按返回键，到桌面继续设置</string>
+    <string name="hg">FileDownloader is running.</string>
+    <string name="hh">FileDownloader</string>
+    <string name="hi">糟糕！加载失败了！</string>
+    <string name="hj">阁下，您的好友列表空空如也......</string>
+    <string name="hk">当前没有任务哦，快去添加吧</string>
+    <string name="hl">阁下，连接不到网络呢......</string>
+    <string name="hm">默认打开方式</string>
+    <string name="hn">Page %1$d of %2$d</string>
+    <string name="ho">阁下，什么都没找到呢......</string>
+    <string name="hp">糟糕！异常出错了！</string>
+    <string name="hq">processbutton</string>
+    <string name="hr" />
+    <string name="hs">删除</string>
+    <string name="ht">请删除/mimikko/download中的文件</string>
+    <string name="hu">\#Intent;action=android.intent.action.DELETE;launchFlags=0x10800000;end</string>
+    <string name="hv">@string/dq</string>
+    <string name="hw">开启成功！进入兽耳桌面的世界</string>
+    <string name="hx">桌面设置</string>
+    <string name="hy">否</string>
+    <string name="hz">是</string>
+    <string name="i0">取消按钮标记</string>
+    <string name="i1">确认按钮标记</string>
+    <string name="i2">其他按钮标记</string>
+    <string name="i3">今月发售游戏</string>
+    <string name="i4">"恭喜阁下达到目标值！ 
+可领取奖励: #%1$s# 
+感谢阁下的支持哦~"</string>
+    <string name="i5">"阁下还未达到目标值哦！ 
+尚不能领取奖励: #%1$s# 
+距离领取奖励还差 #%2$d# 贡献度哦 
+请阁下再接再厉哦~"</string>
+    <string name="i6">领取</string>
+    <string name="i7">选择身份</string>
+    <string name="i8">选择日期</string>
+    <string name="i9">选择时间</string>
+    <string name="i_">今日番剧</string>
+    <string name="ia">Disabled %1$s</string>
+    <string name="ib">阁下, 存储空间已满，数据保存失败，赶紧去清理吧！</string>
+    <string name="ic">/</string>
+    <string name="id">不追《%1$s》了…</string>
+    <string name="ie">暂不登录</string>
+    <string name="if">不追了</string>
+    <string name="ig">下载失败，阁下可以检查下兽耳桌面的存储权限是否开启了哦~</string>
+    <string name="ih">下载</string>
+    <string name="ii">下载失败</string>
+    <string name="ij">是否保存图片到本地?</string>
+    <string name="ik">保存失败!</string>
+    <string name="il">图片下载中</string>
+    <string name="im">图片已保存到%1s</string>
+    <string name="in">提示</string>
+    <string name="io">成功下载到</string>
+    <string name="ip" />
+    <string name="iq">应用图标大小</string>
+    <string name="ir">应用名称大小</string>
+    <string name="is">抽屉背景颜色</string>
+    <string name="it">抽屉网格列数</string>
+    <string name="iu">抽屉文字颜色</string>
+    <string name="iv">旋转</string>
+    <string name="iw">缩放</string>
+    <string name="ix">确定</string>
+    <string name="iy">图片裁剪</string>
+    <string name="iz">邮箱</string>
+    <string name="j0">请输入可用的邮箱</string>
+    <string name="j1">修改密码</string>
+    <string name="j2">登录</string>
+    <string name="j3">退出登录</string>
+    <string name="j4">番剧</string>
+    <string name="j5">新闻</string>
+    <string name="j6">游戏</string>
+    <string name="j7">执勤表</string>
+    <string name="j8">壁纸</string>
+    <string name="j9">我的助手</string>
+    <string name="j_">注册</string>
+    <string name="ja">会员购买</string>
+    <string name="jb">用户中心</string>
+    <string name="jc">出错了呢…</string>
+    <string name="jd">邮箱格式不正确</string>
+    <string name="je">邮箱地址不能为空</string>
+    <string name="jf">旧密码错了哦</string>
+    <string name="jg">旧密码不能为空</string>
+    <string name="jh">密码必须为以字母开头的8到18位数字、字母或下划线所组成</string>
+    <string name="ji">啊咧，阁下不会忘了刚才输入的密码吧!</string>
+    <string name="jj">手机号不能为空</string>
+    <string name="jk">验证码不能为空</string>
+    <string name="jl">未调用setCounter（int coount）方法，或参数小于0</string>
+    <string name="jm">其他登录方式</string>
+    <string name="jn">调节亮暗</string>
+    <string name="jo">调节强弱</string>
+    <string name="jp">调节色温</string>
+    <string name="jq">提供四种护眼模式，供阁下按需选择</string>
+    <string name="jr">护眼模式</string>
+    <string name="js">点击调整设置</string>
+    <string name="jt">护眼模式开启中</string>
+    <string name="ju">护眼模式屏幕偏暖色，可以减少蓝光伤害</string>
+    <string name="jv">防蓝光</string>
+    <string name="jw">抗疲劳</string>
+    <string name="jx">夜间</string>
+    <string name="jy">冷色调</string>
+    <string name="jz">"如果阁下需要截图,建议关闭护眼模式,否则截图也会显示软件效果 
+
+Android 8.0 系统的用户可能会出现护眼模式不覆盖通知栏及锁屏的情况 
+
+感谢阁下的理解！"</string>
+    <string name="k0">护眼模式使用规则</string>
+    <string name="k1">"
+
+若护眼模式在其它应用没有效果，请到\"i管家->软件管理->悬浮窗管理/权限管理\"，打开兽耳桌面悬浮窗权限
+点击这里#跳转i管家#"</string>
+    <string name="k2">android.support.design.transformation.FabTransformationScrimBehavior</string>
+    <string name="k3">android.support.design.transformation.FabTransformationSheetBehavior</string>
+    <string name="k4">壁纸设置失败</string>
+    <string name="k5">智能姬</string>
+    <string name="k6">我的</string>
+    <string name="k7">模块:</string>
+    <string name="k8">手机型号:</string>
+    <string name="k9">反馈类型:</string>
+    <string name="k_">文件不存在！</string>
+    <string name="ka">资源下载失败</string>
+    <string name="kb">资源解压失败</string>
+    <string name="kc">使用邮箱找回密码</string>
+    <string name="kd">使用手机号找回密码</string>
+    <string name="ke">密码找回成功了哟，阁下！</string>
+    <string name="kf">点击右上角\"默认应用\"</string>
+    <string name="kg">点击【默认桌面】</string>
+    <string name="kh">点击\"桌面\"</string>
+    <string name="ki">点击\"主屏幕应用\"</string>
+    <string name="kj">内存</string>
+    <string name="kk">截图</string>
+    <string name="kl">助手</string>
+    <string name="km">一键静音</string>
+    <string name="kn">Folder closed</string>
+    <string name="ko">Folder created</string>
+    <string name="kp">Unnamed Folder</string>
+    <string name="kq" />
+    <string name="kr">Folder: %1$s</string>
+    <string name="ks">Folder opened, %1$d by %2$d</string>
+    <string name="kt">Folder renamed to %1$s</string>
+    <string name="ku">Tap to close folder</string>
+    <string name="kv">Tap to save rename</string>
+    <string name="kw">已追</string>
+    <string name="kx">fonts/SF-UI-Display-Thin.otf</string>
+    <string name="ky">忘记密码</string>
+    <string name="kz">五</string>
+    <string name="l0">Problem loading widget</string>
+    <string name="l1">Setup</string>
+    <string name="l2">task_com.mimikko.games</string>
+    <string name="l3">性别</string>
+    <string name="l4">女</string>
+    <string name="l5">男</string>
+    <string name="l6">选择性别</string>
+    <string name="l7">生成邀请码</string>
+    <string name="l8">获取验证码</string>
+    <string name="l9">\#点击头像区域# 助手会播报语音哦~</string>
+    <string name="l_">找到进入 #每日安利# 吧 !</string>
+    <string name="la">"\#每日安利# 来自兽耳的原创安利 
+竭诚为您带来 #作品背后的知识# 
+ #每日更新# 为阁下带来不重样的惊喜"</string>
+    <string name="lb">\#点击播放# 成为自带BGM的阅读者</string>
+    <string name="lc">"创作不易！请大家多多 #分享安利# 我们的桌面吧 ！！！ 
+ ヽ(✿ﾟ▽ﾟ)ノ 感谢阁下啦~"</string>
+    <string name="ld">点击查看 #往期安利# 更多好内容不容错过</string>
+    <string name="le">"这里是一个神秘的空间~ 
+ #点击# 下方图标试试 ?"</string>
+    <string name="lf">"这里是你的所有应用库 
+ #滑动# 浏览一下吧 ！"</string>
+    <string name="lg">"\#点击# 右侧的字母表可快速到达 
+ 以该首字母排序的应用列表哦~"</string>
+    <string name="lh">"\#点击# 文件夹图标 
+ 并且至少添加两个快捷方式 
+ 它能帮你新建一个文件夹到桌面哦 ！"</string>
+    <string name="li">\#点击# 再次进入 #应用抽屉#！</string>
+    <string name="lj">"\#点击# 最右侧的图标 
+ 它能帮你批量添加应用到桌面"</string>
+    <string name="lk">找到进入 #番剧# 吧！</string>
+    <string name="ll">"点击 #番剧卡片# 一键跳转到相应的平台进行播放 
+如果你安装了这个客户端且兽耳桌面支持的话 
+就可以进行跳转哟！"</string>
+    <string name="lm">"\#选择日期# 可以看到当天更新的番剧
+和自己的在追新番 ╰(*°▽°*)╯"</string>
+    <string name="ln">这里是每日番剧 #放送时间表# ←v←</string>
+    <string name="lo">点击 #在追新番#</string>
+    <string name="lp">"阁下的 #追番列表一览# ԅ(¯ㅂ¯ԅ) 
+还可以切换查看每日的更新番剧哦"</string>
+    <string name="lq">"\#点击# 左上角的 #设置按钮#
+对在追新番列表进行批量删除吧！"</string>
+    <string name="lr">找到进入 #公告签到# 吧！</string>
+    <string name="ls">点击 #签到# 完成一次签到！</string>
+    <string name="lt">点击查看 #今日的签到卡片#</string>
+    <string name="lu">点击 #分享# 今日的签到卡片吧！</string>
+    <string name="lv">"点击查看 #今日更新番剧#
+#每日更新# 当日的番剧哦"</string>
+    <string name="lw">"点击查看 #本月发售游戏#
+看最新最全的 #主机游戏, 独立游戏！#"</string>
+    <string name="lx">点击学习使用 #补签卡# 吧！</string>
+    <string name="ly">"\#红框内的日期# 为缺卡日期
+#点击# 可以使用补签卡 #补签# 哦~"</string>
+    <string name="lz">"如何 #获取补签卡# ？
+及更多 #使用说明#"</string>
+    <string name="m0">找到进入 #自定义皮肤# 吧！</string>
+    <string name="m1">"\#自定义皮肤# 功能
+我的主题我做主╰(*´︶`*)╯"</string>
+    <string name="m2">点击进入 #自定义主题# 吧~</string>
+    <string name="m3">"在下方区域可以
+ 调整 #背景图片 主题色 透明度 模糊度# 哟~"</string>
+    <string name="m4">"这里的生日是对他人并非对阁下自己的哟！
+阁下可以把 #重要的人# 的生日记录下来
+到了当天兽耳的助手就会提醒阁下哟~ヽ(✿ﾟ▽ﾟ)ノ"</string>
+    <string name="m5">\#长按# 一个应用图标试试？</string>
+    <string name="m6">\#点击# 应用信息查看一下吧！</string>
+    <string name="m7">"这里是用户消费的累计记录
+记录了阁下对兽耳的每一点每一滴支持
+感谢阁下对兽耳的付出
+我们永远记得你！"</string>
+    <string name="m8">\#滑动# 可以浏览所有奖励哦~</string>
+    <string name="m9">"这里显示距离下面的目标
+ 还差多少 #贡献度# 哦~"</string>
+    <string name="m_">找到进入 #我的助手# 吧！</string>
+    <string name="ma">"好感度提升会 #解锁新的语音包#
+以及助手对阁下的 #情感状态# 等级分别是
+lv1初识 lv2相知 lv3熟识 lv4挚友 lv5依赖
+努力升级后体验拥有兽耳助手的生活吧~"</string>
+    <string name="mb">"阁下可以选择
+#梦梦奈# 或者 #奈姆利# 哦~
+兽耳的助手是十二生肖的系列
+未来会有更多的助手哟！"</string>
+    <string name="mc">为助手换各种 #衣服# 吧~</string>
+    <string name="md">\#特定的服装# 可以更换颜色哦！</string>
+    <string name="me">"阁下可以切换助手语言模式
+目前 #梦梦奈# 可以更换 #语种# 哦~"</string>
+    <string name="mf">"可以在这里选择设置或打开
+助手设置内的选项
+来改变助手的行为模式以及
+调整助手的各项设定哟~"</string>
+    <string name="mg">找到进入 #新闻# 吧！</string>
+    <string name="mh">"\#每日精选# 兽耳桌面每日整理出来的精选新闻哟~
+可以在这里快捷阅览二次元大事件！"</string>
+    <string name="mi">点击进入 #发现# 吧！</string>
+    <string name="mj">滑动切换 #资讯分类# 你关心的我们都有！</string>
+    <string name="mk">"\#按住# 屏幕边缘 #滑动# 可以呼出兽耳备忘录
+这个功能可以作为小日记和备忘录来使用哟！"</string>
+    <string name="ml">点击查看 #信纸#</string>
+    <string name="mm">更换一个 #信纸# 试试看吧~</string>
+    <string name="mn">"让我们 #新建备忘录#
+ 来记录属于自己的故事吧~"</string>
+    <string name="mo">"对文件或备忘录 #长按#
+ 可以 #移动# 或 #删除# 操作哦！"</string>
+    <string name="mp">\#向左# 滑动 #退出# 备忘录哦</string>
+    <string name="mq">在桌面空白处 #长按# 试试 ?</string>
+    <string name="mr">\#左滑# 到 #最右# 的界面吧 →v→</string>
+    <string name="ms">\#点击# 新增一个页面吧 !</string>
+    <string name="mt">\#长按# 页面 #拖拽# 可以改变顺序哦 !</string>
+    <string name="mu">"在任意页面 
+ #长按# 并 #向上拖拽# 
+至垃圾桶图标上即可删除该页"</string>
+    <string name="mv">"找到不是主页的页面 
+点击上方的小房子 
+将它 #设为主页# 吧!"</string>
+    <string name="mw">在空白处 #点击# 一下 #退出#</string>
+    <string name="mx">在桌面空白处 #长按# 试试？</string>
+    <string name="my">"\#帮助# 功能： 
+兽耳桌面的一切小秘密，都能找到"</string>
+    <string name="mz">"\#系统设置# 功能： 
+系统设置的快捷传送门~"</string>
+    <string name="n0">"\#桌面设置# 功能： 
+设置兽耳桌面相关的设置, 
+支持更换滑屏样式, 更换图标包等…"</string>
+    <string name="n1">"\#隐藏应用# 功能： 
+嘘~可以在这里收纳秘密应用哦~"</string>
+    <string name="n2">"\#小工具# 功能： 
+桌面小工具, 支持各种应用快捷部件 
+更有兽耳定制二次元小部件呢！"</string>
+    <string name="n3">"\#签到公告# 功能： 
+签到公告的快捷传送门~"</string>
+    <string name="n4">在空白处 #点击# 一下 #退出#</string>
+    <string name="n5">"新版快捷菜单无任务
+要完成快捷菜单任务请#切换回旧版#
+谢谢！"</string>
+    <string name="n6">"在兽耳桌面除服务页以外任意页面 
+ 进行 #下滑# 或者 #上滑# 操作 
+ 可以呼出一个兽耳快捷菜单 
+ 在这里可以快捷打开一些APP 
+ ヽ(✿ﾟ▽ﾟ)ノ"</string>
+    <string name="n7">按住应用图标 #左划# ←v←</string>
+    <string name="n8">点击替换并 #替换# 一个应用吧！</string>
+    <string name="n9">\#上滑# 或者 #下滑# 可以选取替换的应用哦！</string>
+    <string name="n_">\#点击# 空白处确认替换的应用</string>
+    <string name="na">\#上滑# 或者 #下滑# 可以退出快捷菜单哦~</string>
+    <string name="nb">找到进入 #执勤表# 吧 !</string>
+    <string name="nc">"执勤表是设置兽耳助手日程提醒安排的地方 
+ 区别于传统的闹钟,执勤表可以选择 
+ #震动提醒 自定义歌曲提醒# 
+ 以及 #特殊的助手语音提醒# ！ 
+ 如果选择了助手语音提醒 
+ 助手会语音提醒阁下该做事啦~ ヽ(✿ﾟ▽ﾟ)ノ"</string>
+    <string name="nd">\#点击加号# 创建新的助手任务吧 ~</string>
+    <string name="ne">"让#兽耳的AI助手# 帮你安排 
+ 每一天的日程吧 ~"</string>
+    <string name="nf">找到进入 #兽耳商店# 吧！</string>
+    <string name="ng">"可以在商店购买 #助手#;
+充值 #会员#;
+购买 #各种服装#"</string>
+    <string name="nh">"\#阁下想摸咩咩吗~#
+那就购买 #奈姆利# 吧~"</string>
+    <string name="ni">"购买 #兽耳VIP# 海量福利权益 
+#4件服装、补签卡、专属头衔、VIP邀请码 
+加速升级能量、好感度、硬币以及经验值#"</string>
+    <string name="nj">"购买 #各式服装#
+为助手更换新衣服吧！"</string>
+    <string name="nk">点击 #头像# 进入个人中心</string>
+    <string name="nl">\#点击头像# 可以对头像进行更改哦~</string>
+    <string name="nm">"阁下可以在这里完善 #个人信息# 哟!
+尤其是 #生日#！一定要选对！
+不然梦梦奈怎么和阁下说生日快乐"</string>
+    <string name="nn">"在 #我的奖励# 页面可以查看
+自己有没有什么福利
+可以领取 φ(≧ω≦*)♪"</string>
+    <string name="no">"阁下可以在这里 #绑定# 或
+#解绑# 自己的账号
+对应的登录方式哟！"</string>
+    <string name="np">"邀请好友使用兽耳桌面
+可以 #获得奖励# 哟~"</string>
+    <string name="nq">阁下可以自定义皮肤哦~</string>
+    <string name="nr">"✧(≖ ◡ ≖✿)这是和兽耳团队
+沟通交流的地方
+也是 #反馈bug# 的地方
+如果阁下遇到什么问题
+可以在这里进行反馈！
+智能姬小姐姐都会回复阁下的"</string>
+    <string name="ns">点击进入 #个人信息# 吧！</string>
+    <string name="nt">"我们希望阁下能够完善个人信息
+这样 #梦梦奈# 能够更好的服务阁下
+例如在生日的时候祝愿阁下 #生日快乐#
+或者 根据 #阁下的身份# 提供不一样的服务"</string>
+    <string name="nu">找到进入 #壁纸# 吧！</string>
+    <string name="nv">"\#兽耳壁纸库# 竭诚为阁下提供 
+ 各种 #番剧; 游戏; 二次元专题壁纸#"</string>
+    <string name="nw">"这里是兽耳桌面整理的 #壁纸合集# 哟！ 
+ 有以著名导演, 系列, 动画公司 
+ 为分裂制作的特别专辑！ 
+ 快去看看有没有你喜欢的吧~"</string>
+    <string name="nx">点击进入 #更多专题#</string>
+    <string name="ny">"兽耳桌面精心制作专题活动列表两周一更新！ 
+ 里面是按照特定题材进行分类整理的！ 
+ 比如 #星空呀~ 森林呀~  海洋呀 ~# 
+ 快去寻找你心仪的专题吧(๑•̀ㅂ•́)و✧"</string>
+    <string name="nz">点击返回 #壁纸库#</string>
+    <string name="o0">这里查看 #壁纸设置#</string>
+    <string name="o1">"一周壁纸和滑屏壁纸是兽耳桌面 
+ 制作的一个 #壁纸小玩法# 
+ #一周壁纸# 是开启后可设置周一到周日的壁纸 
+ 每天会自动刷新 , 一周轮循 
+ #滑屏壁纸# 是开启后可设置一组图 
+ 每次滑屏进行变化壁纸 
+ 各位可以来体验一下哟 ๑•̀ㅂ•́)و✧"</string>
+    <string name="o2">兽耳桌面已经是默认桌面哦~</string>
+    <string name="o3">在追新番</string>
+    <string name="o4">%1$s，今天阁下要做些什么呢</string>
+    <string name="o5">帮助</string>
+    <string name="o6">android.support.design.behavior.HideBottomViewOnScrollBehavior</string>
+    <string name="o7">请输入城市名或拼音</string>
+    <string name="o8">Home screen</string>
+    <string name="o9">回家 Wi-Fi</string>
+    <string name="o_">热门城市</string>
+    <string name="oa">No more room in the Favorites tray</string>
+    <string name="ob">%d天</string>
+    <string name="oc">%d张</string>
+    <string name="od">Off</string>
+    <string name="oe">On</string>
+    <string name="of">Notification dots</string>
+    <string name="og">图标包切换完成！</string>
+    <string name="oh">选择图标包</string>
+    <string name="oi">默认</string>
+    <string name="oj">去应用市场下载</string>
+    <string name="ol" />
+    <string name="om">Circle</string>
+    <string name="on">Change icon shape</string>
+    <string name="oo">Applying icon shape changes</string>
+    <string name="op">Square</string>
+    <string name="oq">Squircle</string>
+    <string name="os">Use system default</string>
+    <string name="ot">Teardrop</string>
+    <string name="ou">阁下,密码错误</string>
+    <string name="ov">阁下,请输入四位密码</string>
+    <string name="ow" />
+    <string name="ox">个人简介</string>
+    <string name="oy">请输入个性签名，内容限制255字</string>
+    <string name="oz">本周的邀请码用完了哦~</string>
+    <string name="p0">再去多邀请一些伙伴吧~</string>
+    <string name="p1">活动说明</string>
+    <string name="p2">邀请码生成好啦，请阁下点击复制把它分享给好友吧，不赶快复制下来的话它就会消失的QUQ...</string>
+    <string name="p3">只要邀请码被使用,就会给阁下增加一次安利成功次数,成功次数达到一定数值可以领取各种各样的活动奖品哦~</string>
+    <string name="p4">如果有邀请码要记得填写哦</string>
+    <string name="p5">本周剩余邀请码：</string>
+    <string name="p6">当前安利成功次数：</string>
+    <string name="p7">当前安利成功次数：</string>
+    <string name="p8">邀请码</string>
+    <string name="p9">阁下邀请码已经没有了呢~</string>
+    <string name="p_">邀请好友</string>
+    <string name="pa">正在应用主题，请稍等哟~</string>
+    <string name="pb">Item added to home screen</string>
+    <string name="pc">Item moved</string>
+    <string name="pd">领取</string>
+    <string name="pe">已领取</string>
+    <string name="pf">Item removed</string>
+    <string name="pg">知道啦</string>
+    <string name="ph">桌面名称</string>
+    <string name="pi">点击将「兽耳桌面」设置为默认桌面，以便我们能够更好的为阁下服务~</string>
+    <string name="pj">请阁下把「兽耳桌面」为默认桌面吧</string>
+    <string name="pk">点击开启「兽耳桌面」的系统通知权限，以便我们更好地为阁下服务~</string>
+    <string name="pl">请阁下允许「兽耳桌面」获取系统通知吧</string>
+    <string name="pm">桌面设置</string>
+    <string name="pn">用户信息</string>
+    <string name="po">%1$dS后重发</string>
+    <string name="pp">Dmytro Danylyk</string>
+    <string name="pq">http://dmytrodanylyk.com/</string>
+    <string name="pr">true</string>
+    <string name="ps">Android Buttons With Built-in Progress Meters.</string>
+    <string name="pt">Process Button</string>
+    <string name="pu">1.0.1</string>
+    <string name="pv">http://dmytrodanylyk.com/pages/portfolio/portfolio-process-button.html</string>
+    <string name="pw">mit</string>
+    <string name="px">https://github.com/dmytrodanylyk/android-process-button</string>
+    <string name="py">Vince Mi</string>
+    <string name="pz">https://github.com/vinc3m1</string>
+    <string name="q0">true</string>
+    <string name="q1">A fast ImageView (and Drawable) that supports rounded corners (and ovals or circles) based on the original example from Romain Guy.</string>
+    <string name="q2">RoundedImageView</string>
+    <string name="q3">1.3.0</string>
+    <string name="q4">https://github.com/vinc3m1/RoundedImageView</string>
+    <string name="q5">apache_2_0</string>
+    <string name="q6">https://github.com/vinc3m1/RoundedImageView.git</string>
+    <string name="q7">请稍等哦…</string>
+    <string name="q8">Please wait…</string>
+    <string name="q9">操作</string>
+    <string name="q_">抱歉，当前网络不稳定，您可以尝试</string>
+    <string name="qa">本地备份</string>
+    <string name="qb">定位城市</string>
+    <string name="qc">定位失败</string>
+    <string name="qd">正在定位…</string>
+    <string name="qe">地区</string>
+    <string name="qf">点击锁定</string>
+    <string name="qg">登录</string>
+    <string name="qh">登录账号</string>
+    <string name="qi">帐号/密码可不能为空哦</string>
+    <string name="qj">密码已经更改，请阁下重新登录哦！</string>
+    <string name="qk">账号绑定</string>
+    <string name="ql">否</string>
+    <string name="qm">我不登录了</string>
+    <string name="qn">欢迎回来，阁下！</string>
+    <string name="qo">是否绑定阁下已有的账号，点击“否”将创建新账号哦~如果阁下是手滑的话……请点击“我不登录了”~~</string>
+    <string name="qp">确定</string>
+    <string name="qr">"阁下
+您确定要退出登录吗？"</string>
+    <string name="qs">注销</string>
+    <string name="qt">Double-tap &amp; hold to pick up a widget or use custom actions.</string>
+    <string name="qu">Touch &amp; hold to pick up a widget.</string>
+    <string name="qv">邮件</string>
+    <string name="qw">task_com.mimikko.mimikkoui</string>
+    <string name="qx">market://search?c=apps</string>
+    <string name="qy">数据迁移失败 以新数据进入桌面</string>
+    <string name="qz">当前页已经没有空位了</string>
+    <string name="r0">每日安利</string>
+    <string name="r1">往期安利</string>
+    <string name="r2">摄影美化</string>
+    <string name="r3">趣味休闲</string>
+    <string name="r4">便捷生活</string>
+    <string name="r5">影音播放</string>
+    <string name="r6">新闻阅读</string>
+    <string name="r7">购物</string>
+    <string name="r8">社交通讯</string>
+    <string name="r9">系统应用</string>
+    <string name="r_">工具</string>
+    <string name="ra">返回桌面,开始使用兽耳桌面</string>
+    <string name="rb">【兽耳桌面】</string>
+    <string name="rc">发现</string>
+    <string name="rd">兽耳桌面邮箱</string>
+    <string name="re">新闻详情</string>
+    <string name="rf">新闻</string>
+    <string name="rg">新闻搜索</string>
+    <string name="rh">搜索</string>
+    <string name="ri">com.mimikko.common.permissions.ACTION_VIEW</string>
+    <string name="rj"> \"兽耳桌面\"</string>
+    <string name="rk">1.先选择 </string>
+    <string name="rl">\"始终\"</string>
+    <string name="rm">2.再点击 </string>
+    <string name="rn">&lt;font color=#ffffff>选择 &lt;/font> &lt;font color=#47e8d8>【兽耳桌面】&lt;/font> &lt;font color=#ffffff>，再点击&lt;/font>&lt;font color=#47e8d8>【更换】&lt;/font>&lt;font color=#ffffff>即可 &lt;/font></string>
+    <string name="ro">&lt;font color=#ffffff>选择 &lt;/font> &lt;font color=#47e8d8>【兽耳桌面】&lt;/font> &lt;font color=#ffffff>就完成啦~ &lt;/font></string>
+    <string name="rp">&lt;font color=#ffffff>点击 &lt;/font> &lt;font color=#47e8d8>【桌面】&lt;/font></string>
+    <string name="rq">桌面</string>
+    <string name="rr">1. 先点击 </string>
+    <string name="rs">2. 再点击 </string>
+    <string name="rt"> \"设为默认选项\"</string>
+    <string name="ru">1. 先勾选 </string>
+    <string name="rv">1. 先选择 </string>
+    <string name="rw"> 默认使用此程序打开</string>
+    <string name="rx"> \"下次不再询问\"</string>
+    <string name="ry"> \"兽耳桌面\"</string>
+    <string name="rz">2. 再选择 </string>
+    <string name="s0">2. 再点击 </string>
+    <string name="s1"> \"确定\"</string>
+    <string name="s2">3. 最后选择 </string>
+    <string name="s3">&lt;font color=#ffffff>点击下方 &lt;/font> &lt;font color=#47e8d8>【默认应用设置】&lt;/font></string>
+    <string name="s4">&lt;font color=#ffffff>点击 &lt;/font> &lt;font color=#47e8d8>【桌面】&lt;/font></string>
+    <string name="s5">&lt;font color=#ffffff>选择 &lt;/font> &lt;font color=#47e8d8>【兽耳桌面】&lt;/font> &lt;font color=#ffffff>就完成啦~ &lt;/font></string>
+    <string name="s6">默认文件夹</string>
+    <string name="s7">请输入文件夹名称</string>
+    <string name="s8">当前页面还可以添加%1$d个</string>
+    <string name="s9">隐藏应用选择中...</string>
+    <string name="s_">搜索</string>
+    <string name="sa">每日精选</string>
+    <string name="sb">兽耳商店</string>
+    <string name="sc">游戏</string>
+    <string name="sd">搜索</string>
+    <string name="se">会员签到超过%1$d天可升级VIP%2$d</string>
+    <string name="sf">兽耳 VIP%d</string>
+    <string name="sg">帐户与绑定</string>
+    <string name="sh">自定义皮肤</string>
+    <string name="si">反馈建议</string>
+    <string name="sj">邀请好友</string>
+    <string name="sk">退出登录</string>
+    <string name="sl">我的奖励</string>
+    <string name="sm">个人中心</string>
+    <string name="sn">硬币</string>
+    <string name="so">陪伴日</string>
+    <string name="sp">经验</string>
+    <string name="sq">等级</string>
+    <string name="sr">yyyy.MM.dd</string>
+    <string name="ss">%s日过期</string>
+    <string name="st">兽耳VIP %d</string>
+    <string name="su">一</string>
+    <string name="sv">月</string>
+    <string name="sw">Move to row %1$s column %2$s</string>
+    <string name="sx">Move to favorites position %1$s</string>
+    <string name="sy">Move to position %1$s</string>
+    <string name="sz">"阁下
+您的个人信息有修改哦
+离开之前需要保存一下!"</string>
+    <string name="t0">阁下,更换绑定成功~~</string>
+    <string name="t1">阁下,主题同步失败，请稍后再试试吧!~</string>
+    <string name="t2">阁下,自定义皮肤数据未能同步至服务器!~</string>
+    <string name="t3">阁下,主题同步成功!~</string>
+    <string name="t4">确认补签 %1s 嘛？</string>
+    <string name="t5">ID已复制好！</string>
+    <string name="t6">Disabled by your admin</string>
+    <string name="t7">阁下,请将信息填写完全哟~</string>
+    <string name="t8">阁下,反馈内容必须输入12个字符以上哦~</string>
+    <string name="t9">阁下,邮箱格式不正确呢~</string>
+    <string name="t_">阁下,最多只能选择五个文件哦~</string>
+    <string name="ta">阁下,附件还没有全部上传完成哦~</string>
+    <string name="tb">阁下,手机号码格式不正确呢~</string>
+    <string name="tc">阁下,QQ联系方式必须要填写哦~</string>
+    <string name="td">"提交失败...
+可能是网络不太好吧...
+阁下再试一下吧..."</string>
+    <string name="te">"反馈成功!
+感谢阁下对兽耳桌面的支持"</string>
+    <string name="tf">请输入历史邮箱</string>
+    <string name="tg">请输入历史手机号码</string>
+    <string name="th">阁下,邮箱格式不正确呢~</string>
+    <string name="ti">阁下,手机号码格式不正确呢~</string>
+    <string name="tj">阁下,信息一致不用更换呢~</string>
+    <string name="tk">阁下,桌面名称不能为空哦~</string>
+    <string name="tl">阁下,桌面名称不可以为空哦~</string>
+    <string name="tm">兽耳分享卡</string>
+    <string name="tn">感谢阁下对兽耳科技的支持~</string>
+    <string name="to">To show Notification Dots, turn on app notifications for %1$s</string>
+    <string name="tp">同意权限才能使用该功能哟~</string>
+    <string name="tq">阁下,网络状态不太好呢~~</string>
+    <string name="tr">%1$s is not allowed to make phone calls</string>
+    <string name="ts">没有绑定手机或者邮箱是没有办法解除绑定的哟~</string>
+    <string name="tt">阁下,补签卡不够了哟~</string>
+    <string name="tu">请先选择主题色哟~</string>
+    <string name="tv">不可以手机以及邮箱都解除绑定哦~</string>
+    <string name="tw">请先选择服装...</string>
+    <string name="tx">正在加载数据...</string>
+    <string name="ty">    阁下,先确保您绑定一个可以登录并收到邮件的新邮箱，再通过邮箱登录（重点）， 点击「头像」-「账户和绑定设置」-「解除/更换绑定」即可!</string>
+    <string name="tz">重置助手位置完毕</string>
+    <string name="u0">助手数据消失，需要重新解压</string>
+    <string name="u1">设置兽耳桌面为默认桌面,</string>
+    <string name="u2">让我们更好地服务阁下!</string>
+    <string name="u3">设置了好几次都不成功嘛...</string>
+    <string name="u4">看看这里吧</string>
+    <string name="u5">设置成功</string>
+    <string name="u6">提示</string>
+    <string name="u7">阁下还不是会员哦~</string>
+    <string name="u8">这是只有会员才能进入的世界哦~</string>
+    <string name="u9">"会员每日享受%d次抽奖机会 
+今天的机会已经用完 
+奖励已经帮阁下增加了哦~ 
+请明天再来抽奖吧!"</string>
+    <string name="u_">"会员升级成功! 
+现在阁下的VIP等级是: 
+兽耳VIP %d"</string>
+    <string name="ua">Remove %1$s</string>
+    <string name="ub">我的助手</string>
+    <string name="uc">进度：%1$3d/%2$3d</string>
+    <string name="ud">兑换</string>
+    <string name="ue">已兑换</string>
+    <string name="uf">不可兑换</string>
+    <string name="ug">我的助手</string>
+    <string name="uh">我的头衔</string>
+    <string name="ui">分享之前需要先下载哦～</string>
+    <string name="uj">创建备份</string>
+    <string name="uk">请输入新密码</string>
+    <string name="ul">新用户注册</string>
+    <string name="um">开启全新世界</string>
+    <string name="un">task_com.mimikko.news</string>
+    <string name="uo">news_type</string>
+    <string name="up">下次领取:%s</string>
+    <string name="uq">下一步</string>
+    <string name="ur">没有摆放这个小工具的位置了呢！</string>
+    <string name="us">没有备份</string>
+    <string name="ut">阁下，请打开兽耳桌面SD卡读写权限吧</string>
+    <string name="uu">暂不注册</string>
+    <string name="uv">追番</string>
+    <string name="uw">未选择</string>
+    <string name="ux">开通会员获得海量福利哦 (*´ ▽ `*)</string>
+    <string name="uy">备忘录</string>
+    <string name="uz">搜索备忘录</string>
+    <string name="v0">取消</string>
+    <string name="v1">保存</string>
+    <string name="v2">"阁下还没保存哦！
+确认要保存吗?"</string>
+    <string name="v3">删除</string>
+    <string name="v4">上锁</string>
+    <string name="v5">移动</string>
+    <string name="v6">重命名</string>
+    <string name="v7">解除上锁</string>
+    <string name="v8">备忘录操作</string>
+    <string name="v9">阁下,名称不能为空哦~</string>
+    <string name="v_">点击进入文件</string>
+    <string name="va">阁下确认要删除选中%1$s吗？</string>
+    <string name="vb">备忘录帮助</string>
+    <string name="vc">长按更多操作</string>
+    <string name="vd">选中左划删除文件</string>
+    <string name="ve">请设置4位锁定密码</string>
+    <string name="vf">请再次输入4位锁定密码</string>
+    <string name="vg">阁下,两次密码不一致</string>
+    <string name="vh">请输入您的私密备忘录密码</string>
+    <string name="vi">阁下，什么都没找到呢.....</string>
+    <string name="vj">阁下,这里没有内容哦~</string>
+    <string name="vk">"在商店内购买兽耳会员
+享受会员信纸服务哦~"</string>
+    <string name="vl">搜索文件夹或备忘录</string>
+    <string name="vm">选择信纸</string>
+    <string name="vn">"上锁成功~ 
+请阁下牢记密码哦"</string>
+    <string name="vo">阁下,此条目不可进行操作!</string>
+    <string name="vp">"重设密码成功~ 
+请阁下牢记密码哦"</string>
+    <string name="vq">%1d条内容</string>
+    <string name="vr">MM月dd日 HH:mm</string>
+    <string name="vs">取消</string>
+    <string name="vt">移动到这里</string>
+    <string name="vu">选择要移动的目录</string>
+    <string name="vv">请阁下输入新的名称~</string>
+    <string name="vw">请阁下输入您的文件夹名称~</string>
+    <string name="vx">解除上锁成功~</string>
+    <string name="vy">没有搜索结果~</string>
+    <string name="vz">公告板</string>
+    <string name="w0">通知</string>
+    <string name="w1">Notification dismissed</string>
+    <string name="w2">Notifications</string>
+    <string name="w3">当前连续签到天数是</string>
+    <string name="w4">当前有补签卡</string>
+    <string name="w5">请输入用户ID(4-12个字符或汉字2-6个)</string>
+    <string name="w6">呜呜…授权失败了…</string>
+    <string name="w7">确定</string>
+    <string name="w8">请输入旧密码</string>
+    <string name="w9">开通会员</string>
+    <string name="w_">或</string>
+    <string name="wa">好友主页</string>
+    <string name="wb">年龄：</string>
+    <string name="wc">地区：</string>
+    <string name="wd">当前使用的助手：</string>
+    <string name="we">交换地址</string>
+    <string name="wf">个人简介</string>
+    <string name="wg">等级：</string>
+    <string name="wh">头衔：</string>
+    <string name="wi">个人信息：</string>
+    <string name="wj">No more room on this Home screen.</string>
+    <string name="wk">Unknown</string>
+    <string name="wl">请输入密码(8到18位数字、字母或下划线所组成)</string>
+    <string name="wm">请输入密码</string>
+    <string name="wn">请重复一遍密码</string>
+    <string name="wo">Show password</string>
+    <string name="wp">M12,4.5C7,4.5 2.73,7.61 1,12c1.73,4.39 6,7.5 11,7.5s9.27,-3.11 11,-7.5c-1.73,-4.39 -6,-7.5 -11,-7.5zM12,17c-2.76,0 -5,-2.24 -5,-5s2.24,-5 5,-5 5,2.24 5,5 -2.24,5 -5,5zM12,9c-1.66,0 -3,1.34 -3,3s1.34,3 3,3 3,-1.34 3,-3 -1.34,-3 -3,-3z</string>
+    <string name="wq">M2,4.27 L19.73,22 L22.27,19.46 L4.54,1.73 L4.54,1 L23,1 L23,23 L1,23 L1,4.27 Z</string>
+    <string name="wr">M2,4.27 L2,4.27 L4.54,1.73 L4.54,1.73 L4.54,1 L23,1 L23,23 L1,23 L1,4.27 Z</string>
+    <string name="ws">M3.27,4.27 L19.74,20.74</string>
+    <string name="wt">朋友圈</string>
+    <string name="wu">Allows an app to add shortcuts without user intervention.</string>
+    <string name="wv">Allows the app to read the settings and shortcuts in Home.</string>
+    <string name="ww">Allows the app to change the settings and shortcuts in Home.</string>
+    <string name="wx">install shortcuts</string>
+    <string name="wy">read Home settings and shortcuts</string>
+    <string name="wz">write Home settings and shortcuts</string>
+    <string name="x0">手机</string>
+    <string name="x1">请输入手机号码</string>
+    <string name="x2">手机号</string>
+    <string name="x3">Back button</string>
+    <string name="x4">Add automatically</string>
+    <string name="x5">网络连接失败</string>
+    <string name="x6">努力加载中…</string>
+    <string name="x7">视频播放</string>
+    <string name="x8">0/</string>
+    <string name="x9">QQ</string>
+    <string name="x_" />
+    <string name="xa">QQ空间</string>
+    <string name="xb">当前有补签卡# %1$d #张</string>
+    <string name="xc">"
+ * #成为会员# 每个月就能免费获得补签卡了哦~ 
+ * 补签支持30天范围内的补签啦~(≧▽≦)/~ 
+ * 日期显示红圈代表当日可以补签 
+ * 日期下方显示为✔是已签到日期，日期显示为×或者灰色为不可操作日期 
+ * 更多帮助内容可点击页面右上角的?图标进行查看"</string>
+    <string name="xd">"1. 所增好感: 只会补上连续签到天数并增加10点好感度,连签奖励与特殊节日的奖励是不会增加的说… 
+
+2. 补签顺序: 是从后往前哒! 必须从距今最近的没有签到的一天开始使用补签卡哦~ 
+
+3. 使用数量: 支持补签30天范围内的日子了~补签卡的数量决定了一周内可补签的天数,而且一天中补签卡最多只能使用7张哦… 
+. 发放时间: 会员每月根据会员等级的不同可获得2~4张补签卡哦"</string>
+    <string name="xe">补签规则</string>
+    <string name="xf">兽耳桌面现在支持30天范围的补签了呢~</string>
+    <string name="xg">创建备份需要存储权限</string>
+    <string name="xh">Click to load more</string>
+    <string name="xi">There is no data</string>
+    <string name="xj">Error, please try again</string>
+    <string name="xk">Loading, please wait later</string>
+    <string name="xl">No more data</string>
+    <string name="xm">刷新</string>
+    <string name="xn">使用邮箱注册</string>
+    <string name="xo">使用手机号注册</string>
+    <string name="xp">契约结成！！</string>
+    <string name="xq">Remove</string>
+    <string name="xr">"1. 获取方式: #成为会员# 就能每月获得补签卡哦~
+2. 所增好感：只会补上连续签到天数并增加10点好感度，连签奖励与特殊节日的奖励是不会增加的说…
+3. 补签顺序：是从后往前哒！必须从距今最近的没有签到的一天开始使用补签卡哦~
+4. 使用数量：只能补签一周之内的日子呢~补签卡的数量决定了一周内可补签的天数，而且一天中补签卡最多只能使用7张哦…
+5. 发放时间：可以直接在会员中心查看哦~
+其他注意：会员每满30天最高只能获得2张补签卡哦~在当月会员未到期的情况下续费的话，补签卡是在满三十天时发放哒"</string>
+    <string name="xs">补签卡</string>
+    <string name="xt">本周剩余邀请码：</string>
+    <string name="xu">补签说明</string>
+    <string name="xv">还原</string>
+    <string name="xw">恢复内容</string>
+    <string name="xx">数据库文件出错，%s恢复失败。</string>
+    <string name="xy">数据恢复失败，软件请升级至最新版本！</string>
+    <string name="xz">恢复失败</string>
+    <string name="y0">无效备份文件</string>
+    <string name="y1">还原成功</string>
+    <string name="y2">重试</string>
+    <string name="y3">奖品</string>
+    <string name="y4">Downloaded app disabled in Safe mode</string>
+    <string name="y5">Widgets disabled in Safe mode</string>
+    <string name="y6">六</string>
+    <string name="y7">保存</string>
+    <string name="y8">朕知道了</string>
+    <string name="y9">稍后提醒</string>
+    <string name="y_">执勤表</string>
+    <string name="ya">音频选择</string>
+    <string name="yb">至少选择一个音频文件</string>
+    <string name="yc">日历</string>
+    <string name="yd">去选择</string>
+    <string name="ye">执勤表</string>
+    <string name="yf">点击关闭此次响铃</string>
+    <string name="yg">执勤表将在%s响起</string>
+    <string name="yh">日期</string>
+    <string name="yi">阁下，日期不得早于当前时间点</string>
+    <string name="yj">今天是重要的人的生日哦</string>
+    <string name="yk">阁下该去吃早饭了</string>
+    <string name="yl">自定义</string>
+    <string name="ym">阁下等下有邀约哦</string>
+    <string name="yn">阁下该去吃晚饭了</string>
+    <string name="yo">阁下晚安哦</string>
+    <string name="yp">阁下早安哦</string>
+    <string name="yq">阁下该去写作业了</string>
+    <string name="yr">阁下该去上班了</string>
+    <string name="ys">阁下该去吃午饭了</string>
+    <string name="yt">阁下该去上学了</string>
+    <string name="yu">阁下该去工作了</string>
+    <string name="yv">日期</string>
+    <string name="yw">重复</string>
+    <string name="yx">返回列表</string>
+    <string name="yy">提示</string>
+    <string name="yz">新番</string>
+    <string name="z0">生日</string>
+    <string name="z1">早饭</string>
+    <string name="z2">自定义</string>
+    <string name="z3">邀约</string>
+    <string name="z4">晚饭</string>
+    <string name="z5">晚安</string>
+    <string name="z6">早安</string>
+    <string name="z7">作业</string>
+    <string name="z8">上班</string>
+    <string name="z9">午饭</string>
+    <string name="z_">上学</string>
+    <string name="za">工作</string>
+    <string name="zb">请打开读写手机存储的权限</string>
+    <string name="zc">新建任务</string>
+    <string name="zd">不设置</string>
+    <string name="ze">只响一次</string>
+    <string name="zf">开启权限</string>
+    <string name="zg">周期</string>
+    <string name="zh">重复</string>
+    <string name="zi">周期与日期</string>
+    <string name="zj">阁下，未选择周期</string>
+    <string name="zk">任务已收到！！</string>
+    <string name="zl">助手语音</string>
+    <string name="zm">设置重复</string>
+    <string name="zn">单次</string>
+    <string name="zo">任务列表</string>
+    <string name="zp">task_com.mimikko.schedule</string>
+    <string name="zq">时间</string>
+    <string name="zr">提醒</string>
+    <string name="zs">标题</string>
+    <string name="zt">schedule_transition_name</string>
+    <string name="zu">下午</string>
+    <string name="zv">晚上</string>
+    <string name="zw">早上</string>
+    <string name="zx">中午</string>
+    <string name="zy">schedule_type_transition_name</string>
+    <string name="zz">响铃时震动</string>
+    <string name="a00">Screen moved</string>
+    <string name="a01">该功能暂时不支持4.4的安卓版本!</string>
+    <string name="a02">Search</string>
+    <string name="a03">搜索壁纸</string>
+    <string name="a04">再点击\"桌面\"</string>
+    <string name="a05">@string/rb</string>
+    <string name="a06">再点击\"兽耳桌面\"就能设为默认啦^^</string>
+    <string name="a07">再点击\"兽耳桌面\"就能设为默认啦^^</string>
+    <string name="a08">选择</string>
+    <string name="a09">选择城市</string>
+    <string name="a0_">发送验证码</string>
+    <string name="a0a">验证码发送成功！</string>
+    <string name="a0b">我的助手</string>
+    <string name="a0c">服装</string>
+    <string name="a0d">服装颜色</string>
+    <string name="a0e">%1$s下载完成</string>
+    <string name="a0f">兑换</string>
+    <string name="a0g">兑换规则</string>
+    <string name="a0h">（工作中……）</string>
+    <string name="a0i">（休息中……）</string>
+    <string name="a0j">切换失败了呢……</string>
+    <string name="a0k">"阁下
+确认清除%1$s助手数据吗?"</string>
+    <string name="a0l">清除数据</string>
+    <string name="a0m">%1$s数据包下载完成</string>
+    <string name="a0n">阁下可以去更换了哦</string>
+    <string name="a0o">助手调试</string>
+    <string name="a0p">(下载失败…)</string>
+    <string name="a0q">(下载中…)</string>
+    <string name="a0r">(需要下载)</string>
+    <string name="a0s">(需要更新…)</string>
+    <string name="a0t">(解压失败…)</string>
+    <string name="a0u">(释放中…)</string>
+    <string name="a0v">(正在校验…)</string>
+    <string name="a0w">(校验失败…)</string>
+    <string name="a0x">正在下载语音包…</string>
+    <string name="a0y">"阁下
+确认下载%1$s服装吗?"</string>
+    <string name="a0z">阁下确定下载吗？</string>
+    <string name="a10">下载失败了…</string>
+    <string name="a11">阁下需要重新下载么？</string>
+    <string name="a12">能量值: %s</string>
+    <string name="a13">语音包完整性检查</string>
+    <string name="a14">阁下，Lv%1$d%2$s的语音文件正在下载哟~</string>
+    <string name="a15">阁下，Lv%1$d%2$s的语音文件不完整呢，点我下载吧~</string>
+    <string name="a16">阁下，Lv%1$d%2$s的语音文件正在释放哟~</string>
+    <string name="a17">加载中…</string>
+    <string name="a18">阁下，请先登录哟~</string>
+    <string name="a19">阁下可以去进行助手语言切换或是升级操作了哦~</string>
+    <string name="a1_">阁下可以去进行换装操作了哦</string>
+    <string name="a1a">历史消息</string>
+    <string name="a1b">下载失败…</string>
+    <string name="a1c">升级包下载中…</string>
+    <string name="a1d">下载升级包</string>
+    <string name="a1e">解压失败…</string>
+    <string name="a1f">升级包释放中…</string>
+    <string name="a1g">正在校验中…</string>
+    <string name="a1h">校验失败…</string>
+    <string name="a1i">语种</string>
+    <string name="a1j">语音等级</string>
+    <string name="a1k">好感度: %s</string>
+    <string name="a1l">    能量值每小时可以获得2点（会员会获取更多，详情见我的会员），一天可以有48点，只要登录过一次，哪怕在离线状态下也可以增加哦~最多可以累计100点（会员会更多，详情还是在我的会员里看=w=），点击兑换就会把能量值变为当前使用助手的好感了*。٩(ˊωˋ*)و✧*，需要注意兑换的时候一定要在有网的情况下哦</string>
+    <string name="a1m">好感度获取规则</string>
+    <string name="a1n">好感度: %1$d</string>
+    <string name="a1o">Lv %1$d</string>
+    <string name="a1p">体验版只可以体验1级哦~喜欢的话去商店购买完整版吧*。٩(ˊωˋ*)و✧*</string>
+    <string name="a1q">称呼</string>
+    <string name="a1r">"阁下
+确认下载%1$s%2$s%3$s语音包吗?"</string>
+    <string name="a1s">阁下，没有网络的情况下是无法换衣服和语言的哟~</string>
+    <string name="a1t">阁下，没有获取到存储权限的情况下是没有办法升级的哟~</string>
+    <string name="a1u">阁下，当前没有能量值可兑换哦~</string>
+    <string name="a1v">阁下，登录后就可以和梦梦奈培养感情了哟~</string>
+    <string name="a1w">%1$s%2$sLv%3$d数据已经就绪</string>
+    <string name="a1x">"阁下
+确认下载%1$s%2$sLv%3$d数据包吗?"</string>
+    <string name="a1y">助手设置</string>
+    <string name="a1z">助手服务启动失败……</string>
+    <string name="a20">获得了%1$d点好感度哟~</string>
+    <string name="a21">阁下，分享成功啦！</string>
+    <string name="a22">签到</string>
+    <string name="a23">滴~ 老司机卡~</string>
+    <string name="a24">滴~ 司机卡~</string>
+    <string name="a25">滴~ 学生卡~</string>
+    <string name="a26">已签到</string>
+    <string name="a27">下载中</string>
+    <string name="a28">下载失败</string>
+    <string name="a29">下载暂停</string>
+    <string name="a2_">任职中</string>
+    <string name="a2a">下载</string>
+    <string name="a2b">选择</string>
+    <string name="a2c">请先解压</string>
+    <string name="a2d">解压失败</string>
+    <string name="a2e">解压中</string>
+    <string name="a2f">解压暂停</string>
+    <string name="a2g">助手切换</string>
+    <string name="a2h">task_com.mimikko.servant</string>
+    <string name="a2i">助手换装</string>
+    <string name="a2j">正在释放语音包…</string>
+    <string name="a2k">资源释放失败了…</string>
+    <string name="a2l">阁下需要重新释放资源么？</string>
+    <string name="a2m">助手数据展开中…</string>
+    <string name="a2n">升级</string>
+    <string name="a2o">助手升级</string>
+    <string name="a2p">升级成功！</string>
+    <string name="a2q">关闭此对话框将会停止升级操作，请阁下耐心等待哦~</string>
+    <string name="a2r">追番</string>
+    <string name="a2s">退出</string>
+    <string name="a2t">执勤表</string>
+    <string name="a2u">助手</string>
+    <string name="a2v">已添加模块</string>
+    <string name="a2w">可添加模块</string>
+    <string name="a2x">定制阁下需要的兽耳服务吧~</string>
+    <string name="a2y">自定义模块</string>
+    <string name="a2z">番剧</string>
+    <string name="a30">阁下的全网番剧管家</string>
+    <string name="a31">游戏</string>
+    <string name="a32">游戏简介</string>
+    <string name="a33">新闻</string>
+    <string name="a34">每日为阁下推送二次元新鲜资讯</string>
+    <string name="a35">执勤表</string>
+    <string name="a36">让梦梦奈与奈姆利做您的定制管家</string>
+    <string name="a37">快捷功能</string>
+    <string name="a38">壁纸</string>
+    <string name="a39">海量二次元壁纸库</string>
+    <string name="a3_">兽耳桌面核心设置快捷面板</string>
+    <string name="a3a">兽耳面板</string>
+    <string name="a3b">点击右上角的更多按钮</string>
+    <string name="a3c">点击【默认应用设置】</string>
+    <string name="a3d">点击【桌面】</string>
+    <string name="a3e">@string/dq</string>
+    <string name="a3f">@string/ra</string>
+    <string name="a3g">@string/dq</string>
+    <string name="a3h">点击【确定】</string>
+    <string name="a3i">打开【允许更换桌面】</string>
+    <string name="a3j">关闭【主屏键锁定系统桌面】</string>
+    <string name="a3k">按返回键</string>
+    <string name="a3l">即可设为默认啦^^</string>
+    <string name="a3m">不再提示</string>
+    <string name="a3n">现在去设置</string>
+    <string name="a3o">使用旧密码修改密码</string>
+    <string name="a3p">设置失败，阁下可以检查下兽耳桌面的存储和设置壁纸权限是否开启了哦~</string>
+    <string name="a3q">兽耳桌面2.7.6</string>
+    <string name="a3r">设置用户ID</string>
+    <string name="a3s">" 作为感谢老用户一直以来&lt;br/>支持兽耳科技的小小报答&lt;br/>特别赠与您&lt;font color=#ff0000>&lt;b>1&lt;/b>&lt;/font>次&lt;br/>修改用户ID的机会哦！&lt;br/>（4-12非纯数字字符或汉字2-6个） "</string>
+    <string name="a3t">设置用户名</string>
+    <string name="a3u">关于兽耳桌面</string>
+    <string name="a3v">查看兽耳科技更多信息</string>
+    <string name="a3w">当前版本已经是最新版本</string>
+    <string name="a3x">备份</string>
+    <string name="a3y">备份兽耳桌面相关的部分设置, 可紧急还原</string>
+    <string name="a3z">Home settings</string>
+    <string name="a40">切换效果</string>
+    <string name="a41">检测新版本</string>
+    <string name="a42">图标缓存</string>
+    <string name="a43">更换图标包无效在这里刷新一下哦!</string>
+    <string name="a44">当前版本号</string>
+    <string name="a45">调试</string>
+    <string name="a46">设为默认桌面</string>
+    <string name="a47">设置兽耳桌面为默认桌面，享受助手特性服务</string>
+    <string name="a48">有新版本了哟,点击更新</string>
+    <string name="a49">检测中...</string>
+    <string name="a4_">指定 Wi-Fi 为家</string>
+    <string name="a4a">设置指定 Wi-Fi 为家, 当到家后会有惊喜哦</string>
+    <string name="a4b">图标包</string>
+    <string name="a4c">可以将应用图标替换已有的第三方图标包哟~</string>
+    <string name="a4d">动画速度</string>
+    <string name="a4e">动画速度 1x</string>
+    <string name="a4f">动画速度 1.5x</string>
+    <string name="a4g">动画速度 2x</string>
+    <string name="a4h">应用名称</string>
+    <string name="a4i">快捷菜单版本</string>
+    <string name="a4j">新版</string>
+    <string name="a4k">老版</string>
+    <string name="a4l">抽屉布局</string>
+    <string name="a4m">更改抽屉内部的排列行列数</string>
+    <string name="a4n">开启兽耳桌面神秘功能</string>
+    <string name="a4o">兽耳桌面信息</string>
+    <string name="a4p">查看兽耳桌面的应用信息</string>
+    <string name="a4q">阁下，有新版本了哟，赶快去下载吧~~</string>
+    <string name="a4r">适配浅色壁纸</string>
+    <string name="a4s">图标布局</string>
+    <string name="a4t">可以更改桌面图标大小, 以及排列行列数</string>
+    <string name="a4u">请选择网格列数</string>
+    <string name="a4v">抽屉图标</string>
+    <string name="a4w">替换屏幕中央猫猫头图标样式</string>
+    <string name="a4x">选择抽屉键图标</string>
+    <string name="a4y">悬浮球</string>
+    <string name="a4z">开启或关闭及更改悬浮球颜色</string>
+    <string name="a50">桌面网格</string>
+    <string name="a51">应用在桌面的排列网格设置</string>
+    <string name="a52">兽耳实验室</string>
+    <string name="a53">锁定 Home 键</string>
+    <string name="a54">无法设置默认桌面机型可以尝试开启该选项</string>
+    <string name="a55">开启悬浮球</string>
+    <string name="a56">快捷菜单</string>
+    <string name="a57">切换快捷菜单版本</string>
+    <string name="a58">滑屏设置</string>
+    <string name="a59">允许滚动壁纸</string>
+    <string name="a5_">系统设置</string>
+    <string name="a5a">滑屏设置</string>
+    <string name="a5b">更改滑动屏幕时的特效</string>
+    <string name="a5c">选择屏幕滑动效果</string>
+    <string name="a5d">助手页滑屏特效</string>
+    <string name="a5e">助手页是否有滑动效果</string>
+    <string name="a5f">%d个</string>
+    <string name="a5g">分享失败</string>
+    <string name="a5h">每周第一次分享可以获得好感度哟~~</string>
+    <string name="a5i">每周第一次分享可以获得好感度哟~~</string>
+    <string name="a5j">商店</string>
+    <string name="a5k">支付宝或微信未安装!</string>
+    <string name="a5l">"拖动卡片可调整顺序 
+点击卡片可替换快捷应用哦"</string>
+    <string name="a5m">长按进入编辑模式</string>
+    <string name="a5n">最少保留一个应用图标!</string>
+    <string name="a5o">空余位置不够</string>
+    <string name="a5p">"Shortcut isn't available"</string>
+    <string name="a5q">%1$d shortcuts for %2$s</string>
+    <string name="a5r">%1$d shortcuts and %2$d notifications for %3$s</string>
+    <string name="a5s">" 已连续签到#%1$d#天 "</string>
+    <string name="a5t">张</string>
+    <string name="a5u">获得了%1$d好感度,%2$d个硬币,%3$d经验值哦~</string>
+    <string name="a5v">获得了%d好感度哦~</string>
+    <string name="a5w">知道啦</string>
+    <string name="a5x">我懂了</string>
+    <string name="a5y">公告签到</string>
+    <string name="a5z">本月发售游戏</string>
+    <string name="a60">签到记录</string>
+    <string name="a61">补签</string>
+    <string name="a62">当前有补签卡</string>
+    <string name="a63">签到规则</string>
+    <string name="a64">签到成功</string>
+    <string name="a65">今日签到卡片</string>
+    <string name="a66">今日更新番剧</string>
+    <string name="a67">今日番剧</string>
+    <string name="a68">注册</string>
+    <string name="a69">签到日期</string>
+    <string name="a6_">没有更多数据了哦>_&lt;</string>
+    <string name="a6a">签到状态</string>
+    <string name="a6b">签到未成功</string>
+    <string name="a6c">未签到</string>
+    <string name="a6d">签到成功</string>
+    <string name="a6e">%1$s, 阁下今天签到了吗?助手帮您记录了哟</string>
+    <string name="a6f">签到时间</string>
+    <string name="a6g">注册时间</string>
+    <string name="a6h">退出登录</string>
+    <string name="a6i">阁下，数据有异常呢</string>
+    <string name="a6j">使用</string>
+    <string name="a6k">空间计算中…</string>
+    <string name="a6l">开启邮箱服务</string>
+    <string name="a6m">999+</string>
+    <string name="a6n">商品推荐</string>
+    <string name="a6o">取消</string>
+    <string name="a6p">继续下载</string>
+    <string name="a6q">你已切换到移动网络，是否继续当前下载？</string>
+    <string name="a6r">网络提示</string>
+    <string name="a6s">继续下载</string>
+    <string name="a6t">点击安装</string>
+    <string name="a6u">点击重试</string>
+    <string name="a6v">点击查看</string>
+    <string name="a6w">下载失败</string>
+    <string name="a6x">下载完成</string>
+    <string name="a6y">正在下载</string>
+    <string name="a6z">有新版本</string>
+    <string name="a70">检查新版本失败，请稍后重试</string>
+    <string name="a71">正在检查，请稍候...</string>
+    <string name="a72">你已经是最新版了</string>
+    <string name="a73">下次再说</string>
+    <string name="a74">继续</string>
+    <string name="a75">更新说明</string>
+    <string name="a76">包大小</string>
+    <string name="a77">安装</string>
+    <string name="a78">重试</string>
+    <string name="a79">更新时间</string>
+    <string name="a7_">立即更新</string>
+    <string name="a7a">版本</string>
+    <string name="a7b">成功啦~~</string>
+    <string name="a7c">壁纸设置成功</string>
+    <string name="a7d">\"兽耳桌面\"</string>
+    <string name="a7e">日</string>
+    <string name="a7f">已经完成的新手任务可以回顾哦</string>
+    <string name="a7g">兑换</string>
+    <string name="a7h">根据引导完成任务后可领取丰厚奖励</string>
+    <string name="a7i">日常任务</string>
+    <string name="a7j">已完成任务</string>
+    <string name="a7k">新手任务</string>
+    <string name="a7l">透明度</string>
+    <string name="a7m">生　　日</string>
+    <string name="a7n">购买</string>
+    <string name="a7o">身　　份</string>
+    <string name="a7p">自由职业</string>
+    <string name="a7q">学生党</string>
+    <string name="a7r">工作党</string>
+    <string name="a7s">更换绑定</string>
+    <string name="a7t">清除所有皮肤数据</string>
+    <string name="a7u">请阁下确认信息</string>
+    <string name="a7v">当前助手</string>
+    <string name="a7w">删除助手数据文件</string>
+    <string name="a7x">是否开启左滑菜单(需要重启)</string>
+    <string name="a7y">是否显示游戏资讯(需要重启)</string>
+    <string name="a7z">开发者选项</string>
+    <string name="a80">反馈</string>
+    <string name="a81">"您好，为了更好地解决您的问题,请告诉我们以下内容：
+1. 您的兽耳桌面登录账号 
+2. 问题描述及操作步骤, 上传相应错误提示界面截图
+3.订单问题，请填写您的订单号、账户名称，另请详细描述下您遇到的问题并上传相应错误提示界面截图 
+提醒：我们保证，您的每一条留言均是会有工作人员进行回复处理的哦"</string>
+    <string name="a82">已完成</string>
+    <string name="a83">正在处理</string>
+    <string name="a84">已提交</string>
+    <string name="a85">模块</string>
+    <string name="a86">手机型号</string>
+    <string name="a87">提交</string>
+    <string name="a88">提Bug</string>
+    <string name="a89">提建议</string>
+    <string name="a8_">说感想</string>
+    <string name="a8a">添加附件</string>
+    <string name="a8b">反馈内容</string>
+    <string name="a8c">联系方式</string>
+    <string name="a8d">反馈建议</string>
+    <string name="a8e">更多信息(选填)</string>
+    <string name="a8f">模糊度</string>
+    <string name="a8g">是否打开 MLog</string>
+    <string name="a8h">名　　称</string>
+    <string name="a8i">想要使用该功能需要确认开启系统定位权限哦</string>
+    <string name="a8j">"该功能需要使用的系统定位权限已经被拒绝 
+如果要继续使用请阁下在应用信息中确认开启系统定位权限哦"</string>
+    <string name="a8k">兽耳桌面2.7.6</string>
+    <string name="a8l">完成</string>
+    <string name="a8m">随机事件最短触发时间间隔(单位秒)</string>
+    <string name="a8n">更多</string>
+    <string name="a8o">"上传失败,
+请点击重试"</string>
+    <string name="a8p">上传中...</string>
+    <string name="a8q">文件过大</string>
+    <string name="a8r">离下一个任务还差 : %1$d点贡献度</string>
+    <string name="a8s">接下来将自动为阁下匹配虚拟助手</string>
+    <string name="a8t">不设置</string>
+    <string name="a8u">备忘录</string>
+    <string name="a8v">信纸</string>
+    <string name="a8w">TODO</string>
+    <string name="a8x">吐槽语音</string>
+    <string name="a8y">开启或者关闭助手吐槽语音</string>
+    <string name="a8z">电量提醒</string>
+    <string name="a90">开启或者关闭助手电量提醒语音</string>
+    <string name="a91">闹钟提醒开关</string>
+    <string name="a92">换装语音</string>
+    <string name="a93">开启或者关闭助手换装语音</string>
+    <string name="a94">摇晃感应</string>
+    <string name="a95">开启或者关闭助手摇晃感应语音</string>
+    <string name="a96">助手触碰语音</string>
+    <string name="a97">开启或者关闭助手触碰语音</string>
+    <string name="a98">网络提醒</string>
+    <string name="a99">开启或者关闭助手网络状态提醒语音</string>
+    <string name="a9_">他人生日提醒</string>
+    <string name="a9a">日常提醒(可爱)</string>
+    <string name="a9b">不定时日常提醒</string>
+    <string name="a9c">身份提醒</string>
+    <string name="a9d">日常提醒(正式)</string>
+    <string name="a9e">非定时提醒</string>
+    <string name="a9f">开启或者关闭助手非定时提醒语音</string>
+    <string name="a9g">语音总开关</string>
+    <string name="a9h">开启或关闭作用于以下所有语音开关选项</string>
+    <string name="a9i">系统事件提醒</string>
+    <string name="a9j">"1. 8.1 系统开启锁定 Home 键后在部分机型的最近任务列表里可能会无法点击切换最近任务；
+
+2. 为了有更好的体验需要在最近任务列表里把兽耳桌面锁定防止被系统所清理（如果最近任务列表没有就先打开壁纸库再打开最近任务列表）；
+
+3. 该功能目前处于实验性阶段，如果有任何问题欢迎到 用户中心 -> 反馈建议 里进行反馈。"</string>
+    <string name="a9k">前去开启</string>
+    <string name="a9l">随机事件概率(0-1)</string>
+    <string name="a9m">重启应用</string>
+    <string name="a9n">领奖规则</string>
+    <string name="a9o">"当阁下在兽耳桌面消费后, 可转换为贡献度, 在 [我的奖励] 兑换福利奖励! 
+
+阁下可以通过购买助手、VIP会员、助手服装等形式转换贡献度. 
+
+阁下可以加油攒硬币, 未来可兑换神秘惊喜奖励哦!希望阁下玩得愉快~(≧▽≦)/~"</string>
+    <string name="a9p">福利奖励领取规则</string>
+    <string name="a9q">保存</string>
+    <string name="a9r">屏幕滑动效果</string>
+    <string name="a9s">设置桌面页滑动屏幕时的特效</string>
+    <string name="a9t">想要使用该功能需要确认开启系统读写权限哦</string>
+    <string name="a9u">"该功能需要使用的系统读写权限已经被拒绝 
+如果要继续使用请阁下在应用信息中确认开启系统读写权限哦"</string>
+    <string name="a9v">帮助</string>
+    <string name="a9w">更换服装</string>
+    <string name="a9x">助手数据</string>
+    <string name="a9y">是否展示角色</string>
+    <string name="a9z">开启或者关闭助手在桌面的显示</string>
+    <string name="a_0">位置锁定</string>
+    <string name="a_1">是否锁定助手在页面内的位置</string>
+    <string name="a_2">静音</string>
+    <string name="a_3">助手其他设置</string>
+    <string name="a_4">重置助手位置</string>
+    <string name="a_5">使助手的位置恢复系统默认</string>
+    <string name="a_6">助手语音提醒</string>
+    <string name="a_7">摇晃敏感度</string>
+    <string name="a_8">触碰开关</string>
+    <string name="a_9">开启或者关闭助手触碰时的反应开关</string>
+    <string name="a__">是否测试服</string>
+    <string name="a_a">要设置为默认桌面吗?</string>
+    <string name="a_b">设置为默认桌面有更好的体验</string>
+    <string name="a_c">通知使用权限</string>
+    <string name="a_d">可为兽耳桌面开启各种权限, 以得到全面服务</string>
+    <string name="a_e">自定义主题</string>
+    <string name="a_f">默认主题</string>
+    <string name="a_g">备忘录是否测试 Html</string>
+    <string name="a_h">字体颜色</string>
+    <string name="a_i">字体大小</string>
+    <string name="a_j">大号</string>
+    <string name="a_k">中号</string>
+    <string name="a_l">小号</string>
+    <string name="a_m">主题色</string>
+    <string name="a_n">请设置阁下的生日</string>
+    <string name="a_o">请阁下设置身份</string>
+    <string name="a_p">更换绑定邮箱</string>
+    <string name="a_q">更换绑定手机号</string>
+    <string name="a_r">请为本系统取个名字</string>
+    <string name="a_s">任务</string>
+    <string name="a_t">我的助手</string>
+    <string name="a_u">设置</string>
+    <string name="a_v">进入我的会员</string>
+    <string name="a_w">每日安利详情链接</string>
+    <string name="a_x">游戏资讯链接</string>
+    <string name="a_y">新闻详情链接</string>
+    <string name="a_z">商店活动详情链接</string>
+    <string name="aa0">WebApp 商店地址设置</string>
+    <string name="aa1">兽耳商店链接 Web</string>
+    <string name="aa2">欢迎使用兽耳桌面</string>
+    <string name="aa3">icon pack</string>
+    <string name="aa4">自定义主题</string>
+    <string name="aa5">初始主题</string>
+    <string name="aa6">开启一周壁纸</string>
+    <string name="aa7">大家都在搜</string>
+    <string name="aa8">查看本地壁纸</string>
+    <string name="aa9">我收藏的壁纸集</string>
+    <string name="aa_">我的上传壁纸集</string>
+    <string name="aaa">开启划屏壁纸</string>
+    <string name="aab">上传壁纸集</string>
+    <string name="aac">点击\"兽耳桌面\"就能设为默认啦^^</string>
+    <string name="aad">四</string>
+    <string name="aae">阁下，需要把忽略兽耳桌面的电池优化才能让执勤表更好的工作哟！</string>
+    <string name="aaf">番剧</string>
+    <string name="aag">补签</string>
+    <string name="aah">每日签到</string>
+    <string name="aai">全部新番</string>
+    <string name="aaj">在追新番</string>
+    <string name="aak">Change settings</string>
+    <string name="aal">选择使用的头衔</string>
+    <string name="aam">您已选择：%1$d/%2$d</string>
+    <string name="aan">最多只能选择三个头衔呦~</string>
+    <string name="aao">Notification access needed</string>
+    <string name="aap">我的</string>
+    <string name="aaq">任务</string>
+    <string name="aar">会员</string>
+    <string name="aas">明天</string>
+    <string name="aat">欢迎回来</string>
+    <string name="aau">经典</string>
+    <string name="aav">淡入淡出</string>
+    <string name="aaw">方块</string>
+    <string name="aax">回弹</string>
+    <string name="aay">旋转</string>
+    <string name="aaz">层叠</string>
+    <string name="ab0">转盘</string>
+    <string name="ab1">二</string>
+    <string name="ab2">使用邮箱找回密码</string>
+    <string name="ab3">使用手机找回密码</string>
+    <string name="ab4">使用邮箱解绑</string>
+    <string name="ab5">使用手机号解绑</string>
+    <string name="ab6">邮箱解绑成功了哟，阁下！</string>
+    <string name="ab7">手机解绑成功了哟，阁下！</string>
+    <string name="ab8">QQ解绑成功了哟，阁下！</string>
+    <string name="ab9">微信解绑成功了哟，阁下！</string>
+    <string name="ab_">Uninstall</string>
+    <string name="aba">"This is a system app and can't be uninstalled."</string>
+    <string name="abb">点击解锁</string>
+    <string name="abc">解压</string>
+    <string name="abd">更新</string>
+    <string name="abe">升级</string>
+    <string name="abf">任务</string>
+    <string name="abg">自定义皮肤</string>
+    <string name="abh">反馈建议</string>
+    <string name="abi">反馈详情</string>
+    <string name="abj">补充反馈</string>
+    <string name="abk">邀请好友</string>
+    <string name="abl">我的奖励</string>
+    <string name="abm">我的邮件</string>
+    <string name="abn">我的反馈</string>
+    <string name="abo">我的好友</string>
+    <string name="abp">我的会员</string>
+    <string name="abq">个人信息</string>
+    <string name="abr">账户和绑定设置</string>
+    <string name="abs">任务中心</string>
+    <string name="abt" />
+    <string name="abu">忘记密码?</string>
+    <string name="abv">用户ID</string>
+    <string name="abw">ID: %s</string>
+    <string name="abx">头像更改失败</string>
+    <string name="aby">请输入桌面名称</string>
+    <string name="abz">请输ID</string>
+    <string name="ac0">"作为感谢老用户一直以来 
+支持兽耳科技的小小报答 
+特别赠与您【一次】~ 
+修改用户名的机会哦！ 
+（4-12个非纯数字字符或汉字2-6个）"</string>
+    <string name="ac1">账号密码</string>
+    <string name="ac2">普通用户服务</string>
+    <string name="ac3">task_com.mimikko.mimikkoui.user</string>
+    <string name="ac4">阁下还未获取任何头衔呢~</string>
+    <string name="ac5">我的头衔</string>
+    <string name="ac6">未拥有</string>
+    <string name="ac7">已拥有</string>
+    <string name="ac8">使用中</string>
+    <string name="ac9">请输入邮箱/手机号码</string>
+    <string name="ac_">请输入验证码</string>
+    <string name="aca">注意：我们将给阁下的邮箱发送验证码哟！请珍惜验证码君，始乱终弃太多的话，验证码君就不会来咯！</string>
+    <string name="acb">注意：我们将给阁下的手机号码发送验证码哟！请珍惜验证码君，始乱终弃太多的话，验证码君就不会来咯！</string>
+    <string name="acc">验证身份</string>
+    <string name="acd">匹配失败,QQ或者微信与当前账户不匹配...</string>
+    <string name="ace">请输入密码验证身份</string>
+    <string name="acf">请输入账号密码或者第三方验证哦~</string>
+    <string name="acg">活跃天数</string>
+    <string name="ach">支付宝</string>
+    <string name="aci">选择支付方式</string>
+    <string name="acj">硬币</string>
+    <string name="ack">确认购买</string>
+    <string name="acl">获得额外+%d硬币</string>
+    <string name="acm">无硬币加成</string>
+    <string name="acn">无能量加成</string>
+    <string name="aco">获得每天+%d经验</string>
+    <string name="acp">无经验加成</string>
+    <string name="acq">获得每小时+%d好感度</string>
+    <string name="acr">无好感度加成</string>
+    <string name="acs">无补签卡</string>
+    <string name="act">经验</string>
+    <string name="acu">+每日#%d经验值#</string>
+    <string name="acv">+每小时#%d好感度#</string>
+    <string name="acw">\#+%d点#能量上限</string>
+    <string name="acx">+每月#%d张补签卡#</string>
+    <string name="acy">"阁下网络连接有问题呢! 
+抽奖失败了 
+请稍后再试吧~"</string>
+    <string name="acz">"✨ 恭喜阁下 ✨ 
+抽中了: %s"</string>
+    <string name="ad0">会员抽奖</string>
+    <string name="ad1">快来抽奖鸭ヽ(✿ﾟ▽ﾟ)ノ</string>
+    <string name="ad2">好感度</string>
+    <string name="ad3">"加入兽耳会员 
+即可享受每日福利抽奖! 
+好感、经验、硬币、能量 
+更有海量福利等你✨"</string>
+    <string name="ad4">首购会员送服装</string>
+    <string name="ad5">每日会员抽奖</string>
+    <string name="ad6">备忘录会员信纸</string>
+    <string name="ad7">专属勋章头衔</string>
+    <string name="ad8">VIP%d会员权益</string>
+    <string name="ad9">立即续费</string>
+    <string name="ad_">最大会员等级</string>
+    <string name="ada">尊贵的会员阁下，想你啦 (ﾉ>ω&lt;)ﾉ</string>
+    <string name="adb">距离升级还需 %d 天签到</string>
+    <string name="adc">可以升级啦~</string>
+    <string name="ade">会员升级</string>
+    <string name="adf">微信支付</string>
+    <string name="adg">Wallpapers</string>
+    <string name="adh">阁下点击过于频繁了呦</string>
+    <string name="adi">壁纸库</string>
+    <string name="adj">专辑列表</string>
+    <string name="adk">清空历史记录</string>
+    <string name="adl">下载原图</string>
+    <string name="adm">已下载</string>
+    <string name="adn">下载中.</string>
+    <string name="ado">下载中..</string>
+    <string name="adp">下载中...</string>
+    <string name="adq">查看更多</string>
+    <string name="adr">知道了</string>
+    <string name="ads">全部专辑</string>
+    <string name="adt" />
+    <string name="adu">"开启该功能将会在
+每次划屏时自动顺序循环切换
+在这里设定过的壁纸哦(｡•̀ᴗ-)✧"</string>
+    <string name="adv">搜索壁纸</string>
+    <string name="adw">设为壁纸</string>
+    <string name="adx">壁纸设置</string>
+    <string name="ady">设置中.</string>
+    <string name="adz">设置中..</string>
+    <string name="ae0">设置中...</string>
+    <string name="ae1">分享壁纸</string>
+    <string name="ae2">推荐专题</string>
+    <string name="ae3">task_com.mimikko.wallpaper</string>
+    <string name="ae4">帮助</string>
+    <string name="ae5">"开启该功能将会
+在每天0点自动切换
+在这里设定的当天壁纸哦
+如果没有设定的话
+将会沿用前一天的壁纸(｡•̀ᴗ-)✧"</string>
+    <string name="ae6">【注意】阁下当前没有其他方式登录呢，如果解绑手机的话，就只剩ID登录了哟~请三思啊！</string>
+    <string name="ae7">%1$s %2$s</string>
+    <string name="ae8">%1$s #*# %2$s</string>
+    <string name="ae9">%1$s #*# %2$s #*# %3$s</string>
+    <string name="ae_">%1$s # # %2$s</string>
+    <string name="aea">点击刷新</string>
+    <string name="aeb">会员专享</string>
+    <string name="aec">数据异常</string>
+    <string name="aed">夜...夜深了... 助手暂时不能提供语音播报服务了呢...</string>
+    <string name="aee">%d℃</string>
+    <string name="aef">"阁下，需要升级当前语音包
+才能收听天气语音播报哦~"</string>
+    <string name="aeg">刷新</string>
+    <string name="aeh">三</string>
+    <string name="aei">新浪微博</string>
+    <string name="aej">微信</string>
+    <string name="aek">\#ffffff</string>
+    <string name="ael">%1$d wide by %2$d high</string>
+    <string name="aem">Widgets</string>
+    <string name="aen">%1$d × %2$d</string>
+    <string name="aeo">Widget resized to width %1$s height %2$s</string>
+    <string name="aep">%1$s widgets</string>
+    <string name="aeq">未设置</string>
+    <string name="aer">Wi-Fi指定</string>
+    <string name="aes">Work</string>
+    <string name="aet">增加空白页</string>
+    <string name="aeu">增加助手页</string>
+    <string name="aev">主页</string>
+    <string name="aew">设置主页</string>
+    <string name="aex">New home screen page</string>
+    <string name="aey">主页不可删除</string>
+    <string name="aez">"删除当前页面包含所有图标及小工具哦
+阁下确认删除吗？"</string>
+    <string name="af0">Home screen %1$d of %2$d</string>
+    <string name="af1">年</string>
+</resources>

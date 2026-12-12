@@ -1,0 +1,102 @@
+.class Ldef/bdz$a;
+.super Ljava/lang/Object;
+.source "ImageHeaderParser.java"
+
+
+# annotations
+.annotation system Ldalvik/annotation/EnclosingClass;
+    value = Ldef/bdz;
+.end annotation
+
+.annotation system Ldalvik/annotation/InnerClass;
+    accessFlags = 0xa
+    name = "a"
+.end annotation
+
+
+# instance fields
+.field private final aET:Ljava/nio/ByteBuffer;
+
+
+# direct methods
+.method public constructor <init>([BI)V
+    .locals 1
+
+    .line 274
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+
+    .line 275
+    invoke-static {p1}, Ljava/nio/ByteBuffer;->wrap([B)Ljava/nio/ByteBuffer;
+
+    move-result-object p1
+
+    sget-object v0, Ljava/nio/ByteOrder;->BIG_ENDIAN:Ljava/nio/ByteOrder;
+
+    .line 276
+    invoke-virtual {p1, v0}, Ljava/nio/ByteBuffer;->order(Ljava/nio/ByteOrder;)Ljava/nio/ByteBuffer;
+
+    move-result-object p1
+
+    .line 277
+    invoke-virtual {p1, p2}, Ljava/nio/ByteBuffer;->limit(I)Ljava/nio/Buffer;
+
+    move-result-object p1
+
+    check-cast p1, Ljava/nio/ByteBuffer;
+
+    iput-object p1, p0, Ldef/bdz$a;->aET:Ljava/nio/ByteBuffer;
+
+    return-void
+.end method
+
+
+# virtual methods
+.method public a(Ljava/nio/ByteOrder;)V
+    .locals 1
+
+    .line 281
+    iget-object v0, p0, Ldef/bdz$a;->aET:Ljava/nio/ByteBuffer;
+
+    invoke-virtual {v0, p1}, Ljava/nio/ByteBuffer;->order(Ljava/nio/ByteOrder;)Ljava/nio/ByteBuffer;
+
+    return-void
+.end method
+
+.method public cG(I)I
+    .locals 1
+
+    .line 289
+    iget-object v0, p0, Ldef/bdz$a;->aET:Ljava/nio/ByteBuffer;
+
+    invoke-virtual {v0, p1}, Ljava/nio/ByteBuffer;->getInt(I)I
+
+    move-result p1
+
+    return p1
+.end method
+
+.method public cH(I)S
+    .locals 1
+
+    .line 293
+    iget-object v0, p0, Ldef/bdz$a;->aET:Ljava/nio/ByteBuffer;
+
+    invoke-virtual {v0, p1}, Ljava/nio/ByteBuffer;->getShort(I)S
+
+    move-result p1
+
+    return p1
+.end method
+
+.method public length()I
+    .locals 1
+
+    .line 285
+    iget-object v0, p0, Ldef/bdz$a;->aET:Ljava/nio/ByteBuffer;
+
+    invoke-virtual {v0}, Ljava/nio/ByteBuffer;->remaining()I
+
+    move-result v0
+
+    return v0
+.end method

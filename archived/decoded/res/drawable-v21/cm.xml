@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-selector
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true" android:id="@id/aeu" android:drawable="@drawable/sh" />
+    <item android:id="@id/wq" android:drawable="@drawable/si" />
+    <transition android:drawable="@drawable/qy" android:toId="@id/aeu" android:fromId="@id/wq" />
+    <transition android:drawable="@drawable/qx" android:toId="@id/wq" android:fromId="@id/aeu" />
+</animated-selector>

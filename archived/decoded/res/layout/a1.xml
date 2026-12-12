@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="wrap_content" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textAppearance="@style/is" android:textColor="?wu" android:ellipsize="end" android:id="@id/x2" android:background="?wv" android:paddingLeft="@dimen/o6" android:paddingTop="@dimen/o_" android:paddingRight="@dimen/o6" android:paddingBottom="@dimen/o_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_margin="@dimen/o7" android:maxWidth="256.0dip" android:maxLines="3" android:paddingStart="@dimen/o6" android:paddingEnd="@dimen/o6" />
+</LinearLayout>

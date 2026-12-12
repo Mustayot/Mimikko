@@ -1,0 +1,108 @@
+[
+  {
+    "level": 0,
+    "maxEnergy": 0,
+    "extraExp": 0,
+    "hourEnergy": 0,
+    "resignCardCount": 0,
+    "extraCoins": 0,
+    "coinPercent": 0,
+    "lovePercent": 0,
+    "expPercent": 0
+  },
+  {
+    "level": 1,
+    "maxEnergy": 200,
+    "extraExp": 10,
+    "hourEnergy": 3,
+    "resignCardCount": 2,
+    "extraCoins": 1,
+    "coinPercent": 50,
+    "lovePercent": 150,
+    "expPercent": 20,
+    "remarkDays": 60
+  },
+  {
+    "level": 2,
+    "maxEnergy": 250,
+    "extraExp": 15,
+    "hourEnergy": 3,
+    "resignCardCount": 2,
+    "extraCoins": 1,
+    "coinPercent": 50,
+    "lovePercent": 150,
+    "expPercent": 30,
+    "remarkDays": 120
+  },
+  {
+    "level": 3,
+    "maxEnergy": 300,
+    "extraExp": 20,
+    "hourEnergy": 5,
+    "resignCardCount": 2,
+    "extraCoins": 2,
+    "coinPercent": 100,
+    "lovePercent": 250,
+    "expPercent": 40,
+    "remarkDays": 180
+  },
+  {
+    "level": 4,
+    "maxEnergy": 350,
+    "extraExp": 25,
+    "hourEnergy": 5,
+    "resignCardCount": 2,
+    "extraCoins": 3,
+    "coinPercent": 150,
+    "lovePercent": 250,
+    "expPercent": 50,
+    "remarkDays": 240
+  },
+  {
+    "level": 5,
+    "maxEnergy": 400,
+    "extraExp": 30,
+    "hourEnergy": 6,
+    "resignCardCount": 3,
+    "extraCoins": 3,
+    "coinPercent": 150,
+    "lovePercent": 300,
+    "expPercent": 60,
+    "remarkDays": 360
+  },
+  {
+    "level": 6,
+    "maxEnergy": 450,
+    "extraExp": 35,
+    "hourEnergy": 6,
+    "resignCardCount": 3,
+    "extraCoins": 4,
+    "coinPercent": 200,
+    "lovePercent": 300,
+    "expPercent": 70,
+    "remarkDays": 540
+  },
+  {
+    "level": 7,
+    "maxEnergy": 500,
+    "extraExp": 40,
+    "hourEnergy": 6,
+    "resignCardCount": 3,
+    "extraCoins": 4,
+    "coinPercent": 200,
+    "lovePercent": 300,
+    "expPercent": 80,
+    "remarkDays": 720
+  },
+  {
+    "level": 8,
+    "maxEnergy": 600,
+    "extraExp": 45,
+    "hourEnergy": 7,
+    "resignCardCount": 4,
+    "extraCoins": 5,
+    "coinPercent": 250,
+    "lovePercent": 350,
+    "expPercent": 90
+  }
+]

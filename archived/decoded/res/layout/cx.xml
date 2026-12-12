@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:id="@id/l8" android:background="?android:windowBackground" android:paddingTop="28.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" app:l6="android.support.design.widget.BottomSheetBehavior"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:textSize="24.0sp" android:textColor="?android:textColorPrimary" android:gravity="center_horizontal" android:id="@android:id/title" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="32.0dip" />
+    <TextView android:gravity="center_vertical" android:layout_gravity="center" android:id="@id/ac" android:background="?sh" android:padding="16.0dip" android:layout_width="fill_parent" android:layout_height="60.0dip" android:text="@string/xv" android:drawablePadding="16.0dip" android:drawableStart="@drawable/kk" />
+    <View android:id="@id/hh" android:background="?android:listDivider" android:layout_width="fill_parent" android:layout_height="1.0dip" />
+    <TextView android:gravity="center_vertical" android:layout_gravity="center" android:id="@id/ad" android:background="?sh" android:padding="16.0dip" android:layout_width="fill_parent" android:layout_height="60.0dip" android:text="@string/ew" android:drawablePadding="16.0dip" android:drawableStart="@drawable/md" />
+    <TextView android:gravity="center_vertical" android:layout_gravity="center" android:id="@id/aa" android:background="?sh" android:padding="16.0dip" android:layout_width="fill_parent" android:layout_height="60.0dip" android:text="@string/es" android:drawablePadding="16.0dip" android:drawableStart="@drawable/hd" />
+</LinearLayout>

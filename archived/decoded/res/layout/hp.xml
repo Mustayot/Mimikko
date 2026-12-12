@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/a4t" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="34.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <ImageView android:id="@id/mh" android:layout_width="15.0dip" android:layout_height="15.0dip" android:layout_centerVertical="true" android:layout_marginStart="13.0dip" app:tp="@drawable/gb" />
+    <TextView android:textSize="13.0sp" android:textColor="#ff999999" android:id="@id/mg" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_centerVertical="true" android:layout_marginStart="43.0dip" android:layout_marginEnd="60.0dip" />
+    <ImageView android:id="@id/mf" android:layout_width="15.0dip" android:layout_height="15.0dip" android:layout_centerVertical="true" android:layout_marginEnd="15.0dip" android:layout_alignParentEnd="true" app:tp="@drawable/e3" />
+    <View android:id="@id/f5" android:layout_width="44.0dip" android:layout_height="34.0dip" android:layout_alignParentEnd="true" />
+    <View android:id="@id/oj" android:background="#ffe7e7e7" android:layout_width="fill_parent" android:layout_height="@dimen/fm" android:layout_alignParentTop="true" android:layout_marginStart="@dimen/fn" android:layout_marginEnd="@dimen/fn" />
+</RelativeLayout>

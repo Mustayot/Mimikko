@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:id="@id/wk" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <com.mimikko.mimikkoui.toolkit.widget.NoScrollableViewPager android:id="@id/aei" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" />
+        <android.support.design.widget.BottomNavigationView android:id="@id/xm" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="48.0dip" app:jr="?si" app:jt="false" app:kx="so" app:o9="@menu/e" />
+    </LinearLayout>
+    <include android:layout_gravity="bottom" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" layout="@layout/fr" />
+</FrameLayout>

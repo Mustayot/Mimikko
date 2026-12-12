@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:orientation="horizontal" android:id="@id/g4" android:paddingTop="10.0dip" android:paddingBottom="10.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="20.0dip" android:layout_centerHorizontal="true" android:paddingStart="20.0dip" android:paddingEnd="20.0dip">
+        <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:id="@id/ut" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+            <ImageView android:layout_width="138.0dip" android:layout_height="247.0dip" android:src="@drawable/a0z" />
+            <CheckBox android:textSize="@dimen/dt" android:textColor="@color/ks" android:id="@id/er" android:padding="5.0dip" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10.0dip" android:button="@drawable/cd" android:text="@string/a_f" />
+        </LinearLayout>
+        <LinearLayout android:gravity="center_horizontal" android:orientation="vertical" android:id="@id/us" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_toRightOf="@id/ut">
+            <ImageView android:id="@id/s2" android:layout_width="138.0dip" android:layout_height="247.0dip" android:src="@drawable/a0y" />
+            <CheckBox android:textSize="@dimen/dt" android:textColor="@color/ks" android:id="@id/eq" android:padding="5.0dip" android:focusable="false" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10.0dip" android:button="@drawable/cd" android:text="@string/a_e" />
+        </LinearLayout>
+    </LinearLayout>
+    <ProgressBar android:id="@id/z8" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" />
+</RelativeLayout>

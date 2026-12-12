@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.BubbleTextView android:textSize="@dimen/j1" android:textColor="@android:color/white" android:ellipsize="end" android:id="@id/mu" android:layout_width="fill_parent" android:layout_height="wrap_content" android:maxEms="13" android:singleLine="true" android:stateListAnimator="@animator/a" launcher:ci="true" launcher:ir="ax" style="@style/e8"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto" />

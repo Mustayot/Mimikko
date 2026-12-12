@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge android:id="@id/a0m" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:id="@id/a0o" android:background="@color/ah" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <android.support.v7.widget.RecyclerView android:id="@id/a0n" android:clipChildren="false" android:clipToPadding="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_centerInParent="true" android:overScrollMode="never" />
+    <com.mimikko.mimikkoui.launcher3.customization.gesture.drawer.quickmenu.QuickMenuPoolView android:id="@id/a0p" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_centerVertical="true" android:paddingStart="@dimen/dk" android:layout_toEndOf="@id/b2" />
+    <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_horizontal" android:id="@id/rv" android:background="@drawable/bu" android:padding="10.0dip" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="15.0dip" android:layout_above="@id/a0n" android:layout_centerHorizontal="true" app:tp="@drawable/lg" />
+    <View android:id="@id/b2" android:layout_width="0.0dip" android:layout_height="0.0dip" android:layout_centerInParent="true" />
+</merge>

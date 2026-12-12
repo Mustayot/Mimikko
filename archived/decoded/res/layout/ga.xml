@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:background="@drawable/bb" android:padding="10.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.makeramen.roundedimageview.RoundedImageView android:id="@id/abf" android:layout_width="78.0dip" android:layout_height="78.0dip" android:scaleType="center" app:lg="z4" app:m5="z4" app:m8="z4" app:rm="5.0dip" />
+    <android.support.v7.widget.AppCompatTextView android:textSize="@dimen/du" android:textColor="#ffffffff" android:gravity="center" android:id="@id/fy" android:background="@drawable/ba" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minWidth="64.0dip" android:minHeight="24.0dip" android:textAlignment="center" app:lg="z4" app:lm="z4" app:m8="z4" />
+    <TextView android:textSize="@dimen/dt" android:textColor="#ff333333" android:id="@id/abc" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_marginTop="4.0dip" android:paddingStart="8.0dip" android:paddingEnd="8.0dip" app:ln="@id/fy" app:m4="@id/abf" app:m8="z4" />
+    <TextView android:textSize="@dimen/du" android:textColor="#ff999999" android:id="@id/abi" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_marginTop="8.0dip" android:paddingStart="8.0dip" android:paddingEnd="8.0dip" app:ln="@id/fy" app:m4="@id/abf" app:m7="@id/abc" />
+    <TextView android:textSize="@dimen/du" android:textColor="#ff666666" android:id="@id/abg" android:layout_width="0.0dip" android:layout_height="wrap_content" android:minWidth="88.0dip" android:paddingStart="8.0dip" android:paddingEnd="8.0dip" app:lg="@id/abf" app:lm="z4" app:m5="@id/abi" />
+</android.support.constraint.ConstraintLayout>

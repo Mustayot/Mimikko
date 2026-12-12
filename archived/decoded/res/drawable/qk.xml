@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animation-list android:oneshot="true"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1c" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1m" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1n" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1o" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1p" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1q" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1r" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1s" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1t" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1d" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1e" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1f" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1g" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1h" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1i" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1j" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1k" />
+    <item android:duration="@integer/ac" android:drawable="@drawable/a1l" />
+</animation-list>

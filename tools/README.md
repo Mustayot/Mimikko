@@ -1,0 +1,126 @@
+# tools
+
+Engineering tooling for this repository. Every tool here is a maintained entry
+point with a documented interface. The 228 one-shot scripts that accumulated
+during the reverse-engineering phase were triaged: 19 entry points were kept or
+rewritten into this set and the rest were relocated to the out-of-Git local
+archive under `historical/tools/`. Nothing was deleted.
+
+Inputs that are not tracked in this repository are written as `<local>/...`,
+meaning the local archive named by `MIMIKKO_LOCAL_ARCHIVE`; see
+`../docs/development/external-assets-and-dependencies.md`.
+
+## Inventory
+
+| Tool | Category | Purpose | Runtime dependencies | Verification |
+|---|---|---|---|---|
+| `analysis/apk-inspect.py` | APK/DEX analysis | Container census (`entries`), binary `AndroidManifest.xml` decoding (`manifest`, `permissions`), DEX string-pool search (`strings`), combined report (`all`). | Python 3.9+, standard library only | `[verified]` on `<local>/baseline/archived.apk`: 2393 entries, package `com.mimikko.mimikkoui`, versionName 4.0.1 / code 114514, minSdk 19 / targetSdk 28, 36 permissions, launcher `com.mimikko.mimikkoui/com.mimikko.mimikkoui.launcher3.MimikkoStartActivity` |
+| `analysis/dex-query.py` | DEX analysis | Structural queries: `classes`, `methods`, `dump` (with `--code`), `strings`, `endpoints`. | Python 3.9+, `androguard` (+`loguru`) | `[verified]` on `archived.apk`: `dump --class Ldef/bma;` lists 7 fields and disassembles methods; `endpoints` returns route literals such as `/servant/choose` |
+| `analysis/smali-index.py` | Smali analysis | `census` per dex root/package, `sources` (.source recovery statistics), `refcheck` (dangling method/field references), `grep`. | Python 3.9+, standard library only | `[verified]` on `archived/decoded`: 16160 files across 4 roots (6650/6078/3431/1), 96.9 % of classes carry a `.source`, `refcheck` 0 dangling references in 34 s, `grep` finds the asset key literal |
+| `analysis/servant-pack.py` | Asset format analysis | Encrypted servant pack: `list`, `skins` (layout gate check), `verify` (decrypt + payload magic), `extract` (idempotent), `voice-map`. | Python 3.9+, `cryptography` (decryption only) | `[verified]` on `<local>/assets/servants/acfc...zip`: 779 entries, 9 appearances all layout-`ok`, `verify` 413 payloads ok / 0 bad / 320 not checkable, `extract` wrote 731 files then 0 on re-run |
+| `device/adb-probe.py` | ADB device debugging | `devices`, `info`, `install`, `launch`, `stop`, `logcat`, `screenshot`, `dump-ui`, `tap`, `text`, `wait`. | Python 3.9+, Android platform-tools (`adb`), a connected device | `[verified]` against a stub `adb` (all subcommands, parsing and exit codes); `[unverified]` against a real device - none attached in this environment |
+| `device/device-smoke.ps1` | Build/install verification | Install -> cold launch -> screenshot -> crash-scan logcat -> report, exit non-zero on failure. | PowerShell 5.1+, Android platform-tools, a connected device | `[verified]` against a stub `adb` (passes on a clean log, fails on injected `FATAL EXCEPTION`); `[unverified]` on real hardware |
+| `verification/repo-hygiene.py` | Repository hygiene | Scans a tree for drive-letter paths, absolute user paths, Windows reserved names, forbidden binary/asset types, oversized files and plaintext secrets. | Python 3.9+, standard library only | `[verified]`: `clean` + exit 0 on a clean tree, 4 errors + exit 1 on a seeded tree, 394 errors on the legacy `tools/` tree |
+| `verification/apk-diff.py` | Build verification | Entry-by-entry size/CRC/SHA-256 comparison of two APKs with an ignore list for signature blocks. | Python 3.9+, standard library only | `[verified]`: `archived.apk` vs `archived-rebuilt.apk` -> 2393 = 2393 entries, 0 content differences, 1 ignored difference (`META-INF/ANDROIDD.RSA`), exit 0 |
+| `assets/live2d-serve.py` | Asset/Live2D | Serves the viewer from the repo, mounts a model directory at `/model`, generates `/model-manifest.json`; `--check` validates a model tree. | Python 3.9+, standard library only (+ browser) | `[verified]` (`--check` on the archived tree: 2 models; live HTTP GET on `/`, `/model-manifest.json`, `/voice.js`, `/model/...`; traversal rejected; empty model dir exits 1) |
+| `assets/live2d-viewer/index.html` | Asset/Live2D | Viewer shell and UI, manifest-driven. | browser + libraries fetched into `live2d-viewer/lib/` | `[unverified]` rendering - no browser here; inline script passes `node --check`, file served with HTTP 200 |
+| `assets/live2d-viewer/voice.js` | Asset/Live2D | Voice/motion/lip-sync playback from the manifest. | browser + libraries | `[unverified]` rendering - passes `node --check`, served with HTTP 200 |
+
+
+| `analysis/deobfuscation-map.py` | Deobfuscation | Regenerates the obfuscated-to-original class-name map from the archived build (`map`), checks a stored map against a fresh scan (`verify`), and rebuilds the deobfuscated Java shadow tree from a jadx tree (`shadow`). | Python 3.9+, standard library only; `shadow` needs a jadx output tree, which is not distributed | `[verified]`: `map` reproduces `data/mappings/class-name-map.json` exactly (4,219 classes, 3,645 recovered, 86.39 %) and `verify` reports `PASS (0 problems)`; `shadow` rebuilt 7,639 of 7,639 files in 17 s |
+
+The build pipeline lives in `build/` and is documented in
+`../docs/development/build-guide.md`. The legacy deobfuscation scripts, which
+hardcoded the old workspace path, were superseded by
+`analysis/deobfuscation-map.py` and relocated to the local archive.
+
+## Conventions
+
+Every tool in this directory follows the same contract.
+
+1. **Name.** Lowercase kebab-case, `.py` or `.ps1`, verb-first where it reads
+   better (`apk-inspect.py`, `repo-hygiene.py`).
+2. **CLI.** Python: `argparse` with subcommands for multi-purpose tools, a
+   module docstring that states purpose, usage and a `Requires:` line.
+   PowerShell: a `param()` block with comment-based help and a `-Help` switch.
+3. **Help.** `--help` (or `-Help`) must work and show usage, the dependency line
+   and example invocations.
+4. **No baked-in paths.** No drive letters, no absolute user-profile
+   paths, no absolute paths in code.
+   or the repository root. Defaults are derived, never hardcoded.
+5. **Dependencies.** Declared in the docstring `Requires:` line and in the table
+   above. Nothing else may be assumed installed. Missing optional dependencies
+   produce a one-line install hint, not a traceback.
+6. **Errors.** Failures are reported on stderr with a `error: ` prefix and a
+   non-zero exit code (`1` runtime/findings, `2` bad input, `0` success).
+   No unhandled traceback reaches the user.
+7. **Read-only by default.** A tool that inspects never modifies its input. A
+   tool that writes (`servant-pack.py extract`, `apk-probe` captures,
+   `live2d-serve.py --check`) is idempotent: re-running produces no new writes
+   or byte-identical output.
+8. **Secrets.** No credentials, tokens, keystores or full encryption keys in any
+   file. Keys are supplied at runtime (`--key` / `--key-env`). Do not paste a key
+   into a shell you share; set an environment variable for the session instead.
+9. **Language.** English only - code, comments, docstrings, messages, help text.
+   Chinese appears only when quoting an in-app string or a file name, in
+   backticks, with a gloss.
+10. **Repo-relative behaviour.** Default roots are computed from `__file__`
+    (for example `repo-hygiene.py` defaults to the repository root), so tools
+    work from any working directory.
+
+## Verification record
+
+The table above records what was actually executed. To re-run everything:
+
+```bash
+python tools/analysis/apk-inspect.py all      <local>/baseline/archived.apk
+python tools/analysis/dex-query.py endpoints  <local>/baseline/archived.apk --limit 20
+python tools/analysis/smali-index.py census   archived/decoded
+python tools/analysis/smali-index.py refcheck archived/decoded
+MIMIKKO_MODEL_KEY=<key> python tools/analysis/servant-pack.py verify \
+    <local>/assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip
+python tools/device/adb-probe.py devices
+pwsh -File tools/device/device-smoke.ps1 -Package <application-id> -OutDir ./smoke
+python tools/verification/repo-hygiene.py
+python tools/verification/apk-diff.py <local>/baseline/archived.apk \
+    <local>/baseline/archived-rebuilt.apk
+python tools/assets/live2d-serve.py --check --model-dir <local-archive>/live2d-model
+```
+
+Anything that needs a browser or a physical device is marked `[unverified]`
+above, with the reason. Do not promote such a row to `[verified]` without doing
+the work on a machine that has the missing piece.
+
+## Adding a tool
+
+1. Decide whether an existing tool can grow a subcommand instead. Duplicates are
+   how this directory got to 225 files.
+2. Create the file in the right category: `analysis/` (read APK/DEX/smali
+   offline), `device/` (needs adb), `verification/` (checks and comparisons that
+   can gate acceptance), `assets/` (asset formats, the Live2D viewer).
+3. Write the module docstring first: purpose, `Requires:`, usage examples, exit
+   codes. Then the `argparse`/`param()` surface, then the logic.
+4. Keep it dependency-light. Standard library first; a third-party package only
+   when it genuinely replaces hundreds of lines (`androguard`, `cryptography`).
+5. Smoke-test it: `--help`, one real input that exists in the workspace, and one
+   failure path. Record the observed result here in the inventory table.
+6. Add the row to the inventory table, including the verification status and the
+   dependencies. A tool that is not in the table does not exist.
+
+## Removed legacy scripts
+
+All 228 superseded scripts were moved to `<local>/historical/tools/`, keeping
+their original relative paths. They are retained because they document how the
+research was actually performed; they are not maintained and several still
+contain absolute paths. Do not restore one without a reason and a port.
+The per-file triage decision (`KEEP-AS-TOOL` / `MERGE-INTO` /
+`HISTORICAL-ONLY` / `OBSOLETE` / `GENERATED`) is recorded in
+`<local>/_scratch/D/triage-map.md`.
+
+## Sources
+
+* `tools/*/*.py`, `tools/*/*.ps1` (this directory)
+* `<local>/baseline/archived.apk`, `<local>/baseline/archived-rebuilt.apk`
+* `<local>/assets/servants/` (encrypted servant pack, excluded from Git)
+* `archived/decoded/**` (smali tree)
+* `data/mappings/class-name-map.json`

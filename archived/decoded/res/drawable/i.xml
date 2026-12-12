@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset android:insetLeft="@dimen/am" android:insetRight="@dimen/am" android:insetTop="@dimen/an" android:insetBottom="@dimen/al"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <selector>
+        <item android:state_enabled="false" android:drawable="@drawable/se" />
+        <item android:state_focused="false" android:state_pressed="false" android:drawable="@drawable/se" />
+        <item android:drawable="@drawable/sd" />
+    </selector>
+</inset>

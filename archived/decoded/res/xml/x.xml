@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<QuickMenuItems xmlns:app="http://schemas.android.com/apk/res-auto">
+    <QuickMenuItem app:r0="@drawable/v8" app:r1="wallpaper" app:r2="壁纸库" app:r3="\@Router=/wallpaper/main" />
+    <QuickMenuItem app:r0="@drawable/w3" app:r1="schedule" app:r2="执勤表" app:r3="\@Router=/schedule/alltasks" />
+    <QuickMenuItem app:r0="@drawable/wg" app:r1="yunyinyue" app:r2="网易云音乐" app:r4="com.netease.cloudmusic" />
+    <QuickMenuItem app:r0="@drawable/v6" app:r1="bilibili" app:r2="哔哩哔哩" app:r4="tv.danmaku.bili" />
+    <QuickMenuItem app:r0="@drawable/vy" app:r1="qq" app:r2="QQ" app:r4="com.tencent.mobileqq,com.tencent.qqlite,com.tencent.qq.kddi,com.tencent.mobileqqi" />
+    <QuickMenuItem app:r0="@drawable/w4" app:r1="settings" app:r2="系统设置" app:r4="com.android.settings" />
+    <QuickMenuItem app:r0="@drawable/wb" app:r1="my_servant" app:r2="我的助手" app:r3="\@Router=/servant/my" />
+    <QuickMenuItem app:r0="@drawable/uz" app:r1="baidu" app:r2="百度" app:r4="com.baidu.searchbox" />
+    <QuickMenuItem app:r0="@drawable/v0" app:r1="baidumap" app:r2="百度地图" app:r4="com.baidu.BaiduMap" />
+    <QuickMenuItem app:r0="@drawable/v3" app:r1="bengsan" app:r2="崩坏三" app:r4="com.miHoYo.enterprise.NGHSoD,com.miHoYo.bh3.vivo,com.miHoYo.bh3.huawei,com.miHoYo.bh3.mz,com.miHoYo.bh3.mi,com.miHoYo.bh3.wdj,com.miHoYo.bh3.nearme.gamecenter,com.miHoYo.bh3.bilibili,com.tencent.tmgp.bh3,com.miHoYo.bh3.uc" />
+    <QuickMenuItem app:r0="@drawable/uy" app:r1="b612" app:r2="B612咔叽" app:r4="com.campmobile.snowcamera" />
+    <QuickMenuItem app:r0="@drawable/ve" app:r1="eleme" app:r2="饿了么" app:r4="me.ele" />
+    <QuickMenuItem app:r0="@drawable/vg" app:r1="fatego" app:r2="Fate Go" app:r4="com.bilibili.fatego,com.bilibili.fgo.vivo,com.bilibili.fgo.huawei,com.bilibili.fgo.mz,com.bilibili.fgo.mi,com.bilibili.fgo.nearme.gamecenter,com.bilibili.fgo.bilibili,com.bilibili.fatego.sharejoy" />
+    <QuickMenuItem app:r0="@drawable/vi" app:r1="jianr" app:r2="战舰少女R" app:r4="com.huanmeng.zhanjian2" />
+    <QuickMenuItem app:r0="@drawable/vk" app:r1="kugou" app:r2="酷狗" app:r4="com.kugou.android" />
+    <QuickMenuItem app:r0="@drawable/vn" app:r1="lovelive" app:r2="Love Live！" app:r4="klb.android.lovelivecn" />
+    <QuickMenuItem app:r0="@drawable/vq" app:r1="meituan" app:r2="美团" app:r4="com.sankuai.meituan" />
+    <QuickMenuItem app:r0="@drawable/vt" app:r1="nuannuan" app:r2="暖暖环游世界" app:r4="com.pape.nuannew.cm.lj.huawei,com.pape.nuannew.cm.mitalk,com.pape.nuannew.mz,com.pape.nuannew.cm.vivo,com.pape.nuannew.nearme.gamecenter,com.pape.nuannew.cm.lj.anzhi,com.pape.nuannew.uc" />
+    <QuickMenuItem app:r0="@drawable/vv" app:r1="pixiv" app:r2="Pixiv" app:r4="jp.pxv.android" />
+    <QuickMenuItem app:r0="@drawable/ux" app:r1="aiqiyi" app:r2="爱奇艺" app:r4="com.qiyi.video" />
+    <QuickMenuItem app:r0="@drawable/w0" app:r1="qqac" app:r2="QQ轻聊版" app:r4="com.tencent.qqlite" />
+    <QuickMenuItem app:r0="@drawable/w8" app:r1="tim" app:r2="Tim" app:r4="com.tencent.tim" />
+    <QuickMenuItem app:r0="@drawable/w1" app:r1="qqmusic" app:r2="QQ音乐" app:r4="com.tencent.qqmusic" />
+    <QuickMenuItem app:r0="@drawable/w6" app:r1="taobao" app:r2="淘宝" app:r4="com.taobao.taobao" />
+    <QuickMenuItem app:r0="@drawable/w7" app:r1="tieba" app:r2="贴吧" app:r4="com.baidu.tieba" />
+    <QuickMenuItem app:r0="@drawable/wa" app:r1="uyaoqi" app:r2="有妖气" app:r4="com.u17.comic.phone" />
+    <QuickMenuItem app:r0="@drawable/wc" app:r1="wangzhe" app:r2="王者荣耀" app:r4="com.tencent.tmgp.sgame" />
+    <QuickMenuItem app:r0="@drawable/wd" app:r1="weibo" app:r2="微博" app:r4="com.sina.weibo" />
+    <QuickMenuItem app:r0="@drawable/we" app:r1="weixin" app:r2="微信" app:r4="com.tencent.mm" />
+    <QuickMenuItem app:r0="@drawable/wf" app:r1="yinyang" app:r2="阴阳师" app:r4="com.netease.onmyoji,com.netease.onmyoji.vivo,com.netease.onmyoji.mi,com.netease.onmyoji.huawei,com.netease.onmyoji.mz,com.netease.onmyoji.bili,com.netease.onmyoji.nearme.gamecenter,com.netease.onmyoji.uc" />
+    <QuickMenuItem app:r0="@drawable/wh" app:r1="zhifubao" app:r2="支付宝" app:r4="com.eg.android.AlipayGphone" />
+    <QuickMenuItem app:r0="@drawable/vp" app:r1="mtxx" app:r2="美图秀秀" app:r4="com.mt.mtxx.mtxx" />
+    <QuickMenuItem app:r0="@drawable/v4" app:r1="bilanhangxian" app:r2="碧蓝航线" app:r4="com.bilibili.azurlane,com.bilibili.blhx.baidu,com.bilibili.blhx.huawei,com.bilibili.blhx.mi,com.bilibili.blhx.qihoo,com.bilibili.blhx.uc,com.bilibili.blhx.lenovo,com.bilibili.blhx.nearme.gamecenter,com.bilibili.blhx.vivo" />
+    <QuickMenuItem app:r0="@drawable/v2" app:r1="banciyuan" app:r2="半次元" app:r4="com.banciyuan.bcywebview" />
+    <QuickMenuItem app:r0="@drawable/vf" app:r1="faceu" app:r2="Faceu激萌" app:r4="com.lemon.faceu" />
+    <QuickMenuItem app:r0="@drawable/vh" app:r1="fgo" app:r2="FGO 日服" app:r4="com.aniplex.fategrandorder,jp.delightworks.Fgo.player.AndroidPlugin" />
+    <QuickMenuItem app:r0="@drawable/vo" app:r1="lovelivejp" app:r2="LL 日服" app:r4="klb.android.lovelive,klb.android.GameEngine.GameEngineActivity" />
+    <QuickMenuItem app:r0="@drawable/v5" app:r1="bihaihangxian" app:r2="碧蓝航线 日服" app:r4="com.YoStarJP.AzurLane,com.manjuu.azurlane.PrePermissionActivity" />
+</QuickMenuItems>

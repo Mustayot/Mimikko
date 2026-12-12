@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <include layout="@layout/d_" />
+    <com.mimikko.mimikkoui.toolkit.widget.MTabLayout android:id="@id/a7s" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="wrap_content" app:og="1.5dip" app:oi="18.0dip" app:ok="40.0dip" app:om="kk" app:op="1.0dip" app:oq="1.0dip" />
+    <com.mimikko.mimikkoui.launcher_info_assistant.widget.FixSwipeRefreshLayout android:id="@id/a7g" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <android.support.v4.view.ViewPager android:id="@id/aei" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    </com.mimikko.mimikkoui.launcher_info_assistant.widget.FixSwipeRefreshLayout>
+</LinearLayout>

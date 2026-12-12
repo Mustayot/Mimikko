@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/pn" android:background="@drawable/tq" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <FrameLayout android:id="@id/uu" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <ImageView android:id="@id/n2" android:layout_width="2040.0px" android:layout_height="323.0px" android:src="@drawable/a10" />
+        <ImageView android:id="@id/n7" android:layout_width="2040.0px" android:layout_height="222.0px" android:src="@drawable/a15" />
+        <ImageView android:id="@id/n8" android:layout_width="2040.0px" android:layout_height="220.0px" android:src="@drawable/a16" />
+        <ImageView android:id="@id/n9" android:layout_width="2040.0px" android:layout_height="212.0px" android:src="@drawable/a17" />
+        <ImageView android:id="@id/n_" android:layout_width="2040.0px" android:layout_height="208.0px" android:src="@drawable/a18" />
+        <ImageView android:id="@id/na" android:layout_width="2040.0px" android:layout_height="206.0px" android:src="@drawable/a19" />
+        <ImageView android:id="@id/nb" android:layout_width="2040.0px" android:layout_height="200.0px" android:src="@drawable/a1_" />
+        <ImageView android:id="@id/nc" android:layout_width="2040.0px" android:layout_height="198.0px" android:src="@drawable/a1a" />
+        <ImageView android:id="@id/nd" android:layout_width="2040.0px" android:layout_height="192.0px" android:src="@drawable/a1b" />
+        <ImageView android:id="@id/n3" android:layout_width="2040.0px" android:layout_height="190.0px" android:src="@drawable/a11" />
+        <ImageView android:id="@id/n4" android:layout_width="2040.0px" android:layout_height="192.0px" android:src="@drawable/a12" />
+        <ImageView android:id="@id/n5" android:layout_width="2040.0px" android:layout_height="188.0px" android:src="@drawable/a13" />
+        <ImageView android:id="@id/n6" android:layout_width="2040.0px" android:layout_height="182.0px" android:src="@drawable/a13" />
+    </FrameLayout>
+</FrameLayout>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center" android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:textSize="@dimen/dt" android:textColor="@color/kq" android:gravity="center" android:id="@id/a_k" android:layout_width="24.0dip" android:layout_height="24.0dip" android:layout_marginTop="@dimen/mk" android:layout_marginBottom="@dimen/mj" />
+    <android.support.v7.widget.AppCompatImageView android:id="@id/s3" android:layout_width="12.0dip" android:layout_height="12.0dip" />
+</LinearLayout>

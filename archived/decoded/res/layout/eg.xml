@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.DropTargetBar android:theme="@style/fg" android:layout_gravity="center|top" android:id="@id/sv" android:focusable="false" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="@dimen/gj"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <FrameLayout android:id="@id/su" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_weight="1.0">
+        <com.android.launcher3.DeleteDropTarget android:gravity="center" android:layout_gravity="center" android:id="@id/h1" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/xq" launcher:ig="true" style="@style/f6" />
+    </FrameLayout>
+    <FrameLayout android:id="@id/sw" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_weight="1.0">
+        <com.android.launcher3.InfoDropTarget android:gravity="center" android:layout_gravity="center" android:id="@id/nw" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/do" launcher:ig="true" style="@style/f6" />
+    </FrameLayout>
+    <FrameLayout android:id="@id/t2" android:layout_width="0.0dip" android:layout_height="fill_parent" android:layout_weight="1.0">
+        <com.android.launcher3.UninstallDropTarget android:gravity="center" android:layout_gravity="center" android:id="@id/adf" android:layout_width="wrap_content" android:layout_height="fill_parent" android:text="@string/ab_" launcher:ig="true" style="@style/f6" />
+    </FrameLayout>
+</com.android.launcher3.DropTargetBar>

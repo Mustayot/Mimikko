@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.design.widget.CoordinatorLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.design.widget.AppBarLayout android:id="@id/b3" android:background="@android:color/transparent" android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="vertical" android:id="@id/vu" android:background="@color/c_" android:paddingBottom="50.0dip" android:layout_width="fill_parent" android:layout_height="fill_parent" android:minHeight="40.0dip" app:n4="jn|a4b">
+            <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textSize="13.0sp" android:textColor="@color/kz" android:gravity="center_vertical" android:id="@id/abh" android:paddingLeft="45.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a9n" app:fu="@drawable/i2" app:we="true" />
+            <android.support.v7.widget.RecyclerView android:orientation="horizontal" android:id="@id/a2g" android:padding="10.0dip" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="30.0dip" android:overScrollMode="never" app:l2="android.support.v7.widget.LinearLayoutManager" />
+            <TextView android:textSize="11.0sp" android:textColor="@color/kz" android:layout_gravity="center" android:id="@id/abe" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="20.0dip" />
+        </LinearLayout>
+    </android.support.design.widget.AppBarLayout>
+    <android.support.v7.widget.RecyclerView android:orientation="vertical" android:id="@id/a2f" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:layout_marginTop="-30.0dip" android:overScrollMode="never" android:paddingStart="10.0dip" android:paddingEnd="10.0dip" app:l2="android.support.v7.widget.LinearLayoutManager" app:l6="@string/e8" />
+</android.support.design.widget.CoordinatorLayout>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:background="@color/a1" style="@style/q4"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.mimikko.mimikkoui.photo_process.album.widget.photoview.FixViewPager android:id="@id/aei" style="@style/q4" />
+    <LinearLayout android:orientation="vertical" android:layout_alignParentTop="true" style="@style/q9">
+        <android.support.v7.widget.Toolbar android:id="@id/a9i" android:background="@color/a_" android:fitsSystemWindows="true" android:layout_height="wrap_content" android:minHeight="?f" style="@style/q5" />
+    </LinearLayout>
+    <LinearLayout android:orientation="vertical" android:layout_alignParentBottom="true" style="@style/q9">
+        <RelativeLayout android:id="@id/c3" android:layout_width="fill_parent" android:layout_height="?f">
+            <TextView android:textColor="@color/a6" android:gravity="center" android:id="@id/a_p" android:visibility="gone" android:layout_marginLeft="@dimen/bp" android:maxLines="1" android:drawableLeft="@drawable/tn" android:drawablePadding="@dimen/bn" android:layout_centerVertical="true" android:drawableStart="@drawable/tn" android:layout_marginStart="@dimen/bp" style="@style/q8" />
+            <android.support.v7.widget.AppCompatCheckBox android:textSize="@dimen/bs" android:textColor="@color/a6" android:id="@id/el" android:layout_marginRight="@dimen/bi" android:text="@string/c5" android:layout_alignParentRight="true" android:layout_centerVertical="true" android:layout_marginEnd="@dimen/bi" android:layout_alignParentEnd="true" style="@style/q0" />
+        </RelativeLayout>
+    </LinearLayout>
+</RelativeLayout>

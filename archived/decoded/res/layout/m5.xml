@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge android:orientation="horizontal" android:padding="@dimen/dj" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/a7e" android:layout_marginEnd="@dimen/dj" />
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/su" android:layout_marginEnd="@dimen/dj" />
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/ab1" android:layout_marginEnd="@dimen/dj" />
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/aeh" android:layout_marginEnd="@dimen/dj" />
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/aad" android:layout_marginEnd="@dimen/dj" />
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/kz" android:layout_marginEnd="@dimen/dj" />
+    <com.mimikko.schedule.view.CircleBackgroundButton android:gravity="center" android:layout_width="@dimen/ou" android:layout_height="@dimen/ou" android:text="@string/y6" />
+</merge>

@@ -1,0 +1,37 @@
+[
+  {
+    "NewsTypeId": "286c60fa-63e0-4ab9-a9d4-7748fbd419ae",
+    "NewsTypeName": "游戏",
+    "CreationDate": "2017-10-24T01:37:26+0800"
+  },
+  {
+    "NewsTypeId": "a2e11491-0f8b-49f6-95b5-211a8609bb9c",
+    "NewsTypeName": "动画",
+    "CreationDate": "2017-10-24T01:46:52+0800"
+  },
+  {
+    "NewsTypeId": "a1eba2a3-f254-468b-bd75-3dcf8c43403c",
+    "NewsTypeName": "漫画",
+    "CreationDate": "2017-10-24T01:57:13+0800"
+  },
+  {
+    "NewsTypeId": "08707dd0-7f11-4b47-8745-a3e6ef45a15b",
+    "NewsTypeName": "轻小说",
+    "CreationDate": "2017-10-24T01:57:21+0800"
+  },
+  {
+    "NewsTypeId": "6fd4ab1e-7e56-4360-b800-6cc7f8daa6cc",
+    "NewsTypeName": "声优",
+    "CreationDate": "2017-10-24T01:57:30+0800"
+  },
+  {
+    "NewsTypeId": "113e95c0-59f1-4c53-a8d1-47877db46700",
+    "NewsTypeName": "周边",
+    "CreationDate": "2017-10-24T01:57:31+0800"
+  },
+  {
+    "NewsTypeId": "4709b757-452b-4343-bef1-46a04f456cb0",
+    "NewsTypeName": "展会",
+    "CreationDate": "2017-10-24T01:57:39+0800"
+  }
+]

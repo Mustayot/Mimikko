@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_vertical" android:id="@id/rt" android:layout_width="20.0dip" android:layout_height="20.0dip" android:layout_marginLeft="15.0dip" app:tp="@drawable/ef" />
+    <android.support.v7.widget.AppCompatImageView android:layout_gravity="center_vertical" android:id="@id/rs" android:layout_width="40.0dip" android:layout_height="40.0dip" android:layout_marginLeft="5.0dip" />
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginLeft="5.0dip">
+        <TextView android:textSize="16.0sp" android:textStyle="bold" android:textColor="@color/kz" android:id="@id/abx" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="13.0dip" android:text="16sp" android:layout_alignParentStart="true" />
+        <TextView android:textSize="13.0sp" android:textColor="@color/kz" android:id="@id/abw" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="5.0dip" android:layout_below="@id/abx" android:layout_alignParentStart="true" />
+        <android.support.v7.widget.AppCompatImageView android:gravity="center_vertical" android:id="@id/rr" android:background="?si" android:padding="13.0dip" android:layout_width="wrap_content" android:layout_height="fill_parent" android:layout_centerVertical="true" android:layout_alignParentEnd="true" />
+        <View android:background="#33ffffff" android:layout_width="fill_parent" android:layout_height="1.0px" android:layout_marginTop="13.0dip" android:layout_below="@id/abw" android:layout_alignParentBottom="true" />
+    </RelativeLayout>
+</LinearLayout>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.constraint.ConstraintLayout android:background="@color/ah" android:fitsSystemWindows="true" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.v4.view.ViewPager android:id="@id/ne" android:padding="@dimen/dj" android:clipToPadding="false" android:layout_width="0.0dip" android:layout_height="0.0dip" android:layout_marginBottom="8.0dip" app:lh="@id/nu" app:lm="z4" app:m5="z4" app:m8="z4" />
+    <me.relex.circleindicator.CircleIndicator android:id="@id/nu" android:layout_width="fill_parent" android:layout_height="16.0dip" android:layout_marginBottom="8.0dip" android:layout_marginStart="8.0dip" android:layout_marginEnd="8.0dip" app:lh="@id/vj" app:lm="z4" app:m5="z4" app:m7="@id/ne" />
+    <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/vj" android:layout_width="0.0dip" android:layout_height="48.0dip" android:layout_marginBottom="8.0dip" android:layout_marginStart="8.0dip" android:layout_marginEnd="8.0dip" app:lg="z4" app:lm="z4" app:lv="0.529" app:m5="z4">
+        <LinearLayout android:gravity="center" android:orientation="vertical" android:id="@id/a0g" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <ProgressBar android:id="@id/a0_" android:layout_width="fill_parent" android:layout_height="wrap_content" style="?android:progressBarStyleHorizontal" />
+            <TextView android:textColor="@color/g_" android:id="@id/a8e" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a2m" />
+        </LinearLayout>
+        <Button android:textColor="@color/g_" android:id="@id/xy" android:background="@drawable/pp" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="@dimen/dc" android:text="@string/um" android:paddingStart="@dimen/dk" android:paddingEnd="@dimen/dk" />
+        <Button android:textColor="@color/g_" android:id="@id/a1p" android:background="@drawable/pp" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="@dimen/dc" android:text="@string/y2" android:paddingStart="@dimen/dk" android:paddingEnd="@dimen/dk" />
+    </LinearLayout>
+</android.support.constraint.ConstraintLayout>

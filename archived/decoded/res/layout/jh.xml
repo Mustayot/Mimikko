@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.design.widget.TabLayout android:layout_gravity="bottom" android:id="@id/a7s" android:background="@android:color/transparent" android:layout_width="fill_parent" android:layout_height="wrap_content" app:um="2.0dip" app:uq="a4f" />
+    <android.support.v4.view.ViewPager android:id="@id/a82" android:layout_width="fill_parent" android:layout_height="0.0dip" android:layout_weight="1.0" android:overScrollMode="never" />
+</LinearLayout>

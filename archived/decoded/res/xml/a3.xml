@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WeatherItems xmlns:app="http://schemas.android.com/apk/res-auto">
+    <WeatherItem app:yl="@drawable/a3f" app:ym="@drawable/a42" app:yn="@drawable/zf" app:yo="@drawable/z1" app:yp="@drawable/zw" app:yq="0" />
+    <WeatherItem app:yl="@drawable/a3g" app:ym="@drawable/a42" app:yn="@drawable/zg" app:yo="@drawable/z2" app:yp="@drawable/zx" app:yq="1" />
+    <WeatherItem app:yl="@drawable/a3h" app:ym="@drawable/a42" app:yn="@drawable/zh" app:yo="@drawable/z3" app:yp="@drawable/z3" app:yq="2" />
+    <WeatherItem app:yl="@drawable/a3i" app:ym="@drawable/a3i" app:yn="@drawable/zi" app:yo="@drawable/z4" app:yp="@drawable/z4" app:yq="3" />
+    <WeatherItem app:yl="@drawable/a3j" app:ym="@drawable/a3j" app:yn="@drawable/zj" app:yo="@drawable/z5" app:yp="@drawable/z5" app:yq="4" />
+    <WeatherItem app:yl="@drawable/a3j" app:ym="@drawable/a3j" app:yn="@drawable/zj" app:yo="@drawable/z5" app:yp="@drawable/z5" app:yq="5" />
+    <WeatherItem app:yl="@drawable/a3k" app:ym="@drawable/a3k" app:yn="@drawable/zk" app:yo="@drawable/z6" app:yp="@drawable/z6" app:yq="6" />
+    <WeatherItem app:yl="@drawable/a3l" app:ym="@drawable/a3l" app:yn="@drawable/zi" app:yo="@drawable/z4" app:yp="@drawable/z4" app:yq="7" />
+    <WeatherItem app:yl="@drawable/a3i" app:ym="@drawable/a3i" app:yn="@drawable/zl" app:yo="@drawable/z7" app:yp="@drawable/z7" app:yq="8" />
+    <WeatherItem app:yl="@drawable/a3k" app:ym="@drawable/a3k" app:yn="@drawable/zl" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="9" />
+    <WeatherItem app:yl="@drawable/a3j" app:ym="@drawable/a3j" app:yn="@drawable/zl" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="10" />
+    <WeatherItem app:yl="@drawable/a3m" app:ym="@drawable/a3m" app:yn="@drawable/zm" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="11" />
+    <WeatherItem app:yl="@drawable/a3m" app:ym="@drawable/a3m" app:yn="@drawable/zm" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="12" />
+    <WeatherItem app:yl="@drawable/a3n" app:ym="@drawable/a3n" app:yn="@drawable/zk" app:yo="@drawable/z9" app:yp="@drawable/z9" app:yq="13" />
+    <WeatherItem app:yl="@drawable/a3n" app:ym="@drawable/a3n" app:yn="@drawable/zk" app:yo="@drawable/z9" app:yp="@drawable/z9" app:yq="14" />
+    <WeatherItem app:yl="@drawable/a3o" app:ym="@drawable/a3o" app:yn="@drawable/zn" app:yo="@drawable/z_" app:yp="@drawable/z_" app:yq="15" />
+    <WeatherItem app:yl="@drawable/a3p" app:ym="@drawable/a3p" app:yn="@drawable/zo" app:yo="@drawable/za" app:yp="@drawable/za" app:yq="16" />
+    <WeatherItem app:yl="@drawable/a3q" app:ym="@drawable/a3q" app:yn="@drawable/zp" app:yo="@drawable/zb" app:yp="@drawable/zb" app:yq="17" />
+    <WeatherItem app:yl="@drawable/a3h" app:ym="@drawable/a43" app:yn="@drawable/zq" app:yo="@drawable/zc" app:yp="@drawable/zy" app:yq="18" />
+    <WeatherItem app:yl="@drawable/a3j" app:ym="@drawable/a3j" app:yn="@drawable/zl" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="19" />
+    <WeatherItem app:yl="@drawable/a3r" app:ym="@drawable/a44" app:yn="@drawable/zr" app:yo="@drawable/zd" app:yp="@drawable/zz" app:yq="20" />
+    <WeatherItem app:yl="@drawable/a3i" app:ym="@drawable/a3i" app:yn="@drawable/zn" app:yo="@drawable/z7" app:yp="@drawable/z7" app:yq="21" />
+    <WeatherItem app:yl="@drawable/a3k" app:ym="@drawable/a3k" app:yn="@drawable/zl" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="22" />
+    <WeatherItem app:yl="@drawable/a3j" app:ym="@drawable/a3j" app:yn="@drawable/zm" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="23" />
+    <WeatherItem app:yl="@drawable/a3m" app:ym="@drawable/a3m" app:yn="@drawable/zm" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="24" />
+    <WeatherItem app:yl="@drawable/a3m" app:ym="@drawable/a3m" app:yn="@drawable/zm" app:yo="@drawable/z8" app:yp="@drawable/z8" app:yq="25" />
+    <WeatherItem app:yl="@drawable/a3o" app:ym="@drawable/a3o" app:yn="@drawable/zn" app:yo="@drawable/z_" app:yp="@drawable/z_" app:yq="26" />
+    <WeatherItem app:yl="@drawable/a3p" app:ym="@drawable/a3p" app:yn="@drawable/zo" app:yo="@drawable/za" app:yp="@drawable/za" app:yq="27" />
+    <WeatherItem app:yl="@drawable/a3q" app:ym="@drawable/a3q" app:yn="@drawable/zp" app:yo="@drawable/zb" app:yp="@drawable/zb" app:yq="28" />
+    <WeatherItem app:yl="@drawable/a3s" app:ym="@drawable/a44" app:yn="@drawable/zs" app:yo="@drawable/ze" app:yp="@drawable/zz" app:yq="29" />
+    <WeatherItem app:yl="@drawable/a3s" app:ym="@drawable/a44" app:yn="@drawable/zs" app:yo="@drawable/ze" app:yp="@drawable/zz" app:yq="30" />
+    <WeatherItem app:yl="@drawable/a3r" app:ym="@drawable/a44" app:yn="@drawable/zr" app:yo="@drawable/zd" app:yp="@drawable/zz" app:yq="31" />
+    <WeatherItem app:yl="@drawable/a3h" app:ym="@drawable/a43" app:yn="@drawable/zq" app:yo="@drawable/zc" app:yp="@drawable/zy" app:yq="32" />
+    <WeatherItem app:yl="@drawable/a3h" app:ym="@drawable/a43" app:yn="@drawable/zq" app:yo="@drawable/zc" app:yp="@drawable/zy" app:yq="49" />
+    <WeatherItem app:yl="@drawable/a3s" app:ym="@drawable/a44" app:yn="@drawable/zs" app:yo="@drawable/ze" app:yp="@drawable/zz" app:yq="53" />
+    <WeatherItem app:yl="@drawable/a3s" app:ym="@drawable/a44" app:yn="@drawable/zs" app:yo="@drawable/ze" app:yp="@drawable/zz" app:yq="54" />
+    <WeatherItem app:yl="@drawable/a3s" app:ym="@drawable/a44" app:yn="@drawable/zs" app:yo="@drawable/ze" app:yp="@drawable/zz" app:yq="55" />
+    <WeatherItem app:yl="@drawable/a3s" app:ym="@drawable/a44" app:yn="@drawable/zs" app:yo="@drawable/ze" app:yp="@drawable/zz" app:yq="56" />
+    <WeatherItem app:yl="@drawable/a3h" app:ym="@drawable/a43" app:yn="@drawable/zq" app:yo="@drawable/zc" app:yp="@drawable/zy" app:yq="57" />
+    <WeatherItem app:yl="@drawable/a3h" app:ym="@drawable/a43" app:yn="@drawable/zq" app:yo="@drawable/zc" app:yp="@drawable/zy" app:yq="58" />
+    <WeatherItem app:yl="@drawable/a3i" app:ym="@drawable/a3i" app:yn="@drawable/zt" app:yo="@drawable/z7" app:yp="@drawable/z7" app:yq="301" />
+    <WeatherItem app:yl="@drawable/a3n" app:ym="@drawable/a3n" app:yn="@drawable/zk" app:yo="@drawable/z9" app:yp="@drawable/z9" app:yq="302" />
+    <WeatherItem app:yl="@drawable/a3t" app:ym="@drawable/a3t" app:yn="@drawable/zp" app:yo="@drawable/zu" app:yp="@drawable/zu" app:yq="100000" />
+    <WeatherItem app:yl="@drawable/a3t" app:ym="@drawable/a3t" app:yn="@drawable/zp" app:yo="@drawable/zu" app:yp="@drawable/zu" app:yq="100001" />
+</WeatherItems>

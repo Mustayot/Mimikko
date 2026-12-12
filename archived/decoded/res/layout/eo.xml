@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.MTabLayout android:id="@id/y0" android:background="@color/da" android:layout_width="fill_parent" android:layout_height="wrap_content" app:og="1.5dip" app:oi="18.0dip" app:ok="40.0dip" app:om="a4f" app:op="1.0dip" app:oq="1.0dip" app:os="60.0dip" />
+    <android.support.v4.view.ViewPager android:id="@id/y1" android:layout_width="fill_parent" android:layout_height="fill_parent" android:overScrollMode="never" />
+</LinearLayout>

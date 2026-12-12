@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.v7.widget.CardView android:foreground="?sh" app:ca="@color/a1" app:cb="@dimen/bl" app:cc="@dimen/bl" app:ce="false" style="@style/q4"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout style="@style/q4">
+        <ImageView android:id="@id/pk" android:scaleType="centerCrop" android:contentDescription="@string/ck" style="@style/q4" />
+        <FrameLayout android:id="@id/t7" android:padding="@dimen/bl" android:layout_alignParentRight="true" android:layout_alignParentEnd="true" style="@style/q8">
+            <android.support.v7.widget.AppCompatCheckBox android:id="@id/el" android:clickable="false" style="@style/q0" />
+        </FrameLayout>
+        <TextView android:textColor="@color/a6" android:ellipsize="end" android:gravity="center" android:id="@id/a_p" android:layout_marginLeft="@dimen/bp" android:layout_marginBottom="@dimen/bp" android:maxLines="1" android:drawableLeft="@drawable/tn" android:drawablePadding="@dimen/bn" android:layout_alignParentBottom="true" android:drawableStart="@drawable/tn" android:layout_marginStart="@dimen/bp" style="@style/q8" />
+    </RelativeLayout>
+    <FrameLayout android:id="@id/tv" android:background="@color/a8" style="@style/q4">
+        <TextView android:textSize="@dimen/bs" android:textColor="@color/aa" android:layout_gravity="center" android:text="@string/c_" style="@style/q8" />
+    </FrameLayout>
+</android.support.v7.widget.CardView>

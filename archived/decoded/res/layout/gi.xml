@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textColor="#34000000" android:gravity="center" android:layout_gravity="center" android:id="@id/hu" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/vj" android:drawablePadding="20.0dip" android:textAlignment="center" app:g1="@drawable/iz" />
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textColor="#34000000" android:gravity="center" android:layout_gravity="center" android:id="@id/hw" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/vl" android:drawablePadding="20.0dip" android:textAlignment="center" app:g1="@drawable/j0" />
+    <com.mimikko.mimikkoui.toolkit.widget.VectorCompatTextView android:textColor="#34000000" android:gravity="center" android:layout_gravity="center" android:id="@id/hv" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/vi" android:drawablePadding="20.0dip" android:textAlignment="center" app:g1="@drawable/hf" />
+</FrameLayout>

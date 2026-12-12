@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:orientation="vertical" android:layout_width="fill_parent" android:layout_height="50.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <TextView android:textSize="@dimen/du" android:textColor="@color/c_" android:layout_gravity="start" android:id="@id/a6c" android:paddingTop="8.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a63" android:paddingStart="@dimen/dk" android:paddingEnd="@dimen/dk" />
+    <TextView android:textSize="@dimen/du" android:textColor="@color/c_" android:layout_gravity="end" android:id="@id/a6b" android:paddingTop="8.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a60" android:paddingStart="@dimen/dk" android:paddingEnd="@dimen/dk" />
+    <com.dd.processbutton.iml.ActionProcessButton android:textSize="@dimen/dt" android:textColor="@color/kz" android:layout_gravity="bottom|center" android:id="@id/ef" android:background="@drawable/oz" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="31.0dip" android:text="@string/a22" app:q_="@color/fe" app:qa="@color/im" app:qb="@color/c_" app:qc="@color/ca" app:qd="@color/ig" app:qe="@dimen/fq" app:qf="@string/a7b" app:qg="@string/jc" app:qh="@string/q7" style="?android:borderlessButtonStyle" />
+</FrameLayout>

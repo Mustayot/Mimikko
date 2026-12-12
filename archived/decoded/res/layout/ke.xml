@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.mimikko.mimikkoui.toolkit.widget.TintTextView android:gravity="center" android:id="@id/aft" android:layout_width="wrap_content" android:layout_height="fill_parent" android:drawablePadding="5.0dip" android:textAlignment="center" android:paddingEnd="4.0dip" style="@style/h7"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" />

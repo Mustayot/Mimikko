@@ -1,0 +1,7 @@
+# Local toolchain cache and build output.
+#
+# provision-toolchain.ps1 writes pinned third-party binaries here, and
+# rebuild.ps1 / sign-apk.ps1 write their logs and APKs here. Nothing in this
+# directory is a deliverable: it is reproducible from the pinned versions and
+# SHA-256 values in provision-toolchain.ps1, and it must never be committed.
+.cache/

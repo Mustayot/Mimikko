@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aigestudio="http://schemas.android.com/apk/res-auto">
+    <com.aigestudio.wheelpicker.WheelPicker android:id="@id/a3y" android:layout_width="fill_parent" android:layout_height="150.0dip" android:layout_centerInParent="true" aigestudio:y3="true" aigestudio:y6="true" aigestudio:ye="15.0sp" aigestudio:yk="5" />
+</RelativeLayout>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout android:gravity="center" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.aigestudio.wheelpicker.widgets.WheelYearPicker android:id="@id/afk" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <TextView android:textColor="#ff536d8a" android:id="@id/afl" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/c" android:layout_marginStart="@dimen/d" android:layout_marginEnd="@dimen/d" />
+    <com.aigestudio.wheelpicker.widgets.WheelMonthPicker android:id="@id/afi" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <TextView android:textColor="#ff536d8a" android:id="@id/afj" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/b" android:layout_marginStart="@dimen/d" android:layout_marginEnd="@dimen/d" />
+    <com.aigestudio.wheelpicker.widgets.WheelDayPicker android:id="@id/afg" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <TextView android:textColor="#ff536d8a" android:id="@id/afh" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/a" android:layout_marginStart="@dimen/d" />
+</LinearLayout>

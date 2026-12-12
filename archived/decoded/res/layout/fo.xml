@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<android.support.v7.widget.CardView android:layout_width="fill_parent" android:layout_height="wrap_content" android:foreground="?android:selectableItemBackground" app:ca="@color/da" app:cb="6.0dip" app:cc="0.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <android.support.constraint.ConstraintLayout android:layout_width="fill_parent" android:layout_height="wrap_content">
+        <com.mimikko.mimikkoui.toolkit.widget.StaticRatioImageView android:id="@id/fv" android:layout_width="fill_parent" android:layout_height="wrap_content" android:src="@drawable/tw" android:scaleType="center" app:rb="0.45" />
+        <CheckBox android:id="@id/eo" android:visibility="visible" android:clickable="false" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="1.0dip" android:layout_marginEnd="1.0dip" app:lg="z4" app:lm="z4" app:lw="a6s" />
+        <com.mimikko.mimikkoui.toolkit.widget.MarqueeTextView android:textSize="@dimen/dt" android:textColor="@color/ko" android:ellipsize="marquee" android:id="@id/a92" android:paddingTop="5.0dip" android:paddingBottom="2.0dip" android:layout_width="0.0dip" android:layout_height="wrap_content" android:singleLine="true" android:paddingStart="10.0dip" android:paddingEnd="10.0dip" app:lm="z4" app:lw="a6s" app:m5="z4" app:m7="@id/fv" />
+        <TextView android:textSize="@dimen/du" android:textColor="@color/kr" android:gravity="start|center" android:id="@id/i3" android:paddingTop="2.0dip" android:paddingBottom="2.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginBottom="4.0dip" android:textAlignment="gravity" android:paddingStart="10.0dip" android:paddingEnd="10.0dip" app:lg="z4" app:ln="@id/eo" app:lw="a6s" app:m7="@id/a92" />
+        <android.support.v7.widget.AppCompatImageView android:id="@id/ph" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="5.0dip" app:lg="@id/i3" app:lm="z4" app:m8="@id/i3" app:tp="@drawable/dz" />
+    </android.support.constraint.ConstraintLayout>
+</android.support.v7.widget.CardView>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ShortcutMenuItems xmlns:app="http://schemas.android.com/apk/res-auto">
+    <ShortcutMenuItem app:t8="#00000000" app:t_="@drawable/xz" app:ta="today_bangumi" app:tc="今日番剧" app:td="\@Router=/bangumi/main" app:tf="2" />
+    <ShortcutMenuItem app:t8="#00000000" app:t_="@drawable/xp" app:ta="shouer_broadcast" app:tc="兽耳放送" app:td="https://space.bilibili.com/846318" app:te="tv.danmaku.bili" app:tf="2" />
+    <ShortcutMenuItem app:t8="#fff7657c" app:t_="@drawable/xt" app:ta="wallpaper" app:tc="兽耳壁纸" app:td="\@Router=/wallpaper/main" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff61bafa" app:t_="@drawable/xq" app:ta="schedule" app:tc="兽耳执勤表" app:td="\@Router=/schedule/alltasks" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff61bafa" app:t_="@drawable/xo" app:ta="bangumi" app:tc="兽耳番剧" app:td="\@Router=/bangumi/main" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff3c3b7a" app:t_="@drawable/x2" app:ta="eyeshield" app:tc="护眼模式" app:td="\@Router=/eys_shield/settings" app:tf="1" />
+    <ShortcutMenuItem app:t8="#fffafafa" app:t_="@drawable/xi" app:ta="qq" app:tb="true" app:tc="QQ" app:te="com.tencent.mobileqq,com.tencent.qqlite,com.tencent.qq.kddi,com.tencent.mobileqqi" app:tf="1" />
+    <ShortcutMenuItem app:t8="#fff08198" app:t_="@drawable/wt" app:ta="bilibili" app:tc="哔哩哔哩" app:te="tv.danmaku.bili" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffff9800" app:t_="@drawable/xu" app:ta="system_settings" app:tc="系统设置" app:te="com.android.settings" app:tf="1" />
+    <ShortcutMenuItem app:t8="#fff44336" app:t_="@drawable/y8" app:ta="wangyi_music" app:tc="网易云音乐" app:te="com.netease.cloudmusic" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffff7043" app:t_="@drawable/xv" app:ta="taobao" app:tc="淘宝" app:te="com.taobao.taobao" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/y9" app:ta="weibo" app:tb="true" app:tc="微博" app:te="com.sina.weibo" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff0cc05a" app:t_="@drawable/y_" app:ta="weixin" app:tc="微信" app:te="com.tencent.mm" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff52cbc8" app:t_="@drawable/wo" app:ta="b612" app:tc="B612" app:te="com.campmobile.snowcamera" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff4a90e2" app:t_="@drawable/xs" app:ta="shouer_settings" app:tc="桌面设置" app:td="\@Router=/launcher_settings/main" app:tf="1" />
+    <ShortcutMenuItem app:t8="#fff7657c" app:t_="@drawable/xr" app:ta="my_servant" app:tc="我的助手" app:td="\@Router=/servant/my" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/wp" app:ta="baidu" app:tb="true" app:tc="百度" app:te="com.baidu.searchbox" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/wq" app:ta="baidu_map" app:tb="true" app:tc="百度地图" app:te="com.baidu.BaiduMap" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffff9800" app:t_="@drawable/ws" app:ta="bengsan" app:tc="崩坏三" app:te="com.miHoYo.enterprise.NGHSoD,com.miHoYo.bh3.vivo,com.miHoYo.bh3.huawei,com.miHoYo.bh3.mz,com.miHoYo.bh3.mi,com.miHoYo.bh3.wdj,com.miHoYo.bh3.nearme.gamecenter,com.miHoYo.bh3.bilibili,com.tencent.tmgp.bh3,com.miHoYo.bh3.uc" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff2e87f8" app:t_="@drawable/x1" app:ta="eleme" app:tc="饿了么" app:te="me.ele" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff2e87f8" app:t_="@drawable/x4" app:ta="fatego" app:tc="Fate Go" app:te="com.bilibili.fatego,com.bilibili.fgo.vivo,com.bilibili.fgo.huawei,com.bilibili.fgo.mz,com.bilibili.fgo.mi,com.bilibili.fgo.nearme.gamecenter,com.bilibili.fgo.bilibili,com.bilibili.fatego.sharejoy" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff61bafa" app:t_="@drawable/yg" app:ta="jianr" app:tc="战舰少女R" app:te="com.huanmeng.zhanjian2" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff338dfe" app:t_="@drawable/xa" app:ta="kugou" app:tc="酷狗" app:te="com.kugou.android" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/xb" app:ta="lovelive" app:tb="true" app:tc="Love Live" app:te="klb.android.lovelivecn" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff52cbc8" app:t_="@drawable/xe" app:ta="meituan" app:tc="美团" app:te="com.sankuai.meituan" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffff8b8b" app:t_="@drawable/xg" app:ta="nuannuan" app:tc="暖暖环游世界" app:te="com.pape.nuannew.cm.lj.huawei,com.pape.nuannew.cm.mitalk,com.pape.nuannew.mz,com.pape.nuannew.cm.vivo,com.pape.nuannew.nearme.gamecenter,com.pape.nuannew.cm.lj.anzhi,com.pape.nuannew.uc" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff039be5" app:t_="@drawable/xh" app:ta="pixiv" app:tc="Pixiv" app:te="jp.pxv.android" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff73d20b" app:t_="@drawable/wn" app:ta="aiqiyi" app:tc="爱奇艺" app:te="com.qiyi.video" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff61bafa" app:t_="@drawable/xj" app:ta="qq_lite" app:tc="QQ轻聊版" app:te="com.tencent.qqlite" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff2e87f8" app:t_="@drawable/xx" app:ta="tim" app:tc="Tim" app:te="com.tencent.tim" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/xk" app:ta="qq_music" app:tb="true" app:tc="QQ音乐" app:te="com.tencent.qqmusic" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff1e88e5" app:t_="@drawable/xw" app:ta="tieba" app:tc="贴吧" app:te="com.baidu.tieba" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff7ed321" app:t_="@drawable/y6" app:ta="uyaoqi" app:tc="有妖气" app:te="com.u17.comic.phone" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffdcce64" app:t_="@drawable/ya" app:ta="wangzhe" app:tc="王者荣耀" app:te="com.tencent.tmgp.sgame" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff382d67" app:t_="@drawable/yd" app:ta="yinyang" app:tc="阴阳师" app:te="com.netease.onmyoji,com.netease.onmyoji.vivo,com.netease.onmyoji.mi,com.netease.onmyoji.huawei,com.netease.onmyoji.mz,com.netease.onmyoji.bili,com.netease.onmyoji.nearme.gamecenter,com.netease.onmyoji.uc" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff1e88e5" app:t_="@drawable/ye" app:ta="zhifubao" app:tc="支付宝" app:te="com.eg.android.AlipayGphone" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffff3c8e" app:t_="@drawable/xd" app:ta="mtxx" app:tc="美图秀秀" app:te="com.mt.mtxx.mtxx" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff61bafa" app:t_="@drawable/wv" app:ta="bilanhangxian" app:tc="碧蓝航线" app:te="com.bilibili.azurlane,com.bilibili.blhx.baidu,com.bilibili.blhx.huawei,com.bilibili.blhx.mi,com.bilibili.blhx.qihoo,com.bilibili.blhx.uc,com.bilibili.blhx.lenovo,com.bilibili.blhx.nearme.gamecenter,com.bilibili.blhx.vivo" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/wr" app:ta="banciyuan" app:tb="true" app:tc="半次元" app:te="com.banciyuan.bcywebview" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff52cbc8" app:t_="@drawable/x3" app:ta="faceu" app:tc="Faceu激萌" app:te="com.lemon.faceu" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff2e87f8" app:t_="@drawable/x5" app:ta="fatego_jp" app:tc="FGO 日服" app:te="com.aniplex.fategrandorder,jp.delightworks.Fgo.player.AndroidPlugin" app:tf="1" />
+    <ShortcutMenuItem app:t8="#fff7657c" app:t_="@drawable/xc" app:ta="lovelive_jp" app:tc="LL 日服" app:te="klb.android.lovelive,klb.android.GameEngine.GameEngineActivity" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff61bafa" app:t_="@drawable/ww" app:ta="bihaihangxian_jp" app:tc="碧蓝航线 日服" app:te="com.YoStarJP.AzurLane,com.manjuu.azurlane.PrePermissionActivity" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/x6" app:ta="gaode_map" app:tb="true" app:tc="高德地图" app:te="com.autonavi.minimap" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/wx" app:ta="didi" app:tb="true" app:tc="滴滴出行" app:te="com.sdu.didi.psnger" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/yc" app:ta="xctrip" app:tb="true" app:tc="携程旅行" app:te="ctrip.android.view" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffe53935" app:t_="@drawable/x7" app:ta="jingdong" app:tc="京东" app:te="com.jingdong.app.mall" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/xm" app:ta="qq_sage" app:tb="true" app:tc="QQ安全中心" app:te="com.tencent.token" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffd532" app:t_="@drawable/yb" app:ta="xianyu" app:tc="闲鱼" app:te="com.taobao.idlefish" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff1e88e5" app:t_="@drawable/yf" app:ta="zhihu" app:tc="知乎" app:te="com.zhihu.android" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/y5" app:ta="toutiao" app:tb="true" app:tc="今日头条" app:te="com.ss.android.article.news" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/x0" app:ta="dzdp" app:tb="true" app:tc="大众点评" app:te="com.dianping.v1" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/xl" app:ta="qq_news" app:tb="true" app:tc="腾讯新闻" app:te="com.tencent.news" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff000000" app:t_="@drawable/wy" app:ta="douyin" app:tc="抖音" app:te="com.ss.android.ugc.aweme" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff000000" app:t_="@drawable/wz" app:ta="dwrg" app:tc="第五人格" app:te="com.netease.dwrg,com.netease.dwrg.mi ,com.netease.dwrg5.vivo ,com.netease.dwrg.aligames, com.netease.dwrg.sogou, com.netease.dwrg.bili,com.netease.dwrg.nearme.gamecenter,com.netease.dwrg.huawei,com.tencent.tmgp.dwrg,com.netease.dwrg.qihoo,com.netease.dwrg.mz" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ff000000" app:t_="@drawable/x8" app:ta="cjzc" app:tc="刺激战场" app:te="com.tencent.tmgp.pubgmhd" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffd532" app:t_="@drawable/wu" app:ta="blbl_comics" app:tc="哔哩哔哩漫画" app:te="com.bilibili.comic" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffa717" app:t_="@drawable/x_" app:ta="kuaishou" app:tc="快手" app:te="com.smile.gifmaker" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/xn" app:ta="shansong" app:tb="true" app:tc="闪送" app:te="cn.ishansong" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffd532" app:t_="@drawable/x9" app:ta="kkmh" app:tc="快看漫画" app:te="com.kuaikan.comic" app:tf="1" />
+    <ShortcutMenuItem app:t8="#fff44336" app:t_="@drawable/y7" app:ta="wangyi_dict" app:tc="有道词典" app:te="com.youdao.dict" app:tf="1" />
+    <ShortcutMenuItem app:t8="#ffffffff" app:t_="@drawable/xf" app:ta="mt_waimai" app:tb="true" app:tc="美团外卖" app:te="com.sankuai.meituan.takeoutnew" app:tf="1" />
+</ShortcutMenuItems>

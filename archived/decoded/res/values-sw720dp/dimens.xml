@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="c3">180.0dip</dimen>
+    <dimen name="c4">64.0dip</dimen>
+    <dimen name="ha">62.0dip</dimen>
+    <dimen name="hc">13.0dip</dimen>
+    <dimen name="hd">32.0dip</dimen>
+    <dimen name="he">75.0dip</dimen>
+</resources>

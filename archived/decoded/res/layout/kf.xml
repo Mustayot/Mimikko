@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:gravity="center_vertical" android:orientation="vertical" android:id="@id/a04" android:background="@drawable/p9" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="68.0dip" android:paddingStart="16.0dip" android:paddingEnd="10.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <TextView android:id="@id/a92" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginBottom="@dimen/g0" style="@style/h8" />
+    <TextView android:textSize="11.0sp" android:textColor="@color/ks" android:id="@id/a7_" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_below="@id/a92" android:layout_alignStart="@id/a92" />
+    <SeekBar android:id="@id/a56" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_below="@id/a92" android:layout_toEndOf="@id/a7_" />
+</RelativeLayout>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.LauncherRootView android:id="@id/ss" android:fitsSystemWindows="false" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <com.android.launcher3.dragndrop.DragLayer android:id="@id/ho" android:clipChildren="false" android:clipToPadding="false" android:layout_width="fill_parent" android:layout_height="fill_parent" android:importantForAccessibility="no">
+        <com.mimikko.mimikkoui.launcher3.customization.shadowlayer.ShadowLayerView android:theme="@style/fg" android:id="@id/t1" android:layout_width="fill_parent" android:layout_height="fill_parent" launcher:ms="true" />
+        <com.mimikko.mimikkoui.launcher3.customization.workspace.MimikkoWorkspace android:theme="@style/fg" android:layout_gravity="center" android:id="@id/agc" android:layout_width="fill_parent" android:layout_height="fill_parent" launcher:pz="@id/z2" />
+        <include layout="@layout/fc" />
+        <include android:id="@id/mt" android:layout_width="fill_parent" android:layout_height="fill_parent" launcher:ms="true" layout="@layout/fd" />
+        <include android:id="@id/yz" android:visibility="gone" layout="@layout/k4" />
+        <include android:id="@id/z2" layout="@layout/k6" />
+        <include android:id="@id/hp" layout="@layout/eg" />
+        <include android:id="@id/a9l" layout="@layout/iw" />
+        <include android:id="@id/aga" android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="fill_parent" layout="@layout/m9" />
+        <include android:visibility="invisible" android:layout_width="fill_parent" android:layout_height="fill_parent" layout="@layout/j6" />
+    </com.android.launcher3.dragndrop.DragLayer>
+</com.android.launcher3.LauncherRootView>

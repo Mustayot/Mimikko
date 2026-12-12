@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:id="@id/aed" android:background="@color/m7" android:clickable="false" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <FrameLayout android:id="@id/wt" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+    <com.jungle.mediaplayer.widgets.control.PlayerTopControl android:id="@id/a00" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+    <com.jungle.mediaplayer.widgets.control.PlayerBottomControl android:layout_gravity="bottom" android:id="@id/zn" android:visibility="gone" android:layout_width="fill_parent" android:layout_height="wrap_content" />
+    <com.jungle.mediaplayer.widgets.panel.LockOrientationPanel android:layout_gravity="center" android:id="@id/wc" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+    <com.jungle.mediaplayer.widgets.control.PlayerLoadingControl android:id="@id/zr" android:layout_width="fill_parent" android:layout_height="fill_parent" />
+</FrameLayout>

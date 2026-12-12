@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<profiles xmlns:launcher="http://schemas.android.com/apk/res-auto">
+    <profile launcher:fa="@xml/j" launcher:iq="48.0" launcher:iz="13.0" launcher:o_="4" launcher:oa="491.33" launcher:ob="296.0" launcher:pd="Nexus S" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="5" />
+    <profile launcher:fa="@xml/j" launcher:iq="54.0" launcher:iz="13.0" launcher:o_="4" launcher:oa="567.0" launcher:ob="359.0" launcher:pd="Nexus 4" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="5" />
+    <profile launcher:fa="@xml/j" launcher:iq="54.0" launcher:iz="13.0" launcher:o_="4" launcher:oa="567.0" launcher:ob="335.0" launcher:pd="Nexus 5" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="5" />
+    <profile launcher:fa="@xml/k" launcher:iq="56.0" launcher:iz="14.4" launcher:o_="4" launcher:oa="694.0" launcher:ob="406.0" launcher:pd="Large Phone" launcher:pm="4" launcher:pn="4" launcher:po="4" launcher:pp="5" launcher:pq="5" />
+    <profile launcher:fa="@xml/l" launcher:iq="64.0" launcher:iz="14.4" launcher:o_="4" launcher:oa="904.0" launcher:ob="575.0" launcher:pd="Nexus 7" launcher:pm="6" launcher:pn="5" launcher:po="4" launcher:pp="7" launcher:pq="5" />
+    <profile launcher:fa="@xml/l" launcher:iq="76.0" launcher:iz="14.4" launcher:o_="4" launcher:oa="1207.0" launcher:ob="727.0" launcher:pd="Nexus 10" launcher:pm="6" launcher:pn="5" launcher:po="4" launcher:pp="7" launcher:pq="5" />
+    <profile launcher:fa="@xml/l" launcher:iq="100.0" launcher:iz="20.0" launcher:o_="4" launcher:oa="2527.0" launcher:ob="1527.0" launcher:pd="20-inch Tablet" launcher:pm="7" launcher:pn="6" launcher:po="6" launcher:pp="7" launcher:pq="7" />
+</profiles>

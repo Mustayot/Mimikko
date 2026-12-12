@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout android:id="@id/afs" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <RelativeLayout android:layout_gravity="center" android:layout_width="@dimen/ma" android:layout_height="@dimen/m_">
+        <ImageView android:layout_width="fill_parent" android:layout_height="fill_parent" android:src="@drawable/a46" android:scaleType="fitEnd" android:tint="@color/c_" />
+        <TextView android:textSize="24.0dip" android:textColor="@color/c_" android:gravity="center" android:layout_gravity="center" android:id="@id/ag1" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="38.0dip" android:text="10:11" android:layout_alignParentTop="true" android:layout_alignParentStart="true" />
+        <TextView android:textSize="10.0dip" android:textColor="@color/c_" android:gravity="center" android:layout_gravity="center" android:id="@id/afp" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="10月27日" android:layout_below="@id/ag1" android:layout_alignParentStart="true" />
+        <TextView android:textSize="12.0dip" android:textColor="@color/c_" android:gravity="center" android:layout_gravity="center" android:id="@id/ag5" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="星期四" android:layout_below="@id/afp" android:layout_alignParentStart="true" />
+        <TextView android:textSize="10.0dip" android:textColor="@color/c_" android:gravity="center" android:layout_gravity="center" android:id="@id/afo" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="上海" android:layout_below="@id/ag2" android:layout_alignParentStart="true" />
+        <TextView android:textSize="12.0dip" android:textColor="@color/c_" android:gravity="center" android:layout_gravity="center" android:id="@id/ag0" android:layout_width="fill_parent" android:layout_height="wrap_content" android:text="0℃" android:layout_below="@id/afo" android:layout_alignParentStart="true" />
+        <ImageView android:id="@id/ag2" android:layout_width="64.0dip" android:layout_height="64.0dip" android:layout_marginTop="28.0dip" android:src="@drawable/yh" android:scaleType="fitCenter" android:layout_below="@id/ag5" android:layout_centerHorizontal="true" />
+    </RelativeLayout>
+</FrameLayout>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/afs" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_centerInParent="true">
+        <FrameLayout android:id="@id/afv" android:background="@drawable/tr" android:layout_width="80.0dip" android:layout_height="177.69998dip" android:layout_centerHorizontal="true">
+            <ImageView android:layout_gravity="center_horizontal" android:id="@id/si" android:layout_width="44.399994dip" android:layout_height="44.399994dip" android:layout_marginTop="40.0dip" />
+            <ImageView android:layout_gravity="bottom|center" android:id="@id/sj" android:layout_width="67.79999dip" android:layout_height="78.19998dip" android:layout_marginBottom="26.599976dip" />
+            <ImageView android:layout_gravity="bottom" android:id="@id/sk" android:layout_width="60.0dip" android:layout_height="60.0dip" android:layout_marginLeft="15.0dip" android:layout_marginBottom="28.0dip" />
+        </FrameLayout>
+        <com.mimikko.mimikkoui.toolkit.widget.ResizingTextTextView android:textSize="32.0sp" android:textColor="@color/kz" android:gravity="center" android:id="@id/ad7" android:layout_width="fill_parent" android:layout_height="wrap_content" android:minHeight="20.0dip" android:maxLines="1" android:singleLine="true" android:layout_below="@id/afv" android:layout_centerHorizontal="true" android:textAlignment="center" android:paddingStart="3.0dip" android:paddingEnd="3.0dip" app:rd="16.0sp" />
+        <LinearLayout android:gravity="center_horizontal" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_below="@id/ad7" android:layout_centerHorizontal="true">
+            <com.mimikko.mimikkoui.toolkit.widget.MarqueeTextView android:textSize="13.0sp" android:textColor="@color/kz" android:ellipsize="marquee" android:gravity="center" android:id="@id/ad5" android:layout_width="40.0dip" android:layout_height="wrap_content" android:singleLine="true" android:marqueeRepeatLimit="marquee_forever" />
+            <com.mimikko.mimikkoui.toolkit.widget.MarqueeTextView android:textSize="13.0sp" android:textColor="@color/kz" android:ellipsize="marquee" android:gravity="center" android:id="@id/ad_" android:layout_width="30.0dip" android:layout_height="wrap_content" android:singleLine="true" android:marqueeRepeatLimit="marquee_forever" />
+        </LinearLayout>
+    </RelativeLayout>
+</RelativeLayout>

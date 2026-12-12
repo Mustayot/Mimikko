@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.android.launcher3.allapps.search.AppsSearchContainerLayout android:gravity="bottom|center" android:layout_gravity="center|top" android:id="@id/a4l" android:paddingLeft="@dimen/gk" android:paddingRight="@dimen/gk" android:saveEnabled="false" android:layout_width="fill_parent" android:layout_height="@dimen/cd" android:layout_marginBottom="-8.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <com.android.launcher3.ExtendedEditText android:textSize="16.0sp" android:textColor="?android:textColorSecondary" android:textColorHint="@drawable/ac" android:gravity="center" android:layout_gravity="bottom" android:id="@id/a4i" android:background="@android:color/transparent" android:focusableInTouchMode="true" android:saveEnabled="false" android:layout_width="fill_parent" android:layout_height="@dimen/cc" android:layout_marginBottom="8.0dip" android:hint="@string/cr" android:maxLines="1" android:scrollHorizontally="true" android:singleLine="true" android:inputType="textCapWords|textNoSuggestions" android:imeOptions="actionSearch|flagNoExtractUi" />
+    <FrameLayout android:layout_gravity="bottom" android:id="@id/a4o" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginBottom="8.0dip">
+        <View android:background="@drawable/ab" android:layout_width="fill_parent" android:layout_height="1.0dip" />
+    </FrameLayout>
+</com.android.launcher3.allapps.search.AppsSearchContainerLayout>

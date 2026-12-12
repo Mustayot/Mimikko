@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:layout_width="83.0dip" android:layout_height="100.0dip"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <ImageView android:id="@id/a99" android:layout_width="67.0dip" android:layout_height="67.0dip" android:layout_centerHorizontal="true" />
+    <CheckBox android:id="@id/a95" android:clickable="false" android:layout_width="13.0dip" android:layout_height="13.0dip" android:button="@drawable/cd" android:layout_alignParentEnd="true" />
+    <com.mimikko.mimikkoui.toolkit.widget.MarqueeTextView android:textSize="@dimen/nj" android:ellipsize="marquee" android:gravity="center" android:id="@id/a9b" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="@dimen/fx" android:singleLine="true" android:layout_below="@id/a99" android:marqueeRepeatLimit="marquee_forever" />
+</RelativeLayout>

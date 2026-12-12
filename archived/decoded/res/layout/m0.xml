@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout android:id="@id/afs" android:padding="@dimen/dj" android:layout_width="fill_parent" android:layout_height="fill_parent"
+  xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <RelativeLayout android:id="@id/afv" android:background="@drawable/qg" android:layout_width="fill_parent" android:layout_height="fill_parent">
+        <RelativeLayout android:id="@id/a1f" android:layout_width="wrap_content" android:layout_height="56.0dip" android:layout_centerVertical="true" android:paddingStart="36.0dip" android:paddingEnd="@dimen/dj" android:layout_toStartOf="@id/ag3">
+            <TextView android:textSize="36.0dip" android:textColor="@color/dn" android:id="@id/ag1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:layout_above="@id/afp" android:layout_alignParentStart="true" />
+            <TextView android:textSize="10.0dip" android:textColor="@color/dn" android:id="@id/afp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignBottom="@id/ag2" android:layout_marginEnd="@dimen/dk" android:layout_alignParentStart="true" />
+            <TextView android:textSize="10.0dip" android:textColor="@color/dn" android:id="@id/ag5" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignBottom="@id/afp" android:layout_toEndOf="@id/afp" />
+            <TextView android:textSize="10.0dip" android:textColor="@color/dn" android:id="@id/afo" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_above="@id/ag0" android:layout_alignParentEnd="true" />
+            <TextView android:textSize="16.0dip" android:textColor="@color/dn" android:id="@id/ag0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_above="@id/ag2" android:layout_alignParentEnd="true" />
+            <TextView android:textSize="10.0dip" android:textColor="@color/dn" android:ellipsize="marquee" android:gravity="end" android:id="@id/ag2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" android:layout_alignParentBottom="true" android:layout_toEndOf="@id/ag5" android:layout_alignParentEnd="true" />
+        </RelativeLayout>
+        <com.makeramen.roundedimageview.RoundedImageView android:id="@id/ag3" android:layout_width="wrap_content" android:layout_height="fill_parent" android:src="@drawable/a37" android:scaleType="fitCenter" android:adjustViewBounds="true" android:layout_alignParentEnd="true" app:ro="36.0dip" app:rq="36.0dip" />
+        <ImageView android:id="@id/ag4" android:layout_width="64.0dip" android:layout_height="64.0dip" android:src="@drawable/yh" android:scaleType="fitCenter" android:layout_alignParentTop="true" android:layout_alignParentBottom="true" android:layout_toEndOf="@id/a1f" />
+    </RelativeLayout>
+</RelativeLayout>

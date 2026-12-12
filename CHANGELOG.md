@@ -14,6 +14,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Added
 
+- [Home bird variants](app/README.md#home-variant-checks): local outfit and character changes, a two-note owl call, independent beak timing and audio focus handling. No classic content; device validation remains open.
 - [Character page and settings](app/README.md#companion-on-home) in standalone Home, with the offline bird beneath icons, local palette and mute, and [device checks still open](app/README.md#integrated-runtime-record).
 - [Offline test bird](app/README.md#offline-test-bird) in debug setup: deterministic touch reactions, generated chirp and reversible color preview. Substitute only; Android runtime remains open.
 - [Standalone Home](app/README.md): a source-only Launcher3 debug build with separate setup, local workspace, profile-aware launch, application CI and [resource isolation](docs/decisions/0011-source-resource-boundary.md). Device qualification remains open.

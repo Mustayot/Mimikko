@@ -90,7 +90,7 @@ final class WorkspaceStore {
         }
     }
 
-    private List<Item> readItems() {
+    List<Item> readItems() {
         List<Item> items = new ArrayList<>();
         // Exclude folder children: container is their parent ID, rank is their order.
         String sql = "SELECT f._id, f.screen, f.cellX, f.cellY, f.spanX, f.spanY, f.container "

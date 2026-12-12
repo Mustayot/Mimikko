@@ -1,0 +1,192 @@
+package org.mimikko.launcher.planner;
+
+import static org.mimikko.launcher.planner.Reminder.State.*;
+
+import android.Manifest;
+import android.app.AlarmManager;
+import android.app.Application;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import android.net.Uri;
+import android.os.Build;
+
+import com.android.launcher3.R;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Private journal. The committed generation, not a PendingIntent, authorizes delivery. */
+final class Planner extends SQLiteOpenHelper {
+    private static final String CHANNEL = "planner";
+    private static Planner instance;
+    private final Application app;
+    private final AlarmManager alarms;
+    private final NotificationManager notifications;
+
+    static synchronized Planner get(Context context) {
+        if (instance == null) instance = new Planner((Application) context.getApplicationContext());
+        return instance;
+    }
+
+    private Planner(Application context) {
+        super(context, "planner.db", null, 1);
+        app = context;
+        alarms = app.getSystemService(AlarmManager.class);
+        notifications = app.getSystemService(NotificationManager.class);
+    }
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "version INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, "
+                + "due INTEGER NOT NULL, state TEXT NOT NULL)");
+    }
+
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        throw new IllegalStateException("Unknown journal version");
+    }
+
+    synchronized List<Reminder> entries() {
+        List<Reminder> entries = new ArrayList<>();
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT id,version,kind,body,due,state FROM entries ORDER BY due,id", null)) {
+            while (rows.moveToNext()) {
+                entries.add(new Reminder(rows.getLong(0), rows.getLong(1),
+                        Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
+                        rows.getLong(4), Reminder.State.valueOf(rows.getString(5))));
+            }
+        }
+        return entries;
+    }
+
+    synchronized void save(Reminder old, Reminder.Kind kind, String body, long due, boolean done) {
+        boolean timed = Reminder.timed(kind);
+        if (body.trim().isEmpty() || body.length() > 1024
+                || (timed && !done && due <= System.currentTimeMillis())) {
+            throw new IllegalArgumentException();
+        }
+        ContentValues row = new ContentValues();
+        row.put("kind", kind.name());
+        row.put("body", body);
+        row.put("due", timed ? due : 0);
+        row.put("version", old == null ? 1 : old.version + 1);
+        row.put("state", (done ? DONE : timed ? WAITING : LOCAL).name());
+        SQLiteDatabase db = getWritableDatabase();
+        long id;
+        if (old == null) {
+            if (entries().size() >= 128) throw new IllegalStateException();
+            id = db.insertOrThrow("entries", null, row);
+        } else {
+            if (db.update("entries", row, "id=? AND version=?", key(old)) != 1) {
+                throw new IllegalStateException();
+            }
+            id = old.id;
+            cancel(old);
+        }
+        if (timed && !done) {
+            for (Reminder item : entries()) if (item.id == id) request(item);
+        }
+    }
+
+    synchronized void delete(Reminder item) {
+        if (getWritableDatabase().delete("entries", "id=? AND version=?", key(item)) != 1) {
+            throw new IllegalStateException();
+        }
+        cancel(item);
+    }
+
+    private String[] key(Reminder item) {
+        return new String[]{Long.toString(item.id), Long.toString(item.version)};
+    }
+
+    private PendingIntent token(Reminder item, int flag) {
+        Intent intent = new Intent(app, ReminderReceiver.class)
+                .setAction(ReminderReceiver.DUE)
+                .setData(Uri.parse("mimikko-reminder://local/" + item.id + "/" + item.version));
+        return PendingIntent.getBroadcast(app, 0, intent, flag | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void cancel(Reminder item) {
+        if (!Reminder.timed(item.kind)) return;
+        try {
+            PendingIntent pending = token(item, PendingIntent.FLAG_NO_CREATE);
+            if (pending != null) {
+                if (alarms != null) alarms.cancel(pending);
+                pending.cancel();
+            }
+            if (notifications != null) notifications.cancel(String.valueOf(item.id), 1);
+        } catch (RuntimeException ignored) {
+            // Old generations are already invalid even when the platform is unavailable.
+        }
+    }
+
+    private boolean permitted() {
+        if (notifications == null || !notifications.areNotificationsEnabled()
+                || (Build.VERSION.SDK_INT >= 33 && app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED)) return false;
+        notifications.createNotificationChannel(new NotificationChannel(CHANNEL,
+                app.getString(R.string.plan_title), NotificationManager.IMPORTANCE_HIGH));
+        return notifications.getNotificationChannel(CHANNEL).getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private boolean set(Reminder item, Reminder.State state) {
+        ContentValues values = new ContentValues();
+        values.put("state", state.name());
+        return getWritableDatabase().update("entries", values, "id=? AND version=?", key(item)) == 1;
+    }
+
+    private void request(Reminder item) {
+        boolean accepted = false;
+        try {
+            if (alarms != null && permitted()) {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.due, token(item, 0));
+                accepted = true;
+            }
+        } catch (RuntimeException denied) {
+            // Denial or OS quota: do not turn the saved record into a success indication.
+        }
+        set(item, accepted ? REQUESTED : BLOCKED);
+        if (!accepted) cancel(item);
+    }
+
+    synchronized void reconcile() {
+        for (Reminder item : entries()) if (item.pending()) request(item);
+    }
+
+    synchronized void deliver(long id, long version) {
+        for (Reminder item : entries()) {
+            if (item.id != id || item.version != version || !item.pending()) continue;
+            if (!item.claimable(version, System.currentTimeMillis())) {
+                if (item.state != BLOCKED) request(item);
+                return;
+            }
+            // Claim before posting: at-most-once, not a guarantee that the user saw it.
+            if (!set(item, CONSUMED)) return;
+            try {
+                if (permitted()) {
+                    Intent open = new Intent(app, PlannerActivity.class);
+                    Notification notification = new Notification.Builder(app, CHANNEL)
+                            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                            .setContentTitle(app.getString(R.string.plan_title))
+                            .setContentText(app.getString(R.string.plan_due))
+                            .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                            .setAutoCancel(true).build();
+                    notifications.notify(String.valueOf(item.id), 1, notification);
+                    return;
+                }
+            } catch (RuntimeException denied) {
+                // No notification was confirmed.
+            }
+            set(item, BLOCKED);
+            return;
+        }
+    }
+}

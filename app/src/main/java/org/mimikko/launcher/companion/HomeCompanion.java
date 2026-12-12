@@ -152,7 +152,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     boolean canReact() {
-        return !disposed && resumed && ready && figure != null && isAttachedToWindow()
+        return !disposed && resumed && !com.android.launcher3.DesktopStore.hideBird(launcher)
+                && ready && figure != null && isAttachedToWindow()
                 && hasWindowFocus() && getWindowVisibility() == VISIBLE && isShown()
                 && workspace.isCompanionPageSettled() && !launcher.isWorkspaceLocked()
                 && !launcher.getDragController().isDragging()

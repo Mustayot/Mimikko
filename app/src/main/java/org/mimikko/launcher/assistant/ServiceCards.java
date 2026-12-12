@@ -38,6 +38,7 @@ public final class ServiceCards {
 
     public ServiceCards(Launcher launcher, View page) {
         this.launcher = launcher;
+        if (com.android.launcher3.DesktopStore.classic(launcher)) page.setBackgroundColor(0xffffedf1);
         container = page.findViewById(R.id.service_cards);
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
         deck = new CardDeck(prefs.getString("order", null), prefs.getString("city", null),
@@ -120,6 +121,8 @@ public final class ServiceCards {
             container.addView(body, size);
             if (card == Card.QUICK_MENU) {
                 button(body, R.string.menu_title, launcher::showWorkspaceMenu);
+                button(body, R.string.desktop_tools, v -> com.android.launcher3.DesktopTools.open(launcher));
+                button(body, R.string.plan_title, v -> org.mimikko.launcher.planner.PlannerActivity.open(launcher));
                 text(body).setText(R.string.menu_help);
             } else if (card == Card.CLOCK) {
                 text(body).setText(title(card));

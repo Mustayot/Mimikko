@@ -10,7 +10,7 @@ The archived implementation and research are references for that goal, not the d
 
 - The legacy apktool project, reference APK, required legacy payload and one generated Java reference tree are tracked under [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
 - [reported] Previous work records a payload-equivalent legacy rebuild, a Gradle probe APK and a hybrid DEX integration experiment. These are historical engineering results, not evidence of a reconstructed application running on a device.
-- [verified] At `db4587d` there is no formal root `app/` project or demonstrated product device matrix. The [Gradle recovery experiment](experiments/gradle-recovery/README.md) is not the product.
+- [verified] The [maintained Android target](app/README.md) builds a separate debug Home on pinned AOSP Launcher3. Selection, icon placement and return on a device remain NOT_RUN. The [Gradle recovery experiment](experiments/gradle-recovery/README.md) is not the product.
 - The [archived v19 build](archived/README.md) contains patches. Compare it separately from the original experience and document [known limitations](docs/development/known-limitations.md).
 
 ## Repository map
@@ -25,10 +25,12 @@ The archived implementation and research are references for that goal, not the d
 | `docs/decisions/` | Architectural and engineering decisions |
 | `data/` | Derived mappings and contracts |
 | `experiments/` | Explicitly bounded source-recovery experiments |
-| `app/` | Reserved for the maintained application; currently absent |
+| `app/` | Maintained standalone Home, separate from the hybrid experiment |
 | `tools/`, `tests/` | Reusable tooling and verification |
 
 ## Development
+
+For the application, see [build, install and restore Home](app/README.md) and the [source-only ID boundary](docs/decisions/0011-source-resource-boundary.md). The commands below check the repository and historical baseline.
 
 On Windows, with Python 3.9+ and Windows PowerShell 5.1, run from the repository root:
 

@@ -1,0 +1,14 @@
+pluginManagement {
+    repositories {
+        google { content { includeGroupByRegex 'com[.]android.*|androidx.*|com[.]google[.]testing.*' } }
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google { content { includeGroupByRegex 'com[.]android.*|androidx.*|android[.]arch.*' } }
+        mavenCentral()
+    }
+}
+rootProject.name = 'Mimikko'
+include ':app'

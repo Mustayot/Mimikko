@@ -167,7 +167,15 @@ If a component is missing, misattributed, or its licence is stated incorrectly,
 report it as described in `SECURITY.md`. A correction in this file is a
 legitimate and welcome change; an unsupported licence claim is a defect.
 
+## 9. Independent Home inputs
+
+[verified] The [pinned AOSP Launcher3](experiments/launcher3/README.md) is a separate source input, not code copied from the vendor fork. Copyright The Android Open Source Project. Apache License 2.0 per MODULE_LICENSE_APACHE2 and NOTICE. The [bootstrap](tools/build/prepare_home.py) retains upstream headers and packages NOTICE including the license in assets/Launcher3-NOTICE. The [patch](app/launcher3.patch) marks modified files: platform API adaptation, feature flags, private settings, local seeding, launch validation and profile changes. Setup, manifest and launch policy are independently authored.
+
+[verified] [Build declarations](app/build.gradle) select Android Support 28.0.0 (Android Open Source Project, Apache-2.0) and protobuf-javanano 3.0.0-alpha-7 (Google, New BSD). The [protobuf notice](app/src/main/assets/protobuf-NOTICE) accompanies the nano implementation and compiler; generated classes implement the upstream schemas. Protoc 3.0.0-alpha-3, Gradle 8.11.1 and Android Gradle Plugin 8.9.2 are build tools, not application dependencies. JUnit 4.13.2 is test-only. No new grant for vendor code, branding or artwork. Check transitive obligations again before any distribution.
+
 ## Sources
+
+- [Launcher3 source and notices](https://android.googlesource.com/platform/packages/apps/Launcher3/+/51722a312d590cd591ae53a87dcf13c113e8407d/), [protobuf license](https://github.com/protocolbuffers/protobuf/blob/v3.0.0-alpha-3/LICENSE) and [nano POM](https://repo.maven.apache.org/maven2/com/google/protobuf/nano/protobuf-javanano/3.0.0-alpha-7/protobuf-javanano-3.0.0-alpha-7.pom).
 
 - [Tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md), [baseline](baseline/README.md), [samples](upstream/README.md) and [framework](dependencies/README.md).
 - `archived/decoded/apktool.yml` (lines 1-20: tool version, sdkInfo, versionInfo)

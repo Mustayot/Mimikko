@@ -318,3 +318,10 @@ logcat*.txt
 !/baseline/*.apk
 !/upstream/*.apk
 !/dependencies/framework/*.apk
+
+# Standalone Home. The wrapper JAR and upstream material are verified on bootstrap.
+/.gradle/
+/local.properties
+/app/build/
+/app/.launcher3/
+/gradle/wrapper/gradle-wrapper.jar

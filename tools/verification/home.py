@@ -1,0 +1,86 @@
+"""Inspect only the standalone debug build. Emit counts, never DEX or signer dumps."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+PACKAGE = "org.mimikko.launcher"
+HOME = "com.android.launcher3.Launcher"
+SETUP = PACKAGE + ".SetupActivity"
+BUILD = Path("app/build")
+SDK = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def manifest_audit(path):
+    root = ET.parse(path).getroot()
+    require(root.get("package") == PACKAGE, "Unexpected package")
+    app = root.find("application")
+    require(app.get(ANDROID + "allowBackup") == "false", "Shared backup must be disabled")
+    permissions = [node.get(ANDROID + "name") for node in root
+                   if node.tag.startswith("uses-permission")]
+    require(permissions == ["android.permission.SET_WALLPAPER_HINTS"], "Unexpected permissions")
+    activities = {a.get(ANDROID + "name"): a for a in app.findall("activity")}
+    exported = {k for k, v in activities.items() if v.get(ANDROID + "exported") == "true"}
+    require(exported == {HOME, SETUP}, "Unexpected exports")
+    require(all(a.get(ANDROID + "exported") in ("true", "false") for a in activities.values()),
+            "Implicit activity export")
+    for name, categories in [(HOME, {"HOME", "DEFAULT"}), (SETUP, {"LAUNCHER"})]:
+        filters = activities[name].findall("intent-filter")
+        require(len(filters) == 1, "Expected one entry filter")
+        actions = [n.get(ANDROID + "name") for n in filters[0].findall("action")]
+        require(actions == ["android.intent.action.MAIN"], "Unexpected entry action")
+        actual = {n.get(ANDROID + "name") for n in filters[0].findall("category")}
+        require(actual == {"android.intent.category." + c for c in categories}, "Wrong route")
+    providers = app.findall("provider")
+    require(len(providers) == 1 and providers[0].get(ANDROID + "exported") == "false"
+            and providers[0].get(ANDROID + "authorities") == PACKAGE + ".settings",
+            "Expected private workspace provider")
+    require(not any(app.findall(tag) for tag in ("service", "activity-alias", "receiver")),
+            "Unexpected background or entry component")
+    print(f"activities={len(activities)} exported={len(exported)} private_providers=1 "
+          "permissions=1 internet=0 services=0 receivers=0")
+
+
+def apk_audit(path):
+    suffix = ".exe" if os.name == "nt" else ""
+    signed = subprocess.run([SDK / ("apksigner.bat" if suffix else "apksigner"),
+                             "verify", path], capture_output=True)
+    require(signed.returncode == 0, "Invalid debug signature")
+    with ZipFile(path) as apk:
+        names = apk.namelist()
+        require(not any(n.endswith(".so") or n.startswith("lib/") for n in names),
+                "Unexpected native payload")
+        require({"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}.issubset(names),
+                "Missing notices")
+        dexes = [n for n in names if n.endswith(".dex")]
+        dex = len(dexes)
+        for name in dexes:
+            data = apk.read(name)
+            require(b"getInstalledPackages\0" not in data and b"getInstalledApplications\0" not in data,
+                    "Blanket package inventory is out of scope")
+    settings = subprocess.run([SDK / ("aapt2" + suffix), "dump", "xmltree", path,
+                               "--file", "res/xml/launcher_preferences.xml"],
+                              capture_output=True, check=True, text=True).stdout
+    require(f'="{SETUP}"' in settings and f'="{PACKAGE}"' in settings,
+            "Home settings must retain the same-app setup link even without rotation")
+    result = subprocess.run([SDK / ("dexdump" + suffix), path], capture_output=True, check=True)
+    classes = re.findall(rb"Class descriptor\s*:\s*'([^']+)'", result.stdout)
+    allowed = (b"Landroid/support/", b"Landroid/arch/", b"Landroidx/",
+               b"Lcom/android/launcher3/", b"Lorg/mimikko/launcher/", b"Lcom/google/protobuf/")
+    require(all(c.startswith(allowed) for c in classes), "Unexpected class namespace")
+    for name in [HOME, SETUP, "com.android.launcher3.Workspace", "com.android.launcher3.LauncherProvider"]:
+        require(("L" + name.replace(".", "/") + ";").encode() in classes, "Missing launcher class")
+    print(f"signature=valid dex={dex} classes={len(classes)} unexpected_namespaces=0 native=0")
+
+
+if __name__ == "__main__":
+    manifest_audit(BUILD / "intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml")
+    apk_audit(BUILD / "outputs/apk/debug/app-debug.apk")

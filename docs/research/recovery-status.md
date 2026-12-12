@@ -1,17 +1,17 @@
 # Recovery status
 
-**No maintained launcher or supported device configuration is demonstrated here.** [verified] The tree at `db4587d` has no root `app/`. The [experimental manifest](../../experiments/gradle-recovery/app/src/main/AndroidManifest.xml) declares no activity. Its [probe](../../experiments/gradle-recovery/app/src/main/java/com/mimikko/recovery/RecoveryProbe.java) reads fields, not a desktop or a character.
+**The standalone Home has build evidence, not a tested device matrix.** [verified] The [application](../../app/README.md) now builds from pinned Launcher3 and new source. At `db4587d` there was no root `app/`. The [experimental manifest](../../experiments/gradle-recovery/app/src/main/AndroidManifest.xml) declares no activity. Its [probe](../../experiments/gradle-recovery/app/src/main/java/com/mimikko/recovery/RecoveryProbe.java) reads fields, not a desktop or a character.
 
 The [product vision](../product/vision.md) defines success. This page tracks the distance to it. The [v19 archive](../../archived/README.md) is a modified build, not a specification of the original service. A fixed level label, a patched outfit list or a missing web page tells us what that build contains, not how the original experience should behave.
 
 ## Feature coverage
 
-**Current status for every restoration row: research only; product runtime NOT_RUN.** The middle column reports historical findings [reported]. A code path suggests a dependency; it does not prove a screen worked. The right column states what a maintained implementation must demonstrate, not what the archive is known to do.
+**Product runtime NOT_RUN throughout.** First use and basic workspace have a source implementation. The remaining rows are research, not restored features. The middle column reports historical findings [reported]. A code path suggests a dependency; it does not prove a screen worked. The right column states what a maintained implementation must demonstrate, not what the archive is known to do.
 
 | User journey | Reference and dependency | Acceptance example |
 | --- | --- | --- |
-| First run and Home | [Home entry and setup](../architecture/overview.md) §§1, 3, 4.1 | Start offline without an account, choose Home, open an app, return and change the default launcher back |
-| Workspace and drawer | [Fork customizations](launcher-upstream-identification.md) §§7.4–7.7 | Arrange icons and hotseat, use preset and custom folders, hide and restore an app, exercise gestures, menus, widgets and wallpaper; reopen with layout intact |
+| First run and Home | [Home entry and setup](../architecture/overview.md) §§1, 3, 4.1 | [Independent setup and launch](../../app/README.md#runtime-record): implemented, NOT_RUN. Decline, choose Home offline, launch, return and restore the previous default |
+| Workspace and drawer | [Fork customizations](launcher-upstream-identification.md) §§7.4–7.7 | [Launcher3 drawer, drag and storage](../../app/README.md#runtime-record): integrated, NOT_RUN. Verify placement and persistence. Vendor presets, gestures, hidden apps, menus, widget and wallpaper parity remain open |
 | Companion on the workspace | [Full-screen widget layer](launcher-upstream-identification.md) §7.3 and [render loop](character-system-recovery.md) §2 | See the character on Home; tap a hit area, swipe the desktop, launch an icon and return without input conflicts, duplicated audio or a frozen pose |
 | Motion, speech and appearance | [Touch, voice, lip sync and skins](character-system-recovery.md) §§3–4; [patched selection](network-data-recovery.md) §6 | Compare reaction, timing and voice with the reference; switch available characters, outfits and colors, restart and verify the selection; distinguish missing assets from playback failure |
 | Preferences and utilities | [Settings and module inventory](../architecture/overview.md) §3 | Restore themes, assistant preferences and backup settings; check notes, to-dos, schedules, alarms, photos, filters, eye shield, floating controls and task tools separately |

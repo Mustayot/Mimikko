@@ -4,6 +4,7 @@ This index routes contributors to the authoritative procedure rather than duplic
 
 | Topic | Document |
 | --- | --- |
+| Product goals and acceptance | [Product vision](../product/vision.md) |
 | Starting, integrating and reporting work | [Agent workflow](agent-workflow.md), [contributing](../../CONTRIBUTING.md) |
 | Validation by change type | [Build and test matrix](build-and-test.md) |
 | Environment and legacy build | [Environment setup](environment-setup.md), [build guide](build-guide.md) |

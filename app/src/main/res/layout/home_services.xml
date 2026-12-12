@@ -54,6 +54,11 @@
             android:layout_height="wrap_content"
             android:text="@string/local_no_reward" />
         <Button
+            android:id="@+id/local_calendar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/journal_title" />
+        <Button
             android:id="@+id/local_catalog"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

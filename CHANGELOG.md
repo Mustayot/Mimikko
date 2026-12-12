@@ -14,6 +14,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Added
 
+- [Local journal and free previews](app/README.md#check-ins-missions-and-collection): check-ins, make-up, play missions, collectible stickers and a choice to cancel or apply. Android checks remain open.
 - [Local profile and progression](app/README.md#local-profile-and-progression): per-bird appearance and calls, a free local collection and transactional feather rewards. Device validation remains open.
 - [Desktop tools](app/README.md#desktop-tools): eight Home controls, scoped settings and pin snapshots, a local planner with optional notification reminders, and non-destructive photo previews. Device acceptance remains open.
 

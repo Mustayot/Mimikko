@@ -25,6 +25,7 @@ import org.mimikko.launcher.companion.ReactionController.Motion;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Assistant controls and Home consume the same snapshot. Do not apply a draft to the figure. */
@@ -37,7 +38,8 @@ final class CompanionPanel {
     private final CompanionStore store;
     private final Context context;
     private final CheckBox owl, cape, teal, hoot, missingClip;
-    private final Button edit, claim, catalog;
+    private final Button edit, claim, catalog, calendar;
+    private final JournalDialogs journal;
     private final TextView status;
     private CompanionState state;
     private BirdSelection.Look look;
@@ -56,6 +58,9 @@ final class CompanionPanel {
         status = controls.findViewById(R.id.local_status);
         catalog = controls.findViewById(R.id.local_catalog);
         catalog.setOnClickListener(v -> browse());
+        journal = new JournalDialogs(context, this::stampOrClaim, this::history);
+        calendar = controls.findViewById(R.id.local_calendar);
+        calendar.setOnClickListener(v -> openJournal(null));
         edit = controls.findViewById(R.id.local_edit);
         claim = controls.findViewById(R.id.local_claim);
         owl.setOnCheckedChangeListener((button, checked) -> {
@@ -131,20 +136,40 @@ final class CompanionPanel {
     }
 
     private void submit(Supplier<CompanionState> work, BirdSelection.Look next) {
+        run(work, committed -> {
+            state = committed;
+            if (next != null) look = next;
+            restore(state.active);
+            if (look == null) prepare(false);
+            else render();
+        });
+    }
+
+    private void openJournal(String result) {
+        run(store::journal, board -> dialog = journal.board(board, result));
+    }
+
+    private void stampOrClaim(Journal.Entry entry) {
+        run(() -> store.submit(entry), receipt -> openJournal(journal.describe(receipt)));
+    }
+
+    private void history(long before) {
+        run(() -> store.history(before), page ->
+                dialog = journal.history(page, () -> openJournal(null)));
+    }
+
+    private <T> void run(Supplier<T> work, Consumer<T> ready) {
         if (disposed || saving) return;
         saving = true;
         enableControls();
         WORKER.execute(() -> {
             try {
-                CompanionState committed = work.get();
+                T committed = work.get();
                 ui.post(() -> {
                     if (disposed) return;
                     saving = false;
-                    state = committed;
-                    if (next != null) look = next;
-                    restore(state.active);
-                    if (look == null) prepare(false);
-                    else render();
+                    enableControls();
+                    ready.accept(committed);
                 });
             } catch (android.database.SQLException | IllegalArgumentException
                     | IllegalStateException | ClassCastException failure) {
@@ -167,6 +192,7 @@ final class CompanionPanel {
         hoot.setEnabled(select);
         missingClip.setEnabled(select);
         catalog.setEnabled(idle());
+        calendar.setEnabled(idle());
         edit.setEnabled(!saving && !preparing);
         edit.setText(look == null ? R.string.local_retry : R.string.local_edit);
         claim.setEnabled(idle() && state.active.progress.nextReward() > 0);
@@ -209,24 +235,70 @@ final class CompanionPanel {
             names[i] = context.getString(label, names[i]);
         }
         dialog = new AlertDialog.Builder(context).setTitle(R.string.local_catalog)
-                .setItems(names, (d, i) -> {
-                    Item item = items[i];
-                    if (item.status != CompanionState.Availability.USABLE) {
-                        Toast.makeText(context, names[i], Toast.LENGTH_LONG).show();
-                    } else if (item == Item.MOON || item == Item.SUN) {
-                        editProfile(item);
-                    } else if (!home.hasFigure()) {
-                        Toast.makeText(context, R.string.local_hidden, Toast.LENGTH_SHORT).show();
-                    } else {
-                        switch (item) {
-                            case FINCH: case OWL: owl.setChecked(item == Item.OWL); break;
-                            case SCARF: case CAPE: cape.setChecked(item == Item.CAPE); break;
-                            case PLUM: case TEAL: teal.setChecked(item == Item.TEAL); break;
-                            case CHIRP: case HOOT: hoot.setChecked(item == Item.HOOT); break;
-                            default: break;
-                        }
-                    }
+                .setItems(names, (d, i) -> inspect(items[i], names[i]))
+                .setNeutralButton(R.string.local_benefits, (d, i) -> {
+                    dialog = new AlertDialog.Builder(context).setTitle(R.string.local_benefits)
+                            .setMessage(R.string.local_included)
+                            .setPositiveButton(android.R.string.ok, null).show();
                 }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void inspect(Item item, String title) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(context).setTitle(title)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (item.status != CompanionState.Availability.USABLE) {
+            dialog = builder.setMessage(R.string.local_gap).show();
+        } else if (item == Item.MOON || item == Item.SUN) {
+            dialog = builder.setMessage(context.getString(R.string.local_avatar_preview,
+                    item == Item.MOON ? "☾" : "☀"))
+                    .setPositiveButton(R.string.local_apply, (d, i) -> {
+                        CompanionState saved = state;
+                        submit(() -> store.edit(saved.displayName, item, saved.active.character,
+                                saved.active.nickname), null);
+                    }).show();
+        } else if (!home.hasFigure()) {
+            dialog = builder.setMessage(R.string.local_hidden).show();
+        } else {
+            Bird draft = state.preview(item);
+            boolean useHoot = draft.call == Item.HOOT;
+            preparing = true;
+            enableControls();
+            selection.request(draft.character == Item.OWL, draft.outfit == Item.CAPE,
+                    draft.color == Item.TEAL, useHoot, missingClip.isChecked() ? () -> null
+                            : (useHoot ? Hoot::samples : Chirp::samples), next -> {
+                        preparing = false;
+                        enableControls();
+                        if (next == null) {
+                            dialog = builder.setMessage(R.string.bird_failed).show();
+                        } else {
+                            preview(builder, draft, next);
+                        }
+                    });
+        }
+    }
+
+    private void preview(AlertDialog.Builder builder, Bird draft, BirdSelection.Look next) {
+        FigureView figure = new FigureView(builder.getContext(), null);
+        figure.applyLook(next);
+        figure.setMuted(home.isMuted());
+        // Audition even at zero energy; the preview has no event sink.
+        figure.setProgress(new Progress(draft.progress.affection, Progress.CAPACITY,
+                draft.progress.feathers));
+        figure.setContentDescription(context.getString(R.string.local_preview));
+        figure.setActive(true);
+        LinearLayout box = new LinearLayout(builder.getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        int height = Math.round(180 * context.getResources().getDisplayMetrics().density);
+        box.addView(figure, LinearLayout.LayoutParams.MATCH_PARENT, height);
+        TextView hint = new TextView(box.getContext());
+        hint.setText(R.string.local_preview);
+        box.addView(hint);
+        ScrollView scroll = new ScrollView(box.getContext());
+        scroll.addView(box);
+        dialog = builder.setView(scroll)
+                .setOnDismissListener(d -> figure.dispose())
+                .setPositiveButton(R.string.local_apply, (d, i) ->
+                        submit(() -> store.select(next), next)).show();
     }
 
     private EditText field(LinearLayout box, int hint, String value) {

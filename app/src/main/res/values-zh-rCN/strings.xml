@@ -49,4 +49,6 @@
     <string name="menu_edit">编辑页面</string>
     <string name="menu_empty">暂无可用应用，请尝试刷新桌面。</string>
     <string name="menu_help">长按应用按钮打开快捷菜单，轻触打开应用抽屉。</string>
+    <string name="menu_pinned">已添加到桌面，请直接移动现有图标。</string>
+    <string name="menu_locked">用户资料暂不可用</string>
 </resources>

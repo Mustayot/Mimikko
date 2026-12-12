@@ -114,7 +114,7 @@ index d82579b..f2599da 100644
 -                "http://schemas.android.com/apk/res-auto/com.android.launcher3", attribute,
 +                "http://schemas.android.com/apk/res-auto", attribute,
 diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
-index a75c6d1..e782320 100644
+index a75c6d1..fa3e42e 100644
 --- a/src/com/android/launcher3/CellLayout.java
 +++ b/src/com/android/launcher3/CellLayout.java
 @@ -16,0 +17 @@
@@ -141,6 +141,11 @@ index a75c6d1..e782320 100644
 @@ -1069 +1083 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    cellY + 1, cellX + 1);
 +                    String.valueOf(cellY + 1), String.valueOf(cellX + 1));
+@@ -2114,0 +2129,4 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++        mLauncher.getModelWriter().editPlacement(this::saveTempPlacement);
++    }
++
++    private void saveTempPlacement() {
 diff --git a/src/com/android/launcher3/FocusHelper.java b/src/com/android/launcher3/FocusHelper.java
 index fe7acda..410dc1a 100644
 --- a/src/com/android/launcher3/FocusHelper.java
@@ -307,14 +312,31 @@ index 1ffe41b..0a56118 100644
 @@ -124 +119,0 @@ public class LauncherAppState {
 -        ExtractionUtils.startColorExtractionServiceIfNecessary(mContext);
 diff --git a/src/com/android/launcher3/LauncherModel.java b/src/com/android/launcher3/LauncherModel.java
-index a906b00..899e8eb 100644
+index a906b00..122873a 100644
 --- a/src/com/android/launcher3/LauncherModel.java
 +++ b/src/com/android/launcher3/LauncherModel.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -409,2 +409,0 @@ public class LauncherModel extends BroadcastReceiver
+@@ -394,17 +395,2 @@ public class LauncherModel extends BroadcastReceiver
+-            UserHandle user = intent.getParcelableExtra(Intent.EXTRA_USER);
+-            if (user != null) {
+-                if (Intent.ACTION_MANAGED_PROFILE_AVAILABLE.equals(action) ||
+-                        Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE.equals(action)) {
+-                    enqueueModelUpdateTask(new PackageUpdatedTask(
+-                            PackageUpdatedTask.OP_USER_AVAILABILITY_CHANGE, user));
+-                }
+-
+-                // ACTION_MANAGED_PROFILE_UNAVAILABLE sends the profile back to locked mode, so
+-                // we need to run the state change task again.
+-                if (Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE.equals(action) ||
+-                        Intent.ACTION_MANAGED_PROFILE_UNLOCKED.equals(action)) {
+-                    enqueueModelUpdateTask(new UserLockStateChangedTask(user));
+-                }
+-            }
 -        } else if (Intent.ACTION_WALLPAPER_CHANGED.equals(action)) {
 -            ExtractionUtils.startColorExtractionServiceIfNecessary(context);
++            // Rebind placeholders and the drawer from the newly visible profiles.
++            forceReload();
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
 index b31df98..68e92f7 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
@@ -481,7 +503,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..7822bb4 100644
+index 37ee6d7..f91dcdb 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -530,6 +552,31 @@ index 37ee6d7..7822bb4 100644
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
 @@ -1683,0 +1697 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
+@@ -2207,0 +2222 @@ public class Workspace extends PagedView
++        if (alreadyPinned(d.dragInfo)) return false;
+@@ -2420,0 +2436,17 @@ public class Workspace extends PagedView
++    /** Only drawer copies, never a move of a shortcut already on Home. */
++    public boolean alreadyPinned(ItemInfo candidate) {
++        if (!(candidate instanceof AppInfo)) return false;
++        AppInfo app = (AppInfo) candidate;
++        boolean[] found = {false};
++        mapOverItems(MAP_RECURSE, (item, view) -> {
++            found[0] = item instanceof ShortcutInfo
++                    && item.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
++                    && app.user.equals(item.user)
++                    && app.componentName.equals(item.getTargetComponent());
++            return found[0];
++        });
++        if (found[0]) android.widget.Toast.makeText(mLauncher, R.string.menu_pinned,
++                android.widget.Toast.LENGTH_SHORT).show();
++        return found[0];
++    }
++
+@@ -2421,0 +2454,4 @@ public class Workspace extends PagedView
++        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
++    }
++
++    private void placeDrop(DragObject d) {
 diff --git a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
 index 9c23c19..dc93b82 100644
 --- a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
@@ -540,15 +587,23 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07a..7bc6e68 100644
+index a0ad07a..4f37d4e 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
 +// Modified for the independent Mimikko Home port.
-@@ -307 +308,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -161,0 +163 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++            if (mLauncher.getWorkspace().alreadyPinned(item)) return true;
+@@ -307 +309,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
+@@ -413 +416 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
++        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
+@@ -418 +421 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
++            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/com/android/launcher3/allapps/AllAppsContainerView.java
 index 4eba5c6..b748d7b 100644
 --- a/src/com/android/launcher3/allapps/AllAppsContainerView.java
@@ -866,14 +921,33 @@ index cc0e0be..b0fd8c5 100644
 -    }
 -
 diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
-index 85792d4..d9ebb8c 100644
+index 85792d4..efdd047 100644
 --- a/src/com/android/launcher3/folder/Folder.java
 +++ b/src/com/android/launcher3/folder/Folder.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -881 +882 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+@@ -827,0 +829 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        if (mLauncher.getWorkspace().alreadyPinned(d.dragInfo)) return false;
+@@ -881 +883 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
 -                        mTargetRank + 1));
 +                        String.valueOf(mTargetRank + 1)));
+@@ -1088 +1090,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+-        mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0);
++        mLauncher.getModelWriter().editPlacement(
++                () -> mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0));
+@@ -1284,0 +1288 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        Runnable dissolve = () -> mLauncher.getModelWriter().editPlacement(onCompleteRunnable);
+@@ -1287 +1291 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+-            mFolderIcon.performDestroyAnimation(onCompleteRunnable);
++            mFolderIcon.performDestroyAnimation(dissolve);
+@@ -1289 +1293 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+-            onCompleteRunnable.run();
++            dissolve.run();
+@@ -1332,0 +1337,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
++        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
++    }
++
++    private void placeDrop(DragObject d) {
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
 index 8339bc5..78b4e6c 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
@@ -935,6 +1009,21 @@ index 06dc7ac..a3741f5 100644
 @@ -177 +178 @@ public class PreloadIconDrawable extends FastBitmapDrawable {
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
+index 42926fa..aed7632 100644
+--- a/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
++++ b/src/com/android/launcher3/model/AddWorkspaceItemsTask.java
+@@ -15,0 +16 @@
++// Modified for the independent Mimikko Home port.
+@@ -266 +267 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+-            found = findNextAvailableIconSpaceInScreen(
++            found = screenId > 0 && findNextAvailableIconSpaceInScreen(
+@@ -272 +273 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+-            for (int screen = 1; screen < screenCount; screen++) {
++            for (int screen = 0; screen < screenCount; screen++) {
+@@ -274 +275 @@ public class AddWorkspaceItemsTask extends BaseModelUpdateTask {
+-                if (findNextAvailableIconSpaceInScreen(
++                if (screenId > 0 && findNextAvailableIconSpaceInScreen(
 diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
 index 8de0de0..6d83c14 100644
 --- a/src/com/android/launcher3/model/GridSizeMigrationTask.java
@@ -1020,19 +1109,31 @@ index 8de0de0..6d83c14 100644
 -                    mValidPackages, sourceSize, nextSize).migrateWorkspace();
 +                    sourceSize, nextSize).migrateWorkspace();
 diff --git a/src/com/android/launcher3/model/LoaderCursor.java b/src/com/android/launcher3/model/LoaderCursor.java
-index bc7da9b..b806f5e 100644
+index bc7da9b..e37a258 100644
 --- a/src/com/android/launcher3/model/LoaderCursor.java
 +++ b/src/com/android/launcher3/model/LoaderCursor.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
+@@ -128 +129 @@ public class LoaderCursor extends CursorWrapper {
+-            container = getInt(containerIndex);
++            container = getLong(containerIndex);
+@@ -130 +131 @@ public class LoaderCursor extends CursorWrapper {
+-            serialNumber = getInt(profileIdIndex);
++            serialNumber = isNull(profileIdIndex) ? -1 : getLong(profileIdIndex);
+@@ -370 +371 @@ public class LoaderCursor extends CursorWrapper {
+-        info.screenId = getInt(screenIndex);
++        info.screenId = getLong(screenIndex);
 @@ -377 +378 @@ public class LoaderCursor extends CursorWrapper {
 -     * otherwise marks it for deletion.
 +     * otherwise keeps it in storage for the next load.
 @@ -383 +384 @@ public class LoaderCursor extends CursorWrapper {
 -            markDeleted("Item position overlap");
 +            Log.w(TAG, "Layout row deferred until a compatible grid is available");
+@@ -405 +406 @@ public class LoaderCursor extends CursorWrapper {
+-            if (item.screenId >= mIDP.numHotseatIcons) {
++            if (item.screenId < 0 || item.screenId >= mIDP.numHotseatIcons) {
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..2ebeb26 100644
+index 4756edc..6724d90 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
@@ -1068,22 +1169,123 @@ index 4756edc..2ebeb26 100644
 -                    LauncherSettings.Settings.METHOD_CREATE_EMPTY_DB);
 -        }
 -
-@@ -285,0 +267 @@ public class LoaderTask implements Runnable {
+@@ -282,0 +264 @@ public class LoaderTask implements Runnable {
++                final LongSparseArray<Boolean> canReadApps = new LongSparseArray<>();
+@@ -285,0 +268 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -763 +745,2 @@ public class LoaderTask implements Runnable {
+@@ -289,0 +273 @@ public class LoaderTask implements Runnable {
++                    canReadApps.put(serialNo, userUnlocked && !quietMode.get(serialNo));
+@@ -292 +276 @@ public class LoaderTask implements Runnable {
+-                    if (userUnlocked) {
++                    if (canReadApps.get(serialNo)) {
+@@ -335,0 +320,15 @@ public class LoaderTask implements Runnable {
++                            // A paused or locked profile is not evidence of an uninstall.
++                            if (!canReadApps.get(c.serialNumber)) {
++                                info = new ShortcutInfo();
++                                info.itemType = c.itemType;
++                                info.user = c.user;
++                                info.intent = intent;
++                                info.title = info.contentDescription =
++                                        context.getString(com.android.launcher3.R.string.menu_locked);
++                                info.iconBitmap = mIconCache.getDefaultIcon(c.user);
++                                info.isDisabled = ShortcutInfo.FLAG_DISABLED_LOCKED_USER;
++                                info.rank = c.getInt(rankIndex);
++                                c.applyCommonProperties(info);
++                                c.checkAndAddItem(info, mBgDataModel);
++                                continue;
++                            }
+@@ -556 +555 @@ public class LoaderTask implements Runnable {
+-                                c.markDeleted("Only legacy shortcuts can have null package");
++                                // Leave hosted widget IDs and spans for a capable host.
+@@ -763 +762,2 @@ public class LoaderTask implements Runnable {
 -            if (unusedScreens.size() != 0) {
 +            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
 +                    || !unusedScreens.isEmpty()) {
-@@ -810,2 +793 @@ public class LoaderTask implements Runnable {
+@@ -801,0 +802 @@ public class LoaderTask implements Runnable {
++            if (mUserManager.isQuietModeEnabled(user) || !mUserManager.isUserUnlocked(user)) continue;
+@@ -810,2 +811 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +795 @@ public class LoaderTask implements Runnable {
+@@ -813 +813 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +803,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +821,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
+diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java
+index 032ed78..a14d04e 100644
+--- a/src/com/android/launcher3/model/ModelWriter.java
++++ b/src/com/android/launcher3/model/ModelWriter.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -52,0 +54,5 @@ public class ModelWriter {
++    private final PlacementBatch mPlacement;
++
++    public void editPlacement(Runnable edit) {
++        mPlacement.run(edit);
++    }
+@@ -59,0 +66 @@ public class ModelWriter {
++        mPlacement = new PlacementBatch(mContext, mWorkerExecutor);
+@@ -143 +150 @@ public class ModelWriter {
+-        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
++        submitUpdate(item, writer);
+@@ -150,0 +158,6 @@ public class ModelWriter {
++        if (mPlacement.active()) {
++            for (ItemInfo item : items) {
++                moveItemInDatabase(item, container, screen, item.cellX, item.cellY);
++            }
++            return;
++        }
+@@ -188 +201 @@ public class ModelWriter {
+-        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
++        submitUpdate(item, writer);
+@@ -197 +210 @@ public class ModelWriter {
+-        mWorkerExecutor.execute(new UpdateItemRunnable(item, writer));
++        submitUpdate(item, writer);
+@@ -213,0 +227,9 @@ public class ModelWriter {
++        if (mPlacement.active()) {
++            mPlacement.add(() -> ContentProviderOperation.newInsert(Favorites.CONTENT_URI)
++                    .withValues(writer.getValues(mContext)).build(), () -> {
++                synchronized (mBgDataModel) {
++                    mBgDataModel.addItem(mContext, item, true);
++                }
++            });
++            return;
++        }
+@@ -261,0 +284,9 @@ public class ModelWriter {
++        if (mPlacement.active()) {
++            // Dissolution must not silently delete a child that failed to move out.
++            mPlacement.add(() -> ContentProviderOperation.newDelete(Favorites.CONTENT_URI)
++                    .withSelection(Favorites.CONTAINER + "=?", new String[]{Long.toString(info.id)})
++                    .withExpectedCount(0).build(), () -> {});
++            mPlacement.add(() -> ContentProviderOperation.newDelete(Favorites.getContentUri(info.id))
++                    .withExpectedCount(1).build(), () -> mBgDataModel.removeItem(mContext, info));
++            return;
++        }
+@@ -275,0 +307,12 @@ public class ModelWriter {
++    private void submitUpdate(ItemInfo item, ContentWriter writer) {
++        UpdateItemRunnable update = new UpdateItemRunnable(item, writer);
++        if (!mPlacement.active()) {
++            mWorkerExecutor.execute(update);
++            return;
++        }
++        long id = item.id;
++        mPlacement.add(() -> ContentProviderOperation.newUpdate(Favorites.getContentUri(id))
++                .withValues(writer.getValues(mContext)).withExpectedCount(1).build(),
++                () -> update.updateItemArrays(item, id));
++    }
++
+diff --git a/src/com/android/launcher3/model/PackageUpdatedTask.java b/src/com/android/launcher3/model/PackageUpdatedTask.java
+index 78ecbc6..8228bb2 100644
+--- a/src/com/android/launcher3/model/PackageUpdatedTask.java
++++ b/src/com/android/launcher3/model/PackageUpdatedTask.java
+@@ -15,0 +16 @@
++// Modified for the independent Mimikko Home port.
+@@ -86,0 +88,3 @@ public class PackageUpdatedTask extends BaseModelUpdateTask {
++        // Transient denial or lock must not be interpreted as package removal.
++        UserManagerCompat users = UserManagerCompat.getInstance(context);
++        if (users.isQuietModeEnabled(mUser) || !users.isUserUnlocked(mUser)) return;
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
 index 51890d1..fa05fd2 100644
 --- a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java

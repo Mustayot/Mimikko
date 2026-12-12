@@ -84,4 +84,49 @@ public class WorkspaceGridTest {
             assertFalse(manual.moved || other.moved);
         }
     }
+
+    @Test public void narrowGridAllocatesAnotherPageWithoutReusingReservedIds() {
+        List<Item> items = new ArrayList<>();
+        for (int i = 0; i < 8; i++) items.add(icon(i, 7, i % 4, i / 4));
+        AtomicLong pages = new AtomicLong(7);
+        new WorkspaceGrid(3, 2, 3, 1, Arrays.asList(7L, 0L), pages::incrementAndGet)
+                .place(items);
+        for (int i = 0; i < 8; i++) {
+            Item item = items.get(i);
+            boolean overflow = i % 4 == 3;
+            assertEquals(overflow ? 8 : 7, item.page);
+            assertEquals(overflow ? i / 4 : i % 4, item.x);
+            assertEquals(overflow ? 0 : i / 4, item.y);
+        }
+        assertEquals(8, pages.get());
+    }
+
+    @Test public void clampingWouldLoseTwoPositionsAndAllocatorDoesNot() {
+        java.util.Set<Integer> clamped = new java.util.HashSet<>();
+        for (int i = 0; i < 8; i++) clamped.add(3 * (i / 4) + Math.min(2, i % 4));
+        assertEquals(6, clamped.size());
+        for (int width = 2; width <= 6; width++) {
+            for (int height = 2; height <= 6; height++) {
+                List<Item> items = new ArrayList<>();
+                for (int i = 0; i < 80; i++) {
+                    int size = i % 3 == 0 ? 2 : 1;
+                    items.add(new Item(i, 8, i % 7, i / 7, size, size, false));
+                }
+                AtomicLong next = new AtomicLong(8);
+                new WorkspaceGrid(width, height, 3, 1, Arrays.asList(8L, 0L), next::incrementAndGet)
+                        .place(items);
+                java.util.Set<String> occupied = new java.util.HashSet<>();
+                for (Item item : items) {
+                    assertTrue(item.page > 0);
+                    for (int y = item.y; y < item.y + item.height; y++) {
+                        for (int x = item.x; x < item.x + item.width; x++) {
+                            assertTrue(x >= 0 && y >= 0 && x < width && y < height);
+                            assertTrue(occupied.add(item.page + ":" + x + ":" + y));
+                        }
+                    }
+                }
+                assertEquals(161, occupied.size());
+            }
+        }
+    }
 }

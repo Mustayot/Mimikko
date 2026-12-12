@@ -49,7 +49,9 @@ public final class SetupActivity extends Activity {
             RoleManager roles = getSystemService(RoleManager.class);
             if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME)
                     && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
-                if (!open(roles.createRequestRoleIntent(RoleManager.ROLE_HOME))) {
+                try {
+                    startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), 1);
+                } catch (ActivityNotFoundException | SecurityException missing) {
                     openSettings();
                 }
                 return;

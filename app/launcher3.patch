@@ -1,3 +1,10 @@
+diff --git a/res/values-land/dimens.xml b/res/values-land/dimens.xml
+index 92420a2..259140b 100644
+--- a/res/values-land/dimens.xml
++++ b/res/values-land/dimens.xml
+@@ -19 +19 @@
+-    <item name="container_margin" format="fraction" type="fraction">12%</item>
++    <!-- Standalone: removed unused, landscape-only fraction. -->
 diff --git a/res/values-v26/bools.xml b/res/values-v26/bools.xml
 index 30537fe..6cd9918 100644
 --- a/res/values-v26/bools.xml
@@ -7,6 +14,102 @@ index 30537fe..6cd9918 100644
 @@ -20 +21 @@
 -    <bool name="notification_badging_enabled">true</bool>
 +    <bool name="notification_badging_enabled">false</bool>
+diff --git a/res/xml/default_workspace_3x3.xml b/res/xml/default_workspace_3x3.xml
+index 8d99404..7c2e4f6 100644
+--- a/res/xml/default_workspace_3x3.xml
++++ b/res/xml/default_workspace_3x3.xml
+@@ -15,0 +16 @@
++<!-- Modified for standalone resource linking. -->
+@@ -17 +18 @@
+-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/res/xml/default_workspace_4x4.xml b/res/xml/default_workspace_4x4.xml
+index 979a1b4..a6e9b9b 100644
+--- a/res/xml/default_workspace_4x4.xml
++++ b/res/xml/default_workspace_4x4.xml
+@@ -15,0 +16 @@
++<!-- Modified for standalone resource linking. -->
+@@ -17 +18 @@
+-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/res/xml/default_workspace_5x5.xml b/res/xml/default_workspace_5x5.xml
+index f9cc0e7..2d73e46 100644
+--- a/res/xml/default_workspace_5x5.xml
++++ b/res/xml/default_workspace_5x5.xml
+@@ -15,0 +16 @@
++<!-- Modified for standalone resource linking. -->
+@@ -17 +18 @@
+-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/res/xml/default_workspace_5x6.xml b/res/xml/default_workspace_5x6.xml
+index 8493c26..2ac7890 100644
+--- a/res/xml/default_workspace_5x6.xml
++++ b/res/xml/default_workspace_5x6.xml
+@@ -15,0 +16 @@
++<!-- Modified for standalone resource linking. -->
+@@ -17 +18 @@
+-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/res/xml/device_profiles.xml b/res/xml/device_profiles.xml
+index c582fc5..6b8cf96 100644
+--- a/res/xml/device_profiles.xml
++++ b/res/xml/device_profiles.xml
+@@ -16,0 +17 @@
++<!-- Modified for standalone resource linking. -->
+@@ -18 +19 @@
+-<profiles xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3" >
++<profiles xmlns:launcher="http://schemas.android.com/apk/res-auto" >
+diff --git a/res/xml/dw_phone_hotseat.xml b/res/xml/dw_phone_hotseat.xml
+index b58994d..861e8e4 100644
+--- a/res/xml/dw_phone_hotseat.xml
++++ b/res/xml/dw_phone_hotseat.xml
+@@ -15,0 +16 @@
++<!-- Modified for standalone resource linking. -->
+@@ -17 +18 @@
+-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/res/xml/dw_tablet_hotseat.xml b/res/xml/dw_tablet_hotseat.xml
+index 671ccba..e9a2c70 100644
+--- a/res/xml/dw_tablet_hotseat.xml
++++ b/res/xml/dw_tablet_hotseat.xml
+@@ -15,0 +16 @@
++<!-- Modified for standalone resource linking. -->
+@@ -17 +18 @@
+-<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
++<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/src/com/android/launcher3/AppWidgetResizeFrame.java b/src/com/android/launcher3/AppWidgetResizeFrame.java
+index a486a3a..a0101e0 100644
+--- a/src/com/android/launcher3/AppWidgetResizeFrame.java
++++ b/src/com/android/launcher3/AppWidgetResizeFrame.java
+@@ -0,0 +1 @@
++// Modified for the independent Mimikko Home port.
+@@ -296 +297 @@ public class AppWidgetResizeFrame extends FrameLayout
+-                        mLauncher.getString(R.string.widget_resized, spanX, spanY));
++                        mLauncher.getString(R.string.widget_resized, String.valueOf(spanX), String.valueOf(spanY)));
+diff --git a/src/com/android/launcher3/AutoInstallsLayout.java b/src/com/android/launcher3/AutoInstallsLayout.java
+index d82579b..f2599da 100644
+--- a/src/com/android/launcher3/AutoInstallsLayout.java
++++ b/src/com/android/launcher3/AutoInstallsLayout.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -649 +650 @@ public class AutoInstallsLayout {
+-                "http://schemas.android.com/apk/res-auto/com.android.launcher3", attribute);
++                "http://schemas.android.com/apk/res-auto", attribute);
+@@ -663 +664 @@ public class AutoInstallsLayout {
+-                "http://schemas.android.com/apk/res-auto/com.android.launcher3", attribute,
++                "http://schemas.android.com/apk/res-auto", attribute,
+diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
+index a75c6d1..f453ba7 100644
+--- a/src/com/android/launcher3/CellLayout.java
++++ b/src/com/android/launcher3/CellLayout.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -1066 +1067 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+-                    Math.max(cellX, cellY) + 1);
++                    String.valueOf(Math.max(cellX, cellY) + 1));
+@@ -1069 +1070 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+-                    cellY + 1, cellX + 1);
++                    String.valueOf(cellY + 1), String.valueOf(cellX + 1));
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
 index 32af059..87137f4 100644
 --- a/src/com/android/launcher3/Launcher.java
@@ -27,6 +130,29 @@ index 32af059..87137f4 100644
 @@ -2702 +2708 @@ public class Launcher extends BaseActivity
 -            Log.e(TAG, "Unable to launch. tag=" + item + " intent=" + intent, e);
 +            Log.w(TAG, "Activity no longer available");
+diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
+index 1ffe41b..0a56118 100644
+--- a/src/com/android/launcher3/LauncherAppState.java
++++ b/src/com/android/launcher3/LauncherAppState.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -114,5 +114,0 @@ public class LauncherAppState {
+-        // For extracting colors from the wallpaper
+-        if (Utilities.ATLEAST_NOUGAT) {
+-            // TODO: add a broadcast entry to the manifest for pre-N.
+-            filter.addAction(Intent.ACTION_WALLPAPER_CHANGED);
+-        }
+@@ -124 +119,0 @@ public class LauncherAppState {
+-        ExtractionUtils.startColorExtractionServiceIfNecessary(mContext);
+diff --git a/src/com/android/launcher3/LauncherModel.java b/src/com/android/launcher3/LauncherModel.java
+index a906b00..899e8eb 100644
+--- a/src/com/android/launcher3/LauncherModel.java
++++ b/src/com/android/launcher3/LauncherModel.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -409,2 +409,0 @@ public class LauncherModel extends BroadcastReceiver
+-        } else if (Intent.ACTION_WALLPAPER_CHANGED.equals(action)) {
+-            ExtractionUtils.startColorExtractionServiceIfNecessary(context);
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
 index b31df98..7099f36 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
@@ -167,6 +293,25 @@ index b6876f6..7000ddd 100644
 -        }
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
+diff --git a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
+index 9c23c19..dc93b82 100644
+--- a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
++++ b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -49 +50 @@ public class FolderAccessibilityHelper extends DragAndDropAccessibilityDelegate
+-        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
++        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
+diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
+index a0ad07a..7bc6e68 100644
+--- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
++++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
+@@ -0,0 +1 @@
++// Modified for the independent Mimikko Home port.
+@@ -307 +308,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
++        announceConfirmation(mLauncher.getString(R.string.widget_resized,
++                String.valueOf(info.spanX), String.valueOf(info.spanY)));
 diff --git a/src/com/android/launcher3/badge/BadgeRenderer.java b/src/com/android/launcher3/badge/BadgeRenderer.java
 index c2cc215..7c4a658 100644
 --- a/src/com/android/launcher3/badge/BadgeRenderer.java
@@ -370,6 +515,83 @@ index 33d4fa6..58e1ac9 100644
 @@ -444 +445 @@ public class DragView extends View {
 -                final int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +                final int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/dynamicui/ExtractedColors.java b/src/com/android/launcher3/dynamicui/ExtractedColors.java
+index 2d8bb86..63f5fc2 100644
+--- a/src/com/android/launcher3/dynamicui/ExtractedColors.java
++++ b/src/com/android/launcher3/dynamicui/ExtractedColors.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -114 +114,0 @@ public class ExtractedColors {
+-     * These were saved there in {@link ColorExtractionService}.
+@@ -127,3 +126,0 @@ public class ExtractedColors {
+-        } else {
+-            // Leave the values as default values as the saved values may not be compatible.
+-            ExtractionUtils.startColorExtractionService(context);
+diff --git a/src/com/android/launcher3/dynamicui/ExtractionUtils.java b/src/com/android/launcher3/dynamicui/ExtractionUtils.java
+index cc0e0be..b0fd8c5 100644
+--- a/src/com/android/launcher3/dynamicui/ExtractionUtils.java
++++ b/src/com/android/launcher3/dynamicui/ExtractionUtils.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -45,49 +45,0 @@ public class ExtractionUtils {
+-    /**
+-     * Extract colors in the :wallpaper-chooser process, if the wallpaper id has changed.
+-     * When the new colors are saved in the LauncherProvider,
+-     * Launcher will be notified in Launcher#onSettingsChanged(String, String).
+-     */
+-    public static void startColorExtractionServiceIfNecessary(final Context context) {
+-        if (FeatureFlags.LAUNCHER3_GRADIENT_ALL_APPS) {
+-            return;
+-        }
+-        // Run on a background thread, since the service is asynchronous anyway.
+-        Utilities.THREAD_POOL_EXECUTOR.execute(new Runnable() {
+-            @Override
+-            public void run() {
+-                if (hasWallpaperIdChanged(context)) {
+-                    startColorExtractionService(context);
+-                }
+-            }
+-        });
+-    }
+-
+-    /** Starts the {@link ColorExtractionService} without checking the wallpaper id */
+-    public static void startColorExtractionService(Context context) {
+-        if (FeatureFlags.LAUNCHER3_GRADIENT_ALL_APPS) {
+-            return;
+-        }
+-        JobScheduler jobScheduler = (JobScheduler) context.getSystemService(
+-                Context.JOB_SCHEDULER_SERVICE);
+-        jobScheduler.schedule(new JobInfo.Builder(Utilities.COLOR_EXTRACTION_JOB_ID,
+-                new ComponentName(context, ColorExtractionService.class))
+-                .setMinimumLatency(0).build());
+-    }
+-
+-    private static boolean hasWallpaperIdChanged(Context context) {
+-        if (!Utilities.ATLEAST_NOUGAT) {
+-            // TODO: update an id in sharedprefs in onWallpaperChanged broadcast, and read it here.
+-            return false;
+-        }
+-        final SharedPreferences sharedPrefs = Utilities.getPrefs(context);
+-        int wallpaperId = getWallpaperId(WallpaperManager.getInstance(context));
+-        int savedWallpaperId = sharedPrefs.getInt(ExtractionUtils.WALLPAPER_ID_PREFERENCE_KEY, -1);
+-        return wallpaperId != savedWallpaperId;
+-    }
+-
+-    @TargetApi(Build.VERSION_CODES.N)
+-    public static int getWallpaperId(WallpaperManager wallpaperManager) {
+-        return Utilities.ATLEAST_NOUGAT ?
+-                wallpaperManager.getWallpaperId(WallpaperManager.FLAG_SYSTEM) : -1;
+-    }
+-
+diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
+index 85792d4..d9ebb8c 100644
+--- a/src/com/android/launcher3/folder/Folder.java
++++ b/src/com/android/launcher3/folder/Folder.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -881 +882 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+-                        mTargetRank + 1));
++                        String.valueOf(mTargetRank + 1)));
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
 index 8339bc5..78b4e6c 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
@@ -456,6 +678,18 @@ index 4756edc..9017693 100644
 @@ -813 +806 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
+diff --git a/src/com/android/launcher3/provider/RestoreDbTask.java b/src/com/android/launcher3/provider/RestoreDbTask.java
+index 5230160..d62ea26 100644
+--- a/src/com/android/launcher3/provider/RestoreDbTask.java
++++ b/src/com/android/launcher3/provider/RestoreDbTask.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -122 +123 @@ public class RestoreDbTask {
+-            int nameIndex = c.getColumnIndex(INFO_COLUMN_NAME);
++            int nameIndex = c.getColumnIndexOrThrow(INFO_COLUMN_NAME);
+@@ -125 +126 @@ public class RestoreDbTask {
+-                    return c.getLong(c.getColumnIndex(INFO_COLUMN_DEFAULT_VALUE));
++                    return c.getLong(c.getColumnIndexOrThrow(INFO_COLUMN_DEFAULT_VALUE));
 diff --git a/src/com/android/launcher3/shortcuts/ShortcutDragPreviewProvider.java b/src/com/android/launcher3/shortcuts/ShortcutDragPreviewProvider.java
 index e9d2b50..6258956 100644
 --- a/src/com/android/launcher3/shortcuts/ShortcutDragPreviewProvider.java

@@ -11,6 +11,7 @@ android {
         applicationId 'org.mimikko.launcher'
         minSdk 27
         targetSdk 35
+        resourceConfigurations += ['en', 'zh-rCN']
         versionCode 1
         versionName '0.1.0-dev'
     }
@@ -23,8 +24,6 @@ android {
     sourceSets {
         main {
             java.srcDirs += ['.launcher3/src', '.launcher3/src_flags', '.launcher3/nano']
-            java.exclude '**/IconShapeOverride.java', '**/ImportDataTask.java',
-                    '**/WallpaperManagerCompatVL.java'
             res.srcDirs += ['.launcher3/res']
             assets.srcDirs += ['.launcher3/notices']
         }

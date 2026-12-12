@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_name">Mimikko 桌面</string>
+    <string name="home_intro">上滑查看应用。长按应用，将图标拖到桌面。想切回原来的桌面时，请打开桌面设置。</string>
+    <string name="home_choose">选择默认桌面</string>
+    <string name="home_enter">回到桌面</string>
+    <string name="home_settings">桌面设置</string>
+    <string name="home_default">Mimikko 已是你的默认桌面。</string>
+    <string name="home_inactive">Mimikko 还不是你的默认桌面。</string>
+    <string name="home_unknown">请在桌面设置中确认默认桌面。</string>
+    <string name="home_unavailable">请打开系统设置 → 应用 → 默认应用 → 桌面。</string>
+</resources>

@@ -78,6 +78,11 @@ def prepare():
         unpack(archive, stage)
         subprocess.run(["git", "apply", "--unidiff-zero", "--whitespace=error",
                         str(APP / "launcher3.patch")], check=True, cwd=stage)
+        # Keep only supported SDK paths in both javac and lint inputs.
+        (stage / "res/layout-port/launcher.xml").rename(stage / "res/layout/launcher.xml")
+        for excluded in ("graphics/IconShapeOverride", "provider/ImportDataTask",
+                         "compat/WallpaperManagerCompatVL", "dynamicui/ColorExtractionService"):
+            (stage / "src/com/android/launcher3" / (excluded + ".java")).unlink()
         (stage / "nano").mkdir()
         opts = ["java_package=launcher_log_extension.proto|com.android.launcher3.userevent.nano",
                 "java_package=launcher_log.proto|com.android.launcher3.userevent.nano",

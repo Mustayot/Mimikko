@@ -26,4 +26,14 @@
     <string name="bird_mute">关闭鸟鸣</string>
     <string name="bird_failed">切换失败，已保留原来的装扮。</string>
     <string name="bird_missing_clip">模拟更换装扮时缺少音频</string>
+    <string-array name="starter_groups">
+        <item>影音</item>
+        <item>影像</item>
+        <item>通讯</item>
+        <item>日程</item>
+        <item>工具</item>
+        <item>系统</item>
+        <item>上网</item>
+        <item>收件箱</item>
+    </string-array>
 </resources>

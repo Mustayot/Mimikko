@@ -294,7 +294,7 @@ index a906b00..899e8eb 100644
 -        } else if (Intent.ACTION_WALLPAPER_CHANGED.equals(action)) {
 -            ExtractionUtils.startColorExtractionServiceIfNecessary(context);
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
-index b31df98..7099f36 100644
+index b31df98..68e92f7 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
 +++ b/src/com/android/launcher3/LauncherProvider.java
 @@ -16,0 +17 @@
@@ -312,8 +312,14 @@ index b31df98..7099f36 100644
 -     *   3) From a partner configuration APK, already in the system image
 -     *   4) The default configuration for the particular device
 -     */
-+    /** Seed only from the local layout; no vendor or managed imports. */
-@@ -489,24 +480,0 @@ public class LauncherProvider extends ContentProvider {
++    /** Reconcile the current grid before binding, even when this is not a fresh install. */
+@@ -483,78 +475,7 @@ public class LauncherProvider extends ContentProvider {
+-        SharedPreferences sp = Utilities.getPrefs(getContext());
+-
+-        if (sp.getBoolean(EMPTY_DATABASE_CREATED, false)) {
+-            Log.d(TAG, "loading default workspace");
+-
+-            AppWidgetHost widgetHost = mOpenHelper.newLauncherWidgetHost();
 -            AutoInstallsLayout loader = createWorkspaceLoaderFromAppRestriction(widgetHost);
 -            if (loader == null) {
 -                loader = AutoInstallsLayout.get(getContext(),widgetHost, mOpenHelper);
@@ -338,7 +344,7 @@ index b31df98..7099f36 100644
 -
 -            // There might be some partially restored DB items, due to buggy restore logic in
 -            // previous versions of launcher.
-@@ -514,8 +482,2 @@ public class LauncherProvider extends ContentProvider {
+-            mOpenHelper.createEmptyDB(mOpenHelper.getWritableDatabase());
 -            // Populate favorites table with initial favorites
 -            if ((mOpenHelper.loadFavorites(mOpenHelper.getWritableDatabase(), loader) <= 0)
 -                    && usingExternallyProvidedLayout) {
@@ -347,9 +353,10 @@ index b31df98..7099f36 100644
 -                mOpenHelper.loadFavorites(mOpenHelper.getWritableDatabase(),
 -                        getDefaultLayoutParser(widgetHost));
 -            }
-+            mOpenHelper.loadFavorites(mOpenHelper.getWritableDatabase(),
-+                    getDefaultLayoutParser(widgetHost));
-@@ -526,28 +487,0 @@ public class LauncherProvider extends ContentProvider {
+-            clearFlagEmptyDbCreated();
+-        }
+-    }
+-
 -    /**
 -     * Creates workspace loader from an XML resource listed in the app restrictions.
 -     *
@@ -378,6 +385,24 @@ index b31df98..7099f36 100644
 -        return null;
 -    }
 -
+-    private DefaultLayoutParser getDefaultLayoutParser(AppWidgetHost widgetHost) {
+-        InvariantDeviceProfile idp = LauncherAppState.getIDP(getContext());
+-        int defaultLayout = idp.defaultLayoutId;
+-
+-        UserManagerCompat um = UserManagerCompat.getInstance(getContext());
+-        if (um.isDemoUser() && idp.demoModeLayoutId != 0) {
+-            defaultLayout = idp.demoModeLayoutId;
++        boolean firstUse = Utilities.getPrefs(getContext()).getBoolean(EMPTY_DATABASE_CREATED, false);
++        try {
++            new WorkspaceStore(getContext(), mOpenHelper).prepare(firstUse);
++            if (firstUse) clearFlagEmptyDbCreated();
++        } catch (android.database.sqlite.SQLiteException unavailable) {
++            // Never erase a user's layout to recover a failed migration.
++            Log.w(TAG, "Layout update rolled back; retry on the next load");
+@@ -562,3 +482,0 @@ public class LauncherProvider extends ContentProvider {
+-
+-        return new DefaultLayoutParser(getContext(), widgetHost,
+-                mOpenHelper, getContext().getResources(), defaultLayout);
 diff --git a/src/com/android/launcher3/SettingsActivity.java b/src/com/android/launcher3/SettingsActivity.java
 index d40ac8f..adbc4ba 100644
 --- a/src/com/android/launcher3/SettingsActivity.java
@@ -956,8 +981,20 @@ index 8de0de0..6d83c14 100644
 @@ -1039 +1000 @@ public class GridSizeMigrationTask {
 -                    mValidPackages, sourceSize, nextSize).migrateWorkspace();
 +                    sourceSize, nextSize).migrateWorkspace();
+diff --git a/src/com/android/launcher3/model/LoaderCursor.java b/src/com/android/launcher3/model/LoaderCursor.java
+index bc7da9b..b806f5e 100644
+--- a/src/com/android/launcher3/model/LoaderCursor.java
++++ b/src/com/android/launcher3/model/LoaderCursor.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -377 +378 @@ public class LoaderCursor extends CursorWrapper {
+-     * otherwise marks it for deletion.
++     * otherwise keeps it in storage for the next load.
+@@ -383 +384 @@ public class LoaderCursor extends CursorWrapper {
+-            markDeleted("Item position overlap");
++            Log.w(TAG, "Layout row deferred until a compatible grid is available");
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..61b858d 100644
+index 4756edc..2ebeb26 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
@@ -972,27 +1009,41 @@ index 4756edc..61b858d 100644
 @@ -227 +228 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 +        final boolean isSdCardReady = context.getSystemService(android.os.UserManager.class).isUserUnlocked();
-@@ -231,6 +231,0 @@ public class LoaderTask implements Runnable {
+@@ -230,20 +230,0 @@ public class LoaderTask implements Runnable {
+-        boolean clearDb = false;
 -        try {
 -            ImportDataTask.performImportIfPossible(context);
 -        } catch (Exception e) {
 -            // Migration failed. Clear workspace.
 -            clearDb = true;
 -        }
-@@ -285,0 +281 @@ public class LoaderTask implements Runnable {
+-
+-        if (!clearDb && GridSizeMigrationTask.ENABLED &&
+-                !GridSizeMigrationTask.migrateGridIfNeeded(context)) {
+-            // Migration failed. Clear workspace.
+-            clearDb = true;
+-        }
+-
+-        if (clearDb) {
+-            Log.d(TAG, "loadWorkspace: resetting launcher database");
+-            LauncherSettings.Settings.call(contentResolver,
+-                    LauncherSettings.Settings.METHOD_CREATE_EMPTY_DB);
+-        }
+-
+@@ -285,0 +267 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -763 +759,2 @@ public class LoaderTask implements Runnable {
+@@ -763 +745,2 @@ public class LoaderTask implements Runnable {
 -            if (unusedScreens.size() != 0) {
 +            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
 +                    || !unusedScreens.isEmpty()) {
-@@ -810,2 +807 @@ public class LoaderTask implements Runnable {
+@@ -810,2 +793 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +809 @@ public class LoaderTask implements Runnable {
+@@ -813 +795 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +817,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +803,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java

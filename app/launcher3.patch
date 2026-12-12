@@ -77,6 +77,21 @@ index 671ccba..e9a2c70 100644
 @@ -17 +18 @@
 -<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto/com.android.launcher3">
 +<favorites xmlns:launcher="http://schemas.android.com/apk/res-auto">
+diff --git a/res/xml/launcher_preferences.xml b/res/xml/launcher_preferences.xml
+index 28a35b8..e5a8594 100644
+--- a/res/xml/launcher_preferences.xml
++++ b/res/xml/launcher_preferences.xml
+@@ -18,0 +19,10 @@
++    <!-- Modified for Mimikko: retain setup when the tablet needs no rotation switch. -->
++    <Preference
++        android:key="home_setup"
++        android:title="@string/home_name"
++        android:persistent="false">
++        <intent
++            android:targetPackage="org.mimikko.launcher"
++            android:targetClass="org.mimikko.launcher.SetupActivity" />
++    </Preference>
++
 diff --git a/src/com/android/launcher3/AppWidgetResizeFrame.java b/src/com/android/launcher3/AppWidgetResizeFrame.java
 index a486a3a..a0101e0 100644
 --- a/src/com/android/launcher3/AppWidgetResizeFrame.java
@@ -110,6 +125,45 @@ index a75c6d1..f453ba7 100644
 @@ -1069 +1070 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    cellY + 1, cellX + 1);
 +                    String.valueOf(cellY + 1), String.valueOf(cellX + 1));
+diff --git a/src/com/android/launcher3/IconCache.java b/src/com/android/launcher3/IconCache.java
+index 573e8a2..2b0b93d 100644
+--- a/src/com/android/launcher3/IconCache.java
++++ b/src/com/android/launcher3/IconCache.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -246,2 +246,0 @@ public class IconCache {
+-            // Fail if we don't have any apps
+-            // TODO: Fix this. Only fail for the current user.
+@@ -249 +248 @@ public class IconCache {
+-                return;
++                continue;
+@@ -267 +266 @@ public class IconCache {
+-        PackageManager pm = mContext.getPackageManager();
++        if (userSerial < 0) return;
+@@ -269,4 +267,0 @@ public class IconCache {
+-        for (PackageInfo info : pm.getInstalledPackages(PackageManager.GET_UNINSTALLED_PACKAGES)) {
+-            pkgInfoMap.put(info.packageName, info);
+-        }
+-
+@@ -275 +270,11 @@ public class IconCache {
+-            componentMap.put(app.getComponentName(), app);
++            ComponentName component = app.getComponentName();
++            String pkg = component.getPackageName();
++            if (!pkgInfoMap.containsKey(pkg)) {
++                try {
++                    pkgInfoMap.put(pkg, mPackageManager.getPackageInfo(pkg, 0));
++                } catch (NameNotFoundException | SecurityException unavailable) {
++                    // No cache metadata for a removed or profile-only app.
++                    pkgInfoMap.put(pkg, null);
++                }
++            }
++            if (pkgInfoMap.get(pkg) != null) componentMap.put(component, app);
+@@ -735,0 +741,2 @@ public class IconCache {
++                    UserHandle user = mUserManager.getUserForSerialNumber(mUserSerial);
++                    if (user == null) return;
+@@ -737 +744 @@ public class IconCache {
+-                            mUpdatedPackages, mUserManager.getUserForSerialNumber(mUserSerial));
++                            mUpdatedPackages, user);
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
 index 32af059..87137f4 100644
 --- a/src/com/android/launcher3/Launcher.java
@@ -440,6 +494,24 @@ index 3214b46..175becc 100644
 +            } catch (SecurityException | IllegalStateException | IllegalArgumentException unavailable) {
 +                continue;
 +            }
+diff --git a/src/com/android/launcher3/compat/UserManagerCompatVL.java b/src/com/android/launcher3/compat/UserManagerCompatVL.java
+index bb42573..bad6ea0 100644
+--- a/src/com/android/launcher3/compat/UserManagerCompatVL.java
++++ b/src/com/android/launcher3/compat/UserManagerCompatVL.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -48,0 +50,5 @@ public class UserManagerCompatVL extends UserManagerCompat {
++    // Serial zero is an actual user. A removed item must never be restored as theirs.
++    static long cachedSerial(Long serial) {
++        return serial == null ? -1L : serial;
++    }
++
+@@ -53,2 +59 @@ public class UserManagerCompatVL extends UserManagerCompat {
+-                Long serial = mUserToSerialMap.get(user);
+-                return serial == null ? 0 : serial;
++                return cachedSerial(mUserToSerialMap.get(user));
+@@ -93,0 +99 @@ public class UserManagerCompatVL extends UserManagerCompat {
++                    if (serial < 0) continue;
 diff --git a/src/com/android/launcher3/compat/UserManagerCompatVN.java b/src/com/android/launcher3/compat/UserManagerCompatVN.java
 index 50a0217..65f6b0f 100644
 --- a/src/com/android/launcher3/compat/UserManagerCompatVN.java
@@ -653,24 +725,112 @@ index 06dc7ac..a3741f5 100644
 @@ -177 +178 @@ public class PreloadIconDrawable extends FastBitmapDrawable {
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/model/GridSizeMigrationTask.java b/src/com/android/launcher3/model/GridSizeMigrationTask.java
+index 8de0de0..6d83c14 100644
+--- a/src/com/android/launcher3/model/GridSizeMigrationTask.java
++++ b/src/com/android/launcher3/model/GridSizeMigrationTask.java
+@@ -0,0 +1 @@
++// Modified for the independent Mimikko Home port.
+@@ -9,2 +9,0 @@ import android.content.SharedPreferences;
+-import android.content.pm.PackageInfo;
+-import android.content.pm.PackageManager;
+@@ -27 +25,0 @@ import com.android.launcher3.compat.AppWidgetManagerCompat;
+-import com.android.launcher3.compat.PackageInstallerCompat;
+@@ -33 +30,0 @@ import java.util.Collections;
+-import java.util.HashSet;
+@@ -65 +61,0 @@ public class GridSizeMigrationTask {
+-    private final HashSet<String> mValidPackages;
+@@ -75 +71 @@ public class GridSizeMigrationTask {
+-            HashSet<String> validPackages, Point sourceSize, Point targetSize) {
++            Point sourceSize, Point targetSize) {
+@@ -77 +72,0 @@ public class GridSizeMigrationTask {
+-        mValidPackages = validPackages;
+@@ -94 +89 @@ public class GridSizeMigrationTask {
+-            InvariantDeviceProfile idp, HashSet<String> validPackages,
++            InvariantDeviceProfile idp,
+@@ -98 +92,0 @@ public class GridSizeMigrationTask {
+-        mValidPackages = validPackages;
+@@ -720 +714 @@ public class GridSizeMigrationTask {
+-                        verifyPackage(cn.getPackageName());
++                        if (cn == null) throw new Exception("Invalid widget provider");
+@@ -798,16 +792,2 @@ public class GridSizeMigrationTask {
+-        Intent intent = Intent.parseUri(intentStr, 0);
+-        if (intent.getComponent() != null) {
+-            verifyPackage(intent.getComponent().getPackageName());
+-        } else if (intent.getPackage() != null) {
+-            // Only verify package if the component was null.
+-            verifyPackage(intent.getPackage());
+-        }
+-    }
+-
+-    /**
+-     * Verifies if the package should be restored
+-     */
+-    private void verifyPackage(String packageName) throws Exception {
+-        if (!mValidPackages.contains(packageName)) {
+-            throw new Exception("Package not available");
+-        }
++        // Check syntax here. Only the loader has the profile context to check availability.
++        Intent.parseUri(intentStr, 0);
+@@ -910 +889,0 @@ public class GridSizeMigrationTask {
+-            HashSet<String> validPackages = getValidPackages(context);
+@@ -917 +896 @@ public class GridSizeMigrationTask {
+-                        validPackages, srcHotseatCount, idp.numHotseatIcons).migrateHotseat();
++                        srcHotseatCount, idp.numHotseatIcons).migrateHotseat();
+@@ -925 +904 @@ public class GridSizeMigrationTask {
+-            if (new MultiStepMigrationTask(validPackages, context).migrate(sourceSize, targetSize)) {
++            if (new MultiStepMigrationTask(context).migrate(sourceSize, targetSize)) {
+@@ -957,16 +935,0 @@ public class GridSizeMigrationTask {
+-    protected static HashSet<String> getValidPackages(Context context) {
+-        // Initialize list of valid packages. This contain all the packages which are already on
+-        // the device and packages which are being installed. Any item which doesn't belong to
+-        // this set is removed.
+-        // Since the loader removes such items anyway, removing these items here doesn't cause
+-        // any extra data loss and gives us more free space on the grid for better migration.
+-        HashSet<String> validPackages = new HashSet<>();
+-        for (PackageInfo info : context.getPackageManager()
+-                .getInstalledPackages(PackageManager.GET_UNINSTALLED_PACKAGES)) {
+-            validPackages.add(info.packageName);
+-        }
+-        validPackages.addAll(PackageInstallerCompat.getInstance(context)
+-                .updateAndGetActiveSessionCache().keySet());
+-        return validPackages;
+-    }
+-
+@@ -979 +942 @@ public class GridSizeMigrationTask {
+-                context, LauncherAppState.getIDP(context), getValidPackages(context),
++                context, LauncherAppState.getIDP(context),
+@@ -997 +959,0 @@ public class GridSizeMigrationTask {
+-        private final HashSet<String> mValidPackages;
+@@ -1000,2 +962 @@ public class GridSizeMigrationTask {
+-        public MultiStepMigrationTask(HashSet<String> validPackages, Context context) {
+-            mValidPackages = validPackages;
++        public MultiStepMigrationTask(Context context) {
+@@ -1039 +1000 @@ public class GridSizeMigrationTask {
+-                    mValidPackages, sourceSize, nextSize).migrateWorkspace();
++                    sourceSize, nextSize).migrateWorkspace();
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..9017693 100644
+index 4756edc..43985c2 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
 @@ -60 +60,0 @@ import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -227 +227 @@ public class LoaderTask implements Runnable {
+@@ -66 +65,0 @@ import com.android.launcher3.util.LooperIdleLock;
+-import com.android.launcher3.util.ManagedProfileHeuristic;
+@@ -227 +226 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 +        final boolean isSdCardReady = context.getSystemService(android.os.UserManager.class).isUserUnlocked();
-@@ -231,6 +230,0 @@ public class LoaderTask implements Runnable {
+@@ -231,6 +229,0 @@ public class LoaderTask implements Runnable {
 -        try {
 -            ImportDataTask.performImportIfPossible(context);
 -        } catch (Exception e) {
 -            // Migration failed. Clear workspace.
 -            clearDb = true;
 -        }
+@@ -285,0 +279 @@ public class LoaderTask implements Runnable {
++                    if (serialNo < 0) continue;
 @@ -810,2 +804 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
@@ -678,6 +838,18 @@ index 4756edc..9017693 100644
 @@ -813 +806 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
+@@ -822,2 +814,0 @@ public class LoaderTask implements Runnable {
+-
+-            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
+diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
+index 51890d1..fa05fd2 100644
+--- a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
++++ b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -48 +49 @@ public class LossyScreenMigrationTask extends GridSizeMigrationTask {
+-        super(context, idp, getValidPackages(context),
++        super(context, idp,
 diff --git a/src/com/android/launcher3/provider/RestoreDbTask.java b/src/com/android/launcher3/provider/RestoreDbTask.java
 index 5230160..d62ea26 100644
 --- a/src/com/android/launcher3/provider/RestoreDbTask.java

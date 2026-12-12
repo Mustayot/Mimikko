@@ -60,7 +60,17 @@ def apk_audit(path):
                 "Unexpected native payload")
         require({"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}.issubset(names),
                 "Missing notices")
-        dex = sum(n.endswith(".dex") for n in names)
+        dexes = [n for n in names if n.endswith(".dex")]
+        dex = len(dexes)
+        for name in dexes:
+            data = apk.read(name)
+            require(b"getInstalledPackages\0" not in data and b"getInstalledApplications\0" not in data,
+                    "Blanket package inventory is out of scope")
+    settings = subprocess.run([SDK / ("aapt2" + suffix), "dump", "xmltree", path,
+                               "--file", "res/xml/launcher_preferences.xml"],
+                              capture_output=True, check=True, text=True).stdout
+    require(f'="{SETUP}"' in settings and f'="{PACKAGE}"' in settings,
+            "Home settings must retain the same-app setup link even without rotation")
     result = subprocess.run([SDK / ("dexdump" + suffix), path], capture_output=True, check=True)
     classes = re.findall(rb"Class descriptor\s*:\s*'([^']+)'", result.stdout)
     allowed = (b"Landroid/support/", b"Landroid/arch/", b"Landroidx/",

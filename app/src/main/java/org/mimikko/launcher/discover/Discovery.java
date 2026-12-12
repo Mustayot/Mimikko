@@ -38,7 +38,6 @@ public final class Discovery {
     private final WallpaperFile file;
     private final Edition edition;
     private Catalog catalog;
-    private History history;
     private AlertDialog dialog;
     private String query = "";
 
@@ -50,7 +49,7 @@ public final class Discovery {
 
     public void restore(FrameLayout frame) {
         try {
-            if (history == null) history = file.read();
+            History history = file.read();
             Drawable picture = edition.picture(history.active);
             frame.setBackground(picture);
             if (history.active != null && picture == null) tell(R.string.discover_missing);
@@ -158,26 +157,29 @@ public final class Discovery {
         play(box, remaining - move, move);
     }
 
+    private History readOrRecover() {
+        try {
+            return file.read();
+        } catch (IOException | IllegalArgumentException | SecurityException failure) {
+            LinearLayout box = screen(home.getString(R.string.discover_gallery), this::index);
+            note(box, home.getString(R.string.discover_bad_history));
+            button(box, home.getString(R.string.discover_clear), this::clearHistory);
+            dialog.show();
+            return null;
+        }
+    }
+
     private void gallery() {
+        History history = readOrRecover();
+        if (history == null) return;
         LinearLayout box = screen(home.getString(R.string.discover_gallery), this::index);
         note(box, home.getString(R.string.discover_scope));
-        if (history == null) {
-            try {
-                history = file.read();
-            } catch (IOException | IllegalArgumentException | SecurityException failure) {
-                note(box, home.getString(R.string.discover_bad_history));
-                button(box, home.getString(R.string.discover_clear),
-                        () -> commit(History.read(null), null));
-                dialog.show();
-                return;
-            }
-        }
         Page active = history.active == null ? null : catalog.get(history.active);
         if (active != null && !active.available) note(box, home.getString(R.string.discover_missing));
         note(box, home.getString(R.string.discover_current, active != null && active.available
                 ? active.title : home.getString(R.string.discover_system)));
         if (active != null) {
-            button(box, home.getString(R.string.discover_reset), () -> commit(history.apply(null), null));
+            button(box, home.getString(R.string.discover_reset), () -> commit(null, null));
         }
         EditText search = new EditText(box.getContext());
         search.setSingleLine();
@@ -222,6 +224,7 @@ public final class Discovery {
     }
 
     private void preview(Page page) {
+        if (readOrRecover() == null) return;
         LinearLayout box = screen(page.title, this::gallery);
         Drawable picture = edition.picture(page.item);
         if (!page.available || picture == null) {
@@ -234,23 +237,34 @@ public final class Discovery {
         box.addView(preview, LinearLayout.LayoutParams.MATCH_PARENT, dp(320));
         note(box, page.text);
         note(box, home.getString(R.string.discover_scope));
-        button(box, home.getString(R.string.local_apply), () -> commit(history.apply(page), picture));
+        button(box, home.getString(R.string.local_apply), () -> commit(page, picture));
         dialog.show();
     }
 
-    private void commit(History next, Drawable picture) {
+    private void clearHistory() {
+        try {
+            file.clearHistory();
+        } catch (IOException | SecurityException failure) {
+            tell(R.string.tool_failed);
+            return;
+        }
+        FrameLayout frame = home.getWindow().findViewById(android.R.id.content);
+        if (frame != null) frame.setBackground(null);
+        returnHome();
+    }
+
+    private void commit(Page page, Drawable picture) {
         FrameLayout frame = home.getWindow().findViewById(android.R.id.content);
         if (frame == null) {
             tell(R.string.discover_bad);
             return;
         }
         try {
-            file.save(next);
-        } catch (IOException | SecurityException failure) {
-            tell(R.string.tool_failed);
+            file.choose(page);
+        } catch (IOException | IllegalArgumentException | SecurityException failure) {
+            if (readOrRecover() != null) tell(R.string.tool_failed);
             return;
         }
-        history = next;
         frame.setBackground(picture);
         returnHome();
     }

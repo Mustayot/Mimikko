@@ -284,6 +284,8 @@ Hold **Apps → Discover · offline** (发现 · 离线), or open the same Quick
 
 [verified, host] [Code candidate](https://github.com/Mustayot/Mimikko/commit/ca4c04171c651fc7cd8da1200a71667f0147b143), Linux x86-64, JDK 21 with Java 8 source/target and pinned JUnit 4.13.2. PASS: [five catalog tests](src/test/java/org/mimikko/launcher/discover/CatalogTest.java) and [two file tests](src/test/java/org/mimikko/launcher/discover/WallpaperFileTest.java) including malformed data, missing selections, interrupted writes, reopen and the selected text across midnight. The [standalone build, tests, lint and package checks](https://github.com/Mustayot/Mimikko/actions/runs/49028580254/job/150806907969) passed on this candidate. A separate host check used an Android 8.1 framework jar with a JDK array-copy adapter for its map implementation. With a synthetic postcard the chooser target had only the expected text extra, no URI, clip, flags or fixed recipient. Simulated cancellation delivered nothing; an in-process receiver observed one selected passage. No Android chooser UI, actual dispatch or external delivery was tested. The subsequent change to attach the search field before showing its dialog still needs keyboard testing.
 
+[verified, host] The guarded-history revision in [PR #28](https://github.com/Mustayot/Mimikko/pull/28) passed the same JUnit suite with nine tests. The two added regressions exercise the selection behind the direct recommendation with a malformed record and a read failure after preview. Neither ordinary selection nor switching to the system picture may replace unreadable data. Only the explicit **Clear wallpaper choices** recovery action resets the record.
+
 [unverified] Android and references NOT_RUN. No installed artifact, API, ABI, display, OEM, permission or default-role observation. Retest this debug tree on isolated API 27 and current targets in English and Simplified Chinese, including narrow and large displays, with a fallback Home. Start fresh offline with no account, cache, provider or AI. Use only synthetic data and local destinations. Record the actual configurations under the [runtime protocol](../docs/development/build-and-test.md#product-runtime-evidence).
 
 | Journey | Expected check | Result |
@@ -291,7 +293,7 @@ Hold **Apps → Discover · offline** (发现 · 离线), or open the same Quick
 | Quick menu and service card | Visit every entry and detail. Remove the card and repeat via Apps. Follow Help to tools, decline the Home change and return. Check a missing settings handler. | NOT_RUN |
 | Wallpaper and Home | Search by name and color. Preview, cancel, apply, kill and reopen. Verify history, visible background, icon and bird input, and switching back to the system picture. | NOT_RUN |
 | Postcards and game | Cancel the chooser, then choose an isolated local text receiver only. Verify the selected passage, no user data and no grant. Try no receiver. Exercise both game results and replay. | NOT_RUN |
-| Faults and references | Test missing art, malformed entries, unreadable history, denied writes and absent destinations. Verify visible recovery and Home access. Separately compare official 2.7.6 and patched v19 where permitted. | NOT_RUN |
+| Faults and references | Test missing art, malformed entries, unreadable history via the gallery and recommendation, denied writes and absent destinations. Verify visible recovery and Home access. Separately compare official 2.7.6 and patched v19 where permitted. | NOT_RUN |
 
 ## Sources
 

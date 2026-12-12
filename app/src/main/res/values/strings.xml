@@ -1,6 +1,6 @@
 <resources>
     <string name="home_name">Mimikko Home</string>
-    <string name="home_intro">Swipe up for apps. Touch and hold an app, then drag it onto your desktop. To change launchers later, open Home settings.</string>
+    <string name="home_intro">Swipe up for apps. Touch and hold an app, then drag it onto your desktop. To change launchers later, open Home settings. Swipe right from the character page for test bird settings.</string>
     <string name="home_choose">Choose Home</string>
     <string name="home_enter">Open Home</string>
     <string name="home_settings">Home settings</string>
@@ -20,4 +20,5 @@
     <string name="bird_sleep">Sleep or wake</string>
     <string name="bird_return">Return to character page</string>
     <string name="bird_omit">Simulate missing renderer</string>
+    <string name="bird_plum">Plum feathers</string>
 </resources>

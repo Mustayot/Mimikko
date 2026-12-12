@@ -1,6 +1,6 @@
 <resources>
     <string name="home_name">Mimikko 桌面</string>
-    <string name="home_intro">上滑查看应用。长按应用，将图标拖到桌面。想切回原来的桌面时，请打开桌面设置。</string>
+    <string name="home_intro">上滑查看应用。长按应用，将图标拖到桌面。想切回原来的桌面时，请打开桌面设置。从角色页向右滑动，打开测试小鸟设置。</string>
     <string name="home_choose">选择默认桌面</string>
     <string name="home_enter">回到桌面</string>
     <string name="home_settings">桌面设置</string>
@@ -20,4 +20,5 @@
     <string name="bird_sleep">睡觉或唤醒</string>
     <string name="bird_return">返回角色页</string>
     <string name="bird_omit">模拟缺少渲染器</string>
+    <string name="bird_plum">梅紫色羽毛</string>
 </resources>

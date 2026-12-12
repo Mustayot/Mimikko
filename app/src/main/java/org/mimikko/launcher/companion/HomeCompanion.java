@@ -26,12 +26,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private final CheckBox teal;
     private HomeFigure figure;
     private boolean resumed;
-    private boolean playing;
+    private boolean active;
     private boolean disposed;
 
-    public HomeCompanion(Launcher launcher) {
-        super(launcher);
-        this.launcher = launcher;
+    public HomeCompanion(Context context) {
+        super(context);
+        launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
         settings = launcher.getSharedPreferences("home_bird", Context.MODE_PRIVATE);
         View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
@@ -61,6 +61,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void bindFigure(boolean available) {
+        teal.setEnabled(available);
         if (disposed || available == (figure != null)) return;
         if (!available) {
             stop();
@@ -77,7 +78,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     void setTeal(boolean checked) {
-        if (canReact()) teal.setChecked(checked);
+        if (canReact() && teal.isChecked() != checked) {
+            teal.setChecked(checked);
+            announceForAccessibility(getContext().getString(checked ? R.string.fixture_alternate
+                    : R.string.bird_plum));
+        }
     }
 
     void showPage(long id) {
@@ -106,8 +111,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void stop() {
-        if (!playing) return;
-        playing = false;
+        if (!active) return;
+        active = false;
         figure.setActive(false);
         figure.setVisibility(INVISIBLE);
     }
@@ -129,6 +134,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public void onVisibilityAggregated(boolean visible) {
         super.onVisibilityAggregated(visible);
         if (!visible) stop();
+        else invalidate();
     }
 
     @Override
@@ -144,8 +150,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         // Never schedule a frame here: idle Home has no playback loop.
         if (!canReact()) {
             stop();
-        } else if (!playing) {
-            playing = true;
+        } else if (!active) {
+            active = true;
             figure.setVisibility(VISIBLE);
             figure.setActive(true);
         }
@@ -156,5 +162,6 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         stop();
         disposed = true;
         if (figure != null) figure.dispose();
+        if (isAttachedToWindow()) getViewTreeObserver().removeOnPreDrawListener(this);
     }
 }

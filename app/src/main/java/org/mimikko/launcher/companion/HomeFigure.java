@@ -1,5 +1,6 @@
 package org.mimikko.launcher.companion;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.os.Bundle;
 import android.view.MotionEvent;
@@ -11,14 +12,11 @@ import com.android.launcher3.R;
 import org.mimikko.launcher.companion.ReactionController.Hit;
 
 /** A lower sibling of the icon container. Only an unclaimed model hit becomes our target. */
+@SuppressLint("ViewConstructor") // Created only by the owning HomeCompanion, never inflated.
 final class HomeFigure extends FigureView {
     private final HomeTouch gesture;
     private final HomeCompanion home;
     private final Runnable hold = this::onHold;
-
-    private void onHold() {
-        if (gesture.hold() == HomeTouch.Result.EDIT) home.editPage();
-    }
 
     HomeFigure(Context context, HomeCompanion home) {
         super(context, null);
@@ -26,6 +24,10 @@ final class HomeFigure extends FigureView {
         gesture = new HomeTouch(ViewConfiguration.get(context).getScaledTouchSlop(),
                 ViewConfiguration.getLongPressTimeout());
         setContentDescription(context.getString(R.string.fixture_label));
+    }
+
+    private void onHold() {
+        if (gesture.hold() == HomeTouch.Result.EDIT) home.editPage();
     }
 
     @Override
@@ -43,6 +45,7 @@ final class HomeFigure extends FigureView {
         float y = event.getY();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                removeCallbacks(hold);
                 if (!home.canReact() || !gesture.down(hit(x, y), x, y, event.getEventTime())) {
                     return false;
                 }
@@ -59,6 +62,10 @@ final class HomeFigure extends FigureView {
             case MotionEvent.ACTION_MOVE:
                 if (event.getPointerCount() == 2) gesture.scale(span(event));
                 else gesture.move(x, y);
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (android.os.Build.VERSION.SDK_INT >= 33
+                        && (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) gesture.cancel();
                 break;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(hold);

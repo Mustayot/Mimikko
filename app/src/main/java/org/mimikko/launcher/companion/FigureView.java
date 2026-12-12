@@ -107,12 +107,13 @@ public class FigureView extends View {
 
     @Override
     public boolean performClick() {
-        return tap(Hit.HEAD);
+        if (!tap(Hit.HEAD)) return false;
+        super.performClick();
+        return true;
     }
 
     final boolean tap(Hit target) {
         if (!active || controller.react(target, Gesture.TAP, !missing) == null) return false;
-        super.performClick();
         invalidate();
         return true;
     }

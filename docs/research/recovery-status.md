@@ -1,5 +1,7 @@
 # Recovery status
 
+This is the recorded reconstruction research snapshot, not a release or a fresh test report. The ongoing product objective is the maintained application specified in ADR 0008. The formal root app project is absent at the start of issue #1.
+
 What has actually been rebuilt, what has only been *understood*, and what is
 still reachable only through the frozen smali. Nothing in this document claims a
 behaviour that ran, because no build of this pass ran on a device
@@ -14,7 +16,7 @@ behaviour that ran, because no build of this pass ran on a device
 | `legacy-only` | Reachable only through `archived/decoded`. Nothing outside the frozen tree describes it beyond a summary. |
 | `blocked-upstream` | The behaviour depends on a `mimikko.cn` service that no longer exists. It cannot be restored, only replaced. |
 
-`documented` is the normal state after this pass: the project's deliverable is
+`documented` is the normal state after this pass: that research pass delivered
 understanding plus a route, not a finished application
 (`../decisions/0008-reconstruction-route.md`).
 
@@ -34,11 +36,11 @@ understanding plus a route, not a finished application
 | Local persistence | `documented` | 17 preference files (14 first-party, 3 library), 169 key literals, 8 requery entities, 9 databases, 6 content providers | `network-data-recovery.md` §4 |
 | Offline launch and desktop use | `documented` | Desktop, icons, wallpapers, widgets, hidden apps, eye-protection, notes, schedule and skinning run without any server | `network-data-recovery.md` §5 |
 | Nickname, VIP, assistant list, skin list | `documented`, patched | These survive only because of 13 `# PATCH` sites across 7 files. The offline behaviour is a *patch*, not a design | `network-data-recovery.md` §5 |
-| Login, sign-in, store, check-in, voice packages, assistant level/affection rows, rewards | `blocked-upstream` | The client walks the whole path and the server is gone. Restoring them means writing a replacement service, which is out of scope for a rebuild | `network-data-recovery.md` §5, `../../docs/architecture/network-and-protocols.md` §4 |
+| Login, sign-in, store, check-in, voice packages, assistant level/affection rows, rewards | `blocked-upstream` | The client walks the whole path and the server is gone. Restoring the experience requires separately designed local behavior or a replacement service; neither is established by the legacy rebuild | `network-data-recovery.md` §5, `../../docs/architecture/network-and-protocols.md` §4 |
 | Pure-logic classes (beans, utilities) | `source-ready` | `RewardInfo` and the log utility compile to **0** errors once `-sourcepath` is pointed at the tree | `source-recovery-pipeline.md` §2.1 |
 | Readable semantic reference | `documented` + generated | For the 143 classes the symbol map touches, `tools/analysis/reference-src.py join` writes a reference view outside Git: the recovered Java with an English header naming the class, its status, the recovery source and every mapped member with its semantic name and confidence (141 files, reproducible — `verify` reports `missing=0 stale=0`) | `../../data/mappings/reference-src-summary.json`, `../../data/mappings/symbols/README.md` |
 | Android-facing classes (activities, presenters) | `legacy-only` | They fail only on the absent `android.jar`; 18 residual errors in the representative activity are all `android.*` cascades | `source-recovery-pipeline.md` §2.1 |
-| Whole-application source build | `source-ready` for 71 % of the first-party classes | A real AGP 9.1.0 / Gradle 9.5.0 build assembles an 844,857-byte debug APK (`compileSdk 34`, `minSdk 19`, `targetSdk 28`, `classes.dex` 2,419,884 B). On a reproducible 355-class sample, 252 classes compile with `android.jar` + `-sourcepath` (70.99 %) and 80 (22.54 %) with `android.jar` alone | `source-recovery-pipeline.md` §2, §3.4, `../../experiments/gradle-recovery/README.md` |
+| Whole-application source build | Experimental packaging and sample compile evidence only | A real AGP 9.1.0 / Gradle 9.5.0 build assembles an 844,857-byte debug APK (`compileSdk 34`, `minSdk 19`, `targetSdk 28`, `classes.dex` 2,419,884 B). On a reproducible 355-class sample, 252 classes compile with `android.jar` + `-sourcepath` (70.99 %) and 80 (22.54 %) with `android.jar` alone | `source-recovery-pipeline.md` §2, §3.4, `../../experiments/gradle-recovery/README.md` |
 
 ## 3. What "restored" would have to mean
 

@@ -2,9 +2,9 @@
 # Mimikko — repository tracking policy
 # =============================================================================
 #
-# This repository tracks ONE thing: the source material a reader needs in order
-# to study, and keep rebuilding, the archived v19 launcher, plus the
-# documentation, data mappings and tooling authored for this project.
+# This repository tracks authored reconstruction source, experiments, research
+# and engineering tooling, plus narrowly specified legacy reference inputs.
+# ADR 0009 governs the tracked exceptions; ADR 0008 governs reconstruction.
 #
 # Everything else stays in the local archive, which lives OUTSIDE this working
 # tree and is never part of Git:

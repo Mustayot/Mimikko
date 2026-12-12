@@ -1,5 +1,7 @@
 # Third-party material and tracking verdicts
 
+The original class-by-class assessment below predates the private-remote tracking decision. ADR 0009 supersedes its storage and remote restrictions only for the explicitly tracked paths and existing private remote. No license or distribution authorization is implied; the rights and confidentiality cautions remain applicable. Consult ADR 0009 and the current ignore rules for actual tracking policy.
+
 ## 1. Position: a private repository does not resolve third-party copyright
 
 This repository exists to study a proprietary Android application. Almost none of

@@ -1,5 +1,7 @@
 # Environment setup
 
+Scope: legacy build and analysis tooling. For experimental Android source builds use [the Gradle experiment](../../experiments/gradle-recovery/README.md); the formal app build is not present yet.
+
 The toolchain is deliberately small and every piece of it is pinned. This document
 says what to install, where each piece comes from, how to prove the installation is
 correct, and which environment variables the tooling reads.

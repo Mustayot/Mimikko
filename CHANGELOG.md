@@ -12,6 +12,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Added
 
+- Canonical [product vision](docs/product/vision.md) for faithful restoration, independent operation, non-commercial features and optional character AI.
 - Development routing, coding conventions, validation matrix and decision index.
 - [Repository and legacy CI](docs/development/build-and-test.md#ci-and-evidence) with input checks, comparator controls and a fresh unsigned rebuild.
 

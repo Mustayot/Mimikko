@@ -1,14 +1,16 @@
 # AGENTS.md
 
-Maintenance guide for humans and agents working in Mimikko. The objective is a maintainable Android application that reproduces the original user experience. The legacy implementation is an evidence source, not the new application.
+Maintenance guide for humans and agents working in Mimikko. The objective is the non-commercial, faithful and independently usable reconstruction defined in the [product vision](docs/product/vision.md). Optional AI is an extension, not a prerequisite. The legacy implementation is an evidence source, not the new application.
 
 ## 1. Start here
 
-Read the issue, relevant comments, existing PR and actual checkout. Record the starting commit and worktree state. Use [CONTRIBUTING.md](CONTRIBUTING.md) for Git and review, [build and test matrix](docs/development/build-and-test.md) for validation, [coding style](docs/development/coding-style.md) for implementation, and [agent workflow](docs/development/agent-workflow.md) for work routing. For remote-only work, pin the remote revision.
+Read the [product vision](docs/product/vision.md), issue, relevant comments, existing PR and actual checkout. Record the starting commit and worktree state. Use [CONTRIBUTING.md](CONTRIBUTING.md) for Git and review, [build and test matrix](docs/development/build-and-test.md) for validation, [coding style](docs/development/coding-style.md) for implementation, and [agent workflow](docs/development/agent-workflow.md) for work routing. For remote-only work, pin the remote revision.
 
 ## 2. Engineering direction
 
 Follow [ADR 0008](docs/decisions/0008-reconstruction-route.md) and the [recovery status](docs/research/recovery-status.md). Reuse the identified Launcher3 base and reconstruct first-party behavior as maintainable source. Hybrid integration and recovered Java are transition tools, not evidence of a completed application. Change architecture when evidence warrants it; record a superseding decision rather than silently contradicting an ADR.
+
+Product fidelity concerns user-visible behavior, not mandatory preservation of the legacy architecture. Evaluate changes against the product vision; avoid narrowing the feature scope to fit the current implementation. Preserve core operation without original services or AI. Report unmet product outcomes rather than silently dropping them.
 
 ## 3. Repository ownership
 

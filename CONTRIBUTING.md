@@ -1,6 +1,6 @@
 # Contributing to Mimikko
 
-Read [AGENTS.md](AGENTS.md) first. The goal is a maintainable reconstructed Android application; preserve the legacy baseline and respect [third-party notices](THIRD_PARTY_NOTICES.md).
+Read [AGENTS.md](AGENTS.md) first. The [product vision](docs/product/vision.md) defines the intended product; engineering choices should serve it. Preserve the legacy baseline and respect [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Branches and reviews
 

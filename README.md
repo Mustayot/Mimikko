@@ -1,6 +1,8 @@
 # Mimikko
 
-Mimikko is a private Android application reconstruction project. Its goal is a buildable, maintainable home-screen replacement with a Live2D character companion that reproduces the original application's user experience, including its launcher and first-party features.
+Mimikko is a private, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The goal is a faithful, broadly compatible, maintainable application that can operate independently of the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
+
+The [product vision](docs/product/vision.md) defines the intended experience, non-commercial operation, compatibility, independence and acceptance outcomes.
 
 The archived implementation and research are references for that goal, not the destination. The selected route is [ADR 0008](docs/decisions/0008-reconstruction-route.md): reuse the identified AOSP Launcher3 base, implement the first-party layer as maintainable source, and use hybrid integration during reconstruction where necessary.
 
@@ -17,6 +19,7 @@ The archived implementation and research are references for that goal, not the d
 | --- | --- |
 | `archived/decoded/`, `baseline/`, `upstream/`, `dependencies/framework/` | Preserved legacy implementation and comparison inputs |
 | `reference/` | Generated, non-authoritative Java reading aid and symbol annotations |
+| `docs/product/` | Product requirements, priorities and acceptance outcomes |
 | `docs/architecture/` | Legacy architecture and integration evidence |
 | `docs/research/` | Findings, experiments and feature recovery status |
 | `docs/decisions/` | Architectural and engineering decisions |

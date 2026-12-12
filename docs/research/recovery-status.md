@@ -1,6 +1,6 @@
 # Recovery status
 
-This is the recorded reconstruction research snapshot, not a release or a fresh test report. The ongoing product objective is the maintained application specified in ADR 0008. The formal root app project is absent at the start of issue #1.
+This is the recorded reconstruction research snapshot, not a release or a fresh test report. The ongoing product objective is defined in the [product vision](../product/vision.md); ADR 0008 records the selected engineering route. The formal root app project is absent at the start of issue #1.
 
 What has actually been rebuilt, what has only been *understood*, and what is
 still reachable only through the frozen smali. Nothing in this document claims a

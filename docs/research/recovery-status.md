@@ -1,120 +1,58 @@
 # Recovery status
 
-This is the recorded reconstruction research snapshot, not a release or a fresh test report. The ongoing product objective is defined in the [product vision](../product/vision.md); ADR 0008 records the selected engineering route. The formal root app project is absent at the start of issue #1.
+**No maintained launcher or supported device configuration is demonstrated here.** [verified] The tree at `db4587d` has no root `app/`. The [experimental manifest](../../experiments/gradle-recovery/app/src/main/AndroidManifest.xml) declares no activity. Its [probe](../../experiments/gradle-recovery/app/src/main/java/com/mimikko/recovery/RecoveryProbe.java) reads fields, not a desktop or a character.
 
-What has actually been rebuilt, what has only been *understood*, and what is
-still reachable only through the frozen smali. Nothing in this document claims a
-behaviour that ran, because no build of this pass ran on a device
-(`../development/known-limitations.md` §1).
+The [product vision](../product/vision.md) defines success. This page tracks the distance to it. The [v19 archive](../../archived/README.md) is a modified build, not a specification of the original service. A fixed level label, a patched outfit list or a missing web page tells us what that build contains, not how the original experience should behave.
 
-## 1. How to read the status column
+## Feature coverage
 
-| Status | Means |
-|---|---|
-| `documented` | The behaviour is reconstructed in `docs/` with evidence, down to classes and methods. No source exists for it. |
-| `source-ready` | Recovered Java exists and compiles in isolation (javac, no `android.*`). Not integrated, not run. |
-| `legacy-only` | Reachable only through `archived/decoded`. Nothing outside the frozen tree describes it beyond a summary. |
-| `blocked-upstream` | The behaviour depends on a `mimikko.cn` service that no longer exists. It cannot be restored, only replaced. |
+**Current status for every restoration row: research only; product runtime NOT_RUN.** The middle column reports historical findings [reported]. A code path suggests a dependency; it does not prove a screen worked. The right column states what a maintained implementation must demonstrate, not what the archive is known to do.
 
-`documented` is the normal state after this pass: that research pass delivered
-understanding plus a route, not a finished application
-(`../decisions/0008-reconstruction-route.md`).
+| User journey | Reference and dependency | Acceptance example |
+| --- | --- | --- |
+| First run and Home | [Home entry and setup](../architecture/overview.md) §§1, 3, 4.1 | Start offline without an account, choose Home, open an app, return and change the default launcher back |
+| Workspace and drawer | [Fork customizations](launcher-upstream-identification.md) §§7.4–7.7 | Arrange icons and hotseat, use preset and custom folders, hide and restore an app, exercise gestures, menus, widgets and wallpaper; reopen with layout intact |
+| Companion on the workspace | [Full-screen widget layer](launcher-upstream-identification.md) §7.3 and [render loop](character-system-recovery.md) §2 | See the character on Home; tap a hit area, swipe the desktop, launch an icon and return without input conflicts, duplicated audio or a frozen pose |
+| Motion, speech and appearance | [Touch, voice, lip sync and skins](character-system-recovery.md) §§3–4; [patched selection](network-data-recovery.md) §6 | Compare reaction, timing and voice with the reference; switch available characters, outfits and colors, restart and verify the selection; distinguish missing assets from playback failure |
+| Preferences and utilities | [Settings and module inventory](../architecture/overview.md) §3 | Restore themes, assistant preferences and backup settings; check notes, to-dos, schedules, alarms, photos, filters, eye shield, floating controls and task tools separately |
+| Widgets and service cards | [Plugin and assistant integration](launcher-upstream-identification.md) §§7.6, 8.3; [external weather dependency](network-data-recovery.md) §6 | Exercise assistant cards, weather and city selection; deny location or disconnect a provider without blocking the desktop |
+| Profile and catalog | [Account and content dependencies](network-data-recovery.md) §§5–7 | Save a local name and avatar, browse available content and reopen without vendor authentication; make missing downloads explicit |
+| Character progression | [State consumers](character-system-recovery.md) §3.7 and [assistant rows](network-data-recovery.md) §6 | Exercise affection, energy, levels, nickname and voice choices; earn and claim a reward, restart and confirm the change happened once |
+| Check-ins and missions | [Server-driven activities](network-data-recovery.md) §§6–7 | Exercise check-in history, make-up, tasks and any non-monetary reward draws against independent state, including a repeated action |
+| Browsing and sharing | [Remote pages](network-data-recovery.md) §7 and [feature modules](../architecture/overview.md) §3 | Account for wallpaper gallery, notices, news, recommendations, daily sharing, entertainment, mini-game entry and help; distinguish replacement content from unavailable originals |
+| Store and membership surfaces | [Legacy storefront and account paths](network-data-recovery.md) §§6–7 | Use permitted content for free, directly or via clearly labeled local simulation; cancellation changes nothing, successful selections persist and no payment service is contacted |
 
-## 2. Feature by feature
+Optional AI is outside the restoration rows. If provided, compare the same Home and companion flows with AI absent, disabled and unavailable. Check any conversation, memory or proactive behavior separately against the [optional character requirements](../product/vision.md#optional-character-intelligence).
 
-| Area | Status | What exists | Where |
-|---|---|---|---|
-| Desktop core (workspace, hotseat, folders, widgets, wallpapers, gestures, all-apps) | `documented` + upstream identified | AOSP Launcher3 `android-8.1.0_r1` pinned; 310 upstream files identifiable; the 63 first-party call edges are the integration surface | `launcher-upstream-identification.md` §1–§5 |
-| Hidden-apps / folder presets | `documented` | Preset folders come from a custom `res/xml/h.xml` parsed by `MimikkoLayoutParser` (`<folders>` / `<folderapp>`, 8 folders, 119 apps); the "hidden apps" model is `favourites`-row insertion and deletion, not a filter list | `launcher-module-notes.md` §4, `launcher-upstream-identification.md` §7.9 |
-| Character rendering (Live2D) | `documented` | Cubism 2 Java SDK, self-reported `2.0.06`, default draw method 2.1; 51 classes across `jp/live2d` (vendor, no `.source`) and `com/mimikko/live2d` (first-party port); GLES1 `GL10` path; manual frame limiting in `view/b.onDrawFrame` | `character-system-recovery.md` §1–§4 |
-| Model loading pipeline | `documented` | Decrypt → parse setting → moc → texture → physics → hit areas → pose, in that order, with the enclosing methods named | `character-system-recovery.md` §2.2 |
-| Motion playback and lip sync | `documented` | Lip sync works by rewriting the `sounds` path segment to `lipsync` and the `.ogg` extension to `.mtn`; the alternative implementation returns `null` unconditionally, so the rewrite always wins | `character-system-recovery.md` §5 |
-| Expressions | `documented`, effectively dead | `framework/c.S` has **0** call sites in the tree, so an `.exp.json` would never be loaded | `character-system-recovery.md` §5 |
-| Skin / costume switching | `documented` | Bundle structure: 779 entries, 9 skins, all layout-gated; AES-128-CBC per entry, cover PNG in the clear | `character-system-recovery.md` §6, `../../data/contracts/asset-formats.md` |
-| Affection / energy state | `documented`, unread by the renderer | Present in `ServantItemModel`, `RewardInfo`, `ServantStatus`; no Live2D class or servant service reads them | `character-system-recovery.md` §5 |
-| Network contracts | `documented` + verified complete | 116 endpoints across 9 service interfaces, 0 discrepancies against the recorded contract; four distinct body shapes behind one envelope | `network-data-recovery.md` §2, `../../data/contracts/endpoint-coverage.md` |
-| Local persistence | `documented` | 17 preference files (14 first-party, 3 library), 169 key literals, 8 requery entities, 9 databases, 6 content providers | `network-data-recovery.md` §4 |
-| Offline launch and desktop use | `documented` | Desktop, icons, wallpapers, widgets, hidden apps, eye-protection, notes, schedule and skinning run without any server | `network-data-recovery.md` §5 |
-| Nickname, VIP, assistant list, skin list | `documented`, patched | These survive only because of 13 `# PATCH` sites across 7 files. The offline behaviour is a *patch*, not a design | `network-data-recovery.md` §5 |
-| Login, sign-in, store, check-in, voice packages, assistant level/affection rows, rewards | `blocked-upstream` | The client walks the whole path and the server is gone. Restoring the experience requires separately designed local behavior or a replacement service; neither is established by the legacy rebuild | `network-data-recovery.md` §5, `../../docs/architecture/network-and-protocols.md` §4 |
-| Pure-logic classes (beans, utilities) | `source-ready` | `RewardInfo` and the log utility compile to **0** errors once `-sourcepath` is pointed at the tree | `source-recovery-pipeline.md` §2.1 |
-| Readable semantic reference | `documented` + generated | For the 143 classes the symbol map touches, `tools/analysis/reference-src.py join` writes a reference view outside Git: the recovered Java with an English header naming the class, its status, the recovery source and every mapped member with its semantic name and confidence (141 files, reproducible — `verify` reports `missing=0 stale=0`) | `../../data/mappings/reference-src-summary.json`, `../../data/mappings/symbols/README.md` |
-| Android-facing classes (activities, presenters) | `legacy-only` | They fail only on the absent `android.jar`; 18 residual errors in the representative activity are all `android.*` cascades | `source-recovery-pipeline.md` §2.1 |
-| Whole-application source build | Experimental packaging and sample compile evidence only | A real AGP 9.1.0 / Gradle 9.5.0 build assembles an 844,857-byte debug APK (`compileSdk 34`, `minSdk 19`, `targetSdk 28`, `classes.dex` 2,419,884 B). On a reproducible 355-class sample, 252 classes compile with `android.jar` + `-sourcepath` (70.99 %) and 80 (22.54 %) with `android.jar` alone | `source-recovery-pipeline.md` §2, §3.4, `../../experiments/gradle-recovery/README.md` |
+## How to update a row
 
-## 3. What "restored" would have to mean
+Split a family into individual journeys as evidence arrives. Keep untested siblings visible. Link the implementation and the [runtime record](../development/build-and-test.md#product-runtime-evidence) next to the affected journey. Distinguish:
 
-Four separate thresholds. The pass reaches the first fully, the second and third
-for a measured fraction of the tree, and the fourth only in its static half:
+- **Reference:** original observation, patched behavior, static inference or unknown. Name the version and evidence. For example, a profile display name is not the character's voice nickname.
+- **Delivery:** missing, implemented but untested, observed match, independent equivalent, intentional change or blocked. Explain any difference, unavailable material and remaining user impact. A local rule for affection is a replacement unless the original rule is evidenced.
+- **Verification:** record PASS, FAIL or NOT_RUN for the specific build, flow and configuration. A replacement can pass its own test without establishing historical parity. Add newly discovered features here rather than treating this list as complete.
 
-1. **Understood** — the behaviour is written down with evidence. Reached for the
-   areas in §2 marked `documented`.
-2. **Rebuildable as source in isolation** — recovered code compiles. Reached for
-   252 of a reproducible 355-class first-party sample (70.99 %) with `android.jar`
-   and `-sourcepath`, and for every interface, bean, adapter and utility in that
-   sample before the strata are weighed.
-3. **Integrated and packaging** — new source in an Android package, built by real
-   Android tooling. Reached as a *mechanism* twice over: the hybrid merge into the
-   baseline `classes.dex`, and an AGP 9.1.0 build producing an 844,857-byte debug
-   APK. Demonstrated with probe classes, not yet applied to a feature.
-4. **Behaviourally equivalent** — differential tests pass. Reached for the
-   *static* half only: `tests/behaviour/Test-ApkSurface.ps1` asserts, and passes,
-   that the rebuilt package keeps the baseline's manifest surface (identity,
-   36 permissions, 120 activities, 12 services, 6 providers, 3 receivers, ABIs)
-   and its whole public API surface (16,160 class descriptors with every
-   public/protected member signature) with **zero** differences, and that the
-   comparator fails when pointed at a different application (34,530 differences,
-   exit 1) `[verified]`. The runtime half — does it launch, render, request
-   permissions, play the character — is still unobserved: no build from this
-   project has run on a device.
+## Engineering evidence
 
-## 4. Remaining risks
+These results concern different artifacts. None advances a feature row by itself.
 
-| Risk | Consequence | Mitigation in place |
-|---|---|---|
-| No Android SDK on the host | The full source build cannot be attempted here at all | Two working SDKs were found outside the environment (`ANDROID_HOME` is stale), and the AGP build now runs offline against a Gradle 9.5.0 distribution and a populated plugin cache; the paths are recorded in `source-recovery-pipeline.md` §1 |
-| Live2D Cubism 2 is an unsupported generation; the `.cmo3` authoring files exist nowhere in scope | A future engine upgrade is mostly an art rework, not a code port; 9 `.moc` files exist and must be redrawn | `IPlatformManager` (`framework/b`) is a ready seam; no licence text ships in the tree, and Cubism 2.x support status is `[unverified]` |
-| Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Measured and bounded: identical resource sets link to identical ids, but inserting one string moves every later id; `aapt2 --stable-ids` fed a file built from the shipped table restores the factory ids exactly. Route decision 0008 item 5 requires that file on every link. The complete file now exists (`scripts/stable-ids.py`, 7,895 entries) and a whole-set link reproduces the shipped table entry for entry (`source-recovery-pipeline.md` §3.5.1) |
-| 32-bit native libraries only | A 64-bit-only device cannot install any build, rebuilt or not | Unchanged by this project; documented in `../architecture/rendering-live2d.md` §7 |
-| The signing key is lost | No in-place upgrade, ever | Unchanged; documented in `../development/known-limitations.md` §1 |
-| No device | The runtime half of behavioural equivalence is unobservable: launch, rendering, permission prompts, voice playback | The static half is now a gate (`tests/behaviour/`), so a rebuild cannot silently lose a component, a permission or a public member; the device steps stay in `review-report.md`'s design |
-| 21,828 first-party methods have no recorded semantic status | Reading the first-party layer still means reading smali | `semantic-map-coverage.md` §5 states the gap and orders the work that closes it |
+| Evidence [reported] | What the result supports | What remains open |
+| --- | --- | --- |
+| [Launcher3 comparison](launcher-upstream-identification.md) §§7–10 | An Android 8.1 reuse base with additional compatibility classes and fork changes | File matches do not prove identical method bodies or modern device support |
+| [Semantic mapping](semantic-map-coverage.md) §§4–5 and [generated view](../../reference/README.md) | Names and partial member annotations aid inspection | A mapped name is not a tested implementation |
+| [Compile sample](../../experiments/gradle-recovery/reports/compile-rate.md) and [method](source-recovery-pipeline.md) §3.4 | With platform and source paths, 252 of 355 sampled files had no diagnostics attributed to them; 80 without the source path | The dependency closure still failed; neither figure estimates product completion |
+| [Gradle and hybrid probes](source-recovery-pipeline.md) §§2, 4.1 | Separate debug packaging and cross-DEX reference experiments | No combined launcher, integration of a user journey or device result |
+| [Resource reconciliation](../../experiments/gradle-recovery/reports/resource-table-reconciliation.md) | 7,895 public IDs plus eight private entries accounted for in a 7,903-entry comparison | Java symbol generation still encounters keyword names |
+| [Legacy checks](../development/build-and-test.md) and [static surface](../../tests/behaviour/README.md) | Payload or interface comparisons for specified inputs only | Neither signing continuity nor runtime behavior |
 
-## 5. What to do next, in order
+## First useful comparison
 
-1. ~~Freeze a complete `--stable-ids` file for all 7,895 shipped resource ids, then
-   link the whole resource set through it and diff the resulting table against the
-   shipped one.~~ **Done**: `scripts/stable-ids.py` generates the 7,895-entry file,
-   `scripts/resource-table-link.ps1` links all 2,353 compiled units and reconciles every
-   entry, and the result equals the shipped table, 7,903 of 7,903 with none added,
-   missing or renumbered (`source-recovery-pipeline.md` §3.5.1,
-   `../../experiments/gradle-recovery/reports/resource-table-reconciliation.md`). The
-   remaining work in this area is the `R` class, which aapt2 cannot emit for this table
-   because sixteen resource names are Java keywords.
-2. Convert the 92 Launcher3 classes with first-party call edges, one at a time,
-   against the checked-out upstream `android-8.1.0_r1` source
-   (`tools/analysis/upstream-match.py` resolves each file to a class), and
-   re-verify entry equivalence after each. Eight classes in that package come from
-   `android-7.1.2_r1` and one from `android-9.0.0_r1`, so they must be taken from
-   the generation they came from, not from 8.1.
-3. Rebuild the character layer against the documented pipeline, starting with
-   model loading and the frame loop, because that is where the 51 classes and
-   their 16,560 instructions concentrate.
-4. Attach a 32-bit-capable device and run `tools/device/device-smoke.ps1` on a
-   signed build. Until then no claim in this repository may say "works".
+Start with a small **offline Home round trip**. On an isolated test profile, select the reconstructed launcher, place an icon, interact with the character, open the app, return Home and restart. Check layout, interaction and saved appearance again. Use permitted local content and identify any stand-in. This crosses the launcher/character boundary that a standalone viewer misses, without waiting for accounts, online replacements or AI.
+
+This is a suggested integration check, not a reduction in scope or a new architecture decision. Follow [ADR 0008](../decisions/0008-reconstruction-route.md) for the route and [known limitations](../development/known-limitations.md) for unresolved constraints.
 
 ## Sources
 
-- `character-system-recovery.md` §1–§6 — engine identity, class counts, rendering
-  chain, lip sync, expressions, bundle structure, upgrade assessment.
-- `network-data-recovery.md` §2, §4, §5 — endpoints, persistence inventory,
-  offline capability per feature.
-- `launcher-upstream-identification.md` §1–§5, §7.9 — version pin, file
-  accounting, first-party edges, the `.source`-name warning.
-- `source-recovery-pipeline.md` §1–§4 — toolchain inventory, compile results,
-  resource-id measurement, hybrid result.
-- `../decisions/0008-reconstruction-route.md` — the route these priorities follow.
-- `semantic-map-coverage.md` §4–§5 — what is named and the honest gap.
-- `../development/known-limitations.md` §1–§2 — the device, SDK and JDK gaps.
-- `../../data/contracts/endpoint-coverage.md`, `asset-formats.md` — the contract
-  detail behind the network and asset rows.
+- [Product outcomes and acceptance](../product/vision.md); repository root at `db4587d` (`git ls-tree --name-only db4587d`); [experimental build](../../experiments/gradle-recovery/app/build.gradle), manifest and probe linked above.
+- [Legacy module map](../architecture/overview.md) §§1–4, [launcher study](launcher-upstream-identification.md) §§7–10, [character study](character-system-recovery.md) §§2–4, 6 and [network study](network-data-recovery.md) §§5–7, 10.
+- [Source recovery](source-recovery-pipeline.md) §§2–4 and linked experiment reports; [engineering foundation](../decisions/0010-engineering-foundation.md).

@@ -24,15 +24,17 @@ The scope includes every recoverable user-facing capability, including the follo
 | Online experiences | Recoverable equivalents for original galleries, announcements, check-ins, missions and other service-backed features |
 | Store and virtual economy | Free access to legitimately available content, or an optional local simulated economy |
 
-Use the [recovery status](../research/recovery-status.md) and [offline feasibility research](../research/offline-feasibility.md) to discover the actual legacy surface and dependencies. Preserve the distinction between an observed original behavior, a recovered approximation, an intentional improvement and a capability whose original content is unavailable.
+Track individual journeys in [recovery status](../research/recovery-status.md#feature-coverage). Use the original experience as the reference where it can be established. Record which version was observed: the [archived v19 build](../../archived/README.md) includes modifications. A workaround in that build is neither proof of the original behavior nor a requirement to reproduce the workaround.
 
-No genuine payments, ads, subscriptions or monetary paywalls belong in the product. Storefronts, virtual balances, unlocks and purchase flows may be reproduced as transparent, local simulations with no real financial transactions, or replaced by direct free access to content that the project is entitled to use. Do not contact legacy payment systems or represent simulated transactions as real. Missing or unavailable assets remain explicit gaps; the product goal does not authorize acquiring or distributing material without permission.
+Preserve the purpose of an entry point even when its service is missing. A wallpaper catalog needs browsable content and a working selection, not just the old menu. An independently authored catalog can restore that function without recovering the original collection. Record both results.
+
+No genuine payments, ads, subscriptions or monetary paywalls belong in the product. For content the project is entitled to use, offer direct free access or reproduce the storefront, virtual balance, top-up and purchase experience as a clearly labeled local simulation. Simulated credit has no monetary value and cannot confer any real account entitlement. Do not contact legacy payment systems or represent simulated transactions as real. Missing or unavailable assets remain explicit gaps; the product goal does not authorize acquiring or distributing material without permission.
 
 ## Optional character intelligence
 
 AI is an optional extension of the existing character experience, not a separate product and not a prerequisite for restoration. Natural-language conversation, character-consistent responses, persistent memory, contextual awareness and proactive interaction are possible extensions. Integrate them through the character's familiar voice, expression, animation and desktop interactions where appropriate.
 
-A user who has not configured an AI provider, disables AI, or loses connectivity must still be able to use the reconstructed launcher, character interactions and other core non-AI functions. Model selection, inference architecture, memory design and voice integration remain engineering decisions. Device context and personal data require appropriate permissions and user control; remote AI use must not become a hidden dependency of the original experience.
+A user who has not configured an AI provider, disables AI, or loses connectivity must still be able to use the reconstructed launcher, character interactions and other core non-AI functions. Model selection, inference architecture, memory design and voice integration remain engineering decisions. Keep access to device context and personal data under user control. Explain what a remote feature would send before enabling it, respect refusal and let users inspect and clear any retained character memory. Disabling AI must not erase ordinary progression.
 
 ## Decision priorities
 

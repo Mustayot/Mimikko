@@ -50,6 +50,28 @@ The index/symbol suites may need the external index. The surface suite needs its
 
 The [Gradle experiment](../../experiments/gradle-recovery/README.md) documents the experimental build; no root application build command exists yet.
 
+## Product runtime evidence
+
+For changes to a user journey, update its [coverage row](../research/recovery-status.md#feature-coverage). Record observations in the PR or an existing test report. Keep a durable summary of the tested configurations and gaps with the row. Do not create a second feature list.
+
+| Record | Include |
+| --- | --- |
+| Build and comparison | Revision, artifact type, clean install or upgrade, reference version and whether it was modified; state when no reference is available |
+| Configuration | Android version/API, device family or emulator image, ABI, display size/density, relevant permissions and Home role; no device identifiers |
+| Conditions | Fresh or existing local state, permitted content or test substitute, connectivity, replacement services and AI state |
+| Outcome | Steps, expected and observed behavior, PASS / FAIL / NOT_RUN, intentional differences, unresolved gaps and retest scope |
+
+Separate a reference run from a candidate run. Compare the screen, gestures, timing, audio, saved state and return path relevant to the change. Use an isolated test device or profile with a fallback launcher; do not replace a personal installation or assume its data will migrate. Keep raw captures private under the [sensitive data policy](sensitive-data-policy.md).
+
+For restoration acceptance, run the applicable cases separately:
+
+1. **Independent core.** Start from clean state with no network, original account, warmed cache or configured AI. Exercise [Home and companion together](../research/recovery-status.md#first-useful-comparison), then reopen with saved settings. Repeat after loss of connectivity. A cached session alone does not demonstrate an independent first run.
+2. **Replacement features.** Keep original services unavailable. Exercise both success and loss of the replacement, missing content and denied optional permissions. Check that a failed optional feature leaves Home usable. For direct access or simulated commerce, verify the resulting local state, cancellation and restart, and check that no payment integration or real transaction is involved.
+3. **Compatibility.** Vary the Android version, manufacturer, ABI and display configuration behind each support claim. Check layout, touch targets, lifecycle and return from other apps. Identify emulation explicitly; a result for one image does not establish manufacturer coverage. Retain failures alongside passes.
+4. **Optional AI, only if offered.** With controlled test data check opt-in, refusal, disabling, provider failure and memory removal. Repeat the baseline without AI; ordinary character state and interactions must survive.
+
+Use a row per tested configuration, not a promise derived from a manifest. These are release-level comparisons; a prose edit does not require a device run.
+
 ## CI and evidence
 
 [verified] The [quality workflow](../../.github/workflows/quality.yml) runs on pull requests, pushes to `main` and manual dispatch. A newer run supersedes an older one for the same event and PR or ref. Read the job results for the **current revision**. A skipped job, canceled run or missing check supplies no evidence.
@@ -77,5 +99,6 @@ Do not refresh the [input lock](../../tools/verification/ci.py) to silence a fai
 
 ## Sources
 
+- [Product acceptance](../product/vision.md#acceptance) and [feature coverage](../research/recovery-status.md#feature-coverage).
 - [Existing test mechanics](testing-and-verification.md), [build tests](../../tests/build/README.md), [surface tests](../../tests/behaviour/README.md), [build guide](build-guide.md).
 - [Recovery route](../decisions/0008-reconstruction-route.md), [tracking policy](../decisions/0009-track-the-build-inputs-in-the-private-remote.md).

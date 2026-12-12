@@ -146,11 +146,25 @@ index). `com.android.launcher3.Launcher` references
 from an AOSP class to any single `com.mimikko.*` type, which is why the drawer is
 the most tightly coupled surface `[verified]` (call-edge count per callee).
 
-Un-hiding/hiding is a **model** operation, not a package-manager one:
-`customization/model/a AppHiderModel` filters results before they reach
-`AllAppsList`, and `customization/b MimikkoAllAppsList` applies the filter again
-for the workspace `[inferred]` from class roles; the `apphider` UI classes only
-manage the password gate and the list.
+Hiding is a **favourites-row** operation, not a package-manager one
+`[verified]` from the members: `customization/model/a AppHiderModel` builds
+favourites `ContentValues` for a `ComponentName` + `UserHandle` pair
+(`b(ComponentName,UserHandle,Z)ContentValues`), adds and removes those rows
+through a `Handler` (`a`/`f`/`aI`/`c`) and keeps a `HashSet` of affected keys
+(`alu()`); `customization/b MimikkoAllAppsList` adds entry points that take the
+hidden-item contract `IAppInfo` on top of the AOSP `AllAppsList`
+`[verified]` for the signatures, `[inferred]` for the user-visible effect.
+
+Warning for anyone reading this area: the `.source` names overstate the code.
+`customization/apphider/c` is a file called `Manager.java` that declares a
+ten-method 2-D grid interface (`getRowCount`/`getColumnCount`/`getSize`,
+`bs`/`bt` to read a cell, `aB`/`c`/`d` to write one, `clear`, `akc`) and has
+**zero implementers, zero type references and zero call sites** in the dex — it
+is not a hidden-app registry, and nothing in the build uses it
+`[verified]` by `code-index.py` reference and caller queries.
+`customization/shadowlayer/b` (`ShadowLayerManager`) likewise holds a list of
+presenters and broadcasts one alpha value; it does not own a shadow bitmap
+`[verified]`.
 
 ## 5. The façade every component talks to
 

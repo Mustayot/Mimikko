@@ -36,7 +36,7 @@ patched release, not a fork.
 | What has been proven, and how? | `docs/research/*.md` plus `docs/research/evidence-index.md` for where the raw evidence sits. |
 | What are the exact wire fields? | `data/contracts/retrofit-endpoints.json`, `servant-beans.md`, `status-constants.md`, `asset-formats.md`. |
 | How do I build, sign and compare? | `docs/development/build-guide.md`; the scripts in `tools/build/` are the executable truth. |
-| Why is the repository shaped this way? | `docs/decisions/0001`–`0006`. |
+| Why is the repository shaped this way? | `docs/decisions/0001`–`0008`. `0007` defines where reconstruction work lives; `0008` records the chosen rebuild route. |
 | What is still broken or unproven? | `docs/development/known-limitations.md`. Read it before you claim anything works. |
 | Which facts about the frozen tree are pinned? | `archived/README.md` and `tests/build/Test-ArchivedDecoded.ps1`. If the two disagree, the test is right and the document is stale. |
 | What is the machine-readable structure of the whole tree? | The code index at `<local>/index/mimikko-index.sqlite`, built by `tools/analysis/code-index.py build`; its contents and measured numbers are in `docs/research/code-index.md`. Regenerate it, never commit it. |
@@ -44,8 +44,10 @@ patched release, not a fork.
 | Which classes are third-party and which are business code? | `data/contracts/dependencies.json` (per-class verdicts, tool-generated) with `docs/research/business-code-scope.md` for the reasoning and the scope numbers. |
 | What does the rebuild look like so far, and what failed? | `experiments/<name>/README.md` for each experiment, and `docs/research/source-recovery-pipeline.md` for the compile results and blockers. `app/` holds the formal source once a route is chosen, and does not exist before that. |
 
-`archived/decoded/` is the only buildable thing in the repository. `docs/`,
-`data/`, `tools/` and `tests/` are authored material.
+`archived/decoded/` is the only tree that builds into the shipped application.
+`docs/`, `data/`, `tools/` and `tests/` are authored material; `experiments/` holds
+builds that answer a question rather than produce a release, and `app/` holds the
+formal source once a route is chosen.
 
 ## 4. `archived/decoded` is frozen
 

@@ -123,9 +123,13 @@ authored entries it exists to measure.
 
 ## Coverage
 
-`coverage` joins the map against the code index by the canonical `id`, so a map
-that drifts is caught: an id present in the map but absent from the index is
-reported as unknown and makes the command exit non-zero.
+`coverage` joins the map against the code index by an identifier the tool
+**recomputes** from `owner`, `name` and `descriptor`, never by trusting the stored
+`id` field. `validate` and `merge` therefore reject a file whose declared `id`
+disagrees with its own fields, which is how a stale copy of a module file gets
+caught instead of silently becoming a second, unreachable key. An id present in
+the map but absent from the index is reported as unknown and makes the command
+exit non-zero.
 
 ## Sources
 

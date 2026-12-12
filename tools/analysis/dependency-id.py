@@ -20,6 +20,11 @@ name:
   supertype        its super class or interface already belongs to a library
   inbound-cohesion library classes reference it and app classes do not
   inner-of         it is an inner class or a lambda of an attributed class
+  renamed-copy     it simulates a same-named class that still lives inside a library
+                   package: the same `.source`, the same superclass and most of the
+                   same method names. This is the only detector that also works in
+                   the other direction - a library file copied into `com.mimikko.*` -
+                   and it is what keeps a package name from being evidence by itself.
   app-symbols      it references `com.mimikko.*` types, calls or fields
   app-inbound      `com.mimikko.*` classes reference it
   chinese-copy     it carries Chinese string literals (in-app copy)
@@ -166,6 +171,26 @@ LIBRARIES = [
                         "`VERSION_NAME` is `2.7.6` - the application's own version - "
                         "which is evidence of an in-tree fork rather than of the AOSP "
                         "base the fork started from.",
+    },
+    {
+        "id": "android.support:drawerlayout",
+        "name": "Support Library DrawerLayout / ViewDragHelper (copied into the app "
+                "package and patched)",
+        "category": "opensource-dependency",
+        "prefixes": [],
+        "upstream": "com.android.support:support-compat (android.support.v4.widget)",
+        "licence": "Apache-2.0",
+        # Landmark class names: the copy has no package of its own to match on, so the
+        # family is recognised by the twin these class names resolve to.
+        "class_names": ["DrawerLayout", "ViewDragHelper", "OverScrollHelper"],
+        "notes": "Not in a library package: the pair was copied into "
+                 "`com.mimikko.mimikkoui.launcher3.views` under the app's own package "
+                 "name and edited there. It is identified by simulation against its "
+                 "upstream twin, never by its location: 66 of 70 method names are "
+                 "shared with `android.support.v4.widget.DrawerLayout` and 43 of 45 "
+                 "with `android.support.v4.widget.ViewDragHelper`, with the same "
+                 "superclass in both cases, and the copy adds `setTension` and "
+                 "`setOverScrollDistance` for the launcher's gesture drawer.",
     },
     {
         "id": "io.reactivex.rxjava2:rxjava",
@@ -738,17 +763,21 @@ class Model:
         self.applife_names: set[str] = set()
         self.families: dict[str, dict] = {}
         self.prefix_index: list[tuple[str, str]] = []
+        self.landmark_index: dict[str, str] = {}
         self.meta: dict[str, str] = {}
         self.path_to_descriptor: dict[str, str] = {}
         self.manifest_class_ids: set[int] = set()
         self.app_strings: set[str] = set()
         self._distinctive_cache: dict[str, bool] = {}
+        self.method_names: dict[int, set[str]] = collections.defaultdict(set)
+        self.twin_index: dict[str, list[int]] = collections.defaultdict(list)
         self._load_library_prefixes()
         self._load_classes()
         self._load_members()
         self._load_references()
         self._load_manifest()
         self._load_derived_indexes()
+        self._load_twin_index()
 
     def _load_derived_indexes(self) -> None:
         """Precompute the lookups the per-class detectors ask for constantly.
@@ -770,6 +799,29 @@ class Model:
                 if self.is_distinctive(value):
                     self.app_strings.add(value)
 
+    def _load_twin_index(self) -> None:
+        """Index namespace-attributed library classes by simple name and source stem.
+
+        This is what makes the reverse check possible: a library class copied into the
+        app's own package loses its package name but keeps its class name, its
+        `.source` file name, its superclass and most of its method names, so the
+        original in the library namespace can still be found and compared.
+        """
+        for row in self.conn.execute("SELECT class_id, name FROM methods"):
+            self.method_names[row[0]].add(row[1])
+        for record in self.classes.values():
+            if self.library_for_package(record.pkg) is None:
+                continue
+            keys = set()
+            base = record.simple_name.split("$")[0]
+            if len(base) >= 3 and NAME_SHAPE_RE.match(base):
+                keys.add(base)
+            if record.source_stem and record.source_stem not in NON_VOCABULARY_STEMS:
+                keys.add(record.source_stem)
+            for key in keys:
+                if record.id not in self.twin_index[key]:
+                    self.twin_index[key].append(record.id)
+
     def is_distinctive(self, value: str) -> bool:
         cached = self._distinctive_cache.get(value)
         if cached is not None:
@@ -787,6 +839,8 @@ class Model:
             self.families[lib["id"]] = lib
             for prefix in lib["prefixes"]:
                 self.prefix_index.append((prefix, lib["id"]))
+            for name in lib.get("class_names", ()):
+                self.landmark_index[name] = lib["id"]
         # Longest prefix wins, so `com/tencent/bugly` beats `com/tencent`.
         self.prefix_index.sort(key=lambda item: len(item[0]), reverse=True)
 
@@ -958,6 +1012,8 @@ class Classifier:
         self._name_vocab: dict[str, set[str]] = collections.defaultdict(set)
         self._string_vocab: dict[str, str] = {}
         self._string_families: dict[str, set[str]] = collections.defaultdict(set)
+        # Classes moved out of the app namespace because they simulate a library file.
+        self.copied: dict[int, str] = {}
 
     # -- pass 1 -------------------------------------------------------------
     def pass_namespace(self) -> None:
@@ -1008,10 +1064,18 @@ class Classifier:
             marks.append("manifest: declared as an application component")
         if self.model.resolve_applife(record):
             marks.append("applife: registered as an AppLifeModule")
-        app_symbols = sorted(t for t in record.out_refs if t.startswith("Lcom/mimikko/"))
+        app_symbols = sorted(
+            t for t in record.out_refs
+            if t.startswith("Lcom/mimikko/")
+            # A reference to a sibling in the same package says nothing: inner classes
+            # and package-private helpers reference each other everywhere, and counting
+            # them would make every copied library file look like app code.
+            and (self.model.by_descriptor.get(t) is None
+                 or self.model.by_descriptor[t].pkg != record.pkg))
         if app_symbols:
-            marks.append("app-symbols: references %d `com.mimikko.*` symbol(s), "
-                         "e.g. %s" % (len(app_symbols), app_symbols[0]))
+            marks.append("app-symbols: references %d `com.mimikko.*` symbol(s) outside "
+                         "its own package, e.g. %s"
+                         % (len(app_symbols), app_symbols[0]))
         app_callers = sorted(
             cid for cid in record.in_refs
             if self.model.is_app_package(self.model.classes[cid].pkg)
@@ -1030,6 +1094,133 @@ class Classifier:
                          % record.res_count)
         self._app_marks[record.id] = marks
         return marks
+
+    # -- library code living under an app package name ----------------------
+    def library_copy(self, record: ClassRecord) -> dict | None:
+        """Compare a class against same-named classes inside library packages.
+
+        The reverse direction of the whole analysis: a library file copied into the
+        app's namespace keeps its class name, its `.source` name, its superclass and
+        most of its method names, so it can be simulated against the original that is
+        still sitting in the library's own package. Method *names* survive ProGuard
+        because `-keep` rules for a vendored UI class keep its public API.
+        """
+        mine = self.model.method_names.get(record.id) or set()
+        if len(mine) < 3:
+            return None
+        keys = []
+        inner = "$" in record.simple_name
+        if inner:
+            # An inner class can only be matched by its full name. Matching an
+            # obfuscated `Foo$a` against the outer `Foo` produces coincidences: every
+            # inner of an `ErrorCode` enum "shares" `valueOf`/`values` with it.
+            if len(record.simple_name) >= 3 and NAME_SHAPE_RE.match(record.simple_name):
+                keys.append(record.simple_name)
+        else:
+            if len(record.simple_name) >= 3 and NAME_SHAPE_RE.match(record.simple_name):
+                keys.append(record.simple_name)
+            if record.source_stem and record.source_stem not in NON_VOCABULARY_STEMS:
+                keys.append(record.source_stem)
+        best = None
+        for key in keys:
+            for twin_id in self.model.twin_index.get(key, ()):
+                if twin_id == record.id:
+                    continue
+                twin = self.model.classes[twin_id]
+                if record.super != twin.super:
+                    continue
+                theirs = self.model.method_names.get(twin_id) or set()
+                if len(theirs) < 3:
+                    continue
+                shared = len(mine & theirs)
+                ratio = shared / len(theirs)
+                if shared < 3 or ratio < 0.5:
+                    continue
+                library_id = self.model.library_for_package(twin.pkg)
+                if not library_id:
+                    continue
+                # A family that only exists as a copy declares its landmark class
+                # names; the twin resolves to that family instead of to the library
+                # whose package happens to hold the original.
+                library_id = self.model.landmark_index.get(
+                    twin.simple_name.split("$")[0], library_id)
+                if best is None or (ratio, shared) > best[0]:
+                    best = ((ratio, shared), library_id, twin, shared, ratio)
+        if best is None:
+            return None
+        _score, library_id, twin, shared, ratio = best
+        confidence = "high" if ratio >= 0.7 and shared >= 5 else "medium"
+        note = ("renamed-copy: `.source %s`, %d of %d method names shared with %s "
+                "(`%s`), same superclass %s"
+                % (record.source_file, shared,
+                   len(self.model.method_names[twin.id]), twin.descriptor, twin.pkg,
+                   record.super))
+        return {"library": library_id, "confidence": confidence, "note": note,
+                "shared": shared, "ratio": ratio}
+
+    def pass_copied_library_in_app(self) -> None:
+        """Move library files that were copied into `com.mimikko.*` back to the library.
+
+        Runs before the residual pass so that the namespace rule never gets the last
+        word inside the app's own tree. A high-confidence simulation seeds the move on
+        its own; a medium one only counts once another class in the same package is
+        already attributed to the same library, which is what separates a copied
+        loading-renderer family from a coincidental `Utils.java`.
+        """
+        app_classes = [r for r in self.model.classes.values()
+                       if r.pkg.startswith("com/mimikko")]
+        app_classes.sort(key=lambda r: (-r.lines, r.descriptor))
+        for _wave in range(8):
+            moved = 0
+            neighbours = {(self.model.classes[cid].pkg, library_id)
+                          for cid, library_id in self.copied.items()}
+            for record in app_classes:
+                if record.id in self.copied:
+                    continue
+                existing = self.verdicts.get(record.id)
+                if existing is not None and existing.category == "compiler-generated":
+                    continue
+                outer_id = self._outer_id(record)
+                if outer_id is not None and outer_id in self.copied:
+                    # An inner class carries the app's usage marks simply because the
+                    # app uses the outer class; only a component declaration would
+                    # contradict the copy.
+                    if any(m.startswith(("manifest:", "applife:"))
+                           for m in self.app_marks(record)):
+                        continue
+                    library_id = self.copied[outer_id]
+                    self._reclassify(
+                        record, library_id, "medium",
+                        ["inner-of: enclosing class %s is a copied library file (`%s`)"
+                         % (self.model.classes[outer_id].descriptor, library_id)])
+                    moved += 1
+                    continue
+                copy = self.library_copy(record)
+                if not copy:
+                    continue
+                hard = [m for m in self.app_marks(record)
+                        if m.startswith(("manifest:", "applife:", "app-symbols:"))]
+                corroborated = (record.pkg, copy["library"]) in neighbours
+                if copy["confidence"] == "high":
+                    # A high-confidence simulation (5+ shared method names, 70 %+) is
+                    # decisive: a copied file that was patched for this app references
+                    # app code, and a copied library Activity is still registered in
+                    # the app's manifest. Neither changes who wrote the file.
+                    pass
+                elif hard or not corroborated:
+                    continue
+                self._reclassify(record, copy["library"], copy["confidence"],
+                                 [copy["note"]])
+                moved += 1
+            if not moved:
+                break
+
+    def _reclassify(self, record: ClassRecord, library_id: str, confidence: str,
+                    evidence: list[str]) -> None:
+        self.verdicts[record.id] = Attribution(
+            self.model.families[library_id]["category"], library_id, confidence,
+            evidence, candidate=library_id)
+        self.copied[record.id] = library_id
 
     # -- library evidence ---------------------------------------------------
     def library_evidence(self, record: ClassRecord) -> tuple[dict[str, int],
@@ -1076,9 +1267,20 @@ class Classifier:
                      "source-vocab: `.source %s` is a source file name of exactly one "
                      "library" % record.source_file)
 
+        # 2b. a copy of a library class under a different package name: structural
+        # simulation, the only detector that also works in the other direction.
+        copy = self.library_copy(record)
+        if copy:
+            bump(copy["library"], 4 if copy["confidence"] == "high" else 3,
+                 copy["note"])
+
         # 3. simple class name known from exactly one library. Obfuscated short names
         # (`a`, `bc`) and lambda stems (`-$$Lambda$...`) are not names, so they are
-        # excluded rather than allowed to collide.
+        # excluded rather than allowed to collide. Deliberately *not* keyed on the
+        # `.source` name: attributing a class feeds this vocabulary, so a name like
+        # `Cache` or `Utils` would let the first family that claimed it pull in every
+        # other class of that name. The `.source` name is used as a veto instead, in
+        # `pass_finalise`, where a wrong match can only withhold a claim.
         base_name = record.simple_name.split("$")[0]
         if len(base_name) >= 3 and NAME_SHAPE_RE.match(base_name):
             owners = self._name_vocab.get(base_name) or set()
@@ -1239,6 +1441,28 @@ class Classifier:
             # what an app does with library code; two independent weak marks, or any
             # hard mark, put the class in the app's own tree. A single weak mark with
             # no library hypothesis at all is still app code: nothing else competes.
+            # One weak mark on a class whose name is a library class name is not app
+            # authorship: `def/ga` is `ARouter.java`, `def/bft` is Bugly's
+            # `UpgradeListener.java`, and both are only "used by the app". Leave them
+            # undetermined with the library as the candidate instead of claiming them.
+            name_owner = None
+            base_name = record.simple_name.split("$")[0]
+            for key, vocab in ((record.source_stem, self._name_vocab),
+                               (base_name, self._name_vocab),
+                               (record.source_stem, self._source_vocab)):
+                owners = (vocab.get(key) or set()) if key else set()
+                if len(owners) == 1:
+                    name_owner = next(iter(owners))
+                    break
+            if not hard and len(soft) == 1 and name_owner:
+                self.verdicts[record.id] = Attribution(
+                    "undetermined", None, "low",
+                    ["weak app evidence only (%s) while the class name resolves to "
+                     "exactly one library (`%s`): `%s`"
+                     % (", ".join(m.split(":")[0] for m in soft) or "none",
+                        name_owner, record.source_file or record.descriptor)],
+                    candidate=name_owner)
+                continue
             if hard or len(soft) >= 2:
                 self.verdicts[record.id] = Attribution(
                     "first-party", None, "high" if hard else "medium", hard + soft)
@@ -1322,6 +1546,9 @@ def build_classifier(conn: sqlite3.Connection) -> tuple[Model, Classifier]:
     classifier = Classifier(model)
     classifier.pass_namespace()
     classifier.pass_vocabulary_and_propagation()
+    # The reverse check has to run before the residual pass, which is the pass that
+    # would otherwise hand every `com.mimikko.*` class to `first-party` by namespace.
+    classifier.pass_copied_library_in_app()
     classifier.pass_finalise()
     return model, classifier
 
@@ -1568,6 +1795,11 @@ def build_payload(model: Model, classifier: Classifier, db_path: str) -> dict:
         verdict = classifier.verdicts[record.id]
         if verdict.category == "compiler-generated":
             origin[verdict.origin or "unclassified"] += 1
+    # The reverse check moves library files out of the app's namespace; keep the size
+    # of that move visible instead of letting it disappear into a total.
+    reverse_by_library = collections.Counter(classifier.copied.values())
+    reverse_by_package = collections.Counter(
+        model.classes[cid].pkg for cid in classifier.copied)
     return {
         "schema_version": SCHEMA_VERSION,
         "generated_by": "tools/analysis/dependency-id.py export",
@@ -1587,6 +1819,14 @@ def build_payload(model: Model, classifier: Classifier, db_path: str) -> dict:
             "by_category": totals,
         },
         "dependencies": libraries,
+        "reverse_check": {
+            "classes_moved_from_app_namespace": len(classifier.copied),
+            "by_library": dict(reverse_by_library.most_common()),
+            "by_package": dict(reverse_by_package.most_common()),
+            "method": "each class is simulated against same-named classes that are "
+                      "still inside a library package: shared method names plus the "
+                      "same superclass; see data/contracts/dependencies.md §3",
+        },
         "generated_code": {
             "classes": totals["compiler-generated"]["classes"],
             "methods": totals["compiler-generated"]["methods"],
@@ -1816,7 +2056,8 @@ def cmd_verify(args) -> int:
     fresh = build_payload(model, classifier, args.db)
     conn.close()
     problems = []
-    for key in ("totals", "first_party", "undetermined", "dependencies", "index"):
+    for key in ("totals", "first_party", "generated_code", "reverse_check",
+                "undetermined", "dependencies", "index"):
         if stored.get(key) != fresh.get(key):
             problems.append(key)
     if problems:

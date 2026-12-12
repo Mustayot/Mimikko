@@ -4,7 +4,7 @@ An adversarial review of the artefacts the five module agents produced in the
 2026-12-12 reconstruction pass: the code index, the symbol map, the dependency
 attribution, the three module studies, the network contracts and the Gradle
 recovery experiment. The review re-ran the repository's own tools instead of
-reading the documents, and the result is 4 open errors, 6 warnings and 3 notes -
+reading the documents, and the result is 4 open errors, 6 warnings and 4 notes -
 plus one error that was fixed by another agent while the review was running, and
 which is recorded here with its before and after measurements because the
 diagnosis is what keeps it from coming back.
@@ -312,6 +312,15 @@ the paths are relative to the run directory, but a reader cannot resolve them fr
 repository. Regenerating with names relative to the archive root, or a note at the top
 of the report, would close it.
 
+#### N4. One sentence in `code-index.md` §3 counts native methods as abstract
+
+The row reads "methods with a body | 97,762 | the remaining 6,113 are abstract". The
+arithmetic is right and the split is not: 103,875 - 97,762 = 6,113 breaks down into
+6,099 abstract methods plus the 14 native ones, which have no body either
+`[verified]` (`select count(*) from methods where is_abstract = 1` = 6,099 and
+`where is_native = 1` = 14; `where is_abstract = 0 and is_native = 0` = 97,762).
+Reword to "the remaining 6,113 have no body: 6,099 abstract and 14 native".
+
 ## Verified claims
 
 Everything in this list was reproduced this pass with the command shown. A claim not in
@@ -427,15 +436,25 @@ each), 1 does not. The caveats are that `ViewDragHelper`'s description says
 package and is also a vendored copy (W6), so "forked" overstates the authorship - and
 the `joinPath` caller clause above.
 
-**V13. The merged map now reproduces, and the two shipped tests exercise that.**
-`merge` over the three modules and the committed `data/mappings/symbol-map.json` agree
-on 290 symbols, on the module set `{character, launcher, network}` and on the 290
-canonical ids, with `coverage` reporting `unknown_ids: 0` and exiting 0
-`[verified]` (`tests/symbols/Test-SymbolMap.ps1`: 48 checks, 0 skipped, 0 failed,
-exit 0). The index census and the line-range slicing hold: `tests/index/Test-CodeIndex.ps1`
-passes with the counts in V2 and V3 and with 25 sampled method line ranges each
-cutting a non-empty `.method` … `.end method` block out of the frozen smali
-`[verified]`.
+**V13. The merged map now reproduces, and both shipped tests exercise that and can
+fail.** `merge` over the three modules and the committed
+`data/mappings/symbol-map.json` agree on 290 symbols, on the module set
+`{character, launcher, network}` and on the 290 canonical ids, with `coverage`
+reporting `unknown_ids: 0` and exiting 0 `[verified]`
+(`tests/symbols/Test-SymbolMap.ps1`: 48 checks, 0 skipped, 0 failed, exit 0). The
+index census holds: `tests/index/Test-CodeIndex.ps1` passes 19 checks with exit 0 -
+14 tables, all non-empty; classes = files = 16,160 = the `.smali` files on disk; no
+orphan child rows; 0 non-abstract non-native methods without instructions; `stats`
+and `sql` agreeing on 16,160 / 103,875 / 188,667; the five query subcommands
+returning rows; and each sampled method line range cutting a non-empty `.method` …
+`.end method` block out of the frozen smali `[verified]`.
+
+Both tests were also checked for the failure they exist to catch, so that a green
+run means something: injecting one `descriptor`/`id` disagreement into a copy of
+`network.json` makes `Test-SymbolMap.ps1` report 3 failed checks and exit 1
+`[verified]`, and pointing `Test-CodeIndex.ps1` at an absent database produces the
+3 documented SKIPs and exit 0 `[verified]`. Nothing was injected into the real
+module files.
 
 ## Behaviour-comparison test design
 
@@ -539,6 +558,16 @@ the index a differential test reads is structurally sound
 (`tests/index/Test-CodeIndex.ps1`) and that the semantic map a human reads is
 schema-clean, resolvable and reproducible (`tests/symbols/Test-SymbolMap.ps1`).
 
+Both are standalone: `tests/build/run-all.ps1` only collects `Test-*.ps1` in its own
+directory, so neither is wired into that runner, and wiring them in is a decision for
+whoever owns `tests/build/README.md`, not for this report. Each script takes
+`-RepoRoot`, `-LocalArchive`/`-Database` and `-Quiet`, prints one
+`check=… result=PASS|FAIL|SKIP` line per assertion, and exits 0 when everything passed
+or skipped and 1 when anything failed. When the index database is absent - which is the
+state of a fresh clone, because it lives in the out-of-Git archive - the
+index-dependent assertions report SKIP with that reason instead of failing, matching
+the convention `tests/build/README.md` already documents for excluded material.
+
 ## Sources
 
 - `tools/analysis/code-index.py` lines 104-108 (annotation regexes), 421-475
@@ -581,6 +610,11 @@ schema-clean, resolvable and reproducible (`tests/symbols/Test-SymbolMap.ps1`).
   tests pin.
 - `archived/decoded/smali*` - every `code-index.py class|method` citation above, read
   through the index.
+- `tests/build/README.md` - the test conventions this report's two scripts follow
+  (one PASS/FAIL/SKIP line per assertion, documented SKIP paths, non-zero exit on
+  failure); `tests/symbols/Test-SymbolMap.ps1` and `tests/index/Test-CodeIndex.ps1` -
+  the two tests this report ships, whose assertions are the checks listed in V1, V2,
+  V3 and V13.
 - `AGENTS.md` §6 (evidence grading), §9 (prohibitions), §10 (adding tools and data),
   §11 (the `aux` and typo traps); `docs/development/documentation-style.md`;
   `docs/development/testing-and-verification.md`; `tools/README.md` (inventory and the

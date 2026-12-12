@@ -4,14 +4,20 @@ Who wrote each of the 16,160 classes in `archived/decoded/`, and which version o
 each library is inside the build. `dependencies.json` is the machine-readable form;
 this document is its schema, its provenance and its limits.
 
-The inventory exists because the package name is not a verdict. ProGuard renamed
-whole library packages into the obfuscated `def/` package: `def/qb` is Glide's
-`ManifestParser`, `def/arv` is AMap's `LocNetManager`, `def/ckl` is slf4j's
-`LoggerFactory`, `def/kr$a` is the support library's `SpinedBuffer` `[verified]`
-(enumerated in the index and re-read with `code-index.py class`). Counting `def/`
-as first-party code - the position `../../docs/architecture/overview.md` §2 records - yields
-7,235 business classes; attributing the renamed library classes correctly yields
-2,168. That difference is what this file is for.
+The inventory exists because the package name is not a verdict - in either direction.
+ProGuard renamed whole library packages into the obfuscated `def/` package: `def/qb`
+is Glide's `ManifestParser`, `def/arv` is AMap's `LocNetManager`, `def/ckl` is
+slf4j's `LoggerFactory`, `def/kr$a` is the support library's `SpinedBuffer`
+`[verified]` (enumerated in the index and re-read with `code-index.py class`). And the
+opposite happened too: library files were copied into the app's own namespace under
+the app's package name - `com.mimikko.mimikkoui.launcher3.views.DrawerLayout` is the
+support library's `DrawerLayout`, 66 of its 70 method names shared with
+`android.support.v4.widget.DrawerLayout`, 5,572 smali lines of it `[verified]` (§3.1).
+
+Counting `def/` as first-party code - the position `../../docs/architecture/overview.md`
+§2 records - yields 7,235 business classes. Counting `com.mimikko.*` as first-party
+yields 3,016. Attributing both directions correctly yields **2,122**. That difference
+is what this file is for.
 
 ## 1. Totals
 
@@ -20,22 +26,23 @@ from `archived/decoded` (16,160 classes / 103,875 methods / 188,667 fields) `[ve
 
 | Category | Classes | Methods | Fields |
 |---|---:|---:|---:|
-| `first-party` | 2,168 | 19,403 | 8,707 |
-| `opensource-dependency` | 7,623 | 53,055 | 45,496 |
-| `proprietary-dependency` | 1,455 | 9,208 | 6,239 |
+| `first-party` | 2,122 | 18,948 | 8,489 |
+| `opensource-dependency` | 7,668 | 53,462 | 45,706 |
+| `proprietary-dependency` | 1,459 | 9,237 | 6,242 |
 | `patched-legacy` | 882 | 5,728 | 9,369 |
-| `compiler-generated` | 1,844 | 3,124 | 113,058 |
-| `undetermined` | 2,188 | 13,357 | 5,798 |
+| `compiler-generated` | 1,840 | 3,116 | 113,054 |
+| `undetermined` | 2,189 | 13,384 | 5,807 |
 | **total** | **16,160** | **103,875** | **188,667** |
 
-The total row equals the index row count exactly, which is the check that no class
-was dropped or double counted `[verified]`.
+The total row equals the index row count exactly, and each column sums to it
+independently - the check that no class was dropped or double counted `[verified]`
+(`dependency-id.py report --json`, `totals`).
 
 ## 2. Categories
 
 | Category | Means |
 |---|---|
-| `first-party` | Written by the application's authors. Either the readable feature tree (`com.mimikko.*`) or a class in `def/` carrying app-specific evidence. |
+| `first-party` | Written by the application's authors. Either the readable feature tree (`com.mimikko.*`, minus the copies in §3.1) or a class in `def/` carrying app-specific evidence. |
 | `opensource-dependency` | An open-source library whose upstream source can be fetched from a public repository or artifact host. |
 | `proprietary-dependency` | A vendor SDK distributed as a binary, under a licence that does not grant source rights. |
 | `patched-legacy` | A vendored source tree that the application's authors edited in place, so the upstream artifact is not a drop-in replacement. One member: the AOSP Launcher3 fork. |
@@ -45,11 +52,10 @@ was dropped or double counted `[verified]`.
 ## 3. How a class is attributed
 
 Four passes, each producing named evidence that is stored per class and printed by
-`dependency-id.py classes --evidence` `[verified]` (`../../tools/analysis/dependency-id.py`
-lines 938-1320).
+`dependency-id.py classes --evidence` `[verified]`
+(`../../tools/analysis/dependency-id.py` lines 992-1516).
 
-1. **Namespace** - the class sits inside a library's own package. 10,722 classes,
-   evidence text `namespace: package ... is inside <id>`.
+1. **Namespace** - the class sits inside a library's own package.
 2. **Vocabulary and propagation** - for `def/` only. Every class already attributed
    contributes its `.source` file name, its simple name and its distinctive string
    literals to per-library vocabularies; a name or literal that occurs in exactly one
@@ -57,51 +63,108 @@ lines 938-1320).
    lambdas (`-$$Lambda$<enclosing>$...`) inherit the owner of the class they come
    from. Twelve rounds, because a renamed library class usually has renamed library
    neighbours.
-3. **App markers** - `manifest`, `applife`, `app-symbols` (references `com.mimikko.*`
-   symbols), `app-inbound` (referenced by `com.mimikko.*`), `chinese-copy`,
-   `resource-ids` (a `0x7f......` reference).
-4. **Residual** - generated code, then `first-party`, then `undetermined`.
+3. **Reverse check** - the same structural simulation run in the other direction
+   (§3.1), before the residual pass, so the namespace rule never gets the last word
+   inside the app's own tree.
+4. **Residual** - app markers, then generated code, then `first-party`, then
+   `undetermined`.
 
-Detector hit counts across the whole tree, from
-`dependency-id.py classes --evidence` aggregated in a scratch run of the same
-classifier `[verified]`:
+Which detector actually decided each class, grouped by the side it decided `[verified]`
+(primary evidence line per class, `dependency-id.py classes --evidence --json`):
 
-| Detector | Hits |
-|---|---:|
-| `namespace` | 10,722 |
-| `generated` | 1,844 |
-| `source-vocab` | 389 |
-| `supertype-chain` | 353 |
-| `app-inbound` | 290 |
-| `inbound-cohesion` | 277 |
-| `inner-of` | 203 |
-| `app-symbols` | 164 |
-| `name-vocab` | 153 |
-| `supertype-hint` | 107 |
-| `chinese-copy` | 33 |
-| `manifest` | 26 |
-| `resource-ids` | 4 |
+| Primary detector | Library classes | First-party classes |
+|---|---:|---:|
+| `namespace` | 8,925 | 1,758 |
+| `supertype-chain` | 336 | - |
+| `source-vocab` | 271 | - |
+| `inner-of` | 239 | - |
+| `app-inbound` | - | 185 |
+| `inbound-cohesion` | 136 | - |
+| `app-symbols` | - | 164 |
+| `supertype-hint` | 88 | - |
+| `chinese-copy` | - | 15 |
+| `renamed-copy` | 12 | - |
+| `name-vocab` | 2 | - |
+| **subtotal** | **10,009** | **2,122** |
+
+`8,925` is the number of classes that live in a library's own package. The other
+`1,084` library classes were decided from evidence, `1,041` of them inside `def/` and
+43 inside the app's namespace; `336` of the `def/` cases are supertype chains and
+`271` are `.source` names shared with exactly one library.
 
 Two guards keep the app's own code out of the library columns `[verified]`:
 
-- A class in `com.mimikko.*` is never re-attributed. Extending `Launcher` does not
-  make a class Launcher3 code.
 - A `def/` class carrying a hard app marker needs a library score of at least 6
   before it can change owner, and a class with any app marker needs at least 4; the
   weights that produce those scores are `library_evidence()` in the tool, and a
   `supertype-hint` alone (extends a class still in the library's *named* package -
   which every integrating app does) is worth 2, so it never clears the bar on its
   own.
+- A `com.mimikko.*` class is only moved out of `first-party` by the reverse check in
+  §3.1, never by a supertype or a string, and never merely for extending a library
+  class.
+- A `def/` class with **one** weak app mark whose name resolves to exactly one
+  library is left `undetermined` instead of being claimed as first-party. Five
+  classes turn on this: `Ldef/ga;` (`ARouter.java`), `Ldef/bft;`
+  (`UpgradeListener.java`) and three `Utils.java` classes, all of which the app
+  merely calls `[verified]` (`classes --category undetermined --evidence`, evidence
+  text `weak app evidence only`). The vocabularies are deliberately *not* grown from
+  these names: an attribution feeds the vocabulary, so keying on a name like `Cache`
+  or `Utils` would let whichever family claimed it first pull in the rest.
+
+### 3.1 The reverse check: library code inside the app's own package
+
+A library file copied into `com.mimikko.*` loses its package name but keeps its class
+name, its `.source` file name, its superclass and most of its method names, so it can
+be simulated against the original that is still sitting in the library's package. The
+detector `renamed-copy` requires the same superclass and at least half of the twin's
+method names, and a `high` grade needs 5 shared names and 70 % `[verified]`.
+
+The scan found four families, 43 classes `[verified]` (`dependencies.json`,
+`reverse_check`):
+
+| App package | Classes | Owner | Evidence |
+|---|---:|---|---|
+| `com/mimikko/mimikkoui/launcher3/views` | 18 | `android.support:drawerlayout` | `DrawerLayout` 66 of 70 method names shared with `android.support.v4.widget.DrawerLayout`, `ViewDragHelper` 43 of 45 with `android.support.v4.widget.ViewDragHelper`, same superclass in both; the copy adds `setTension` and `setOverScrollDistance` |
+| `com/mimikko/mimikkoui/photo_process/album/widget/photoview` | 11 | `com.github.chrisbanes:PhotoView` | `PhotoViewAttacher` and `Compat` simulate the library's own classes |
+| `com/mimikko/mimikkoui/city_picker` | 8 | `com.zaaach:citypicker` | `CityPickerActivity` simulates the library activity, and is a manifest component in both |
+| `com/mimikko/mimikkoui/photo_process/durban/loading` | 6 | `com.yanzhenjie:recyclerview-swipe` | `LoadingRenderer`, `LoadingDrawable`, `FastOutSlowInInterpolator`, `Utils` from the library's loading module |
+
+`launcher3.views` holds one further class, `OverScrollHelper` (4 methods, 118 smali
+lines). No class of that name exists anywhere in the tree, so it has no twin and no
+evidence ties it to the support library; it stays `first-party` rather than being
+guessed into the library column `[verified]`
+(`dependency-id.py classes --library android.support:drawerlayout --json` returns 18,
+not 19).
+
+The same detector also runs on `def/` and moved 6 more classes out of `undetermined`
+- `Ldef/aro;`/`Ldef/aro$a;` (`Cache.java`) and `Ldef/bgl;`+`Ldef/bgl$a;`/`Ldef/bgk;`
+(WeChat SDK logging) and `Ldef/cde;` (`Base64.java`) - and gave 2 classes
+(`Ldef/bgr;`, `Ldef/bim;`, both `ColorUtils.java`) a library candidate they did not
+have before, which is what moved them from `first-party` to `undetermined`: the
+first-party rule only applies when nothing else competes `[verified]` (`classes
+--category undetermined --json`, `candidate` non-null).
+
+Net effect on the first-party column of the whole round: **2,168 → 2,122 (−46)**,
+of which 39 come from the reverse check (43 files moved, 4 of which had been counted
+as `compiler-generated`), 5 from the name-twin veto in §3 and 2 from those two
+`ColorUtils` classes `[verified]` (`totals.by_category` before and after, plus
+`reverse_check.classes_moved_from_app_namespace` = 43).
 
 ## 4. Libraries
 
-52 library identifiers in the JSON: 42 open-source, 9 vendor, 1 fork. `classes` counts
+53 library identifiers in the JSON: 43 open-source, 9 vendor, 1 fork. `classes` counts
 every class attributed to that library, including the ones ProGuard renamed into
-`def/`; the split is in §6. The library table in the tool also carries one further
-entry, `com.android.tools.build:aapt-r`, which describes the generated-code bucket
-rather than a dependency: it owns no classes, so it does not appear in the JSON.
+`def/` and the copies that were moved back out of `com.mimikko.*`; the split is in
+§3.1 and §6. The library table in the tool also carries one further entry,
+`com.android.tools.build:aapt-r`, which describes the generated-code bucket rather
+than a dependency: it owns no classes, so it does not appear in the JSON.
 
-### opensource-dependency: 42 libraries, 7,623 classes
+### opensource-dependency: 43 libraries, 7,668 classes
+
+`android.support:drawerlayout` has no package prefix: it exists only as a copy, and
+it is recognised by the class names `DrawerLayout`, `ViewDragHelper` and
+`OverScrollHelper` resolving to a twin inside `android/support`.
 
 | Library | Package prefix | Classes | Version | Upstream coordinate |
 |---|---|---:|---|---|
@@ -110,7 +173,7 @@ rather than a dependency: it owns no classes, so it does not appear in the JSON.
 | `org.jetbrains.kotlin:kotlin-stdlib` | `kotlin` | 486 | - | org.jetbrains.kotlin:kotlin-stdlib, kotlin-reflect |
 | `io.requery:requery` | `io/requery` | 447 | - | io.requery:requery, io.requery:requery-android |
 | `com.github.bumptech.glide:glide` | `com/bumptech/glide` | 415 | 4.7.1 | com.github.bumptech.glide:glide |
-| `com.squareup.okhttp3:okhttp` | `okhttp3` | 254 | 3.11.0 | com.squareup.okhttp3:okhttp |
+| `com.squareup.okhttp3:okhttp` | `okhttp3` | 256 | 3.11.0 | com.squareup.okhttp3:okhttp |
 | `com.aliyun.dpa:oss-android-sdk` | `com/alibaba/sdk/android` | 225 | 2.9.4 | com.aliyun.dpa:oss-android-sdk |
 | `com.annimon:stream` | `com/annimon/stream` | 172 | - | com.annimon:stream |
 | `com.google.code.gson:gson` | `com/google/gson` | 171 | - | com.google.code.gson:gson |
@@ -121,23 +184,24 @@ rather than a dependency: it owns no classes, so it does not appear in the JSON.
 | `com.jungle.mediaplayer` | `com/jungle/mediaplayer` | 98 | 1.8 | - |
 | `skin.support:skin-support` | `skin/support` | 83 | 1.0 | skin.support:skin-support, skin-support-constraint-layout |
 | `com.alibaba:arouter-api` | `com/alibaba/android/arouter` | 80 | - | com.alibaba:arouter-api |
-| `com.yanzhenjie:recyclerview-swipe` | `com/yanzhenjie` | 66 | - | com.yanzhenjie:recyclerview-swipe |
+| `com.yanzhenjie:recyclerview-swipe` | `com/yanzhenjie` | 72 | - | com.yanzhenjie:recyclerview-swipe |
 | `android.arch:lifecycle-runtime` | `android/arch` | 64 | - | android.arch.lifecycle:runtime, android.arch.persistence.room:* |
 | `com.tencent.sonic:sonic-sdk` | `com/tencent/sonic` | 64 | 3.0.0 | com.tencent.sonic:sdk |
 | `com.github.CymChad:BaseRecyclerViewAdapterHelper` | `com/chad/library` | 58 | - | com.github.CymChad:BaseRecyclerViewAdapterHelper |
 | `org.aspectj:aspectjrt` | `org/aspectj` | 40 | - | org.aspectj:aspectjrt |
 | `com.aleaf:elasticityview` | `com/aleaf/eleastictyview` | 34 | 1.1 | - |
 | `com.trello.rxlifecycle2:rxlifecycle` | `com/trello/rxlifecycle2` | 34 | - | com.trello.rxlifecycle2:rxlifecycle-android |
+| `com.github.chrisbanes:PhotoView` | `com/github/chrisbanes/photoview` | 33 | 1.0 | com.github.chrisbanes:PhotoView |
+| `com.zaaach:citypicker` | `com/zaaach/citypicker` | 32 | 1.0 | - |
 | `com.uchia:patternview` | `com/uchia/patternview` | 30 | 1.0 | - |
 | `org.greenrobot:greendao` | `org/greenrobot` | 28 | - | org.greenrobot:greendao |
 | `com.google.android:flexbox` | `com/google/android/flexbox` | 24 | 0.2.2 | com.google.android:flexbox |
-| `com.zaaach:citypicker` | `com/zaaach/citypicker` | 24 | 1.0 | - |
 | `com.github.aigestudio:WheelPicker` | `com/aigestudio/wheelpicker` | 23 | 1.1.2 | - |
 | `com.daimajia.swipelayout` | `com/daimajia/swipe` | 22 | - | com.daimajia.swipelayout:library |
-| `com.github.chrisbanes:PhotoView` | `com/github/chrisbanes/photoview` | 22 | 1.0 | com.github.chrisbanes:PhotoView |
 | `androidx.core:core` | `androidx` | 20 | - | androidx.core:core, androidx.versionedparcelable:versionedparcelable |
 | `com.dd:circular-progress-button` | `com/dd/processbutton` | 19 | 1.0.4 | com.github.dmytrodanylyk:circular-progress-button |
 | `com.kyleduo:switchbutton` | `com/kyleduo` | 19 | 2.0.0 | com.kyleduo.switchbutton:library |
+| `android.support:drawerlayout` | *(none: copy only)* | 18 | - | com.android.support:support-compat (android.support.v4.widget) |
 | `com.daasuu:EasingInterpolator` | `com/daasuu/ei` | 18 | 1.0.0 | com.daasuu:EasingInterpolator |
 | `github.hellocsl:guidebanner` | `github/hellocsl` | 15 | 1.0 | com.github.hellocsl:GuideBanner |
 | `com.makeramen:roundedimageview` | `com/makeramen` | 13 | 2.3.0 | com.makeramen:roundedimageview |
@@ -148,14 +212,14 @@ rather than a dependency: it owns no classes, so it does not appear in the JSON.
 | `org.json:json` | `org/json` | 5 | - | org.json:json |
 | `org.slf4j:slf4j-api` | `org/slf4j` | 5 | - | org.slf4j:slf4j-api |
 
-### proprietary-dependency: 9 libraries, 1,455 classes
+### proprietary-dependency: 9 libraries, 1,459 classes
 
 | Library | Package prefix | Classes | Version | Upstream coordinate |
 |---|---|---:|---|---|
-| `com.umeng:umeng-common` | `com/umeng` | 707 | 1.0.2 | - |
+| `com.umeng:umeng-common` | `com/umeng` | 708 | 1.0.2 | - |
 | `com.alipay.sdk:alipaysdk` | `com/alipay` | 249 | 15.6.8 | - |
 | `com.tencent.bugly:bugly` | `com/tencent/bugly` | 214 | 2.6.5 | - |
-| `com.tencent.mm.opensdk:wechat-sdk` | `com/tencent/mm` | 144 | - | - |
+| `com.tencent.mm.opensdk:wechat-sdk` | `com/tencent/mm` | 147 | - | - |
 | `com.pingplusplus:pingpp` | `com/pingplusplus` | 53 | 2.2.6 | - |
 | `com.amap.api:location` | `com/amap`, `com/autonavi` | 31 | 3.2.0 | - |
 | `jp.live2d:cubism2` | `jp/live2d` | 30 | 2.0.06 | - |
@@ -184,7 +248,7 @@ tag it started from `[verified]` (`dependency-id.py library com.android.launcher
 
 ## 5. Versions and their evidence
 
-26 of the 52 identifiers carry a version read out of the code. Every row below can
+26 of the 53 identifiers carry a version read out of the code. Every row below can
 be re-checked with the command in the Evidence column's parenthetical path plus
 `code-index.py class <db> <descriptor>`.
 
@@ -230,33 +294,33 @@ declares `UMENG_VERSION` `6.9.2` and its analytics module carries the literal
 Beta/Tinker upgrade module, next to the `2.6.5` crash-report SDK. Two version numbers
 in one vendor package is normal here and is why the JSON keeps a list.
 
-Twenty-six identifiers carry **no** version: the support library, the architecture
+Twenty-seven identifiers carry **no** version: the support library, the architecture
 components, AndroidX, RxJava, requery, Kotlin, Retrofit, Gson, AspectJ, annimon,
 greenDAO, slf4j, FileDownloader, ARouter, mp4parser, WeChat OpenSDK, Weibo SDK,
 RxPermissions, RxBinding, org.json, ahocorasick, recyclerview-swipe,
-BaseRecyclerViewAdapterHelper, RxLifecycle, and Launcher3. For those the release
-number is not recoverable from this build and must not be guessed: a `null` version
-in the JSON means "no version constant survives", which is a finding, not a gap
-`[verified]` (`dependency-id.py report --json`, `version: null` rows).
+BaseRecyclerViewAdapterHelper, RxLifecycle, the copied `android.support:drawerlayout`
+family and Launcher3. For those the release number is not recoverable from this build
+and must not be guessed: a `null` version in the JSON means "no version constant
+survives", which is a finding, not a gap `[verified]` (`dependency-id.py report
+--json`, `version: null` rows).
 
 ## 6. The `def/` mixture
 
 `def/` is not one party's code. Composition of the 4,219 classes in that package
-`[verified]` (`dependency-id.py classes --category <c> --json` and a per-package
-count):
+`[verified]` (`dependency-id.py classes --category <c> --json`, counted per package):
 
 | Owner | Classes |
 |---|---:|
-| `opensource-dependency` (renamed library internals) | 982 |
+| `undetermined` | 2,189 |
+| `opensource-dependency` (renamed library internals) | 984 |
 | `compiler-generated` (lambdas, R tables, BuildConfig) | 625 |
-| `undetermined` | 2,188 |
-| `first-party` | 371 |
+| `first-party` | 364 |
 | `patched-legacy` (Launcher3 internals) | 38 |
-| `proprietary-dependency` | 15 |
+| `proprietary-dependency` | 19 |
 | **total** | **4,219** |
 
 The largest renamed libraries inside `def/` are Glide 214 classes, Kotlin 146,
-requery 109, annimon 74, RxJava 71, mp4parser 64, FileDownloader 57, OkHttp 53,
+requery 109, annimon 74, RxJava 71, mp4parser 64, FileDownloader 57, OkHttp 55,
 Lottie 46, support library 45 and Launcher3 38 `[verified]`. That list is the
 concrete reason the package-name reading fails: Glide alone holds 415 classes, of
 which 214 - the majority - are not in `com/bumptech/glide` at all.
@@ -281,8 +345,8 @@ which 214 - the majority - are not in `com/bumptech/glide` at all.
 | `dependencies[].id` | string | Stable identifier: `<group>:<artifact>` where the coordinate is known, otherwise a kebab-case name. |
 | `dependencies[].name` | string | Human name. |
 | `dependencies[].category` | string | One of the three library categories. |
-| `dependencies[].package_prefixes` | array | Package prefixes owned by the library, longest match wins. |
-| `dependencies[].classes/methods/fields` | int | Counts attributed to the library, `def/` included. |
+| `dependencies[].package_prefixes` | array | Package prefixes owned by the library, longest match wins; empty for a family that exists only as a copy. |
+| `dependencies[].classes/methods/fields` | int | Counts attributed to the library, `def/` and copies included. |
 | `dependencies[].confidence` | object | `high`/`medium` class counts. |
 | `dependencies[].version` | string \| null | Primary version, or `null` when none survives. |
 | `dependencies[].version_evidence` | string \| null | Where that version was read. |
@@ -296,6 +360,10 @@ which 214 - the majority - are not in `com/bumptech/glide` at all.
 | `first_party.blocks[]` | array | Per-block first-party counts: `com/mimikko/*` module blocks and `def (obfuscated core)`. |
 | `generated_code.classes/methods/fields` | int | Compiler-generated totals. |
 | `generated_code.by_origin` | object | `aapt-resource-table`, `gradle-build-config`, `java8-desugaring`, `kotlin-when-mapping`, `synthetic`. |
+| `reverse_check.classes_moved_from_app_namespace` | int | Classes the §3.1 pass moved out of `com.mimikko.*`. |
+| `reverse_check.by_library` | object | Those classes per library. |
+| `reverse_check.by_package` | object | Those classes per app package. |
+| `reverse_check.method` | string | One-line statement of the simulation rule. |
 | `undetermined.classes/methods/fields` | int | Residual bucket. |
 | `undetermined.library_candidates` | object | How many residual classes carry each library as their best hypothesis. |
 
@@ -313,19 +381,29 @@ python tools/analysis/dependency-id.py verify --data data/contracts/dependencies
 
 `export` is deterministic: it sorts every list and dict and writes UTF-8 with `\n`
 endings, so a re-run on an unchanged index reproduces the file byte for byte.
-`verify` recomputes the payload and compares six sections, exiting 1 on any
-mismatch `[verified]` (`verify` → `PASS: 52 libraries and 16160 class verdicts
+`verify` recomputes the payload and compares seven sections, exiting 1 on any
+mismatch `[verified]` (`verify` → `PASS: 53 libraries and 16160 class verdicts
 reproduce exactly`).
 
 ## 9. Limits
 
-- **2,188 classes stay `undetermined`.** They are all in `def/`. The attribution
+- **2,189 classes stay `undetermined`.** They are all in `def/`. The attribution
   method cannot separate the rest without the upstream class lists of the libraries
   in §4, which are not in this workspace. A reproducible random sample of 40 of them
   (`dependency-id.py sample --category undetermined --seed mimikko --limit 40`)
   contained 40 recognisable library classes and no business class, so the bucket is
   predominantly library code, but that is a sample judgement and is marked
-  `[inferred]` in `../../docs/research/business-code-scope.md` §5.
+  `[inferred]` in `../../docs/research/business-code-scope.md` §6.
+- **The reverse check only sees a copy whose original is still in the tree.** It
+  needs the twin in a library package to simulate against. A library file copied into
+  `com.mimikko.*` *and* stripped from the library package would be invisible, and
+  would sit in `first-party`. Nothing in this tree looks like that - the four families
+  found all have their twins present - but the method cannot prove the absence
+  `[inferred]`.
+- **A copied file that also registers a component keeps the library verdict.** A
+  manifest `<activity>` entry says where a class is launched from, not who wrote it;
+  `CityPickerActivity` is a component in both the app's manifest and, once, in the
+  library it came from `[verified]`.
 - **The mp4parser / Jungle media player boundary is approximate.** Both are MP4 box
   parsers; the media player engine's own classes were renamed into `def/` next to
   mp4parser's, and supertype chains pull some engine classes into the mp4parser
@@ -334,29 +412,39 @@ reproduce exactly`).
 - **Library class counts are class counts after ProGuard**, so they are lower bounds
   on the upstream artifact: ProGuard removed unused classes and merged some. Do not
   compare the `classes` column with an upstream jar's class count.
+- **The ARouter route tables are generated from app annotations.** The 68
+  `com.alibaba.android.arouter.routes.ARouter$$*` classes are annotation-processor
+  output for the app's own `@Route` annotations, counted in the library column because
+  their generator is the library. They are the one place where "library package" and
+  "app source" overlap by construction `[verified]`
+  (`code-index.py sql <db> "select count(*) from classes where pkg like 'com/alibaba/android/arouter/routes%'"`
+  → 68).
 - **`upstream_coordinate` is a provenance claim, not a build input.** Nothing here
   was resolved against a repository; the coordinate names the artifact the class
   names and version constants belong to. Where the coordinate is `null` the library
-  is a vendor binary or a fork and no coordinate exists.
+  is a vendor binary, a fork or a copy and no coordinate exists.
 - **`com.mimikko.live2d` (26 classes) is first-party**, not Cubism: the in-house
   wrapper. `jp/live2d` (30 classes, 5 of them in `def/`) is the SDK.
 
 ## Sources
 
-- `../../tools/analysis/dependency-id.py` lines 1-110 (docstring, contract), 113-660
-  (the library table, prefixes, licence and provenance notes), 681-936 (class model
-  and index loading), 938-1323 (the four passes and the app/library guards),
-  1325-1352 (aggregation), 1354-1494 (version probes), 1497-1610 (library rows,
-  first-party block table, payload), 1798-1840 (`verify` and database opening).
-- `../../docs/architecture/overview.md` lines 47-111 (scale, package table), 301-390 (the
-  prior dependency table and native libraries) - the inventory this file supersedes
-  for attribution and version numbers.
-- `../../docs/development/third-party-material.md` lines 44-64 (verdict classes for SDK code
-  and decompiled trees), 122-146 (measured tracking result).
+- `../../tools/analysis/dependency-id.py` lines 1-125 (docstring, detector list,
+  contract), 118-704 (the library table, prefixes, class-name landmarks, licence and
+  provenance notes), 706-990 (class model, reference graph, twin index, precomputed
+  lookups), 992-1516 (the four passes, the guards, `library_copy`, the reverse check,
+  generated-code classification), 1518-1752 (aggregation, version probes, payload),
+  1754-2150 (`report`, `library`, `classes`, `sample`, `export`, `verify`, database
+  opening).
+- `../../docs/architecture/overview.md` lines 47-111 (scale, package table), 301-390
+  (the prior dependency table and native libraries) - the inventory this file
+  supersedes for attribution and version numbers.
+- `../../docs/development/third-party-material.md` lines 44-64 (verdict classes for
+  SDK code and decompiled trees), 122-146 (measured tracking result).
 - `archived/decoded/smali*/**` - every count above is enumerated from this tree
-  through the index; specific version constants are cited inline with their path.
+  through the index; specific version constants and the copied classes are cited
+  inline with their path.
 - `archived/decoded/AndroidManifest.xml` - component and feature assertions, share
   intent filters, the `tencent1105785185` scheme.
-- `../../docs/development/tool-conventions.md` lines 31-110 - the CLI, path, dependency,
-  error and idempotency contract this tool follows.
+- `../../docs/development/tool-conventions.md` lines 31-110 - the CLI, path,
+  dependency, error and idempotency contract this tool follows.
 - `dependencies.json` - the machine-readable form of every table in this document.

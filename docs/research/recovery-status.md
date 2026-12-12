@@ -1,0 +1,95 @@
+# Recovery status
+
+What has actually been rebuilt, what has only been *understood*, and what is
+still reachable only through the frozen smali. Nothing in this document claims a
+behaviour that ran, because no build of this pass ran on a device
+(`../development/known-limitations.md` §1).
+
+## 1. How to read the status column
+
+| Status | Means |
+|---|---|
+| `documented` | The behaviour is reconstructed in `docs/` with evidence, down to classes and methods. No source exists for it. |
+| `source-ready` | Recovered Java exists and compiles in isolation (javac, no `android.*`). Not integrated, not run. |
+| `legacy-only` | Reachable only through `archived/decoded`. Nothing outside the frozen tree describes it beyond a summary. |
+| `blocked-upstream` | The behaviour depends on a `mimikko.cn` service that no longer exists. It cannot be restored, only replaced. |
+
+`documented` is the normal state after this pass: the project's deliverable is
+understanding plus a route, not a finished application
+(`../decisions/0008-reconstruction-route.md`).
+
+## 2. Feature by feature
+
+| Area | Status | What exists | Where |
+|---|---|---|---|
+| Desktop core (workspace, hotseat, folders, widgets, wallpapers, gestures, all-apps) | `documented` + upstream identified | AOSP Launcher3 `android-8.1.0_r1` pinned; 310 upstream files identifiable; the 63 first-party call edges are the integration surface | `launcher-upstream-identification.md` §1–§5 |
+| Hidden-apps / folder presets | `documented` | Preset folders come from a custom `res/xml/h.xml` parsed by `MimikkoLayoutParser` (`<folders>` / `<folderapp>`, 8 folders, 119 apps); the "hidden apps" model is `favourites`-row insertion and deletion, not a filter list | `launcher-module-notes.md` §4, `launcher-upstream-identification.md` §7.9 |
+| Character rendering (Live2D) | `documented` | Cubism 2 Java SDK, self-reported `2.0.06`, default draw method 2.1; 51 classes across `jp/live2d` (vendor, no `.source`) and `com/mimikko/live2d` (first-party port); GLES1 `GL10` path; manual frame limiting in `view/b.onDrawFrame` | `character-system-recovery.md` §1–§4 |
+| Model loading pipeline | `documented` | Decrypt → parse setting → moc → texture → physics → hit areas → pose, in that order, with the enclosing methods named | `character-system-recovery.md` §2.2 |
+| Motion playback and lip sync | `documented` | Lip sync works by rewriting the `sounds` path segment to `lipsync` and the `.ogg` extension to `.mtn`; the alternative implementation returns `null` unconditionally, so the rewrite always wins | `character-system-recovery.md` §5 |
+| Expressions | `documented`, effectively dead | `framework/c.S` has **0** call sites in the tree, so an `.exp.json` would never be loaded | `character-system-recovery.md` §5 |
+| Skin / costume switching | `documented` | Bundle structure: 779 entries, 9 skins, all layout-gated; AES-128-CBC per entry, cover PNG in the clear | `character-system-recovery.md` §6, `../../data/contracts/asset-formats.md` |
+| Affection / energy state | `documented`, unread by the renderer | Present in `ServantItemModel`, `RewardInfo`, `ServantStatus`; no Live2D class or servant service reads them | `character-system-recovery.md` §5 |
+| Network contracts | `documented` + verified complete | 116 endpoints across 9 service interfaces, 0 discrepancies against the recorded contract; four distinct body shapes behind one envelope | `network-data-recovery.md` §2, `../../data/contracts/endpoint-coverage.md` |
+| Local persistence | `documented` | 17 preference files (14 first-party, 3 library), 169 key literals, 8 requery entities, 9 databases, 6 content providers | `network-data-recovery.md` §4 |
+| Offline launch and desktop use | `documented` | Desktop, icons, wallpapers, widgets, hidden apps, eye-protection, notes, schedule and skinning run without any server | `network-data-recovery.md` §5 |
+| Nickname, VIP, assistant list, skin list | `documented`, patched | These survive only because of 13 `# PATCH` sites across 7 files. The offline behaviour is a *patch*, not a design | `network-data-recovery.md` §5 |
+| Login, sign-in, store, check-in, voice packages, assistant level/affection rows, rewards | `blocked-upstream` | The client walks the whole path and the server is gone. Restoring them means writing a replacement service, which is out of scope for a rebuild | `network-data-recovery.md` §5, `../../docs/architecture/network-and-protocols.md` §4 |
+| Pure-logic classes (beans, utilities) | `source-ready` | `RewardInfo` and the log utility compile to **0** errors once `-sourcepath` is pointed at the tree | `source-recovery-pipeline.md` §2.1 |
+| Android-facing classes (activities, presenters) | `legacy-only` | They fail only on the absent `android.jar`; 18 residual errors in the representative activity are all `android.*` cascades | `source-recovery-pipeline.md` §2.1 |
+| Whole-application source build | `legacy-only` | No Android SDK on the host and no `android.jar`, so `com.android.application` cannot be configured. `aapt2` and `d8` were recovered and do run | `source-recovery-pipeline.md` §1 |
+
+## 3. What "restored" would have to mean
+
+Four separate thresholds, and the pass moved past only the first two:
+
+1. **Understood** — the behaviour is written down with evidence. Reached for the
+   areas in §2 marked `documented`.
+2. **Rebuildable as source in isolation** — recovered code compiles. Reached for
+   pure-logic classes only.
+3. **Integrated and packaging** — new source in the same APK as the legacy DEX,
+   replacing the baseline entry for entry. Reached as a *mechanism* (route B),
+   demonstrated with a probe class, not applied to a feature.
+4. **Behaviourally equivalent** — differential tests pass on a device. Not
+   reached. The test design exists in `review-report.md`; the hardware does not.
+
+## 4. Remaining risks
+
+| Risk | Consequence | Mitigation in place |
+|---|---|---|
+| No Android SDK on the host | The full source build cannot be attempted here at all | Route B is proven with `aapt2`/`d8` recovered from local caches; the missing piece is recorded, with the reproduction command |
+| Live2D Cubism 2 is an unsupported generation; the `.cmo3` authoring files exist nowhere in scope | A future engine upgrade is mostly an art rework, not a code port; 9 `.moc` files exist and must be redrawn | `IPlatformManager` (`framework/b`) is a ready seam; no licence text ships in the tree, and Cubism 2.x support status is `[unverified]` |
+| Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Route decision 0008 item 5: reuse the frozen `res/` and `public.xml`, never regenerate |
+| 32-bit native libraries only | A 64-bit-only device cannot install any build, rebuilt or not | Unchanged by this project; documented in `../architecture/rendering-live2d.md` §7 |
+| The signing key is lost | No in-place upgrade, ever | Unchanged; documented in `../development/known-limitations.md` §1 |
+| 21,828 first-party methods have no recorded semantic status | Reading the first-party layer still means reading smali | `semantic-map-coverage.md` §5 states the gap and orders the work that closes it |
+
+## 5. What to do next, in order
+
+1. Obtain an Android SDK (or an `android.jar` for API 28) and turn the
+   `experiments/gradle-recovery` skeleton into a real `com.android.application`
+   build. Every other step is gated on this.
+2. Convert the 92 Launcher3 classes with first-party call edges, one at a time,
+   against the upstream `android-8.1.0_r1` source, and re-verify entry
+   equivalence after each.
+3. Rebuild the character layer against the documented pipeline, starting with
+   model loading and the frame loop, because that is where the 51 classes and
+   their 16,560 instructions concentrate.
+4. Attach a 32-bit-capable device and run `tools/device/device-smoke.ps1` on a
+   signed build. Until then no claim in this repository may say "works".
+
+## Sources
+
+- `character-system-recovery.md` §1–§6 — engine identity, class counts, rendering
+  chain, lip sync, expressions, bundle structure, upgrade assessment.
+- `network-data-recovery.md` §2, §4, §5 — endpoints, persistence inventory,
+  offline capability per feature.
+- `launcher-upstream-identification.md` §1–§5, §7.9 — version pin, file
+  accounting, first-party edges, the `.source`-name warning.
+- `source-recovery-pipeline.md` §1–§4 — toolchain inventory, compile results,
+  resource-id measurement, hybrid result.
+- `../decisions/0008-reconstruction-route.md` — the route these priorities follow.
+- `semantic-map-coverage.md` §4–§5 — what is named and the honest gap.
+- `../development/known-limitations.md` §1–§2 — the device, SDK and JDK gaps.
+- `../../data/contracts/endpoint-coverage.md`, `asset-formats.md` — the contract
+  detail behind the network and asset rows.

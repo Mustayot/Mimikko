@@ -12,11 +12,12 @@
    "type": null,
    "semantic_name": "AnimationLayerSet",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/AnimationLayerSet.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/AnimationLayerSet.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gl.smali:3 (.source \"AnimationLayerSet.java\")",
+    "code-index: callees of Ldef/gl; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/AnimationLayerSet.java"
    ],
    "alternatives": []
@@ -30,11 +31,12 @@
    "type": null,
    "semantic_name": "CircleRevealOutlineProvider",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/CircleRevealOutlineProvider.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/CircleRevealOutlineProvider.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gm.smali:3 (.source \"CircleRevealOutlineProvider.java\")",
+    "code-index: callees of Ldef/gm; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/CircleRevealOutlineProvider.java"
    ],
    "alternatives": []
@@ -48,11 +50,12 @@
    "type": null,
    "semantic_name": "PropertyListBuilder",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/PropertyListBuilder.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/PropertyListBuilder.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gn.smali:3 (.source \"PropertyListBuilder.java\")",
+    "code-index: callees of Ldef/gn; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/PropertyListBuilder.java"
    ],
    "alternatives": []
@@ -66,11 +69,12 @@
    "type": null,
    "semantic_name": "PropertyResetListener",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/PropertyResetListener.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/PropertyResetListener.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/go.smali:3 (.source \"PropertyResetListener.java\")",
+    "code-index: callees of Ldef/go; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/PropertyResetListener.java"
    ],
    "alternatives": []
@@ -84,11 +88,12 @@
    "type": null,
    "semantic_name": "RevealOutlineAnimation",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/RevealOutlineAnimation.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/RevealOutlineAnimation.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gp.smali:3 (.source \"RevealOutlineAnimation.java\")",
+    "code-index: callees of Ldef/gp; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/RevealOutlineAnimation.java"
    ],
    "alternatives": []
@@ -102,11 +107,12 @@
    "type": null,
    "semantic_name": "RoundedRectRevealOutlineProvider",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/RoundedRectRevealOutlineProvider.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/RoundedRectRevealOutlineProvider.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gq.smali:3 (.source \"RoundedRectRevealOutlineProvider.java\")",
+    "code-index: callees of Ldef/gq; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/RoundedRectRevealOutlineProvider.java"
    ],
    "alternatives": []
@@ -120,11 +126,12 @@
    "type": null,
    "semantic_name": "SpringAnimationHandler",
    "module": "launcher",
-   "description": "AOSP Launcher3 anim/SpringAnimationHandler.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 anim/SpringAnimationHandler.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gr.smali:3 (.source \"SpringAnimationHandler.java\")",
+    "code-index: callees of Ldef/gr; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/anim/SpringAnimationHandler.java"
    ],
    "alternatives": []
@@ -138,11 +145,12 @@
    "type": null,
    "semantic_name": "BadgeInfo",
    "module": "launcher",
-   "description": "AOSP Launcher3 badge/BadgeInfo.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 badge/BadgeInfo.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gs.smali:3 (.source \"BadgeInfo.java\")",
+    "code-index: callees of Ldef/gs; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/badge/BadgeInfo.java"
    ],
    "alternatives": []
@@ -156,11 +164,12 @@
    "type": null,
    "semantic_name": "BadgeRenderer",
    "module": "launcher",
-   "description": "AOSP Launcher3 badge/BadgeRenderer.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 badge/BadgeRenderer.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gt.smali:3 (.source \"BadgeRenderer.java\")",
+    "code-index: callees of Ldef/gt; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/badge/BadgeRenderer.java"
    ],
    "alternatives": []
@@ -174,11 +183,12 @@
    "type": null,
    "semantic_name": "FolderBadgeInfo",
    "module": "launcher",
-   "description": "AOSP Launcher3 badge/FolderBadgeInfo.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 badge/FolderBadgeInfo.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gu.smali:3 (.source \"FolderBadgeInfo.java\")",
+    "code-index: callees of Ldef/gu; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/badge/FolderBadgeInfo.java"
    ],
    "alternatives": []
@@ -192,11 +202,12 @@
    "type": null,
    "semantic_name": "BaseFlags",
    "module": "launcher",
-   "description": "AOSP Launcher3 config/BaseFlags.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 config/BaseFlags.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gv.smali:3 (.source \"BaseFlags.java\")",
+    "code-index: callees of Ldef/gv; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/config/BaseFlags.java"
    ],
    "alternatives": []
@@ -210,11 +221,12 @@
    "type": null,
    "semantic_name": "FeatureFlags",
    "module": "launcher",
-   "description": "AOSP Launcher3's feature-flag subclass; 8.1 keeps only the abstract BaseFlags in the library tree and expects the product tree to supply this subclass.",
+   "description": "Subclass of def/gv BaseFlags, the product-tree flag class that AOSP 8.1's abstract BaseFlags javadoc names but does not ship in the library tree.",
    "confidence": "medium",
    "status": "candidate",
    "evidence": [
     "archived/decoded/smali_classes3/def/gw.smali:3 (.source \"FeatureFlags.java\")",
+    "code-index: callees of Ldef/gw; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/config/ contains BaseFlags.java only",
     "android-8.1.0_r1 config/BaseFlags.java javadoc: flags are 'redefine[d] ... in FeatureFlags'"
    ],
@@ -231,11 +243,12 @@
    "type": null,
    "semantic_name": "CustomActionsPopup",
    "module": "launcher",
-   "description": "AOSP Launcher3 keyboard/CustomActionsPopup.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 keyboard/CustomActionsPopup.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gx.smali:3 (.source \"CustomActionsPopup.java\")",
+    "code-index: callees of Ldef/gx; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/keyboard/CustomActionsPopup.java"
    ],
    "alternatives": []
@@ -249,11 +262,12 @@
    "type": null,
    "semantic_name": "FocusIndicatorHelper",
    "module": "launcher",
-   "description": "AOSP Launcher3 keyboard/FocusIndicatorHelper.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 keyboard/FocusIndicatorHelper.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gy.smali:3 (.source \"FocusIndicatorHelper.java\")",
+    "code-index: callees of Ldef/gy; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/keyboard/FocusIndicatorHelper.java"
    ],
    "alternatives": []
@@ -267,11 +281,12 @@
    "type": null,
    "semantic_name": "FocusedItemDecorator",
    "module": "launcher",
-   "description": "AOSP Launcher3 keyboard/FocusedItemDecorator.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 keyboard/FocusedItemDecorator.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/gz.smali:3 (.source \"FocusedItemDecorator.java\")",
+    "code-index: callees of Ldef/gz; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/keyboard/FocusedItemDecorator.java"
    ],
    "alternatives": []
@@ -285,11 +300,12 @@
    "type": null,
    "semantic_name": "ViewGroupFocusHelper",
    "module": "launcher",
-   "description": "AOSP Launcher3 keyboard/ViewGroupFocusHelper.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 keyboard/ViewGroupFocusHelper.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/ha.smali:3 (.source \"ViewGroupFocusHelper.java\")",
+    "code-index: callees of Ldef/ha; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/keyboard/ViewGroupFocusHelper.java"
    ],
    "alternatives": []
@@ -303,11 +319,12 @@
    "type": null,
    "semantic_name": "DumpTargetWrapper",
    "module": "launcher",
-   "description": "AOSP Launcher3 logging/DumpTargetWrapper.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 logging/DumpTargetWrapper.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hb.smali:3 (.source \"DumpTargetWrapper.java\")",
+    "code-index: callees of Ldef/hb; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/logging/DumpTargetWrapper.java"
    ],
    "alternatives": []
@@ -321,11 +338,12 @@
    "type": null,
    "semantic_name": "FileLog",
    "module": "launcher",
-   "description": "AOSP Launcher3 logging/FileLog.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 logging/FileLog.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hc.smali:3 (.source \"FileLog.java\")",
+    "code-index: callees of Ldef/hc; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/logging/FileLog.java"
    ],
    "alternatives": []
@@ -339,11 +357,12 @@
    "type": null,
    "semantic_name": "LoggerUtils",
    "module": "launcher",
-   "description": "AOSP Launcher3 logging/LoggerUtils.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 logging/LoggerUtils.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hd.smali:3 (.source \"LoggerUtils.java\")",
+    "code-index: callees of Ldef/hd; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/logging/LoggerUtils.java"
    ],
    "alternatives": []
@@ -357,11 +376,12 @@
    "type": null,
    "semantic_name": "UserEventDispatcher",
    "module": "launcher",
-   "description": "AOSP Launcher3 logging/UserEventDispatcher.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 logging/UserEventDispatcher.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/he.smali:3 (.source \"UserEventDispatcher.java\")",
+    "code-index: callees of Ldef/he; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/logging/UserEventDispatcher.java"
    ],
    "alternatives": []
@@ -375,11 +395,12 @@
    "type": null,
    "semantic_name": "ImportDataTask",
    "module": "launcher",
-   "description": "AOSP Launcher3 provider/ImportDataTask.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 provider/ImportDataTask.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hg.smali:3 (.source \"ImportDataTask.java\")",
+    "code-index: callees of Ldef/hg; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/provider/ImportDataTask.java"
    ],
    "alternatives": []
@@ -393,11 +414,12 @@
    "type": null,
    "semantic_name": "LauncherDbUtils",
    "module": "launcher",
-   "description": "AOSP Launcher3 provider/LauncherDbUtils.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 provider/LauncherDbUtils.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hh.smali:3 (.source \"LauncherDbUtils.java\")",
+    "code-index: callees of Ldef/hh; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/provider/LauncherDbUtils.java"
    ],
    "alternatives": []
@@ -411,11 +433,12 @@
    "type": null,
    "semantic_name": "LossyScreenMigrationTask",
    "module": "launcher",
-   "description": "AOSP Launcher3 provider/LossyScreenMigrationTask.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 provider/LossyScreenMigrationTask.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hi.smali:3 (.source \"LossyScreenMigrationTask.java\")",
+    "code-index: callees of Ldef/hi; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/provider/LossyScreenMigrationTask.java"
    ],
    "alternatives": []
@@ -429,11 +452,12 @@
    "type": null,
    "semantic_name": "RestoreDbTask",
    "module": "launcher",
-   "description": "AOSP Launcher3 provider/RestoreDbTask.java, obfuscated and repackaged into def/ by the app's ProGuard configuration; carries no Mimikko edits that this pass detected.",
+   "description": "AOSP Launcher3 provider/RestoreDbTask.java, renamed and repackaged into def/ by the app's ProGuard configuration; its call edges stay inside the AOSP-derived set, so no first-party edit is visible at call level (bodies were not decompiled).",
    "confidence": "high",
    "status": "third-party",
    "evidence": [
     "archived/decoded/smali_classes3/def/hj.smali:3 (.source \"RestoreDbTask.java\")",
+    "code-index: callees of Ldef/hj; are framework, com.android.launcher3, this AOSP-derived def/ set, or the JDK only",
     "android-8.1.0_r1 src/com/android/launcher3/provider/RestoreDbTask.java"
    ],
    "alternatives": []
@@ -447,11 +471,12 @@
    "type": null,
    "semantic_name": "MimikkoLayoutParser",
    "module": "launcher",
-   "description": "DefaultLayoutParser subclass that also understands the first-party `folders`/`folderapp` tags.",
+   "description": "DefaultLayoutParser subclass that also accepts the first-party 'folders' and 'folderapp' tags and overrides the parser's two ArrayMap accessors.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/a.smali:3 (.source \"MimikkoLayoutParser.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/a.smali:3 (.source \"MimikkoLayoutParser.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -464,11 +489,12 @@
    "type": null,
    "semantic_name": "IMimikkoLauncher",
    "module": "launcher",
-   "description": "Facade interface through which every launcher customisation component reaches the activity.",
+   "description": "Interface of 24 accessors (getActivity, ais/ait/aiu/aiw/aiy, jt Workspace, jy LauncherModel, jq DragLayer, jC DragController, setWidgetButton, setLauncherOverlay) through which 54 call sites reach the launcher activity.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/a.smali:3 (.source \"IMimikkoLauncher.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/a.smali:3 (.source \"IMimikkoLauncher.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -481,11 +507,12 @@
    "type": null,
    "semantic_name": "MimikkoAllAppsList",
    "module": "launcher",
-   "description": "AllAppsList subclass that adds the hidden-app filter and Mimikko ordering.",
+   "description": "AllAppsList subclass that adds entry points taking the app-hider item contract IAppInfo, two list mutators, one extra list accessor and clear().",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/b.smali:3 (.source \"MimikkoAllAppsList.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/b.smali:3 (.source \"MimikkoAllAppsList.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/b; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -498,13 +525,16 @@
    "type": null,
    "semantic_name": "MimikkoLauncherPresenter",
    "module": "launcher",
-   "description": "Presenter that drives the launcher's own state from the activity.",
+   "description": "Holds the out-of-process handles (IWallpaperService, ISetDefLauncherDialogService, IOutUserService, ServiceConnection), the FullScreenWidgetManager and the plugin widget proxy, and exposes 40+ state methods the activity calls.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/c.smali:3 (.source \"MimikkoLauncherPresenter.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/c.smali:3 (.source \"MimikkoLauncherPresenter.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/c; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "MimikkoLauncherController"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/a;",
@@ -515,11 +545,12 @@
    "type": null,
    "semantic_name": "MimikkoAllAppsFastScrollHelper",
    "module": "launcher",
-   "description": "Fast-scroll helper for the paged app drawer.",
+   "description": "Fast-scroll helper constructed with the drawer's RecyclerView and app list; its a(int,int,one of the AlphabeticalAppsList inner types)Z reports whether the list moved to the section under the touch.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/a.smali:3 (.source \"MimikkoAllAppsFastScrollHelper.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/a.smali:3 (.source \"MimikkoAllAppsFastScrollHelper.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/allapps/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -532,11 +563,12 @@
    "type": null,
    "semantic_name": "MimikkoAllAppsTransitionController",
    "module": "launcher",
-   "description": "AllAppsTransitionController subclass that animates the Mimikko drawer shell.",
+   "description": "Subclass of the AOSP AllAppsTransitionController that adds exactly one method, nW()Z, next to the inherited transition logic.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/b.smali:3 (.source \"MimikkoAllAppsTransitionController.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/b.smali:3 (.source \"MimikkoAllAppsTransitionController.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/allapps/b; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -549,13 +581,16 @@
    "type": null,
    "semantic_name": "MimikkoAlphabeticalAppsList",
    "module": "launcher",
-   "description": "AlphabeticalAppsList subclass providing pinyin-aware section names.",
+   "description": "AlphabeticalAppsList subclass adding per-section index accessors (le/lf/lg), two section-size setters (A/B) and a list setter; nothing in it selects characters by pinyin.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/c.smali:3 (.source \"MimikkoAlphabeticalAppsList.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/c.smali:3 (.source \"MimikkoAlphabeticalAppsList.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/allapps/c; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "pinyin-aware list"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/allapps/d;",
@@ -566,11 +601,12 @@
    "type": null,
    "semantic_name": "MimikkoAppListAdapter",
    "module": "launcher",
-   "description": "RecyclerView adapter that renders app rows in the drawer.",
+   "description": "RecyclerView.Adapter that builds and binds the drawer's row views, holding the app list, title colour and size, two drawables, a paint and a HashMap of cached row data.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/d.smali:3 (.source \"MimikkoAppListAdapter.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/d.smali:3 (.source \"MimikkoAppListAdapter.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/allapps/d; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -583,11 +619,12 @@
    "type": null,
    "semantic_name": "MimikkoAppListCustomizeManager",
    "module": "launcher",
-   "description": "Stores and applies the user's drawer size, spacing and colour settings.",
+   "description": "Singleton (static ajr()) holding the drawer's appearance: background colour, icon text colour, icons per page and per row, rows per page, blur radius and text size, each with a getter and a setter.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/e.smali:3 (.source \"MimikkoAppListCustomizeManager.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/e.smali:3 (.source \"MimikkoAppListCustomizeManager.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/allapps/e; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -600,11 +637,12 @@
    "type": null,
    "semantic_name": "AppHiderPasswordPresenter",
    "module": "launcher",
-   "description": "Password gate presenter for the hidden-apps screen.",
+   "description": "Controller for the hidden-apps password screen: owns the pattern-lock view, the dot indicator and the States enum, and handles pattern-cell clicks plus the state transitions they trigger.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/a.smali:3 (.source \"AppHiderPasswordPresenter.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/a.smali:3 (.source \"AppHiderPasswordPresenter.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/apphider/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -617,13 +655,16 @@
    "type": null,
    "semantic_name": "IAppInfo",
    "module": "launcher",
-   "description": "Contract for the hidden-app list entries.",
+   "description": "Contract for one launcher item as the hidden-apps screen sees it: id, title, component, user, icon bitmap, its ShortcutInfo (gI), a boolean query (gL) and a boolean setter N(Z).",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/b.smali:3 (.source \"IAppInfo.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/b.smali:3 (.source \"IAppInfo.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/apphider/b; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "IHiddenApp"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/apphider/c;",
@@ -634,13 +675,18 @@
    "type": null,
    "semantic_name": "Manager",
    "module": "launcher",
-   "description": "Repository that persists which packages are hidden.",
-   "confidence": "high",
-   "status": "confirmed",
+   "description": "Interface declaring 2-D grid accessors (getRowCount, getColumnCount, getSize, bs/bt to read a cell, aB/c/d to write one, clear) plus one method akc() whose effect is not determinable; the dex has no implementer, no type reference and no call site for it, so its role in the product is unknown.",
+   "confidence": "low",
+   "status": "candidate",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/c.smali:3 (.source \"Manager.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/apphider/c.smali:3 (.source \"Manager.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/apphider/c; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "registry of hidden packages (rejected: no persistence member, no references)",
+    "paged data source behind the drawer grid",
+    "contract for a recycled item pool"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a;",
@@ -651,11 +697,12 @@
    "type": null,
    "semantic_name": "AppMenuUtils",
    "module": "launcher",
-   "description": "Builds the per-app entries shown in the gesture quick menu.",
+   "description": "Static helpers that encode a list into one DELIMITER-joined preference string and back (aA/gx) and read the SharedPreferences they live in.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a.smali:3 (.source \"AppMenuUtils.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a.smali:3 (.source \"AppMenuUtils.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/gesture/drawer/menubase/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -668,11 +715,12 @@
    "type": null,
    "semantic_name": "IMimikkoHotSeat",
    "module": "launcher",
-   "description": "Contract the hotseat exposes to the launcher presenter.",
+   "description": "Contract the hotseat exposes: its height, its CellLayout and its IMimikkoWorkspace.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/hotseat/a.smali:3 (.source \"IMimikkoHotSeat.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/hotseat/a.smali:3 (.source \"IMimikkoHotSeat.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/hotseat/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -685,11 +733,12 @@
    "type": null,
    "semantic_name": "MimikkoHotseatPresenter",
    "module": "launcher",
-   "description": "Presenter coordinating the hotseat's icons and hide state.",
-   "confidence": "high",
+   "description": "Presenter constructed with a context and IMimikkoHotSeat that calls refresh() and holds the def/ays helper and its callback.",
+   "confidence": "medium",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/hotseat/b.smali:3 (.source \"MimikkoHotseatPresenter.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/hotseat/b.smali:3 (.source \"MimikkoHotseatPresenter.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/hotseat/b; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -702,13 +751,17 @@
    "type": null,
    "semantic_name": "AppHiderModel",
    "module": "launcher",
-   "description": "Model layer that filters hidden packages out of the loader results.",
-   "confidence": "high",
+   "description": "Builds favourites ContentValues for a component/user pair and adds or removes those rows through a Handler, keeping a HashSet of affected keys; used by LauncherAppState, MimikkoLauncherModel and MimikkoLoaderTask.",
+   "confidence": "medium",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/a.smali:3 (.source \"AppHiderModel.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/a.smali:3 (.source \"AppHiderModel.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/model/a; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "hidden-app store",
+    "favourites row editor"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/model/b;",
@@ -719,11 +772,12 @@
    "type": null,
    "semantic_name": "MimikkoAddWorkspaceItemsTask",
    "module": "launcher",
-   "description": "AddWorkspaceItemsTask subclass that adds items with the mimikkoUUID column.",
+   "description": "Subclass of AddWorkspaceItemsTask that overrides the single task method a(LauncherAppState,BgDataModel,ArrayList,ArrayList,int,int)Pair and adds a private Long filter.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/b.smali:3 (.source \"MimikkoAddWorkspaceItemsTask.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/b.smali:3 (.source \"MimikkoAddWorkspaceItemsTask.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/model/b; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -736,11 +790,12 @@
    "type": null,
    "semantic_name": "MimikkoAllAppIconUpdateTask",
    "module": "launcher",
-   "description": "Background task that refreshes app-drawer icons after an icon-pack change.",
-   "confidence": "high",
+   "description": "BaseModelUpdateTask subclass whose two static methods rebuild a shortcut's icon bitmap from the context and post the refreshed app back through the model.",
+   "confidence": "medium",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/c.smali:3 (.source \"MimikkoAllAppIconUpdateTask.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/c.smali:3 (.source \"MimikkoAllAppIconUpdateTask.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/model/c; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -753,11 +808,12 @@
    "type": null,
    "semantic_name": "MimikkoAllAppUpdatedTask",
    "module": "launcher",
-   "description": "PackageUpdatedTask subclass that keeps the Mimikko drawer in sync on install/remove.",
-   "confidence": "high",
+   "description": "PackageUpdatedTask subclass that carries two Runnables and a protected setter A(Runnable), so a follow-up action can run after the package update.",
+   "confidence": "medium",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/d.smali:3 (.source \"MimikkoAllAppUpdatedTask.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/d.smali:3 (.source \"MimikkoAllAppUpdatedTask.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/model/d; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -770,13 +826,16 @@
    "type": null,
    "semantic_name": "MimikkoLoaderCursor",
    "module": "launcher",
-   "description": "LoaderCursor subclass reading the fork's extra favourites columns.",
-   "confidence": "high",
+   "description": "LoaderCursor subclass whose rq() builds a ShortcutInfo from the current cursor row, with one int field carried alongside it.",
+   "confidence": "medium",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/e.smali:3 (.source \"MimikkoLoaderCursor.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/model/e.smali:3 (.source \"MimikkoLoaderCursor.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/model/e; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "row factory override"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/overpanel/c;",
@@ -787,11 +846,12 @@
    "type": null,
    "semantic_name": "PanelItemModel",
    "module": "launcher",
-   "description": "Data row for one item in the pulled-down over panel.",
+   "description": "Plain value object for one over-panel entry: title, icon resource id, order and one more int, with getters and setters.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/overpanel/c.smali:3 (.source \"PanelItemModel.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/overpanel/c.smali:3 (.source \"PanelItemModel.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/overpanel/c; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -804,11 +864,12 @@
    "type": null,
    "semantic_name": "RecyclerItemManager",
    "module": "launcher",
-   "description": "Keeps the over panel's item recycler consistent across pages.",
-   "confidence": "high",
+   "description": "Pools over-panel item views in two LinkedLists keyed by two Maps, hands them out and takes them back by index, and reports through a listener.",
+   "confidence": "medium",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/overpanel/d.smali:3 (.source \"RecyclerItemManager.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/overpanel/d.smali:3 (.source \"RecyclerItemManager.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/overpanel/d; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -821,11 +882,12 @@
    "type": null,
    "semantic_name": "IShadowLayerView",
    "module": "launcher",
-   "description": "Contract for the soft-shadow layer drawn behind the character.",
+   "description": "Contract for the shadow layer view: init(), the animation view, its ColorDrawable and one further callback alS().",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/shadowlayer/a.smali:3 (.source \"IShadowLayerView.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/shadowlayer/a.smali:3 (.source \"IShadowLayerView.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -838,13 +900,16 @@
    "type": null,
    "semantic_name": "ShadowLayerManager",
    "module": "launcher",
-   "description": "Owns the shadow bitmap for the current character pose.",
+   "description": "Singleton (static alT()) that keeps a List of shadow-layer presenters, registers and unregisters them, and broadcasts one alpha value to all of them (bc).",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/shadowlayer/b.smali:3 (.source \"ShadowLayerManager.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/shadowlayer/b.smali:3 (.source \"ShadowLayerManager.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/b; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "owns the shadow bitmap"
+   ]
   },
   {
    "id": "Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/c;",
@@ -855,11 +920,12 @@
    "type": null,
    "semantic_name": "ShadowLayerPresenter",
    "module": "launcher",
-   "description": "Presenter that shows and hides the character shadow layer.",
+   "description": "Constructed with an IShadowLayerView and forwards an alpha value to it (setAlpha).",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/shadowlayer/c.smali:3 (.source \"ShadowLayerPresenter.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/shadowlayer/c.smali:3 (.source \"ShadowLayerPresenter.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/shadowlayer/c; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -872,11 +938,12 @@
    "type": null,
    "semantic_name": "PluginMasterProxyManager",
    "module": "launcher",
-   "description": "Bridges the widget host to the IPluginProvider services that supply Mimikko widgets.",
+   "description": "Resolves an IPluginProvider by id from a list and asks it to create the widget view for a slot, with a callback entry point and an intent-result hook.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/e.smali:3 (.source \"PluginMasterProxyManager.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/e.smali:3 (.source \"PluginMasterProxyManager.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/e; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -889,11 +956,12 @@
    "type": null,
    "semantic_name": "OverScrollHelper",
    "module": "launcher",
-   "description": "Over-scroll calculation helper for Mimikko's forked DrawerLayout.",
+   "description": "Static easing arithmetic (b, i, W) that the forked DrawerLayout's drag callback uses when it clamps a view's horizontal position.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/views/a.smali:3 (.source \"OverScrollHelper.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/views/a.smali:3 (.source \"OverScrollHelper.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/views/a; (method names, signatures, fields, call sites)"
    ],
    "alternatives": []
   },
@@ -906,13 +974,17 @@
    "type": null,
    "semantic_name": "ViewDragHelper",
    "module": "launcher",
-   "description": "Support-library ViewDragHelper re-implemented in Mimikko's forked DrawerLayout.",
+   "description": "Class whose 53 methods are the support-library ViewDragHelper API one-for-one (captureChildView, smoothSlideViewTo, continueSettling, processTouchEvent, ...); whether it was copied or written independently is not determinable from the dex.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/views/b.smali:3 (.source \"ViewDragHelper.java\")"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/views/b.smali:3 (.source \"ViewDragHelper.java\")",
+    "code-index: members of Lcom/mimikko/mimikkoui/launcher3/views/b; (method names, signatures, fields, call sites)"
    ],
-   "alternatives": []
+   "alternatives": [
+    "independent re-implementation",
+    "obfuscated vendor library"
+   ]
   },
   {
    "id": "Lcom/android/launcher3/CellLayout;->getFullScreenWidgetLayer()Landroid/view/ViewGroup;",
@@ -923,11 +995,11 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the fork-added RelativeLayout inside the cell that hosts full-screen widgets, including the Live2D character view.",
+   "description": "Returns field tu, a RelativeLayout the fork adds to CellLayout as the layer that hosts full-screen widgets.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
-    "archived/decoded/smali/com/android/launcher3/CellLayout.smali:335-341",
+    "archived/decoded/smali/com/android/launcher3/CellLayout.smali:6899-6905",
     "no counterpart in android-8.1.0_r1 CellLayout.java"
    ],
    "alternatives": []
@@ -941,7 +1013,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Stores the service action string that the full-screen widget in this cell binds to.",
+   "description": "Stores a service action string in field sZ for the full-screen widget in this cell.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -959,7 +1031,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the action string of the service this cell's full-screen widget is bound to.",
+   "description": "Returns the sZ action string written by setBindFullScreenWidgetAction.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -977,7 +1049,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the ClickShadowView used as touch feedback for icons in this cell.",
+   "description": "Returns the cell's ClickShadowView used as touch feedback for icons.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -995,7 +1067,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Maps the cell's item type to the container type reported to the logging layer for shortcut events.",
+   "description": "Returns a container type for the logging layer, calling hz() first so a servant-widget cell reports its own type.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1013,7 +1085,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the fork's fixed left padding, used instead of the responsive padding when a fixed grid is configured.",
+   "description": "Returns the fixed left padding the fork applies when the cell is laid out at a fixed size.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1031,7 +1103,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the fork's fixed top padding for the same fixed-grid layout mode.",
+   "description": "Returns the fixed top padding for the same fixed-size layout mode.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1049,7 +1121,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Records the normal (non-overview) fixed cell size and padding so the grid can be restored after a state transition.",
+   "description": "Records the normal fixed cell size and padding so the grid can be restored after a state transition.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1067,12 +1139,12 @@
    "type": null,
    "semantic_name": "isServantUiServiceBound",
    "module": "launcher",
-   "description": "True when this cell's container type is the full-screen widget type and its bind action equals com.mimikko.mimikkoui.servant_service.ServantUIService, i.e. the cell hosts the character.",
+   "description": "True when the cell's container type field sY is 3 and its bind action field sZ equals com.mimikko.mimikkoui.servant_service.ServantUIService.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
     "archived/decoded/smali/com/android/launcher3/CellLayout.smali:7391-7420",
-    "index: string literal com.mimikko.mimikkoui.servant_service.ServantUIService is emitted only by this method"
+    "code-index: the literal com.mimikko.mimikkoui.servant_service.ServantUIService is emitted by 5 classes, CellLayout is the only one in com.android.launcher3"
    ],
    "alternatives": [
     "hostsServantWidget"
@@ -1087,11 +1159,12 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the workspace page reserved for the character, or null when no servant page has been created.",
+   "description": "Returns the workspace page kept for the servant widget; called from Workspace's own drag path.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
     "archived/decoded/smali/com/android/launcher3/Workspace.smali",
+    "code-index: called from Workspace.aB at smali line 4314",
     "no counterpart in android-8.1.0_r1 Workspace.java"
    ],
    "alternatives": []
@@ -1105,7 +1178,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Returns the workspace page that hosts the assistant/service surfaces.",
+   "description": "Returns the workspace page kept for the service/assistant surface.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1123,7 +1196,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Flags that the pending drag removes the item, which changes how the page snaps back.",
+   "description": "Sets a flag that records the pending drag as a removal, which the page then does not scroll back for.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1141,7 +1214,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Sets the spring tension used when a page is dragged past its edge.",
+   "description": "Overrides the spring tension used when a page is dragged past its edge.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1177,7 +1250,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Hands the drag layer a controller so a drop can animate into the Mimikko quick menu.",
+   "description": "Stores the gesture controller (GestureScrollToController) that the drag layer consults while a drop animates.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1195,7 +1268,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Applies a colour matrix to the drag preview, used for the Mimikko tint while dragging.",
+   "description": "Applies a colour matrix to the drag preview for the given view id.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1213,7 +1286,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Enables or disables swallowing touch events on the rename/folder-name edit field.",
+   "description": "Toggles a flag that makes the edit field swallow its own touch events.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1231,7 +1304,7 @@
    "type": null,
    "semantic_name": null,
    "module": "launcher",
-   "description": "Enables or disables the page indicator's own transition animation.",
+   "description": "Toggles the indicator's own transition animation.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1267,12 +1340,11 @@
    "type": null,
    "semantic_name": "getTopMenuBar",
    "module": "launcher",
-   "description": "Returns the TopMenuBar field so the façade exposes the launcher's top menu bar.",
+   "description": "Returns the held TopMenuBar field ckK.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.smali:1139-1146",
-    "docs/architecture/launcher.md:53-57"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.smali:1139-1146"
    ],
    "alternatives": [
     "getTopMenu"
@@ -1287,7 +1359,7 @@
    "type": null,
    "semantic_name": "getLauncherPresenter",
    "module": "launcher",
-   "description": "Returns the held MimikkoLauncherPresenter instance.",
+   "description": "Returns the held MimikkoLauncherPresenter field ckG.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
@@ -1306,7 +1378,7 @@
    "type": null,
    "semantic_name": "getAllAppsList",
    "module": "launcher",
-   "description": "Reaches the launcher model and returns the MimikkoAllAppsList it is bound to.",
+   "description": "Reaches the launcher model through jy() and returns the MimikkoAllAppsList it is bound to.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
@@ -1325,7 +1397,7 @@
    "type": null,
    "semantic_name": "getViewGroupFocusHelper",
    "module": "launcher",
-   "description": "Returns the AOSP ViewGroupFocusHelper (obfuscated def/ha) used for keyboard focus drawing.",
+   "description": "Returns the held def/ha ViewGroupFocusHelper field AF.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
@@ -1347,6 +1419,7 @@
    "status": "confirmed",
    "evidence": [
     "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.smali:1213-1221",
+    "code-index: MimikkoHotSeat.super = Lcom/android/launcher3/Hotseat;",
     "docs/architecture/launcher.md:55-57"
    ],
    "alternatives": [
@@ -1362,7 +1435,7 @@
    "type": null,
    "semantic_name": "getLauncherState",
    "module": "launcher",
-   "description": "Returns the launcher's current Launcher.State value.",
+   "description": "Returns the held Launcher.State field zH.",
    "confidence": "high",
    "status": "confirmed",
    "evidence": [
@@ -1382,7 +1455,7 @@
    "type": null,
    "semantic_name": "setWidgetButton",
    "module": "launcher",
-   "description": "Stores the view handed in by the widget plumbing; the body only assigns the field.",
+   "description": "Stores the view handed in by the widget plumbing in field Aa; the body contains no other statement.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1399,7 +1472,7 @@
    "type": null,
    "semantic_name": "onCreate",
    "module": "launcher",
-   "description": "Trampoline entry: checks default-launcher status, then either starts MimikkoLauncher in a new task or reuses the running home task, and finishes its own affinity.",
+   "description": "Trampoline entry: checks default-launcher status via def/avq.df and desktopresolver.b.cD, then either starts MimikkoLauncher in a new task or reuses the home task, and finishes its own affinity.",
    "confidence": "high",
    "status": "no-rename",
    "evidence": [
@@ -1417,7 +1490,7 @@
    "type": null,
    "semantic_name": "loadWorkspace",
    "module": "launcher",
-   "description": "Loader entry that opens the launcher database, honours safe mode, resets and reloads default favourites, and reports load state to the model.",
+   "description": "Loader entry that checks safe mode, resets and reloads the launcher database and the default favourites, and records load state on the model.",
    "confidence": "medium",
    "status": "confirmed",
    "evidence": [
@@ -1437,11 +1510,12 @@
    "type": null,
    "semantic_name": "onAddToDatabase",
    "module": "launcher",
-   "description": "Serialises the widget item into the favourites row, writing the fork's mimikkoUUID column alongside the AOSP fields.",
+   "description": "Writes this widget item into a ContentWriter and includes the fork's mimikkoUUID column alongside the AOSP fields.",
    "confidence": "medium",
    "status": "candidate",
    "evidence": [
-    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/b.smali (string 'mimikkoUUID')"
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/widget/appwidgets/b.smali",
+    "code-index: string literal 'mimikkoUUID' appears in this method"
    ],
    "alternatives": [
     "writeToContentWriter"

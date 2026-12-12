@@ -164,6 +164,18 @@ def validate_module(path: str, problems: Problems) -> list[dict]:
         if not identifier or "->" not in identifier and entry["kind"] != "class":
             problems.add(where, "cannot derive an id (owner/name/descriptor)")
             continue
+        # The tool never trusts the stored id: it recomputes it from owner, name
+        # and descriptor. A file whose declared id disagrees with its own fields
+        # would otherwise be merged under a key nobody can find again, which is
+        # exactly the drift that a stale copy produces.
+        declared = entry.get("id")
+        if isinstance(declared, str) and declared != identifier:
+            problems.add(where, "declared id %r disagrees with the derived id %r"
+                         % (declared, identifier))
+            continue
+        if entry["kind"] == "method" and not str(entry.get("descriptor") or "").startswith("("):
+            problems.add(where, "method descriptor must look like (params)ret")
+            continue
         if identifier in seen:
             problems.add(where, "duplicate id within the file: " + identifier)
             continue

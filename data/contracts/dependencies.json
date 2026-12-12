@@ -5,8 +5,8 @@
       "category": "opensource-dependency",
       "classes": 2374,
       "confidence": {
-        "high": 2339,
-        "medium": 35
+        "high": 2343,
+        "medium": 31
       },
       "fields": 16393,
       "id": "com.android.support:support-compat",
@@ -81,15 +81,15 @@
         }
       ],
       "category": "proprietary-dependency",
-      "classes": 707,
+      "classes": 708,
       "confidence": {
-        "high": 704,
+        "high": 705,
         "medium": 3
       },
-      "fields": 3022,
+      "fields": 3024,
       "id": "com.umeng:umeng-common",
       "licence": "Umeng SDK licence (closed, binary distribution)",
-      "methods": 4615,
+      "methods": 4621,
       "name": "Umeng common / analytics / socialize",
       "notes": "Analytics, push-token plumbing and the share SDK family; the socialize half wraps QQ, WeChat and Weibo clients.",
       "package_prefixes": [
@@ -129,8 +129,8 @@
       "category": "opensource-dependency",
       "classes": 447,
       "confidence": {
-        "high": 375,
-        "medium": 72
+        "high": 377,
+        "medium": 70
       },
       "fields": 859,
       "id": "io.requery:requery",
@@ -152,8 +152,8 @@
       "category": "opensource-dependency",
       "classes": 415,
       "confidence": {
-        "high": 236,
-        "medium": 179
+        "high": 233,
+        "medium": 182
       },
       "fields": 1185,
       "id": "com.github.bumptech.glide:glide",
@@ -173,15 +173,15 @@
     {
       "additional_versions": [],
       "category": "opensource-dependency",
-      "classes": 254,
+      "classes": 256,
       "confidence": {
-        "high": 221,
-        "medium": 33
+        "high": 222,
+        "medium": 34
       },
-      "fields": 1234,
+      "fields": 1240,
       "id": "com.squareup.okhttp3:okhttp",
       "licence": "Apache-2.0",
-      "methods": 2345,
+      "methods": 2364,
       "name": "OkHttp 3 (and Okio)",
       "notes": "Okio is shaded inside the same package tree; the Public Suffix List blob ships as `unknown/okhttp3/.../publicsuffixes.gz`.",
       "package_prefixes": [
@@ -270,8 +270,8 @@
       "category": "opensource-dependency",
       "classes": 172,
       "confidence": {
-        "high": 132,
-        "medium": 40
+        "high": 130,
+        "medium": 42
       },
       "fields": 323,
       "id": "com.annimon:stream",
@@ -337,14 +337,15 @@
     {
       "additional_versions": [],
       "category": "proprietary-dependency",
-      "classes": 144,
+      "classes": 147,
       "confidence": {
-        "high": 144
+        "high": 145,
+        "medium": 2
       },
-      "fields": 510,
+      "fields": 511,
       "id": "com.tencent.mm.opensdk:wechat-sdk",
       "licence": "WeChat OpenSDK licence (closed, binary distribution)",
-      "methods": 613,
+      "methods": 636,
       "name": "WeChat OpenSDK",
       "notes": "Login, share and pay callbacks; `wxapi.WXEntryActivity` is the app's registration point.",
       "package_prefixes": [
@@ -497,14 +498,15 @@
     {
       "additional_versions": [],
       "category": "opensource-dependency",
-      "classes": 66,
+      "classes": 72,
       "confidence": {
-        "high": 66
+        "high": 68,
+        "medium": 4
       },
-      "fields": 262,
+      "fields": 276,
       "id": "com.yanzhenjie:recyclerview-swipe",
       "licence": "Apache-2.0",
-      "methods": 459,
+      "methods": 498,
       "name": "YanRecyclerView (swipe menu)",
       "notes": "Swipe-to-reveal menus in the note, store and settings lists.",
       "package_prefixes": [
@@ -676,6 +678,52 @@
     },
     {
       "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 33,
+      "confidence": {
+        "high": 22,
+        "medium": 11
+      },
+      "fields": 120,
+      "id": "com.github.chrisbanes:PhotoView",
+      "licence": "Apache-2.0",
+      "methods": 252,
+      "name": "PhotoView",
+      "notes": "Pinch-zoom image view for the album and wallpaper preview.",
+      "package_prefixes": [
+        "com/github/chrisbanes/photoview"
+      ],
+      "upstream_coordinate": "com.github.chrisbanes:PhotoView",
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/github/chrisbanes/photoview/a; (`archived/decoded/smali/com/github/chrisbanes/photoview/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 32,
+      "confidence": {
+        "high": 25,
+        "medium": 7
+      },
+      "fields": 1458,
+      "id": "com.zaaach:citypicker",
+      "licence": "Apache-2.0",
+      "methods": 105,
+      "name": "CityPicker",
+      "notes": "City list UI for the weather widget; data comes from the bundled `assets/china_cities.db`.",
+      "package_prefixes": [
+        "com/zaaach/citypicker"
+      ],
+      "upstream_coordinate": null,
+      "version": "1.0",
+      "version_confidence": "medium",
+      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/zaaach/citypicker/a; (`archived/decoded/smali_classes2/com/zaaach/citypicker/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
       "category": "proprietary-dependency",
       "classes": 31,
       "confidence": {
@@ -813,28 +861,6 @@
     {
       "additional_versions": [],
       "category": "opensource-dependency",
-      "classes": 24,
-      "confidence": {
-        "high": 24
-      },
-      "fields": 1435,
-      "id": "com.zaaach:citypicker",
-      "licence": "Apache-2.0",
-      "methods": 60,
-      "name": "CityPicker",
-      "notes": "City list UI for the weather widget; data comes from the bundled `assets/china_cities.db`.",
-      "package_prefixes": [
-        "com/zaaach/citypicker"
-      ],
-      "upstream_coordinate": null,
-      "version": "1.0",
-      "version_confidence": "medium",
-      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/zaaach/citypicker/a; (`archived/decoded/smali_classes2/com/zaaach/citypicker/a.smali`)",
-      "version_note": null
-    },
-    {
-      "additional_versions": [],
-      "category": "opensource-dependency",
       "classes": 23,
       "confidence": {
         "high": 23
@@ -874,29 +900,6 @@
       "version": null,
       "version_confidence": null,
       "version_evidence": null,
-      "version_note": null
-    },
-    {
-      "additional_versions": [],
-      "category": "opensource-dependency",
-      "classes": 22,
-      "confidence": {
-        "high": 20,
-        "medium": 2
-      },
-      "fields": 72,
-      "id": "com.github.chrisbanes:PhotoView",
-      "licence": "Apache-2.0",
-      "methods": 161,
-      "name": "PhotoView",
-      "notes": "Pinch-zoom image view for the album and wallpaper preview.",
-      "package_prefixes": [
-        "com/github/chrisbanes/photoview"
-      ],
-      "upstream_coordinate": "com.github.chrisbanes:PhotoView",
-      "version": "1.0",
-      "version_confidence": "medium",
-      "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/github/chrisbanes/photoview/a; (`archived/decoded/smali/com/github/chrisbanes/photoview/a.smali`)",
       "version_note": null
     },
     {
@@ -963,6 +966,27 @@
       "version": "2.0.0",
       "version_confidence": "high",
       "version_evidence": "`VERSION_NAME` field of the BuildConfig-shaped class Lcom/kyleduo/switchbutton/a; (`archived/decoded/smali/com/kyleduo/switchbutton/a.smali`)",
+      "version_note": null
+    },
+    {
+      "additional_versions": [],
+      "category": "opensource-dependency",
+      "classes": 18,
+      "confidence": {
+        "high": 2,
+        "medium": 16
+      },
+      "fields": 119,
+      "id": "android.support:drawerlayout",
+      "licence": "Apache-2.0",
+      "methods": 213,
+      "name": "Support Library DrawerLayout / ViewDragHelper (copied into the app package and patched)",
+      "notes": "Not in a library package: the pair was copied into `com.mimikko.mimikkoui.launcher3.views` under the app's own package name and edited there. It is identified by simulation against its upstream twin, never by its location: 66 of 70 method names are shared with `android.support.v4.widget.DrawerLayout` and 43 of 45 with `android.support.v4.widget.ViewDragHelper`, with the same superclass in both cases, and the copy adds `setTension` and `setOverScrollDistance` for the launcher's gesture drawer.",
+      "package_prefixes": [],
+      "upstream_coordinate": "com.android.support:support-compat (android.support.v4.widget)",
+      "version": null,
+      "version_confidence": null,
+      "version_evidence": null,
       "version_note": null
     },
     {
@@ -1192,15 +1216,15 @@
     "blocks": [
       {
         "block": "com/mimikko/mimikkoui",
-        "classes": 1052,
-        "fields": 3986,
-        "methods": 8695
+        "classes": 1013,
+        "fields": 3786,
+        "methods": 8315
       },
       {
         "block": "def (obfuscated core)",
-        "classes": 371,
-        "fields": 1885,
-        "methods": 4056
+        "classes": 364,
+        "fields": 1867,
+        "methods": 3981
       },
       {
         "block": "com/mimikko/user",
@@ -1251,21 +1275,21 @@
         "methods": 5
       }
     ],
-    "classes": 2168,
-    "fields": 8707,
-    "methods": 19403
+    "classes": 2122,
+    "fields": 8489,
+    "methods": 18948
   },
   "generated_by": "tools/analysis/dependency-id.py export",
   "generated_code": {
     "by_origin": {
       "aapt-resource-table": 597,
       "gradle-build-config": 62,
-      "java8-desugaring": 1130,
+      "java8-desugaring": 1126,
       "synthetic": 55
     },
-    "classes": 1844,
-    "fields": 113058,
-    "methods": 3124
+    "classes": 1840,
+    "fields": 113054,
+    "methods": 3116
   },
   "index": {
     "classes": 16160,
@@ -1275,23 +1299,39 @@
     "source_tree": "archived/decoded"
   },
   "method": "per-class multi-detector attribution over the code index; see data/contracts/dependencies.md",
+  "reverse_check": {
+    "by_library": {
+      "android.support:drawerlayout": 18,
+      "com.github.chrisbanes:PhotoView": 11,
+      "com.yanzhenjie:recyclerview-swipe": 6,
+      "com.zaaach:citypicker": 8
+    },
+    "by_package": {
+      "com/mimikko/mimikkoui/city_picker": 8,
+      "com/mimikko/mimikkoui/launcher3/views": 18,
+      "com/mimikko/mimikkoui/photo_process/album/widget/photoview": 11,
+      "com/mimikko/mimikkoui/photo_process/durban/loading": 6
+    },
+    "classes_moved_from_app_namespace": 43,
+    "method": "each class is simulated against same-named classes that are still inside a library package: shared method names plus the same superclass; see data/contracts/dependencies.md \u00a73"
+  },
   "schema_version": 1,
   "totals": {
     "by_category": {
       "compiler-generated": {
-        "classes": 1844,
-        "fields": 113058,
-        "methods": 3124
+        "classes": 1840,
+        "fields": 113054,
+        "methods": 3116
       },
       "first-party": {
-        "classes": 2168,
-        "fields": 8707,
-        "methods": 19403
+        "classes": 2122,
+        "fields": 8489,
+        "methods": 18948
       },
       "opensource-dependency": {
-        "classes": 7623,
-        "fields": 45496,
-        "methods": 53055
+        "classes": 7668,
+        "fields": 45706,
+        "methods": 53462
       },
       "patched-legacy": {
         "classes": 882,
@@ -1299,14 +1339,14 @@
         "methods": 5728
       },
       "proprietary-dependency": {
-        "classes": 1455,
-        "fields": 6239,
-        "methods": 9208
+        "classes": 1459,
+        "fields": 6242,
+        "methods": 9237
       },
       "undetermined": {
-        "classes": 2188,
-        "fields": 5798,
-        "methods": 13357
+        "classes": 2189,
+        "fields": 5807,
+        "methods": 13384
       }
     },
     "classes": 16160,
@@ -1314,14 +1354,15 @@
     "methods": 103875
   },
   "undetermined": {
-    "classes": 2188,
-    "fields": 5798,
+    "classes": 2189,
+    "fields": 5807,
     "library_candidates": {
       "com.airbnb.android:lottie": 17,
-      "com.amap.api:location": 8,
-      "com.android.launcher3:aosp-fork": 30,
-      "com.android.support:support-compat": 23,
-      "com.annimon:stream": 18,
+      "com.alibaba:arouter-api": 1,
+      "com.amap.api:location": 6,
+      "com.android.launcher3:aosp-fork": 29,
+      "com.android.support:support-compat": 25,
+      "com.annimon:stream": 17,
       "com.daimajia.swipelayout": 2,
       "com.github.bumptech.glide:glide": 33,
       "com.google.code.gson:gson": 4,
@@ -1329,11 +1370,13 @@
       "com.jungle.mediaplayer": 3,
       "com.liulishuo.filedownloader:library": 10,
       "com.squareup.okhttp3:okhttp": 1,
+      "com.squareup.retrofit2:retrofit": 5,
+      "com.tencent.bugly:bugly": 1,
       "com.trello.rxlifecycle2:rxlifecycle": 2,
       "com.uchia:patternview": 6,
       "com.zaaach:citypicker": 2,
-      "io.reactivex.rxjava2:rxjava": 132,
-      "io.requery:requery": 36,
+      "io.reactivex.rxjava2:rxjava": 134,
+      "io.requery:requery": 35,
       "jp.live2d:cubism2": 20,
       "org.ahocorasick:ahocorasick": 1,
       "org.aspectj:aspectjrt": 28,
@@ -1342,6 +1385,6 @@
       "org.slf4j:slf4j-api": 1,
       "skin.support:skin-support": 4
     },
-    "methods": 13357
+    "methods": 13384
   }
 }

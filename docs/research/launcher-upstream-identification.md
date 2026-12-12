@@ -334,7 +334,9 @@ bind action nor the container type.
   (`com/mimikko/mimikkoui/launcher3/a`, `extends com.android.launcher3.j`
   = `DefaultLayoutParser`) declares the tag constants `"folders"` and
   `"folderapp"` (`a.smali:20,22`, dispatch at `:221,250`) `[verified]`.
-  AOSP's parser knows only `favorite`, `folder`, `appwidget`, `shortcut`.
+  AOSP's own parser accepts `favorites` (the root), `favorite`, `shortcut`,
+  `appwidget`, `folder`, `partner-folder` and `resolve`
+  (`android-8.1.0_r1 DefaultLayoutParser.java`) and knows neither Mimikko tag.
 - **The favourites table carries Mimikko's own identity column**:
   `mimikkoUUID TEXT` (§4), read and written by
   `MimikkoLoaderTask.rD()` (`customization/model/f.smali:962`, which also writes
@@ -350,7 +352,7 @@ bind action nor the container type.
 
 | Surface | Class | Parent |
 |---|---|---|
-| Gesture drawer root | `views/DrawerLayout` (88 methods) | forked from the support-library `DrawerLayout` into `android.view.ViewGroup` |
+| Gesture drawer root | `views/DrawerLayout` (88 methods, the support-library `DrawerLayout` API) | `android.view.ViewGroup` |
 | Gesture scroll | `customization/gesture/core/GestureDrawerLayout`, `core/a` `GestureScrollToController` | `views/DrawerLayout` |
 | Quick menu | `customization/gesture/drawer/quickmenu/QuickMenuContainer` (+29 classes) | `RelativeLayout`; manager `quickmenu/d` extends `def/ayk` `BaseGestureManager` |
 | Shortcut menu (archived only) | `customization/gesture/drawer/shortcut/ShortcutMenuContainer` (+44 classes) | `RelativeLayout`; manager `shortcut/d` extends `def/ayk` |
@@ -360,10 +362,14 @@ bind action nor the container type.
 
 `[verified]` for every class/`.source`/superclass pair in the table
 (`code-index.py sql ... where descriptor like 'Lcom/mimikko/mimikkoui/launcher3/%'`).
-The provenance statement for `views/DrawerLayout` — a support-library `DrawerLayout`
-re-based on `android.view.ViewGroup` — is `[inferred]` from its 88 method names
-(`addDrawerListener`, `openDrawer`, `getDrawerViewOffset`, …), which are the
-support-v4 API.
+The provenance statement for `views/DrawerLayout` and `views/ViewDragHelper` is
+`[inferred]` and deliberately weak: both classes carry the support-library API
+(`DrawerLayout`'s 88 methods `addDrawerListener`, `openDrawer`,
+`getDrawerViewOffset`, …; `ViewDragHelper`'s 53 methods `captureChildView`,
+`smoothSlideViewTo`, `continueSettling`, …), but the dex cannot tell a copy from
+an independent implementation of the same API, so neither is called "forked" or
+"re-implemented" here `[verified]` for the method inventories, `[unverified]` for
+the provenance.
 `DragLayer.setQuickMenuTransitionController(gesture/core/a)` is the AOSP-side hook
 that lets the drag layer animate into the quick menu `[verified]` for the
 signature, `[inferred]` for the animation reading.
@@ -406,6 +412,22 @@ through `desktopresolver.b.aal().cD(context)`, then either starts
 `com.mimikko.common.utils.b.h(...)` or takes the already-default path via
 `com.mimikko.common.utils.b.cq(...)`, and finishes with `finishAffinity()`
 `[verified]`. This matches `docs/architecture/app-lifecycle.md` §6 exactly.
+
+### 7.9 Where the `.source` names overstate the code
+
+The recovered `.source` attribute gives a file name, not a specification, and
+three places in this layer proved that the hard way during review
+`[verified]` by member and reference inspection:
+
+| Class | Name suggests | Members actually show |
+|---|---|---|
+| `customization/apphider/c` | a manager, i.e. state that persists something | a 2-D grid interface (`getRowCount`, `getColumnCount`, `getSize`, `bs`/`bt` read a cell, `aB`/`c`/`d` write one, `clear`, `akc`) with **zero implementers, zero type references and zero call sites** in the dex `[verified]` |
+| `customization/shadowlayer/b` | an owner of the shadow bitmap | a singleton that keeps a `List` of `IShadowLayerView` presenters and broadcasts one alpha value to them `[verified]` |
+| `customization/model/a` | a filter over loader results | a builder of favourites `ContentValues` for a component/user pair plus add/remove calls through a `Handler`, with a `HashSet` of affected keys `[verified]` |
+
+`data/mappings/symbols/launcher.json` records these with the matching status —
+`apphider/c` is `candidate` / `low` with the rejected readings in `alternatives`,
+the other two are `confirmed` but describe only what the members do.
 
 ## 8. Upstream reuse feasibility
 

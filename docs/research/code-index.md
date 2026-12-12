@@ -18,7 +18,8 @@ Tool: `tools/analysis/code-index.py`. Index: `<local>/index/mimikko-index.sqlite
 ## 2. What is extracted
 
 Per the reconstruction brief, the index must carry enough for both forward and
-reverse questions. The schema has fourteen tables:
+reverse questions. The schema has fifteen tables — the fourteen below plus `meta`,
+which records the schema version, the source tree and the indexing counts:
 
 | Table | Rows `[verified]` | Contents |
 |---|---|---|
@@ -31,7 +32,7 @@ reverse questions. The schema has fourteen tables:
 | `type_refs` | 72,327 | `new-instance`, `check-cast`, `instance-of`, `const-class`, `new-array` targets |
 | `strings` | 60,589 | every `const-string` literal, decoded from smali escapes, with class, method and line |
 | `resources` | 680 | every `const` operand in the resource id namespace, resolved to a `public.xml` name |
-| `annotations` | 23,403 | class, method, field and parameter annotations, with visibility and first name/value pair |
+| `annotations` | 75,006 | 23,403 class-level, 44,902 method-level and 6,701 field-level annotations, with visibility and the first name/value pair. Parameter annotations are folded into their method |
 | `native_loads` | 26 | literals passed where a native library is loaded, plus `.so`/`.dex`-shaped constants |
 | `res_names` | 7,895 | resource id to `type/name`, read from `res/values/public.xml` |
 | `manifest_components` | 142 | activity, activity-alias, service, receiver and provider declarations with `exported` |
@@ -97,6 +98,7 @@ python tools\analysis\code-index.py refs     <db> 'Ldef/ath;->bIV:Ljava/lang/Str
 python tools\analysis\code-index.py strings  <db> --regex 'mimikko\.cn'
 python tools\analysis\code-index.py resources <db> --method 'Lcom/mimikko/…'
 python tools\analysis\code-index.py search   <db> 'BufferedOutputStream'
+python tools\analysis\code-index.py sql      <db> "select type, count(*) from annotations where type like 'Lretrofit2/http/%' group by 1"
 python tools\analysis\code-index.py context  <db> 'Ldef/ath;'
 python tools\analysis\code-index.py sql      <db> "select pkg, count(*) from classes group by pkg"
 ```
@@ -116,7 +118,7 @@ subcommand. It accepts `SELECT` and `WITH` only.
 
 ## 5. Traps found while building it
 
-Both were found by comparing the index against the tree, and both would have
+All three were found by comparing the index against the tree, and each would have
 silently corrupted every downstream conclusion.
 
 **A class line with no access flags.** 2,925 classes are declared as
@@ -132,7 +134,23 @@ build with `UnicodeEncodeError` on the first such literal. The index re-pairs th
 surrogates through UTF-16 with `surrogatepass` and replaces anything left
 `[verified]`.
 
-A third, smaller finding: the resource-reference count is low (680) because the
+**Indented directives.** Member annotations sit at four spaces of indentation
+(`    .annotation runtime Lretrofit2/http/GET;`). The first version of the parser
+matched `.annotation` against the unstripped line, so it captured only the
+class-level annotations that start in column zero: 23,403 rows, all
+`owner_kind='class'`, with the entire Retrofit interface surface, every
+`@NonNull`, and every field annotation missing. The defect was invisible in the
+census because the table was non-empty and plausible; it was found by an
+independent reviewer querying
+`select owner_kind, count(*) from annotations group by 1`, which returned one
+row instead of three. After the fix the table holds 75,006 rows and the endpoint
+surface can be counted from the index alone: 69 `GET` plus 47 `POST` method
+annotations, which is exactly the 116 endpoints the network study derived by
+scanning smali separately `[verified]`. That agreement between two independent
+extractions is the reason the annotation table is trustworthy now and was not
+before.
+
+A fourth, smaller finding: the resource-reference count is low (680) because the
 application barely references resource ids from code — the R constants are
 inlined as `const` operands and the UI is inflated from XML. A high count here
 would have meant the parser was reading integers that are not resource ids.

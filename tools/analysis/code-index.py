@@ -445,8 +445,12 @@ def parse_file(job):
     for lineno, raw in enumerate(lines, start=1):
         line = raw.rstrip()
 
-        if line.startswith(".annotation "):
-            m = ANNOTATION_OPEN_RE.match(line)
+        # Member annotations are indented; a raw startswith() here once dropped
+        # every method, field and parameter annotation in the tree, including the
+        # whole Retrofit interface surface. Strip first, then match.
+        stripped = line.strip()
+        if stripped.startswith(".annotation "):
+            m = ANNOTATION_OPEN_RE.match(stripped)
             if m:
                 visibility, atype = m.group(1), m.group(2)
                 if member_kind == "method":
@@ -460,7 +464,7 @@ def parse_file(job):
                               "owner_kind": owner_kind, "owner": owner,
                               "name": None, "value": None, "joined": ""})
             continue
-        if ANNOTATION_END_RE.match(line):
+        if ANNOTATION_END_RE.match(stripped):
             close_annotation()
             continue
         if stack:
@@ -669,7 +673,13 @@ def load_manifest(tree: str) -> list[tuple[str, str, str]]:
 # ---------------------------------------------------------------------------
 # build
 # ---------------------------------------------------------------------------
-def open_db(path: str) -> sqlite3.Connection:
+def open_db(path: str, create: bool = False) -> sqlite3.Connection:
+    """Open the index. Queries refuse a missing database instead of tracebacking."""
+    if not create and not os.path.isfile(path):
+        print("error: no index database at %s" % path, file=sys.stderr)
+        print("       build it with: code-index.py build <smali-tree> -o %s" % path,
+              file=sys.stderr)
+        raise SystemExit(2)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     return conn
@@ -700,7 +710,7 @@ def cmd_build(args) -> int:
 
     print(f"index: {len(jobs)} smali files under {len(roots)} roots", file=sys.stderr)
 
-    conn = open_db(out)
+    conn = open_db(out, create=True)
     conn.executescript(SCHEMA)
 
     class_id = 0

@@ -7,6 +7,19 @@ an input produces an APK that looks plausible and is not the thing it claims to 
 
 Run everything from the repository root, in Windows PowerShell.
 
+**Clean Git checkout:** Use [the CI reconstruction command](build-and-test.md#legacy-reproduction)
+for unsigned acceptance. The five stages below describe the historical direct build.
+[verified] The checked-out text differs in line endings from the packaged inputs;
+running the raw build without staging can fail despite an intact Git tree.
+To inspect a staged result locally, run the following from a clean checkout instead
+of the direct build step after provisioning apktool. Use a fresh staging directory.
+
+```powershell
+python -B tools/verification/ci.py stage
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/rebuild.ps1 -DecodedDir tools/build/.cache/diagnostic/decoded -FrameworkDir tools/build/.cache/diagnostic/framework
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/verify-build.ps1 -CandidateApk tools/build/.cache/out/v19-unsigned.apk
+```
+
 ## 1. Overview
 
 | Stage | What it does | Command | Writes to |

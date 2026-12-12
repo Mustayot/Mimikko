@@ -14,10 +14,12 @@ import os
 from pathlib import Path
 import posixpath
 import re
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "tools/build/.cache"
@@ -63,6 +65,41 @@ def capture(*args: str, expected: int = 0) -> str:
     return output
 
 
+def line_endings(data: bytes) -> bytes:
+    return data.replace(b"\r\n", b"\n")
+
+
+def prepare_decode(work: Path) -> Path:
+    """Recover raw text line endings from the independent, pinned vendor sample.
+
+    Never take application bytes from the acceptance baseline. Only restore CRLF
+    positions in unchanged UTF-8 text. Compiled resources and DEX are not inputs.
+    """
+    source = Path("archived/decoded")
+    target = work / "decoded"
+    shutil.copytree(source, target)
+    counts = Counter()
+    with ZipFile("upstream/official-2.7.6.apk") as sample:
+        for name in sample.namelist():
+            if not name.startswith(("assets/", "res/raw")) or ".." in name or "\\" in name:
+                continue
+            path = target / name
+            if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
+                continue
+            data = path.read_bytes()
+            if b"\0" in data or b"\n" not in data:
+                continue
+            original = sample.read(name)
+            if data == original or line_endings(data) != line_endings(original):
+                continue
+            data.decode("utf-8")
+            path.write_bytes(original)
+            counts["assets" if name.startswith("assets/") else "raw resources"] += 1
+    print(f"Vendor text line endings restored in staging: {counts['assets']} assets, "
+          f"{counts['raw resources']} raw resources.", flush=True)
+    return target
+
+
 def summarize_mismatch(report: dict) -> None:
     """Distinguish assembly, resource and packaging drift without logging names."""
     for key in ("reference_entries", "candidate_entries", "only_in_reference",
@@ -83,6 +120,11 @@ def summarize_mismatch(report: dict) -> None:
             group = next((p for p in ("res", "assets", "lib", "META-INF", "kotlin")
                           if name.startswith(p + "/")), "other")
         counts[group] += 1
+        if group in ("res", "assets") and (Path("archived/decoded") / name).is_file():
+            source = (Path("archived/decoded") / name).read_bytes()
+            with ZipFile(BASELINE) as baseline:
+                if name in baseline.namelist() and line_endings(source) == line_endings(baseline.read(name)):
+                    counts["same normalized text"] += 1
     for group, count in sorted(counts.items()):
         print(f"Payload differences ({group}): {count}")
 
@@ -172,7 +214,9 @@ def rebuild() -> None:
     # Never compare a previous build or allow a stale framework to enter the run.
     with TemporaryDirectory(dir=CACHE) as tmp:
         candidate = str(Path(tmp) / "candidate.apk")
-        powershell("tools/build/rebuild.ps1", "-FrameworkDir", tmp, "-OutFile", candidate,
+        decoded = prepare_decode(Path(tmp))
+        powershell("tools/build/rebuild.ps1", "-DecodedDir", str(decoded),
+                   "-FrameworkDir", tmp, "-OutFile", candidate,
                    "-ApktoolJar", str(CACHE / "toolchain/apktool-2.9.3.jar"))
         report = json.loads(powershell("tools/build/verify-build.ps1", "-Json",
                                        "-ReferenceApk", BASELINE, "-CandidateApk", candidate))

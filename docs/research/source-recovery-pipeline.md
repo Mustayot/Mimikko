@@ -1,27 +1,20 @@
 # Source-recovery pipeline: what actually compiles
 
-An experiment, not a plan. This pass built a real Gradle project around the decompiled
-Java tree, compiled it with the real javac against a real Android platform, assembled a real
-APK with the Android Gradle plugin, marched 355 first-party classes through a compilable-rate
-test, dexed new code and merged it with the archived payload, and measured whether aapt2 can
-be made to keep the shipped resource identifiers.
+The [Gradle experiment](../../experiments/gradle-recovery/README.md) tested three separate mechanisms: packaging a probe, compiling a sample of recovered files and merging new code into an archived DEX. None assembled a maintained launcher. See [recovery status](recovery-status.md) for product coverage.
 
-Four results, in the order they matter:
+Results from the recorded runs [reported]:
 
-1. **The Android Gradle plugin builds an APK here.** Gradle 9.5.0, AGP 9.1.0, `compileSdk 34`,
-   `minSdk 19`/`targetSdk 28`, 844,857-byte debug APK, 42–66 s, fully offline.
-2. **70.99 % of a 355-class first-party sample compiles to zero diagnostics** under
-   `android.jar` + `-sourcepath` at the decompiled tree; without the dependency sources it is
-   22.54 %.
+1. **Gradle probe.** Gradle 9.5.0, AGP 9.1.0, `compileSdk 34`, `minSdk 19`/`targetSdk 28`, 844,857-byte debug APK, 42–66 s, offline with a populated cache. The later resource study could not repeat this build with its cache (§8).
+2. **Sample diagnostics.** In one invocation, 252 of 355 sampled files had no diagnostic attributed to that file with `android.jar` and `-sourcepath`, versus 80 with the platform alone. The closure still had errors (§3.4).
 3. **The resource identifiers can be pinned — for the whole table.** `aapt2 --stable-ids`,
    fed a file generated from the frozen `public.xml`, reproduces all 7,903 shipped entries
    exactly (0 added, 0 missing, 0 under a different id), which means the "never regenerate
    `resources.arsc`" conclusion can be narrowed rather than kept absolute. What does not work
    is `R` generation: 16 shipped resource names are Java keywords and aapt2 refuses to name
    them (§3.5.1).
-4. **Route B still holds**, now with an AGP-built APK instead of only a hand-assembled one.
+4. **Hybrid packaging.** The DEX merge was separate from the AGP build (§4.1).
 
-Pass date: 2026-12-12. Evidence tags per `../AGENTS.md` §6.
+Pass date: 2026-12-12. Evidence tags per `../../AGENTS.md` §6.
 
 ## 1. Toolchain inventory
 
@@ -372,7 +365,7 @@ themselves are unaffected; the decompiled code carries them as integer literals 
 `R`. An `R` class for the shipped table has to be generated from the reconciled name/id list by
 our own tooling.
 
-**The Android Gradle plugin cannot produce this table**, for three independent reasons: the
+**This experiment did not demonstrate a matching table through AGP.** Three constraints were identified: the
 module is a different application identity (`com.mimikko.recovery`, measured: 5 entries against
 7,903 with 3 ids differing), `R` generation fails on the keyword names, and AGP 9 exposes no
 supported way to pass `--stable-ids`. AGP's link task does carry a `useStableIds` input and AGP
@@ -478,20 +471,9 @@ inventory entries): `select-sample.py`, `compile-rate.py`, `route-a-census.ps1`,
 `modernization-feasibility.md` §6 recommends against a full decompile-and-fix and gives three
 reasons. This pass now has measurements for all three.
 
-* **Resource identifiers: narrowed, not dismissed.** 101,767 literals and 5,396 call sites, but
-  `--stable-ids` reproduces the shipped ids exactly (§3.5). The remaining work is generating a
-  complete stable-ids file from the shipped arsc and freezing the resource set — a bounded,
-  mechanical job rather than an impossibility.
-  `docs/decisions/0008-reconstruction-route.md` should record the relaxation.
-* **Compilability: better than the record implies, and that is the danger.** A 71.0 %
-  compilable rate on a stratified first-party sample, 99.32 % at the syntax layer, and the AGP
-  plugin assembling an APK from new source. "Almost compiles" is true for most of the tree —
-  and the 29 % that does not is where the silent failures live, which is why the compile rate
-  is not by itself a licence to attempt a full source build.
-* **Route B is cheap and proven.** A new class can be compiled against faithful stubs, dexed,
-  merged with the archived payload and verified entry by entry, offline, without a device, and
-  now also assembled by AGP. That is enough machinery to build a replacement component beside
-  the archived app rather than inside it.
+* **Resource identifiers.** The whole-table study (§3.5.1) completed the pinning test. Symbol generation for Java remains unresolved.
+* **Source recovery.** File-level diagnostics cannot predict how many classes must be rewritten. The sample is stratified and dependencies can fail outside the selected files.
+* **Integration.** The hybrid experiment supports a transition mechanism, not a runtime claim. [ADR 0008](../decisions/0008-reconstruction-route.md) selects upstream reuse, hybrid integration and selective source recovery.
 
 ## 7. Reproducing all of it
 
@@ -542,13 +524,13 @@ gradle --offline reconcileResourceTable -Paapt2Exe=$MIMIKKO_AAPT2 \
 python ../../tools/verification/repo-hygiene.py
 ```
 
-## 8. Still unproven
+## 8. Results and open questions
 
 | Question | Status |
 |---|---|
 | Does any of this behave correctly at run time? | `[unverified]` — no device, no emulator, no ART in this pass |
 | Would the AGP-built APK run once the archived dex is merged into it? | `[unverified]` — the merge was demonstrated separately (§4); the two builds were not combined |
-| Does a full stable-ids file for all 7,895 shipped resources pin every id? | **proven** — §3.5.1: 7,903 of 7,903 entries match the shipped `resources.arsc`, none added, missing or renumbered `[verified]` |
+| Does a full stable-ids file for the 7,895 public resources pin every id? | **proven** — §3.5.1: 7,903 of 7,903 entries match the shipped `resources.arsc`, none added, missing or renumbered `[verified]` |
 | Does the archived resource tree itself link under aapt2? | **yes** — §3.5.1: 2,353 compiled units, all 20 types, one link, exit 0 `[verified]` |
 | Can aapt2 generate an `R` class for the shipped table? | `[verified]` no — 16 keyword-named resources make every symbol output abort (`attr/do`) |
 | Can `:app:assembleDebug` produce a shipped-equal `resources.arsc`? | `[unverified]` — not runnable in this pass: the AGP 9.1.0 artifacts are absent from the Gradle cache. Independent blockers are measured (different resource package, `R` generation, no supported `--stable-ids` input); the `useStableIds` task input was not exercised |

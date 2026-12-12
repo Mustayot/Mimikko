@@ -416,8 +416,8 @@ the complete set: there is no other reader of `favorability`, `maxFavorability`,
 absence: neither the `field_refs` reverse index nor the call graph for these accessors
 names `com/mimikko/live2d/**`, `def/aud`, `def/bkx`, `ServantControllerService` or
 `ServantManager`. So favour and energy are purely server/UI numbers: they do not select
-motions, gate the hit areas or change the render. Whatever behavioural meaning the
-numbers carried lived behind the dead backend, not in the character renderer.
+motions, gate the hit areas or change the render. The renderer evidence does not establish how the service awarded
+or consumed points. Test any independent rules as [replacement behavior](recovery-status.md#how-to-update-a-row).
 
 ## 4. Asset format of the shipped pack
 
@@ -472,33 +472,27 @@ Format conclusions:
 
 ## 5. Cubism 2.1 today: keep it, replace it, or migrate
 
-Two questions that must not be conflated: **restoring the existing behaviour** (this
-project's deliverable) and **upgrading the technology** (a product decision nobody has
-asked for here).
+The [product goal](../product/vision.md) is to restore the visible character experience. Keeping an engine, replacing it and obtaining usable content are separate decisions.
 
-### 5.1 Restoring the existing behaviour does not need any SDK decision
+### 5.1 What the archive supplies
 
-Everything the character does is already inside the frozen tree as Dalvik bytecode:
+The archived rendering chain includes these Dalvik classes:
 engine (`jp/live2d`, 25 classes), glue (`com/mimikko/live2d`, 26 classes), app layer
 (`def/aud`, `def/aub`, `def/auc`, `def/auk`, `def/aul`, `def/auf`, `def/bkw`, `def/bkx`,
-`def/bkz`, `def/aue`). A rebuild from `archived/decoded` is entry-equivalent by
-construction (`docs/development/build-guide.md`), and the model data decrypts
-completely (§4). There is no missing native piece to obtain and no uncompiled source to
-reconstruct. `[verified]` for the class inventory and the decryption, `[inferred]` for
-"no SDK decision needed".
-
-The residual risks of *keeping* it are runtime, not legal-technical:
+`def/bkz`, `def/aue`). Section 4 records the asset study. Verify legacy payloads with the
+[staged comparison](../development/build-and-test.md#legacy-reproduction);
+equivalence is not automatic. Keeping this renderer for comparison still
+leaves runtime, compatibility and material-use questions:
 
 1. **GLES 1.x only.** The renderer is written against `GL10` and calls
    `glEnableClientState`/`glTexParameterx`. GLES 1.1 is still present on modern Android,
    but it is legacy; a future platform that drops it drops this renderer. `[verified]`
    for the API usage, `[unverified]` for any specific Android release removing it — no
    device was available in this environment to test anything.
-2. **No arm64 story is needed, but the APK still cannot install on 64-bit-only
-   devices** because of the unrelated Bugly/Ping++ libraries (§1.3). That is a
-   packaging fact, not an engine fact, and removing those two dependencies would
-   remove it. `[inferred]` from the ABI enumeration.
-3. **Fidelity drift risk is low.** All motion, physics and hit-area data is data-driven
+2. **ABI coverage belongs to the package.** The Java renderer does not
+   account for the 32-bit libraries. Review every native dependency, not just
+   payment or crash reporting ([ABI inventory](platform-compatibility-and-security.md) §6).
+3. **Fidelity needs observation.** All motion, physics and hit-area data is data-driven
    (`.mtn`, `.physics.json`, `.hitarea.json`, `.model.json`), so behaviour follows the
    pack, not the code. The only compiled-in behavioural constants are the seven motion
    names and the `2.2f/0.6f/-1.0f/±8.0f` view constants in `def/aub`
@@ -557,25 +551,14 @@ from a decompiled tree, and inventing a number would be worse than saying so.
   reached from this environment (outbound search timed out), so treat the support
   status as an open question rather than a fact.
 - What this means practically, for each option:
-  - *Rebuild the frozen APK as-is* (this project): keeps the existing, unresolved
-    redistribution position. Adds no new grant and removes none; it is the same
-    artefact the vendor already shipped, re-zipped. This is a statement about the
-    archive, not legal advice. `[inferred]`
-  - *Adopt a current Cubism SDK*: requires entering the current Live2D licence
-    agreement (SDK release licence, plus the publication licence for the model data)
-    and would put the rebuild on a documented footing for the first time. `[inferred]`
-  - *Ship the character artwork into any engine*: the model data is Mimikko's IP, not
-    Live2D's; the `docs/development/third-party-material.md` question is about the
-    vendor's assets generally and is not answered by anything in this document.
-    `[reported]`
+  - Reproducing the modified archive does not grant redistribution rights.
+  - A replacement SDK needs its own terms checked separately from the artwork,
+    voices, models and other content. See the [material policy](../development/third-party-material.md).
 
-**Bottom line.** Keeping the old Java engine is a defensible engineering choice for a
-faithful-restoration project: it is complete, self-contained, data-driven, and needs no
-new dependency. It is *not* a viable long-term platform: GLES1, a discontinued SDK
-generation, no editable model sources and no stated licence make every year of
-carrying it more expensive. The migration, whenever it happens, is an asset
-re-authoring project with a code port attached — and the `IPlatformManager` seam is
-the only part of the code that makes it cheaper than a rewrite.
+The original study favored the Java engine for direct comparison [inferred].
+It did not establish that the engine is supported, licensed for a new use or
+compatible with the target devices. The migration effort depends on the
+available source material and the interaction fidelity demonstrated on device.
 
 ## 6. What is still open
 

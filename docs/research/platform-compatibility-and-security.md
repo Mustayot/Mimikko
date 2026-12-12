@@ -209,11 +209,10 @@ Library attribution re-verified by ASCII scan of all ten files for the strings `
 `Live2D` `[verified]`. This settles the open question from prior material.
 
 On a device with only 64-bit ABIs the install fails at the ABI filter, before any code
-executes `[inferred]`. On a device that keeps a 32-bit compatibility layer the APK
-installs and runs; prior work records one successful install on a current device
-`[reported]`.
+executes `[inferred]`. Prior work records one installation on a device with 32-bit support
+`[reported]`. This is not a [support matrix](../development/build-and-test.md#product-runtime-evidence) for the reconstructed app.
 
-Nothing in the artefact can lift this: the four third-party libraries have no native
+Nothing in the artefact can lift this: the archived native libraries have no native
 source available and are not this project's code to rebuild. Options are to keep a
 32-bit-capable device, to drop those SDKs (a code change with reach into payment and
 crash reporting), or to abandon this APK as the runtime. `[inferred]`
@@ -253,7 +252,7 @@ considered ruled out in practice. `[reported]`, reinforced by §7.1.
 |---|---|
 | integrity checks inside the 10 native libraries (`libBugly`, `libpingpp`, `libRSSupport`, `libweibosdkcore`) | no disassembly was performed; any of them could compare a hash or a signer |
 | a *selective* check that only fires on paths never exercised (payment, VIP purchase, OAuth) | those paths were never run in a modified build |
-| a server-side integrity beacon | moot while the backend is dead, and cannot be tested |
+| a server-side integrity beacon | not assessed; current service availability is unknown |
 | the app has never been exercised after modifying the exchange or verification paths | no device run this pass |
 
 Recommended handling: treat the risk as "unlikely on any path the project has used, and
@@ -267,14 +266,13 @@ installed on the same device.
 ## 8. Summary of what a reader should take away
 
 1. The app is a launcher, so its permission set is dominated by launcher and storage
-   needs; the one permission that mattered was missing and has been restored.
+   needs; the network permission was restored in the patch lineage, not proof of a working service.
 2. No packer, no shell, no `debuggable` gate, and no evidence of an app-level
    signature check. The remaining hardening risk is in third-party native code.
 3. The signing story is a dead end by construction: different key, different identity,
    shared UID blocked, no upgrade path.
-4. The 32-bit ABI constraint is about payments, crash reporting and an ORM bridge — not
-   about the Live2D renderer, which is pure Java.
-5. `targetSdk 28` is load-bearing. Raising it is a rewrite, not an edit.
+4. The 32-bit ABI constraint comes from the libraries in §6, including RenderScript and Weibo, not from an ORM or the Java Live2D renderer.
+5. Treat `targetSdk 28` as an archived input. Test behavior changes when targeting another platform; do not copy it into a support promise.
 
 ## Sources
 

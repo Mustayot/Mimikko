@@ -1,14 +1,12 @@
 # Offline feasibility
 
-What can run with the backend gone, what cannot, why, and where a substitute would
-have to sit. The short answer: the launcher shell and the Live2D assistant already run
-fully offline; everything that reads a server field is dead, and the cheapest
-restoration point is the data layer, not the network layer.
+This historical study asks what the patched client could do **if the original services were unavailable**. No network probe or new device run established service availability (§9). Local storage and bundled animations make some offline paths plausible [inferred]; a constant label or an empty response does not restore progression.
 
-Pass date: 2026-12-12. Evidence tags per SPEC §5. No stub, patch or build was executed
-on a device this pass — see §9.
+For current work use the [feature inventory](recovery-status.md) and [independent core test](../development/build-and-test.md#product-runtime-evidence). The options in §6 were evaluated against a frozen client, not selected for the maintained application. Do not modify the baseline or contact original services.
 
-## 1. What "the backend is gone" means concretely
+Pass date: 2026-12-12. Evidence tags refer to the recorded study.
+
+## 1. Original service dependencies
 
 The desktop app talks to a REST backend over Retrofit/OkHttp. Its host constants live
 in one obfuscated class, `archived/decoded/smali_classes3/def/ath.smali`
@@ -34,38 +32,39 @@ in one obfuscated class, `archived/decoded/smali_classes3/def/ath.smali`
 in `archived/decoded/smali/com/mimikko/common/network/a.smali` at `:335` (test host)
 and `:340` (production host) `[verified]`.
 
-So "point the app at my own server" is a handful of string edits. Everything else in
-this document is about what still has to exist *behind* those strings.
+Host constants identify dependencies. They do not supply the missing data or authorize a connection.
 
-## 2. What already works with no backend
+## 2. Candidate local paths in the archived build
+
+Grades apply to the listed assets or patch observations. Runtime conclusions are inferred unless a prior observation is identified.
 
 | Capability | Status | Basis |
 |---|---|---|
-| Desktop shell: home screen, app drawer, icon layout, wallpaper, widgets, app hiding, eye-shield, notes, album, gallery, camera filter, schedule/alarm, custom skin | works — no server dependency in the launch path | `[inferred]` from the manifest's activity set and the prior on-device walkthrough `[reported]` |
-| Live2D assistant rendering, idle/talk/sleep animations, tap reactions | works — the model, motions and physics are inside the APK | `[verified]` for the assets (§3), `[reported]` for runtime behaviour |
-| Outfit list and outfit switching | works only because of patches: `needDownload()` is forced constant and 8 outfits are injected from a hard-coded JSON | `[verified]` |
-| Avatar and display-name editing | works only because of patches: persisted to `SharedPreferences` keys `key_local_id` / `key_local_avatar` instead of the database or the server | `[verified]` |
-| VIP level display | works only because of patches: a synthesised VIP record is returned | `[verified]` |
-| Level label on the assistant page | works only because of a patch: the view is forced to `Lv 100 ★ 满级` (`Lv 100 ★ max level`) | `[verified]` |
+| Desktop shell: home screen, app drawer, icon layout, wallpaper, widgets, app hiding, eye-shield, notes, album, gallery, camera filter, schedule/alarm, custom skin | local path — no server dependency in the launch path | `[inferred]` from the manifest's activity set and the prior on-device walkthrough `[reported]` |
+| Live2D assistant rendering, idle/talk/sleep animations, tap reactions | local assets — the model, motions and physics are inside the APK | `[verified]` for the assets (§3), `[reported]` for runtime behaviour |
+| Outfit list and outfit switching | patch-dependent: `needDownload()` is forced constant and 8 outfits are injected from a hard-coded JSON | `[verified]` |
+| Avatar and display-name editing | patch-dependent: persisted to `SharedPreferences` keys `key_local_id` / `key_local_avatar` instead of the database or the server | `[verified]` |
+| VIP level display | patch-dependent: a synthesised VIP record is returned | `[verified]` |
+| Level label on the assistant page | patch-dependent: the view is forced to `Lv 100 ★ 满级` (`Lv 100 ★ max level`) | `[verified]` |
 | Settings screens, about, help lists | local | `[inferred]` |
-| `INTERNET` permission present | restored in v19; the app can now resolve and connect | `[verified]` |
+| `INTERNET` permission present | declared in v19; connectivity not measured | `[verified]` |
 
 The important structural point: **most of the "offline" behaviour that exists today is
 not an offline design, it is a set of hard-coded constants.** That works until a screen
 needs *plausible data* rather than a boolean, which is exactly where the assistant page
 fails.
 
-## 3. What cannot work, and the reason in each case
+## 3. Failure model without services
 
 | Capability | Why it fails | Grade |
 |---|---|---|
 | Assistant page level row (voice tier) | depends on `RewardInfo.levelInfo`; the in-box fallback `RewardInfo` is empty, so the level table has no entry | `[verified]` |
 | Assistant page nickname row | depends on `RewardInfo.nickNames`; same empty fallback | `[verified]` |
 | Assistant page exchange button | depends on an exchange HTTP round-trip; the observer's failure path only writes a debug log | `[verified]` |
-| Voice-package verification ("files incomplete") | the verification endpoints are unreachable, so the app reports a false negative although the in-box package is complete | `[verified]` for endpoints and package contents, `[reported]` for decryption |
+| Voice-package verification ("files incomplete") | without verification responses the client may report a false negative although the in-box package is complete | `[verified]` for endpoints and package contents, `[reported]` for decryption |
 | Store, wallpaper gallery, announcements, news, bangumi, daily share | each loads a remote H5 page or a remote JSON list from `www.mimikko.cn` / `static.mimikko.cn`; there is no local copy in `assets/` | `[verified]` |
 | Sign-in / check-in, missions, lottery, VIP shop, commodity purchase | two independent dependencies: server data plus Ping++ payment | `[verified]` for endpoints, `[reported]` for the payment path |
-| Login, registration, OAuth bind, SMS verification | not needed in practice — the login predicate is patched to a constant — but any real account operation is dead | `[verified]` |
+| Login, registration, OAuth bind, SMS verification | not needed in practice — the login predicate is patched to a constant — but this does not provide account functionality | `[verified]` |
 | Online outfit store / skin download | server catalogue plus OSS download | `[reported]` |
 | Weather, map location | third-party services, not Mimikko's; may still work once `INTERNET` is present | `[unverified]` — never observed |
 
@@ -147,73 +146,34 @@ Three consequences that are easy to get wrong:
    separately. A stub that builds `NickName` objects must use that constructor
    signature `[verified]`.
 
-Any substitute therefore has a hard requirement: it must emit these exact JSON keys.
-That is a *data* constraint, not a transport constraint — which is the argument in §6.
+Exact spelling matters when reading a historical payload. New local state has no obligation to imitate a wire format it does not consume.
 
-## 6. Where should the substitute sit?
+## 6. Earlier alternatives for the legacy client
 
-Three candidate layers. The prior recommendation was "start at the data layer, converge
-on an interceptor once there are more than ~5 stub sites". That recommendation is
-sound, and the evidence below supports it, with one correction.
+The earlier recommendation assumed patching the shipped client. The following alternatives explain the structural findings, not the product architecture.
 
 ### 6.1 Option A — data-layer stub
 
-Insert a branch inside the presenter so that a populated `RewardInfo` is constructed
-locally and handed to the existing sink `b(RewardInfo)`
-(`archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali:1448`).
+The presenter constructs an empty `RewardInfo` and passes it to `b(...)` on the offline path
+(`archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali:4717-4721`) [reported].
+That sink serves several rows, but `axU()` (exchange) has a separate dependency.
+Populating a view model alone would not implement an exchange.
 
-- Precedent exists in the shipped code: the presenter already constructs an empty
-  `RewardInfo` and passes it to `b(...)` on the offline path at `:4717`–`:4721`
-  `[verified]`. The mechanism is therefore proven to *execute*; only the payload is
-  missing.
-- Cost is one branch per data point.
-- It does not help `axU()` (exchange), which needs a response, not a table.
+### 6.2 Option B: shared client adapter
 
-### 6.2 Option B — OkHttp interceptor / Retrofit layer
+The study identified `com/mimikko/common/network/a.smali` as a shared subscription helper. A new adapter would introduce class-loading, visibility and integration questions. The later [hybrid experiment](source-recovery-pipeline.md) §4 tested packaging, not runtime loading.
 
-One interception point returns canned JSON for any matching path.
+### 6.3 Option C: in-process service
 
-- Attractive in principle. In practice every path in this app is reached through
-  `com/mimikko/common/network/a.smali`, which already centralises the Observable
-  subscription helper (`a(...)` at the call sites above) `[verified]`.
-- The cost is that the interceptor has to be introduced as a **class that does not
-  exist in the APK**. The project has never added a `.smali` file: the official
-  disassembly and the v19 tree both contain exactly 16,160 files with zero set
-  difference `[verified]`. Whether apktool-plus-multidex will load a newly added class
-  in the right order, and whether smali-level access to package-private members will
-  behave, has **never been tested** `[unverified]`.
-- Registering an interceptor also requires touching wherever the OkHttp client is
-  built, which is inside obfuscated code.
+An in-process service would add lifecycle, startup and transport concerns. It is distinct from a separately operated backend. Neither was tested.
 
-### 6.3 Option C — local HTTP server inside the app
+### 6.4 What survives the comparison
 
-Point `ath` at `127.0.0.1` and run an HTTP server in-process.
-
-- Closest to the eventual "own server" shape, and avoids new-class visibility questions
-  only if a server implementation is already on the classpath — none is `[verified]`.
-- Brings port binding, service lifecycle, boot ordering and
-  `android:networkSecurityConfig` questions. The shipped config is
-  `<base-config cleartextTrafficPermitted="true"/>`
-  (`archived/decoded/res/xml/t.xml`), so cleartext to loopback is permitted `[verified]`.
-- Highest cost, highest realism.
-
-### 6.4 Recommendation and its correction
-
-Start with Option A. The correction to the earlier plan is this: **Option A does not
-scale into Option B by accumulation.** Option A's value is that it needs no new class;
-Option B's cost is entirely the new class. These are different risks, not more or less
-of the same work. If the project ever needs a real interchange layer, the honest choice
-is Option C (an external server, reached over the network) — that requires no new class
-inside the APK either, only a host change and a reachable listener. `[inferred]`
-
-Also note that Option A's per-site cost is lower than it looks, because the sink
-already exists: `b(RewardInfo)` is the single funnel for the level table, the nickname
-table, the servant level, the favourability callback and the energy callback
-`[verified]` (`b.smali:1452`, `:1461`, `:1470`, `:1488`, `:1503`, `:1510`).
+The [product requirement](../product/vision.md#feature-coverage-and-independence) is independent behavior. Local state can support a working level or nickname selection without copying the old service. Test the visible result and its persistence, including failure and repeated actions, rather than the presence of a response.
 
 ## 7. H5 pages that have no local copy
 
-Three activities load remote H5 content, each with its own URL constant — there is no
+Several screens depend on remote H5 content — there is no
 shared H5 base:
 
 | Entry point | File | URL constant |
@@ -236,27 +196,17 @@ servant package and 2 Live2D model side-files `[verified]`. The only HTML in `as
 is an agreement page, a payment bridge stub and the two note editors — nothing
 resembling a store, wallpaper, announcement or bangumi page.
 
-Consequence: making the store or wallpaper screen "look alive" offline requires writing
-those H5 pages from scratch and repointing the constants at
-`file:///android_asset/…`. That is a content task, not a reverse-engineering task, and
-it is the cheapest visible win available. `[inferred]`
+An independent catalog needs usable content, selection and persistence, not a rewritten URL. Missing original material must remain visible as a gap.
 
-## 8. Concrete blockers, in order
+## 8. Limits of the original proposal
 
-| # | Blocker | Why it blocks | Grade |
-|---|---|---|---|
-| B1 | No response payload for `RewardInfo` | the only structural gap for two of the three assistant-page failures; needs the exact JSON keys of §5 | `[verified]` |
-| B2 | Exchange has no response source | `axU()` needs a successful exchange response or a replacement observer; a `RewardInfo` stub only moves the failure later | `[verified]` |
-| B3 | No new-class precedent | any interceptor or in-process server requires a `.smali` class the APK has never contained | `[verified]` absence of precedent, `[unverified]` that it would fail |
-| B4 | H5 pages do not exist | three screens are pure remote content | `[verified]` |
-| B5 | Signing key | every rebuild is a different package identity; nothing can be upgraded in place, and local data is lost on reinstall | `[verified]` |
-| B6 | Absence of any test harness | errors are silent by construction: a wrong JSON key yields `null`, not an exception, and the UI shows nothing | `[verified]` |
+The missing assistant data, separate exchange path and remote pages are distinct problems. New-class packaging, signing continuity and runtime testing are also independent; see the [current limitations](../development/known-limitations.md). The project does not need to revive vendor authentication or payment.
 
 ## 9. What was never proven
 
 This is the most important paragraph in the document.
 
-- **No stub has ever been run end-to-end on a device.** The "populated `RewardInfo`
+- **This study did not test a stub end to end on a device.** The "populated `RewardInfo`
   restores `aye()` and `ayb()`" conclusion is a code-path argument, not an observation.
   The code path is short and the sink is real, but the claim is `[inferred]`.
 - No build was installed this pass; the device was not attached.

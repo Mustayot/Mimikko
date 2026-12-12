@@ -69,31 +69,73 @@ def line_endings(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
 
 
-def prepare_decode(work: Path) -> Path:
-    """Recover raw text line endings from the independent, pinned vendor sample.
-
-    Never take application bytes from the acceptance baseline. Only restore CRLF
-    positions in unchanged UTF-8 text. Compiled resources and DEX are not inputs.
-    """
-    source = Path("archived/decoded")
-    target = work / "decoded"
-    shutil.copytree(source, target)
-    counts = Counter()
-    with ZipFile("upstream/official-2.7.6.apk") as sample:
-        for name in sample.namelist():
-            if not name.startswith(("assets/", "res/raw")) or ".." in name or "\\" in name:
-                continue
-            path = target / name
+def raw_inputs(source: Path):
+    for directory in [source / "assets", *source.glob("res/raw*")]:
+        for path in sorted(directory.rglob("*"), key=lambda p: p.as_posix()):
             if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
                 continue
             data = path.read_bytes()
             if b"\0" in data or b"\n" not in data:
                 continue
-            original = sample.read(name)
+            yield path.relative_to(source).as_posix(), data
+
+
+def record_layout() -> None:
+    """Describe only newline metadata, never filenames or payload bytes."""
+    with ZipFile(BASELINE) as archive:
+        for index, (name, data) in enumerate(raw_inputs(Path("archived/decoded"))):
+            if name not in archive.namelist():
+                continue
+            packed = archive.read(name)
+            if data == packed or line_endings(data) != line_endings(packed):
+                continue
+            flags = [row.endswith(b"\r") for row in packed.split(b"\n")[:-1]]
+            print(f"Line mapping #{index}: lines={len(flags)}, CRLF={sum(flags)}")
+            if not all(flags) and any(flags):
+                minority = int(sum(flags) <= len(flags) // 2)
+                positions = [i for i, flag in enumerate(flags) if flag == minority]
+                print(f"Mixed ending: {minority} on {positions[:50]}")
+
+
+def prepare_decode(work: Path, source: Path = Path("archived/decoded"),
+                   vendor: Path = Path("upstream/official-2.7.6.apk")) -> Path:
+    """Recover raw text line endings from the independent, pinned vendor sample.
+
+    Never take application bytes from the acceptance baseline. Only restore CRLF
+    positions in unchanged UTF-8 text. Compiled resources and DEX are not inputs.
+    """
+    target = work / "decoded"
+    shutil.copytree(source, target)
+    counts = Counter()
+    with ZipFile(vendor) as sample:
+        # Resource repackaging can change a raw resource's path. Match by
+        # normalized bytes rather than guessing based on the obfuscated name.
+        layouts = {}
+        for entry in sample.infolist():
+            if not entry.filename.startswith(("assets/", "res/")) or entry.file_size > 8 * 1024 * 1024:
+                continue
+            data = sample.read(entry)
+            if b"\0" in data or b"\n" not in data:
+                continue
+            key = hashlib.sha256(line_endings(data)).digest()
+            if layouts.setdefault(key, data) != data:
+                layouts[key] = None
+        for name, data in raw_inputs(source):
+            path = target / name
+            original = layouts.get(hashlib.sha256(line_endings(data)).digest())
+            if original is None:
+                continue
             if data == original or line_endings(data) != line_endings(original):
                 continue
             data.decode("utf-8")
-            path.write_bytes(original)
+            # Keep every source byte except CR immediately before LF. The
+            # independent sample supplies only a per-line CR flag.
+            lines = line_endings(data).split(b"\n")
+            flags = [row.endswith(b"\r") for row in original.split(b"\n")[:-1]]
+            restored = b"".join(row + (b"\r\n" if cr else b"\n")
+                                for row, cr in zip(lines, flags)) + lines[-1]
+            require(restored == original, "Ambiguous text line ending layout.")
+            path.write_bytes(restored)
             counts["assets" if name.startswith("assets/") else "raw resources"] += 1
     print(f"Vendor text line endings restored in staging: {counts['assets']} assets, "
           f"{counts['raw resources']} raw resources.", flush=True)
@@ -120,11 +162,6 @@ def summarize_mismatch(report: dict) -> None:
             group = next((p for p in ("res", "assets", "lib", "META-INF", "kotlin")
                           if name.startswith(p + "/")), "other")
         counts[group] += 1
-        if group in ("res", "assets") and (Path("archived/decoded") / name).is_file():
-            source = (Path("archived/decoded") / name).read_bytes()
-            with ZipFile(BASELINE) as baseline:
-                if name in baseline.namelist() and line_endings(source) == line_endings(baseline.read(name)):
-                    counts["same normalized text"] += 1
     for group, count in sorted(counts.items()):
         print(f"Payload differences ({group}): {count}")
 
@@ -160,6 +197,7 @@ def check_document(path: str, data: bytes, tracked: set[str]) -> None:
 
 def repository() -> None:
     check_inputs()
+    record_layout()
     tracked = set(capture("git", "ls-files", "-z").rstrip("\0").split("\0"))
     require({p for p in tracked if p.lower().endswith(".apk")} == set(APK_HASHES),
             "APK inventory changed; review the tracking policy.")
@@ -200,6 +238,14 @@ def smoke() -> None:
     capture(sys.executable, "-B", "tests/ci/windows_controls.py")
 
 
+def stage() -> None:
+    """Keep a local diagnostic copy; CI only uses disposable staging."""
+    check_inputs()
+    directory = CACHE / "diagnostic"
+    require(not directory.exists(), "Move your existing diagnostic directory before staging again.")
+    prepare_decode(directory)
+
+
 def rebuild() -> None:
     check_inputs()
     java = Path(os.environ.get("JAVA_HOME", "")) / "bin/java.exe"
@@ -229,7 +275,7 @@ def rebuild() -> None:
 
 
 if __name__ == "__main__":
-    gates = {"repository": repository, "smoke": smoke, "rebuild": rebuild}
+    gates = {"repository": repository, "smoke": smoke, "stage": stage, "rebuild": rebuild}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gate", choices=gates)
     os.chdir(ROOT)

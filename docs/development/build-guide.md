@@ -1,6 +1,6 @@
 # Build guide
 
-Use the [unsigned rebuild](build-and-test.md#legacy-reproduction) for the frozen baseline. This is not an application build. For the experimental Android module see the [Gradle experiment](../../experiments/gradle-recovery/README.md).
+For the application, follow the [standalone Home build and installation procedure](../../app/README.md). Use the [unsigned rebuild](build-and-test.md#legacy-reproduction) for the frozen baseline. This is not an application build. For the experimental Android module see the [Gradle experiment](../../experiments/gradle-recovery/README.md).
 
 ## 1. Overview
 

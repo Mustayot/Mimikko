@@ -11,7 +11,7 @@ Run commands from the repository root. Windows PowerShell 5.1 and Python 3.9+ ar
 | Legacy build, input or packaging | Build suite, fresh rebuild and payload comparison; report intentional differences separately |
 | Symbol mapping / code index | Relevant symbol/index test, regenerate derived outputs where applicable; provide the database when needed |
 | Gradle experiment | Run its documented build and probes; record the exact SDK, Gradle and prerequisites |
-| Maintained application source | Once present, run its actual build and relevant unit/integration tests; verify affected static and runtime behavior against the reference |
+| Maintained application source | Run its [wrapper build](../../app/README.md) and relevant unit/integration tests; verify affected static and runtime behavior against the reference |
 | Device-dependent behavior | Explicit device/emulator run and evidence; otherwise report NOT_RUN |
 
 ## Clone-level checks
@@ -48,7 +48,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/behaviour/Test-ApkSurf
 
 The index/symbol suites may need the external index. The surface suite needs its Python dependencies and real APK inputs; read [its instructions](../../tests/behaviour/README.md). Run only when prerequisites exist, or report skips. Intentional new-source differences require scoped comparison rather than an identical DEX requirement.
 
-The [Gradle experiment](../../experiments/gradle-recovery/README.md) documents the experimental build; no root application build command exists yet.
+Use the [standalone Home procedure](../../app/README.md) for the root wrapper, SDK, package checks and isolated device flow. The [Gradle experiment](../../experiments/gradle-recovery/README.md) and its hybrid prerequisites are separate.
 
 ## Product runtime evidence
 
@@ -88,14 +88,15 @@ python -B tools/verification/ci.py rebuild
 ```
 
 - **Repository integrity** checks the recorded Git tree for the frozen decode and SHA-256 for the four tracked APKs. It checks UTF-8/LF, one title, a final Sources section and simple relative Markdown links in the root engineering guides and development docs. Code fences are examples, not links. Review anchors, external URLs, evidence and technical claims manually. The hygiene gate rejects errors and reports warning counts; run the clone-level command privately for details.
+- **Standalone Home** checks out only the application, root build and verification inputs. It builds with strict dependency verification, runs unit tests and lint, audits the merged manifest and signed debug package, and checks a deliberate synthetic resource mismatch. The legacy tree and generated reference are not needed. No build artifacts are uploaded.
 - **Legacy unsigned reconstruction** follows repository success. Only a PR changing exclusively root or documentation Markdown can omit it. Main and manual runs always include it. Smoke exercises the existing self-comparison and official negative control. The signed historical pair remains NOT_RUN. For the synthetic bad-jar, duplicate-name, case-sensitive name, service payload and signature controls, run `python -B -m unittest discover -s tests/ci -p windows_controls.py -v`.
 - **Fresh payload evidence** comes from the rebuild, not the smoke suite. The gate verifies apktool, uses a new temporary framework and output directory, forces assembly and compares each decompressed payload by name and SHA-256. Signature differences are counted separately. An unsigned result need not have the same total entry count or whole-file digest. On failure, read the category counts first. Run the underlying comparison privately to inspect entry details. Never post its raw report.
 
 ### Maintain the gates
 
-Keep checkout credentials disabled and permissions read-only. Do not print raw scanner, signer, archive or build output. Do not upload APKs, logs or caches. Only the public apktool jar is needed for the build tooling; reuse a verified local copy, not a shared Actions cache containing private inputs. For a tool update, review its source and checksum in the provisioner, then test both an empty and a populated cache. Review action changes against the upstream release before updating full commit pins. Hosted runner patch versions can move; the build checks Java 17 rather than promising an identical host image.
+Keep checkout credentials disabled and permissions read-only. Do not print raw scanner, signer, archive or build output. Do not upload APKs, logs or caches. For the legacy rebuild only the public apktool jar is needed; reuse a verified local copy, not a shared Actions cache containing private inputs. For a tool update, review its source and checksum in the provisioner, then test both an empty and a populated cache. Review action changes against the upstream release before updating full commit pins. Hosted runner patch versions can move; the legacy build checks Java 17 rather than promising an identical host image.
 
-Do not refresh the [input lock](../../tools/verification/ci.py) to silence a failure. Verify the [baseline](../../baseline/README.md), [samples](../../upstream/README.md), [framework](../../dependencies/README.md) and preservation decision first. An intentional legacy change needs the [legacy procedure](legacy-implementation-policy.md). When the maintained application arrives, add a distinct job using its real wrapper, verified dependencies, build and tests. Keep device evidence separate; neither legacy job validates application behavior.
+Do not refresh the [input lock](../../tools/verification/ci.py) to silence a failure. Verify the [baseline](../../baseline/README.md), [samples](../../upstream/README.md), [framework](../../dependencies/README.md) and preservation decision first. An intentional legacy change needs the [legacy procedure](legacy-implementation-policy.md). Maintain the distinct application job and review its [input pins and notices](../../app/README.md#inputs-and-maintenance) when updating the toolchain. Keep device evidence separate; neither legacy job validates application behavior.
 
 ## Sources
 

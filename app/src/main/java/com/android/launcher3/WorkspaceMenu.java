@@ -74,7 +74,7 @@ public final class WorkspaceMenu {
         dismiss();
         int[] actions = {R.string.menu_apps, R.string.menu_hidden,
                 reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
-                R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit,
+                R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit, R.string.widget_button_text,
                 R.string.wallpaper_button_text, R.string.home_settings};
         String[] names = new String[actions.length];
         for (int i = 0; i < actions.length; i++) names[i] = home.getString(actions[i]);
@@ -98,12 +98,13 @@ public final class WorkspaceMenu {
             home.getModel().forceReload();
         } else if (action == R.string.menu_pages) {
             showPages();
-        } else if (action == R.string.menu_edit) {
+        } else if (action == R.string.menu_edit || action == R.string.widget_button_text) {
             Workspace workspace = home.getWorkspace();
             if (home.isOnCustomContent()) {
                 workspace.setCurrentPage(workspace.getPageIndexForScreenId(HomePages.COMPANION));
             }
-            home.showOverviewMode(true);
+            if (action == R.string.widget_button_text) home.onClickAddWidgetButton(source);
+            else home.showOverviewMode(true);
         } else if (action == R.string.wallpaper_button_text) {
             home.onClickWallpaperPicker(source);
         } else {

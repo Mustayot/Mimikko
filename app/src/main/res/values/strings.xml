@@ -36,4 +36,17 @@
         <item>Web</item>
         <item>Inbox</item>
     </string-array>
+    <string name="menu_title">Quick menu</string>
+    <string name="menu_apps">Open app drawer</string>
+    <string name="menu_hidden">Hide or restore drawer apps</string>
+    <string name="menu_hide_help">Checked apps stay pinned but leave the drawer and search</string>
+    <string name="menu_forward">Sort by name: A–Z</string>
+    <string name="menu_reverse">Sort by name: Z–A</string>
+    <string name="menu_refresh">Refresh apps and Home</string>
+    <string name="menu_pages">Go to page</string>
+    <string name="menu_companion">Companion</string>
+    <string name="menu_page">Desktop %1$d</string>
+    <string name="menu_edit">Edit pages</string>
+    <string name="menu_empty">No available apps. Try refreshing Home.</string>
+    <string name="menu_help">Hold the Apps button for this menu. Tap it to open the drawer.</string>
 </resources>

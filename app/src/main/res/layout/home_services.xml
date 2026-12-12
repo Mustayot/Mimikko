@@ -63,6 +63,19 @@
             android:minHeight="48dp"
             android:text="@string/bird_omit" />
         <Button
+            android:id="@+id/workspace_menu"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:minHeight="48dp"
+            android:text="@string/menu_title" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/menu_help"
+            android:textColor="#513947"
+            android:textSize="15sp" />
+        <Button
             android:id="@+id/bird_return"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

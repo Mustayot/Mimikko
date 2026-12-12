@@ -36,4 +36,17 @@
         <item>上网</item>
         <item>收件箱</item>
     </string-array>
+    <string name="menu_title">快捷菜单</string>
+    <string name="menu_apps">打开应用抽屉</string>
+    <string name="menu_hidden">隐藏或恢复抽屉应用</string>
+    <string name="menu_hide_help">勾选后从抽屉和搜索隐藏，保留桌面图标</string>
+    <string name="menu_forward">按名称正序排列</string>
+    <string name="menu_reverse">按名称倒序排列</string>
+    <string name="menu_refresh">刷新应用和桌面</string>
+    <string name="menu_pages">跳转页面</string>
+    <string name="menu_companion">角色页</string>
+    <string name="menu_page">桌面 %1$d</string>
+    <string name="menu_edit">编辑页面</string>
+    <string name="menu_empty">暂无可用应用，请尝试刷新桌面。</string>
+    <string name="menu_help">长按应用按钮打开快捷菜单，轻触打开应用抽屉。</string>
 </resources>

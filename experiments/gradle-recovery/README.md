@@ -58,6 +58,15 @@ In Windows PowerShell the two `-P` arguments must be **quoted**: PowerShell spli
 form is `& $gradle "-PwithAgp" "-PagpVersion=9.1.0" ":app:assembleDebug" "--offline"`,
 which produces the 844,857-byte `app-debug.apk` `[verified]`.
 
+`GRADLE_USER_HOME` must be a cache that actually contains
+`com.android.tools.build:gradle:9.1.0`. The cache left behind by an unrelated
+project's Flutter tooling does **not**: pointing at it fails with
+`Could not download gradle-9.1.0.jar ... No cached version available for offline
+mode`. The cache that answers on this host is the one that also holds the Gradle
+9.5.0 wrapper distribution `[verified]`; Gradle 9.3.1 from the other cache cannot
+read its `metadata-2.107` entries either. Which cache that is stays a machine fact,
+so it is passed through the variable rather than written here.
+
 # Route A: syntax census, the four fixtures, then the compilable rate.
 gradle --offline syntaxCensus
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/route-a-census.ps1
@@ -75,6 +84,18 @@ gradle --offline -Pr8Jar=$MIMIKKO_R8_JAR compileNegative
 
 # Resource identifiers: determinism, insertion drift, and the --stable-ids pin.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/resource-id-drift.ps1
+
+# The whole resource table: 7,895 pinned ids, 2,353 compiled units, five links, and an
+# entry-by-entry reconciliation against both public.xml and the shipped resources.arsc.
+# This is the report that closes the "verified only on a sample" gap.
+gradle --offline pinResourceTable -Paapt2Exe=$MIMIKKO_AAPT2 -PandroidJar=$MIMIKKO_ANDROID_JAR
+
+# The gate on any APK. Exit 0 means the table equals the shipped table, entry for entry.
+gradle --offline reconcileResourceTable -Paapt2Exe=$MIMIKKO_AAPT2 \
+    -Papk=build/resource-table/pinned-public.apk
+#   Against AGP's own output, the comparison is not meaningful as-is: the module is a
+#   different resource package, so pass the module's package explicitly and read the gap.
+gradle --offline reconcileResourceTable -Paapt2Exe=$MIMIKKO_AAPT2 -Ppackage=com.mimikko.recovery
 ```
 
 ## Tasks
@@ -94,6 +115,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/resource-id-drift.ps
 | `syntaxCensus` | parse census of the whole decompiled tree | `reports/syntax-census.*` |
 | `aapt2Compile` | compiles the resource subset to `.flat` files | `build/probe/res-compiled/` |
 | `aapt2Link` | links them into `resources.apk` and generates `R.java` | `build/probe/resources.apk`, `build/probe/gen/` |
+| `pinResourceTable` | links the whole frozen `res/` with the complete stable-ids file and reconciles it against the shipped table | `build/resource-table/`, `reports/resource-table-reconciliation.json` |
+| `reconcileResourceTable` | gate: compares any APK's `resources.arsc` with the shipped table entry by entry, fails on any difference | stdout |
 | `checkRecovery` | aggregate gate: toolchain report + parse census | stdout |
 
 The AGP module has its own tasks. `:app:assembleDebug` is the one that matters; it depends on
@@ -114,6 +137,9 @@ recovered-fixtures.txt              which decompiled classes the experiment uses
 scripts/route-a-census.ps1          the four fixtures in three classpath configurations
 scripts/route-b-hybrid.ps1          the whole route-B chain, one command
 scripts/resource-id-drift.ps1       determinism, insertion drift, --stable-ids pin
+scripts/stable-ids.py               the complete stable-ids file, generated from the frozen public.xml
+scripts/resource-table-reconcile.py the four reconciliation counters, against public.xml or a binary table
+scripts/resource-table-link.ps1     the whole-set link matrix and the JSON report it writes
 scripts/select-sample.py            stratified sample selection for the compilable rate
 scripts/compile-rate.py             turns a compile report into a per-stratum rate table
 scripts/shipped-ids.py              the identifiers the shipped resources.arsc uses
@@ -134,3 +160,8 @@ reports/                            generated measurements; small text only, no 
   runnable app; the merge that would supply that class is demonstrated separately.
 * It is not an installable rebuild of the archived application, and the application identity
   is deliberately different (`com.mimikko.recovery`).
+* The AGP module does not carry the shipped resource table, and cannot: its resource package is
+  its own, AGP 9 exposes no supported `--stable-ids` input, and aapt2 cannot emit an `R` class
+  for the shipped table at all because sixteen resource names are Java keywords. The pinned
+  table is produced by `pinResourceTable` and checked by `reconcileResourceTable` instead. See
+  `reports/resource-table-reconciliation.md`.

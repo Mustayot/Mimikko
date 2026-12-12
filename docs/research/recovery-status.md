@@ -72,7 +72,7 @@ for a measured fraction of the tree, and the fourth only in its static half:
 |---|---|---|
 | No Android SDK on the host | The full source build cannot be attempted here at all | Two working SDKs were found outside the environment (`ANDROID_HOME` is stale), and the AGP build now runs offline against a Gradle 9.5.0 distribution and a populated plugin cache; the paths are recorded in `source-recovery-pipeline.md` §1 |
 | Live2D Cubism 2 is an unsupported generation; the `.cmo3` authoring files exist nowhere in scope | A future engine upgrade is mostly an art rework, not a code port; 9 `.moc` files exist and must be redrawn | `IPlatformManager` (`framework/b`) is a ready seam; no licence text ships in the tree, and Cubism 2.x support status is `[unverified]` |
-| Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Measured and bounded: identical resource sets link to identical ids, but inserting one string moves every later id; `aapt2 --stable-ids` fed a file built from the shipped table restores the factory ids exactly. Route decision 0008 item 5 requires that file on every link |
+| Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Measured and bounded: identical resource sets link to identical ids, but inserting one string moves every later id; `aapt2 --stable-ids` fed a file built from the shipped table restores the factory ids exactly. Route decision 0008 item 5 requires that file on every link. The complete file now exists (`scripts/stable-ids.py`, 7,895 entries) and a whole-set link reproduces the shipped table entry for entry (`source-recovery-pipeline.md` §3.5.1) |
 | 32-bit native libraries only | A 64-bit-only device cannot install any build, rebuilt or not | Unchanged by this project; documented in `../architecture/rendering-live2d.md` §7 |
 | The signing key is lost | No in-place upgrade, ever | Unchanged; documented in `../development/known-limitations.md` §1 |
 | No device | The runtime half of behavioural equivalence is unobservable: launch, rendering, permission prompts, voice playback | The static half is now a gate (`tests/behaviour/`), so a rebuild cannot silently lose a component, a permission or a public member; the device steps stay in `review-report.md`'s design |
@@ -80,10 +80,15 @@ for a measured fraction of the tree, and the fourth only in its static half:
 
 ## 5. What to do next, in order
 
-1. Freeze a complete `--stable-ids` file for all 7,895 shipped resource ids, then
+1. ~~Freeze a complete `--stable-ids` file for all 7,895 shipped resource ids, then
    link the whole resource set through it and diff the resulting table against the
-   shipped one. That is the last unmeasured step between "an APK builds" and "the
-   APK's resources are the shipped resources".
+   shipped one.~~ **Done**: `scripts/stable-ids.py` generates the 7,895-entry file,
+   `scripts/resource-table-link.ps1` links all 2,353 compiled units and reconciles every
+   entry, and the result equals the shipped table, 7,903 of 7,903 with none added,
+   missing or renumbered (`source-recovery-pipeline.md` §3.5.1,
+   `../../experiments/gradle-recovery/reports/resource-table-reconciliation.md`). The
+   remaining work in this area is the `R` class, which aapt2 cannot emit for this table
+   because sixteen resource names are Java keywords.
 2. Convert the 92 Launcher3 classes with first-party call edges, one at a time,
    against the checked-out upstream `android-8.1.0_r1` source
    (`tools/analysis/upstream-match.py` resolves each file to a class), and

@@ -13,9 +13,12 @@ Four results, in the order they matter:
 2. **70.99 % of a 355-class first-party sample compiles to zero diagnostics** under
    `android.jar` + `-sourcepath` at the decompiled tree; without the dependency sources it is
    22.54 %.
-3. **The resource identifiers can be pinned.** `aapt2 --stable-ids` reproduces the shipped
-   identifiers exactly, which means the "never regenerate `resources.arsc`" conclusion can be
-   narrowed rather than kept absolute.
+3. **The resource identifiers can be pinned — for the whole table.** `aapt2 --stable-ids`,
+   fed a file generated from the frozen `public.xml`, reproduces all 7,903 shipped entries
+   exactly (0 added, 0 missing, 0 under a different id), which means the "never regenerate
+   `resources.arsc`" conclusion can be narrowed rather than kept absolute. What does not work
+   is `R` generation: 16 shipped resource names are Java keywords and aapt2 refuses to name
+   them (§3.5.1).
 4. **Route B still holds**, now with an AGP-built APK instead of only a hand-assembled one.
 
 Pass date: 2026-12-12. Evidence tags per `../AGENTS.md` §6.
@@ -319,6 +322,67 @@ This is a correction to the earlier pass of this document, which said the resour
 the decisive blocker with no workaround. The blocker is real; the workaround exists and is now
 measured.
 
+#### 3.5.1 The whole table, not a sample
+
+The measurement above used five resources. It has since been repeated on the entire resource
+set: `scripts/stable-ids.py` generates a stable-ids file for all 7,895 `<public>` entries from
+the frozen `public.xml`, `scripts/resource-table-link.ps1` compiles all 2,353 resource units
+into one archive and links it five times, and `scripts/resource-table-reconcile.py` compares
+every entry of each result with the shipped table `[verified]`.
+
+| Variant | `public.xml` in input | `--stable-ids` | Link | vs shipped `resources.arsc` (matched / extra / missing / id-differs) |
+|---|---|---|---|---|
+| `natural-nopublic` | no | no | exit 0 | 90 / 0 / 0 / **7,813** |
+| `natural-public` | yes | no | exit 0 | **7,903 / 0 / 0 / 0** |
+| `pinned-nopublic` | no | yes | exit 0 | **7,903 / 0 / 0 / 0** |
+| `pinned-public` | yes | yes | exit 0 | **7,903 / 0 / 0 / 0** |
+| `pinned-java` | no | yes | exit 1 | — (`R` generation, see below) |
+
+Three things follow, and each one is a correction to what this document said before:
+
+1. **The complete stable-ids file reproduces the factory table exactly.** 7,903 entries against
+   7,903, none added, none missing, none under a different id. The file exists, it is generated
+   by a retained script, and the gap that this section used to record is closed.
+2. **The shipped table has 7,903 entries, not 7,895.** `public.xml` names the public subset
+   (7,895 entries, all flagged `PUBLIC` in the shipped `resources.arsc`); eight private
+   `drawable/cover_0..7` are in the table and in no `<public>` element. A comparison against
+   `public.xml` alone therefore always shows 8 "extra" entries that are not extra, and any
+   future gate has to reconcile against the binary table.
+3. **`<public id="…">` pins ids on its own.** `natural-public` needs no `--stable-ids` and lands
+   on the factory ids anyway, because aapt2 honours the ids declared in the values file. The
+   `--stable-ids` route is still the one to use, because it does not depend on a file that the
+   decoded tree only carries by accident.
+
+The whole tree links in one pass — all 20 types, layouts included, against
+`platforms/android-34/android.jar`. No support-library attribute was missing, because the
+archived table carries the merged library attrs inside the app's own package (958 `attr`
+entries). The per-type batching fallback this section used to anticipate was not needed, and no
+type was left undone `[verified]`.
+
+What does **not** work is symbol generation. Sixteen shipped names are Java keywords — `do` and
+`if` in each of `attr`, `color`, `dimen`, `drawable`, `id`, `layout`, `string`, `style` — and
+aapt2 refuses them whether or not `public.xml` and `--stable-ids` are in play:
+
+```text
+error: invalid symbol name 'com.mimikko.mimikkoui:attr/do'.
+```
+
+`--java` and `--output-text-symbols` both abort on it and leave a 0-byte `R.java`. The ids
+themselves are unaffected; the decompiled code carries them as integer literals and needs no
+`R`. An `R` class for the shipped table has to be generated from the reconciled name/id list by
+our own tooling.
+
+**The Android Gradle plugin cannot produce this table**, for three independent reasons: the
+module is a different application identity (`com.mimikko.recovery`, measured: 5 entries against
+7,903 with 3 ids differing), `R` generation fails on the keyword names, and AGP 9 exposes no
+supported way to pass `--stable-ids`. AGP's link task does carry a `useStableIds` input and AGP
+emits a stable-ids-formatted `stableIds.txt`, but what that input is wired to is `[unverified]`
+— the AGP 9.1.0 artifacts are not in this host's Gradle cache, so `:app:assembleDebug` cannot be
+run here. The delivered substitute is the aapt2 chain as a Gradle task plus a
+`reconcileResourceTable` gate that any APK can be pointed at, including AGP's output. Details and
+every number: `../../experiments/gradle-recovery/reports/resource-table-reconciliation.md`.
+
+
 ## 4. Route B — new Java next to the archived dex
 
 `scripts/route-b-hybrid.ps1` (Gradle task `routeB`) runs the whole chain: D8 merge, hybrid APK,
@@ -463,8 +527,16 @@ gradle -PwithAgp -PagpVersion=9.1.0 :app:assembleDebug --offline
 # 5. Route B and the visibility probe.
 gradle --offline -Pr8Jar=$MIMIKKO_R8_JAR -PapktoolJar=$MIMIKKO_APKTOOL_JAR routeB
 
-# 6. Resource-id drift and the stable-ids pin.
+# 6. Resource-id drift and the stable-ids pin, on the five-resource subset.
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/resource-id-drift.ps1
+
+# 6b. The whole table: 7,895 pinned ids, 2,353 compiled units, five links, entry-by-entry
+#     reconciliation against both public.xml and the shipped resources.arsc.
+gradle --offline pinResourceTable -Paapt2Exe=$MIMIKKO_AAPT2 -PandroidJar=$MIMIKKO_ANDROID_JAR
+
+# 6c. The gate, on any APK. This is the acceptance check for the resource half.
+gradle --offline reconcileResourceTable -Paapt2Exe=$MIMIKKO_AAPT2 \
+    -Papk=build/resource-table/pinned-public.apk
 
 # 7. Policy check before staging anything.
 python ../../tools/verification/repo-hygiene.py
@@ -476,16 +548,18 @@ python ../../tools/verification/repo-hygiene.py
 |---|---|
 | Does any of this behave correctly at run time? | `[unverified]` — no device, no emulator, no ART in this pass |
 | Would the AGP-built APK run once the archived dex is merged into it? | `[unverified]` — the merge was demonstrated separately (§4); the two builds were not combined |
-| Does a full stable-ids file for all 7,895 shipped resources pin every id? | `[unverified]` — 5 ids were pinned here, and the mechanism is measured; the full file was not generated |
-| Does the archived resource tree itself link under aapt2? | `[unverified]` — 2,353 archived resource files were not linked; only the authored subset was |
+| Does a full stable-ids file for all 7,895 shipped resources pin every id? | **proven** — §3.5.1: 7,903 of 7,903 entries match the shipped `resources.arsc`, none added, missing or renumbered `[verified]` |
+| Does the archived resource tree itself link under aapt2? | **yes** — §3.5.1: 2,353 compiled units, all 20 types, one link, exit 0 `[verified]` |
+| Can aapt2 generate an `R` class for the shipped table? | `[verified]` no — 16 keyword-named resources make every symbol output abort (`attr/do`) |
+| Can `:app:assembleDebug` produce a shipped-equal `resources.arsc`? | `[unverified]` — not runnable in this pass: the AGP 9.1.0 artifacts are absent from the Gradle cache. Independent blockers are measured (different resource package, `R` generation, no supported `--stable-ids` input); the `useStableIds` task input was not exercised |
 | Is the true closure of one Activity larger than the 2,028 files that carry diagnostics? | `[unverified]` — the instrument records only files with diagnostics |
 | Would the merged dex install and load on API 19 hardware? | `[unverified]` — nothing was installed |
 
 ## Sources
 
-- `experiments/gradle-recovery/` — the project, its ten tasks, its eight scripts and the
+- `experiments/gradle-recovery/` — the project, its sixteen tasks, its eleven scripts and the
   generated `reports/` (`syntax-census.*`, `route-a-*`, `sample-*`, `compile-rate.md`,
-  `recovered-compile.*`).
+  `recovered-compile.*`, `resource-table-reconciliation.*`).
 - `experiments/gradle-recovery/app/build.gradle`, `settings.gradle` — the AGP module, the
   opt-in switch, the Kotlin mirror repository and the compile-only stub jar.
 - `tools/analysis/java-recovery.py` — `census`, `compile`, `resources`, `stub`,

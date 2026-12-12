@@ -1,0 +1,374 @@
+﻿{
+    "generated_by":  "experiments/gradle-recovery/scripts/resource-table-link.ps1",
+    "aapt2_version":  "Android Asset Packaging Tool (aapt) 2.20-13193326",
+    "inputs":  {
+                   "res_dir":  "archived/decoded/res",
+                   "manifest":  "archived/decoded/AndroidManifest.xml",
+                   "factory_public_xml":  "archived/decoded/res/values/public.xml",
+                   "factory_apk":  "\u003clocal-archive\u003e/baseline/archived.apk",
+                   "android_jar":  "\u003csdk\u003e/platforms/android-34/android.jar",
+                   "stable_ids_file":  "build/resource-table/stable-ids.txt"
+               },
+    "stable_ids":  {
+                       "entries":  7895,
+                       "types":  20,
+                       "id_min":  "0x7f010000",
+                       "id_max":  "0x7f150020",
+                       "entries_by_type":  {
+                                               "anim":  55,
+                                               "animator":  20,
+                                               "array":  23,
+                                               "attr":  958,
+                                               "bool":  11,
+                                               "color":  490,
+                                               "dimen":  593,
+                                               "drawable":  1234,
+                                               "fraction":  1,
+                                               "id":  1638,
+                                               "integer":  47,
+                                               "interpolator":  10,
+                                               "layout":  485,
+                                               "menu":  9,
+                                               "mipmap":  10,
+                                               "plurals":  6,
+                                               "raw":  9,
+                                               "string":  1578,
+                                               "style":  685,
+                                               "xml":  33
+                                           }
+                   },
+    "compile":  {
+                    "compiled_entries":  2353
+                },
+    "variants":  [
+                     {
+                         "name":  "natural-public",
+                         "note":  "frozen res/ including values/public.xml, no pin",
+                         "stable_ids":  false,
+                         "java_symbols":  false,
+                         "public_xml_in_input":  true,
+                         "link_exit":  0,
+                         "link_error":  "",
+                         "vs_public_xml":  {
+                                               "factory_entries":  7895,
+                                               "rebuilt_entries":  7903,
+                                               "matched":  7895,
+                                               "extra":  8,
+                                               "missing":  0,
+                                               "id_mismatch":  0,
+                                               "identical":  false,
+                                               "extra_sample":  [
+                                                                    "drawable/cover_0",
+                                                                    "drawable/cover_1",
+                                                                    "drawable/cover_2",
+                                                                    "drawable/cover_3",
+                                                                    "drawable/cover_4",
+                                                                    "drawable/cover_5",
+                                                                    "drawable/cover_6",
+                                                                    "drawable/cover_7"
+                                                                ],
+                                               "id_mismatch_sample":  [
+
+                                                                      ]
+                                           },
+                         "vs_factory_apk":  {
+                                                "factory_entries":  7903,
+                                                "rebuilt_entries":  7903,
+                                                "matched":  7903,
+                                                "extra":  0,
+                                                "missing":  0,
+                                                "id_mismatch":  0,
+                                                "identical":  true,
+                                                "id_mismatch_sample":  [
+
+                                                                       ],
+                                                "extra_sample":  [
+
+                                                                 ]
+                                            }
+                     },
+                     {
+                         "name":  "pinned-public",
+                         "note":  "frozen res/ including values/public.xml, ids pinned",
+                         "stable_ids":  true,
+                         "java_symbols":  false,
+                         "public_xml_in_input":  true,
+                         "link_exit":  0,
+                         "link_error":  "",
+                         "vs_public_xml":  {
+                                               "factory_entries":  7895,
+                                               "rebuilt_entries":  7903,
+                                               "matched":  7895,
+                                               "extra":  8,
+                                               "missing":  0,
+                                               "id_mismatch":  0,
+                                               "identical":  false,
+                                               "extra_sample":  [
+                                                                    "drawable/cover_0",
+                                                                    "drawable/cover_1",
+                                                                    "drawable/cover_2",
+                                                                    "drawable/cover_3",
+                                                                    "drawable/cover_4",
+                                                                    "drawable/cover_5",
+                                                                    "drawable/cover_6",
+                                                                    "drawable/cover_7"
+                                                                ],
+                                               "id_mismatch_sample":  [
+
+                                                                      ]
+                                           },
+                         "vs_factory_apk":  {
+                                                "factory_entries":  7903,
+                                                "rebuilt_entries":  7903,
+                                                "matched":  7903,
+                                                "extra":  0,
+                                                "missing":  0,
+                                                "id_mismatch":  0,
+                                                "identical":  true,
+                                                "id_mismatch_sample":  [
+
+                                                                       ],
+                                                "extra_sample":  [
+
+                                                                 ]
+                                            }
+                     },
+                     {
+                         "name":  "natural-nopublic",
+                         "note":  "public.xml removed, no pin: the renumbering control",
+                         "stable_ids":  false,
+                         "java_symbols":  false,
+                         "public_xml_in_input":  false,
+                         "link_exit":  0,
+                         "link_error":  "",
+                         "vs_public_xml":  {
+                                               "factory_entries":  7895,
+                                               "rebuilt_entries":  7903,
+                                               "matched":  90,
+                                               "extra":  8,
+                                               "missing":  0,
+                                               "id_mismatch":  7805,
+                                               "identical":  false,
+                                               "extra_sample":  [
+                                                                    "drawable/cover_0",
+                                                                    "drawable/cover_1",
+                                                                    "drawable/cover_2",
+                                                                    "drawable/cover_3",
+                                                                    "drawable/cover_4",
+                                                                    "drawable/cover_5",
+                                                                    "drawable/cover_6",
+                                                                    "drawable/cover_7"
+                                                                ],
+                                               "id_mismatch_sample":  [
+                                                                          "anim/a0 0x7f01001a-\u003e0x7f010001",
+                                                                          "anim/a1 0x7f01001b-\u003e0x7f010002",
+                                                                          "anim/a2 0x7f01001c-\u003e0x7f010003",
+                                                                          "anim/a3 0x7f01001d-\u003e0x7f010004",
+                                                                          "anim/a4 0x7f01001e-\u003e0x7f010005",
+                                                                          "anim/a5 0x7f01001f-\u003e0x7f010006",
+                                                                          "anim/a6 0x7f010020-\u003e0x7f010007",
+                                                                          "anim/a7 0x7f010021-\u003e0x7f010008",
+                                                                          "anim/a8 0x7f010022-\u003e0x7f010009",
+                                                                          "anim/a9 0x7f010023-\u003e0x7f01000a",
+                                                                          "anim/a_ 0x7f010024-\u003e0x7f01000b",
+                                                                          "anim/aa 0x7f010025-\u003e0x7f01000c",
+                                                                          "anim/ab 0x7f010026-\u003e0x7f01000d",
+                                                                          "anim/ac 0x7f010027-\u003e0x7f01000e",
+                                                                          "anim/ad 0x7f010028-\u003e0x7f01000f",
+                                                                          "anim/ae 0x7f010029-\u003e0x7f010010",
+                                                                          "anim/af 0x7f01002a-\u003e0x7f010011",
+                                                                          "anim/ag 0x7f01002b-\u003e0x7f010012",
+                                                                          "anim/ah 0x7f01002c-\u003e0x7f010013",
+                                                                          "anim/ai 0x7f01002d-\u003e0x7f010014",
+                                                                          "anim/aj 0x7f01002e-\u003e0x7f010015",
+                                                                          "anim/ak 0x7f01002f-\u003e0x7f010016",
+                                                                          "anim/al 0x7f010030-\u003e0x7f010017",
+                                                                          "anim/am 0x7f010031-\u003e0x7f010018",
+                                                                          "anim/an 0x7f010032-\u003e0x7f010019"
+                                                                      ]
+                                           },
+                         "vs_factory_apk":  {
+                                                "factory_entries":  7903,
+                                                "rebuilt_entries":  7903,
+                                                "matched":  90,
+                                                "extra":  0,
+                                                "missing":  0,
+                                                "id_mismatch":  7813,
+                                                "identical":  false,
+                                                "id_mismatch_sample":  [
+                                                                           "anim/a0 0x7f01001a-\u003e0x7f010001",
+                                                                           "anim/a1 0x7f01001b-\u003e0x7f010002",
+                                                                           "anim/a2 0x7f01001c-\u003e0x7f010003",
+                                                                           "anim/a3 0x7f01001d-\u003e0x7f010004",
+                                                                           "anim/a4 0x7f01001e-\u003e0x7f010005",
+                                                                           "anim/a5 0x7f01001f-\u003e0x7f010006",
+                                                                           "anim/a6 0x7f010020-\u003e0x7f010007",
+                                                                           "anim/a7 0x7f010021-\u003e0x7f010008",
+                                                                           "anim/a8 0x7f010022-\u003e0x7f010009",
+                                                                           "anim/a9 0x7f010023-\u003e0x7f01000a",
+                                                                           "anim/a_ 0x7f010024-\u003e0x7f01000b",
+                                                                           "anim/aa 0x7f010025-\u003e0x7f01000c",
+                                                                           "anim/ab 0x7f010026-\u003e0x7f01000d",
+                                                                           "anim/ac 0x7f010027-\u003e0x7f01000e",
+                                                                           "anim/ad 0x7f010028-\u003e0x7f01000f",
+                                                                           "anim/ae 0x7f010029-\u003e0x7f010010",
+                                                                           "anim/af 0x7f01002a-\u003e0x7f010011",
+                                                                           "anim/ag 0x7f01002b-\u003e0x7f010012",
+                                                                           "anim/ah 0x7f01002c-\u003e0x7f010013",
+                                                                           "anim/ai 0x7f01002d-\u003e0x7f010014",
+                                                                           "anim/aj 0x7f01002e-\u003e0x7f010015",
+                                                                           "anim/ak 0x7f01002f-\u003e0x7f010016",
+                                                                           "anim/al 0x7f010030-\u003e0x7f010017",
+                                                                           "anim/am 0x7f010031-\u003e0x7f010018",
+                                                                           "anim/an 0x7f010032-\u003e0x7f010019"
+                                                                       ],
+                                                "extra_sample":  [
+
+                                                                 ]
+                                            }
+                     },
+                     {
+                         "name":  "pinned-nopublic",
+                         "note":  "public.xml removed, ids pinned: the Gradle-shaped case",
+                         "stable_ids":  true,
+                         "java_symbols":  false,
+                         "public_xml_in_input":  false,
+                         "link_exit":  0,
+                         "link_error":  "",
+                         "vs_public_xml":  {
+                                               "factory_entries":  7895,
+                                               "rebuilt_entries":  7903,
+                                               "matched":  7895,
+                                               "extra":  8,
+                                               "missing":  0,
+                                               "id_mismatch":  0,
+                                               "identical":  false,
+                                               "extra_sample":  [
+                                                                    "drawable/cover_0",
+                                                                    "drawable/cover_1",
+                                                                    "drawable/cover_2",
+                                                                    "drawable/cover_3",
+                                                                    "drawable/cover_4",
+                                                                    "drawable/cover_5",
+                                                                    "drawable/cover_6",
+                                                                    "drawable/cover_7"
+                                                                ],
+                                               "id_mismatch_sample":  [
+
+                                                                      ]
+                                           },
+                         "vs_factory_apk":  {
+                                                "factory_entries":  7903,
+                                                "rebuilt_entries":  7903,
+                                                "matched":  7903,
+                                                "extra":  0,
+                                                "missing":  0,
+                                                "id_mismatch":  0,
+                                                "identical":  true,
+                                                "id_mismatch_sample":  [
+
+                                                                       ],
+                                                "extra_sample":  [
+
+                                                                 ]
+                                            }
+                     },
+                     {
+                         "name":  "pinned-java",
+                         "note":  "pinned-nopublic plus --java, which the keyword-named resources reject",
+                         "stable_ids":  true,
+                         "java_symbols":  true,
+                         "public_xml_in_input":  false,
+                         "link_exit":  1,
+                         "link_error":  "build/resource-table/pinned-java-gen/com/mimikko/mimikkoui/R.java: error: invalid symbol name \u0027com.mimikko.mimikkoui:attr/do\u0027.",
+                         "vs_public_xml":  null,
+                         "vs_factory_apk":  null
+                     }
+                 ],
+    "symbol_generation":  {
+                              "variant":  "pinned-java",
+                              "exit":  1,
+                              "error":  "build/resource-table/pinned-java-gen/com/mimikko/mimikkoui/R.java: error: invalid symbol name \u0027com.mimikko.mimikkoui:attr/do\u0027.",
+                              "java_keyword_entries":  [
+                                                           {
+                                                               "resource":  "attr/do",
+                                                               "id":  "0x7f04009f"
+                                                           },
+                                                           {
+                                                               "resource":  "attr/if",
+                                                               "id":  "0x7f04014f"
+                                                           },
+                                                           {
+                                                               "resource":  "color/do",
+                                                               "id":  "0x7f0600a3"
+                                                           },
+                                                           {
+                                                               "resource":  "color/if",
+                                                               "id":  "0x7f060153"
+                                                           },
+                                                           {
+                                                               "resource":  "dimen/do",
+                                                               "id":  "0x7f0700a2"
+                                                           },
+                                                           {
+                                                               "resource":  "dimen/if",
+                                                               "id":  "0x7f070152"
+                                                           },
+                                                           {
+                                                               "resource":  "drawable/do",
+                                                               "id":  "0x7f080114"
+                                                           },
+                                                           {
+                                                               "resource":  "drawable/if",
+                                                               "id":  "0x7f080223"
+                                                           },
+                                                           {
+                                                               "resource":  "id/do",
+                                                               "id":  "0x7f0a00a1"
+                                                           },
+                                                           {
+                                                               "resource":  "id/if",
+                                                               "id":  "0x7f0a0151"
+                                                           },
+                                                           {
+                                                               "resource":  "layout/do",
+                                                               "id":  "0x7f0d00a2"
+                                                           },
+                                                           {
+                                                               "resource":  "layout/if",
+                                                               "id":  "0x7f0d0152"
+                                                           },
+                                                           {
+                                                               "resource":  "string/do",
+                                                               "id":  "0x7f1200a2"
+                                                           },
+                                                           {
+                                                               "resource":  "string/if",
+                                                               "id":  "0x7f120152"
+                                                           },
+                                                           {
+                                                               "resource":  "style/do",
+                                                               "id":  "0x7f1300b2"
+                                                           },
+                                                           {
+                                                               "resource":  "style/if",
+                                                               "id":  "0x7f130166"
+                                                           }
+                                                       ],
+                              "java_keyword_count":  16
+                          },
+    "conclusion":  {
+                       "pinned_link_equals_factory_apk":  true,
+                       "pinned_link_equals_factory_apk_without_public_xml":  true
+                   },
+    "commands":  {
+                     "compile":  "aapt2 compile --dir archived/decoded/res -o build/resource-table/res.zip",
+                     "link_pinned":  "aapt2 link -o build/resource-table/pinned-public.apk -I \u003csdk\u003e/platforms/android-34/android.jar --manifest archived/decoded/AndroidManifest.xml --stable-ids build/resource-table/stable-ids.txt build/resource-table/res.zip",
+                     "link_pinned_no_public_xml":  "aapt2 link -o build/resource-table/pinned-nopublic.apk -I \u003csdk\u003e/platforms/android-34/android.jar --manifest archived/decoded/AndroidManifest.xml --stable-ids build/resource-table/stable-ids.txt build/resource-table/res-nopublic.zip",
+                     "reconcile_against_public_xml":  "python build/resource-table/../scripts/resource-table-reconcile.py --aapt2 \u003csdk\u003e/build-tools/\u003cver\u003e/aapt2.exe --table build/resource-table/pinned-public.apk",
+                     "reconcile_against_factory_apk":  "python scripts/resource-table-reconcile.py --aapt2 \u003csdk\u003e/build-tools/\u003cver\u003e/aapt2.exe --table build/resource-table/pinned-public.apk --factory \u003clocal-archive\u003e/baseline/archived.apk",
+                     "driver":  "powershell -NoProfile -ExecutionPolicy Bypass -File experiments/gradle-recovery/scripts/resource-table-link.ps1 -Aapt2Exe \u003csdk\u003e/build-tools/\u003cver\u003e/aapt2.exe -AndroidJar \u003csdk\u003e/platforms/android-34/android.jar"
+                 },
+    "aapt2_placeholder":  "\u003csdk\u003e/build-tools/\u003cver\u003e/aapt2.exe",
+    "report_path":  "reports/resource-table-reconciliation.json"
+}

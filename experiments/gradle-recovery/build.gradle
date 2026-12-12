@@ -294,6 +294,71 @@ tasks.register('aapt2Link', Exec) {
     }
 }
 
+// ---------------------------------------------------------------------------------------
+// Resource-table pinning.
+//
+// The AGP module cannot carry the shipped identifiers into its own APK: AGP 9 exposes no
+// supported way to hand aapt2 a `--stable-ids` file, and its resource link task fails on the
+// sixteen resources whose names are Java keywords in any case (`attr/do`, `string/if`, ...),
+// so `:app:assembleDebug` can only build a resource set that aapt2 can also name in R.
+// See reports/resource-table-reconciliation.md for the measurements behind both statements.
+//
+// What is applied here instead is the part that does not need AGP: the whole frozen resource
+// tree is linked with the complete stable-ids file, and the result is reconciled against the
+// shipped table. `reconcileResourceTable` is the gate: point it at any APK, including the one
+// AGP produces, and it exits non-zero unless the table matches entry for entry.
+def factoryApk = new File(localArchive, 'baseline/archived.apk')
+
+tasks.register('pinResourceTable', Exec) {
+    group = 'verification'
+    description = 'Link the whole frozen resource tree with --stable-ids and reconcile it against the shipped table.'
+    workingDir repoRoot
+    def args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+                new File(projectDir, 'scripts/resource-table-link.ps1').absolutePath]
+    if (aapt2Exe) { args += ['-Aapt2Exe', aapt2Exe] }
+    if (androidJar) { args += ['-AndroidJar', androidJar] }
+    commandLine(['powershell'] + args)
+}
+
+tasks.register('reconcileResourceTable', Exec) {
+    group = 'verification'
+    description = 'Compare an APK resources.arsc with the shipped table, entry by entry; fails on any difference.'
+    workingDir repoRoot
+    def candidate = file(findProperty('apk') ?: 'app/build/outputs/apk/debug/app-debug.apk')
+    def resourcePackage = findProperty('package') ?: 'com.mimikko.mimikkoui'
+    def factoryPackage = findProperty('factoryPackage') ?: 'com.mimikko.mimikkoui'
+    doFirst {
+        if (!aapt2Exe || !new File(aapt2Exe).isFile()) {
+            throw new GradleException('error: no aapt2 supplied; pass -Paapt2Exe=<path> or set MIMIKKO_AAPT2')
+        }
+        if (!candidate.isFile()) {
+            throw new GradleException("error: no APK to reconcile: ${candidate}; build one or pass -Papk=<apk>")
+        }
+        if (!factoryApk.isFile()) {
+            throw new GradleException("error: shipped APK not found at ${factoryApk}; pass -PlocalArchive=<dir>")
+        }
+        println "reconciling=${candidate}"
+        println "factory=${factoryApk}"
+        println "resource_package=${resourcePackage}"
+        println "factory_package=${factoryPackage}"
+    }
+    commandLine pythonExe, new File(projectDir, 'scripts/resource-table-reconcile.py').absolutePath,
+            '--aapt2', aapt2Exe, '--table', candidate.absolutePath, '--factory', factoryApk.absolutePath,
+            '--package', resourcePackage, '--factory-package', factoryPackage
+    ignoreExitValue = true
+    doLast {
+        def code = executionResult.get().exitValue
+        if (code == 2) {
+            throw new GradleException("error: could not read the table (reconcile exit 2); " +
+                    "check -Ppackage=${resourcePackage} against the APK's own resource package")
+        }
+        if (code != 0) {
+            throw new GradleException("error: the resource table does not match the shipped table (reconcile exit ${code})")
+        }
+        println 'resource_table=MATCHES-SHIPPED'
+    }
+}
+
 tasks.register('checkRecovery') {
     group = 'verification'
     description = 'Aggregate gate for the recovery experiment.'

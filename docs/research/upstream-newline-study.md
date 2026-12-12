@@ -8,7 +8,7 @@ Pass date: 2026-12-12. Evidence tags per SPEC §5.
 
 ## 1. The headline fact
 
-**No 4.x APK exists in any workspace.** A full census of `<repo>` returns five APK files
+**No official 4.x APK was located in this study.** This historical inventory predates [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md); use [version lineage](version-lineage.md) §2 for identity, not the patched version string. The study counted five APK files
 (one apktool framework cache, `archived.apk`, `archived-rebuilt.apk`, official 2.7.6,
 official launcher 1.0.1) and a full census of `<workspace>` returns 28, none of which is
 a 4.x build `[verified]`.

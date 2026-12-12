@@ -24,9 +24,7 @@ must not be used to name directories, files, tools or documents
 
 Four reasons, each sufficient on its own.
 
-1. **It is the only executable artefact of the research.** Every architectural claim
-   in `../architecture/` and every contract in `../../data/` was derived from this
-   tree. If it drifts, the documentation stops being a description of anything.
+1. **It anchors the legacy research.** The architecture studies and contracts describe this tree. If it drifts, the documentation stops being a description of anything.
 2. **It is the regression baseline.** The rebuild claim — "apktool reproduces the
    archived payload entry for entry" — is measured against it. A tree that changes
    without a recorded comparison makes the claim unverifiable.
@@ -47,7 +45,7 @@ Reconstruction does not modify the baseline. An exceptional baseline repair requ
 2. **No alternative outside the tree.** Documentation, tooling, analysis and contracts
    all live elsewhere. A change here has to be a change to the program's behaviour or
    its packaged content, because that is the only thing this tree can express.
-3. **A rebuild and a comparison.** `rebuild.ps1` then `verify-build.ps1`
+3. **A rebuild and a comparison.** Use the [staged reproduction procedure](build-and-test.md#legacy-reproduction)
    against the reference baseline, with the result in the commit message. A payload
    difference you did not intend is a failure, not a detail; an intended one is
    described entry by entry.
@@ -73,7 +71,7 @@ Never report a change to the frozen tree without these three numbers:
 | Number | Where it comes from | What it must be |
 |---|---|---|
 | Entry count, both sides | `verify-build.ps1` | 2,393 on the reference; the candidate's count, and any difference explained |
-| Entries unique to either side | `verify-build.ps1` | 0 for an intended no-op change; enumerated for an intended content change |
+| Payload entries unique to either side | `verify-build.ps1` | 0 for an intended no-op change; enumerated for an intended content change |
 | Payload entries with different content | `verify-build.ps1` | Only the entries you meant to change |
 
 Signature entries are excluded from that judgement by design: an unsigned apktool
@@ -85,7 +83,7 @@ signature block are not deterministic, and two rebuilds of identical input produ
 different file hashes while their payloads were identical `[verified]`.
 
 The procedure and the failure-recovery table are in `build-guide.md`; the acceptance
-sequence is in `testing-and-verification.md` §5.
+sequence is in [the validation matrix](build-and-test.md).
 
 ## 5. Recording a deviation
 
@@ -108,23 +106,9 @@ project's rule is that nothing which is the only copy of a fact gets removed
 
 ## 6. Why no further patched versions exist
 
-The patch lineage ends at the frozen build. This is a decision, not an oversight:
+The [patched lineage](../research/version-lineage.md) ends at v19. Rebuild it for comparison, not as a delivery vehicle. The project does not hold the historical signing key [reported]. Its [32-bit native dependencies](../research/platform-compatibility-and-security.md) §6 and [service assumptions](../research/network-data-recovery.md) §§6–7 describe the reference, not the intended support matrix.
 
-- **The signing key is gone.** The baseline was signed with a locally generated debug
-  key whose private key is not in any workspace. Any rebuilt package is a different
-  application identity and cannot update an installed copy in place. A "next version"
-  would therefore be an uninstall-and-reinstall, not an upgrade.
-- **The backend is dead.** The patch lineage existed to make a networked companion app
-  behave; its services no longer answer. New patches would have nothing to talk to.
-- **The platform window has closed.** `minSdk 19` / `targetSdk 28` with 32-bit-only
-  native libraries means the package is already uninstallable on a 64-bit-only
-  userspace, and its target SDK is far outside current platform requirements.
-- **The archived patch lineage is a reference, not the maintained application.** Producing new APKs
-  would add third-party distribution surface without adding a research result.
-
-The prohibition is explicit in the governance rules (SPEC §10) and is restated in
-`AGENTS.md` §9 and `CONTRIBUTING.md`. Building the archived tree to prove it still
-reproduces is permitted and encouraged; producing a new numbered version is not.
+[ADR 0008](../decisions/0008-reconstruction-route.md) places new behavior in maintained source. Preserve the experience under the [product vision](../product/vision.md), including independent alternatives where required. This decision does not depend on proving that a service has shut down.
 
 ## 7. Companion material and current tracking
 
@@ -141,7 +125,7 @@ ADR 0009 tracks the character bundle, ten native libraries, baseline APK, offici
   protects.
 - `../../tests/build/README.md` — what to do when an assertion fails, and the rule that
   `archived/README.md` is updated in the same change.
-- `../../tools/build/rebuild.ps1` lines 1–26, 233–303 — the excluded inputs and the
+- `../../tools/build/rebuild.ps1` lines 1–26, 233–303 — the required inputs and the
   staging behaviour.
 - `../../tools/build/verify-build.ps1` lines 1–45 — the comparison that the
   rebuild-and-compare obligation is discharged with.

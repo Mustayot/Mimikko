@@ -1,7 +1,6 @@
 # Evidence index
 
-An index of the raw evidence that is deliberately kept out of Git: what exists, what
-each item supports, where it lives now, where it will live, and how to regenerate it.
+Historical inventory of excluded evidence. The paths below identify records from the original study, not a current filesystem audit. Consult [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md) for the tracked inputs and the [sensitive data policy](../development/sensitive-data-policy.md) for new evidence.
 
 Pass date: 2026-12-12. Evidence tags per SPEC §5.
 
@@ -14,16 +13,7 @@ Pass date: 2026-12-12. Evidence tags per SPEC §5.
 | `<local>` | the out-of-Git local archive that holds everything excluded from this repository |
 | `<device>` | the physical phone used for on-device work |
 
-**Planned move.** The lead will relocate `<local>/evidence/**` — screenshots, runtime logs
-and audit dumps — plus all other binary/log evidence out of Git and into
-`<local>/evidence/`. The mapping is one-to-one: `<local>/evidence/<sub>/<file>` becomes
-`<local>/evidence/<sub>/<file>`. That directory exists and is currently empty
-`[verified]`. Every path below is given in both forms so the index survives the move.
-
-Rule that governs the split: **analysis conclusions go in Git; the raw bytes they rest
-on do not.** Anything that can be regenerated from `<workspace>` or from the APK stays
-out of Git. Anything that is the only copy of a fact is listed here and must not be
-deleted (SPEC §6).
+The move described in the original inventory used the same placeholder for both locations. The repeated paths below identify the category, not proof that a transfer occurred. Preserve irreplaceable evidence securely outside Git; cite only sanitized findings.
 
 ## 2. Where the evidence came from
 
@@ -40,7 +30,7 @@ subdirectories `[verified]`. Two categories were deliberately left behind:
 
 ## 3. Inventory
 
-### 3.1 Screenshots — `<local>/evidence/screenshots/` → `<local>/evidence/screenshots/`
+### 3.1 Screenshots — `<local>/evidence/screenshots/`
 
 7 files, 10.85 MB. On-device captures of the assistant and desktop surfaces.
 
@@ -55,7 +45,7 @@ subdirectories `[verified]`. Two categories were deliberately left behind:
 Regenerate: `shot.py` and `ui.py` in the audit harness drive `adb shell screencap` and
 `uiautomator dump`.
 
-### 3.2 Runtime logs — `<local>/evidence/runtime-logs/` → `<local>/evidence/runtime-logs/`
+### 3.2 Runtime logs — `<local>/evidence/runtime-logs/`
 
 21 files, 3.60 MB. The primary evidence for anything behavioural.
 
@@ -76,7 +66,7 @@ corresponding version from `<workspace>` and reinstalling.
 Note on encodings: several `.txt` dumps are GBK-encoded, which is why UTF-8 variants
 exist for two of them. Read them with the correct codec or they look like noise.
 
-### 3.3 Audit output — `<local>/evidence/audit-output/` → `<local>/evidence/audit-output/`
+### 3.3 Audit output — `<local>/evidence/audit-output/`
 
 33 files, 9.07 MB. Machine output of the provenance and deobfuscation audits, plus
 before/after screen captures of each UI state investigated.
@@ -98,7 +88,7 @@ set comes from `diff_official.py`, `diff2.py`, `detail.py`, `cmp_official.py`,
 `audit_regress.py`, `audit_damage.py`, `audit_docs.py`, `audit_final.py`,
 `verify_shadow.py`.
 
-### 3.4 Notes — `<local>/evidence/notes/` → `<local>/evidence/notes/`
+### 3.4 Notes — `<local>/evidence/notes/`
 
 17 files, 0.30 MB. Working notes that record intermediate measurements.
 

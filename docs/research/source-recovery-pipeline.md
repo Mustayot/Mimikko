@@ -315,7 +315,7 @@ This is a correction to the earlier pass of this document, which said the resour
 the decisive blocker with no workaround. The blocker is real; the workaround exists and is now
 measured.
 
-#### 3.5.1 The whole table, not a sample
+### 3.5.1 The whole table, not a sample
 
 The measurement above used five resources. It has since been repeated on the entire resource
 set: `scripts/stable-ids.py` generates a stable-ids file for all 7,895 `<public>` entries from

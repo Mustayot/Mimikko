@@ -10,7 +10,7 @@ Read the [product vision](docs/product/vision.md), issue, relevant comments, exi
 
 Follow [ADR 0008](docs/decisions/0008-reconstruction-route.md) and the [recovery status](docs/research/recovery-status.md). Reuse the identified Launcher3 base and reconstruct first-party behavior as maintainable source. Hybrid integration and recovered Java are transition tools, not evidence of a completed application. Change architecture when evidence warrants it; record a superseding decision rather than silently contradicting an ADR.
 
-Product fidelity concerns user-visible behavior, not mandatory preservation of the legacy architecture. Evaluate changes against the product vision; avoid narrowing the feature scope to fit the current implementation. Preserve core operation without original services or AI. Report unmet product outcomes rather than silently dropping them.
+Product fidelity concerns user-visible behavior, not mandatory preservation of the legacy architecture. Evaluate changes against the product vision; avoid narrowing the feature scope to fit the current implementation. Preserve core operation without original services or AI. For a changed journey, update [feature coverage](docs/research/recovery-status.md#feature-coverage) with its reference, gaps and [runtime evidence](docs/development/build-and-test.md#product-runtime-evidence). Do not copy v19 workarounds or require a vendor service merely because the archive contains them.
 
 ## 3. Repository ownership
 
@@ -56,7 +56,7 @@ Place code with its owning subsystem. Use the existing [tool conventions](docs/d
 
 ## 11. Project-specific traps
 
-The reference contains Windows reserved-name adaptations; resolve class identity using descriptors, not filenames. The archived resource IDs and wire spelling are compatibility contracts. A separately signed APK cannot be assumed to update an installed legacy copy. See [architecture overview](docs/architecture/overview.md), [deobfuscation](docs/research/deobfuscation.md) and [known limitations](docs/development/known-limitations.md).
+The reference contains Windows reserved-name adaptations; resolve class identity using descriptors, not filenames. Preserve archived resource IDs and wire spelling at compatibility boundaries; new local features need not implement unused legacy protocols. A separately signed APK cannot be assumed to update an installed legacy copy. See [architecture overview](docs/architecture/overview.md), [deobfuscation](docs/research/deobfuscation.md) and [known limitations](docs/development/known-limitations.md).
 
 ## 12. Reporting
 

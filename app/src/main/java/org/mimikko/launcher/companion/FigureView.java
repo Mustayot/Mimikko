@@ -17,8 +17,9 @@ public class FigureView extends View {
     private final BirdRenderer renderer = new BirdRenderer();
     private final FigureTouch touch;
     private final ReactionController controller;
+    private final FigureAudio audio;
     private int variant;
-    private boolean alternate;
+    private boolean alternate, owl, cape;
     private boolean missing;
     private boolean active;
 
@@ -27,8 +28,8 @@ public class FigureView extends View {
         ViewConfiguration config = ViewConfiguration.get(context);
         touch = new FigureTouch(config.getScaledTouchSlop(), config.getScaledMinimumFlingVelocity(),
                 ViewConfiguration.getLongPressTimeout());
-        controller = new ReactionController(SystemClock::uptimeMillis, n -> variant++ % n,
-                new FigureAudio());
+        audio = new FigureAudio(context);
+        controller = new ReactionController(SystemClock::uptimeMillis, n -> variant++ % n, audio);
         controller.pause();
         setClickable(true);
         setFocusable(true);
@@ -50,6 +51,20 @@ public class FigureView extends View {
     public void dispose() {
         setActive(false);
         controller.dispose();
+    }
+
+    final void applyLook(BirdSelection.Look next) {
+        if (owl != next.owl) {
+            // A down event on the old character cannot become an up event on the new one.
+            boolean wasActive = active;
+            setActive(false);
+            controller.selectBird(next.owl);
+            setActive(wasActive);
+        }
+        audio.setClip(next.pcm);
+        owl = next.owl;
+        cape = next.cape;
+        setAlternate(next.teal);
     }
 
     public void setAlternate(boolean value) {
@@ -120,7 +135,7 @@ public class FigureView extends View {
         super.onDraw(canvas);
         if (!active) return;
         Frame frame = controller.frame();
-        renderer.draw(canvas, getWidth(), getHeight(), frame, alternate);
+        renderer.draw(canvas, getWidth(), getHeight(), frame, owl, cape, alternate);
         if (frame.command != null) postInvalidateOnAnimation();
     }
 }

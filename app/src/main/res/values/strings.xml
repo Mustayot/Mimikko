@@ -21,4 +21,9 @@
     <string name="bird_return">Return to character page</string>
     <string name="bird_omit">Simulate missing renderer</string>
     <string name="bird_plum">Plum feathers</string>
+    <string name="bird_owl">Night owl and two-note call</string>
+    <string name="bird_cape">Travel cape instead of scarf</string>
+    <string name="bird_mute">Mute bird calls</string>
+    <string name="bird_failed">Could not switch birds. Previous look kept.</string>
+    <string name="bird_missing_clip">Simulate a missing clip when switching looks</string>
 </resources>

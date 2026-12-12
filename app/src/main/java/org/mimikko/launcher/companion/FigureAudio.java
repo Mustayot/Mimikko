@@ -1,34 +1,61 @@
 package org.mimikko.launcher.companion;
 
+import android.content.Context;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.os.Handler;
+import android.os.Looper;
 
 import org.mimikko.launcher.companion.ReactionController.Voice;
 
-/** One static clip at a time. Failed starts own their cleanup, even after a partial write. */
+/** One static cue. A late focus loss may only release the output that requested it. */
 final class FigureAudio implements ReactionController.Audio {
-    private final short[] pcm = Chirp.samples();
+    private final AudioManager manager;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private short[] pcm;
     private AudioTrack track;
+    private AudioFocusRequest focus;
+
+    FigureAudio(Context context) {
+        manager = context.getApplicationContext().getSystemService(AudioManager.class);
+    }
+
+    void setClip(short[] pcm) {
+        this.pcm = pcm;
+    }
 
     @Override
     public boolean play(Voice voice) {
-        if (voice != Voice.CHIRP) return false;
         stop();
+        if (voice == Voice.NONE || manager == null) return false;
+        if (pcm == null) pcm = Chirp.samples(); // The standalone preview uses the original chirp.
         try {
-            track = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            AudioAttributes attributes = new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            AudioTrack cue = new AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
                     .setAudioFormat(new AudioFormat.Builder().setSampleRate(Chirp.RATE)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .setBufferSizeInBytes(pcm.length * 2)
                     .build();
-            if (track.write(pcm, 0, pcm.length) == pcm.length) {
-                track.play();
-                return true;
+            track = cue;
+            if (cue.write(pcm, 0, pcm.length) == pcm.length) {
+                focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                        .setAudioAttributes(attributes)
+                        .setWillPauseWhenDucked(true)
+                        .setOnAudioFocusChangeListener(change -> {
+                            if (change < 0 && track == cue) stop();
+                        }, ui).build();
+                if (manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    cue.play();
+                    return true;
+                }
             }
         } catch (UnsupportedOperationException | IllegalArgumentException
                 | IllegalStateException | SecurityException unavailable) {
@@ -40,14 +67,19 @@ final class FigureAudio implements ReactionController.Audio {
 
     @Override
     public void stop() {
-        if (track == null) return;
+        AudioTrack old = track;
+        if (old == null) return;
+        track = null;
         try {
-            if (track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) track.pause();
+            if (old.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) old.pause();
         } catch (IllegalStateException unavailable) {
             // Output may already be gone.
         } finally {
-            track.release();
-            track = null;
+            old.release();
+            if (focus != null) {
+                manager.abandonAudioFocusRequest(focus);
+                focus = null;
+            }
         }
     }
 }

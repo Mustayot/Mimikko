@@ -8,4 +8,11 @@
     <string name="home_inactive">Mimikko 还不是你的默认桌面。</string>
     <string name="home_unknown">请在桌面设置中确认默认桌面。</string>
     <string name="home_unavailable">请打开系统设置 → 应用 → 默认应用 → 桌面。</string>
+    <string name="fixture_title">离线测试小鸟</string>
+    <string name="fixture_help">这是原创测试形象，并非旧版角色。点头听鸟鸣，横向轻扫让它跳起，点肚子让它入睡。再点一下就能叫醒它。</string>
+    <string name="fixture_label">测试小鸟。点按让它鸣叫或醒来。</string>
+    <string name="fixture_alternate">青绿色羽毛</string>
+    <string name="fixture_muted">静音</string>
+    <string name="fixture_missing">模拟后续动作缺少音频</string>
+    <string name="fixture_back">返回设置</string>
 </resources>

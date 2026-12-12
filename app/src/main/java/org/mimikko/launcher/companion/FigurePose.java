@@ -8,9 +8,9 @@ final class FigurePose {
     static final float HEAD_Y = -34, HEAD_RADIUS = 36;
     static final float BODY_Y = 35, BODY_RADIUS = 40;
 
-    final float x, y, scale;
+    float x, y, scale;
 
-    FigurePose(int width, int height, Frame frame) {
+    void update(int width, int height, Frame frame) {
         scale = Math.min(width, height) / 220f;
         float dx = 0;
         float dy = 0;

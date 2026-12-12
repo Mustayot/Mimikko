@@ -10,7 +10,10 @@ import android.provider.Settings;
 import android.widget.Button;
 import android.widget.TextView;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.R;
+
+import org.mimikko.launcher.companion.FixtureActivity;
 
 /** Never request a role on startup or loop after refusal. Android owns the selection. */
 public final class SetupActivity extends Activity {
@@ -21,6 +24,11 @@ public final class SetupActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.home_setup);
+        if (BuildConfig.DEBUG) {
+            Button preview = findViewById(R.id.fixture_open);
+            preview.setVisibility(Button.VISIBLE);
+            preview.setOnClickListener(view -> open(new Intent(this, FixtureActivity.class)));
+        }
         status = findViewById(R.id.home_status);
         action = findViewById(R.id.home_action);
         action.setOnClickListener(view -> chooseOrEnter());

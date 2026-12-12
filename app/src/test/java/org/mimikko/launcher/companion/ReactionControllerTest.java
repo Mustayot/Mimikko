@@ -47,20 +47,21 @@ public final class ReactionControllerTest {
     }
 
     @Test public void translatedAndScaledHitUsesCurrentBodyPose() {
-        FigurePose pose = new FigurePose(600, 440, controller.frame());
+        FigurePose pose = new FigurePose();
+        assertEquals(MISS, pose.hit(0, 0));
+        pose.update(600, 440, controller.frame());
         assertEquals(HEAD, pose.hit(300, 152));
         assertEquals(BODY, pose.hit(300, 290));
         assertEquals(MISS, pose.hit(190, 152));
-        assertEquals(MISS, new FigurePose(0, 0, controller.frame()).hit(0, 0));
         assertFalse(touch.down(MISS, 190, 152, 0));
         assertNull(touch.up(300, 152, 80, controller, true));
         assertTrue(touch.down(pose.hit(300, 152), 300, 152, 100));
         Command hop = touch.up(365, 152, 180, controller, true);
         assertEquals(Motion.HOP, hop.motion);
         now = hop.motion.durationMs / 2;
-        FigurePose midHop = new FigurePose(600, 440, controller.frame());
         assertEquals(MISS, pose.hit(300, 50));
-        assertEquals(HEAD, midHop.hit(300, 50));
+        pose.update(600, 440, controller.frame());
+        assertEquals(HEAD, pose.hit(300, 50));
         assertEquals(1, starts);
         finish(hop);
     }

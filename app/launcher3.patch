@@ -347,6 +347,31 @@ index b6876f6..7000ddd 100644
 -        }
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
+diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
+index 37ee6d7..35e67d6 100644
+--- a/src/com/android/launcher3/Workspace.java
++++ b/src/com/android/launcher3/Workspace.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -18,0 +20,2 @@ package com.android.launcher3;
++import org.mimikko.launcher.companion.HomePages;
++
+@@ -128 +131 @@ public class Workspace extends PagedView
+-    public static final long FIRST_SCREEN_ID = 0;
++    public static final long FIRST_SCREEN_ID = HomePages.COMPANION;
+@@ -130 +133 @@ public class Workspace extends PagedView
+-    private final static long CUSTOM_CONTENT_SCREEN_ID = -301;
++    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
+@@ -528 +531,2 @@ public class Workspace extends PagedView
+-        return numCustomPages();
++        int companion = getPageIndexForScreenId(HomePages.COMPANION);
++        return companion < 0 ? numCustomPages() : companion;
+@@ -803 +807 @@ public class Workspace extends PagedView
+-        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
++        if (HomePages.reserved(finalScreenId)) return;
+@@ -981 +985 @@ public class Workspace extends PagedView
+-            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
++            if (!HomePages.reserved(id)
 diff --git a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
 index 9c23c19..dc93b82 100644
 --- a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
@@ -810,35 +835,42 @@ index 8de0de0..6d83c14 100644
 -                    mValidPackages, sourceSize, nextSize).migrateWorkspace();
 +                    sourceSize, nextSize).migrateWorkspace();
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..43985c2 100644
+index 4756edc..61b858d 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -60 +60,0 @@ import com.android.launcher3.logging.FileLog;
+@@ -18,0 +20,2 @@ package com.android.launcher3.model;
++import org.mimikko.launcher.companion.HomePages;
++
+@@ -60 +62,0 @@ import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -66 +65,0 @@ import com.android.launcher3.util.LooperIdleLock;
+@@ -66 +67,0 @@ import com.android.launcher3.util.LooperIdleLock;
 -import com.android.launcher3.util.ManagedProfileHeuristic;
-@@ -227 +226 @@ public class LoaderTask implements Runnable {
+@@ -227 +228 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 +        final boolean isSdCardReady = context.getSystemService(android.os.UserManager.class).isUserUnlocked();
-@@ -231,6 +229,0 @@ public class LoaderTask implements Runnable {
+@@ -231,6 +231,0 @@ public class LoaderTask implements Runnable {
 -        try {
 -            ImportDataTask.performImportIfPossible(context);
 -        } catch (Exception e) {
 -            // Migration failed. Clear workspace.
 -            clearDb = true;
 -        }
-@@ -285,0 +279 @@ public class LoaderTask implements Runnable {
+@@ -285,0 +281 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -810,2 +804 @@ public class LoaderTask implements Runnable {
+@@ -763 +759,2 @@ public class LoaderTask implements Runnable {
+-            if (unusedScreens.size() != 0) {
++            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
++                    || !unusedScreens.isEmpty()) {
+@@ -810,2 +807 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +806 @@ public class LoaderTask implements Runnable {
+@@ -813 +809 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +814,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +817,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java

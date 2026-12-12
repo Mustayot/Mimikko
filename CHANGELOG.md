@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Add [read-only emulator checkpoints](docs/development/build-and-test.md#integrated-home-qualification) for standalone Home and record the integrated debug build separately from runtime support.
 - Track restoration by [user journey](docs/research/recovery-status.md#feature-coverage) and [tested configuration](docs/development/build-and-test.md#product-runtime-evidence), separately from historical build results.
 - Reconcile [private tracking](docs/development/third-party-material.md) with third-party notices, and distinguish the [unsigned legacy gate](docs/development/build-guide.md) from historical signed comparisons.
 - Align active engineering guidance with the existing source reconstruction route and private-remote tracking decision.

@@ -6,7 +6,7 @@ The [product vision](../product/vision.md) defines success. This page tracks the
 
 ## Feature coverage
 
-**Product runtime NOT_RUN throughout.** First use, basic workspace, hosted widgets, local cards, desktop utilities, profile, progression, journal, free collection previews and offline discovery have source implementations. The offline test bird is an independent substitute in both the preview and Home. Unimplemented rows remain research, not restored features. The middle column reports historical findings [reported]. A code path suggests a dependency; it does not prove a screen worked. The right column states what a maintained implementation must demonstrate, not what the archive is known to do.
+**Product runtime NOT_RUN throughout.** See the [integrated candidate](#integrated-candidate) for configuration gaps across all 25 journeys, split from the [eleven historical families](https://github.com/Mustayot/Mimikko/blob/7452880abdd3f0a3875f9b11ebf6559220db65cb/docs/research/recovery-status.md#feature-coverage). First use, basic workspace, hosted widgets, local cards, desktop utilities, profile, progression, journal, free collection previews and offline discovery have source implementations. The offline test bird is an independent substitute in both the preview and Home. Unimplemented rows remain research, not restored features. The middle column reports historical findings [reported]. A code path suggests a dependency; it does not prove a screen worked. The right column states what a maintained implementation must demonstrate, not what the archive is known to do.
 
 | User journey | Reference and dependency | Acceptance example |
 | --- | --- | --- |
@@ -37,6 +37,25 @@ The [product vision](../product/vision.md) defines success. This page tracks the
 | Store and membership surfaces | [Legacy storefront and account paths](network-data-recovery.md) §§6–7 | [Free collection and included benefits](../../app/README.md#journal-and-collection-runtime-record): independent bird and avatar previews, cancel and apply. Isolated selection checks PASS; Android NOT_RUN. Verify Home after restart. No top-up, membership or payment. Historical catalog missing |
 
 Optional AI is outside the restoration rows. If provided, compare the same Home and companion flows with AI absent, disabled and unavailable. Check any conversation, memory or proactive behavior separately against the [optional character requirements](../product/vision.md#optional-character-intelligence).
+
+## Integrated candidate
+
+[verified, build only] [`a06b84e`](https://github.com/Mustayot/Mimikko/commit/a06b84eada39af683dbe89cda835dd7609309640) integrates [#19](https://github.com/Mustayot/Mimikko/pull/19) through [#28](https://github.com/Mustayot/Mimikko/pull/28). [Repository integrity](https://github.com/Mustayot/Mimikko/actions/runs/49029793001/job/150810791117) PASS. [Fresh standalone checkout](https://github.com/Mustayot/Mimikko/actions/runs/49029793001/job/150810791428) PASS on Ubuntu, JDK 21, SDK 35: [strict build, JVM tests, lint and package checks](../../app/README.md#clean-build). Valid debug signature, 12 DEX, 2,248 classes, zero unexpected namespaces or native libraries. Synthetic stable IDs matched twice; deliberate drift rejected. [Separate unsigned rebuild](https://github.com/Mustayot/Mimikko/actions/runs/49029793001/job/150811005784) PASS: zero payload differences, three signature differences. Historical signed pair, release signing and upgrade continuity NOT_RUN.
+
+[verified, static] [Direct runtime dependencies](../../app/build.gradle): six Android support modules and protobuf nano; JUnit is test-only. No vendor, advertising or checkout SDK identified in these inputs. [Manifest](../../app/src/main/AndroidManifest.xml) and [merged checks](../../tools/verification/home.py): seven activities, only setup and Home exported, one private provider and reminder receiver, no services. Permissions cover wallpaper hints, notifications and boot, not Internet or broad file access. Queries target launcher and widget intents. This does not verify runtime grants, delegated Android actions or absence of external effects. No packaged native library needs alignment testing here; that is **not** 16 KB or ABI support.
+
+**No supported configuration established.** [Run procedure and commands](../development/build-and-test.md#integrated-home-qualification). No connected Android runtime or accelerated emulator was available. For every row above, candidate first install, saved-state reopen, offline and network-loss behavior, accessibility, performance and fallback recovery are NOT_RUN. Use the same permitted fixtures and a fresh isolated installation for each comparison.
+
+| Intended comparison | Result and next evidence needed |
+| --- | --- |
+| Current Android emulator | NOT_RUN. Start with the offline Home round trip; repeat with narrow and large/resizable displays, different densities, large text, both navigation modes and edge-to-edge insets. Record each separately |
+| Proposed API 27 floor | NOT_RUN. Repeat via system Home settings, including refusal, recovery, notifications and widgets. No older support inferred |
+| Modern arm64 device, OEM variants | NOT_RUN. Test only on separately authorized disposable hardware; repeat for each manufacturer claim. The emulator probe deliberately excludes phones |
+| 64-bit-only and 16 KB images | NOT_RUN. Confirm actual ABI list and page size separately; rerun startup, gestures, rendering, audio and restart |
+| Official 2.7.6 | NOT_RUN. No runnable comparison here. Test on a compatible isolated image; unavailable content prevents judging original appearance or speech |
+| Modified v19 | NOT_RUN. Record patch differences independently on a separate image. Neither the unsigned rebuild nor the pure Launcher sample verifies companion behavior |
+
+[reported](../../app/README.md#renderer-decision) No cleared classic model/runtime pair. The two birds and generated calls cannot qualify Live2D, voice or original timing. Home flick and shake are not restored. Live weather and historical feeds are absent, not failed network tests. Optional AI is absent, not a restoration blocker. Retest the integrated pass after changes to the APK, permissions, content or platform; keep previous failures tied to their tested revision.
 
 ## How to update a row
 

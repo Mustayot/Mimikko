@@ -72,6 +72,39 @@ For restoration acceptance, run the applicable cases separately:
 
 Use a row per tested configuration, not a promise derived from a manifest. These are release-level comparisons; a prose edit does not require a device run.
 
+### Integrated Home qualification
+
+Use the [candidate record](../research/recovery-status.md#integrated-candidate) to scope [#18](https://github.com/Mustayot/Mimikko/issues/18). Start from a clean checkout of **one revision**, run the [pinned build and package checks](../../app/README.md#clean-build) and keep that exact debug APK locally. Hosted jobs do not retain it. For dependency review also run `./gradlew --no-daemon --dependency-verification strict :app:dependencies --configuration debugRuntimeClasspath`. Investigate unresolved entries, any new SDK or native code, extra exports, queries, storage access, ads, payments or provider routes before proceeding. A native addition requires a per-library ABI and [16 KB alignment review](https://developer.android.com/guide/practices/page-sizes) plus actual runtime tests.
+
+**One disposable offline emulator only.** No personal device, accounts, cached data, AI or outbound traffic. Use a known fallback and a harmless offline launcher target with one stable foreground activity. In a private Bash session set `FALLBACK` and `TARGET` to their actual, distinct `package/class` components. Check the original default in Settings and with `adb -e shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME`. Press Home. Stop if it opens a chooser or if the fallback cannot be recovered.
+
+```sh
+: "${FALLBACK:?original Home component required}" "${TARGET:?test component required}"
+check() {
+  python3 -B tools/device/adb-probe.py home-check "$@" \
+    --apk app/build/outputs/apk/debug/app-debug.apk --fallback "$FALLBACK"
+}
+check before
+```
+
+Work **one step at a time**. The [probe](../../tools/device/adb-probe.py) only observes. It never installs, changes roles, kills processes or restores Home. Keep the same emulator, APK digest and components throughout; the tool does not maintain session state.
+
+| Manual action | Required checkpoint |
+| --- | --- |
+| Start from the fallback as above | `check before`: default and foreground are the fallback; no candidate package found, including retained installations |
+| Follow [isolated installation](../../app/README.md#isolated-installation-and-recovery); decline selection and return to setup | `check declined`: fallback still resolves, setup resumed. From here on require installed base APK SHA-256 equal to the local file |
+| Choose Mimikko, press Home, place the test icon, change palette and tap the uncovered head | `check home`: Home resolves and resumes. Observe **one** reaction returning to idle |
+| Launch that icon, return via Home, then launch it again | `check away --target "$TARGET"`, `check home`, then `check away --target "$TARGET"`. Verify actual app, position, palette and no replay |
+| While away, run `adb -e shell am kill org.mimikko.launcher` on the disposable emulator only | `check stopped --target "$TARGET"` **before** pressing Home. Require the test activity still resumed and launcher process absent. If it survives, cold restart is NOT_RUN |
+| Press Home, then separately recreate the activity and reboot the emulator | `check home` after each return. Recheck saved state, page count, focus, silent idle and next reaction |
+| **Even on failure**, restore the original Home manually using the recovery link above; press Home | `check restored` and visually confirm the original launcher is usable. Recover first even if the probe is unavailable |
+
+Exit 0 covers **one snapshot only**. Save its JSON privately; it includes API, advertised ABIs, page bytes, effective display size/density and font setting (null means unknown). Record actual image, navigation, role and permissions manually. Exit 1 means unconfirmed, 2 invalid input. A tool or output-format problem is not a product failure. Keep unsupported, multi-window or ambiguous observations NOT_RUN unless verified independently. Never attach component names, serials, dumps or screenshots.
+
+**Integrated pass.** On the same installation, use the [coverage table](../research/recovery-status.md#feature-coverage) as the checklist. Follow each linked runtime procedure, including tool subentries, cancellation, missing capabilities and persistence. Use a local test widget and local-only share receiver, a synthetic picture and disposable documents. Do not select a real share destination. Combine a changed grid and folder, a placed widget, a selected look, a claimed sticker and a chosen gallery scene; cold-open and check all five together. Changing the layout must not reset the profile or duplicate a reward.
+
+Repeat the [interaction cases](../../app/README.md#integrated-runtime-record) with permission refusal, renderer omission and loss of an isolated network without Internet access, separately. Check keyboard and screen-reader focus, reachability and single activation under enlarged text and system insets. On matched images alternate renderer on/off; compare repeated cold starts, input-to-motion, audio onset and stop, frame times and idle/background work. Use private traces and summarize sample counts and observed regressions; do not infer timing from code. For each run report the configuration, row, source/version, delivery type, expected vs observed result, user impact and retest scope per the record above. Record failures alongside passes.
+
 ## CI and evidence
 
 [verified] The [quality workflow](../../.github/workflows/quality.yml) runs on pull requests, pushes to `main` and manual dispatch. A newer run supersedes an older one for the same event and PR or ref. Read the job results for the **current revision**. A skipped job, canceled run or missing check supplies no evidence.

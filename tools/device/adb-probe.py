@@ -399,6 +399,12 @@ def component(value):
     return package + "/" + activity
 
 
+def display_value(output, label, pattern):
+    match = re.fullmatch(rf"Physical {label}: ({pattern})(?:\s+Override {label}: ({pattern}))?", output)
+    expect(match, "unsupported display output")
+    return match[2] or match[1]
+
+
 def inspect_home(adb, stage, fallback, target, digest):
     def shell(*args):
         return adb.text("shell", *args)
@@ -407,6 +413,9 @@ def inspect_home(adb, stage, fallback, target, digest):
            or shell("getprop", "ro.boot.qemu") == "1", "expected an Android emulator")
     expect(shell("am", "get-current-user") == "0", "expected the isolated primary test user")
     if stage == "before":
+        package = fallback.split("/")[0]
+        expect("package:" + package in shell("pm", "list", "packages", "-u", package).splitlines(),
+               "cannot verify original Home installation")
         expect(not shell("pm", "list", "packages", "-u", CANDIDATE),
                "candidate or related data present; use a fresh image")
     else:
@@ -436,8 +445,8 @@ def inspect_home(adb, stage, fallback, target, digest):
             # A failed transport or missing pidof is not process death.
             expect(re.fullmatch(r"[0-9]+", shell("pidof", "system_server")),
                    "process probe unavailable")
-            rc, out = adb.run("shell", "pidof", CANDIDATE, "2>&1", check=False)
-            expect(rc == 1 and not out.strip(), "process exit not confirmed; do not count cold restart")
+            result = shell("pidof " + CANDIDATE + " 2>&1; echo result=$?")
+            expect(result == "result=1", "process exit not confirmed; do not count cold restart")
         else:
             expect(re.fullmatch(r"[0-9]+", shell("pidof", CANDIDATE)),
                    "expected the launcher process to be alive")
@@ -448,7 +457,13 @@ def inspect_home(adb, stage, fallback, target, digest):
     known = {"arm64-v8a", "armeabi-v7a", "armeabi", "x86_64", "x86", "riscv64"}
     expect(re.fullmatch(r"[0-9]{2,3}", api) and set(abis.split(",")) <= known
            and pages in ("4096", "16384", "65536"), "unsupported emulator configuration output")
-    return dict(checkpoint=stage, api=int(api), abis=abis.split(","), page_bytes=int(pages),
+    size = display_value(shell("wm", "size"), "size", r"[0-9]+x[0-9]+")
+    density = display_value(shell("wm", "density"), "density", r"[0-9]+")
+    font = shell("settings", "get", "system", "font_scale")
+    expect(font == "null" or re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", font),
+           "unsupported font scale output")
+    return dict(size_px=size, density_dpi=int(density), font_scale=None if font == "null" else font,
+                checkpoint=stage, api=int(api), abis=abis.split(","), page_bytes=int(pages),
                 apk_sha256=digest, installed_match=stage != "before")
 
 

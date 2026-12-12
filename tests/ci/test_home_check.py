@@ -33,15 +33,19 @@ class HomeCheck(unittest.TestCase):
         self.responses = {
             "getprop ro.kernel.qemu": "1",
             "am get-current-user": "0",
+            "pm list packages -u test.home": "package:test.home",
             "pm list packages -u " + probe.CANDIDATE: "",
             "pm path --user 0 " + probe.CANDIDATE: "package:" + APK,
             "sha256sum " + APK: DIGEST + "  " + APK,
             "pidof system_server": "124",
             "pidof " + probe.CANDIDATE: "321",
-            "pidof " + probe.CANDIDATE + " 2>&1": (1, ""),
+            "pidof " + probe.CANDIDATE + " 2>&1; echo result=$?": "result=1",
             "getprop ro.build.version.sdk": "35",
             "getprop ro.product.cpu.abilist": "x86_64",
             "getconf PAGE_SIZE": "16384",
+            "wm size": "Physical size: 1080x2400\nOverride size: 800x1280",
+            "wm density": "Physical density: 480\nOverride density: 320",
+            "settings get system font_scale": "1.3",
         }
 
     def reply(self, command, **kwargs):
@@ -77,6 +81,7 @@ class HomeCheck(unittest.TestCase):
         else:
             self.assertEqual(json.loads(out.getvalue()), dict(
                 checkpoint=stage, apk_sha256=DIGEST, installed_match=stage != "before",
+                size_px="800x1280", density_dpi=320, font_scale="1.3",
                 api=35, abis=["x86_64"], page_bytes=16384))
 
     def test_complete_trace(self):
@@ -114,9 +119,10 @@ class HomeCheck(unittest.TestCase):
 
     def test_no_false_cold_restart(self):
         self.screen = TARGET
-        for value in ((0, "321"), (1, "private detail"), (127, "")):
-            self.responses["pidof " + probe.CANDIDATE + " 2>&1"] = value
+        for value in ("321\nresult=0", "private detail\nresult=1", "result=127", (1, "")):
+            self.responses["pidof " + probe.CANDIDATE + " 2>&1; echo result=$?"] = value
             self.check("stopped", 1)
+        self.responses["pidof " + probe.CANDIDATE + " 2>&1; echo result=$?"] = "result=1"
         self.responses["pidof system_server"] = (1, "")
         self.check("stopped", 1)
 
@@ -133,5 +139,7 @@ class HomeCheck(unittest.TestCase):
         self.check("home", 2, ("--target", TARGET))
         self.check("home", 2, ("--fallback", probe.LAUNCHER))
         self.check("home", 2, ("--timeout", "0"))
+        self.responses["wm density"] = "private detail"
+        self.check("home", 1)
         self.responses["am get-current-user"] = (1, "private detail")
         self.check("home", 1)

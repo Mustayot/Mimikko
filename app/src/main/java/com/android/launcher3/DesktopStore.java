@@ -59,6 +59,10 @@ public final class DesktopStore {
         return current;
     }
 
+    public static boolean classic(Context context) {
+        return (flags(context) & DesktopSnapshot.CLASSIC) != 0;
+    }
+
     public static boolean hideBird(Context context) {
         return (flags(context) & DesktopSnapshot.HIDE_BIRD) != 0;
     }

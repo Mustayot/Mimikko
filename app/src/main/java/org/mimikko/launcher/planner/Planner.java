@@ -4,6 +4,7 @@ import static org.mimikko.launcher.planner.Reminder.State.*;
 
 import android.Manifest;
 import android.app.AlarmManager;
+import android.app.Application;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -27,16 +28,16 @@ import java.util.List;
 final class Planner extends SQLiteOpenHelper {
     private static final String CHANNEL = "planner";
     private static Planner instance;
-    private final Context app;
+    private final Application app;
     private final AlarmManager alarms;
     private final NotificationManager notifications;
 
     static synchronized Planner get(Context context) {
-        if (instance == null) instance = new Planner(context.getApplicationContext());
+        if (instance == null) instance = new Planner((Application) context.getApplicationContext());
         return instance;
     }
 
-    private Planner(Context context) {
+    private Planner(Application context) {
         super(context, "planner.db", null, 1);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);

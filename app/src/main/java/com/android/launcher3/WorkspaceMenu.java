@@ -3,13 +3,14 @@ package com.android.launcher3;
 import static com.android.launcher3.DesktopSnapshot.*;
 
 import android.app.AlertDialog;
+import android.content.SharedPreferences;
 import android.graphics.drawable.ColorDrawable;
+import android.os.UserHandle;
 import android.view.Gravity;
+import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.content.SharedPreferences;
-import android.os.UserHandle;
-import android.view.View;
 import android.widget.Toast;
 
 import com.android.launcher3.allapps.AppInfoComparator;
@@ -27,6 +28,7 @@ import java.util.Set;
 public final class WorkspaceMenu {
     private static final String HIDDEN = "drawer.hidden.v1";
     private Button floating;
+    private final ViewTreeObserver.OnPreDrawListener checkFloating = this::updateFloating;
 
     private final Launcher home;
     private final SharedPreferences prefs;
@@ -36,6 +38,7 @@ public final class WorkspaceMenu {
 
     WorkspaceMenu(Launcher home) {
         this.home = home;
+        org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);
         prefs = Utilities.getPrefs(home);
         users = UserManagerCompat.getInstance(home);
         catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
@@ -49,7 +52,10 @@ public final class WorkspaceMenu {
         int flags = DesktopStore.flags(home);
         home.getHotseat().getLayout().setBackgroundColor((flags & DOCK_TINT) == 0 ? 0
                 : (flags & CLASSIC) == 0 ? 0xb838524e : 0xb865324f);
-        FrameLayout frame = home.findViewById(android.R.id.content);
+        // Launcher.findViewById is scoped to the workspace root, not the window content.
+        FrameLayout frame = home.getWindow().findViewById(android.R.id.content);
+        if (frame == null) return;
+        frame.getViewTreeObserver().removeOnPreDrawListener(checkFloating);
         frame.setForeground((flags & WARM) == 0 ? null : new ColorDrawable(0x25ff9500));
         if (floating != null) frame.removeView(floating);
         floating = null;
@@ -60,8 +66,24 @@ public final class WorkspaceMenu {
             int edge = Math.round(48 * home.getResources().getDisplayMetrics().density);
             FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
             size.topMargin = edge;
+            floating.setOnLongClickListener(v -> {
+                size.gravity = Gravity.TOP | ((size.gravity & Gravity.HORIZONTAL_GRAVITY_MASK)
+                        == Gravity.RIGHT ? Gravity.START : Gravity.END);
+                v.setLayoutParams(size);
+                return true;
+            });
             frame.addView(floating, size);
+            frame.getViewTreeObserver().addOnPreDrawListener(checkFloating);
         }
+    }
+
+    private boolean updateFloating() {
+        Workspace page = home.getWorkspace();
+        boolean visible = page != null && !home.isWorkspaceLocked() && !home.isAllAppsVisible()
+                && !page.isInOverviewMode() && !page.isSwitchingState() && !page.isPageInTransition()
+                && !home.getDragController().isDragging() && AbstractFloatingView.getTopOpenView(home) == null;
+        if (floating != null) floating.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+        return true;
     }
 
     private String key(AppInfo app) {

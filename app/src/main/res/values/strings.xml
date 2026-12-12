@@ -83,11 +83,11 @@
     <string name="style_first">Desktop tools first in quick menu</string>
     <string name="style_hide">Hide and pause companion</string>
     <string name="style_warm">Warm eye comfort tint · Home only</string>
-    <string name="style_float">Floating tools button · Home only</string>
+    <string name="style_float">Floating tools button · Home only, hold to change side</string>
     <string name="desktop_save">Save a local snapshot</string>
     <string name="desktop_load">Preview and restore</string>
     <string name="snapshot_notice">Choose a trusted local folder. This file includes eight preferences and positions of individually pinned apps from this profile. App fingerprints can reveal which apps are pinned. No folder contents, widgets, photos or planner data.</string>
-    <string name="desktop_preview">Move %1$d of %2$d pinned apps still present. Keep all other items. Overflow goes to free desktop space. Replace all eight settings (● on, ○ off):</string>
+    <string name="desktop_preview">Pinned apps to move: %1$d / %2$d. Keep all other items. Overflow goes to free desktop space. Replace all eight settings (● on, ○ off):</string>
     <string name="widget_rebind">Widgets are not imported. Add any missing ones through Quick menu → Widgets to grant access again.</string>
     <string name="task_settings">Manage apps in Android settings · no tasks stopped</string>
     <string name="tool_unavailable">This action is not available on this device.</string>

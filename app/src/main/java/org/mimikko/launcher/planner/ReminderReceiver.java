@@ -6,11 +6,27 @@ import android.content.Intent;
 
 import java.util.List;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.Executor;
 
 public final class ReminderReceiver extends BroadcastReceiver {
     static final String DUE = "org.mimikko.launcher.REMINDER";
     private static final Executor WORK = Executors.newSingleThreadExecutor();
+
+    private static final AtomicBoolean STARTED = new AtomicBoolean();
+
+    /** Heal a committed edit interrupted before its OS request, once per Home process. */
+    public static void recoverOnHome(Context context) {
+        Context app = context.getApplicationContext();
+        if (!STARTED.compareAndSet(false, true)) return;
+        WORK.execute(() -> {
+            try {
+                if (app.getDatabasePath("planner.db").exists()) Planner.get(app).reconcile();
+            } catch (RuntimeException unavailable) {
+                STARTED.set(false);
+            }
+        });
+    }
 
     @Override public void onReceive(Context context, Intent intent) {
         PendingResult result = goAsync();

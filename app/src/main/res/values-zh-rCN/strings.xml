@@ -83,7 +83,7 @@
     <string name="style_first">快捷菜单优先显示桌面工具</string>
     <string name="style_hide">隐藏并暂停伙伴</string>
     <string name="style_warm">护眼暖色（仅桌面）</string>
-    <string name="style_float">悬浮工具按钮（仅桌面）</string>
+    <string name="style_float">悬浮工具按钮（仅桌面，长按切换左右）</string>
     <string name="desktop_save">保存本地快照</string>
     <string name="desktop_load">预览并恢复</string>
     <string name="snapshot_notice">请选择可信的本地文件夹。快照含八项偏好及当前用户单独固定的应用位置。应用指纹可能透露固定了哪些应用。不含文件夹内容、小组件、照片或计划数据。</string>

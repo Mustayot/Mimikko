@@ -38,6 +38,7 @@ public final class ServiceCards {
 
     public ServiceCards(Launcher launcher, View page) {
         this.launcher = launcher;
+        if (com.android.launcher3.DesktopStore.classic(launcher)) page.setBackgroundColor(0xffffedf1);
         container = page.findViewById(R.id.service_cards);
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
         deck = new CardDeck(prefs.getString("order", null), prefs.getString("city", null),

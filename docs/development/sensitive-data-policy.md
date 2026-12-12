@@ -1,214 +1,49 @@
-# Sensitive-data policy
+# Sensitive data policy
 
-## 1. Purpose and the one rule
+## 1. Scope
 
-This repository is public-facing in intent and private in practice. A private
-repository is still a copy: it is readable by every collaborator, every host
-integration and every backup of the host. That is why the rule is absolute.
+Keep credentials, identifying information and raw operator evidence out of Git, including private branches, PRs and CI output. The [tracking decision](../decisions/0009-track-the-build-inputs-in-the-private-remote.md) covers specific preserved inputs only. Never copy vendor literals into authored files or use them as credentials.
 
-**Nothing enters Git that you would not be willing to publish.**
+## 2. What to keep out
 
-There is no "temporarily", no "it is only in this branch", and no "I will remove
-it before the release". Removing a file in a later commit does not remove it from
-history, and nobody reads the follow-up commit before running `git log -p`.
+| Material | Handling |
+| --- | --- |
+| Private keys, keystores, passwords, API tokens, cookies and session data | Supply secrets outside Git. No embedded defaults, command examples with values or captured transcripts |
+| Device serials, raw model strings, personal paths, account names, contacts and installed apps | Use non-identifying categories, placeholders and synthetic fixtures |
+| Logs, screenshots, UI dumps, notifications, personal conversations and optional AI memory | Keep raw evidence private. Share only necessary, sanitized observations |
+| Proprietary assets, APKs, libraries and generated trees | Do not add new copies. Follow the [material policy](third-party-material.md) for preserved exceptions |
 
-`.gitignore` (repository root) enforces most of this automatically. Ignore rules
-are a safety net, not a guarantee: they are path-shaped, and a secret with the
-wrong extension still gets through. Section 6 is the manual gate.
+For compatibility evidence, a non-identifying hardware family, API level, ABI and display configuration are more useful than a device serial. A test report should describe the result without identifying the operator.
 
-## 2. What may never enter Git
+## 3. Local evidence
 
-| Class | Examples seen in this project | Rule |
-|---|---|---|
-| Private keys and signing material | `.jks`, `.keystore`, `.p12`, `.pfx`, `.pk8`, `*.pem` private keys, signing passwords | Never. The APK is signed from a keystore that lives outside the tree; its path and passwords come from CLI arguments. `archived/decoded/original/META-INF/CERT.RSA` is the exception that proves the rule: it is the *public* certificate extracted from the APK, carries no secret, and stays tracked as part of the frozen tree. `[verified]` |
-| API credentials and tokens | Payment SDK merchant keys, map keys, Bugly/Umeng app IDs, OAuth secrets, `Authorization:` headers captured from traffic, cookies, session IDs | Never. Document the *scheme* (header name, signing algorithm, parameter order), never the value. |
-| The application's own embedded asset key | The AES key literal referenced by `com.mimikko.common.utils.a` field `bIS` | Redacted in every document and script authored here — see section 4. The literal does exist inside the tracked decompiled smali, because it is the vendor's own program constant and deleting it would falsify the archived record. That single circumstance is documented, not licensed for reuse. |
-| Device identifiers | ADB serial numbers, IMEI/MEID, Android ID, advertising ID, real device model strings, Wi-Fi/BT MAC, phone numbers | Never. Evidence files that carry them (logcat dumps, UI hierarchy dumps, screenshots, `adb devices` output) stay in the local archive. |
-| Personal information | Real names, Windows account names, e-mail addresses, chat text captured in a screenshot, notification contents, file listings of somebody's phone | Never. |
-| Absolute local paths | Drive letters, `<user-dir>` profile roots, user names embedded in paths | Only as historical evidence, in placeholder form `[see section 5]`, never as an instruction. |
-| Encrypted or proprietary content bundles | The 47.4 MB servant bundle, Live2D `.moc`/`.moc3` models and textures, voice `.ogg`, `.mkai`, `.mko` | Never. Supplied from the local archive at run time. |
-| Binaries whose licence we cannot grant | APKs, jars, `.dex`, `.so`, keystores | Never. Fetched by `tools/build/provision-toolchain.ps1` or re-extracted from a baseline APK. |
+Keep excluded research material outside the working tree. Protect access, minimize retention of personal data and back up irreplaceable research securely. The [environment guide](environment-setup.md) §4 describes the optional archive. The archive is not a credential store and is not needed for a normal unsigned rebuild.
 
-## 3. How the local archive protects excluded material
+## 4. Redacting keys
 
-Material that is excluded from Git lives in the **local archive**, a directory
-outside this working tree:
+Omit the value. Identify the role of the secret, not its contents. Historical research may show a truncated prefix under [ADR 0005](../decisions/0005-documentation-naming-and-evidence-standard.md); do not add prefixes of live credentials. Use a placeholder such as `<secret>` in examples. Keep diagnostic output and test failures free of values, including command arguments.
 
-```
-<local-archive>/                 # environment variable MIMIKKO_LOCAL_ARCHIVE
-├── assets/                      # first-party character asset bundles
-├── baseline/                    # archived.apk, archived-rebuilt.apk
-├── upstream/                    # official vendor APKs
-├── decompiled/                  # jadx Java tree
-├── deobfuscated/                # re-named Java tree
-├── dependencies/                # apktool.jar, uber-apk-signer.jar, framework 1.apk
-├── evidence/                    # screenshots, logcat, UI XML dumps
-└── historical/                  # superseded build scripts
-```
+Do not assume a redacted console command proves process arguments or log files are safe. See [signing](build-guide.md#7-why-signing-is-a-separate-step).
 
-How it protects the material:
+## 5. Paths and placeholders
 
-- **It is never inside the repository.** `.gitignore` also blocks a copy that
-  wanders in under the names `Mimikko-local/`, `_local/` or `local-archive/`.
-- **Tools address it through one variable.** `MIMIKKO_LOCAL_ARCHIVE`, or an
-  explicit `-LocalArchive` argument; the default is the sibling directory
-  `Mimikko-local`. No script hardcodes a drive letter, a user directory or a
-  personal path, so a second contributor can place the archive anywhere.
-- **It is read-only in practice.** Nothing in this project writes into
-  `assets/`, `baseline/`, `upstream/` or `evidence/`; verification scripts read
-  and compare.
-- **It is not protected by Git.** That is the trade-off and it must be stated
-  plainly: excluded material has exactly one copy and no version history. Keep an
-  encrypted backup of the archive on separate media. Deleting a directory in the
-  archive is unrecoverable, while the same mistake inside the repository would be
-  recoverable.
+Use repository-relative paths. Replace external locations and identifiers with descriptive placeholders such as `<local-archive>`, `<workspace>`, `<user-dir>`, `<apk-dir>`, `<python>` and `<device>`. Do not link to private evidence.
 
-## 4. Redacting keys in documentation and tooling
+## 6. Incident response
 
-Any key, token or secret discussed in documentation or referenced by tooling is
-reduced to **its first six characters followed by `…`**, with the note
-`(full key withheld)`:
+1. Stop publication. If a live credential may have been exposed, have its owner revoke or rotate it immediately. Use the [private reporting procedure](../../SECURITY.md#2-reporting-a-vulnerability-privately).
+2. Identify affected paths, commits, logs and artifacts without repeating the value. Remove or redact the exposure in authored work. Preserve the integrity of frozen material; report unexpected findings there separately.
+3. Recheck the outgoing content. A follow-up deletion does not erase history. Coordinate any history or artifact cleanup with the maintainer; do not rewrite shared history unilaterally.
 
-```
-Asset key (AES, ECB/PKCS5Padding, 16-byte ASCII) : mikkou…  (full key withheld)
-```
+## 7. Review before committing
 
-Rules:
-
-1. Keep the *derivation path*, the algorithm, the mode, the IV, the padding and
-   the byte length. Those are the research result. The literal is not.
-2. Never write the full literal in a `.md`, `.json`, `.py`, `.ps1` or test
-   fixture in this repository — including in a "does my key match" test.
-3. If a script genuinely needs the key to run, it reads it from an environment
-   variable or a file under the local archive, and fails with a clear message
-   when it is absent. It never carries a default value.
-4. Example of what a redaction looks like in a code comment:
-   `# keystream key from com.mimikko.common.utils.a -> bIS, "mikkou…" (full key withheld)`.
-5. A redacted key is still a citation: name the file and line where it was found,
-   so the next reader can verify without the value being in the repository.
-
-Known state at the time of this pass `[verified]`: the literal appears in
-`archived/decoded/smali/com/mimikko/common/utils/a.smali` and
-`archived/decoded/smali_classes3/def/ath.smali` (the frozen tree, intentional);
-it also still appears unredacted in several pre-rewrite scripts under
-`tools/assets/`, `tools/analysis/`, `tools/verification/` and in
-`docs/architecture/rendering-live2d.md`. Those are rewrite targets, not
-precedents: documentation and tooling must end up redacted.
-
-## 5. Placeholder form for paths
-
-Absolute paths are acceptable only as historical evidence inside a document, and
-only as placeholders:
-
-| Placeholder | Replaces |
-|---|---|
-| `<workspace>` | the historical original workspace root |
-| `<apk-dir>` | the directory holding the baseline or official APKs |
-| `<python>` | the interpreter that ran a legacy script |
-| `<user-dir>` | a Windows user profile root |
-| `<device>` | an ADB serial, or the device path of a pushed file |
-
-Never as a current instruction. Documentation that begins a command with a drive letter or a user-profile root is a
-defect; it says "run `<workspace>/tools/...`" or, better, gives a
-repository-relative path.
-
-## 6. Scrubbing a file
-
-Use this when a secret or identifier has already been written into the working
-tree. Order matters.
-
-1. **Stop and do not commit.** Nothing else is more urgent than not making it
-   permanent.
-2. **Classify.** Is it a live credential (a key that still works) or a historical
-   constant (an embedded product key from a discontinued build)? Live credentials
-   must be **rotated first** — assume disclosure the moment it landed on disk.
-3. **Decide: redact or remove.** Redact in place if the file's value is the
-   analysis (prose, a mapping table, a script). Remove the file from the working
-   tree if the file *is* the evidence (logcat, screenshot, UI dump, `adb devices`
-   output) — move it to the local archive and cite it instead.
-4. **Redact by the section 4 rule**, then re-read the surrounding lines: secrets
-   leak through neighbouring context too (a key printed in a log excerpt, a
-   password in a build transcript, a serial in a shell prompt).
-5. **Verify mechanically** before staging:
-   `python tools/verification/repo-hygiene.py --check secret-pattern,absolute-user-path,drive-letter-path`
-   then `git grep -n -I -E "BEGIN [A-Z ]*PRIVATE KEY|mikkouiaeskey|AKIA|gh[pousr]_|sk-[A-Za-z0-9]{20,}"`.
-6. **If it already reached a commit:** the secret is public to everyone with
-   access, and rotating it is the only real fix. This repository had no remote
-   during the governance pass, so the correct repair then was to rebuild the
-   commit rather than rewrite history. A private remote now exists: a leak that
-   reached it requires rotating the credential, then coordinated history
-   rewriting, because a later commit that deletes the file leaves the blob in
-   every clone. Do not rely on that later commit.
-7. **Record it.** If the leak taught something general, add a line to this policy
-   so the review checklist catches it next time.
-
-## 7. Review checklist — run before every commit
-
-Path and content:
-
-- [ ] `git status --porcelain` read line by line. Every staged path is expected.
-      Unsure about one? It does not go in.
-- [ ] `git diff --cached --stat` reviewed. A file count or size jump that does not
-      match the recorded baseline (about 18,900 files / 140 MB, dominated by
-      `archived/decoded/`) means something large slipped in — see
-      `docs/development/third-party-material.md` §6.
-- [ ] No file from an excluded class: no APK, jar, dex, `.so`, keystore, Live2D
-      model or texture, voice audio, character bundle, screenshot, logcat dump.
-- [ ] No secret: `repo-hygiene.py --check secret-pattern` clean apart from the
-      documented frozen-tree exception, plus the `git grep` scan from section 6.
-- [ ] No device identifier and no personal name in the diff.
-- [ ] No absolute personal path in prose; placeholders only.
-- [ ] Every discussed key redacted to six characters plus `…`.
-
-Content quality:
-
-- [ ] English only (quoted in-app strings and cited Chinese file names are the
-      permitted exception, in backticks with a gloss).
-- [ ] UTF-8, LF, no BOM, one trailing newline.
-- [ ] Every non-trivial claim carries `[verified]`, `[reported]`, `[inferred]` or
-      `[unverified]`, and the document ends with `## Sources`.
-- [ ] No `TBD`, no empty section, no invented version number, no invented licence.
-
-Repository hygiene:
-
-- [ ] `python tools/verification/repo-hygiene.py` run; findings understood, and
-      the deliberate exception for the frozen tree passed as an explicit
-      `--exclude` rather than silently ignored. Note that this scanner walks the
-      *working tree*, not the index, so it also reports files `.gitignore` is
-      already keeping out. Use `git ls-files --others --exclude-standard` to see
-      which of its findings could actually be committed.
-- [ ] No `git remote add`, no push. Uploading this tree is a separate decision
-      that needs the copyright question in `docs/development/third-party-material.md`
-      answered first.
-
-State at the end of the governance pass, for the next contributor `[verified]`:
-`repo-hygiene.py` exits 0 on the tracked tree — **0 errors and 0 warnings** —
-and reports 890 findings as `vendored`. Those are confined to
-`archived/decoded/`, the frozen decompiled tree, and they cannot be cleaned
-without falsifying the record that tree exists to preserve:
-
-| Where | Count | What | Disposition |
-|---|---|---|---|
-| `archived/decoded/res/**` | 867 | raster-art `.png` resources | required by the build; tracked on purpose |
-| `archived/decoded/**` (code) | 23 | the vendor's own embedded asset-key constants (3 sites), hardcoded Windows drive-letter literals inside bundled SDKs (2), absolute personal-directory literals inside the Umedia SDK (2), and the public signing certificate | accepted; cleaning any of these would change the payload the baseline APK was verified against |
-
-`vendored` findings do not gate. Pass `--gate-vendored` to make them fail, and
-read the output as "this is what the frozen tree contains", not "someone
-introduced a leak". Authored material — `docs/`, `data/`, `tools/`, `tests/`,
-the root files — is clean under every check, including `--strict`. Re-run after
-any change:
-
-```bash
-python tools/verification/repo-hygiene.py
-```
+- Check `git status --porcelain`, `git diff --cached --stat` and the actual staged diff. For remote-only work inspect the proposed files against the pinned parent and verify the resulting commit before advancing the branch.
+- Check new content for private data, identifying metadata, secrets and extra vendor copies. Review the public-facing title and description as well as the files.
+- Run `python tools/verification/repo-hygiene.py` in a checkout. In remote-only work report the focused checks actually run and verify full repository integrity on the PR before claiming it passed. Inspect findings privately, without posting matched text.
+- [verified] The [scanner](../../tools/verification/repo-hygiene.py) distinguishes existing vendored material and tracked inputs from new findings. It scans working files and normally respects Git ignores. It is not a substitute for staged diff review. Do not exclude a new finding to make the gate pass.
+- Confirm the destination remains the existing private remote. Do not publish artifacts or create a mirror.
 
 ## Sources
 
-- `<local-archive>/_coord/SPEC.md` §8 (secrets and privacy rules for this pass), §10 (prohibitions)
-- `.gitignore` (repository root: exclusion classes)
-- `SECURITY.md` (repository root: reporting process, accepted risks)
-- `THIRD_PARTY_NOTICES.md` (repository root: what is third-party)
-- `archived/decoded/smali/com/mimikko/common/utils/a.smali` (lines 11, 570: the embedded key constant, redacted here)
-- `archived/decoded/smali_classes3/def/ath.smali` (line 9: same constant)
-- `<local>/evidence/audit-output/_phone.txt` (local-archive material: ADB serial and device file listing that must never be tracked)
-- `tools/verification/repo-hygiene.py` (lines 47-87: the mechanical checks referenced above)
+- [Security policy](../../SECURITY.md), [documentation standard](documentation-style.md), [tracking decision](../decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+- [Hygiene scanner](../../tools/verification/repo-hygiene.py), lines 100–125, 153–207 and 325–366; [CI repository gate](../../tools/verification/ci.py), lines 156–171.

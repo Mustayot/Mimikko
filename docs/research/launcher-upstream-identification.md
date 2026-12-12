@@ -317,8 +317,8 @@ layer of the **AOSP `CellLayout`** `[verified]`:
   `getFullScreenWidgetLayer()` — documented in `docs/architecture/launcher.md` §4
   and re-checked here only at the seam `[verified]`.
 
-Consequence for any rebuild: the character survives only if this CellLayout
-extension is carried over. Plain AOSP `CellLayout` has neither the layer, the
+For a compatible hybrid host, preserve this contract. A new implementation must
+preserve the [workspace interaction](recovery-status.md#feature-coverage). Plain AOSP `CellLayout` has neither the layer, the
 bind action nor the container type.
 
 ### 7.4 Desktop layout, folders and icons
@@ -435,20 +435,19 @@ the other two are `confirmed` but describe only what the members do.
 
 | Item | Coverage | Note |
 |---|---|---|
-| Launcher3 source files | **310 / 310 (100 %)** | the entire AOSP side of the desktop exists upstream, unmodified in 287 cases by path and in 23 cases by class file name |
+| Launcher3 source files | **310 / 310 (100 %)** | file inventory match, not a source diff; see §10 |
 | Classes | 844 class descriptors map onto 310 files | inner classes included |
 | Must be re-created from other AOSP tags | 9 `compat/` classes + `GridFolderIconLayoutRule` + `ShortcutInfoBackport` + 5 legacy root helpers | 7.1.2 has `LauncherActivityInfoCompat*` in `compat/` `[verified]`; eight of the nine `V16`/legacy compat classes exist in 6.0.1's `compat/` `[verified]` |
 | Must be written from scratch | **all 267** `com.mimikko.mimikkoui.launcher3` classes | 1,860 methods; no upstream counterpart |
 | Must be re-edited into AOSP classes | ≥ 92 classes carrying first-party call edges, ≥ 31 named additions | lower bound (§7.2) |
 | Must be re-authored | the R/`res` tree, the default-workspace XML, `mimikkoUUID`/`curversion` DB columns and their migration paths | the resources are obfuscated names (`res/xml/h.xml` → `@xml/h`), so they cannot be copied out of AOSP |
 
-The measurable upper bound on "take it unchanged" is **752 of 844 classes = 89 %**
-(844 minus the 92 with a proven first-party call edge). The lower bound is not
-measurable: a class can be edited without ever calling first-party code — changed
-constants, deleted methods — and 20 classes are not in 8.1 at all. Planning range
-**87–89 %**, with the 92-class figure as the delta that is actually known.
-
-Read as one sentence: the AOSP half is cheap, the Mimikko half is the product.
+The original 87–89 % planning estimate [inferred] subtracted 92 callers from
+844 descriptors. Section 7.2 measures callers among 313 top-level classes, not
+all descriptors. A missing call edge does not rule out local edits; neither
+that subtraction nor a file match measures unchanged code. The 63 call sites
+into `com.mimikko.*` in [business-code scope](business-code-scope.md) §4 and
+the broader caller/callee count including `def/` in §7.2 answer different questions.
 
 ### 8.2 Licensing
 
@@ -459,17 +458,15 @@ Read as one sentence: the AOSP half is cheap, the Mimikko half is the product.
   `[reported]` — the repository root `LICENSE` file could not be fetched in this
   session (HTTP 404 on the tag path, then connection resets), so the header count
   is the evidence actually obtained.
-- Apache-2.0 permits reuse, modification and redistribution including in a closed
-  product, with the obligations: keep the licence and NOTICE, state changes, keep
-  the patent grant, and do not imply endorsement. That makes an AOSP-based rebuild
-  legally clean `[inferred]` from the licence text, not from a legal review.
+- Check the actual licence, notices and modification requirements for each
+  upstream input before reuse. Header counts alone do not clear the reconstruction.
 - What Apache-2.0 does **not** cover: Mimikko's own launcher layer, its
   resources, the character bundle, the Live2D models and the `mimikko.cn` marks.
   Those remain the vendor's copyrighted material and are already treated as
   non-distributable throughout this repository
   (`docs/development/third-party-material.md`, `archived/README.md`).
-- This repository must not gain a remote or a published artefact either way
-  (`AGENTS.md` §9).
+- [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md)
+  permits the existing private remote only, not publication.
 
 ### 8.3 The practical seams a rebuild must reproduce
 

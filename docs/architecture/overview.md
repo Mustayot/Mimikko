@@ -7,6 +7,8 @@ during the governance pass of 2026-12-12 unless tagged otherwise.
 Evidence tags follow SPEC §5: `[verified]`, `[reported]`, `[inferred]`,
 `[unverified]`.
 
+For new work, use the [product vision](../product/vision.md) and [feature inventory](../research/recovery-status.md). These module and component counts describe the modified [v19 reference](../research/version-lineage.md) only. They are neither a proposed module layout nor an instruction to retain network, analytics or payment integrations.
+
 ## 1. What the application is
 
 `com.mimikko.mimikkoui` is a **home-screen replacement (Android Launcher) with an
@@ -408,7 +410,7 @@ Reading the module map as a whole, the shape is:
    |              |               |              |               |
  servant      float ball      eyeshield      notes/drawer     weather/servant
  (Live2D)     provider        provider       provider         board providers
-   |                                                              
+   |
    +--> com.mimikko.servant.*  -->  com.mimikko.live2d.view.Live2dView  --> jp.live2d
 ```
 

@@ -2,19 +2,7 @@
 
 ## 1. Two kinds of external input
 
-The archived build requires a provisioned toolchain and the tracked legacy inputs. Read-only research tools have their own prerequisites. The toolchain is provisioned and hash-checked; the archive
-payload is supplied from a local archive, and the part of it that a rebuild or a
-comparison needs is now also tracked in this repository (ADR
-`../decisions/0009-track-the-build-inputs-in-the-private-remote.md`).
-
-| Kind | What it is | Where it lives | How it arrives |
-|---|---|---|---|
-| Toolchain | General-purpose third-party programs (apktool, signer, JDK, adb) | `tools/build/.cache/toolchain/` (git-ignored) | Downloaded by `tools/build/provision-toolchain.ps1` and verified against pinned SHA-256 values |
-| Archive payload | Material that cannot be redistributed: the character bundle, the baseline and official APKs, the framework file, the decompiled Java trees, the extracted native libraries | Tracked paths where a rebuild needs them (`archived/decoded/assets/servants/`, `archived/decoded/lib/`, `baseline/`, `upstream/`, `dependencies/framework/`, `reference/source/`); everything else in `<local-archive>/`, outside the working tree | Present in a clone; the archive copy is still read first by `-LocalArchive` or `MIMIKKO_LOCAL_ARCHIVE` when a caller needs one, defaulting to the sibling directory `Mimikko-local` |
-
-The rule that keeps the two apart: **anything with a licence of its own and a
-public download page is provisioned; anything that is somebody's product, asset
-or private data is supplied from the archive.**
+The [legacy rebuild](build-and-test.md#legacy-reproduction) uses **provisioned tools** and **preserved inputs**. The latter are tracked on the existing private remote under [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md). The optional local archive holds historical and excluded material. Do not add a second copy or treat these as product dependencies.
 
 ## 2. Toolchain requirements
 
@@ -28,21 +16,23 @@ or private data is supplied from the archive.**
 
 ## 3. Archive payload requirements
 
+Historical measurements [reported]. Tracked paths take precedence over older archive names. The signed comparison copy and raw decompiler output are external. See the [reference index](../../reference/README.md) for the tracked, renamed reading aid.
+
 | Item | Size | SHA-256 | Needed for | Where it comes from | Regenerable by |
 |---|---|---|---|---|---|
-| `assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (first-party character bundle) | 49,705,224 B (47.4 MB) `[verified]` | `38c4f3a33cbe079b5c01ff55f4135dea4ccd58f5b7e9806e98b1b07a34f60a80` `[verified]` | A rebuild that is byte-equivalent to the baseline. `apktool.yml` lists it as a stored entry, and the app downloads it from its own asset service | `<local-archive>/assets/servants/` | No. It is product content; it cannot be recomputed. Obtain from a copy of the product or from the operator's archive |
+| `archived/decoded/assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (first-party character bundle) | 49,705,224 B (47.4 MB) `[verified]` | `38c4f3a33cbe079b5c01ff55f4135dea4ccd58f5b7e9806e98b1b07a34f60a80` `[verified]` | A rebuild that is byte-equivalent to the baseline. `apktool.yml` lists it as a stored entry, and the app downloads it from its own asset service | `<local-archive>/assets/servants/` | No. It is product content; it cannot be recomputed. Obtain from a copy of the product or from the operator's archive |
 | `baseline/archived.apk` | 77,954,996 B (74.34 MB) `[verified]` | `a71335e7ada33b2117100389b3b8c8f33cc3e6b605e4b92252382e9c46756207` `[verified]` | The reference for `verify-build.ps1`, and the source of `lib/` (§6) | `<local-archive>/baseline/` | No. Vendor build |
-| `baseline/archived-rebuilt.apk` | 77,954,996 B (74.34 MB) `[verified]` | `9f381764baee24dc44f61b82cc18575c03ccf7d22463f38d628c07ed55f49c92` `[verified]` | Historical rebuild result, kept for comparison | `<local-archive>/baseline/` | Yes — `tools/build/rebuild.ps1` then `sign-apk.ps1`. Note the two baseline files have **equal size but different hashes** `[verified]`: do not treat them as byte-identical, and do not "fix" the difference by copying one over the other |
-| `upstream/兽耳桌面_官方原版_2.7.6.apk` (official 2.7.6) | 75,853,825 B (72.34 MB) `[verified]` | `3f556a60d6298db063e6fab71b661fd58ae9f96e6a94be515ed6771a0ab64f1e` `[verified]` | Cross-version research: what changed between 2.7.6 and the 4.0.1 line | `<local-archive>/upstream/` | No. Vendor build |
-| `upstream/MimikkoUI纯净版_官方原版_1.0.1-962.apk` (official launcher 1.0.1) | 18,874,747 B (18.0 MB) `[verified]` | `497a78f300a518dcf4d76dbb108489012219a70784a8bb100245fc2e666f7b34` `[verified]` | Research on the plug-in launcher variant | `<local-archive>/upstream/` | No. Vendor build |
+| `<local-archive>/baseline/archived-rebuilt.apk` | 77,954,996 B (74.34 MB) `[verified]` | `9f381764baee24dc44f61b82cc18575c03ccf7d22463f38d628c07ed55f49c92` `[verified]` | Historical rebuild result, kept for comparison | `<local-archive>/baseline/` | Rebuild for payload comparison, not to reproduce the historical signature or digest. Note the two baseline files have **equal size but different hashes** `[verified]`: do not treat them as byte-identical, and do not "fix" the difference by copying one over the other |
+| `upstream/official-2.7.6.apk` (official 2.7.6) | 75,853,825 B (72.34 MB) `[verified]` | `3f556a60d6298db063e6fab71b661fd58ae9f96e6a94be515ed6771a0ab64f1e` `[verified]` | Cross-version research: what changed between 2.7.6 and the 4.0.1 line | `<local-archive>/upstream/` | No. Vendor build |
+| `upstream/official-launcher-1.0.1-962.apk` (official launcher 1.0.1) | 18,874,747 B (18.0 MB) `[verified]` | `497a78f300a518dcf4d76dbb108489012219a70784a8bb100245fc2e666f7b34` `[verified]` | Research on the plug-in launcher variant | `<local-archive>/upstream/` | No. Vendor build |
 | `dependencies/framework/1.apk` (apktool framework cache) | 4,233,851 B (4.04 MB) `[verified]` | `6dffc77137c7d3f8946a1e2931ed3ecdd2ab0b7d9fce263feacece50e313a779` `[verified]` | Resolution of framework resource IDs during `apktool b`; `apktool.yml` pins `usesFramework.ids: [1]` | `<local-archive>/dependencies/framework/`; a legacy copy exists at `<local>/dependencies/framework/1.apk` before cleanup | Yes — `apktool if <original apk>` regenerates it, but only from an APK with the same framework |
 | `decompiled/` (jadx Java tree) | 7,639 files, 47,068,995 bytes `[verified]` | not pinned | Reading the program as Java instead of smali | `<local-archive>/decompiled/` | Yes — `jadx -d <out> <baseline apk>` with jadx 1.5.1 |
 | `deobfuscated/` (re-named Java tree) | 7,639 files, 46.6 MB `[verified]` | not pinned | Reading the program with readable identifiers | `<local-archive>/deobfuscated/` | Yes — regenerated from `decompiled/` by the deobfuscation tooling; contains the Win32-reserved `def/aux.java`, so keep it on a filesystem that tolerates it |
-| `<local>/dependencies/lib/` (10 native libraries) | 2.49 MB `[verified]` | per-file hashes in §6 `[verified]` | A rebuild whose payload matches the baseline entry for entry | Extracted from `archived.apk` | Yes — §6, verified byte-identical |
+| `archived/decoded/lib/` (10 native libraries) | 2.49 MB `[verified]` | per-file hashes in §6 `[verified]` | A rebuild whose payload matches the baseline entry for entry | Extracted from `archived.apk` | Yes — §6, verified byte-identical |
 
 ## 4. Provisioning contract of `tools/build/provision-toolchain.ps1`
 
-The script exists and is the only supported way to obtain the toolchain `[verified]`.
+Use `-BuildOnly` for apktool alone. The JDK is supplied separately.
 
 | Aspect | Contract |
 |---|---|
@@ -60,7 +50,7 @@ expected path by hand and run `-Check` to have it accepted.
 
 ## 5. Local archive layout expected by the tooling
 
-```
+```text
 <local-archive>/
 ├── assets/servants/            # first-party character bundles
 ├── baseline/                   # archived.apk, archived-rebuilt.apk
@@ -78,24 +68,11 @@ the archive paths above are read scopes for `tools/build/rebuild.ps1`,
 
 ## 6. Restoring the build inputs
 
-Three inputs decide whether a rebuild matches the baseline. All three are tracked
-in this repository since ADR `0009`; the commands below remain the way to restore
-them into an older checkout, into a fresh local archive, or after an accidental
-deletion, and they double as the verification that what is tracked is what the
-baseline carries.
+Restore missing tracked files from the pinned Git revision after preserving any local work. Do not extract files over the frozen tree or use the comparison APK to supply assembly bytes.
 
-**6.1 Character bundle** — `rebuild.ps1` refuses to build without it, because a
-build without the bundle is not byte-equivalent to the baseline. It has a
-`-StageAssets` switch that copies it in from the archive:
+**6.1 Character bundle.** [verified] `rebuild.ps1` checks presence and size. The optional `-StageAssets` mode can supply missing inputs from an archive in an older workspace. This is not the [CI line-ending stage](build-and-test.md#legacy-reproduction).
 
-```
-pwsh -File tools/build/rebuild.ps1 -StageAssets -JavaHome <jdk>
-```
-
-**6.2 Framework file** — staged automatically from
-`<local-archive>/dependencies/framework/1.apk` into
-`tools/build/.cache/framework/`. Nothing to do manually; if the file is missing
-the script stops with a message rather than decoding against the wrong framework.
+**6.2 Framework file.** [verified] If the selected framework directory lacks `1.apk`, the script checks the tracked `dependencies/framework/1.apk` before the archive. The CI build uses a fresh directory.
 
 **6.3 Native libraries** — `archived/decoded/lib/` holds five third-party libraries
 in ten files (two ABIs each): Bugly, Ping++, the AOSP RenderScript pair
@@ -103,10 +80,6 @@ in ten files (two ABIs each): Bugly, Ping++, the AOSP RenderScript pair
 exactly recoverable from the baseline APK, which is itself tracked at
 `baseline/archived.apk`. Verified: all ten extracted entries are byte-identical to
 the tracked files, with no extras `[verified]`.
-
-```
-python -c "import zipfile; z=zipfile.ZipFile(r'<apk-dir>/archived.apk'); [z.extract(n, r'archived/decoded') for n in z.namelist() if n.startswith('lib/')]"
-```
 
 | Restored file | Bytes | SHA-256 `[verified]` |
 |---|---|---|
@@ -121,21 +94,11 @@ python -c "import zipfile; z=zipfile.ZipFile(r'<apk-dir>/archived.apk'); [z.extr
 | `lib/x86/libRSSupport.so` | 1,197,900 | `48e9c09f3ae9b1e3d8fe11521f20beeb7e4305aba485f0ca7c07bee0149c982f` |
 | `lib/x86/libweibosdkcore.so` | 21,788 | `6fc88b0967d355ffee899eb138da3fdfee54c4c2dda97af88f53ffffd427c412` |
 
-**If section 6.3 is undone — the directory deleted, say — the rebuild still succeeds and the comparison fails.**
-The rebuilt APK will be missing ten payload entries, so
-`tools/build/verify-build.ps1` reports payload differences against the baseline.
-That is the intended failure mode: it is better than a silently different APK.
+[verified] A missing library directory without successful staging or a count other than ten stops the wrapper before assembly. A file count alone cannot verify contents; check the locked tree and compare the fresh result.
 
 ## 7. Verifying a setup
 
-| Step | Command | Expected |
-|---|---|---|
-| Toolchain present and correct | `pwsh -File tools/build/provision-toolchain.ps1 -Check` | `result=OK`, every artefact `PRESENT-OK`; exit 0 |
-| Archive resolvable | `rebuild.ps1` prints `local_archive=<path>` | The path you intended, not a stale default |
-| Build | `pwsh -File tools/build/rebuild.ps1 -JavaHome <jdk>` | `tools/build/.cache/out/v19-unsigned.apk` |
-| Sign | `pwsh -File tools/build/sign-apk.ps1 -Apk <unsigned apk>` | Signed APK in `tools/build/.cache/out/signed/`; keystore from `-Keystore` or `MIMIKKO_KEYSTORE`, never from inside the repository |
-| Compare with baseline | `pwsh -File tools/build/verify-build.ps1 -ReferenceApk <apk-dir>/archived.apk -CandidateApk <signed apk>` | Entry name sets equal, every payload entry hash equal, only signature entries differ |
-| Repository hygiene | `python tools/verification/repo-hygiene.py` | No error-level finding outside the documented frozen-tree exceptions |
+Use the [environment guide](environment-setup.md) and [CI entry points](build-and-test.md#reproduce-a-check). The direct wrapper alone is not the clean-checkout acceptance command.
 
 ## 8. What a contributor does not need
 
@@ -159,14 +122,14 @@ That is the intended failure mode: it is better than a silently different APK.
    output for this pair is recorded by the build verification work, not here.
 3. **The Java trees are regenerable but not reproducible bit for bit.** jadx output
    depends on the jadx version. Pin 1.5.1 if a diff against an older tree matters.
-4. **A rebuild without §6.3 is not a rebuild.** See §6, last paragraph.
-5. **No artefact is downloadable from this repository.** There is no release page,
-   no CDN, no mirror, and the one remote is private. Every hash above identifies a
+4. **Static inputs are not compatibility evidence.** See the [runtime comparison](build-and-test.md#product-runtime-evidence).
+5. **No distribution is authorized.** The existing remote is private. Every hash above identifies a
    file; the payload a build needs is in the tree, and the toolchain is fetched from
    the vendor URLs in section 2.
 
 ## Sources
 
+- [Wrapper input checks](../../tools/build/rebuild.ps1), lines 240–301; [input locks](../../tools/verification/ci.py), lines 27–35, 127–137.
 - `tools/build/provision-toolchain.ps1` (lines 95-128: pinned versions and hashes; 133-330: behaviour, output keys, exit codes)
 - `tools/build/rebuild.ps1` (lines 1-60: required inputs, archive resolution, refusal condition)
 - `tools/build/sign-apk.ps1` (lines 1-55: keystore and password handling)

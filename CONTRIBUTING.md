@@ -28,7 +28,7 @@ Use the [build and test matrix](docs/development/build-and-test.md), not a blank
 
 ## Pull requests
 
-Use an English Conventional Commit title and the [PR template](.github/pull_request_template.md). Explain the outcome, issue, actual commands and results, compatibility impact and remaining gaps. Use `Closes #N` only when the PR satisfies the issue. Do not claim runtime parity from a build or static comparison.
+Use an English Conventional Commit title and the [PR template](.github/pull_request_template.md). Explain the outcome, issue, actual commands and results, compatibility impact and remaining gaps. Use `Closes #N` only when the PR satisfies the issue. For a product change, identify the [affected journey](docs/research/recovery-status.md#feature-coverage) and [tested configurations](docs/development/build-and-test.md#product-runtime-evidence). Distinguish a match to the original from a patch, replacement or intentional improvement. Do not claim runtime parity from a build or static comparison.
 
 ## Versions and artifacts
 

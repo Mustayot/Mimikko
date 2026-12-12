@@ -1,5 +1,7 @@
 # Independent review of the reconstruction pass
 
+This is a dated review, not the live defect list. Reproduce a finding at the revision under review before relying on its status. For current acceptance use [feature coverage](recovery-status.md) and the [build matrix](../development/build-and-test.md).
+
 An adversarial review of the artefacts the five module agents produced in the
 2026-12-12 reconstruction pass: the code index, the symbol map, the dependency
 attribution, the three module studies, the network contracts and the Gradle
@@ -44,9 +46,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
 
 ## Findings
 
-### error
-
-#### E1. The committed merged symbol map was stale and could not be reproduced - fixed at 20:32:35 during this review
+### E1. The committed merged symbol map was stale and could not be reproduced - fixed at 20:32:35 during this review
 
 - **Object.** `data/mappings/symbol-map.json`.
 - **Problem.** At 20:06:52 the committed map held 208 symbols and knew two modules,
@@ -73,7 +73,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
 - **Blocking.** It was; it is not any more. Any coverage figure quoted from a
   `symbol-map.json` older than its newest module file is void.
 
-#### E2. The two `unknown_ids` were not typos, and the schema still hides the reason
+### E2. The two `unknown_ids` were not typos, and the schema still hides the reason
 
 - **Object.** `symbol-map.py coverage` (`unknown_ids: 2`) and the `id` field of
   `data/mappings/symbols/*.json`.
@@ -109,7 +109,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   `tests/symbols/Test-SymbolMap.ps1` asserts `id == derivation` for every entry.
 - **Blocking.** No. The latent trap matters for the next module file, not for this pass.
 
-#### E3. Two of the new tools are missing from the tool inventory, and the table is broken
+### E3. Two of the new tools are missing from the tool inventory, and the table is broken
 
 - **Object.** `tools/README.md`.
 - **Problem.** `analysis/code-index.py` and `analysis/symbol-map.py` have no inventory
@@ -129,7 +129,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   header applies once.
 - **Blocking.** Yes for the documentation gate; no for the code.
 
-#### E4. The index drops every member-level annotation, including the whole Retrofit surface
+### E4. The index drops every member-level annotation, including the whole Retrofit surface
 
 - **Object.** `tools/analysis/code-index.py` and the `annotations` table;
   `docs/research/code-index.md:34`.
@@ -162,7 +162,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   documents that quote counts from `annotations` are unaffected in the sense that
   they quote the (class-only) number the tool prints.
 
-#### E5. One `confirmed`/`high` symbol names a class whose description no code supports
+### E5. One `confirmed`/`high` symbol names a class whose description no code supports
 
 - **Object.** `data/mappings/symbols/launcher.json` entry for
   `Lcom/mimikko/mimikkoui/launcher3/customization/apphider/c;` (semantic name
@@ -186,9 +186,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   observable". Do not keep a `high` confidence on an unreachable type.
 - **Blocking.** No, but it is a false claim in a `confirmed` set of 193.
 
-### warning
-
-#### W1. `business-code-scope.md` §3 disagrees with its own total and with the tool
+### W1. `business-code-scope.md` §3 disagrees with its own total and with the tool
 
 - **Object.** `docs/research/business-code-scope.md:96`.
 - **Problem.** The `def/` obfuscated core row claims 1,933 fields. The tool writes
@@ -201,7 +199,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
 - **Fix.** Change the cell to 1,885. No other number in §3 moves.
 - **Blocking.** No.
 
-#### W2. `code-index.py` reaches the user with a traceback on a missing database
+### W2. `code-index.py` reaches the user with a traceback on a missing database
 
 - **Object.** `tools/analysis/code-index.py`.
 - **Problem.** A missing database produces an unhandled `sqlite3.OperationalError` and
@@ -216,7 +214,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   once and exit 2 with the build hint.
 - **Blocking.** No.
 
-#### W3. `code-index.md` cites a document that does not exist
+### W3. `code-index.md` cites a document that does not exist
 
 - **Object.** `docs/research/code-index.md:81`.
 - **Problem.** It sends the ownership question to `third-party-dependencies.md`. No such
@@ -228,7 +226,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
 - **Fix.** Repoint the sentence at those two documents.
 - **Blocking.** No.
 
-#### W4. The symbol schema README lists a module that was never written
+### W4. The symbol schema README lists a module that was never written
 
 - **Object.** `data/mappings/symbols/README.md:24`.
 - **Problem.** "Module names in use: `launcher`, `character`, `network`, `common`."
@@ -240,7 +238,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
 - **Fix.** Drop `common` from the list, or create the module and populate it.
 - **Blocking.** No.
 
-#### W5. Two interface implementations are named differently, against the map's own rule
+### W5. Two interface implementations are named differently, against the map's own rule
 
 - **Object.** `character.json` entries `Ldef/auc;->eR`, `Ldef/auc;->c`,
   `Ldef/bkw;->eR`, `Ldef/bkw;->c`; rule stated at
@@ -263,7 +261,7 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   hook/default pair in the README as the one documented exception.
 - **Blocking.** No.
 
-#### W6. The first-party count includes vendored support-library widgets, and §2 promises it does not
+### W6. The first-party count includes vendored support-library widgets, and §2 promises it does not
 
 - **Object.** business-code-scope §2 and §8; `dependencies.json` `first_party`.
 - **Problem.** §2 states the per-class method "deliberately refuses to accept a package
@@ -290,21 +288,19 @@ The index was never rebuilt: `build` is excluded by the brief, and the database 
   the `launcher3/views` classes or record them as a known, bounded inclusion.
 - **Blocking.** No.
 
-### note
-
-#### N1. A block label changed between tool and document
+### N1. A block label changed between tool and document
 
 `dependency-id.py report` prints `com/mimikko/mimikko` for the single-class root block;
 `business-code-scope.md` §3 prints `com/mimikko` (root) `[verified]`. Same class, no
 number affected. Rename one to match.
 
-#### N2. Two measurements in `code-index.md` could not be reproduced here
+### N2. Two measurements in `code-index.md` could not be reproduced here
 
 `index build time 12.5 s` and `15 worker processes` (`code-index.md:52`) require a
 rebuild, which this pass was not allowed to run `[unverified]`. Everything else in that
 document's tables reproduced exactly (V2, V3).
 
-#### N3. Generated reports carry workspace-relative paths that do not resolve from the repo
+### N3. Generated reports carry workspace-relative paths that do not resolve from the repo
 
 `experiments/gradle-recovery/reports/*.md` name their subjects as
 `../../Mimikko/<package>/<class>.java` `[verified]`. They are generated artefacts, and
@@ -312,7 +308,7 @@ the paths are relative to the run directory, but a reader cannot resolve them fr
 repository. Regenerating with names relative to the archive root, or a note at the top
 of the report, would close it.
 
-#### N4. One sentence in `code-index.md` §3 counts native methods as abstract
+### N4. One sentence in `code-index.md` §3 counts native methods as abstract
 
 The row reads "methods with a body | 97,762 | the remaining 6,113 are abstract". The
 arithmetic is right and the split is not: 103,875 - 97,762 = 6,113 breaks down into

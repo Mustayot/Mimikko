@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Track restoration by [user journey](docs/research/recovery-status.md#feature-coverage) and [tested configuration](docs/development/build-and-test.md#product-runtime-evidence), separately from historical build results.
+- Reconcile [private tracking](docs/development/third-party-material.md) with third-party notices, and distinguish the [unsigned legacy gate](docs/development/build-guide.md) from historical signed comparisons.
 - Align active engineering guidance with the existing source reconstruction route and private-remote tracking decision.
 - Separate legacy reproduction, static comparison, experimental compilation and application runtime validation.
 - Adopt Conventional Commits and a consistent pull request review format.
@@ -18,4 +20,5 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ## Sources
 
+- [Product vision](docs/product/vision.md), [recovery status](docs/research/recovery-status.md).
 - [Engineering foundation](docs/decisions/0010-engineering-foundation.md).

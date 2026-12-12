@@ -1,5 +1,7 @@
 # Modernization feasibility: source-ification
 
+**Historical alternatives, not current instructions.** [ADR 0008](../decisions/0008-reconstruction-route.md) selected an upstream Launcher3 base and new first-party source after the [compile, resource and integration experiments](source-recovery-pipeline.md). The letters in this study differ from the ADR: here C means patching smali; there C means upstream reuse. The [legacy baseline](../development/legacy-implementation-policy.md) stays frozen.
+
 Whether the decompiled Java can become a buildable Android project, what information
 is lost for good, what the realistic options cost, and a recommendation. Also covers
 the two platform constraints that bound any modernization: the 32-bit-only native
@@ -196,12 +198,11 @@ reading the body. This is the single most important point in the cost/benefit ar
 and it is the reason a full decompile-and-fix does not deliver what the project
 actually wants.
 
-## 6. Recommendation
+## 6. Historical recommendation (superseded)
 
-**Do not attempt Option B. Use Option C for anything that must work today, and run
-Option A narrowly, driven by the change surface rather than by the code base size.**
+The original recommendation was to reject B, keep C for immediate patch work and use A selectively. It assumed the patch set defined the scope. The [product vision](../product/vision.md) instead covers the whole launcher and companion, so neither the old patch surface nor an asset viewer bounds the work.
 
-Reasoning:
+Original reasoning:
 
 1. The project's real change surface is twelve smali files. Source-ifying 7,639 files
    to make twelve files comfortable is a 600:1 effort ratio. `[verified]` for the

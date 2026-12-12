@@ -2,16 +2,16 @@
 
 Mimikko is a private, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The goal is a faithful, broadly compatible, maintainable application that can operate independently of the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
 
-The [product vision](docs/product/vision.md) defines the intended experience, non-commercial operation, compatibility, independence and acceptance outcomes.
+Start with the [product vision](docs/product/vision.md) for what to restore and the [feature inventory](docs/research/recovery-status.md#feature-coverage) for what remains unproven. The first useful comparison is a [round trip from Home](docs/research/recovery-status.md#first-useful-comparison): interact with the character, open an app, come back and restart, all offline.
 
 The archived implementation and research are references for that goal, not the destination. The selected route is [ADR 0008](docs/decisions/0008-reconstruction-route.md): reuse the identified AOSP Launcher3 base, implement the first-party layer as maintainable source, and use hybrid integration during reconstruction where necessary.
 
 ## Current state
 
 - The legacy apktool project, reference APK, required legacy payload and one generated Java reference tree are tracked under [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
-- Previous work reports a payload-equivalent legacy rebuild, a Gradle probe APK and a hybrid DEX integration experiment. These are historical engineering results, not evidence of a reconstructed application running on a device.
-- There is no formal root `app/` project yet. The [Gradle recovery experiment](experiments/gradle-recovery/README.md) is not the product.
-- [Recovery status](docs/research/recovery-status.md) records the feature-level evidence; [known limitations](docs/development/known-limitations.md) records unresolved constraints. Neither compilation nor static APK comparison proves runtime parity.
+- [reported] Previous work records a payload-equivalent legacy rebuild, a Gradle probe APK and a hybrid DEX integration experiment. These are historical engineering results, not evidence of a reconstructed application running on a device.
+- [verified] At `db4587d` there is no formal root `app/` project or demonstrated product device matrix. The [Gradle recovery experiment](experiments/gradle-recovery/README.md) is not the product.
+- The [archived v19 build](archived/README.md) contains patches. Compare it separately from the original experience and document [known limitations](docs/development/known-limitations.md).
 
 ## Repository map
 
@@ -39,7 +39,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/build/run-all.ps1
 
 See the [build and test matrix](docs/development/build-and-test.md) for scope-specific checks, including baseline reproduction with JDK 17 and experimental Android builds. The legacy build procedure is in the [build guide](docs/development/build-guide.md).
 
-Read [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the [development index](docs/development/README.md) before changing the repository. See [architecture overview](docs/architecture/overview.md) for legacy behavior and [recovery status](docs/research/recovery-status.md) for reconstruction progress.
+Read [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the [development index](docs/development/README.md) before changing the repository. See [architecture overview](docs/architecture/overview.md) for legacy behavior and the [runtime evidence guide](docs/development/build-and-test.md#product-runtime-evidence) for new behavior.
 
 ## Material and distribution
 

@@ -26,8 +26,8 @@ Correcting either in prose makes the document wrong.
 ## 2. File and heading discipline
 
 - File names are lowercase kebab-case: `build-guide.md`, `known-limitations.md`,
-  `apk-diff.py`, `repo-hygiene.py`. Exceptions are the four fixed root names
-  (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`), `THIRD_PARTY_NOTICES.md`,
+  `apk-diff.py`, `repo-hygiene.py`. Exceptions include standard repository files
+  (`README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, `THIRD_PARTY_NOTICES.md`)
   and names that third-party tooling requires (`AndroidManifest.xml`, `apktool.yml`,
   `notices` files inside vendored code).
 - One `#` H1 per file, and it is the title: a noun phrase, no trailing punctuation,
@@ -35,9 +35,9 @@ Correcting either in prose makes the document wrong.
 - Sections are `##`. Subsections are `###`. Never skip a level, and never use `####`
   in a repository document — if you need a fourth level, the document is doing too
   much.
-- A section is either filled or absent. No `TBD`, no "coming soon", no empty heading,
+- A section is either filled or absent. No placeholder text, no "coming soon", no empty heading,
   no bullet that says "to be documented".
-- Do not number the H1. Numbered `##` sections (`## 3. Commands`) are used in the
+- Use the numbered title in [the ADR template](../decisions/0001-record-architecture-decisions.md) for decision records only. Numbered `##` sections (`## 3. Commands`) are used in the
   longer procedural documents because other documents cite them by number; use them
   only when something else links to a specific section.
 - UTF-8, LF line endings, no BOM, one trailing newline.
@@ -62,6 +62,7 @@ Rules that are actually enforced in review:
 - Two sources disagreeing: resolve it if you can prove which is right, otherwise
   present both and mark the conflict `[unverified]`. Never average them, never pick
   the friendlier one.
+- Keep research grades tied to the original study. In current status summaries, use `[reported]` for earlier results unless rechecked. Label requirements and proposed tests as such; they are not measurements.
 - Do not tag the obvious. "The file is a Markdown file" needs no tag; "the file has
   2,353 resource entries" does.
 
@@ -109,8 +110,7 @@ Inline, in backticks, path first, line last, no parentheses around the path:
 
 ## 6. Links
 
-Relative paths only. No absolute URLs to this repository, no `file://`, no drive
-letters, no links into the local archive.
+Use relative paths for repository files. Cite specific runs, issues and external standards by stable URL where a repository path cannot identify them. No file URLs, drive letters or links into the local archive.
 
 ```markdown
 See `../research/version-lineage.md` §2.1 for the identity matrix.
@@ -136,27 +136,10 @@ See `../../tools/README.md` for the tool inventory.
 
 ## 8. Redaction of key material
 
-Any key, token or secret discussed in a document or referenced by a tool is reduced
-to its first six characters followed by `…`, with the note `(full key withheld)`:
-
-```text
-Asset key (AES, ECB/PKCS5Padding, 16-byte ASCII): mikkou…  (full key withheld)
-Source: `archived/decoded/smali/com/mimikko/common/utils/a.smali` field `bIS`.
-```
-
-- Keep the algorithm, mode, IV, padding, byte length and derivation path. Those are
-  the research result; the literal is not.
-- Name the file and line where the constant lives, so a reader can verify without the
-  value being in the repository.
-- Never write a full key literal in a `.md`, `.json`, `.py`, `.ps1` or test fixture,
-  including in a "does my key match" test. A tool that needs a key reads it from an
-  environment variable and fails clearly when it is absent.
-- The one place a literal legitimately appears is inside the frozen smali, because it
-  is the vendor's own compiled constant and deleting it would falsify the archived
-  record. That is documented, not licensed for reuse.
-
-Full policy, including what may never be committed at all:
-`sensitive-data-policy.md`.
+Omit values and live credential fragments. Keep private evidence outside Git.
+Use the [sensitive data policy](sensitive-data-policy.md) §§4–7 for redaction,
+incident response and staged review. Previously truncated archive citations
+do not authorize disclosing new key material.
 
 ## 9. Paths and placeholders
 
@@ -212,7 +195,7 @@ Full policy, including what may never be committed at all:
 - [ ] Every non-trivial claim tagged; no invented number, path, class, method,
       endpoint or version.
 - [ ] Every `[verified]` tag backed by a command you ran or a `file:line` you re-read.
-- [ ] Relative links only, and each one resolves.
+- [ ] Relative repository links resolve; distinguish external citations from file links.
 - [ ] No absolute personal path; placeholders only.
 - [ ] No key literal, token, keystore, device serial or personal name.
 - [ ] `## Sources` present, non-empty, and listing material you actually opened.
@@ -222,8 +205,7 @@ Full policy, including what may never be committed at all:
 
 - `<local-archive>/_coord/SPEC.md` §4 (language and format), §5 (evidence grading),
   §6 (truth discipline), §8 (secrets and placeholders), §10 (prohibitions).
-- `docs/development/sensitive-data-policy.md` §4, §5 — the redaction rule and the
-  placeholder table this document restates in §8 and §9.
+- `docs/development/sensitive-data-policy.md` §4, §5 — redaction and path placeholders.
 - `docs/development/third-party-material.md` — the material that must be cited
   through the local archive rather than linked.
 - `docs/architecture/overview.md` — the in-house precedent for evidence tags on table

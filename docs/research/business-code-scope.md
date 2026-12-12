@@ -213,9 +213,10 @@ Two consequences worth stating plainly:
 
 - **1,459 classes of vendor SDK cannot be removed by a version bump.** Umeng, Alipay,
   Bugly, WeChat, Ping++, AMap, Live2D and Weibo are closed binaries whose calls
-  point at `mimikko.cn` and at each vendor's own service. With the backend dead
-  (`offline-feasibility.md` §9) they are inert payload, and they are also the part of
-  the tree whose behaviour no rebuild can change.
+  point at `mimikko.cn` and at each vendor's own service. The operator's availability was not tested
+  ([offline study](offline-feasibility.md) §9). A missing service would not make
+  local rendering or independent SDK activity inert. Treat this as a dependency
+  inventory, not a requirement to carry each SDK into the reconstruction.
 - **The launcher fork is the single largest un-swappable block at 882 classes**, and
   it is the one that matters most: it *is* the home screen.
 
@@ -366,10 +367,5 @@ by the sample, not merely unsupported.
   (5,572 lines), `b` (`ViewDragHelper`) at 3,771 lines.
 - `../../archived/decoded/smali*/com/android/launcher3/*.smali` - the 63 call sites
   into 22 distinct `com.mimikko.*` owners that prove the fork (§4).
-- `../development/third-party-material.md` lines 33-64 (the class-by-class tracking
-  verdicts, whose "third-party SDK code inside the decompiled tree" entry this
-  document quantifies), 122-146 (measured tracking result).
-- `offline-feasibility.md` §9 - the dead backend, which is why the 1,459 vendor
-  classes are inert.
-- `../development/known-limitations.md` - the standing rule that no runtime behaviour
-  in this project is verified.
+- [Material policy](../development/third-party-material.md) and [offline study](offline-feasibility.md) §9.
+- [Limitations](../development/known-limitations.md) and [feature coverage](recovery-status.md).

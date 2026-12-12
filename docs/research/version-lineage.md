@@ -1,8 +1,8 @@
 # Version lineage
 
-Definitive genealogy of the APK lineups that exist around this project, with the
-identity evidence for each one, what is actually on disk, and a re-verification of
-the claim that the DEX payload was never modified.
+Use **L1 (official 2.7.6)** for the original desktop reference, **L3 (patched v19)** for legacy reproduction, and L5 only as a distinct launcher comparison. The local 4.0.1 label does not identify an official release. See §2 for provenance and [recovery status](recovery-status.md) for the maintained product.
+
+This is a historical inventory. The paths below describe the research workspace, not today's clone. [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md) now places the [official samples](../../upstream/README.md) under `upstream/` and the [patched baseline](../../baseline/README.md) under `baseline/`. The historical signed rebuild and mother build are not part of those exceptions.
 
 Pass date: 2026-12-12. Every non-trivial claim carries an evidence tag per the
 governance spec, §5.

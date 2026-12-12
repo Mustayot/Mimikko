@@ -372,36 +372,36 @@ directory, not external storage, so it dies with the app and is not user-visible
 
 ## 6. Offline runnability, feature by feature
 
-Three verdicts, defined once:
+These classifications describe the archive **assuming unavailable services**, not live service status (§10) or product results. Evidence tags in the table grade the code, assets or earlier reports, not a fresh runtime observation. See [recovery status](recovery-status.md) for current objectives.
 
-- **Needs server** — the feature has no local code path that can produce its data; with
-  the backend gone it produces an empty or default value, and the UI is grey or silent.
+Three dependency classes:
+
+- **Needs server** — the feature has no local code path that can produce its data; without
+  a response it produces an empty or default value, and the UI is grey or silent.
 - **Local degradation** — the feature runs, but only because a patch replaced the server
   response with a constant, a default or a locally persisted value. It is not an
   offline design and it does not generalise to data the patch did not anticipate.
-- **Fully offline** — no network or IPC dependency in the code path at all.
+- **Fully offline** — no original service required on the studied path; local IPC may still be used.
 
 | Feature | Verdict | Basis |
 |---|---|---|
 | Desktop shell: home screen, drawer, icon layout, wallpaper, widgets, app hiding, eye shield, notes, album, gallery, camera filter, schedule and alarm, custom skin | **Fully offline** | each reads SharedPreferences or a local SQLite database; none of the 116 endpoints sits on the launch path `[verified]` for the storage, `[inferred]` for the launch path |
 | Live2D rendering, idle/talk/sleep motion, tap reactions, physics | **Fully offline** | the model, motions and physics are inside the APK and the engine is pure Java (`docs/architecture/rendering-live2d.md` §7) `[reported]` |
-| Servant list, action catalogue, level table | **Local degradation** | the in-box package supplies `actions.json` and `meta.json`, but the network servant list (`client/Servant/GetServantList`) is unreachable, so only the packaged servant appears `[verified]` for the endpoints, `[inferred]` for the list |
+| Servant list, action catalogue, level table | **Local degradation** | the in-box package supplies `actions.json` and `meta.json`, but the network servant list (`client/Servant/GetServantList`) is unavailable in this scenario, so only the packaged servant appears `[verified]` for the endpoints, `[inferred]` for the list |
 | Outfit list and outfit switching (dress-up) | **Local degradation** | three patches force a fallback appearance and inject eight outfits from a hard-coded JSON (`b.smali:1151`, `:2864`, `:3423`); the save path was patched to persist locally (`appearance/b.smali:469`); the selection lives under `key_servant_appearance_id`, `key_servant_appearance_name`, `key_servant_color_id` and `key_servant_color_name`, with a hard-coded default outfit id and name `[verified]` |
 | Nickname and avatar editing | **Local degradation** | two patches persist them to preferences (`def/bma.smali:1758`, `:1812`) and a third fabricates an in-memory user from `key_local_id` and `key_local_avatar` when the database has no record (`def/bma.smali:205`) `[verified]` |
-| VIP level display | **Local degradation** | `UserCenterActivity.aBg()` was patched to return a forged `UserVipInfo` with `level = 8`, `expireTime = 4102444799000` (2100-01-01), `isCanUpLevel = false` and `activeDays = 9178` (`UserCenterActivity.smali:480`) `[verified]` |
+| VIP level display | **Local degradation** | The patched UI displays a synthetic status, not evidence of an account entitlement (`UserCenterActivity.smali:480`) `[verified]` |
 | Assistant-page level row (voice tier) | **Needs server** | reads `RewardInfo.levelInfo` only; the offline fallback `RewardInfo` is default-constructed, so the table is empty and the row is greyed (`b.smali:1448-1531`, `:4711-4725`) `[verified]` |
 | Assistant-page nickname row | **Needs server** | reads `RewardInfo.nickNames`; `bt()` still installs one synthetic entry, but the row is then driven by voice-package state that also never arrives `[verified]` for the code, `[reported]` for the on-device symptom |
 | Assistant-page exchange button | **Needs server** | needs a successful `client/love/ExchangeReward` round trip and never reads the level or nickname table (`b.smali:3124-3225`) `[verified]` |
 | Favourites and energy counters | **Needs server** | `RewardInfo.love` and `energy` come from `client/love/GetUserServantInstance`; the offline value is 0 `[verified]` |
-| Voice-package verification ("files incomplete") | **Needs server** | verification is answered by `client/Servant/VerifyFileByLevel` and `client/Servant/VerifyFileByNickname`, which cannot be reached, so a complete in-box package is reported invalid `[verified]` for the endpoints and code path, `[reported]` for the observed message |
+| Voice-package verification ("files incomplete") | **Needs server** | verification is answered by `client/Servant/VerifyFileByLevel` and `client/Servant/VerifyFileByNickname`, which are absent in the offline scenario, so a complete in-box package is reported invalid `[verified]` for the endpoints and code path, `[reported]` for the observed message |
 | Login, registration, SMS and OAuth verification | **Needs server**, and never attempted | 38 of the 56 `UserService` methods live under `client/user/` and are account operations; the app does not call them because `is_login` is patched true `[verified]` |
 | Check-in and sign-in, make-up sign-in, missions, lottery | **Needs server** | 14 `CheckInService` endpoints plus `client/mission/*` and `client/roll/RollReward`; the sign-in screen also loads a remote H5 page `[verified]` |
 | Store, VIP purchase, wallpaper gallery, announcements, news, bangumi, daily share | **Needs server** | remote H5 pages and remote JSON lists with no local copy (`docs/research/offline-feasibility.md` §7; re-verified in §7 below) `[verified]` |
 | Weather widget | **External, so possibly alive** | the plugin talks to a third-party weather service rather than to `api1.mimikko.cn`; never probed `[unverified]` |
 
-The important structural point is the shape of the middle rows. **Most of what passes
-for "offline" in this build is 13 patch sites in 7 files**, not an offline architecture
-`[verified]`:
+The historical marker count in §1 and the individual line references below use different units. Use this list to locate patch-dependent behavior, not as a count of restored features.
 
 | File | Lines | What the marker says it does |
 |---|---|---|
@@ -431,9 +431,7 @@ Re-verified this pass by locating each literal `[verified]`:
 | About, notice, set-default guide | `https://www.mimikko.cn/client/about/`, `…/notice/`, `…/set_default_guide/` | `launcher_core_service/LauncherDefine.smali:7,15,23` |
 
 The complete `assets/` inventory contains no store, wallpaper, announcement or news page
-`[reported]` (`docs/research/offline-feasibility.md` §7). Making any of those screens
-"look alive" therefore means writing the HTML and repointing these constants at
-`file:///android_asset/…`; it is a content task, not a protocol task `[inferred]`.
+`[reported]` (`docs/research/offline-feasibility.md` §7). An independent experience needs its own permitted content and working interactions; it need not reproduce the transport or web stack.
 
 ## 8. Error handling and what the user actually sees
 
@@ -472,7 +470,7 @@ hooks `[verified]` for the mechanism, `[inferred]` for each screen.
 
 ### 8.3 Corrections to earlier material
 
-Two statements in existing documents are wrong and are corrected here.
+Two claims in earlier revisions prompted corrections. The comparisons below refer to those earlier revisions.
 
 1. **"The success value of `code` was not established"** (`data/contracts/status-constants.md`
    §1 and the "Response envelope" section of `data/contracts/servant-beans.md`). It is
@@ -492,10 +490,9 @@ tabulated in `data/contracts/status-constants.md`. That table was spot-checked a
 `ErrorCode.smali:1-40` and `c.smali:44-52` this pass and its values are correct
 `[verified]`. The one number it lacks is the success code, above.
 
-## 9. What a replacement server would have to satisfy
+## 9. Historical client compatibility constraints
 
-Not a plan, only the constraints this pass established, so a later pass does not have
-to re-derive them. `[verified]` unless marked otherwise.
+These observations concern only the original client interface [reported]. They do not require a replacement to mirror the API, account assumptions, cache behavior or web stack. The [product vision](../product/vision.md) calls for independent user journeys, not a server replica.
 
 1. Answer `GET`/`POST` on the same 116 relative paths; the base URL is one of two
    literals in `a.smali:335,340`.

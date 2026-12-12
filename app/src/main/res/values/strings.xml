@@ -15,4 +15,9 @@
     <string name="fixture_muted">Mute chirp</string>
     <string name="fixture_missing">Simulate missing audio on next reactions</string>
     <string name="fixture_back">Back to setup</string>
+    <string name="bird_settings">Test bird settings</string>
+    <string name="bird_help">Original substitute, not restored artwork. On Home, tap the head to chirp or wake, or the belly to sleep. Spread two fingers on the bird for teal, pinch for plum.</string>
+    <string name="bird_sleep">Sleep or wake</string>
+    <string name="bird_return">Return to character page</string>
+    <string name="bird_omit">Simulate missing renderer</string>
 </resources>

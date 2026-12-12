@@ -1,0 +1,109 @@
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.os.Bundle;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import com.android.launcher3.R;
+
+import org.mimikko.launcher.companion.ReactionController.Hit;
+
+/** A lower sibling of the icon container. Only an unclaimed model hit becomes our target. */
+final class HomeFigure extends FigureView {
+    private final HomeTouch gesture;
+    private final HomeCompanion home;
+    private final Runnable hold = this::onHold;
+
+    private void onHold() {
+        if (gesture.hold() == HomeTouch.Result.EDIT) home.editPage();
+    }
+
+    HomeFigure(Context context, HomeCompanion home) {
+        super(context, null);
+        this.home = home;
+        gesture = new HomeTouch(ViewConfiguration.get(context).getScaledTouchSlop(),
+                ViewConfiguration.getLongPressTimeout());
+        setContentDescription(context.getString(R.string.fixture_label));
+    }
+
+    @Override
+    public void setActive(boolean value) {
+        if (!value) {
+            removeCallbacks(hold);
+            gesture.cancel();
+        }
+        super.setActive(value);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        float x = event.getX();
+        float y = event.getY();
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                if (!home.canReact() || !gesture.down(hit(x, y), x, y, event.getEventTime())) {
+                    return false;
+                }
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+                break;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                // Leave the first finger to Launcher3 interception. Reserve only a second
+                // pointer on our own stream, before MOVE can enter pinch-to-overview.
+                removeCallbacks(hold);
+                getParent().requestDisallowInterceptTouchEvent(true);
+                if (event.getPointerCount() == 2) gesture.secondPointer(span(event));
+                else gesture.cancel();
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (event.getPointerCount() == 2) gesture.scale(span(event));
+                else gesture.move(x, y);
+                break;
+            case MotionEvent.ACTION_UP:
+                removeCallbacks(hold);
+                if (!home.canReact()) gesture.cancel();
+                switch (gesture.up(x, y, event.getEventTime())) {
+                    case HEAD: performClick(); break;
+                    case BODY: tap(Hit.BODY); break;
+                    case TEAL: home.setTeal(true); break;
+                    case PLUM: home.setTeal(false); break;
+                    default: break;
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                removeCallbacks(hold);
+                gesture.cancel();
+                break;
+        }
+        return true;
+    }
+
+    private static float span(MotionEvent event) {
+        return (float) Math.hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1));
+    }
+
+    @Override
+    public boolean performClick() {
+        return home.canReact() && super.performClick();
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                R.id.bird_sleep, getContext().getString(R.string.bird_sleep)));
+        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                R.id.bird_settings, getContext().getString(R.string.bird_settings)));
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (action == R.id.bird_sleep) return home.canReact() && tap(Hit.BODY);
+        if (action == R.id.bird_settings && home.canReact()) {
+            home.showPage(HomePages.SERVICE);
+            return true;
+        }
+        return super.performAccessibilityAction(action, arguments);
+    }
+}

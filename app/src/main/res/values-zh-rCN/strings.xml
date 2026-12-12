@@ -15,4 +15,9 @@
     <string name="fixture_muted">静音</string>
     <string name="fixture_missing">模拟后续动作缺少音频</string>
     <string name="fixture_back">返回设置</string>
+    <string name="bird_settings">测试小鸟设置</string>
+    <string name="bird_help">这是原创测试形象，并非旧版角色。在桌面点头听鸟鸣或叫醒它，点肚子让它入睡。在小鸟上双指张开换成青绿色，捏合换成梅紫色。</string>
+    <string name="bird_sleep">睡觉或唤醒</string>
+    <string name="bird_return">返回角色页</string>
+    <string name="bird_omit">模拟缺少渲染器</string>
 </resources>

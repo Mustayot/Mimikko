@@ -114,17 +114,47 @@ index d82579b..f2599da 100644
 -                "http://schemas.android.com/apk/res-auto/com.android.launcher3", attribute,
 +                "http://schemas.android.com/apk/res-auto", attribute,
 diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
-index a75c6d1..f453ba7 100644
+index a75c6d1..e782320 100644
 --- a/src/com/android/launcher3/CellLayout.java
 +++ b/src/com/android/launcher3/CellLayout.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -1066 +1067 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -146,0 +148,8 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++    private View mUnderlay;
++
++    void bindUnderlay(View child) {
++        if (mUnderlay != null) throw new IllegalStateException("Underlay already bound");
++        mUnderlay = child;
++        setMotionEventSplittingEnabled(false);
++        addView(child, 0);
++    }
+@@ -825,0 +835,4 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++        if (mUnderlay != null) {
++            mUnderlay.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY),
++                    MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY));
++        }
+@@ -854,0 +868 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++        if (mUnderlay != null) mUnderlay.layout(0, 0, r - l, b - t);
+@@ -1066 +1080 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    Math.max(cellX, cellY) + 1);
 +                    String.valueOf(Math.max(cellX, cellY) + 1));
-@@ -1069 +1070 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -1069 +1083 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    cellY + 1, cellX + 1);
 +                    String.valueOf(cellY + 1), String.valueOf(cellX + 1));
+diff --git a/src/com/android/launcher3/FocusHelper.java b/src/com/android/launcher3/FocusHelper.java
+index fe7acda..410dc1a 100644
+--- a/src/com/android/launcher3/FocusHelper.java
++++ b/src/com/android/launcher3/FocusHelper.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -293 +294,2 @@ public class FocusHelper {
+-                boolean isPrevPageFullscreen = ((CellLayout.LayoutParams) prevPage
++                boolean isPrevPageFullscreen = prevPage.getShortcutsAndWidgets().getChildCount() > 0
++                        && ((CellLayout.LayoutParams) prevPage
+@@ -305 +307,2 @@ public class FocusHelper {
+-                boolean isNextPageFullscreen = ((CellLayout.LayoutParams) nextPage
++                boolean isNextPageFullscreen = nextPage.getShortcutsAndWidgets().getChildCount() > 0
++                        && ((CellLayout.LayoutParams) nextPage
 diff --git a/src/com/android/launcher3/IconCache.java b/src/com/android/launcher3/IconCache.java
 index 573e8a2..2b0b93d 100644
 --- a/src/com/android/launcher3/IconCache.java
@@ -165,25 +195,77 @@ index 573e8a2..2b0b93d 100644
 -                            mUpdatedPackages, mUserManager.getUserForSerialNumber(mUserSerial));
 +                            mUpdatedPackages, user);
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
-index 32af059..87137f4 100644
+index 32af059..a5aa351 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -2533,2 +2534 @@ public class Launcher extends BaseActivity
+@@ -18,0 +20,3 @@ package com.android.launcher3;
++import org.mimikko.launcher.companion.HomeCompanion;
++import org.mimikko.launcher.companion.HomePages;
++
+@@ -269,0 +274,4 @@ public class Launcher extends BaseActivity
++    private HomeCompanion mHomeCompanion;
++    private boolean mHomeResumed;
++    private long mHomePageId = HomePages.COMPANION;
++    private static final String HOME_PAGE_ID = "launcher.home_page_id";
+@@ -440,0 +449 @@ public class Launcher extends BaseActivity
++            mHomePageId = savedInstanceState.getLong(HOME_PAGE_ID, HomePages.COMPANION);
+@@ -447,2 +456 @@ public class Launcher extends BaseActivity
+-            // Pages bound synchronously.
+-            mWorkspace.setCurrentPage(currentScreen);
++            // bindScreens resolves the stored ID. The loader hint excludes the service page.
+@@ -1041,0 +1050,2 @@ public class Launcher extends BaseActivity
++        mHomeResumed = true;
++        if (mHomeCompanion != null) mHomeCompanion.setResumed(true);
+@@ -1063,0 +1074,2 @@ public class Launcher extends BaseActivity
++        mHomeResumed = false;
++        if (mHomeCompanion != null) mHomeCompanion.setResumed(false);
+@@ -1795 +1807 @@ public class Launcher extends BaseActivity
+-            mWorkspace.restoreInstanceStateForChild(page);
++            mWorkspace.restoreInstanceStateForChild(page + mWorkspace.numCustomPages());
+@@ -1802,2 +1814,2 @@ public class Launcher extends BaseActivity
+-            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN,
+-                    mWorkspace.getCurrentPageOffsetFromCustomContent());
++            outState.putLong(HOME_PAGE_ID, mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage()));
++            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN, getCurrentWorkspaceScreen());
+@@ -1826,0 +1839 @@ public class Launcher extends BaseActivity
++        if (mHomeCompanion != null) mHomeCompanion.dispose();
+@@ -2533,2 +2546 @@ public class Launcher extends BaseActivity
 -        Intent intent = new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
 -                .setPackage(getPackageName());
 +        Intent intent = new Intent(this, SettingsActivity.class);
-@@ -2691,0 +2692,6 @@ public class Launcher extends BaseActivity
+@@ -2691,0 +2704,6 @@ public class Launcher extends BaseActivity
 +            } else if (item != null && item.itemType == Favorites.ITEM_TYPE_APPLICATION) {
 +                if (!org.mimikko.launcher.AppLaunch.start(this, intent.getComponent(), user,
 +                        intent.getSourceBounds(), optsBundle)) {
 +                    Toast.makeText(this, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
 +                    return false;
 +                }
-@@ -2702 +2708 @@ public class Launcher extends BaseActivity
+@@ -2702 +2720 @@ public class Launcher extends BaseActivity
 -            Log.e(TAG, "Unable to launch. tag=" + item + " intent=" + intent, e);
 +            Log.w(TAG, "Activity no longer available");
+@@ -3151 +3169 @@ public class Launcher extends BaseActivity
+-            return mWorkspace.getCurrentPage();
++            return Math.max(0, mWorkspace.getCurrentPageOffsetFromCustomContent());
+@@ -3185,0 +3204,5 @@ public class Launcher extends BaseActivity
++        if (mHomeCompanion != null) {
++            mHomePageId = mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage());
++            mHomeCompanion.dispose();
++            mHomeCompanion = null;
++        }
+@@ -3212,3 +3235,8 @@ public class Launcher extends BaseActivity
+-        if (hasCustomContentToLeft()) {
+-            mWorkspace.createCustomContentContainer();
+-            populateCustomContentContainer();
++        mWorkspace.createCustomContentContainer();
++        CellLayout page = mWorkspace.getScreenWithId(HomePages.COMPANION);
++        if (page != null) {
++            mHomeCompanion = new HomeCompanion(this);
++            page.bindUnderlay(mHomeCompanion);
++            mHomeCompanion.setResumed(mHomeResumed);
++            int requested = mWorkspace.getPageIndexForScreenId(mHomePageId);
++            mWorkspace.setCurrentPage(requested >= 0 ? requested : mWorkspace.indexOfChild(page));
 diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
 index 1ffe41b..0a56118 100644
 --- a/src/com/android/launcher3/LauncherAppState.java
@@ -348,7 +430,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..35e67d6 100644
+index 37ee6d7..9b0254f 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -362,6 +444,9 @@ index 37ee6d7..35e67d6 100644
 @@ -130 +133 @@ public class Workspace extends PagedView
 -    private final static long CUSTOM_CONTENT_SCREEN_ID = -301;
 +    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
+@@ -355 +358 @@ public class Workspace extends PagedView
+-        setMotionEventSplittingEnabled(true);
++        setMotionEventSplittingEnabled(false);
 @@ -528 +531,2 @@ public class Workspace extends PagedView
 -        return numCustomPages();
 +        int companion = getPageIndexForScreenId(HomePages.COMPANION);
@@ -372,6 +457,19 @@ index 37ee6d7..35e67d6 100644
 @@ -981 +985 @@ public class Workspace extends PagedView
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
 +            if (!HomePages.reserved(id)
+@@ -1147,0 +1152,6 @@ public class Workspace extends PagedView
++    public boolean isCompanionPageSettled() {
++        return mState == State.NORMAL && !mIsSwitchingState && !isPageInTransition()
++                && getCurrentPage() == getNextPage()
++                && getScreenIdForPageIndex(getCurrentPage()) == HomePages.COMPANION;
++    }
++
+@@ -1184 +1194,2 @@ public class Workspace extends PagedView
+-                if (currentPage != null) {
++                // Do not turn a child action into a second wallpaper command.
++                if (currentPage != null && !HomePages.reserved(getIdForScreen(currentPage))) {
+@@ -1683,0 +1695 @@ public class Workspace extends PagedView
++            if (scrollRange == 0) return; // The custom page may bind before layout.
 diff --git a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
 index 9c23c19..dc93b82 100644
 --- a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java

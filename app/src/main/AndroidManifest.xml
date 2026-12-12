@@ -63,6 +63,10 @@
             android:name="org.mimikko.launcher.planner.PlannerActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
+            android:name="com.android.launcher3.PhotoActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <receiver
             android:name="org.mimikko.launcher.planner.ReminderReceiver"
             android:exported="false">

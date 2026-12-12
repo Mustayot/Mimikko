@@ -7,6 +7,7 @@ underlying command from docs/development/build-and-test.md.
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -42,6 +43,8 @@ def capture(*args: str, expected: int = 0) -> str:
     process = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     output = process.stdout.decode("utf-8", "replace")
     if process.returncode != expected:
+        if process.returncode == 2 and "-Json" in args:
+            summarize_mismatch(json.loads(output))
         # Only fixed statuses and numeric counters are safe to relay on failure.
         stderr = process.stderr.decode("utf-8", "replace")
         location = re.search(r"\.ps1:(\d+) char:(\d+)", stderr)
@@ -58,6 +61,30 @@ def capture(*args: str, expected: int = 0) -> str:
         raise SystemExit(f"{Path(args[0]).name} exited {process.returncode}, expected {expected}. "
                          "Run the current step locally for details.")
     return output
+
+
+def summarize_mismatch(report: dict) -> None:
+    """Distinguish assembly, resource and packaging drift without logging names."""
+    for key in ("reference_entries", "candidate_entries", "only_in_reference",
+                "only_in_candidate", "content_mismatch", "signature_differences"):
+        print(f"{key}={int(report[key])}")
+    counts = Counter()
+    for detail in report["details"]:
+        kind, _, name = detail.partition(" ")
+        if kind.startswith("signature_"):
+            continue
+        if name.endswith(".dex"):
+            group = "dex"
+        elif name == "resources.arsc":
+            group = "resource-table"
+        elif name == "AndroidManifest.xml":
+            group = "manifest"
+        else:
+            group = next((p for p in ("res", "assets", "lib", "META-INF", "kotlin")
+                          if name.startswith(p + "/")), "other")
+        counts[group] += 1
+    for group, count in sorted(counts.items()):
+        print(f"Payload differences ({group}): {count}")
 
 
 def check_inputs() -> None:
@@ -140,6 +167,8 @@ def rebuild() -> None:
     powershell(provision, "-BuildOnly")
     status = powershell(provision, "-BuildOnly", "-Check")
     require("apktool.status=PRESENT-OK" in status, "Missing verified apktool.")
+    # Make Java text I/O independent of the Windows system code page.
+    os.environ["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=UTF-8"
     # Never compare a previous build or allow a stale framework to enter the run.
     with TemporaryDirectory(dir=CACHE) as tmp:
         candidate = str(Path(tmp) / "candidate.apk")

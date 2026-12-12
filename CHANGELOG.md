@@ -14,7 +14,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Added
 
-- [Offline test bird](app/README.md#offline-test-bird) in debug setup: deterministic touch reactions, generated chirp and reversible color preview. Substitute only; Android runtime and Home integration remain open.
+- [Character page and settings](app/README.md#companion-on-home) in standalone Home, with the offline bird beneath icons, local palette and mute, and [device checks still open](app/README.md#integrated-runtime-record).
+- [Offline test bird](app/README.md#offline-test-bird) in debug setup: deterministic touch reactions, generated chirp and reversible color preview. Substitute only; Android runtime remains open.
 - [Standalone Home](app/README.md): a source-only Launcher3 debug build with separate setup, local workspace, profile-aware launch, application CI and [resource isolation](docs/decisions/0011-source-resource-boundary.md). Device qualification remains open.
 - Canonical [product vision](docs/product/vision.md) for faithful restoration, independent operation, non-commercial features and optional character AI.
 - Development routing, coding conventions, validation matrix and decision index.

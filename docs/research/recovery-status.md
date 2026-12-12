@@ -85,8 +85,11 @@ for a measured fraction of the tree, and the fourth only in its static half:
    shipped one. That is the last unmeasured step between "an APK builds" and "the
    APK's resources are the shipped resources".
 2. Convert the 92 Launcher3 classes with first-party call edges, one at a time,
-   against the upstream `android-8.1.0_r1` source, and re-verify entry
-   equivalence after each.
+   against the checked-out upstream `android-8.1.0_r1` source
+   (`tools/analysis/upstream-match.py` resolves each file to a class), and
+   re-verify entry equivalence after each. Eight classes in that package come from
+   `android-7.1.2_r1` and one from `android-9.0.0_r1`, so they must be taken from
+   the generation they came from, not from 8.1.
 3. Rebuild the character layer against the documented pipeline, starting with
    model loading and the frame loop, because that is where the 51 classes and
    their 16,560 instructions concentrate.

@@ -502,6 +502,68 @@ Read as one sentence: the AOSP half is cheap, the Mimikko half is the product.
 | `config/FeatureFlags` (`def/gw`) | `[verified]` absent from 8.0/8.1/9.0 `config/`; `[inferred]` that it is the product-tree subclass the 8.1 javadoc expects |
 | Runtime behaviour of anything here | `[unverified]`. No device was attached; nothing in this document was executed on hardware |
 
+## 10. Verification against a checked-out upstream tree
+
+Sections 3-5 identified the tag from the frozen build's own inventory. This pass
+checked out the upstream source and matched it in the other direction, which is a
+different and stronger test: every upstream file has to be findable in the build,
+not merely every build class in upstream.
+
+Four tags were cloned shallow into `<local>/upstream/` and matched with
+`tools/analysis/upstream-match.py`:
+
+```
+git clone --depth 1 --branch <tag> \
+  https://android.googlesource.com/platform/packages/apps/Launcher3 \
+  <local>/upstream/launcher3-<tag>
+python tools/analysis/upstream-match.py <local>/upstream/launcher3-android-8.1.0_r1 \
+  --db <local>/index/mimikko-index.sqlite
+```
+
+| tag | files checked out |
+|---|---|
+| `android-7.1.2_r1` | 551 |
+| `android-8.0.0_r1` | 589 |
+| `android-8.1.0_r1` | 714 (310 `.java` under `src/com/android/launcher3`) |
+| `android-9.0.0_r1` | 989 |
+
+Against `android-8.1.0_r1` the match is complete `[verified]`:
+
+| outcome | count |
+|---|---|
+| upstream `.java` files under the package | 310 |
+| matched because the class kept its descriptor | 104 |
+| matched only through the `.source` attribute (renamed into `launcher3/` or `def/`) | 206 |
+| **upstream files with no counterpart in the frozen build** | **0** |
+
+So the desktop core is not "similar to" AOSP Launcher3 8.1; every one of its 310
+files is present in the build, and the 206 that lost their names can be traced
+back by the file name ProGuard left behind.
+
+The reverse direction finds 52 classes in the package with no upstream file, and
+they split cleanly `[verified]`:
+
+| group | count | reading |
+|---|---|---|
+| `-$$Lambda$...` | 10 | compiler-generated, not authored |
+| `R` inner classes | 21 | generated resource table |
+| compat family: `AppWidgetManagerCompatV16`, `LauncherActivityInfoCompat`, `LauncherActivityInfoCompatV16`, `LauncherActivityInfoCompatVL`, `LauncherAppsCompatV16`, `PackageInstallerCompatV16`, `UserHandleCompat`, `UserManagerCompatV17` | 8 classes | **present in `android-7.1.2_r1`, removed in 8.0** - the fork carries a 7.1.2 compat layer underneath 8.1 code |
+| `AlphaUpdateListener` | 1 | present only in `android-9.0.0_r1` - a forward-port |
+| `PageDragInterface` (3 classes), `PaletteUtils`, `TransitionStates`, `WallpaperPartMode`, `PathInterpolatorCompatCreator`, `GridFolderIconLayoutRule`, `ShortcutInfoBackport` | 7 classes | in **none** of the four tags; vendor-authored or from a fork that is not AOSP |
+
+Section 9 listed five of those last files as unverified. This measurement extends
+the list to seven and, more usefully, resolves the compat family: it is not vendor
+code, it is Launcher3 7.1.2 code that survived into the 8.1 fork.
+
+**What this changes for route C.** The reusable base is 310 upstream files, and it
+is real source on disk rather than a hypothesis. But eight of the classes in this
+package must *not* be taken from 8.1: they do not exist there, and compiling the
+8.1 compat package in their place would silently change behaviour, because 7.1.2's
+`V16` variants exist precisely because 8.0 replaced them with feature-tested
+`VL`/`VO` classes. `AlphaUpdateListener` is the mirror case: it exists only in
+9.0, so a reuse pass must either take it from 9.0 or re-implement it, and either
+way that is a decision with a behaviour consequence rather than a copy.
+
 ## Sources
 
 - `archived/decoded/smali/com/android/launcher3/**` — 844 classes, `y.smali`

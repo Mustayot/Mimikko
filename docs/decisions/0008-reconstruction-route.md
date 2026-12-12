@@ -62,12 +62,16 @@ between "new source can be compiled" and "new source is an Android application".
 
 **Route C — rebuild on mature upstream components.** The desktop core is AOSP
 `packages/apps/Launcher3` at `android-8.1.0_r1`, pinned by package inventory and
-by five discriminators against 8.0 and 9.0, with 310 upstream files identifiable
-(287 by exact path, 24 classes renamed into `def/`) and 259 of those files
-carrying an Apache-2.0 header `[verified]`. 752 of the 844 Launcher3 classes have
-no first-party call edge at all; 92 have at least one. The fork has 63 call edges
-into 22 first-party types, so it is a fork, not a copy — those edges are where the
-integration work is.
+by five discriminators against 8.0 and 9.0, and then confirmed against the
+checked-out upstream source: all 310 `.java` files of that package are present in
+the frozen build, 104 keeping their descriptor and 206 traceable through their
+`.source` attribute, with **0 unmatched** `[verified]`. 259 of those files carry an
+Apache-2.0 header. 752 of the 844 Launcher3 classes have no first-party call edge
+at all; 92 have at least one. The fork has 63 call edges into 22 first-party types,
+so it is a fork, not a copy — those edges are where the integration work is. The
+package also holds 8 classes that exist only in `android-7.1.2_r1` and 1 that
+exists only in `android-9.0.0_r1`, so the reuse base is "8.1 plus a 7.1.2 compat
+layer", not 8.1 alone `[verified]`.
 
 **What the first-party layer actually is.** 2,122 classes, 18,948 methods, 8,489
 fields, which is 13.1 % of the classes and 18.2 % of the methods in the tree

@@ -1,0 +1,25 @@
+plugins {
+    id 'com.android.application' version '8.9.2'
+}
+
+android {
+    namespace 'org.mimikko.fixture'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'org.mimikko.fixture'
+        minSdk 27
+        targetSdk 35
+        versionCode 1
+        versionName '1-test'
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType('release')) { variant -> variant.enable = false }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}

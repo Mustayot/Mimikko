@@ -12,3 +12,8 @@ dependencyResolutionManagement {
 }
 rootProject.name = 'Mimikko'
 include ':app'
+
+if (providers.gradleProperty('deviceFixture').orNull == 'true') {
+    include ':deviceFixture'
+    project(':deviceFixture').projectDir = file('tests/device')
+}

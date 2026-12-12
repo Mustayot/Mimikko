@@ -14,6 +14,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Added
 
+- [Workspace and drawer](app/README.md#workspace-and-drawer): first-use groups, two-pass grid migration, batched edits, exact-profile drawer choices and a quick menu. Device and reference comparisons remain open.
 - [Home bird variants](app/README.md#home-variant-checks): local outfit and character changes, a two-note owl call, independent beak timing and audio focus handling. No classic content; device validation remains open.
 - [Character page and settings](app/README.md#companion-on-home) in standalone Home, with the offline bird beneath icons, local palette and mute, and [device checks still open](app/README.md#integrated-runtime-record).
 - [Offline test bird](app/README.md#offline-test-bird) in debug setup: deterministic touch reactions, generated chirp and reversible color preview. Substitute only; Android runtime remains open.

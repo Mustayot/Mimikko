@@ -19,7 +19,7 @@ patched release, not a fork.
 
 | Constraint | What it means for you |
 |---|---|
-| **No original source exists.** | Do not look for `.java`/`.kt` sources, a Gradle project, a `build.gradle`, an NDK tree or a `R.java`. The two 7,639-file Java trees produced by jadx and by the de-obfuscation renamer are *generated* and live outside Git (`docs/research/deobfuscation.md`). The decompiled Java cannot be compiled: resource ids are hard-coded integers, control flow is unstructured, bodies are placeholders (`docs/research/modernization-feasibility.md` §3). |
+| **No original source exists.** | Do not look for `.java`/`.kt` sources, a Gradle project, a `build.gradle`, an NDK tree or a `R.java`. One *generated* Java tree is tracked, at `reference/source/`: 7,639 files of jadx output with recovered class names, not source and not compilable — resource ids are hard-coded integers, control flow is unstructured, bodies are placeholders (`reference/README.md`, `docs/research/modernization-feasibility.md` §3). The jadx tree without recovered names stays outside Git (`docs/research/deobfuscation.md`). |
 | **Identifiers are obfuscated and are program semantics.** | `def/` holds the first-party code after ProGuard. `def/aux` is really `FileUtils`, `def/ath` is `Keys`. Use `data/mappings/class-name-map.json` to translate. Never rename a smali class, package, field, method, resource id or in-app string, and never "fix" the shipped typos: `launcher_info_assistent`, `fetaure_note`, `NicekNames`, `nicekName` are all load-bearing (`docs/architecture/network-and-protocols.md` §5, `data/contracts/servant-beans.md`). |
 | **The signing key is lost.** | The baseline was signed with a locally generated debug key whose private key is not in any workspace. A rebuild is always a *different application identity*: it cannot update an installed copy in place. Do not promise in-place upgrades, and do not hunt for the key. |
 | **The backend is dead.** | Every remote call went to `mimikko.cn` services that no longer exist. Login, VIP, store, check-in, voice packages and the assistant pages fail by design, not by regression. Offline substitution is an unproven design argument, not a capability (`docs/research/offline-feasibility.md` §9). |
@@ -36,9 +36,12 @@ patched release, not a fork.
 | What has been proven, and how? | `docs/research/*.md` plus `docs/research/evidence-index.md` for where the raw evidence sits. |
 | What are the exact wire fields? | `data/contracts/retrofit-endpoints.json`, `servant-beans.md`, `status-constants.md`, `asset-formats.md`. |
 | How do I build, sign and compare? | `docs/development/build-guide.md`; the scripts in `tools/build/` are the executable truth. |
-| Why is the repository shaped this way? | `docs/decisions/0001`–`0008`. `0007` defines where reconstruction work lives; `0008` records the chosen rebuild route. |
+| Why is the repository shaped this way? | `docs/decisions/0001`–`0009`. `0007` defines where reconstruction work lives; `0008` records the chosen rebuild route; `0009` tracks the build inputs and one Java tree in the private remote, and supersedes `0003`, `0004` and `0006` in part. |
 | What is still broken or unproven? | `docs/development/known-limitations.md`. Read it before you claim anything works. |
 | Which facts about the frozen tree are pinned? | `archived/README.md` and `tests/build/Test-ArchivedDecoded.ps1`. If the two disagree, the test is right and the document is stale. |
+| What is this Java file, and which smali class is it? | `reference/README.md` for the reading rules, `reference/source-index.tsv` for the per-file mapping, `reference/annotated/` for the 141 classes that carry a semantic banner. Below all of them sits `archived/decoded/**`. |
+| What is the reference build, and what are the official samples? | `baseline/README.md` (the acceptance-gate reference), `upstream/README.md` (2.7.6 and the 1.0.1 launcher), `dependencies/README.md` (the apktool framework cache). Every file is identified by the SHA-256 in its README. |
+| Why is vendor payload in the repository at all? | `docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md`. It reverses `0003`, `0004` and `0006` for a private remote and states the conditions that keep it legitimate. |
 | What is the machine-readable structure of the whole tree? | The code index at `<local>/index/mimikko-index.sqlite`, built by `tools/analysis/code-index.py build`; its contents and measured numbers are in `docs/research/code-index.md`. Regenerate it, never commit it. |
 | What does an obfuscated symbol mean, and how sure is that? | `data/mappings/symbols/<module>.json` for the authored claims, merged into `data/mappings/symbol-map.json`; schema and status vocabulary in `data/mappings/symbols/README.md`. |
 | Which classes are third-party and which are business code? | `data/contracts/dependencies.json` (per-class verdicts, tool-generated) with `docs/research/business-code-scope.md` for the reasoning and the scope numbers. |
@@ -54,6 +57,11 @@ formal source once a route is chosen.
 Treat `archived/decoded/` as a read-only artefact. It is the regression baseline:
 every claim about the rebuild is measured against it, and `tests/build/` pins its
 counts, its manifest values, its ABI set and its cleanliness.
+
+The character bundle and the ten native libraries under `archived/decoded/` are
+tracked (`docs/decisions/0009`). They are still frozen artefact, not editable
+content: the bundle is identified by size and hash, the libraries by per-file
+SHA-256, and `tests/build/Test-ArchivedDecoded.ps1` asserts both.
 
 A change inside `archived/decoded/` is allowed only when all four conditions hold:
 
@@ -82,15 +90,16 @@ a JDK 17; nothing else is read from the environment except
 # 0. Preconditions: JDK 17, the local archive, the pinned toolchain.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\provision-toolchain.ps1 -Check
 
-# 1. Build. -StageAssets copies the excluded character bundle and native libraries
-#    into archived/decoded from the local archive first.
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\rebuild.ps1 -StageAssets
+# 1. Build. The character bundle, the native libraries and the framework cache are
+#    tracked, so no staging step is needed; -StageAssets still exists for an older
+#    checkout that lacks them.
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\rebuild.ps1
 
-# 2. Compare with the reference baseline. This is the acceptance gate: 2,393 = 2,393
-#    entries, 0 unique either side, 0 payload mismatches, only META-INF/ signature
-#    entries differing. Add -SignaturePolicy Strict to make a signature difference fatal.
+# 2. Compare with the reference baseline. -ReferenceApk defaults to the tracked
+#    baseline/archived.apk. This is the acceptance gate: 2,393 = 2,393 entries,
+#    0 unique either side, 0 payload mismatches, only META-INF/ signature entries
+#    differing. Add -SignaturePolicy Strict to make a signature difference fatal.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\verify-build.ps1 `
-  -ReferenceApk <local-archive>\baseline\archived.apk `
   -CandidateApk tools\build\.cache\out\v19-unsigned.apk
 
 # 3. Sign, only if you actually need an installable package. The keystore must live
@@ -153,15 +162,30 @@ policy: `docs/development/sensitive-data-policy.md`.
 
 ## 8. What must never be committed
 
-- Any APK, AAB, jar, `.dex`, `.so`, keystore, `.p12`, `.pfx` or private key.
-- The character bundle, Live2D models and textures (`.moc`, `.moc3`, `.model3.json`,
-  `.motion3.json`, `.physics3.json`), voice audio (`.ogg`, `.mkai`, `.mko`).
-- The two generated Java trees, and the baseline or official APKs.
+Payload that **is** tracked, and only through the negations at the end of
+`.gitignore` (`docs/decisions/0009`): the character bundle at
+`archived/decoded/assets/servants/*.zip`, the ten libraries under
+`archived/decoded/lib/`, `baseline/archived.apk`, the two `upstream/*.apk`
+samples, `dependencies/framework/1.apk`, and the generated tree at
+`reference/source/` with `reference/annotated/`. Anything outside those paths in
+the same classes is still a violation.
+
+Never:
+
+- Any other APK, AAB, jar, `.dex`, `.so`, keystore, `.p12`, `.pfx` or private key.
+- The v01–v18 patched APKs, `archived-rebuilt.apk`, or the intermediate mother build.
+- Live2D models and textures (`.moc`, `.moc3`, `.model3.json`, `.motion3.json`,
+  `.physics3.json`) and voice audio (`.ogg`, `.mkai`, `.mko`) outside the frozen
+  character bundle — for example the extracted model and voice directories in the
+  local archive.
+- The jadx tree without recovered names, or a second copy of the tracked one.
 - Screenshots, logcat dumps, UI hierarchy dumps, `adb devices` output.
 - Any file containing a device identifier, a real person's name, or an absolute
-  personal path.
+  personal path. The one generated tree that is tracked had the absolute dex path
+  removed from every `/* loaded from: */` comment for this reason.
 - Build outputs and caches: `archived/decoded/build/`, `tools/build/.cache/`,
-  `dist/`, `out/`, `__pycache__/`.
+  `dist/`, `out/`, `__pycache__/`, `.venv/`, `node_modules/`, and the SQLite code
+  index under `<local>/index/`.
 
 `.gitignore` blocks most of this by path, which is a safety net and not a guarantee.
 A secret with an unexpected extension still gets through; run
@@ -171,9 +195,12 @@ A secret with an unexpected extension still gets through; run
 
 - Do not create a v20, a v21, or any further patched APK version. The patch lineage
   ends at the frozen build (`docs/decisions/0002`).
-- Do not publish, push, upload, mirror or attach a remote. There is no remote and
-  adding one requires the copyright question in
-  `docs/development/third-party-material.md` to be answered first.
+- Do not make the remote public, mirror it, fork it publicly, or add a second
+  remote. `origin` is a private repository and the tracked vendor payload is only
+  defensible while that stays true
+  (`docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md`). Creating
+  a release, package, archive download or CI artefact from this tree is the same
+  violation by another route.
 - Do not read or write the original historical workspace at its absolute path. It is
   read-only, one byte must not change, and it is not needed: everything required was
   migrated. Nothing in a document may instruct a reader to work inside it.
@@ -219,12 +246,12 @@ change the tool and regenerate (`tools/analysis/deobfuscation-map.py`).
 
 | Symptom | Cause | What to do |
 |---|---|---|
-| A path that exists reports "does not exist" | `aux` is a reserved DOS device name and the excluded Java trees contain `def/aux.java`. Win32 path APIs (`Test-Path`, `Get-Item`, `Get-FileHash`) are inconsistent on it. | Use .NET IO (`[System.IO.File]`) or Python `open()`. In the tracked tree the file is `archived/decoded/smali_classes3/def/aux#.smali` — apktool appended `#`, so the tracked tree is safe. Always join inner classes on the `.class` descriptor, never on the file stem (rules G3/F7 in `data/mappings/deobfuscation-rules.md`). |
+| A path that exists reports "does not exist" | `aux` is a reserved DOS device name. Win32 path APIs (`Test-Path`, `Get-Item`, `Get-FileHash`) are inconsistent on it, and a recursive walk can die silently on such a file. | Use .NET IO (`[System.IO.File]`) or Python `open()`. Two tracked spellings exist: `archived/decoded/smali_classes3/def/aux#.smali` (apktool appended `#`) and `reference/source/def/aux_.java` (an underscore was appended because the file has to be written to disk). Both are the class `def/aux`, descriptor `Ldef/aux;`. Always join inner classes on the `.class` descriptor, never on the file stem (rules G3/F7 in `data/mappings/deobfuscation-rules.md`). |
 | 2,340 unexpected files appear inside the frozen tree, including a 21.8 MB `resources.zip` | `apktool b` 2.9.x writes its intermediates into `<project>/build/`. | Do not delete them by hand in a way that hides the cause: `rebuild.ps1` records whether `build/` pre-existed and removes it when the run created it (`intermediate_dir=REMOVED-AFTER-BUILD`). A pre-existing `build/` is never touched, so remove your own debris and re-run. Never commit anything under `archived/decoded/build/`. |
 | The wire JSON has fields that look misspelled and the app fails silently | They are misspelled in the shipped code and the server matched: `nickNames` is `NicekNames`, `nickName` is `nicekName`. The response envelope also swallows failures, so a name mismatch produces a silent no-op instead of an error. | Keep the shipped spelling byte-for-byte. See `docs/architecture/network-and-protocols.md` §5 and `data/contracts/servant-beans.md`. Any substitution you write must emit `NicekNames`/`nicekName`. |
-| You edit a `.java` file under `<local-archive>/decompiled/` or `deobfuscated/` and the change disappears | Those trees are generated, not source. They are derived from `archived/decoded` by jadx plus a renamer and are excluded from Git entirely; the old in-tree paths `reference/decompiled/` and `reference/deobfuscated/` no longer exist. | Edit `archived/decoded/` or the retained tooling. To get readable Java back, regenerate locally (`docs/decisions/0003-generated-decompiled-trees-stay-out-of-git.md`), use it, and throw it away. |
+| You edit a `.java` file under `reference/source/` and the next regeneration wipes it | `reference/source/` is generated output, not source. Which tree is tracked, and why only one, is `reference/README.md`; the regeneration commands are in `docs/research/deobfuscation.md` §5 and `docs/development/external-assets-and-dependencies.md` §3. | Edit `archived/decoded/` or the retained tooling, never the generated tree. A `.java` change that must survive belongs in `archived/decoded/` (smali) or in a document. |
 | `pwsh : The term 'pwsh' is not recognized` | PowerShell 7 is not installed. Every script here was verified on Windows PowerShell 5.1 only. | Use `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`; that is the proven edition. If you do have 7, `pwsh -File` is supported but untested in this project. Never conclude a script is broken because `pwsh` is missing. |
-| The build refuses to start with a long error about a missing bundle or library | `archived/decoded/assets/servants/*.zip` and `archived/decoded/lib/` are excluded from Git. | Re-run with `-StageAssets`, and confirm the local archive resolves as you expect by reading the `local_archive=` line the script prints first. |
+| The build refuses to start with a long error about a missing bundle or library | The bundle or `lib/` is gone from the tree — both are tracked, so this means a deletion, a partial clone or a checkout that predates `docs/decisions/0009`. | Re-extract the libraries from `baseline/archived.apk` (`docs/development/external-assets-and-dependencies.md` §6.3), restore the bundle from a copy whose SHA-256 is `38c4f3a3…f60a80`, or re-run with `-StageAssets` against a local archive and read the `local_archive=` line the script prints first. |
 | A rebuild "passes" but the installed app differs | A different keystore means a different application identity. | Expected. Report the signer certificate fingerprints separately from the payload comparison; never present a re-signed build as an update. |
 
 ## 12. Reporting a result
@@ -265,4 +292,9 @@ the item to `docs/development/known-limitations.md` if it is not already there.
   invariants of the frozen tree.
 - `data/mappings/deobfuscation-rules.md` — rules G1/G2/G3 and the file-stem trap.
 - `data/contracts/servant-beans.md` — the `NicekNames` / `nicekName` misspellings.
-- `.gitignore` — the commit-exclusion classes named in section 8.
+- `.gitignore` — the commit-exclusion classes named in section 8, and section 8
+  there for the negations that track the build inputs.
+- `reference/README.md`, `baseline/README.md`, `upstream/README.md`,
+  `dependencies/README.md` — the tracked payload directories.
+- `docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md` — the
+  decision, its conditions and its verification.

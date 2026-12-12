@@ -1,6 +1,6 @@
 # 0006. Native libraries are excluded from version control
 
-- Status: Accepted
+- Status: Accepted; superseded in part by `0009-track-the-build-inputs-in-the-private-remote.md` (the ten libraries are now tracked at `archived/decoded/lib/`; the ABI and ELF32 invariants are unchanged)
 - Date: 2026-12-12
 
 ## Context

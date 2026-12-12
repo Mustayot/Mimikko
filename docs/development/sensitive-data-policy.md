@@ -134,10 +134,11 @@ tree. Order matters.
    then `git grep -n -I -E "BEGIN [A-Z ]*PRIVATE KEY|mikkouiaeskey|AKIA|gh[pousr]_|sk-[A-Za-z0-9]{20,}"`.
 6. **If it already reached a commit:** the secret is public to everyone with
    access, and rotating it is the only real fix. This repository had no remote
-   and no commits during this governance pass, so the correct repair is to build
-   the initial commit again rather than rewrite history. Once a remote exists,
-   history rewriting is required and must be coordinated with everyone who has
-   fetched. Do not rely on a later commit that deletes the file.
+   during the governance pass, so the correct repair then was to rebuild the
+   commit rather than rewrite history. A private remote now exists: a leak that
+   reached it requires rotating the credential, then coordinated history
+   rewriting, because a later commit that deletes the file leaves the blob in
+   every clone. Do not rely on that later commit.
 7. **Record it.** If the leak taught something general, add a line to this policy
    so the review checklist catches it next time.
 

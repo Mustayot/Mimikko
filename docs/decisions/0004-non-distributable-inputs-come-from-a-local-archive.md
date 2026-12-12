@@ -1,6 +1,6 @@
 # 0004. Non-distributable inputs come from a local archive
 
-- Status: Accepted
+- Status: Accepted; amended by `0009-track-the-build-inputs-in-the-private-remote.md` (the inputs a rebuild and a comparison need are tracked in the private remote; the local archive remains the fallback and the source of everything else)
 - Date: 2026-12-12
 
 ## Context

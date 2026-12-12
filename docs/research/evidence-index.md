@@ -150,11 +150,13 @@ Regenerate: `python <local>/_inventory/analyze.py`.
 
 | Category | Why | Where it may live |
 |---|---|---|
-| official APKs (2.7.6, launcher 1.0.1) | third-party binaries; redistribution prohibited by SPEC §10 | `<local>/upstream/` after the move |
+| official APKs (2.7.6, launcher 1.0.1) | third-party binaries; no licence, private remote only | **tracked** at `../../upstream/` since ADR `../decisions/0009-track-the-build-inputs-in-the-private-remote.md`; the archive copies remain in `<local>/upstream/` |
+| the baseline APK | the reference of every comparison | **tracked** at `../../baseline/archived.apk` |
 | the mother build and the 19 historical versions | same, plus they are the only copies | `<local>/baseline/`, `<local>/historical/` |
-| jadx and deobfuscated Java trees (7,639 files each) | derivative of third-party code, and enormous | `<local>/decompiled/`, `<local>/deobfuscated/` |
-| servant model/voice package and extracted audio | third-party art and audio | `<local>/assets/` |
-| `apktool.jar`, `uber-apk-signer.jar`, framework `1.apk` | external dependencies, regenerable | `<local>/dependencies/` |
+| jadx tree (7,639 files) | derivative of third-party code, and enormous; adds nothing over the tracked tree except the obfuscated identifiers, which `../../data/mappings/` already carries | `<local>/decompiled/` |
+| deobfuscated Java tree (7,639 files) | same, but it is the readable one | **tracked** at `../../reference/source/`; the archive copy remains in `<local>/deobfuscated/` |
+| servant model/voice package and extracted audio | third-party art and audio | `<local>/assets/` — the encrypted character bundle itself is **tracked** inside `archived/decoded/assets/servants/`; the extracted models and the 1,063 voice files are not |
+| `apktool.jar`, `uber-apk-signer.jar`, framework `1.apk` | external dependencies; the jars are provisioned and hash-checked, the framework cache is regenerable | jars in `<local>/dependencies/` and the provisioner cache; framework **tracked** at `../../dependencies/framework/1.apk` |
 | the debug keystore | credential material; must never be committed | nowhere in Git |
 
 ## 5. Reproduction recipes
@@ -201,7 +203,9 @@ only from `<workspace>` and `<repo>` and write only into the scratch directory.
    planning document lists "the Retrofit endpoint list" as an existing result; the file
    that was supposed to hold it is empty. The list has to be re-scanned from the smali.
    Do not treat the file's existence as evidence of a result.
-2. **`def/aux.java`** in both Java trees is a DOS reserved device name. Win32 path APIs
+2. **`def/aux.java`** in the jadx tree is a DOS reserved device name, and the tracked
+   re-named tree carries it as `def/aux_.java` for that reason
+   (`../../reference/README.md`). Win32 path APIs
    report the file as missing; it is present and readable through .NET IO or Python.
    Two such files exist `[verified]`.
 3. **GBK-encoded logs.** Several `.txt` dumps will render as mojibake if read as UTF-8.

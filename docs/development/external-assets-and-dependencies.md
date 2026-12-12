@@ -2,13 +2,16 @@
 
 ## 1. Two kinds of external input
 
-Nothing in this list is committed. A contributor needs both kinds before the
-archived build or any of the research tooling will run.
+A contributor needs both kinds before the archived build or any of the research
+tooling will run. The toolchain is provisioned and hash-checked; the archive
+payload is supplied from a local archive, and the part of it that a rebuild or a
+comparison needs is now also tracked in this repository (ADR
+`../decisions/0009-track-the-build-inputs-in-the-private-remote.md`).
 
 | Kind | What it is | Where it lives | How it arrives |
 |---|---|---|---|
 | Toolchain | General-purpose third-party programs (apktool, signer, JDK, adb) | `tools/build/.cache/toolchain/` (git-ignored) | Downloaded by `tools/build/provision-toolchain.ps1` and verified against pinned SHA-256 values |
-| Archive payload | Material that cannot be redistributed or must not be published: the character bundle, the baseline and official APKs, the framework file, the decompiled Java trees, the extracted native libraries | `<local-archive>/` (outside the working tree) | Supplied by whoever already holds it; resolved from `-LocalArchive` or `MIMIKKO_LOCAL_ARCHIVE`, defaulting to the sibling directory `Mimikko-local` |
+| Archive payload | Material that cannot be redistributed: the character bundle, the baseline and official APKs, the framework file, the decompiled Java trees, the extracted native libraries | Tracked paths where a rebuild needs them (`archived/decoded/assets/servants/`, `archived/decoded/lib/`, `baseline/`, `upstream/`, `dependencies/framework/`, `reference/source/`); everything else in `<local-archive>/`, outside the working tree | Present in a clone; the archive copy is still read first by `-LocalArchive` or `MIMIKKO_LOCAL_ARCHIVE` when a caller needs one, defaulting to the sibling directory `Mimikko-local` |
 
 The rule that keeps the two apart: **anything with a licence of its own and a
 public download page is provisioned; anything that is somebody's product, asset
@@ -74,10 +77,13 @@ expected path by hand and run `-Check` to have it accepted.
 the archive paths above are read scopes for `tools/build/rebuild.ps1`,
 `tools/build/sign-apk.ps1` and `tools/build/verify-build.ps1`.
 
-## 6. Restoring the excluded build inputs
+## 6. Restoring the build inputs
 
-Three inputs are absent from a fresh clone by policy. All three are restored
-before a rebuild.
+Three inputs decide whether a rebuild matches the baseline. All three are tracked
+in this repository since ADR `0009`; the commands below remain the way to restore
+them into an older checkout, into a fresh local archive, or after an accidental
+deletion, and they double as the verification that what is tracked is what the
+baseline carries.
 
 **6.1 Character bundle** — `rebuild.ps1` refuses to build without it, because a
 build without the bundle is not byte-equivalent to the baseline. It has a
@@ -92,12 +98,12 @@ pwsh -File tools/build/rebuild.ps1 -StageAssets -JavaHome <jdk>
 `tools/build/.cache/framework/`. Nothing to do manually; if the file is missing
 the script stops with a message rather than decoding against the wrong framework.
 
-**6.3 Native libraries** — `<local>/dependencies/lib/` is excluded from Git because
-it holds five third-party libraries in ten files (two ABIs each): Bugly, Ping++,
-the AOSP RenderScript pair `librsjni`/`libRSSupport`, and the Sina Weibo SDK.
-It is exactly recoverable from the baseline APK. Verified this pass: all ten
-extracted entries are byte-identical to the files that were present in the
-working tree, with no extras `[verified]`.
+**6.3 Native libraries** — `archived/decoded/lib/` holds five third-party libraries
+in ten files (two ABIs each): Bugly, Ping++, the AOSP RenderScript pair
+`librsjni`/`libRSSupport`, and the Sina Weibo SDK. It is tracked, and it is also
+exactly recoverable from the baseline APK, which is itself tracked at
+`baseline/archived.apk`. Verified: all ten extracted entries are byte-identical to
+the tracked files, with no extras `[verified]`.
 
 ```
 python -c "import zipfile; z=zipfile.ZipFile(r'<apk-dir>/archived.apk'); [z.extract(n, r'archived/decoded') for n in z.namelist() if n.startswith('lib/')]"
@@ -116,7 +122,7 @@ python -c "import zipfile; z=zipfile.ZipFile(r'<apk-dir>/archived.apk'); [z.extr
 | `lib/x86/libRSSupport.so` | 1,197,900 | `48e9c09f3ae9b1e3d8fe11521f20beeb7e4305aba485f0ca7c07bee0149c982f` |
 | `lib/x86/libweibosdkcore.so` | 21,788 | `6fc88b0967d355ffee899eb138da3fdfee54c4c2dda97af88f53ffffd427c412` |
 
-**If you skip section 6.3, the rebuild still succeeds and the comparison fails.**
+**If section 6.3 is undone — the directory deleted, say — the rebuild still succeeds and the comparison fails.**
 The rebuilt APK will be missing ten payload entries, so
 `tools/build/verify-build.ps1` reports payload differences against the baseline.
 That is the intended failure mode: it is better than a silently different APK.
@@ -156,8 +162,9 @@ That is the intended failure mode: it is better than a silently different APK.
    depends on the jadx version. Pin 1.5.1 if a diff against an older tree matters.
 4. **A rebuild without §6.3 is not a rebuild.** See §6, last paragraph.
 5. **No artefact is downloadable from this repository.** There is no release page,
-   no CDN, no mirror. Every hash above identifies a file held outside version
-   control; hashes are not a substitute for the file.
+   no CDN, no mirror, and the one remote is private. Every hash above identifies a
+   file; the payload a build needs is in the tree, and the toolchain is fetched from
+   the vendor URLs in section 2.
 
 ## Sources
 

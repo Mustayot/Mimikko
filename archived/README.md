@@ -37,31 +37,39 @@ likely to be misread, so it is stated explicitly.
 Practical consequence: the `4.0.1` / `114514` pair is a local edit, not an upstream
 release number. The DEX payload under it is the 2020 upstream bytecode.
 
-## Tracked in Git versus supplied locally
+## Tracked in Git versus supplied from a toolchain
 
 ### Tracked in Git
 
-`decoded/` is tracked, with one documented exception below: all smali trees,
-`res/`, `lib/`, `META-INF/`, `original/`, `unknown/`, `kotlin/`, `AndroidManifest.xml`
-and `apktool.yml`.
+The whole of `decoded/` is tracked: all smali trees, `res/`, `assets/` (including
+the character bundle), `lib/`, `META-INF/`, `original/`, `unknown/`, `kotlin/`,
+`AndroidManifest.xml` and `apktool.yml` — 18,663 files, 187.12 MB. It is the
+complete tree the shipped APK was decoded from, and it is what `rebuild.ps1`
+assembles.
 
-### Local-only inputs
+Two of those inputs used to be excluded and are now tracked, because a clone has to
+be able to rebuild and to compare against the baseline
+(`../docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md`):
 
-Four inputs are deliberately **not** in version control. Three of them are needed
-for a build that is equivalent to the baseline; the fourth is only needed to install
-on a device.
+| Input | Size | How it is identified |
+|---|---|---|
+| `decoded/assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` | 49,705,224 bytes | SHA-256 `38c4f3a33cbe079b5c01ff55f4135dea4ccd58f5b7e9806e98b1b07da34f60a80`; `rebuild.ps1` checks the size exactly |
+| `decoded/lib/` — ten `.so` files, `armeabi-v7a` and `x86` | 2,610,580 bytes | Per-file SHA-256 values in `../docs/development/external-assets-and-dependencies.md` §6.3; ELF32 assertions in `../tests/build/Test-ArchivedDecoded.ps1` |
+
+### Inputs that stay out of version control
 
 | Input | Why it is not tracked | Where the build looks for it |
 |---|---|---|
-| `decoded/assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (49,705,224 bytes) | 47 MB first-party character bundle; third-party asset material | `<local-archive>/assets/servants/`, staged into the tree by `../tools/build/rebuild.ps1 -StageAssets` |
-| `framework/1.apk` | regenerable apktool framework cache | `<local-archive>/dependencies/framework/1.apk` |
-| `<local>/dependencies/tools/apktool.jar`, `<local>/dependencies/tools/uber-apk-signer.jar` | third-party binaries; pinned and fetched instead | `../tools/build/provision-toolchain.ps1` cache, or any path passed to `-ApktoolJar` / `-SignerJar` |
+| `framework/1.apk` in this directory | regenerable apktool framework cache; the tracked copy lives at `../dependencies/framework/1.apk` | `../dependencies/framework/1.apk`, then `<local-archive>/dependencies/framework/1.apk` |
+| `apktool.jar`, `uber-apk-signer.jar` | third-party binaries; pinned and hash-checked instead of republished | `../tools/build/provision-toolchain.ps1` cache, or any path passed to `-ApktoolJar` / `-SignerJar` |
 | Android platform-tools | only needed for `adb install`, not for the build | `../tools/build/provision-toolchain.ps1` cache |
+| `rebuild.cmd`, `build1.py`, `install.cmd` in this directory | retired; superseded by `../tools/build/*.ps1` | not needed |
 
 `<local-archive>` is the local archive root outside Git. By default the build
 resolves it as the sibling directory `../Mimikko-local` of the repository; override
 it with `-LocalArchive <path>` or the environment variable `MIMIKKO_LOCAL_ARCHIVE`.
-No path is hardcoded anywhere in the build scripts.
+No path is hardcoded anywhere in the build scripts, and with the payload now tracked
+the archive is a fallback rather than a prerequisite.
 
 The character bundle is a hard precondition, not a nicety: `rebuild.ps1` refuses to
 build when it is missing, because an APK built without it has a different entry set

@@ -16,9 +16,9 @@ Two rules frame the whole document:
 
 | Check | Command | Proves | Result on 2026-12-12 |
 |---|---|---|---|
-| Build smoke suite | `tests/build/run-all.ps1` | The frozen tree and the comparator tooling have not drifted | exit 0, **57 + 11 checks**, 1 documented skip `[verified]` |
-| Structural invariants | `tests/build/Test-ArchivedDecoded.ps1` | `archived/decoded` still has the pinned file counts, manifest values, ABI set, ELF32-ness and cleanliness | 57 checks pass `[verified]` |
-| Comparator self-test | `tests/build/Test-VerifyBuild.ps1` | `verify-build.ps1` passes the baseline pair AND fails it under `-SignaturePolicy Strict` | 11 checks pass, or a documented skip when the baseline APKs are absent `[verified]` |
+| Build smoke suite | `tests/build/run-all.ps1` | The frozen tree and the comparator tooling have not drifted | exit 0, **72 + 12 checks**, no skip in a clone `[verified]` |
+| Structural invariants | `tests/build/Test-ArchivedDecoded.ps1` | `archived/decoded` still has the pinned file counts, manifest values, ABI set, ELF32-ness and cleanliness | 72 checks pass `[verified]` |
+| Comparator self-test | `tests/build/Test-VerifyBuild.ps1` | `verify-build.ps1` passes the tracked baseline pair, fails it under `-SignaturePolicy Strict`, and fails the official 2.7.6 sample as a negative control | 12 checks pass `[verified]` |
 | Payload comparison | `tools/build/verify-build.ps1` | A candidate APK carries the same payload entries as the reference baseline | `result=PASS` on the rebuild; 4,658 differences against official 2.7.6 as a negative control `[verified]` |
 | Container diff | `tools/verification/apk-diff.py` | Per-entry size/CRC/SHA-256 equivalence with an ignore list for signature blocks | `archived.apk` vs `archived-rebuilt.apk`: 2,393 = 2,393 entries, 0 content differences, 1 ignored difference (`META-INF/ANDROIDD.RSA`), exit 0 `[verified]` |
 | Repository hygiene | `tools/verification/repo-hygiene.py` | No drive letters, no absolute user paths, no Windows reserved names, no forbidden binaries, no oversized files, no secret patterns outside the frozen tree | On this tree: exit 0, 0 errors, 0 warnings, 890 vendored, 18,740 files scanned. Control cases: `clean` + exit 0 on a clean tree, 4 errors + exit 1 on a seeded tree, 394 errors on the legacy `tools/` tree before it was relocated `[verified]` |
@@ -53,12 +53,15 @@ SKIP paths. Exit 1 means at least one assertion failed. Output is one
 - the tree contains no build residue, editor backups, OS junk, zero-byte files or
   committed build artefacts.
 
-Two conditions produce a documented SKIP rather than a failure, because the material
-is excluded from version control by policy: the character-bundle size check (when the
-bundle is absent, the asset count expectation becomes 48 instead of 49), and the
-baseline-pair comparison in `Test-VerifyBuild.ps1` (when the two baseline APKs are
-absent). A skip is printed with its reason and counted separately, so a bare clone is
-green without pretending the coverage is identical to a full local run.
+Three conditions produce a documented SKIP rather than a failure, and only the
+second one can occur in a clone: the character-bundle size check (when the bundle is
+absent the asset count expectation becomes 48 instead of 49 — impossible in a clone,
+the bundle is tracked), the "exactly one differing signature entry" assertion in
+`Test-VerifyBuild.ps1` (the historical `archived-rebuilt.apk` is deliberately not
+tracked, so the comparator compares the baseline with itself instead), and the
+negative control (impossible in a clone, the official 2.7.6 sample is tracked). A
+skip is printed with its reason and counted separately, so a green result never
+pretends the coverage is identical to a full run.
 
 If an assertion fails, the usual explanation is that the tree changed, not that the
 test is stale. Check what changed before editing an expectation, and update

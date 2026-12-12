@@ -41,6 +41,29 @@ Exactly one verdict per class. The vocabulary is fixed:
    hash-verified; never tracked.
 5. **barred** — excluded on copyright, privacy or security grounds.
 
+### Change note, 2026-12-12: the private remote tracks payload
+
+The repository became the primary working copy for remote readers, and
+`../decisions/0009-track-the-build-inputs-in-the-private-remote.md` changed five
+verdicts in the table below. Read the table with these amendments:
+
+| Class | Was | Is now |
+|---|---|---|
+| First-party character bundle | barred (row 4) | **tracked** at `archived/decoded/assets/servants/*.zip`; the surrounding voice and model data stays barred |
+| Native libraries, `lib/` | present locally (row 2 area) | **tracked** at `archived/decoded/lib/` |
+| Baseline APK, official 2.7.6, launcher 1.0.1 | present locally | **tracked** at `baseline/`, `upstream/` |
+| apktool framework cache | regenerable, never tracked | **tracked** at `dependencies/framework/1.apk` |
+| Generated Java trees (row 6) | present locally, both | one **tracked** at `reference/source/`; the jadx tree without recovered names stays out |
+| Windows reserved name (row 16) | cannot be tracked | tracked as `reference/source/def/aux_.java`, with the mapping in `reference/source-index.tsv` |
+
+Two statements in the table are now false and are corrected here rather than
+silently: row 15 says the largest tracked file is 2.18 MB and that nothing tracked
+exceeds the 8 MiB hygiene limit — the tracked payload includes a 74.34 MB APK and a
+47.4 MB bundle, which `repo-hygiene.py` reports as `tracked-by-design`; and row 4's
+parenthetical that the bundle is supplied from the archive is now only the fallback
+path. Every other verdict, and the reasoning behind it, still holds: the tracked
+payload is private, unlicensed and not redistributed.
+
 | # | Class | Verdict | Reasoning |
 |---|---|---|---|
 | 1 | APK files (official 2.7.6, official launcher 1.0.1, `archived.apk`, `archived-rebuilt.apk`; 5 files, 243 MB) `[verified]` | **5 barred** | Vendor builds under copyright; the rebuilt pair is additionally a 74 MB installable artefact. The rebuild is reproducible (`regenerable`) and the vendor APKs are held from their own distribution channel. Local archive: `<local-archive>/baseline/` and `<local-archive>/upstream/`. |
@@ -130,14 +153,14 @@ Measured against the real tree at the end of this pass, on Windows, with the
 | Total size those files occupy in the working tree | **about 146.7 MB (139.86 MiB)** |
 | Of which `archived/decoded/` (the frozen apktool project) | 18,652 files |
 | Of which `archived/README.md` | 1 file |
-| Of which authored documentation, data, tooling and tests | 74 files |
+| Of which authored documentation, data, tooling, tests and experiments | 156 files |
 | Files excluded by `.gitignore` | 7,348 at the time of measurement, plus everything already relocated to the local archive |
-| Largest tracked file | 2.18 MB (`kotlin/collections/o.smali`) |
-| Tracked files by extension | 16,160 `.smali` (120.08 MB), 1,488 `.xml` (2.59 MB), 867 `.png` (13.72 MB), 21 `.py`, 27 `.md`, 9 `.json`, 5 `.ps1`, 8 `.kotlin_module` |
-| Tracked files above 4 MB | 0 |
-| Tracked files carrying a binary/credential extension | 1 — `archived/decoded/original/META-INF/CERT.RSA`, the documented public-certificate carve-out |
-| `git ls-files` (index) | 18,727 files, staged for the initial commit |
-| Commits on `main`, remotes configured | no remote; nothing pushed |
+| Largest tracked file | 74.34 MB (`baseline/archived.apk`) — see the change note in §2 |
+| Tracked files by extension | 16,160 `.smali` (120.1 MB), 7,782 `.java` (46.7 MB, the generated reference tree), 1,490 `.xml` (2.6 MB), 867 `.png` (13.7 MB), 82 `.md`, 52 `.json`, 22 `.py`, 16 `.ps1`, 10 `.so` (2.5 MB), 4 `.apk` (168.7 MB) |
+| Tracked files above 4 MB | 5 — `baseline/archived.apk` (74.34 MB), `upstream/official-2.7.6.apk` (72.34 MB), the character bundle (47.4 MB), `upstream/official-launcher-1.0.1-962.apk` (18.0 MB), `dependencies/framework/1.apk` (4.04 MB). All five are reported as `tracked-by-design` by `repo-hygiene.py` |
+| Tracked files carrying a binary/credential extension | 16 — 4 `.apk`, 1 `.zip` (the character bundle), 10 `.so` (the native libraries), and `archived/decoded/original/META-INF/CERT.RSA`, the documented public-certificate carve-out. No keystore, key or token |
+| `git ls-files` (index) | 26,603 files, 407,867,804 B (measured 2026-12-12 after the payload decision) |
+| Commits on `main`, remotes configured | one remote, `origin`, a private GitHub repository; see `../../README.md` §"Scope and legal position" |
 
 The size is dominated by one decision, §5 of the verdict table: the frozen smali
 and resource tree. If the repository ever needs to be small, the available lever

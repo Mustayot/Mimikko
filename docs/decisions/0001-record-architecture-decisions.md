@@ -70,7 +70,9 @@ Rules:
   subject, and every edit touches the whole file, so review of one decision re-reads
   all of them.
 - **A wiki or an external issue tracker.** Rejected: the material must travel with the
-  clone, and there is no remote; external documents are the first thing to rot.
+  clone (there was no remote when this was decided, and the private one that exists
+  now is not a place for a second copy of the record); external documents are the
+  first thing to rot.
 - **No records at all, on the grounds that the repository is a research archive.**
   Rejected: the tracking and exclusion policy is exactly the kind of choice a future
   reader will otherwise reverse by accident.

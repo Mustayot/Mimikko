@@ -16,42 +16,56 @@ times; that frozen result is what `archived/` contains
 
 ## Read this first
 
-Two facts decide whether you can do anything with this checkout.
+Three facts decide whether you can do anything with this checkout.
 
-1. **The tracked tree alone is not buildable.** Ten third-party native libraries
-   and the 47.4 MB first-party character bundle are excluded from version control
-   by policy. A build needs them restored from an out-of-Git local archive first,
-   via `tools/build/rebuild.ps1 -StageAssets` (ADR
-   `docs/decisions/0004-non-distributable-inputs-come-from-a-local-archive.md` and
-   `docs/decisions/0006-native-libraries-are-excluded-from-version-control.md`).
-   The build script refuses to run without them rather than producing an APK that
-   is silently different from the reference baseline.
-2. **This is unlicensed third-party material, kept for interoperability research.**
+1. **This checkout is the primary working copy, and it is almost self-contained.**
+   The frozen apktool project, the character bundle, the ten native libraries, the
+   reference baseline APK, the apktool framework cache and one generated Java tree
+   are all tracked here. What a *rebuild* still needs from outside is a JDK 17 and
+   the pinned apktool/signer jars, which `tools/build/provision-toolchain.ps1`
+   downloads and hash-checks. Nothing else has to be restored from a private
+   machine's disk any more (ADR
+   `docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md`).
+2. **The Java tree is a reading aid, not source code.** `reference/source/` is
+   jadx output with recovered class names: 7,639 files that do not compile, with
+   hard-coded resource ids and unstructured control flow. The buildable artefact is
+   `archived/decoded/`, an apktool project. `reference/README.md` says which is
+   which, and `docs/research/modernization-feasibility.md` §3 says why the Java
+   cannot be compiled.
+3. **This is unlicensed third-party material, kept for interoperability research.**
    None of the application code, resources, models, textures or voice audio in
-   `archived/` was written by this project, and none of it is MIT-licensed or
-   otherwise granted to you. Read `THIRD_PARTY_NOTICES.md` before you copy,
-   publish, distribute or install anything from this repository. There is no
-   release, no binary download and no remote; see "Scope and legal position".
+   `archived/`, `baseline/`, `upstream/` or `reference/` was written by this
+   project, and none of it is MIT-licensed or otherwise granted to you. The remote
+   is private, there is no release, no binary download and no mirror. Read
+   `THIRD_PARTY_NOTICES.md` before you copy, publish, distribute or install
+   anything from this repository.
 
-Everything that can be checked without those two dependencies — reading the
-documentation, running the analysis tools, running the structural tests, scanning
-for policy violations — works from a bare clone.
+Everything that can be checked without a JDK — reading the documentation, browsing
+the Java reference tree, running the analysis tools, running the structural tests,
+scanning for policy violations — works from a bare clone, offline.
+
 
 ## What is tracked and what is not
 
-| Tracked in Git | Not tracked (lives in the local archive) |
+| Tracked in Git | Not tracked |
 |---|---|
-| The frozen apktool project `archived/decoded/`: 16,160 smali files across four dex roots, 2,353 resource files, `AndroidManifest.xml`, `apktool.yml`, `META-INF/`, `original/`, `unknown/`, `kotlin/` | The character bundle `assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (49,705,224 B) |
-| The documentation in `docs/` (architecture, research, development, decisions) | The ten native libraries under `lib/` (`armeabi-v7a`, `x86` only) |
-| The derived data in `data/` (class-name map, deobfuscation rules, endpoint contracts) | The baseline and official APKs, the apktool framework cache, the toolchain jars |
-| The tooling in `tools/` and the tests in `tests/` | The two 7,639-file Java trees produced by jadx and by the de-obfuscation renamer |
-| The root policy files: this README, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `.gitignore`, `.gitattributes`, `.editorconfig` | Screenshots, logcat dumps, UI dumps, extracted Live2D models, textures and voice audio, and 228 superseded one-shot scripts |
+| The frozen apktool project `archived/decoded/`: 16,160 smali files across four dex roots, 2,353 resource files, `AndroidManifest.xml`, `apktool.yml`, `META-INF/`, `original/`, `unknown/`, `kotlin/` | The rebuilt APK copies (`archived-rebuilt.apk`, the v01–v18 patch line) |
+| Its build inputs: the character bundle `assets/servants/acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip` (49,705,224 B) and the ten native libraries under `lib/` (`armeabi-v7a`, `x86`) | Toolchain binaries: `apktool.jar`, `uber-apk-signer.jar`, platform-tools, the JDK |
+| `reference/source/` — the 7,639-file generated Java tree with recovered class names — plus `reference/source-index.tsv` and the curated `reference/annotated/` | The jadx tree without recovered names (regenerable; the obfuscated identifiers live in `data/mappings/`) |
+| `baseline/archived.apk` (the reference of every comparison), `upstream/official-2.7.6.apk` and `upstream/official-launcher-1.0.1-962.apk` | `archived-rebuilt.apk`, the intermediate mother build, and the v01–v18 patched APKs |
+| `dependencies/framework/1.apk`, the apktool framework cache the build decodes against | Any keystore, key or signing credential |
+| The documentation in `docs/`, the derived data in `data/`, the tooling in `tools/`, the tests in `tests/`, the reconstruction experiments in `experiments/` | Screenshots, logcat dumps, UI dumps, the `.venv`, `node_modules`, build caches, the SQLite code index |
+| The root policy files: this README, `AGENTS.md`, `CONTRIBUTING.md`, `SECURITY.md`, `THIRD_PARTY_NOTICES.md`, `.gitignore`, `.gitattributes`, `.editorconfig` | Device evidence and raw research notes that carry runtime identifiers or absolute personal paths |
 
 Measured effect of that policy `[verified]` on 2026-12-12 with
-`git ls-files`: **18,727 files, about 146.7 MB (139.86 MiB)**, of which
-18,653 files are the frozen apktool project and 74 files are the documentation, data, tooling and tests
-authored here. The rules that produce those numbers are in `.gitignore`, and the
-per-class reasoning is in `docs/development/third-party-material.md`.
+`git ls-files`: **26,603 files, 407,867,804 bytes (407.9 MB / 389.0 MiB)**, of which
+18,664 are the frozen apktool project, 7,783 are the reference tree and 156 are the
+documentation, data, tooling, tests, experiments and root policy files. 15 of the
+tracked files are APK/ZIP/SO payload entries and account for 225 MB of that total.
+The rules that produce those numbers are in `.gitignore`, the payload decision is
+`docs/decisions/0009`, and the per-class reasoning is in
+`docs/development/third-party-material.md`.
+
 
 ## Repository map
 
@@ -59,14 +73,18 @@ per-class reasoning is in `docs/development/third-party-material.md`.
 |---|---|---|
 | `archived/decoded/` | The frozen apktool project of the legacy build: smali bytecode, resources, manifest. No Java sources, no Gradle project. | Change or read the program itself. `archived/README.md` explains what it is and what cannot be reproduced. |
 | `archived/README.md` | What the archive is, its lineage, its build, its measured facts, its retired scripts. | Understand the frozen tree before touching it. |
+| `reference/` | The generated Java reading of the same classes: `source/` (7,639 files), `source-index.tsv` (Java file → smali class), `annotated/` (141 files with descriptor, recovered name and member symbols in the header). **Not source code, not buildable.** | Read the program as Java instead of smali. Begin with `reference/README.md` and `annotated/`. |
+| `baseline/archived.apk` | The reference build the rebuild is compared against. 77,954,996 B, SHA-256 `a71335e7…756207`. | Run the acceptance gate. `baseline/README.md`. |
+| `upstream/` | The two official vendor samples: 2.7.6 (the comparator's negative control) and the 1.0.1 plug-in launcher. | Cross-version comparison. `upstream/README.md`. |
+| `dependencies/framework/1.apk` | The apktool framework cache `apktool b` resolves against; `apktool.yml` pins `usesFramework.ids: [1]`. | Build offline without seeding a cache. `dependencies/README.md`. |
 | `docs/architecture/` | Six documents describing the program as it is: application lifecycle, launcher subsystem, Live2D rendering, character assets, network and protocols, and an overview that indexes the rest. | Learn how the application works. Begin with `docs/architecture/overview.md`. |
 | `docs/research/` | Nine documents of investigation results: version lineage, patch history and defects, de-obfuscation, asset formats and encryption, offline feasibility, modernization feasibility, platform compatibility and security, the upstream 4.x study, and the evidence index. | Find out what was proven, what was only reasoned, and what is still open. |
 | `docs/development/` | The engineering standards and procedures: environment, build, testing, documentation style, tool conventions, legacy policy, known limitations, secrets policy, third-party verdicts, external dependencies. | Set up a host and run the build chain. Begin with `docs/development/README.md`. |
-| `docs/decisions/` | Architecture decision records, `0001`–`0006`. | Know why the repository is shaped this way. |
+| `docs/decisions/` | Architecture decision records, `0001`–`0009`, including `0009`, which reverses the payload exclusions of `0003`, `0004` and `0006` for this private remote. | Know why the repository is shaped this way. |
 | `data/mappings/` | The de-obfuscation deliverable: 4,219 obfuscated classes mapped, 3,645 recovered names, the rules that derive them, plus a keyword index. | Look up what an obfuscated class actually is. |
 | `data/contracts/` | Interface and data contracts extracted from the code: Retrofit endpoints, servant beans, status constants, asset formats. | Work on the network layer or the asset format without re-reading smali. |
 | `tools/` | Sixteen retained tool entry points in five categories (`build`, `analysis`, `device`, `assets`, `verification`), each with a documented interface and a recorded verification status. 228 superseded one-shot scripts were relocated out of the repository. | Run an analysis or a build. `tools/README.md` is the inventory. |
-| `tests/build/` | Three offline smoke-test scripts that guard the frozen tree and the comparison tooling: 57 + 11 checks (1 documented skip while the excluded native libraries are not staged in), no JDK, no network, no device. | Confirm nothing drifted. |
+| `tests/build/` | Three offline smoke-test scripts that guard the frozen tree and the comparison tooling: 72 + 12 checks, no skip in a clone, no JDK, no network, no device. | Confirm nothing drifted. |
 | `SECURITY.md` | How to report a security problem, and which risks are accepted by design. | Report a vulnerability or check the accepted-risk list. |
 | `THIRD_PARTY_NOTICES.md` | What in this repository belongs to somebody else, under which terms. | Before you reuse anything. |
 
@@ -77,14 +95,16 @@ named beside them. Nothing in this section was inferred.
 
 | Check | Command | Result |
 |---|---|---|
-| Rebuild | `tools/build/rebuild.ps1 -StageAssets` | exit 0, 75–119 s across runs, output 77,765,294 B |
+| Rebuild | `tools/build/rebuild.ps1` | exit 0, 75–119 s across runs, output 77,765,294 B. `-StageAssets` is no longer needed: the bundle and the libraries are in the tree |
 | Payload comparison against the archived baseline | `tools/build/verify-build.ps1` | `result=PASS`: 0 payload content mismatches and 0 non-signature entries unique to either side. The reference holds 2,393 entries and the unsigned candidate 2,390; the three-entry gap is exactly `META-INF/MANIFEST.MF`, `META-INF/ANDROIDD.SF` and `META-INF/ANDROIDD.RSA`, which signing writes. The tool reports signature entries in their own counters (`signature_only_in_reference`), not in `only_in_*`, which is why `entries_hashed` is 2,393 while `candidate_entries` is 2,390. |
 | Determinism | two independent rebuilds, compared with each other | identical payloads |
-| Negative control | baseline against the official 2.7.6 build | 4,658 differences reported, i.e. the comparator does not pass everything |
+| Negative control | baseline against the official 2.7.6 build (both tracked; asserted by `tests/build/Test-VerifyBuild.ps1`) | 4,658 differences reported, i.e. the comparator does not pass everything |
 | Signing | `tools/build/sign-apk.ps1` with a freshly generated keystore outside the repository | v1, v2 and v3 signatures verify |
 | Class-name map reproduction | `tools/analysis/deobfuscation-map.py map` then `verify` | map reproduced exactly: 4,219 obfuscated classes, 3,645 recovered (86.39 %); `verify` reports PASS with 0 problems |
-| Structural and comparator tests | `tests/build/run-all.ps1` | exit 0, 57 + 11 checks, 1 documented skip |
-| Repository hygiene | `tools/verification/repo-hygiene.py` | exit 0: 0 errors, 0 warnings, 890 findings classified as vendored (all of them inside `archived/decoded/`), 18,740 files scanned |
+| Structural and comparator tests | `tests/build/run-all.ps1` | exit 0, 72 + 12 checks, 0 skips |
+| Repository hygiene | `tools/verification/repo-hygiene.py` | exit 0: 0 errors, 0 warnings, 906 findings classified as vendored (inside `archived/decoded/` and the generated `reference/` tree) and 7 as tracked-by-design (the payload in section "What is tracked"), 26,599 files scanned |
+| Auxiliary files verified | `Get-FileHash` over the bundle, the baseline, both official samples and the framework cache | every SHA-256 equals the value pinned in `docs/development/external-assets-and-dependencies.md` §3 |
+| Remote | `git ls-remote origin` and the GitHub API | private repository, `main` at the commit named in "Scope and legal position" |
 
 Toolchain actually used: apktool 2.9.3 on Eclipse Temurin JDK 17.0.20.1, with
 uber-apk-signer 1.3.0. Every script was executed on Windows PowerShell 5.1.
@@ -105,7 +125,7 @@ Windows PowerShell 5.1. No JDK, no Android SDK, no network.
 # 1. Confirm the interpreter.
 python --version
 
-# 2. Guard the frozen tree and the comparison tooling. 57 + 11 checks, offline.
+# 2. Guard the frozen tree and the comparison tooling. 72 + 12 checks, offline.
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\build\run-all.ps1
 
 # 3. Scan the working tree for policy violations: drive letters, absolute user
@@ -120,22 +140,23 @@ python tools\verification\repo-hygiene.py
 `pwsh -File <script>` is the equivalent invocation once PowerShell 7 is installed;
 the scripts are written for both editions but only 5.1 is proven.
 
-To rebuild the APK you need three more things: JDK 17, the out-of-Git local
-archive, and the pinned toolchain. Then:
+To rebuild the APK you need two more things: a JDK 17 and the pinned toolchain. The
+character bundle, the native libraries, the framework cache and the reference
+baseline are all in this checkout, so no local archive is required. Then:
 
 ```powershell
 # 5. Fetch and verify the pinned toolchain into a git-ignored cache.
 #    Verify-only afterwards with -Check; neither mode writes into tracked paths.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\provision-toolchain.ps1
 
-# 6. Build. JAVA_HOME must point at a JDK 17; -StageAssets copies the excluded
-#    character bundle and native libraries in from the local archive.
+# 6. Build. JAVA_HOME must point at a JDK 17. No staging step is needed; the build
+#    refuses to run rather than produce an APK that is not comparable to the baseline.
 $env:JAVA_HOME = '<jdk-17-home>'
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\rebuild.ps1 -StageAssets
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\rebuild.ps1
 
-# 7. Compare the result with the reference baseline. This is the acceptance gate.
+# 7. Compare the result with the reference baseline. This is the acceptance gate;
+#    -ReferenceApk defaults to the tracked baseline/archived.apk.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\verify-build.ps1 `
-  -ReferenceApk <local-archive>\baseline\archived.apk `
   -CandidateApk tools\build\.cache\out\v19-unsigned.apk
 ```
 
@@ -148,7 +169,7 @@ precondition and what to do when one fails, is in that document.
 - `docs/development/README.md` — index of the development documents.
 - `docs/development/environment-setup.md` — the exact toolchain, where each piece
   comes from and how to verify it.
-- `docs/development/build-guide.md` — provision, stage, rebuild, sign, verify.
+- `docs/development/build-guide.md` — provision, rebuild, sign, verify.
 - `docs/development/testing-and-verification.md` — every executable check, what it
   proves and what none of them proves.
 - `docs/development/known-limitations.md` — the honest open-issues table.
@@ -156,6 +177,8 @@ precondition and what to do when one fails, is in that document.
   the other five architecture documents.
 - `docs/research/evidence-index.md` — where the underlying evidence lives, and
   which of it is deliberately outside Git.
+- `reference/README.md` — what the generated Java tree is, how to trace a file back
+  to its smali class, and what it cannot do.
 - `docs/decisions/0001-record-architecture-decisions.md` — how a decision gets
   recorded here.
 - `AGENTS.md` — the entry point for an AI agent working in this repository.
@@ -165,10 +188,10 @@ precondition and what to do when one fails, is in that document.
 
 This repository exists to record reverse-engineering research on a discontinued
 Android application: what the program does, how it is built, what can be
-reconstructed from it, and where the reconstruction stops. It is a private,
-research-only working tree with no remote, no releases and no binaries
-(`git ls-files` holds 18,727 text and resource files, 139.86 MB; no remote is
-configured and nothing has been pushed `[verified]`).
+reconstructed from it, and where the reconstruction stops. It is a **private**,
+research-only working copy: one remote, no releases, no mirror and no download
+(`git ls-files` holds 26,603 files, 407,867,804 B, of which 225 MB is vendor
+payload; the remote is `origin`, a private GitHub repository `[verified]`).
 
 It is **not** a redistribution of the application. The application, its resources,
 its Live2D models and textures, its voice recordings and the SDKs embedded in it
@@ -181,9 +204,13 @@ to redistribute it. Class-by-class verdicts and the reasoning behind each are in
 `THIRD_PARTY_NOTICES.md`.
 
 Deliberately out of scope, permanently: producing further patched APK versions,
-publishing or uploading this tree, and modifying the read-only historical workspace
-the material was migrated from. See `docs/development/legacy-implementation-policy.md`
-and `docs/decisions/0002-archived-is-the-frozen-legacy-baseline.md`.
+making this repository public or mirrored anywhere, and modifying the read-only
+historical workspace the material was migrated from. The conditions under which the
+vendor payload is tracked are part of the decision record, not a preference: a
+public remote would break them. See
+`docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md`,
+`docs/development/legacy-implementation-policy.md` and
+`docs/decisions/0002-archived-is-the-frozen-legacy-baseline.md`.
 
 ## Sources
 
@@ -205,5 +232,10 @@ and `docs/decisions/0002-archived-is-the-frozen-legacy-baseline.md`.
   their output keys.
 - `tools/README.md` — retained entry points and their verification status.
 - `tests/build/README.md`, `tests/build/run-all.ps1` — test inventory and counts.
+- `reference/README.md`, `baseline/README.md`, `upstream/README.md`,
+  `dependencies/README.md` — what each tracked payload directory is for, with the
+  hashes that identify the files.
+- `docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md` — why the
+  payload is tracked and under which conditions.
 - `.gitignore` — the tracking policy that produces the numbers in "What is
   tracked".

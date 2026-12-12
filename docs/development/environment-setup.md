@@ -70,7 +70,8 @@ the weakest link in the chain, because only the extracted `adb.exe` is verified.
 
 ## 4. The local archive
 
-The toolchain is provisioned; the archive is not. It holds material that cannot be
+The toolchain is provisioned; the archive is not. It holds material that cannot be,
+or need not be,
 redistributed and it lives **outside** the working tree, because it is somebody
 else's product, asset or private data:
 
@@ -98,6 +99,8 @@ anything else. Read that line: a stale default is the most common cause of a bui
 that cannot find its inputs. Sizes, hashes and per-item provenance are in
 `external-assets-and-dependencies.md`; the behaviour when a required item is absent
 is in `build-guide.md` §5.
+
+Until ADR `0009-track-the-build-inputs-in-the-private-remote.md`, everything in the archive was needed before anything could be built or compared. The part a rebuild and a comparison need — the character bundle, the ten native libraries, the framework cache, the baseline APK, the two official samples and one generated Java tree — is now tracked in this repository, so the archive is a fallback for older checkouts and the store for what is still deliberately out of Git (device evidence, the second Java tree, the rebuilt APK copies, the historical versions).
 
 ## 5. Environment variables
 

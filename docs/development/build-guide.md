@@ -12,13 +12,16 @@ Run everything from the repository root, in Windows PowerShell.
 | Stage | What it does | Command | Writes to |
 |---|---|---|---|
 | 1. Provision | Downloads and hash-verifies apktool, uber-apk-signer and platform-tools | `tools/build/provision-toolchain.ps1` | `tools/build/.cache/toolchain/` (git-ignored) |
-| 2. Stage | Copies the excluded character bundle and the ten native libraries from the local archive into `archived/decoded/` | `tools/build/rebuild.ps1 -StageAssets` (implicit) | `archived/decoded/assets/servants/`, `archived/decoded/lib/` (both git-ignored) |
+| 2. Stage | Copies the character bundle and the ten native libraries into `archived/decoded/` **if they are absent**; both are tracked, so this stage is a no-op in a clone | `tools/build/rebuild.ps1 -StageAssets` (only for a checkout that lacks them) | `archived/decoded/assets/servants/`, `archived/decoded/lib/` |
 | 3. Rebuild | Runs `apktool b --force-all` over the decoded tree | `tools/build/rebuild.ps1` | `tools/build/.cache/out/v19-unsigned.apk`, `tools/build/.cache/logs/` |
 | 4. Sign | zipaligns and signs the unsigned APK with an external keystore | `tools/build/sign-apk.ps1` | `tools/build/.cache/out/signed/` |
 | 5. Verify | Compares the candidate against the baseline, entry by entry | `tools/build/verify-build.ps1` | stdout summary (optionally `-OutFile`) |
 
 Stages 2 and 3 are one command on purpose: staging without building is never what
-you want, and a build without the staged inputs is refused anyway.
+you want, and a build without those inputs is refused anyway. With the payload
+tracked (`../decisions/0009-track-the-build-inputs-in-the-private-remote.md`), stage
+2 normally does nothing: `rebuild.ps1` reports `character_bundle=PRESENT-IN-TREE`
+and `native_libs=PRESENT-IN-TREE`.
 
 ## 2. Preconditions
 
@@ -27,8 +30,8 @@ you want, and a build without the staged inputs is refused anyway.
 | 1 | JDK 17 at `JAVA_HOME` or `-JavaHome` | `& "$env:JAVA_HOME\bin\java.exe" -version` |
 | 2 | Pinned toolchain present and hash-correct | `provision-toolchain.ps1 -Check` |
 | 3 | `archived/decoded/` intact: `AndroidManifest.xml`, `apktool.yml`, `smali/`, `res/` | `tests/build/run-all.ps1` |
-| 4 | Local archive resolvable, with `assets/servants/` and `dependencies/lib/` populated | read the `local_archive=` line `rebuild.ps1` prints |
-| 5 | For stage 5 only: the reference baseline APK | `<local-archive>/baseline/archived.apk` exists |
+| 4 | `archived/decoded/assets/servants/*.zip` (49,705,224 B) and `archived/decoded/lib/` (ten `.so`) present — both tracked; a local archive is only a fallback | `rebuild.ps1` reports `PRESENT-IN-TREE`, or stage them with `-StageAssets` and read the `local_archive=` line it prints |
+| 5 | For stage 5 only: the reference baseline APK | `baseline/archived.apk` exists; `-ReferenceApk` defaults to it |
 | 6 | For stage 4 only: a keystore outside the repository | `sign-apk.ps1` refuses one inside the tree |
 
 Chapter-and-verse on the toolchain, the archive layout and the environment variables
@@ -41,9 +44,10 @@ is in `environment-setup.md`.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\provision-toolchain.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\provision-toolchain.ps1 -Check
 
-# Stage 2+3 — stage the excluded inputs and rebuild.
+# Stage 2+3 — rebuild. The payload is tracked, so no staging is needed; add
+# -StageAssets only for a checkout that lacks the bundle or lib/.
 $env:JAVA_HOME = '<jdk-17-home>'
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\rebuild.ps1 -StageAssets
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\rebuild.ps1
 
 # Stage 4 — sign. The keystore must live outside the repository; the passwords come
 # from the environment so they never appear in a command line or a file.
@@ -53,9 +57,9 @@ $env:MIMIKKO_KEYSTORE_PASS     = '<secret>'
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\sign-apk.ps1 `
   -Apk tools\build\.cache\out\v19-unsigned.apk
 
-# Stage 5 — compare payload against the baseline. This is the acceptance gate.
+# Stage 5 — compare payload against the baseline. This is the acceptance gate;
+# -ReferenceApk defaults to the tracked baseline/archived.apk.
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\build\verify-build.ps1 `
-  -ReferenceApk <local-archive>\baseline\archived.apk `
   -CandidateApk tools\build\.cache\out\signed\v19-unsigned-aligned-signed.apk
 ```
 
@@ -101,11 +105,11 @@ Equivalence is judged entry by entry. That is what `verify-build.ps1` and
 | `apktool.jar not found. Run tools/build/provision-toolchain.ps1 first` | Toolchain cache empty or moved | Provision, or pass `-ApktoolJar <path>`. |
 | `apktool … has the wrong SHA-256` from `-Check` | The cached jar is not the verified bytes | Delete it and re-run the provisioner with `-Force`. |
 | `apktool project root not found at '…'` or `missing 'smali'` | Wrong working tree, or `archived/decoded/` was damaged | Run `tests/build/run-all.ps1`; it names the missing path. Restore from the archive. |
-| `Native library directory is missing … Re-run with -StageAssets` | `archived/decoded/lib/` is excluded from Git and the archive copy was not staged | Re-run with `-StageAssets`, and confirm `<local-archive>/dependencies/lib/` holds ten `.so` files. |
+| `Native library directory is missing … Re-run with -StageAssets` | `archived/decoded/lib/` was deleted from the working tree; it is tracked | Restore it from `baseline/archived.apk` (§6.3 of `external-assets-and-dependencies.md`), or re-run with `-StageAssets` against an archive copy. |
 | `Expected 10 native libraries … found N` | A partial copy of `lib/` | Re-extract all ten from the baseline APK; the per-file hashes are in `external-assets-and-dependencies.md` §6.3. |
-| `Required first-party asset is missing … Re-run with -StageAssets` | The 47.4 MB character bundle is excluded from Git | Re-run with `-StageAssets`; the archive copy must be 49,705,224 bytes. |
+| `Required first-party asset is missing … Re-run with -StageAssets` | The 47.4 MB character bundle was deleted from the working tree; it is tracked | Restore a copy whose SHA-256 is `38c4f3a3…f60a80` and whose size is exactly 49,705,224 bytes, or re-run with `-StageAssets`. |
 | `Character bundle … is N bytes, expected 49705224` | Truncated or wrong bundle | Replace it. The build refuses rather than shipping a non-equivalent payload. |
-| `apktool framework 1.apk not found` | No framework cache in the archive and none in the toolchain cache | Place `<local-archive>/dependencies/framework/1.apk`, or pass `-FrameworkDir <dir>`. It is a regenerable apktool cache. |
+| `apktool framework 1.apk not found` | No framework cache in the toolchain cache, in `dependencies/framework/`, or in the archive | Tracked copy: `dependencies/framework/1.apk`. If it is gone, restore that file (SHA-256 `6dffc771…3a779`) or pass `-FrameworkDir <dir>`. |
 | `apktool exited with code N` (exit 2) | Assembly failure — a broken smali edit, or a missing resource | Read the printed `build_log=` path. The log is the only useful artefact of a failed build. |
 | `apktool reported success but produced no output APK` | Silently failed write, usually a locked or read-only output directory | Check the output directory permissions; delete the target and retry. |
 | `2,340 unexpected files under archived/decoded/` | `apktool b` 2.9.x writes intermediates into `<project>/build/` | None if you used `rebuild.ps1`: it prints `intermediate_dir=REMOVED-AFTER-BUILD`. If `build/` pre-existed, it is left alone by design — clean it yourself and re-run. |

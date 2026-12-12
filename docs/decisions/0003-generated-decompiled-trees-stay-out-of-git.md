@@ -1,6 +1,6 @@
 # 0003. Generated decompiled trees stay out of Git
 
-- Status: Accepted
+- Status: Accepted; superseded in part by `0009-track-the-build-inputs-in-the-private-remote.md` (one of the two trees is now tracked at `reference/source/`; the jadx tree still stays out)
 - Date: 2026-12-12
 
 ## Context

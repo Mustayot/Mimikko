@@ -16,13 +16,47 @@
     <string name="fixture_missing">Simulate missing audio on next reactions</string>
     <string name="fixture_back">Back to setup</string>
     <string name="bird_settings">Test bird settings</string>
-    <string name="bird_help">Original substitute, not restored artwork. On Home, tap the head to chirp or wake, or the belly to sleep. Spread two fingers on the bird for teal, pinch for plum.</string>
+    <string name="bird_help">Original substitute. Tap the head for +1 bond and −1 energy. Every 3 bond gains a level. At zero energy the next tap rests. Tap the belly to rest and refill, then tap to wake. Spread or pinch for teal or plum.</string>
     <string name="bird_sleep">Sleep or wake</string>
     <string name="bird_return">Return to character page</string>
     <string name="bird_omit">Simulate missing renderer</string>
     <string name="bird_plum">Plum feathers</string>
-    <string name="bird_owl">Night owl and two-note call</string>
+    <string name="bird_owl">Night owl instead of finch</string>
     <string name="bird_cape">Travel cape instead of scarf</string>
+    <string name="bird_hoot">Two-note hoot instead of chirp</string>
+    <string name="local_status">%1$s %2$s · On this device\n%3$s</string>
+    <string name="local_progress">%1$s · Lv. %2$d\nBond %3$d · Energy %4$d/%5$d · Feathers %6$d</string>
+    <string name="local_edit">Edit profile and bird nickname</string>
+    <string name="local_retry">Reload local profile</string>
+    <string name="local_name">Your display name</string>
+    <string name="local_guest">Guest</string>
+    <string name="local_avatar">☾ Moon avatar instead of ☀ sun</string>
+    <string name="local_nickname">Bird nickname (text only)</string>
+    <string name="local_finch">Finch</string>
+    <string name="local_owl">Night owl</string>
+    <string name="local_claim">Collect a feather for level %1$d</string>
+    <string name="local_no_reward">One feather per new level</string>
+    <string name="local_catalog">Local collection · choose to apply</string>
+    <string name="local_usable">%1$s · Free</string>
+    <string name="local_missing">%1$s · No recording included</string>
+    <string name="local_unavailable">%1$s · No authorized pack available</string>
+    <string name="local_hidden">Turn off simulated renderer loss first.</string>
+    <string name="local_failure">Could not read or save the local profile. Check storage and reopen Home.</string>
+    <!-- CompanionState.Item order -->
+    <string-array name="local_items">
+        <item>Sun avatar</item>
+        <item>Moon avatar</item>
+        <item>Finch</item>
+        <item>Night owl</item>
+        <item>Scarf</item>
+        <item>Cape</item>
+        <item>Plum</item>
+        <item>Teal</item>
+        <item>Chirp</item>
+        <item>Two-note hoot</item>
+        <item>Spoken nickname</item>
+        <item>Classic character pack</item>
+    </string-array>
     <string name="bird_mute">Mute bird calls</string>
     <string name="bird_failed">Could not switch birds. Previous look kept.</string>
     <string name="bird_missing_clip">Simulate a missing clip when switching looks</string>

@@ -72,7 +72,7 @@ final class HomeFigure extends FigureView {
                 if (!home.canReact()) gesture.cancel();
                 switch (gesture.up(x, y, event.getEventTime())) {
                     case HEAD: performClick(); break;
-                    case BODY: tap(Hit.BODY); break;
+                    case BODY: if (home.canTap()) tap(Hit.BODY); break;
                     case TEAL: home.setTeal(true); break;
                     case PLUM: home.setTeal(false); break;
                     default: break;
@@ -92,7 +92,12 @@ final class HomeFigure extends FigureView {
 
     @Override
     public boolean performClick() {
-        return home.canReact() && super.performClick();
+        return home.canTap() && super.performClick();
+    }
+
+    @Override
+    void reacted(ReactionController.Motion motion) {
+        home.reacted(motion);
     }
 
     @Override
@@ -106,7 +111,7 @@ final class HomeFigure extends FigureView {
 
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
-        if (action == R.id.bird_sleep) return home.canReact() && tap(Hit.BODY);
+        if (action == R.id.bird_sleep) return home.canTap() && tap(Hit.BODY);
         if (action == R.id.bird_settings && home.canReact()) {
             home.showPage(HomePages.SERVICE);
             return true;

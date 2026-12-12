@@ -37,6 +37,27 @@
             android:text="@string/bird_help"
             android:textColor="#513947"
             android:textSize="16sp" />
+        <TextView
+            android:id="@+id/local_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#45243D"
+            android:textSize="18sp" />
+        <Button
+            android:id="@+id/local_edit"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/local_edit" />
+        <Button
+            android:id="@+id/local_claim"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/local_no_reward" />
+        <Button
+            android:id="@+id/local_catalog"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/local_catalog" />
         <CheckBox
             android:id="@+id/bird_owl"
             android:layout_width="match_parent"
@@ -55,6 +76,12 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="@string/fixture_alternate" />
+        <CheckBox
+            android:id="@+id/bird_hoot"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/bird_hoot" />
         <CheckBox
             android:id="@+id/bird_mute"
             android:layout_width="match_parent"

@@ -18,7 +18,10 @@ final class CompanionStore extends SQLiteOpenHelper {
     private final SharedPreferences legacy;
 
     CompanionStore(Context context) {
-        super(context.getApplicationContext(), "companion.db", null, 1);
+        super(context.getApplicationContext(), "companion.db", null, 1, db -> {
+            // Do not let the default handler delete the profile and reseed from stale preferences.
+            throw new android.database.sqlite.SQLiteDatabaseCorruptException("Unreadable profile");
+        });
         legacy = context.getSharedPreferences("home_bird", Context.MODE_PRIVATE);
     }
 
@@ -109,8 +112,18 @@ final class CompanionStore extends SQLiteOpenHelper {
         });
     }
 
+    static final class Receipt {
+        final Progress outcome;
+        final CompanionState current;
+
+        Receipt(Progress outcome, CompanionState current) {
+            this.outcome = outcome;
+            this.current = current;
+        }
+    }
+
     /** Return the original receipt on replay, even after later actions or a character switch. */
-    Progress record(Event event) {
+    Receipt record(Event event) {
         return transaction(db -> {
             try (Cursor row = db.rawQuery("SELECT bird,action,affection,energy,feathers"
                     + " FROM events WHERE id=?", new String[] {event.id})) {
@@ -118,7 +131,8 @@ final class CompanionStore extends SQLiteOpenHelper {
                     if (!event.bird.id.equals(row.getString(0)) || !event.action.equals(row.getString(1))) {
                         throw new IllegalArgumentException("Conflicting event ID");
                     }
-                    return new Progress(row.getInt(2), row.getInt(3), row.getInt(4));
+                    return new Receipt(new Progress(row.getInt(2), row.getInt(3), row.getInt(4)),
+                            read(db));
                 }
             }
             Bird active = read(db).active;
@@ -129,7 +143,7 @@ final class CompanionStore extends SQLiteOpenHelper {
                     next.energy, next.feathers});
             db.execSQL("UPDATE birds SET affection=?,energy=?,feathers=? WHERE id=?",
                     new Object[] {next.affection, next.energy, next.feathers, event.bird.id});
-            return next;
+            return new Receipt(next, read(db));
         });
     }
 }

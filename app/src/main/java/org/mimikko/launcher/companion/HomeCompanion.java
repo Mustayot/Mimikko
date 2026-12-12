@@ -2,15 +2,10 @@ package org.mimikko.launcher.companion;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Handler;
-import android.os.Looper;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
-import android.widget.Toast;
-
-import java.util.concurrent.ForkJoinPool;
 
 import org.mimikko.launcher.assistant.ServiceCards;
 
@@ -23,9 +18,6 @@ import com.android.launcher3.Workspace;
 
 /** One underlay for one bound desktop. The service page contains controls, not a second renderer. */
 public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener {
-    private static final String OWL = "owl";
-    private static final String CAPE = "cape";
-    private static final String TEAL = "teal";
     private static final String MUTED = "muted";
     private static final String OMIT = "debug_omit_figure";
 
@@ -33,11 +25,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private final Workspace workspace;
     private final ServiceCards cards;
     private final SharedPreferences settings;
-    private final CheckBox owl, cape, teal, missingClip;
-    private final BirdSelection selection = new BirdSelection(ForkJoinPool.commonPool(),
-            new Handler(Looper.getMainLooper())::post);
-    private boolean restoring;
-    private boolean ready;
+    private final CompanionPanel panel;
+    private BirdSelection.Look bound;
     private HomeFigure figure;
     private boolean resumed;
     private boolean active;
@@ -50,15 +39,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         settings = launcher.getSharedPreferences("home_bird", Context.MODE_PRIVATE);
         View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
         controls.setSaveFromParentEnabled(false); // Preferences, not stale hierarchy snapshots.
-        owl = controls.findViewById(R.id.bird_owl);
-        cape = controls.findViewById(R.id.bird_cape);
-        teal = controls.findViewById(R.id.bird_teal);
-        missingClip = controls.findViewById(R.id.bird_missing_clip);
-        missingClip.setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
-        restoreSelection();
-        owl.setOnCheckedChangeListener((button, checked) -> select());
-        cape.setOnCheckedChangeListener((button, checked) -> select());
-        teal.setOnCheckedChangeListener((button, checked) -> select());
+        panel = new CompanionPanel(this, controls);
+        controls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
         CheckBox mute = controls.findViewById(R.id.bird_mute);
         mute.setChecked(settings.getBoolean(MUTED, false));
         mute.setOnCheckedChangeListener((button, checked) -> {
@@ -76,69 +58,50 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
         launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.service_title));
         bindFigure(!omit.isChecked());
+        panel.start();
     }
 
-    private void restoreSelection() {
-        restoring = true;
-        owl.setChecked(settings.getBoolean(OWL, false));
-        cape.setChecked(settings.getBoolean(CAPE, false));
-        teal.setChecked(settings.getBoolean(TEAL, false));
-        restoring = false;
+    boolean hasFigure() { return figure != null; }
+
+    void bindState(BirdSelection.Look look, CompanionState.Progress progress, String detail) {
+        if (figure == null || disposed) return;
+        if (bound != look) {
+            boolean announceColor = bound != null && canReact() && bound.teal != look.teal;
+            figure.applyLook(look);
+            bound = look;
+            if (announceColor) {
+                announceForAccessibility(getContext().getString(look.teal
+                        ? R.string.fixture_alternate : R.string.bird_plum));
+            }
+        }
+        figure.setProgress(progress);
+        figure.setContentDescription(detail);
+        invalidate();
     }
 
-    private void select() {
-        if (restoring || disposed || figure == null) return;
-        boolean useOwl = owl.isChecked();
-        selection.request(useOwl, cape.isChecked(), teal.isChecked(),
-                ready && missingClip.isChecked() ? () -> null
-                        : (useOwl ? Hoot::samples : Chirp::samples), next -> {
-                    if (next == null) {
-                        restoreSelection();
-                        Toast.makeText(getContext(), R.string.bird_failed, Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    boolean announceColor = ready && canReact()
-                            && settings.getBoolean(TEAL, false) != next.teal;
-                    figure.applyLook(next);
-                    ready = true;
-                    invalidate();
-                    if (announceColor) {
-                        announceForAccessibility(getContext().getString(next.teal
-                                ? R.string.fixture_alternate : R.string.bird_plum));
-                    }
-                    settings.edit().putBoolean(OWL, next.owl).putBoolean(CAPE, next.cape)
-                            .putBoolean(TEAL, next.teal).apply();
-                });
-    }
+    boolean canTap() { return canReact() && panel.idle(); }
+
+    void reacted(ReactionController.Motion motion) { panel.reacted(motion); }
 
     private void bindFigure(boolean available) {
-        owl.setEnabled(available);
-        cape.setEnabled(available);
-        teal.setEnabled(available);
-        missingClip.setEnabled(available);
         if (disposed || available == (figure != null)) return;
         if (!available) {
-            selection.cancel();
-            ready = false;
-            missingClip.setChecked(false);
-            restoreSelection();
             stop();
             figure.dispose();
             removeView(figure);
             figure = null;
-            return;
+            bound = null;
+        } else {
+            figure = new HomeFigure(getContext(), this);
+            figure.setMuted(settings.getBoolean(MUTED, false));
+            figure.setVisibility(INVISIBLE);
+            addView(figure, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         }
-        figure = new HomeFigure(getContext(), this);
-        select();
-        figure.setMuted(settings.getBoolean(MUTED, false));
-        figure.setVisibility(INVISIBLE);
-        addView(figure, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        panel.render();
     }
 
     void setTeal(boolean checked) {
-        if (canReact() && teal.isChecked() != checked) {
-            teal.setChecked(checked);
-        }
+        if (canReact()) panel.setTeal(checked);
     }
 
     void showPage(long id) {
@@ -153,7 +116,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     boolean canReact() {
         return !disposed && resumed && !com.android.launcher3.DesktopStore.hideBird(launcher)
-                && ready && figure != null && isAttachedToWindow()
+                && bound != null && figure != null && isAttachedToWindow()
                 && hasWindowFocus() && getWindowVisibility() == VISIBLE && isShown()
                 && workspace.isCompanionPageSettled() && !launcher.isWorkspaceLocked()
                 && !launcher.getDragController().isDragging()
@@ -217,7 +180,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void dispose() {
-        selection.cancel();
+        panel.dispose();
         stop();
         disposed = true;
         cards.dispose();

@@ -110,6 +110,7 @@ final class HostedWidgets {
                         item, item.container, item.screenId, item.cellX, item.cellY));
                 placed = true;
                 home.getWorkspace().addInScreen(view, item);
+                view.announceForAccessibility(home.getText(R.string.item_added_to_workspace));
             }
         } catch (RuntimeException unavailable) {
             Log.w("Widgets", "Could not complete widget placement");
@@ -170,6 +171,21 @@ final class HostedWidgets {
         if (info == null || !WidgetDrop.matches(id, host.getAppWidgetIds(), name, info.provider,
                 user, info.getProfile(), Process.myUserHandle())) return null;
         return LauncherAppWidgetProviderInfo.fromProviderInfo(home, info);
+    }
+
+    /** A missed removal or revoked grant must not leave an interactive, stale RemoteViews. */
+    void checkBindings() {
+        if (home.isWorkspaceLocked() || home.getDragController().isDragging()) return;
+        if (home.getWorkspace().getFirstMatch((candidate, view) -> {
+            if (!(candidate instanceof LauncherAppWidgetInfo)
+                    || view instanceof PendingAppWidgetHostView) return false;
+            LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) candidate;
+            try {
+                return resolve(item.appWidgetId, item.providerName, item.user) == null;
+            } catch (RuntimeException unavailable) {
+                return true;
+            }
+        }) != null) home.getModel().forceReload();
     }
 
     private AppWidgetHostView create(LauncherAppWidgetInfo item, LauncherAppWidgetProviderInfo info) {

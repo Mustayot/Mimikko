@@ -357,7 +357,14 @@ if (-not (Test-Path -LiteralPath $OutFile)) {
 }
 
 $outSize = (Get-Item -LiteralPath $OutFile).Length
-$outHash = (Get-FileHash -LiteralPath $OutFile -Algorithm SHA256).Hash.ToLowerInvariant()
+$stream = [System.IO.File]::OpenRead($OutFile)
+$hasher = [System.Security.Cryptography.SHA256]::Create()
+try {
+    $outHash = [BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-', '').ToLowerInvariant()
+} finally {
+    $hasher.Dispose()
+    $stream.Dispose()
+}
 Write-Result 'out_size' ([string]$outSize)
 Write-Result 'out_sha256' $outHash
 Write-Result 'result' 'OK'

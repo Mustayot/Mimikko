@@ -48,3 +48,7 @@ class LegacyControls(unittest.TestCase):
                                str(self.directory), "-BuildOnly", "-Check", expected=1)
         self.assertIn("apktool.status=PRESENT-BAD-HASH", result)
         self.assertNotIn("uber-apk-signer", result)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -13,7 +13,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 ### Added
 
 - Development routing, coding conventions, validation matrix and decision index.
-- Windows repository-quality workflow for hygiene and legacy smoke checks.
+- [Repository and legacy CI](docs/development/build-and-test.md#ci-and-evidence) with input checks, comparator controls and a fresh unsigned rebuild.
 
 ## Sources
 

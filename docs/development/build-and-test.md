@@ -29,7 +29,7 @@ The build smoke runner aggregates exit codes. A zero exit can include documented
 Use JDK 17 and the pinned toolchain. The required legacy payload is tracked under ADR 0009.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/provision-toolchain.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/provision-toolchain.ps1 -BuildOnly
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/rebuild.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build/verify-build.ps1 -CandidateApk tools/build/.cache/out/v19-unsigned.apk
 ```
@@ -50,7 +50,28 @@ The [Gradle experiment](../../experiments/gradle-recovery/README.md) documents t
 
 ## CI and evidence
 
-The repository-quality workflow runs hygiene and legacy structural smoke checks on Windows. It does not provision tools, rebuild, sign, upload APKs or prove device behavior. Report individual skipped assertions, not only the workflow conclusion. For all validation report revision, command, exit, scope and limitations. Do not claim a gate has run before its result exists.
+[verified] The [quality workflow](../../.github/workflows/quality.yml) runs on pull requests, pushes to `main` and manual dispatch. A newer run supersedes an older one for the same event and PR or ref. Read the job results for the **current revision**. A skipped job, canceled run or missing check supplies no evidence.
+
+### Reproduce a check
+
+Use a clean, complete Git checkout. Start at the repository root with Python 3.9+ and Git. The last two commands require Windows PowerShell 5.1; the final command also needs `JAVA_HOME` set to JDK 17 and network access on the first run unless the verified jar is in the ignored tool cache.
+
+```powershell
+python -B -m unittest discover -s tests/ci
+python -B tools/verification/ci.py repository
+python -B tools/verification/ci.py smoke
+python -B tools/verification/ci.py rebuild
+```
+
+- **Repository integrity** checks the recorded Git tree for the frozen decode and SHA-256 for the four tracked APKs. It checks UTF-8/LF, one title, a final Sources section and simple relative Markdown links in the root engineering guides and development docs. Code fences are examples, not links. Review anchors, external URLs, evidence and technical claims manually. The hygiene gate rejects errors and reports warning counts; run the clone-level command privately for details.
+- **Legacy unsigned reconstruction** follows repository success. Only a PR changing exclusively root or documentation Markdown can omit it. Main and manual runs always include it. Smoke exercises the existing self-comparison and official negative control. The signed historical pair remains NOT_RUN. For the synthetic bad-jar, duplicate-name, case-sensitive name, service payload and signature controls, run `python -B -m unittest discover -s tests/ci -p windows_controls.py -v`.
+- **Fresh payload evidence** comes from the rebuild, not the smoke suite. The gate verifies apktool, uses a new temporary framework and output directory, forces assembly and compares each decompressed payload by name and SHA-256. Signature differences are counted separately. An unsigned result need not have the same total entry count or whole-file digest. A failed comparison calls for the legacy reproduction commands above; inspect the detailed report locally, never in a PR log.
+
+### Maintain the gates
+
+Keep checkout credentials disabled and permissions read-only. Do not print raw scanner, signer, archive or build output. Do not upload APKs, logs or caches. Only the public apktool jar is needed; reuse a verified local copy, not a shared Actions cache containing private inputs. For a tool update, review its source and checksum in the provisioner, then test both an empty and a populated cache. Review action changes against the upstream release before updating full commit pins. Hosted runner patch versions can move; the build checks Java 17 rather than promising an identical host image.
+
+Do not refresh the [input lock](../../tools/verification/ci.py) to silence a failure. Verify the [baseline](../../baseline/README.md), [samples](../../upstream/README.md), [framework](../../dependencies/README.md) and preservation decision first. An intentional legacy change needs the [legacy procedure](legacy-implementation-policy.md). When the maintained application arrives, add a distinct job using its real wrapper, verified dependencies, build and tests. Keep device evidence separate; neither legacy job validates application behavior.
 
 ## Sources
 

@@ -40,10 +40,24 @@ def require(ok: bool, message: str) -> None:
 
 def capture(*args: str, expected: int = 0) -> str:
     process = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    require(process.returncode == expected,
-            f"{Path(args[0]).name} exited {process.returncode}, expected {expected}. "
-            "Run the current step locally for details.")
-    return process.stdout.decode("utf-8", "replace")
+    output = process.stdout.decode("utf-8", "replace")
+    if process.returncode != expected:
+        # Only fixed statuses and numeric counters are safe to relay on failure.
+        stderr = process.stderr.decode("utf-8", "replace")
+        location = re.search(r"\.ps1:(\d+) char:(\d+)", stderr)
+        if location:
+            print(f"PowerShell line {location[1]}, column {location[2]}")
+        for cause in ("CommandNotFoundException", "UnauthorizedAccessException", "IOException",
+                      "ParameterBindingException", "PathTooLongException", "OutOfMemoryError"):
+            if cause in stderr or cause in output:
+                print(cause)
+        for line in output.splitlines():
+            if re.fullmatch(r"apktool\.status=(?:MISSING|PRESENT-BAD-HASH|DOWNLOAD-FAILED|DOWNLOAD-BAD-HASH)"
+                            r"|intermediate_dir=(?:REMOVED-AFTER-BUILD|NONE-CREATED)|apktool_exit_code=-?\d+|passed=\d+ skipped=\d+ failed=\d+", line):
+                print(line)
+        raise SystemExit(f"{Path(args[0]).name} exited {process.returncode}, expected {expected}. "
+                         "Run the current step locally for details.")
+    return output
 
 
 def check_inputs() -> None:
@@ -102,14 +116,19 @@ def powershell(script: str, *args: str, expected: int = 0) -> str:
 def smoke() -> None:
     # Do not silently use a sibling archive or the operator's historical signed pair.
     os.environ["MIMIKKO_LOCAL_ARCHIVE"] = str(CACHE / "no-local-archive")
-    output = powershell("tests/build/run-all.ps1", "-Quiet")
+    output = powershell("tests/build/run-all.ps1")
     for suite in ("Test-ArchivedDecoded.ps1", "Test-VerifyBuild.ps1"):
         require(f"test={suite} exit=0 result=PASS" in output, f"Missing suite: {suite}")
+    require("check=negative_control_reports_differences result=PASS" in output,
+            "Expected rejection of the official control was not demonstrated.")
+    for summary in output.splitlines():
+        if re.fullmatch(r"passed=\d+ skipped=\d+ failed=\d+", summary):
+            print(summary)
     skips = re.findall(r"^check=(\S+) result=SKIP", output, re.M)
     require(skips == ["baseline_single_signature_difference"], "Unexpected smoke test skips.")
     print("Historical signed pair NOT_RUN; self-comparison and official negative control exercised.")
     print("Running isolated payload and corrupt tool controls", flush=True)
-    capture(sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests/ci", "-p", "windows_controls.py")
+    capture(sys.executable, "-B", "tests/ci/windows_controls.py")
 
 
 def rebuild() -> None:

@@ -2,7 +2,6 @@ package org.mimikko.launcher.companion;
 
 import android.content.Context;
 import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
@@ -15,8 +14,7 @@ import org.mimikko.launcher.companion.ReactionController.Hit;
 
 /** A source-drawn test bird. No work is scheduled between reactions. */
 public class FigureView extends View {
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final FigurePose pose = new FigurePose();
+    private final BirdRenderer renderer = new BirdRenderer();
     private final FigureTouch touch;
     private final ReactionController controller;
     private int variant;
@@ -101,8 +99,7 @@ public class FigureView extends View {
 
     final Hit hit(float x, float y) {
         if (!active) return Hit.MISS;
-        pose.update(getWidth(), getHeight(), controller.frame());
-        return pose.hit(x, y);
+        return renderer.hit(getWidth(), getHeight(), controller.frame(), x, y);
     }
 
     @Override
@@ -123,35 +120,7 @@ public class FigureView extends View {
         super.onDraw(canvas);
         if (!active) return;
         Frame frame = controller.frame();
-        pose.update(getWidth(), getHeight(), frame);
-        canvas.save();
-        float cx = getWidth() / 2f;
-        float cy = getHeight() / 2f;
-        paint.setColor(0x22472F45);
-        canvas.drawOval(cx - 42 * pose.scale, cy + 74 * pose.scale,
-                cx + 42 * pose.scale, cy + 82 * pose.scale, paint);
-        canvas.translate(pose.x, pose.y);
-        canvas.scale(pose.scale, pose.scale);
-        paint.setColor(0xFFF4A55E);
-        canvas.drawOval(-24, 67, -4, 77, paint);
-        canvas.drawOval(4, 67, 24, 77, paint);
-        paint.setColor(alternate ? 0xFF296973 : 0xFF783759);
-        canvas.drawCircle(0, FigurePose.BODY_Y, FigurePose.BODY_RADIUS, paint);
-        canvas.drawCircle(0, FigurePose.HEAD_Y, FigurePose.HEAD_RADIUS, paint);
-        paint.setColor(0xFFFFEDCB);
-        canvas.drawOval(-24, 13, 24, 66, paint);
-        canvas.drawCircle(-12, -32, 17, paint);
-        canvas.drawCircle(12, -32, 17, paint);
-        paint.setColor(0xFF34293C);
-        float eye = frame.sleeping ? 1 : 5;
-        canvas.drawOval(-17, -34 - eye, -9, -34 + eye, paint);
-        canvas.drawOval(9, -34 - eye, 17, -34 + eye, paint);
-        paint.setColor(0xFFF4A55E);
-        canvas.drawOval(-7, -26, 7, frame.mouthOpen ? -10 : -21, paint);
-        paint.setColor(alternate ? 0xFF9BDAC8 : 0xFFEC8491);
-        canvas.drawRoundRect(-30, -5, 30, 6, 5, 5, paint);
-        canvas.drawRoundRect(9, 2, 19, 25, 4, 4, paint);
-        canvas.restore();
+        renderer.draw(canvas, getWidth(), getHeight(), frame, alternate);
         if (frame.command != null) postInvalidateOnAnimation();
     }
 }

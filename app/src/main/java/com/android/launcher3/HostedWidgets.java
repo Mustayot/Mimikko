@@ -1,0 +1,217 @@
+package com.android.launcher3;
+
+import static android.appwidget.AppWidgetManager.*;
+
+import android.app.Activity;
+import android.appwidget.AppWidgetHostView;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProviderInfo;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.database.Cursor;
+import android.os.Handler;
+import android.os.Process;
+import android.os.UserHandle;
+import android.util.Log;
+import android.widget.Toast;
+
+import com.android.launcher3.LauncherSettings.Favorites;
+import com.android.launcher3.util.PendingRequestArgs;
+import com.android.launcher3.widget.PendingAddWidgetInfo;
+import com.android.launcher3.widget.WidgetHostViewLoader;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/** Current-profile Android widgets only. App-owned cards never enter this path. */
+final class HostedWidgets {
+    private static final int BIND = 11;
+    private static final int CONFIGURE = 5;
+    private final Launcher home;
+    private final LauncherAppWidgetHost host;
+    private final AppWidgetManager manager;
+
+    HostedWidgets(Launcher launcher, LauncherAppWidgetHost widgetHost) {
+        home = launcher;
+        host = widgetHost;
+        manager = AppWidgetManager.getInstance(launcher);
+    }
+
+    static boolean handles(int code) {
+        return code == BIND || code == CONFIGURE;
+    }
+
+    private boolean vacant(ItemInfo item) {
+        if (item.container != LauncherSettings.Favorites.CONTAINER_DESKTOP || item.screenId < 0
+                || item.spanX <= 0 || item.spanY <= 0 || !Process.myUserHandle().equals(item.user)
+                || home.isWorkspaceLoading()) return false;
+        CellLayout layout = home.getWorkspace().getScreenWithId(item.screenId);
+        return layout != null && layout.isRegionVacant(item.cellX, item.cellY, item.spanX, item.spanY);
+    }
+
+    void begin(PendingAddWidgetInfo item) {
+        int id = INVALID_APPWIDGET_ID;
+        try {
+            if (vacant(item) && !item.info.isCustomWidget) {
+                // Never pre-bind on drag or assume the Home role confers a grant.
+                Intent request = new Intent(ACTION_APPWIDGET_BIND)
+                        .putExtra(EXTRA_APPWIDGET_PROVIDER, item.info.provider)
+                        .putExtra(EXTRA_APPWIDGET_PROVIDER_PROFILE, item.user)
+                        .putExtra(EXTRA_APPWIDGET_OPTIONS,
+                                WidgetHostViewLoader.getDefaultOptionsForWidget(home, item));
+                ResolveInfo target = home.getPackageManager().resolveActivity(request,
+                        PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
+                if (target != null && target.activityInfo != null) {
+                    request.setClassName(target.activityInfo.packageName, target.activityInfo.name);
+                    id = host.allocateAppWidgetId();
+                    if (id > 0) {
+                        request.putExtra(EXTRA_APPWIDGET_ID, id);
+                        // Keep our own immutable identity through rotation, not provider extras.
+                        Intent identity = new Intent().setComponent(item.info.provider)
+                                .putExtra(EXTRA_APPWIDGET_ID, id);
+                        home.setWaitingForResult(PendingRequestArgs.forIntent(BIND, identity, item));
+                        home.startActivityForResult(request, BIND);
+                        return;
+                    }
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not open system binding");
+        }
+        finish(id, false);
+    }
+
+    void result(PendingRequestArgs args, int code, int result, Intent data) {
+        if (args == null || args.getRequestCode() != code
+                || args.getPendingIntent() == null) return;
+        Intent identity = args.getPendingIntent();
+        int id = identity.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
+        boolean placed = false;
+        try {
+            int returned = data == null ? id : data.getIntExtra(EXTRA_APPWIDGET_ID, id);
+            LauncherAppWidgetProviderInfo provider = resolve(id, identity.getComponent(), args.user);
+            boolean available = provider != null && home.getWorkspace().getWidgetForAppWidgetId(id) == null;
+            WidgetDrop.Next next = WidgetDrop.afterResult(id, returned, result == Activity.RESULT_OK,
+                    available, vacant(args), provider != null && provider.configure != null,
+                    code == CONFIGURE);
+            if (next == WidgetDrop.Next.CONFIGURE) {
+                home.setWaitingForResult(PendingRequestArgs.forIntent(CONFIGURE, identity, args));
+                host.startAppWidgetConfigureActivityForResult(home, id, 0, CONFIGURE, null);
+                return;
+            }
+            if (next == WidgetDrop.Next.PLACE) {
+                LauncherAppWidgetInfo item = new LauncherAppWidgetInfo(id, provider.provider);
+                item.copyFrom(args);
+                item.itemType = LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
+                AppWidgetHostView view = create(item, provider);
+                home.getModelWriter().editPlacement(() -> home.getModelWriter().addItemToDatabase(
+                        item, item.container, item.screenId, item.cellX, item.cellY));
+                placed = true;
+                home.getWorkspace().addInScreen(view, item);
+                view.announceForAccessibility(home.getText(R.string.item_added_to_workspace));
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not complete widget placement");
+            if (placed) home.getModel().forceReload();
+        }
+        finish(id, placed);
+    }
+
+    void abandon(PendingRequestArgs args) {
+        int id = args.getPendingIntent().getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
+        if (id > 0) host.deleteAppWidgetId(id);
+    }
+
+    /**
+     * Snapshot on the UI thread while no consent or configuration is in flight. Compare after
+     * earlier writes on the model worker. Never sweep new allocations or hidden profile rows.
+     */
+    void reconcile() {
+        if (home.isWorkspaceLocked()) return;
+        int[] candidates;
+        try {
+            candidates = host.getAppWidgetIds();
+        } catch (RuntimeException unavailable) {
+            return;
+        }
+        if (candidates == null || candidates.length == 0) return;
+        new Handler(LauncherModel.getWorkerLooper()).post(() -> {
+            Set<Integer> saved = new HashSet<>();
+            try (Cursor rows = home.getContentResolver().query(Favorites.CONTENT_URI,
+                    new String[]{Favorites.APPWIDGET_ID}, Favorites.ITEM_TYPE + "=?",
+                    new String[]{String.valueOf(Favorites.ITEM_TYPE_APPWIDGET)}, null)) {
+                if (rows == null) return;
+                while (rows.moveToNext()) saved.add(rows.getInt(0));
+            } catch (RuntimeException unavailable) {
+                return; // No reliable snapshot, so no deletion.
+            }
+            home.runOnUiThread(() -> {
+                for (int id : candidates) if (!saved.contains(id)) host.deleteAppWidgetId(id);
+            });
+        });
+    }
+
+    private void finish(int id, boolean placed) {
+        home.setWaitingForResult(null);
+        if (!placed) {
+            if (id > 0 && home.getWorkspace().getWidgetForAppWidgetId(id) == null) {
+                host.deleteAppWidgetId(id);
+            }
+            Toast.makeText(home, R.string.widget_not_added, Toast.LENGTH_SHORT).show();
+        }
+        home.getWorkspace().removeExtraEmptyScreenDelayed(true,
+                () -> home.exitSpringLoadedDragModeDelayed(placed, 0, null), 0, false);
+    }
+
+    private LauncherAppWidgetProviderInfo resolve(int id, ComponentName name, UserHandle user) {
+        if (!Process.myUserHandle().equals(user) || id <= 0 || manager == null) return null;
+        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+        if (info == null || !WidgetDrop.matches(id, host.getAppWidgetIds(), name, info.provider,
+                user, info.getProfile(), Process.myUserHandle())) return null;
+        return LauncherAppWidgetProviderInfo.fromProviderInfo(home, info);
+    }
+
+    /** A missed removal or revoked grant must not leave an interactive, stale RemoteViews. */
+    void checkBindings() {
+        if (home.isWorkspaceLocked() || home.getDragController().isDragging()) return;
+        if (home.getWorkspace().getFirstMatch((candidate, view) -> {
+            if (!(candidate instanceof LauncherAppWidgetInfo)
+                    || view instanceof PendingAppWidgetHostView) return false;
+            LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) candidate;
+            try {
+                return resolve(item.appWidgetId, item.providerName, item.user) == null;
+            } catch (RuntimeException unavailable) {
+                return true;
+            }
+        }) != null) home.getModel().forceReload();
+    }
+
+    private AppWidgetHostView create(LauncherAppWidgetInfo item, LauncherAppWidgetProviderInfo info) {
+        item.minSpanX = info.minSpanX;
+        item.minSpanY = info.minSpanY;
+        AppWidgetHostView view = host.createView(home, item.appWidgetId, info);
+        home.prepareAppWidget(view, item);
+        return view;
+    }
+
+    AppWidgetHostView inflate(LauncherAppWidgetInfo item, boolean safeMode) {
+        try {
+            if (!safeMode && item.restoreStatus == LauncherAppWidgetInfo.RESTORE_COMPLETED
+                    && home.getWorkspace().getWidgetForAppWidgetId(item.appWidgetId) == null) {
+                LauncherAppWidgetProviderInfo info =
+                        resolve(item.appWidgetId, item.providerName, item.user);
+                if (info != null) return create(item, info);
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Unable to display this provider");
+        }
+        // Preserve the favorite and its entire rectangle. No automatic rebind or market link.
+        PendingAppWidgetHostView view = new PendingAppWidgetHostView(home, item,
+                LauncherAppState.getInstance(home).getIconCache(), true);
+        view.setContentDescription(home.getText(R.string.widget_unavailable));
+        home.prepareAppWidget(view, item);
+        return view;
+    }
+}

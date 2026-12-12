@@ -12,6 +12,8 @@ import android.widget.Toast;
 
 import java.util.concurrent.ForkJoinPool;
 
+import org.mimikko.launcher.assistant.ServiceCards;
+
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.CellLayout;
@@ -29,6 +31,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private final Launcher launcher;
     private final Workspace workspace;
+    private final ServiceCards cards;
     private final SharedPreferences settings;
     private final CheckBox owl, cape, teal, missingClip;
     private final BirdSelection selection = new BirdSelection(ForkJoinPool.commonPool(),
@@ -69,9 +72,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             settings.edit().putBoolean(OMIT, checked).apply();
             bindFigure(!checked);
         });
-        controls.findViewById(R.id.workspace_menu).setOnClickListener(launcher::showWorkspaceMenu);
+        cards = new ServiceCards(launcher, controls);
         controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
-        launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.bird_settings));
+        launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.service_title));
         bindFigure(!omit.isChecked());
     }
 
@@ -159,6 +162,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     public void setResumed(boolean value) {
         resumed = value;
+        if (value) cards.refreshWeather();
         if (!value) stop();
         else invalidate();
     }
@@ -215,6 +219,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         selection.cancel();
         stop();
         disposed = true;
+        cards.dispose();
         if (figure != null) figure.dispose();
         if (isAttachedToWindow()) getViewTreeObserver().removeOnPreDrawListener(this);
     }

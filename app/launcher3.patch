@@ -200,7 +200,7 @@ index 573e8a2..2b0b93d 100644
 -                            mUpdatedPackages, mUserManager.getUserForSerialNumber(mUserSerial));
 +                            mUpdatedPackages, user);
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
-index 32af059..80f0ce3 100644
+index 32af059..dba812e 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
 @@ -16,0 +17 @@
@@ -209,25 +209,56 @@ index 32af059..80f0ce3 100644
 +import org.mimikko.launcher.companion.HomeCompanion;
 +import org.mimikko.launcher.companion.HomePages;
 +
-@@ -269,0 +274,5 @@ public class Launcher extends BaseActivity
+@@ -31 +34,0 @@ import android.appwidget.AppWidgetHostView;
+-import android.appwidget.AppWidgetManager;
+@@ -50 +52,0 @@ import android.graphics.drawable.Drawable;
+-import android.os.AsyncTask;
+@@ -91 +92,0 @@ import com.android.launcher3.anim.AnimationLayerSet;
+-import com.android.launcher3.compat.AppWidgetManagerCompat;
+@@ -137,2 +137,0 @@ import com.android.launcher3.widget.PendingAddWidgetInfo;
+-import com.android.launcher3.widget.WidgetAddFlowHandler;
+-import com.android.launcher3.widget.WidgetHostViewLoader;
+@@ -171 +169,0 @@ public class Launcher extends BaseActivity
+-    private static final int REQUEST_CREATE_APPWIDGET = 5;
+@@ -173 +170,0 @@ public class Launcher extends BaseActivity
+-    private static final int REQUEST_PICK_APPWIDGET = 9;
+@@ -176,3 +172,0 @@ public class Launcher extends BaseActivity
+-    private static final int REQUEST_BIND_APPWIDGET = 11;
+-    private static final int REQUEST_BIND_PENDING_APPWIDGET = 12;
+-    private static final int REQUEST_RECONFIGURE_APPWIDGET = 13;
+@@ -236 +230,2 @@ public class Launcher extends BaseActivity
+-    private AppWidgetManagerCompat mAppWidgetManager;
++    private HostedWidgets mHostedWidgets;
++    private boolean mHostVisible;
+@@ -269,0 +265,5 @@ public class Launcher extends BaseActivity
 +    private HomeCompanion mHomeCompanion;
 +    private WorkspaceMenu mWorkspaceMenu;
 +    private boolean mHomeResumed;
 +    private long mHomePageId = HomePages.COMPANION;
 +    private static final String HOME_PAGE_ID = "launcher.home_page_id";
-@@ -418,0 +428 @@ public class Launcher extends BaseActivity
+@@ -404,2 +403,0 @@ public class Launcher extends BaseActivity
+-        mAppWidgetManager = AppWidgetManagerCompat.getInstance(this);
+-
+@@ -410 +408 @@ public class Launcher extends BaseActivity
+-        mAppWidgetHost.startListening();
++        mHostedWidgets = new HostedWidgets(this, mAppWidgetHost);
+@@ -418,0 +417 @@ public class Launcher extends BaseActivity
 +        mWorkspaceMenu = new WorkspaceMenu(this);
-@@ -440,0 +451 @@ public class Launcher extends BaseActivity
+@@ -440,0 +440 @@ public class Launcher extends BaseActivity
 +            mHomePageId = savedInstanceState.getLong(HOME_PAGE_ID, HomePages.COMPANION);
-@@ -447,3 +458 @@ public class Launcher extends BaseActivity
+@@ -447,3 +447 @@ public class Launcher extends BaseActivity
 -            // Pages bound synchronously.
 -            mWorkspace.setCurrentPage(currentScreen);
 -
 +            // bindScreens resolves the stored ID. The loader hint excludes the service page.
-@@ -577 +586 @@ public class Launcher extends BaseActivity
+@@ -522 +520,2 @@ public class Launcher extends BaseActivity
+-        if (mAppWidgetHost != null) {
++        if (mHostVisible && mAppWidgetHost != null) {
++            mAppWidgetHost.stopListening();
+@@ -577 +576 @@ public class Launcher extends BaseActivity
 -        return false;
 +        return true; // The built-in service page.
-@@ -587,0 +597,9 @@ public class Launcher extends BaseActivity
+@@ -587,0 +587,9 @@ public class Launcher extends BaseActivity
 +            return;
 +        }
 +        CellLayout page = mWorkspace.getScreenWithId(HomePages.COMPANION);
@@ -237,66 +268,554 @@ index 32af059..80f0ce3 100644
 +            mHomeCompanion.setResumed(mHomeResumed);
 +            int requested = mWorkspace.getPageIndexForScreenId(mHomePageId);
 +            mWorkspace.setCurrentPage(requested >= 0 ? requested : mWorkspace.indexOfChild(page));
-@@ -1041,0 +1060,2 @@ public class Launcher extends BaseActivity
+@@ -628,43 +635,0 @@ public class Launcher extends BaseActivity
+-    /**
+-     * Returns whether we should delay spring loaded mode -- for shortcuts and widgets that have
+-     * a configuration step, this allows the proper animations to run after other transitions.
+-     */
+-    private long completeAdd(
+-            int requestCode, Intent intent, int appWidgetId, PendingRequestArgs info) {
+-        long screenId = info.screenId;
+-        if (info.container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+-            // When the screen id represents an actual screen (as opposed to a rank) we make sure
+-            // that the drop page actually exists.
+-            screenId = ensurePendingDropLayoutExists(info.screenId);
+-        }
+-
+-        switch (requestCode) {
+-            case REQUEST_CREATE_SHORTCUT:
+-                completeAddShortcut(intent, info.container, screenId, info.cellX, info.cellY, info);
+-                break;
+-            case REQUEST_CREATE_APPWIDGET:
+-                completeAddAppWidget(appWidgetId, info, null, null);
+-                break;
+-            case REQUEST_RECONFIGURE_APPWIDGET:
+-                completeRestoreAppWidget(appWidgetId, LauncherAppWidgetInfo.RESTORE_COMPLETED);
+-                break;
+-            case REQUEST_BIND_PENDING_APPWIDGET: {
+-                int widgetId = appWidgetId;
+-                LauncherAppWidgetInfo widgetInfo =
+-                        completeRestoreAppWidget(widgetId, LauncherAppWidgetInfo.FLAG_UI_NOT_READY);
+-                if (widgetInfo != null) {
+-                    // Since the view was just bound, also launch the configure activity if needed
+-                    LauncherAppWidgetProviderInfo provider = mAppWidgetManager
+-                            .getLauncherAppWidgetInfo(widgetId);
+-                    if (provider != null) {
+-                        new WidgetAddFlowHandler(provider)
+-                                .startConfigActivity(this, widgetInfo, REQUEST_RECONFIGURE_APPWIDGET);
+-                    }
+-                }
+-                break;
+-            }
+-        }
+-
+-        return screenId;
+-    }
+-
+@@ -679,0 +645,8 @@ public class Launcher extends BaseActivity
++        if (HostedWidgets.handles(requestCode)) {
++            mHostedWidgets.result(mPendingRequestArgs, requestCode, resultCode, data);
++            return;
++        }
++        if (mPendingRequestArgs != null && HostedWidgets.handles(mPendingRequestArgs.getRequestCode())) {
++            return;
++        }
++
+@@ -687 +659,0 @@ public class Launcher extends BaseActivity
+-        final int pendingAddWidgetId = requestArgs.getWidgetId();
+@@ -697,16 +669 @@ public class Launcher extends BaseActivity
+-        if (requestCode == REQUEST_BIND_APPWIDGET) {
+-            // This is called only if the user did not previously have permissions to bind widgets
+-            final int appWidgetId = data != null ?
+-                    data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1) : -1;
+-            if (resultCode == RESULT_CANCELED) {
+-                completeTwoStageWidgetDrop(RESULT_CANCELED, appWidgetId, requestArgs);
+-                mWorkspace.removeExtraEmptyScreenDelayed(true, exitSpringLoaded,
+-                        ON_ACTIVITY_RESULT_ANIMATION_DELAY, false);
+-            } else if (resultCode == RESULT_OK) {
+-                addAppWidgetImpl(
+-                        appWidgetId, requestArgs, null,
+-                        requestArgs.getWidgetHandler(),
+-                        ON_ACTIVITY_RESULT_ANIMATION_DELAY);
+-            }
+-            return;
+-        } else if (requestCode == REQUEST_PICK_WALLPAPER) {
++        if (requestCode == REQUEST_PICK_WALLPAPER) {
+@@ -722,63 +678,0 @@ public class Launcher extends BaseActivity
+-        boolean isWidgetDrop = (requestCode == REQUEST_PICK_APPWIDGET ||
+-                requestCode == REQUEST_CREATE_APPWIDGET);
+-
+-        // We have special handling for widgets
+-        if (isWidgetDrop) {
+-            final int appWidgetId;
+-            int widgetId = data != null ? data.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1)
+-                    : -1;
+-            if (widgetId < 0) {
+-                appWidgetId = pendingAddWidgetId;
+-            } else {
+-                appWidgetId = widgetId;
+-            }
+-
+-            final int result;
+-            if (appWidgetId < 0 || resultCode == RESULT_CANCELED) {
+-                Log.e(TAG, "Error: appWidgetId (EXTRA_APPWIDGET_ID) was not " +
+-                        "returned from the widget configuration activity.");
+-                result = RESULT_CANCELED;
+-                completeTwoStageWidgetDrop(result, appWidgetId, requestArgs);
+-                final Runnable onComplete = new Runnable() {
+-                    @Override
+-                    public void run() {
+-                        exitSpringLoadedDragModeDelayed(false, 0, null);
+-                    }
+-                };
+-
+-                mWorkspace.removeExtraEmptyScreenDelayed(true, onComplete,
+-                        ON_ACTIVITY_RESULT_ANIMATION_DELAY, false);
+-            } else {
+-                if (requestArgs.container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+-                    // When the screen id represents an actual screen (as opposed to a rank)
+-                    // we make sure that the drop page actually exists.
+-                    requestArgs.screenId =
+-                            ensurePendingDropLayoutExists(requestArgs.screenId);
+-                }
+-                final CellLayout dropLayout =
+-                        mWorkspace.getScreenWithId(requestArgs.screenId);
+-
+-                dropLayout.setDropPending(true);
+-                final Runnable onComplete = new Runnable() {
+-                    @Override
+-                    public void run() {
+-                        completeTwoStageWidgetDrop(resultCode, appWidgetId, requestArgs);
+-                        dropLayout.setDropPending(false);
+-                    }
+-                };
+-                mWorkspace.removeExtraEmptyScreenDelayed(true, onComplete,
+-                        ON_ACTIVITY_RESULT_ANIMATION_DELAY, false);
+-            }
+-            return;
+-        }
+-
+-        if (requestCode == REQUEST_RECONFIGURE_APPWIDGET
+-                || requestCode == REQUEST_BIND_PENDING_APPWIDGET) {
+-            if (resultCode == RESULT_OK) {
+-                // Update the widget view.
+-                completeAdd(requestCode, data, pendingAddWidgetId, requestArgs);
+-            }
+-            // Leave the widget in the pending state if the user canceled the configure.
+-            return;
+-        }
+-
+@@ -788 +682,4 @@ public class Launcher extends BaseActivity
+-                completeAdd(requestCode, data, -1, requestArgs);
++                long screen = requestArgs.container == LauncherSettings.Favorites.CONTAINER_DESKTOP
++                        ? ensurePendingDropLayoutExists(requestArgs.screenId) : requestArgs.screenId;
++                completeAddShortcut(data, requestArgs.container, screen, requestArgs.cellX,
++                        requestArgs.cellY, requestArgs);
+@@ -857,34 +753,0 @@ public class Launcher extends BaseActivity
+-    @Thunk void completeTwoStageWidgetDrop(
+-            final int resultCode, final int appWidgetId, final PendingRequestArgs requestArgs) {
+-        CellLayout cellLayout = mWorkspace.getScreenWithId(requestArgs.screenId);
+-        Runnable onCompleteRunnable = null;
+-        int animationType = 0;
+-
+-        AppWidgetHostView boundWidget = null;
+-        if (resultCode == RESULT_OK) {
+-            animationType = Workspace.COMPLETE_TWO_STAGE_WIDGET_DROP_ANIMATION;
+-            final AppWidgetHostView layout = mAppWidgetHost.createView(this, appWidgetId,
+-                    requestArgs.getWidgetHandler().getProviderInfo(this));
+-            boundWidget = layout;
+-            onCompleteRunnable = new Runnable() {
+-                @Override
+-                public void run() {
+-                    completeAddAppWidget(appWidgetId, requestArgs, layout, null);
+-                    exitSpringLoadedDragModeDelayed((resultCode != RESULT_CANCELED),
+-                            EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT, null);
+-                }
+-            };
+-        } else if (resultCode == RESULT_CANCELED) {
+-            mAppWidgetHost.deleteAppWidgetId(appWidgetId);
+-            animationType = Workspace.CANCEL_TWO_STAGE_WIDGET_DROP_ANIMATION;
+-        }
+-        if (mDragLayer.getAnimatedView() != null) {
+-            mWorkspace.animateWidgetDrop(requestArgs, cellLayout,
+-                    (DragView) mDragLayer.getAnimatedView(), onCompleteRunnable,
+-                    animationType, boundWidget, true);
+-        } else if (onCompleteRunnable != null) {
+-            // The animated view may be null in the case of a rotation during widget configuration
+-            onCompleteRunnable.run();
+-        }
+-    }
+-
+@@ -893,0 +757 @@ public class Launcher extends BaseActivity
++        mHostVisible = false;
+@@ -909,0 +774 @@ public class Launcher extends BaseActivity
++        mHostVisible = true;
+@@ -1018,0 +884 @@ public class Launcher extends BaseActivity
++            mHostedWidgets.checkBindings();
+@@ -1041,0 +908,2 @@ public class Launcher extends BaseActivity
 +        mHomeResumed = true;
 +        if (mHomeCompanion != null) mHomeCompanion.setResumed(true);
-@@ -1063,0 +1084,3 @@ public class Launcher extends BaseActivity
+@@ -1063,0 +932,3 @@ public class Launcher extends BaseActivity
 +        mWorkspaceMenu.dismiss();
 +        mHomeResumed = false;
 +        if (mHomeCompanion != null) mHomeCompanion.setResumed(false);
-@@ -1366,0 +1390,5 @@ public class Launcher extends BaseActivity
+@@ -1366,0 +1238,5 @@ public class Launcher extends BaseActivity
 +        allAppsButton.setOnLongClickListener(this::showWorkspaceMenu);
 +    }
 +
 +    public boolean showWorkspaceMenu(View source) {
 +        return mWorkspaceMenu.show(source);
-@@ -1795 +1823 @@ public class Launcher extends BaseActivity
+@@ -1493,37 +1369 @@ public class Launcher extends BaseActivity
+-    /**
+-     * Add a widget to the workspace.
+-     *
+-     * @param appWidgetId The app widget id
+-     */
+-    @Thunk void completeAddAppWidget(int appWidgetId, ItemInfo itemInfo,
+-            AppWidgetHostView hostView, LauncherAppWidgetProviderInfo appWidgetInfo) {
+-
+-        if (appWidgetInfo == null) {
+-            appWidgetInfo = mAppWidgetManager.getLauncherAppWidgetInfo(appWidgetId);
+-        }
+-
+-        if (appWidgetInfo.isCustomWidget) {
+-            appWidgetId = LauncherAppWidgetInfo.CUSTOM_WIDGET_ID;
+-        }
+-
+-        LauncherAppWidgetInfo launcherInfo;
+-        launcherInfo = new LauncherAppWidgetInfo(appWidgetId, appWidgetInfo.provider);
+-        launcherInfo.spanX = itemInfo.spanX;
+-        launcherInfo.spanY = itemInfo.spanY;
+-        launcherInfo.minSpanX = itemInfo.minSpanX;
+-        launcherInfo.minSpanY = itemInfo.minSpanY;
+-        launcherInfo.user = appWidgetInfo.getUser();
+-
+-        getModelWriter().addItemToDatabase(launcherInfo,
+-                itemInfo.container, itemInfo.screenId, itemInfo.cellX, itemInfo.cellY);
+-
+-        if (hostView == null) {
+-            // Perform actual inflation because we're live
+-            hostView = mAppWidgetHost.createView(this, appWidgetId, appWidgetInfo);
+-        }
+-        hostView.setVisibility(View.VISIBLE);
+-        prepareAppWidget(hostView, launcherInfo);
+-        mWorkspace.addInScreen(hostView, launcherInfo);
+-    }
+-
+-    private void prepareAppWidget(AppWidgetHostView hostView, LauncherAppWidgetInfo item) {
++    void prepareAppWidget(AppWidgetHostView hostView, LauncherAppWidgetInfo item) {
+@@ -1795 +1635 @@ public class Launcher extends BaseActivity
 -            mWorkspace.restoreInstanceStateForChild(page);
 +            mWorkspace.restoreInstanceStateForChild(page + mWorkspace.numCustomPages());
-@@ -1802,2 +1830,2 @@ public class Launcher extends BaseActivity
+@@ -1802,2 +1642,2 @@ public class Launcher extends BaseActivity
 -            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN,
 -                    mWorkspace.getCurrentPageOffsetFromCustomContent());
 +            outState.putLong(HOME_PAGE_ID, mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage()));
 +            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN, getCurrentWorkspaceScreen());
-@@ -1826,0 +1855 @@ public class Launcher extends BaseActivity
+@@ -1826,0 +1667 @@ public class Launcher extends BaseActivity
 +        if (mHomeCompanion != null) mHomeCompanion.dispose();
-@@ -2003,0 +2033 @@ public class Launcher extends BaseActivity
+@@ -1844,0 +1686,4 @@ public class Launcher extends BaseActivity
++        if (isFinishing() && mPendingRequestArgs != null
++                && HostedWidgets.handles(mPendingRequestArgs.getRequestCode())) {
++            mHostedWidgets.abandon(mPendingRequestArgs);
++        }
+@@ -2003,0 +1849 @@ public class Launcher extends BaseActivity
 +        if (mHomeCompanion != null) mHomeCompanion.invalidate();
-@@ -2521 +2551 @@ public class Launcher extends BaseActivity
+@@ -2009,26 +1854,0 @@ public class Launcher extends BaseActivity
+-    void addAppWidgetFromDropImpl(int appWidgetId, ItemInfo info, AppWidgetHostView boundWidget,
+-            WidgetAddFlowHandler addFlowHandler) {
+-        if (LOGD) {
+-            Log.d(TAG, "Adding widget from drop");
+-        }
+-        addAppWidgetImpl(appWidgetId, info, boundWidget, addFlowHandler, 0);
+-    }
+-
+-    void addAppWidgetImpl(int appWidgetId, ItemInfo info,
+-            AppWidgetHostView boundWidget, WidgetAddFlowHandler addFlowHandler, int delay) {
+-        if (!addFlowHandler.startConfigActivity(this, appWidgetId, info, REQUEST_CREATE_APPWIDGET)) {
+-            // If the configuration flow was not started, add the widget
+-
+-            Runnable onComplete = new Runnable() {
+-                @Override
+-                public void run() {
+-                    // Exit spring loaded mode if necessary after adding the widget
+-                    exitSpringLoadedDragModeDelayed(true, EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT,
+-                            null);
+-                }
+-            };
+-            completeAddAppWidget(appWidgetId, info, boundWidget, addFlowHandler.getProviderInfo(this));
+-            mWorkspace.removeExtraEmptyScreenDelayed(true, onComplete, delay, false);
+-        }
+-    }
+-
+@@ -2055 +1875 @@ public class Launcher extends BaseActivity
+-                addAppWidgetFromDrop((PendingAddWidgetInfo) info);
++                mHostedWidgets.begin((PendingAddWidgetInfo) info);
+@@ -2076,35 +1895,0 @@ public class Launcher extends BaseActivity
+-    /**
+-     * Process a widget drop.
+-     */
+-    private void addAppWidgetFromDrop(PendingAddWidgetInfo info) {
+-        AppWidgetHostView hostView = info.boundWidget;
+-        int appWidgetId;
+-        WidgetAddFlowHandler addFlowHandler = info.getHandler();
+-        if (hostView != null) {
+-            // In the case where we've prebound the widget, we remove it from the DragLayer
+-            if (LOGD) {
+-                Log.d(TAG, "Removing widget view from drag layer and setting boundWidget to null");
+-            }
+-            getDragLayer().removeView(hostView);
+-
+-            appWidgetId = hostView.getAppWidgetId();
+-            addAppWidgetFromDropImpl(appWidgetId, info, hostView, addFlowHandler);
+-
+-            // Clear the boundWidget so that it doesn't get destroyed.
+-            info.boundWidget = null;
+-        } else {
+-            // In this case, we either need to start an activity to get permission to bind
+-            // the widget, or we need to start an activity to configure the widget, or both.
+-            appWidgetId = getAppWidgetHost().allocateAppWidgetId();
+-            Bundle options = info.bindOptions;
+-
+-            boolean success = mAppWidgetManager.bindAppWidgetIdIfAllowed(
+-                    appWidgetId, info.info, options);
+-            if (success) {
+-                addAppWidgetFromDropImpl(appWidgetId, info, null, addFlowHandler);
+-            } else {
+-                addFlowHandler.startBindFlow(this, appWidgetId, info, REQUEST_BIND_APPWIDGET);
+-            }
+-        }
+-    }
+-
+@@ -2172,11 +1956,0 @@ public class Launcher extends BaseActivity
+-        final LauncherAppWidgetHost appWidgetHost = getAppWidgetHost();
+-        if (appWidgetHost != null && !widgetInfo.isCustomWidget() && widgetInfo.isWidgetIdAllocated()) {
+-            // Deleting an app widget ID is a void call but writes to disk before returning
+-            // to the caller...
+-            new AsyncTask<Void, Void, Void>() {
+-                public Void doInBackground(Void ... args) {
+-                    appWidgetHost.deleteAppWidgetId(widgetInfo.appWidgetId);
+-                    return null;
+-                }
+-            }.executeOnExecutor(Utilities.THREAD_POOL_EXECUTOR);
+-        }
+@@ -2183,0 +1958 @@ public class Launcher extends BaseActivity
++        mHostedWidgets.reconcile();
+@@ -2303,28 +2078 @@ public class Launcher extends BaseActivity
+-        if (mIsSafeModeEnabled) {
+-            Toast.makeText(this, R.string.safemode_widget_error, Toast.LENGTH_SHORT).show();
+-            return;
+-        }
+-
+-        final LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) v.getTag();
+-        if (v.isReadyForClickSetup()) {
+-            LauncherAppWidgetProviderInfo appWidgetInfo =
+-                    mAppWidgetManager.findProvider(info.providerName, info.user);
+-            if (appWidgetInfo == null) {
+-                return;
+-            }
+-            WidgetAddFlowHandler addFlowHandler = new WidgetAddFlowHandler(appWidgetInfo);
+-
+-            if (info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
+-                if (!info.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_ALLOCATED)) {
+-                    // This should not happen, as we make sure that an Id is allocated during bind.
+-                    return;
+-                }
+-                addFlowHandler.startBindFlow(this, info.appWidgetId, info,
+-                        REQUEST_BIND_PENDING_APPWIDGET);
+-            } else {
+-                addFlowHandler.startConfigActivity(this, info, REQUEST_RECONFIGURE_APPWIDGET);
+-            }
+-        } else {
+-            final String packageName = info.providerName.getPackageName();
+-            onClickPendingAppItem(v, packageName, info.installProgress >= 0);
+-        }
++        Toast.makeText(this, R.string.widget_unavailable, Toast.LENGTH_LONG).show();
+@@ -2521 +2269 @@ public class Launcher extends BaseActivity
 -        } catch (ActivityNotFoundException e) {
 +        } catch (ActivityNotFoundException | SecurityException e) {
-@@ -2533,2 +2563 @@ public class Launcher extends BaseActivity
+@@ -2533,2 +2281 @@ public class Launcher extends BaseActivity
 -        Intent intent = new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
 -                .setPackage(getPackageName());
 +        Intent intent = new Intent(this, SettingsActivity.class);
-@@ -2691,0 +2721,6 @@ public class Launcher extends BaseActivity
+@@ -2691,0 +2439,6 @@ public class Launcher extends BaseActivity
 +            } else if (item != null && item.itemType == Favorites.ITEM_TYPE_APPLICATION) {
 +                if (!org.mimikko.launcher.AppLaunch.start(this, intent.getComponent(), user,
 +                        intent.getSourceBounds(), optsBundle)) {
 +                    Toast.makeText(this, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
 +                    return false;
 +                }
-@@ -2702 +2737 @@ public class Launcher extends BaseActivity
+@@ -2702 +2455 @@ public class Launcher extends BaseActivity
 -            Log.e(TAG, "Unable to launch. tag=" + item + " intent=" + intent, e);
 +            Log.w(TAG, "Activity no longer available");
-@@ -3151 +3186 @@ public class Launcher extends BaseActivity
+@@ -3151 +2904 @@ public class Launcher extends BaseActivity
 -            return mWorkspace.getCurrentPage();
 +            return Math.max(0, mWorkspace.getCurrentPageOffsetFromCustomContent());
-@@ -3185,0 +3221,5 @@ public class Launcher extends BaseActivity
+@@ -3185,0 +2939,5 @@ public class Launcher extends BaseActivity
 +        if (mHomeCompanion != null) {
 +            mHomePageId = mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage());
 +            mHomeCompanion.dispose();
 +            mHomeCompanion = null;
 +        }
-@@ -3671 +3711 @@ public class Launcher extends BaseActivity
+@@ -3396,141 +3154 @@ public class Launcher extends BaseActivity
+-        if (mIsSafeModeEnabled) {
+-            PendingAppWidgetHostView view =
+-                    new PendingAppWidgetHostView(this, item, mIconCache, true);
+-            prepareAppWidget(view, item);
+-            return view;
+-        }
+-
+-        final long start = DEBUG_WIDGETS ? SystemClock.uptimeMillis() : 0;
+-        if (DEBUG_WIDGETS) {
+-            Log.d(TAG, "bindAppWidget: " + item);
+-        }
+-
+-        final LauncherAppWidgetProviderInfo appWidgetInfo;
+-
+-        if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY)) {
+-            // If the provider is not ready, bind as a pending widget.
+-            appWidgetInfo = null;
+-        } else if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
+-            // The widget id is not valid. Try to find the widget based on the provider info.
+-            appWidgetInfo = mAppWidgetManager.findProvider(item.providerName, item.user);
+-        } else {
+-            appWidgetInfo = mAppWidgetManager.getLauncherAppWidgetInfo(item.appWidgetId);
+-        }
+-
+-        // If the provider is ready, but the width is not yet restored, try to restore it.
+-        if (!item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY) &&
+-                (item.restoreStatus != LauncherAppWidgetInfo.RESTORE_COMPLETED)) {
+-            if (appWidgetInfo == null) {
+-                if (DEBUG_WIDGETS) {
+-                    Log.d(TAG, "Removing restored widget: id=" + item.appWidgetId
+-                            + " belongs to component " + item.providerName
+-                            + ", as the provider is null");
+-                }
+-                getModelWriter().deleteItemFromDatabase(item);
+-                return null;
+-            }
+-
+-            // If we do not have a valid id, try to bind an id.
+-            if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_NOT_VALID)) {
+-                if (!item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_ID_ALLOCATED)) {
+-                    // Id has not been allocated yet. Allocate a new id.
+-                    item.appWidgetId = mAppWidgetHost.allocateAppWidgetId();
+-                    item.restoreStatus |= LauncherAppWidgetInfo.FLAG_ID_ALLOCATED;
+-
+-                    // Also try to bind the widget. If the bind fails, the user will be shown
+-                    // a click to setup UI, which will ask for the bind permission.
+-                    PendingAddWidgetInfo pendingInfo = new PendingAddWidgetInfo(appWidgetInfo);
+-                    pendingInfo.spanX = item.spanX;
+-                    pendingInfo.spanY = item.spanY;
+-                    pendingInfo.minSpanX = item.minSpanX;
+-                    pendingInfo.minSpanY = item.minSpanY;
+-                    Bundle options = WidgetHostViewLoader.getDefaultOptionsForWidget(this, pendingInfo);
+-
+-                    boolean isDirectConfig =
+-                            item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG);
+-                    if (isDirectConfig && item.bindOptions != null) {
+-                        Bundle newOptions = item.bindOptions.getExtras();
+-                        if (options != null) {
+-                            newOptions.putAll(options);
+-                        }
+-                        options = newOptions;
+-                    }
+-                    boolean success = mAppWidgetManager.bindAppWidgetIdIfAllowed(
+-                            item.appWidgetId, appWidgetInfo, options);
+-
+-                    // We tried to bind once. If we were not able to bind, we would need to
+-                    // go through the permission dialog, which means we cannot skip the config
+-                    // activity.
+-                    item.bindOptions = null;
+-                    item.restoreStatus &= ~LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG;
+-
+-                    // Bind succeeded
+-                    if (success) {
+-                        // If the widget has a configure activity, it is still needs to set it up,
+-                        // otherwise the widget is ready to go.
+-                        item.restoreStatus = (appWidgetInfo.configure == null) || isDirectConfig
+-                                ? LauncherAppWidgetInfo.RESTORE_COMPLETED
+-                                : LauncherAppWidgetInfo.FLAG_UI_NOT_READY;
+-                    }
+-
+-                    getModelWriter().updateItemInDatabase(item);
+-                }
+-            } else if (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_UI_NOT_READY)
+-                    && (appWidgetInfo.configure == null)) {
+-                // The widget was marked as UI not ready, but there is no configure activity to
+-                // update the UI.
+-                item.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED;
+-                getModelWriter().updateItemInDatabase(item);
+-            }
+-        }
+-
+-        final AppWidgetHostView view;
+-        if (item.restoreStatus == LauncherAppWidgetInfo.RESTORE_COMPLETED) {
+-            if (DEBUG_WIDGETS) {
+-                Log.d(TAG, "bindAppWidget: id=" + item.appWidgetId + " belongs to component "
+-                        + appWidgetInfo.provider);
+-            }
+-
+-            // Verify that we own the widget
+-            if (appWidgetInfo == null) {
+-                FileLog.e(TAG, "Removing invalid widget: id=" + item.appWidgetId);
+-                deleteWidgetInfo(item);
+-                return null;
+-            }
+-
+-            item.minSpanX = appWidgetInfo.minSpanX;
+-            item.minSpanY = appWidgetInfo.minSpanY;
+-            view = mAppWidgetHost.createView(this, item.appWidgetId, appWidgetInfo);
+-        } else {
+-            view = new PendingAppWidgetHostView(this, item, mIconCache, false);
+-        }
+-        prepareAppWidget(view, item);
+-
+-        if (DEBUG_WIDGETS) {
+-            Log.d(TAG, "bound widget id="+item.appWidgetId+" in "
+-                    + (SystemClock.uptimeMillis()-start) + "ms");
+-        }
+-        return view;
+-    }
+-
+-    /**
+-     * Restores a pending widget.
+-     *
+-     * @param appWidgetId The app widget id
+-     */
+-    private LauncherAppWidgetInfo completeRestoreAppWidget(int appWidgetId, int finalRestoreFlag) {
+-        LauncherAppWidgetHostView view = mWorkspace.getWidgetForAppWidgetId(appWidgetId);
+-        if ((view == null) || !(view instanceof PendingAppWidgetHostView)) {
+-            Log.e(TAG, "Widget update called, when the widget no longer exists.");
+-            return null;
+-        }
+-
+-        LauncherAppWidgetInfo info = (LauncherAppWidgetInfo) view.getTag();
+-        info.restoreStatus = finalRestoreFlag;
+-        if (info.restoreStatus == LauncherAppWidgetInfo.RESTORE_COMPLETED) {
+-            info.pendingItemInfo = null;
+-        }
+-
+-        mWorkspace.reinflateWidgetsIfNecessary();
+-        getModelWriter().updateItemInDatabase(info);
+-        return info;
++        return mHostedWidgets.inflate(item, mIsSafeModeEnabled);
+@@ -3603,0 +3222,2 @@ public class Launcher extends BaseActivity
++        // Only sweep candidates captured before any newly returned drop is processed.
++        if (mPendingRequestArgs == null) mHostedWidgets.reconcile();
+@@ -3671 +3291 @@ public class Launcher extends BaseActivity
 -            mAppsView.setApps(apps);
 +            mWorkspaceMenu.update(apps, true, false);
-@@ -3711 +3751 @@ public class Launcher extends BaseActivity
+@@ -3711 +3331 @@ public class Launcher extends BaseActivity
 -            mAppsView.addOrUpdateApps(apps);
 +            mWorkspaceMenu.update(apps, false, false);
-@@ -3819 +3859 @@ public class Launcher extends BaseActivity
+@@ -3803,0 +3424 @@ public class Launcher extends BaseActivity
++        mHostedWidgets.checkBindings();
+@@ -3819 +3440 @@ public class Launcher extends BaseActivity
 -            mAppsView.removeApps(appInfos);
 +            mWorkspaceMenu.update(appInfos, false, true);
+@@ -3856,0 +3478 @@ public class Launcher extends BaseActivity
++        mHostedWidgets.checkBindings();
 diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
 index 1ffe41b..0a56118 100644
 --- a/src/com/android/launcher3/LauncherAppState.java
@@ -311,6 +830,78 @@ index 1ffe41b..0a56118 100644
 -        }
 @@ -124 +119,0 @@ public class LauncherAppState {
 -        ExtractionUtils.startColorExtractionServiceIfNecessary(mContext);
+diff --git a/src/com/android/launcher3/LauncherAppWidgetHost.java b/src/com/android/launcher3/LauncherAppWidgetHost.java
+index 5573c5c..35720e6 100644
+--- a/src/com/android/launcher3/LauncherAppWidgetHost.java
++++ b/src/com/android/launcher3/LauncherAppWidgetHost.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -49,0 +51 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
++    private boolean listening;
+@@ -66,4 +68 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+-        if (FeatureFlags.GO_DISABLE_WIDGETS) {
+-            return;
+-        }
+-
++        if (listening) return;
+@@ -72,8 +71,5 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+-        } catch (Exception e) {
+-            if (!Utilities.isBinderSizeError(e)) {
+-                throw new RuntimeException(e);
+-            }
+-            // We're willing to let this slide. The exception is being caused by the list of
+-            // RemoteViews which is being passed back. The startListening relationship will
+-            // have been established by this point, and we will end up populating the
+-            // widgets upon bind anyway. See issue 14255011 for more context.
++            listening = true;
++        } catch (RuntimeException unavailable) {
++            // A large initial RemoteViews batch can fail after registration.
++            listening = Utilities.isBinderSizeError(unavailable);
++            android.util.Log.w("Widgets", "Listener unavailable; retry on next start");
+@@ -85,2 +81,6 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+-        if (FeatureFlags.GO_DISABLE_WIDGETS) {
+-            return;
++        if (!listening) return;
++        listening = false;
++        try {
++            super.stopListening();
++        } catch (RuntimeException unavailable) {
++            android.util.Log.w("Widgets", "Listener already unavailable");
+@@ -88,2 +87,0 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+-
+-        super.stopListening();
+@@ -154,6 +152,8 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+-        LauncherAppWidgetProviderInfo info = LauncherAppWidgetProviderInfo.fromProviderInfo(
+-                mContext, appWidget);
+-        super.onProviderChanged(appWidgetId, info);
+-        // The super method updates the dimensions of the providerInfo. Update the
+-        // launcher spans accordingly.
+-        info.initSpans(mContext);
++        try {
++            LauncherAppWidgetProviderInfo info = LauncherAppWidgetProviderInfo.fromProviderInfo(
++                    mContext, appWidget);
++            super.onProviderChanged(appWidgetId, info);
++            info.initSpans(mContext);
++        } catch (RuntimeException unavailable) {
++            onProvidersChanged();
++        }
+@@ -164 +164,5 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+-        super.deleteAppWidgetId(appWidgetId);
++        try {
++            super.deleteAppWidgetId(appWidgetId);
++        } catch (RuntimeException unavailable) {
++            android.util.Log.w("Widgets", "Will retry ID cleanup on the next load");
++        }
+diff --git a/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java b/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java
+index 6cb703b..e84cb1e 100644
+--- a/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java
++++ b/src/com/android/launcher3/LauncherAppWidgetProviderInfo.java
+@@ -0,0 +1 @@
++// Modified for the independent Mimikko Home port.
+@@ -96,0 +98,3 @@ public class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
++        // A non-resizable axis must not shrink to a vacant one-cell gap.
++        minSpanX = (resizeMode & RESIZE_HORIZONTAL) == 0 ? spanX : Math.min(spanX, minSpanX);
++        minSpanY = (resizeMode & RESIZE_VERTICAL) == 0 ? spanY : Math.min(spanY, minSpanY);
 diff --git a/src/com/android/launcher3/LauncherModel.java b/src/com/android/launcher3/LauncherModel.java
 index a906b00..122873a 100644
 --- a/src/com/android/launcher3/LauncherModel.java
@@ -338,7 +929,7 @@ index a906b00..122873a 100644
 +            // Rebind placeholders and the drawer from the newly visible profiles.
 +            forceReload();
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
-index b31df98..68e92f7 100644
+index b31df98..64080e7 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
 +++ b/src/com/android/launcher3/LauncherProvider.java
 @@ -16,0 +17 @@
@@ -348,7 +939,49 @@ index b31df98..68e92f7 100644
 @@ -124,2 +123,0 @@ public class LauncherProvider extends ContentProvider {
 -        IconShapeOverride.apply(getContext());
 -        SessionCommitReceiver.applyDefaultUserPrefs(getContext());
-@@ -475,7 +473 @@ public class LauncherProvider extends ContentProvider {
+@@ -251,28 +249,3 @@ public class LauncherProvider extends ContentProvider {
+-        // 2. In the case of an app widget, and if no app widget id is specified, we
+-        // attempt allocate and bind the widget.
+-        Integer itemType = values.getAsInteger(LauncherSettings.Favorites.ITEM_TYPE);
+-        if (itemType != null &&
+-                itemType.intValue() == LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET &&
+-                !values.containsKey(LauncherSettings.Favorites.APPWIDGET_ID)) {
+-
+-            final AppWidgetManager appWidgetManager = AppWidgetManager.getInstance(getContext());
+-            ComponentName cn = ComponentName.unflattenFromString(
+-                    values.getAsString(Favorites.APPWIDGET_PROVIDER));
+-
+-            if (cn != null) {
+-                try {
+-                    AppWidgetHost widgetHost = mOpenHelper.newLauncherWidgetHost();
+-                    int appWidgetId = widgetHost.allocateAppWidgetId();
+-                    values.put(LauncherSettings.Favorites.APPWIDGET_ID, appWidgetId);
+-                    if (!appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId,cn)) {
+-                        widgetHost.deleteAppWidgetId(appWidgetId);
+-                        return false;
+-                    }
+-                } catch (RuntimeException e) {
+-                    Log.e(TAG, "Failed to initialize external widget", e);
+-                    return false;
+-                }
+-            } else {
+-                return false;
+-            }
+-        }
++        // Never accept external widget rows or infer consent from the Home role.
++        if (Integer.valueOf(Favorites.ITEM_TYPE_APPWIDGET).equals(
++                values.getAsInteger(Favorites.ITEM_TYPE))) return false;
+@@ -341,4 +313,0 @@ public class LauncherProvider extends ContentProvider {
+-        if (Binder.getCallingPid() != Process.myPid()
+-                && Favorites.TABLE_NAME.equalsIgnoreCase(args.table)) {
+-            mOpenHelper.removeGhostWidgets(mOpenHelper.getWritableDatabase());
+-        }
+@@ -421,4 +389,0 @@ public class LauncherProvider extends ContentProvider {
+-            case LauncherSettings.Settings.METHOD_REMOVE_GHOST_WIDGETS: {
+-                mOpenHelper.removeGhostWidgets(mOpenHelper.getWritableDatabase());
+-                return null;
+-            }
+@@ -475,7 +440 @@ public class LauncherProvider extends ContentProvider {
 -    /**
 -     * Loads the default workspace based on the following priority scheme:
 -     *   1) From the app restrictions
@@ -357,7 +990,7 @@ index b31df98..68e92f7 100644
 -     *   4) The default configuration for the particular device
 -     */
 +    /** Reconcile the current grid before binding, even when this is not a fresh install. */
-@@ -483,78 +475,7 @@ public class LauncherProvider extends ContentProvider {
+@@ -483,78 +442,7 @@ public class LauncherProvider extends ContentProvider {
 -        SharedPreferences sp = Utilities.getPrefs(getContext());
 -
 -        if (sp.getBoolean(EMPTY_DATABASE_CREATED, false)) {
@@ -443,10 +1076,66 @@ index b31df98..68e92f7 100644
 +        } catch (android.database.sqlite.SQLiteException unavailable) {
 +            // Never erase a user's layout to recover a failed migration.
 +            Log.w(TAG, "Layout update rolled back; retry on the next load");
-@@ -562,3 +482,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -562,3 +449,0 @@ public class LauncherProvider extends ContentProvider {
 -
 -        return new DefaultLayoutParser(getContext(), widgetHost,
 -                mOpenHelper, getContext().getResources(), defaultLayout);
+@@ -645 +530,5 @@ public class LauncherProvider extends ContentProvider {
+-                newLauncherWidgetHost().deleteHost();
++                try {
++                    newLauncherWidgetHost().deleteHost();
++                } catch (RuntimeException unavailable) {
++                    Log.w(TAG, "Host reset unavailable; retry cleanup after loading");
++                }
+@@ -862,40 +750,0 @@ public class LauncherProvider extends ContentProvider {
+-        /**
+-         * Removes widgets which are registered to the Launcher's host, but are not present
+-         * in our model.
+-         */
+-        @TargetApi(Build.VERSION_CODES.O)
+-        public void removeGhostWidgets(SQLiteDatabase db) {
+-            // Get all existing widget ids.
+-            final AppWidgetHost host = newLauncherWidgetHost();
+-            final int[] allWidgets;
+-            try {
+-                // Although the method was defined in O, it has existed since the beginning of time,
+-                // so it might work on older platforms as well.
+-                allWidgets = host.getAppWidgetIds();
+-            } catch (IncompatibleClassChangeError e) {
+-                Log.e(TAG, "getAppWidgetIds not supported", e);
+-                return;
+-            }
+-            final HashSet<Integer> validWidgets = new HashSet<>();
+-            try (Cursor c = db.query(Favorites.TABLE_NAME,
+-                    new String[] {Favorites.APPWIDGET_ID },
+-                    "itemType=" + Favorites.ITEM_TYPE_APPWIDGET, null, null, null, null)) {
+-                while (c.moveToNext()) {
+-                    validWidgets.add(c.getInt(0));
+-                }
+-            } catch (SQLException ex) {
+-                Log.w(TAG, "Error getting widgets list", ex);
+-                return;
+-            }
+-            for (int widgetId : allWidgets) {
+-                if (!validWidgets.contains(widgetId)) {
+-                    try {
+-                        FileLog.d(TAG, "Deleting invalid widget " + widgetId);
+-                        host.deleteAppWidgetId(widgetId);
+-                    } catch (RuntimeException e) {
+-                        // Ignore
+-                    }
+-                }
+-            }
+-        }
+-
+diff --git a/src/com/android/launcher3/LauncherSettings.java b/src/com/android/launcher3/LauncherSettings.java
+index 87f62eb..871d33d 100644
+--- a/src/com/android/launcher3/LauncherSettings.java
++++ b/src/com/android/launcher3/LauncherSettings.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -312 +312,0 @@ public class LauncherSettings {
+-        public static final String METHOD_REMOVE_GHOST_WIDGETS = "remove_ghost_widgets";
 diff --git a/src/com/android/launcher3/SettingsActivity.java b/src/com/android/launcher3/SettingsActivity.java
 index d40ac8f..adbc4ba 100644
 --- a/src/com/android/launcher3/SettingsActivity.java
@@ -503,7 +1192,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..f91dcdb 100644
+index 37ee6d7..a2f6aa1 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -554,7 +1243,20 @@ index 37ee6d7..f91dcdb 100644
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
 @@ -2207,0 +2222 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
-@@ -2420,0 +2436,17 @@ public class Workspace extends PagedView
+@@ -2260,3 +2275,9 @@ public class Workspace extends PagedView
+-            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
+-                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
+-                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
++            if (d.dragInfo instanceof PendingAddWidgetInfo) {
++                mTargetCell = dropTargetLayout.findNearestVacantArea((int) mDragViewVisualCenter[0],
++                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
++                        mTargetCell, resultSpan);
++            } else {
++                mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
++                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
++                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
++            }
+@@ -2420,0 +2442,17 @@ public class Workspace extends PagedView
 +    /** Only drawer copies, never a move of a shortcut already on Home. */
 +    public boolean alreadyPinned(ItemInfo candidate) {
 +        if (!(candidate instanceof AppInfo)) return false;
@@ -572,11 +1274,31 @@ index 37ee6d7..f91dcdb 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +2454,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +2460,4 @@ public class Workspace extends PagedView
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
+@@ -3202,3 +3244,11 @@ public class Workspace extends PagedView
+-                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
+-                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
+-                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
++                if (pendingInfo instanceof PendingAddWidgetInfo) {
++                    // A permission or configuration cancellation must not move existing icons.
++                    cellLayout.revertTempState();
++                    mTargetCell = cellLayout.findNearestVacantArea((int) mDragViewVisualCenter[0],
++                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
++                            mTargetCell, resultSpan);
++                } else {
++                    mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
++                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
++                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
++                }
+@@ -3239,4 +3288,0 @@ public class Workspace extends PagedView
+-            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
+-                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
+-                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
+-            }
 diff --git a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
 index 9c23c19..dc93b82 100644
 --- a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
@@ -587,21 +1309,26 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07a..4f37d4e 100644
+index a0ad07a..ef58e44 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
 +// Modified for the independent Mimikko Home port.
 @@ -161,0 +163 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +            if (mLauncher.getWorkspace().alreadyPinned(item)) return true;
-@@ -307 +309,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -184 +186,3 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+-                    announceConfirmation(R.string.item_added_to_workspace);
++                    if (item.itemType != LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET) {
++                        announceConfirmation(R.string.item_added_to_workspace);
++                    }
+@@ -307 +311,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
-@@ -413 +416 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -413 +418 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-@@ -418 +421 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -418 +423 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/com/android/launcher3/allapps/AllAppsContainerView.java
@@ -706,6 +1433,28 @@ index 84e82e3..e80c338 100644
 -        }
 -    }
 -
+diff --git a/src/com/android/launcher3/compat/AppWidgetManagerCompatVO.java b/src/com/android/launcher3/compat/AppWidgetManagerCompatVO.java
+index 44158ed..400ed64 100644
+--- a/src/com/android/launcher3/compat/AppWidgetManagerCompatVO.java
++++ b/src/com/android/launcher3/compat/AppWidgetManagerCompatVO.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -23 +23,0 @@ import android.support.annotation.Nullable;
+-import com.android.launcher3.config.FeatureFlags;
+@@ -37 +37,6 @@ class AppWidgetManagerCompatVO extends AppWidgetManagerCompatVL {
+-        if (FeatureFlags.GO_DISABLE_WIDGETS) {
++        android.os.UserHandle user = android.os.Process.myUserHandle();
++        if (packageUser != null && !user.equals(packageUser.mUser)) return Collections.emptyList();
++        try {
++            return packageUser == null ? mAppWidgetManager.getInstalledProviders()
++                    : mAppWidgetManager.getInstalledProvidersForPackage(packageUser.mPackageName, user);
++        } catch (RuntimeException unavailable) {
+@@ -40,5 +44,0 @@ class AppWidgetManagerCompatVO extends AppWidgetManagerCompatVL {
+-        if (packageUser == null) {
+-            return super.getAllProviders(null);
+-        }
+-        return mAppWidgetManager.getInstalledProvidersForPackage(packageUser.mPackageName,
+-                packageUser.mUser);
 diff --git a/src/com/android/launcher3/compat/LauncherAppsCompatVL.java b/src/com/android/launcher3/compat/LauncherAppsCompatVL.java
 index cc3e5a7..fab1fd1 100644
 --- a/src/com/android/launcher3/compat/LauncherAppsCompatVL.java
@@ -1158,7 +1907,7 @@ index bc7da9b..e32711b 100644
 -            if (item.screenId >= mIDP.numHotseatIcons) {
 +            if (item.screenId < 0 || item.screenId >= mIDP.numHotseatIcons) {
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..1844a3e 100644
+index 4756edc..0d119f4 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
@@ -1170,13 +1919,19 @@ index 4756edc..1844a3e 100644
 -import android.content.IntentFilter;
 @@ -28 +29,0 @@ import android.graphics.Bitmap;
 -import android.os.Handler;
-@@ -59,2 +59,0 @@ import com.android.launcher3.graphics.LauncherIcons;
+@@ -50 +50,0 @@ import com.android.launcher3.Utilities;
+-import com.android.launcher3.compat.AppWidgetManagerCompat;
+@@ -59,2 +58,0 @@ import com.android.launcher3.graphics.LauncherIcons;
 -import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -66,2 +64,0 @@ import com.android.launcher3.util.LooperIdleLock;
+@@ -66,2 +63,0 @@ import com.android.launcher3.util.LooperIdleLock;
 -import com.android.launcher3.util.ManagedProfileHeuristic;
 -import com.android.launcher3.util.MultiHashMap;
-@@ -227,22 +224 @@ public class LoaderTask implements Runnable {
+@@ -100 +95,0 @@ public class LoaderTask implements Runnable {
+-    private final AppWidgetManagerCompat mAppWidgetManager;
+@@ -116 +110,0 @@ public class LoaderTask implements Runnable {
+-        mAppWidgetManager = AppWidgetManagerCompat.getInstance(mApp.getContext());
+@@ -227,22 +221 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 -        final MultiHashMap<UserHandle, String> pendingPackages = new MultiHashMap<>();
 -
@@ -1200,31 +1955,32 @@ index 4756edc..1844a3e 100644
 -                    LauncherSettings.Settings.METHOD_CREATE_EMPTY_DB);
 -        }
 +        mUserManager.enableAndResetCache();
-@@ -265,0 +242 @@ public class LoaderTask implements Runnable {
+@@ -265 +238 @@ public class LoaderTask implements Runnable {
+-            HashMap<ComponentKey, AppWidgetProviderInfo> widgetProvidersMap = null;
 +            ProfileRows rows = new ProfileRows();
-@@ -282 +259 @@ public class LoaderTask implements Runnable {
+@@ -282 +255 @@ public class LoaderTask implements Runnable {
 -                final LongSparseArray<Boolean> quietMode = new LongSparseArray<>();
 +                final LongSparseArray<Boolean> canReadApps = new LongSparseArray<>();
-@@ -285,0 +263 @@ public class LoaderTask implements Runnable {
+@@ -285,0 +259 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -287 +264,0 @@ public class LoaderTask implements Runnable {
+@@ -287 +260,0 @@ public class LoaderTask implements Runnable {
 -                    quietMode.put(serialNo, mUserManager.isQuietModeEnabled(user));
-@@ -289,0 +267,2 @@ public class LoaderTask implements Runnable {
+@@ -289,0 +263,2 @@ public class LoaderTask implements Runnable {
 +                    canReadApps.put(serialNo,
 +                            userUnlocked && !mUserManager.isQuietModeEnabled(user));
-@@ -292 +271 @@ public class LoaderTask implements Runnable {
+@@ -292 +267 @@ public class LoaderTask implements Runnable {
 -                    if (userUnlocked) {
 +                    if (canReadApps.get(serialNo)) {
-@@ -313 +291,0 @@ public class LoaderTask implements Runnable {
+@@ -313 +287,0 @@ public class LoaderTask implements Runnable {
 -                String targetPkg;
-@@ -316,0 +295,6 @@ public class LoaderTask implements Runnable {
+@@ -316,0 +291,6 @@ public class LoaderTask implements Runnable {
 +                // A missing user may be temporarily invisible. Preflight the entire cursor so
 +                // earlier siblings cannot cause a partially bound folder to auto-dissolve.
 +                while (!mStopped && c.moveToNext()) {
 +                    rows.observe(c.id, c.container, c.user != null);
 +                }
 +                c.moveToPosition(-1);
-@@ -319,7 +303 @@ public class LoaderTask implements Runnable {
+@@ -319,7 +299 @@ public class LoaderTask implements Runnable {
 -                        if (c.user == null) {
 -                            // User has been deleted, remove the item.
 -                            c.markDeleted("User has been deleted");
@@ -1233,10 +1989,10 @@ index 4756edc..1844a3e 100644
 -
 -                        boolean allowMissingTarget = false;
 +                        if (rows.skip(c.id, c.container)) continue;
-@@ -336,2 +313,0 @@ public class LoaderTask implements Runnable {
+@@ -336,2 +309,0 @@ public class LoaderTask implements Runnable {
 -                            int disabledState = quietMode.get(c.serialNumber) ?
 -                                    ShortcutInfo.FLAG_DISABLED_QUIET_USER : 0;
-@@ -339,11 +315,12 @@ public class LoaderTask implements Runnable {
+@@ -339,11 +311,12 @@ public class LoaderTask implements Runnable {
 -                            targetPkg = cn == null ? intent.getPackage() : cn.getPackageName();
 -
 -                            if (!Process.myUserHandle().equals(c.user)) {
@@ -1260,7 +2016,7 @@ index 4756edc..1844a3e 100644
 +                                    || c.restoreFlag != 0))) {
 +                                bindUnavailable(c, intent, rankIndex);
 +                                continue;
-@@ -356,85 +333 @@ public class LoaderTask implements Runnable {
+@@ -356,85 +329 @@ public class LoaderTask implements Runnable {
 -
 -                            // If there is no target package, its an implicit intent
 -                            // (legacy shortcut) which is always valid
@@ -1347,27 +2103,163 @@ index 4756edc..1844a3e 100644
 -                                // The shortcut points to a valid target (either no target
 -                                // or something which is ready to be used)
 +                            if ((c.restoreFlag & ShortcutInfo.FLAG_SUPPORTS_WEB_UI) == 0) {
-@@ -453 +346,5 @@ public class LoaderTask implements Runnable {
+@@ -453 +342,5 @@ public class LoaderTask implements Runnable {
 -                                        intent, allowMissingTarget, useLowResIcon);
 +                                        intent, false, useLowResIcon);
 +                                if (info == null) {
 +                                    bindUnavailable(c, intent, rankIndex);
 +                                    continue;
 +                                }
-@@ -463 +360 @@ public class LoaderTask implements Runnable {
+@@ -463 +356 @@ public class LoaderTask implements Runnable {
 -                                        c.markDeleted("Pinned shortcut not found");
 +                                        bindUnavailable(c, intent, rankIndex);
-@@ -495 +392 @@ public class LoaderTask implements Runnable {
+@@ -495 +388 @@ public class LoaderTask implements Runnable {
 -                                    disabledState |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
 +                                    info.isDisabled |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
-@@ -518 +414,0 @@ public class LoaderTask implements Runnable {
+@@ -518 +410,0 @@ public class LoaderTask implements Runnable {
 -                                info.isDisabled |= disabledState;
-@@ -556 +452 @@ public class LoaderTask implements Runnable {
+@@ -555,2 +447,7 @@ public class LoaderTask implements Runnable {
+-                            if (FeatureFlags.GO_DISABLE_WIDGETS) {
 -                                c.markDeleted("Only legacy shortcuts can have null package");
-+                                // Leave hosted widget IDs and spans for a capable host.
-@@ -711,0 +608 @@ public class LoaderTask implements Runnable {
++                            // Recheck the actual host binding at inflation, not a provider list.
++                            // Missing providers still reserve their cells; never bind on restore.
++                            String saved = c.getString(appWidgetProviderIndex);
++                            ComponentName provider = saved == null ? null
++                                    : ComponentName.unflattenFromString(saved);
++                            if (provider == null || c.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) {
++                                c.markDeleted("Invalid hosted widget row");
+@@ -559,116 +456,8 @@ public class LoaderTask implements Runnable {
+-                            // Follow through
+-                        case LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET:
+-                            // Read all Launcher-specific widget details
+-                            boolean customWidget = c.itemType ==
+-                                LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET;
+-
+-                            int appWidgetId = c.getInt(appWidgetIdIndex);
+-                            String savedProvider = c.getString(appWidgetProviderIndex);
+-
+-                            final ComponentName component =
+-                                    ComponentName.unflattenFromString(savedProvider);
+-
+-                            final boolean isIdValid = !c.hasRestoreFlag(
+-                                    LauncherAppWidgetInfo.FLAG_ID_NOT_VALID);
+-                            final boolean wasProviderReady = !c.hasRestoreFlag(
+-                                    LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY);
+-
+-                            if (widgetProvidersMap == null) {
+-                                widgetProvidersMap = mAppWidgetManager.getAllProvidersMap();
+-                            }
+-                            final AppWidgetProviderInfo provider = widgetProvidersMap.get(
+-                                    new ComponentKey(
+-                                            ComponentName.unflattenFromString(savedProvider),
+-                                            c.user));
+-
+-                            final boolean isProviderReady = isValidProvider(provider);
+-                            if (!isSafeMode && !customWidget &&
+-                                    wasProviderReady && !isProviderReady) {
+-                                c.markDeleted(
+-                                        "Deleting widget that isn't installed anymore: "
+-                                        + provider);
+-                            } else {
+-                                if (isProviderReady) {
+-                                    appWidgetInfo = new LauncherAppWidgetInfo(appWidgetId,
+-                                            provider.provider);
+-
+-                                    // The provider is available. So the widget is either
+-                                    // available or not available. We do not need to track
+-                                    // any future restore updates.
+-                                    int status = c.restoreFlag &
+-                                            ~LauncherAppWidgetInfo.FLAG_RESTORE_STARTED &
+-                                            ~LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY;
+-                                    if (!wasProviderReady) {
+-                                        // If provider was not previously ready, update the
+-                                        // status and UI flag.
+-
+-                                        // Id would be valid only if the widget restore broadcast was received.
+-                                        if (isIdValid) {
+-                                            status |= LauncherAppWidgetInfo.FLAG_UI_NOT_READY;
+-                                        }
+-                                    }
+-                                    appWidgetInfo.restoreStatus = status;
+-                                } else {
+-                                    Log.v(TAG, "Widget restore pending id=" + c.id
+-                                            + " appWidgetId=" + appWidgetId
+-                                            + " status =" + c.restoreFlag);
+-                                    appWidgetInfo = new LauncherAppWidgetInfo(appWidgetId,
+-                                            component);
+-                                    appWidgetInfo.restoreStatus = c.restoreFlag;
+-                                    Integer installProgress = installingPkgs.get(component.getPackageName());
+-
+-                                    if (c.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_RESTORE_STARTED)) {
+-                                        // Restore has started once.
+-                                    } else if (installProgress != null) {
+-                                        // App restore has started. Update the flag
+-                                        appWidgetInfo.restoreStatus |=
+-                                                LauncherAppWidgetInfo.FLAG_RESTORE_STARTED;
+-                                    } else if (!isSafeMode) {
+-                                        c.markDeleted("Unrestored widget removed: " + component);
+-                                        continue;
+-                                    }
+-
+-                                    appWidgetInfo.installProgress =
+-                                            installProgress == null ? 0 : installProgress;
+-                                }
+-                                if (appWidgetInfo.hasRestoreFlag(
+-                                        LauncherAppWidgetInfo.FLAG_DIRECT_CONFIG)) {
+-                                    appWidgetInfo.bindOptions = c.parseIntent();
+-                                }
+-
+-                                c.applyCommonProperties(appWidgetInfo);
+-                                appWidgetInfo.spanX = c.getInt(spanXIndex);
+-                                appWidgetInfo.spanY = c.getInt(spanYIndex);
+-                                appWidgetInfo.user = c.user;
+-
+-                                if (!c.isOnWorkspaceOrHotseat()) {
+-                                    c.markDeleted("Widget found where container != " +
+-                                            "CONTAINER_DESKTOP nor CONTAINER_HOTSEAT - ignoring!");
+-                                    continue;
+-                                }
+-
+-                                if (!customWidget) {
+-                                    String providerName =
+-                                            appWidgetInfo.providerName.flattenToString();
+-                                    if (!providerName.equals(savedProvider) ||
+-                                            (appWidgetInfo.restoreStatus != c.restoreFlag)) {
+-                                        c.updater()
+-                                                .put(LauncherSettings.Favorites.APPWIDGET_PROVIDER,
+-                                                        providerName)
+-                                                .put(LauncherSettings.Favorites.RESTORED,
+-                                                        appWidgetInfo.restoreStatus)
+-                                                .commit();
+-                                    }
+-                                }
+-
+-                                if (appWidgetInfo.restoreStatus !=
+-                                        LauncherAppWidgetInfo.RESTORE_COMPLETED) {
+-                                    String pkg = appWidgetInfo.providerName.getPackageName();
+-                                    appWidgetInfo.pendingItemInfo = new PackageItemInfo(pkg);
+-                                    appWidgetInfo.pendingItemInfo.user = appWidgetInfo.user;
+-                                    mIconCache.getTitleAndIconForApp(
+-                                            appWidgetInfo.pendingItemInfo, false);
+-                                }
+-
+-                                c.checkAndAddItem(appWidgetInfo, mBgDataModel);
+-                            }
++                            int id = c.getInt(appWidgetIdIndex);
++                            appWidgetInfo = new LauncherAppWidgetInfo(id, provider);
++                            c.applyCommonProperties(appWidgetInfo);
++                            appWidgetInfo.user = c.user;
++                            appWidgetInfo.spanX = c.getInt(spanXIndex);
++                            appWidgetInfo.spanY = c.getInt(spanYIndex);
++                            appWidgetInfo.restoreStatus = c.restoreFlag;
++                            c.checkAndAddItem(appWidgetInfo, mBgDataModel);
+@@ -704,3 +492,0 @@ public class LoaderTask implements Runnable {
+-                // Remove any ghost widgets
+-                LauncherSettings.Settings.call(contentResolver,
+-                        LauncherSettings.Settings.METHOD_REMOVE_GHOST_WIDGETS);
+@@ -711,0 +498 @@ public class LoaderTask implements Runnable {
 +            if (!rows.complete()) shortcutKeyToPinnedShortcuts.clear();
-@@ -744,8 +640,0 @@ public class LoaderTask implements Runnable {
+@@ -744,8 +530,0 @@ public class LoaderTask implements Runnable {
 -            if (!isSdCardReady && !pendingPackages.isEmpty()) {
 -                context.registerReceiver(
 -                        new SdCardAvailableReceiver(mApp, pendingPackages),
@@ -1376,13 +2268,13 @@ index 4756edc..1844a3e 100644
 -                        new Handler(LauncherModel.getWorkerLooper()));
 -            }
 -
-@@ -761,0 +651 @@ public class LoaderTask implements Runnable {
+@@ -761,0 +541 @@ public class LoaderTask implements Runnable {
 +            if (!rows.complete()) unusedScreens.clear(); // Deferred pages still own their IDs.
-@@ -763 +653,2 @@ public class LoaderTask implements Runnable {
+@@ -763 +543,2 @@ public class LoaderTask implements Runnable {
 -            if (unusedScreens.size() != 0) {
 +            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
 +                    || !unusedScreens.isEmpty()) {
-@@ -772,0 +664,14 @@ public class LoaderTask implements Runnable {
+@@ -772,0 +554,14 @@ public class LoaderTask implements Runnable {
 +    private void bindUnavailable(LoaderCursor c, Intent intent, int rankIndex) {
 +        ShortcutInfo info = new ShortcutInfo();
 +        info.itemType = c.itemType;
@@ -1397,16 +2289,16 @@ index 4756edc..1844a3e 100644
 +        c.checkAndAddItem(info, mBgDataModel);
 +    }
 +
-@@ -801,0 +707 @@ public class LoaderTask implements Runnable {
+@@ -801,0 +597 @@ public class LoaderTask implements Runnable {
 +            if (mUserManager.isQuietModeEnabled(user) || !mUserManager.isUserUnlocked(user)) continue;
-@@ -810,2 +716 @@ public class LoaderTask implements Runnable {
+@@ -810,2 +606 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +718 @@ public class LoaderTask implements Runnable {
+@@ -813 +608 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +726,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +616,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java
@@ -1473,7 +2365,7 @@ index 032ed78..a14d04e 100644
 +    }
 +
 diff --git a/src/com/android/launcher3/model/PackageUpdatedTask.java b/src/com/android/launcher3/model/PackageUpdatedTask.java
-index 78ecbc6..8b4ca85 100644
+index 78ecbc6..8ca1410 100644
 --- a/src/com/android/launcher3/model/PackageUpdatedTask.java
 +++ b/src/com/android/launcher3/model/PackageUpdatedTask.java
 @@ -15,0 +16 @@
@@ -1488,6 +2380,33 @@ index 78ecbc6..8b4ca85 100644
 +        UserManagerCompat users = UserManagerCompat.getInstance(context);
 +        if (mOp != OP_REMOVE && (users.isQuietModeEnabled(mUser)
 +                || !users.isUserUnlocked(mUser))) return;
+@@ -322 +332,8 @@ public class PackageUpdatedTask extends BaseModelUpdateTask {
+-                    .and(ItemInfoMatcher.ofItemIds(removedShortcuts, true));
++                    .and(ItemInfoMatcher.ofItemIds(removedShortcuts, true))
++                    .and(new ItemInfoMatcher() {
++                        @Override
++                        public boolean matches(ItemInfo info, ComponentName name) {
++                            // Keep the same removable placeholder as a cold launch.
++                            return !(info instanceof LauncherAppWidgetInfo);
++                        }
++                    });
+diff --git a/src/com/android/launcher3/model/WidgetsModel.java b/src/com/android/launcher3/model/WidgetsModel.java
+index ed900bf..1239a35 100644
+--- a/src/com/android/launcher3/model/WidgetsModel.java
++++ b/src/com/android/launcher3/model/WidgetsModel.java
+@@ -1,0 +2 @@
++// Modified for the independent Mimikko Home port.
+@@ -65,2 +66,8 @@ public class WidgetsModel {
+-                widgetsAndShortcuts.add(new WidgetItem(LauncherAppWidgetProviderInfo
+-                        .fromProviderInfo(context, widgetInfo), pm, idp));
++                try {
++                    if (Process.myUserHandle().equals(widgetInfo.getProfile())) {
++                        widgetsAndShortcuts.add(new WidgetItem(LauncherAppWidgetProviderInfo
++                                .fromProviderInfo(context, widgetInfo), pm, idp));
++                    }
++                } catch (RuntimeException unavailable) {
++                    Log.w(TAG, "Skipping unavailable widget provider");
++                }
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
 index 51890d1..fa05fd2 100644
 --- a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
@@ -1536,14 +2455,34 @@ index 7b5bcdb..22704b7 100644
 @@ -287 +288 @@ public class RecyclerViewFastScroller extends View {
 -        int saveCount = canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        int saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/widget/PendingItemDragHelper.java b/src/com/android/launcher3/widget/PendingItemDragHelper.java
+index 19be28d..31dcd31 100644
+--- a/src/com/android/launcher3/widget/PendingItemDragHelper.java
++++ b/src/com/android/launcher3/widget/PendingItemDragHelper.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -112 +113 @@ public class PendingItemDragHelper extends DragPreviewProvider {
+-            launcher.getDragController().addDragListener(new WidgetHostViewLoader(launcher, mView));
++            // Allocate only after the user drops on a vacant desktop rectangle.
+diff --git a/src/com/android/launcher3/widget/WidgetCell.java b/src/com/android/launcher3/widget/WidgetCell.java
+index 40dbd52..de8eb1b 100644
+--- a/src/com/android/launcher3/widget/WidgetCell.java
++++ b/src/com/android/launcher3/widget/WidgetCell.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -145 +146,4 @@ public class WidgetCell extends LinearLayout implements OnLayoutChangeListener {
+-            setTag(new PendingAddWidgetInfo(item.widgetInfo));
++            PendingAddWidgetInfo pending = new PendingAddWidgetInfo(item.widgetInfo);
++            pending.spanX = item.spanX;
++            pending.spanY = item.spanY;
++            setTag(pending);
 diff --git a/src_flags/com/android/launcher3/config/FeatureFlags.java b/src_flags/com/android/launcher3/config/FeatureFlags.java
-index 3ffb6c9..fec9393 100644
+index 3ffb6c9..5b56eee 100644
 --- a/src_flags/com/android/launcher3/config/FeatureFlags.java
 +++ b/src_flags/com/android/launcher3/config/FeatureFlags.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -24,0 +26,4 @@ public final class FeatureFlags extends BaseFlags {
+@@ -24,0 +26,3 @@ public final class FeatureFlags extends BaseFlags {
 +    public static final boolean QSB_ON_FIRST_SCREEN = false;
 +    public static final boolean QSB_IN_HOTSEAT = false;
 +    public static final boolean NO_ALL_APPS_ICON = false;
-+    public static final boolean GO_DISABLE_WIDGETS = true;

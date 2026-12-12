@@ -22,6 +22,7 @@ meaning the local archive named by `MIMIKKO_LOCAL_ARCHIVE`; see
 | `device/device-smoke.ps1` | Build/install verification | Install -> cold launch -> screenshot -> crash-scan logcat -> report, exit non-zero on failure. | PowerShell 5.1+, Android platform-tools, a connected device | `[verified]` against a stub `adb` (passes on a clean log, fails on injected `FATAL EXCEPTION`); `[unverified]` on real hardware |
 | `verification/repo-hygiene.py` | Repository hygiene | Scans a tree for drive-letter paths, absolute user paths, Windows reserved names, forbidden binary/asset types, oversized files and plaintext secrets. | Python 3.9+, standard library only | `[verified]`: `clean` + exit 0 on a clean tree, 4 errors + exit 1 on a seeded tree, 394 errors on the legacy `tools/` tree |
 | `verification/apk-diff.py` | Build verification | Entry-by-entry size/CRC/SHA-256 comparison of two APKs with an ignore list for signature blocks. | Python 3.9+, standard library only | `[verified]`: `archived.apk` vs `archived-rebuilt.apk` -> 2393 = 2393 entries, 0 content differences, 1 ignored difference (`META-INF/ANDROIDD.RSA`), exit 0 |
+| `verification/apk-surface.py` | Behaviour surface | Extracts and compares the surfaces Android actually enforces and code actually links against: `manifest` (identity, permissions, components, ABIs), `api` (class descriptors with every public/protected member signature), `resids` (the `0x7f……` literals per class, i.e. silent resource renumbering) and optional `strings`; `compare` exits 1 on a difference. | Python 3.9+, `androguard` (+`loguru`, a transitive dependency of it) | `[verified]` on `<local>/baseline/`: 16,160 classes and a 14.2 MB API surface in 15 s; baseline vs `archived-rebuilt.apk` = 0 differences on manifest+api, exit 0; baseline vs the official Launcher 1.0.1 package = 34,530 differences, exit 1; a non-APK path exits 2 |
 | `assets/live2d-serve.py` | Asset/Live2D | Serves the viewer from the repo, mounts a model directory at `/model`, generates `/model-manifest.json`; `--check` validates a model tree. | Python 3.9+, standard library only (+ browser) | `[verified]` (`--check` on the archived tree: 2 models; live HTTP GET on `/`, `/model-manifest.json`, `/voice.js`, `/model/...`; traversal rejected; empty model dir exits 1) |
 | `assets/live2d-viewer/index.html` | Asset/Live2D | Viewer shell and UI, manifest-driven. | browser + libraries fetched into `live2d-viewer/lib/` | `[unverified]` rendering - no browser here; inline script passes `node --check`, file served with HTTP 200 |
 | `assets/live2d-viewer/voice.js` | Asset/Live2D | Voice/motion/lip-sync playback from the manifest. | browser + libraries | `[unverified]` rendering - passes `node --check`, served with HTTP 200 |
@@ -93,6 +94,8 @@ pwsh -File tools/device/device-smoke.ps1 -Package <application-id> -OutDir ./smo
 python tools/verification/repo-hygiene.py
 python tools/verification/apk-diff.py <local>/baseline/archived.apk \
     <local>/baseline/archived-rebuilt.apk
+python tools/verification/apk-surface.py compare <local>/baseline/archived.apk \
+    <local>/baseline/archived-rebuilt.apk --surfaces manifest,api
 python tools/assets/live2d-serve.py --check --model-dir <local-archive>/live2d-model
 ```
 

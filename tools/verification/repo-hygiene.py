@@ -40,6 +40,7 @@ import fnmatch
 import json
 import os
 import re
+import subprocess
 import sys
 
 DEFAULT_EXCLUDES = (".git", "node_modules", ".venv", "venv", "__pycache__", ".idea")
@@ -120,16 +121,56 @@ class Finding:
         return f"{self.severity.upper():<7} {self.check:<20} {where}: {self.detail}"
 
 
-def iter_files(root: str, excludes: list[str]):
+def git_ignored(root: str) -> tuple[set[str], set[str]]:
+    """Return (ignored directories, ignored files) relative to `root`.
+
+    A hygiene scan is a scan of what the repository would carry. Generated build
+    state — `.gradle/`, `local.properties`, lock files, keystores — is excluded
+    from tracking by policy, so reporting it as a finding buries the real ones and
+    makes a clean repository look broken for as long as a build is running. When
+    Git is unavailable or `root` is not a work tree, nothing is ignored and the
+    behaviour is unchanged.
+    """
+    empty: tuple[set[str], set[str]] = (set(), set())
+    try:
+        completed = subprocess.run(
+            ["git", "-C", root, "status", "--ignored", "--porcelain",
+             "--untracked-files=normal"],
+            capture_output=True, text=True, timeout=180)
+    except (OSError, subprocess.SubprocessError):
+        return empty
+    if completed.returncode != 0:
+        return empty
+    dirs: set[str] = set()
+    files: set[str] = set()
+    for line in completed.stdout.splitlines():
+        if not line.startswith("!! "):
+            continue
+        entry = line[3:].strip().strip('"').replace("\\", "/")
+        if entry.endswith("/"):
+            dirs.add(entry.rstrip("/"))
+        else:
+            files.add(entry)
+    return dirs, files
+
+
+def iter_files(root: str, excludes: list[str],
+               ignored: tuple[set[str], set[str]] | None = None):
     """Yield (absolute path, repository-relative posix path) for every file."""
+    ignored_dirs, ignored_files = ignored or (set(), set())
     for dirpath, dirnames, filenames in os.walk(root):
+        relative_dir = os.path.relpath(dirpath, root).replace(os.sep, "/")
+        prefix = "" if relative_dir == "." else relative_dir + "/"
         dirnames[:] = sorted(
             name for name in dirnames
             if name not in DEFAULT_EXCLUDES
+            and (prefix + name) not in ignored_dirs
             and not any(fnmatch.fnmatch(name, pattern) for pattern in excludes))
         for name in sorted(filenames):
             path = os.path.join(dirpath, name)
             rel = os.path.relpath(path, root).replace(os.sep, "/")
+            if rel in ignored_files:
+                continue
             if any(fnmatch.fnmatch(rel, pattern) for pattern in excludes):
                 continue
             yield path, rel
@@ -178,10 +219,11 @@ def scan_text(text: str) -> list[tuple[str, int, str]]:
 
 
 def run(root: str, excludes: list[str], max_size_mb: float, strict: bool,
-        enabled: set[str]) -> tuple[list[Finding], int]:
+        enabled: set[str], respect_gitignore: bool = True) -> tuple[list[Finding], int]:
     findings: list[Finding] = []
     scanned = 0
-    for path, rel in iter_files(root, excludes):
+    ignored = git_ignored(root) if respect_gitignore else (set(), set())
+    for path, rel in iter_files(root, excludes, ignored):
         scanned += 1
         base = rel.rsplit("/", 1)[-1]
         ext = ("." + base.rsplit(".", 1)[1].lower()) if "." in base else ""
@@ -254,6 +296,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--gate-vendored", action="store_true",
                         help="also fail on findings inside the frozen vendored tree")
     parser.add_argument("--check", help="comma separated subset of: " + ", ".join(CHECKS))
+    parser.add_argument("--no-gitignore", action="store_true",
+                        help="also scan paths Git ignores (build state, local.properties)")
     args = parser.parse_args(argv)
 
     if not os.path.isdir(args.root):
@@ -269,7 +313,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         enabled = requested
 
-    findings, scanned = run(args.root, args.exclude, args.max_size_mb, args.strict, enabled)
+    findings, scanned = run(args.root, args.exclude, args.max_size_mb, args.strict,
+                            enabled, respect_gitignore=not args.no_gitignore)
     errors = [item for item in findings if item.severity == "error"]
     warnings = [item for item in findings if item.severity == "warning"]
     vendored = [item for item in findings if item.severity == "vendored"]

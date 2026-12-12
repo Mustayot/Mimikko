@@ -50,8 +50,16 @@ Four separate thresholds, and the pass moved past only the first two:
 3. **Integrated and packaging** — new source in the same APK as the legacy DEX,
    replacing the baseline entry for entry. Reached as a *mechanism* (route B),
    demonstrated with a probe class, not applied to a feature.
-4. **Behaviourally equivalent** — differential tests pass on a device. Not
-   reached. The test design exists in `review-report.md`; the hardware does not.
+4. **Behaviourally equivalent** — differential tests pass. Reached for the
+   *static* half only: `tests/behaviour/Test-ApkSurface.ps1` asserts, and passes,
+   that the rebuilt package keeps the baseline's manifest surface (identity,
+   36 permissions, 120 activities, 12 services, 6 providers, 3 receivers, ABIs)
+   and its whole public API surface (16,160 class descriptors with every
+   public/protected member signature) with **zero** differences, and that the
+   comparator fails when pointed at a different application (34,530 differences,
+   exit 1) `[verified]`. The runtime half — does it launch, render, request
+   permissions, play the character — is still unobserved: no build from this
+   project has run on a device.
 
 ## 4. Remaining risks
 
@@ -62,6 +70,7 @@ Four separate thresholds, and the pass moved past only the first two:
 | Resource ids renumber silently on rebuild | A source build that looks correct behaves wrongly | Route decision 0008 item 5: reuse the frozen `res/` and `public.xml`, never regenerate |
 | 32-bit native libraries only | A 64-bit-only device cannot install any build, rebuilt or not | Unchanged by this project; documented in `../architecture/rendering-live2d.md` §7 |
 | The signing key is lost | No in-place upgrade, ever | Unchanged; documented in `../development/known-limitations.md` §1 |
+| No device | The runtime half of behavioural equivalence is unobservable: launch, rendering, permission prompts, voice playback | The static half is now a gate (`tests/behaviour/`), so a rebuild cannot silently lose a component, a permission or a public member; the device steps stay in `review-report.md`'s design |
 | 21,828 first-party methods have no recorded semantic status | Reading the first-party layer still means reading smali | `semantic-map-coverage.md` §5 states the gap and orders the work that closes it |
 
 ## 5. What to do next, in order

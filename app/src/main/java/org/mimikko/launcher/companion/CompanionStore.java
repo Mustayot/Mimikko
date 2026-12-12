@@ -11,6 +11,8 @@ import org.mimikko.launcher.companion.CompanionState.Event;
 import org.mimikko.launcher.companion.CompanionState.Item;
 import org.mimikko.launcher.companion.CompanionState.Progress;
 
+import java.time.Clock;
+import java.util.List;
 import java.util.function.Function;
 
 /** App-private companion data, never a table in Launcher3. Call on a worker. */
@@ -18,7 +20,7 @@ final class CompanionStore extends SQLiteOpenHelper {
     private final SharedPreferences legacy;
 
     CompanionStore(Context context) {
-        super(context.getApplicationContext(), "companion.db", null, 1, db -> {
+        super(context.getApplicationContext(), "companion.db", null, 2, db -> {
             // Do not let the default handler delete the profile and reseed from stale preferences.
             throw new android.database.sqlite.SQLiteDatabaseCorruptException("Unreadable profile");
         });
@@ -35,6 +37,7 @@ final class CompanionStore extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE events (id TEXT PRIMARY KEY, bird TEXT NOT NULL,"
                 + " action TEXT NOT NULL, rules INTEGER NOT NULL, affection INTEGER NOT NULL,"
                 + " energy INTEGER NOT NULL, feathers INTEGER NOT NULL)");
+        JournalTable.create(db);
         boolean owl = legacy.getBoolean("owl", false);
         boolean cape = legacy.getBoolean("cape", false);
         boolean teal = legacy.getBoolean("teal", false);
@@ -50,7 +53,10 @@ final class CompanionStore extends SQLiteOpenHelper {
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int from, int to) {
-        throw new IllegalStateException("No companion migration for this version");
+        if (from != 1 || to != 2) {
+            throw new IllegalStateException("No companion migration for this version");
+        }
+        JournalTable.create(db);
     }
 
     private <T> T transaction(Function<SQLiteDatabase, T> work) {
@@ -63,6 +69,18 @@ final class CompanionStore extends SQLiteOpenHelper {
         } finally {
             db.endTransaction();
         }
+    }
+
+    Journal journal() {
+        return transaction(db -> JournalTable.read(db, Clock.systemDefaultZone()));
+    }
+
+    JournalTable.Receipt submit(Journal.Entry entry) {
+        return transaction(db -> JournalTable.record(db, Clock.systemDefaultZone(), entry));
+    }
+
+    List<JournalTable.Receipt> history(long before) {
+        return transaction(db -> JournalTable.history(db, before));
     }
 
     CompanionState load() { return transaction(CompanionStore::read); }

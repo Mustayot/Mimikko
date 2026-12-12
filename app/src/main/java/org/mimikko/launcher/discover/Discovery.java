@@ -86,6 +86,7 @@ public final class Discovery {
             button(box, page.title, () -> detail(page));
         }
         button(box, home.getString(R.string.bird_return), this::returnHome);
+        dialog.show();
     }
 
     private void detail(Page page) {
@@ -124,6 +125,7 @@ public final class Discovery {
                 break;
             default: break;
         }
+        dialog.show();
     }
 
     private void launch(Intent intent, int failure) {
@@ -166,6 +168,7 @@ public final class Discovery {
                 note(box, home.getString(R.string.discover_bad_history));
                 button(box, home.getString(R.string.discover_clear),
                         () -> commit(History.read(null), null));
+                dialog.show();
                 return;
             }
         }
@@ -200,6 +203,8 @@ public final class Discovery {
                 button(box, page.title, () -> preview(page));
             }
         }
+        // The dialog checks for text editors when shown. Attach search before that check.
+        dialog.show();
     }
 
     private void results(LinearLayout box) {
@@ -221,6 +226,7 @@ public final class Discovery {
         Drawable picture = edition.picture(page.item);
         if (!page.available || picture == null) {
             note(box, home.getString(R.string.discover_missing));
+            dialog.show();
             return;
         }
         View preview = new View(box.getContext());
@@ -229,6 +235,7 @@ public final class Discovery {
         note(box, page.text);
         note(box, home.getString(R.string.discover_scope));
         button(box, home.getString(R.string.local_apply), () -> commit(history.apply(page), picture));
+        dialog.show();
     }
 
     private void commit(History next, Drawable picture) {
@@ -273,7 +280,6 @@ public final class Discovery {
             if (dialog == d && !home.isFinishing() && !home.isDestroyed()) back.run();
         });
         dialog = builder.create();
-        dialog.show();
         return box;
     }
 

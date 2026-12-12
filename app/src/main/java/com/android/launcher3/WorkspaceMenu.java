@@ -17,6 +17,7 @@ import com.android.launcher3.allapps.AppInfoComparator;
 import com.android.launcher3.compat.UserManagerCompat;
 
 import org.mimikko.launcher.companion.HomePages;
+import org.mimikko.launcher.discover.Discovery;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,6 +32,7 @@ public final class WorkspaceMenu {
     private final ViewTreeObserver.OnPreDrawListener checkFloating = this::updateFloating;
 
     private final Launcher home;
+    private final Discovery discovery;
     private final SharedPreferences prefs;
     private final UserManagerCompat users;
     private final DrawerCatalog<AppInfo> catalog;
@@ -38,6 +40,7 @@ public final class WorkspaceMenu {
 
     WorkspaceMenu(Launcher home) {
         this.home = home;
+        discovery = new Discovery(home);
         org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);
         prefs = Utilities.getPrefs(home);
         users = UserManagerCompat.getInstance(home);
@@ -55,6 +58,7 @@ public final class WorkspaceMenu {
         // Launcher.findViewById is scoped to the workspace root, not the window content.
         FrameLayout frame = home.getWindow().findViewById(android.R.id.content);
         if (frame == null) return;
+        discovery.restore(frame);
         frame.getViewTreeObserver().removeOnPreDrawListener(checkFloating);
         frame.setForeground((flags & WARM) == 0 ? null : new ColorDrawable(0x25ff9500));
         if (floating != null) frame.removeView(floating);
@@ -109,6 +113,7 @@ public final class WorkspaceMenu {
     }
 
     void dismiss() {
+        discovery.dismiss();
         if (dialog != null) {
             dialog.dismiss();
             dialog = null;
@@ -122,7 +127,8 @@ public final class WorkspaceMenu {
         int[] actions = {R.string.menu_apps, R.string.menu_hidden,
                 reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
                 R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit, R.string.widget_button_text,
-                R.string.wallpaper_button_text, R.string.home_settings, R.string.desktop_tools};
+                R.string.discover_title, R.string.discover_gallery, R.string.wallpaper_button_text,
+                R.string.home_settings, R.string.desktop_tools};
         if ((DesktopStore.flags(home) & TOOLS_FIRST) != 0) {
             System.arraycopy(actions, 0, actions, 1, actions.length - 1);
             actions[0] = R.string.desktop_tools;
@@ -139,6 +145,8 @@ public final class WorkspaceMenu {
     private void act(int action, View source) {
         if (action == R.string.desktop_tools) {
             DesktopTools.open(home);
+        } else if (action == R.string.discover_title || action == R.string.discover_gallery) {
+            discovery.open(action == R.string.discover_gallery);
         } else if (action == R.string.menu_apps) {
             home.showAppsView(true, true);
         } else if (action == R.string.menu_hidden) {

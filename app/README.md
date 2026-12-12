@@ -49,6 +49,45 @@ adb -e shell am start -n org.mimikko.launcher/.SetupActivity
 
 [verified] Build evidence only: a clean Linux wrapper build with a local mirror of pinned Google Maven and Maven Central inputs passed assemble, seven JVM tests and lint (0 errors, 255 warnings). The package check found a valid debug signature, three activities, two exports, one private provider, one wallpaper-hints permission, zero services, receivers or native libraries, and 1,961 class definitions across 12 DEX files. The stable-ID check observed comparator exit 0 for the match and 1 for drift. The previous package failed the new setup-link and inventory checks; the candidate passed both. The [hosted clean build](https://github.com/Mustayot/Mimikko/actions/runs/49013271599/job/150757392066) independently passed with the same package and resource counts. These checks do not prove Android behavior. Retest the entire procedure after changing role handling, workspace code or renderer integration.
 
+## Offline test bird
+
+[Independent substitute](https://github.com/Mustayot/Mimikko/issues/9), **not a restored character**. Use the debug installation above, but leave the existing Home in place. From Setup choose **Offline test bird** (离线测试小鸟). This opens a private [test activity](src/main/java/org/mimikko/launcher/companion/FixtureActivity.java), not a workspace page. The button is hidden in non-debug builds.
+
+1. On a fresh offline profile with no account, services or AI, enable audible system effects. Tap the head. Expect one short chirp, a brief beak opening and a longer bob, then stillness. After the motion finishes, repeat for a sideways shift. Touch empty space and try an immediate second head tap: neither should start another cue.
+2. Flick sideways from the bird to hop. Try it during a head tap: the hop replaces the previous motion, not vice versa. Tap the belly for silent sleep; flicking does nothing asleep. Tap either region to wake. A second pointer, cancellation, a long hold or a drag out and back should not trigger a tap.
+3. Toggle teal feathers on and off. With mute on, then separately with missing audio simulated, tap the head. Motion and the independent mouth track should finish silently. Disable the switch and check a later tap can chirp. Mute during playback should stop sound without starting it again on unmute.
+4. Background the activity mid-cue, return, leave via **Back to setup** and reopen. Check no lingering sound, resumed command, stuck pose or duplicate reaction. Recheck after rotation. Color is a local preview, not a saved Home preference. No launcher role is requested by this flow.
+
+### Local policy and reference boundary
+
+[verified, static] The archived [view](../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1014) uses a gesture detector and the [tap listener](../archived/decoded/smali/com/mimikko/live2d/view/Live2dView$3.smali#L57) transforms coordinates. The [controller](../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali) checks category priority and elapsed time (lines 746–757), selects a random entry (249) and checks mute and sound availability (401–408). The [order](../archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_service/ServantOrder.smali#L287) exposes duration, fades and priority; zero fade values read back as 2,000 ms. These descriptor checks corroborate the [generated readings](../reference/source/com/mimikko/servant/service/ServantControllerService.java#L315), not exact runtime ordering. See [character study](../docs/research/character-system-recovery.md) §§2–4 for the separate lip path.
+
+The [fixture controller](src/main/java/org/mimikko/launcher/companion/ReactionController.java) uses different, short authored timings. The down position selects a scaled, moving head or body. A tap stays within touch slop; a flick requires at least three slops and the platform minimum fling speed before long press. Head taps alternate deterministically instead of sampling a database. Only a strictly higher priority interrupts: wake > sleep > hop > head tap. Sleep begins on acceptance and has no flick category. A missing category does nothing. Muting, absent sound or unavailable output never cancel body or lip motion. Only the current generation can complete playback. Pause clears playback; dispose is terminal. The [view](src/main/java/org/mimikko/launcher/companion/FigureView.java) draws only on invalidation. Home gesture arbitration, persistence and real speech are separate work.
+
+### Material decision for fidelity work
+
+[reported] Availability is from the [character study](../docs/research/character-system-recovery.md) §§1, 4–5 and [notices](../THIRD_PARTY_NOTICES.md), not a new asset extraction. None of the six classic inputs below has an established reuse grant here. Do not import them from the archive or viewer. [Private tracking is not permission](../docs/development/third-party-material.md).
+
+| Input | Classic availability and permission gap | Usable now |
+| --- | --- | --- |
+| Runtime | Cubism 2.0.06 Java code in the archive, no independent SDK grant established | Android Canvas only |
+| Editing projects | No authorized editable model or animation project identified; deployed files are not editing sources | Newly authored Java geometry and timing |
+| Models | Nine deployed model files reported, not nine cleared characters | Original two-circle bird and two geometric hit regions |
+| Motion and lip tracks | 320 motion files reported; no cleared body or lip clips | Original motion curves and 20–170 ms beak window |
+| Textures | 51 PNG entries reported, not a verified texture count or license | Two source-defined color palettes |
+| Voice | 290 OGG entries reported, no cleared voice recordings | [Original 180 ms sine sweep](src/main/java/org/mimikko/launcher/companion/Chirp.java), not speech |
+
+For [fidelity work](https://github.com/Mustayot/Mimikko/issues/11), obtain a separately permitted compatible runtime and content before testing an original. Otherwise retain the substitute and keep the gap visible. No vendor media, runtime, network, private database or new library is needed by this test.
+
+### Fixture runtime record
+
+| Candidate and conditions | Expected and observed |
+| --- | --- |
+| [Debug implementation](https://github.com/Mustayot/Mimikko/commit/cde387944106ad0a06641fc22933e83c538a1ab0), Linux x86-64, JDK 21, SDK 35, local dependency mirror, no device | PASS for build and JVM checks only. 17 tests including [nine reaction tests and one PCM test](src/test/java/org/mimikko/launcher/companion), lint 0 errors and 255 warnings. Four activities, only Setup and Home exported, same single permission, no Internet or native payload. |
+| Same code, local Java2D stand-in for Canvas and recording test double for audio calls, 220 × 220 pixels, injected time | PASS for a private smoke probe only. Ten sampled frames showed motion, sleep, wake and a second palette. One playback request for the first tap, none for the missing track, no replay after pause. Not Android graphics or audible output. |
+| Same debug implementation, intended clean offline Android install with fallback Home, no account or AI | NOT_RUN: no connected emulator or device. API, ABI, screen, density and role not observed. Run steps 1–4 above for real input, drawing, audio, pause and disposal. Repeat for changes to host or playback. |
+| Official 2.7.6 and patched v19, separate references | NOT_RUN for both. No timing, art, audio or behavior match claimed. Home integration remains untested and outside this fixture. |
+
 ## Sources
 
 - [Setup and component checks](src/main/java/org/mimikko/launcher), [manifest](src/main/AndroidManifest.xml), [tests](src/test/java/org/mimikko/launcher/ExactLaunchTest.java), [package audit](../tools/verification/home.py) and [runtime evidence format](../docs/development/build-and-test.md#product-runtime-evidence).

@@ -1,0 +1,159 @@
+package com.android.launcher3;
+
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.os.UserHandle;
+import android.view.View;
+import android.widget.Toast;
+
+import com.android.launcher3.allapps.AppInfoComparator;
+import com.android.launcher3.compat.UserManagerCompat;
+
+import org.mimikko.launcher.companion.HomePages;
+
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Shortcuts to existing launcher actions, available by button as well as long press. */
+public final class WorkspaceMenu {
+    private static final String HIDDEN = "drawer.hidden.v1";
+    private static final String REVERSE = "drawer.reverse";
+
+    private final Launcher home;
+    private final SharedPreferences prefs;
+    private final UserManagerCompat users;
+    private final DrawerCatalog<AppInfo> catalog;
+    private AlertDialog dialog;
+
+    WorkspaceMenu(Launcher home) {
+        this.home = home;
+        prefs = Utilities.getPrefs(home);
+        users = UserManagerCompat.getInstance(home);
+        catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
+    }
+
+    public static boolean reverse(Launcher launcher) {
+        return Utilities.getPrefs(launcher).getBoolean(REVERSE, false);
+    }
+
+    private String key(AppInfo app) {
+        return DrawerCatalog.key(users.getSerialNumberForUser(app.user),
+                app.componentName.flattenToString());
+    }
+
+    void update(List<AppInfo> apps, boolean reset, boolean removed) {
+        dismiss(); // Do not keep stale profile labels or a stale multi-choice snapshot on screen.
+        if (reset) catalog.clear();
+        Map<UserHandle, Boolean> available = new HashMap<>();
+        for (AppInfo app : apps) {
+            boolean enabled = !removed && available.computeIfAbsent(app.user,
+                    user -> !users.isQuietModeEnabled(user) && users.isUserUnlocked(user));
+            catalog.update(key(app), enabled ? app : null);
+        }
+        publish();
+    }
+
+    private void publish() {
+        // Filter before binding: predictions, fast scroll and search share the same visible map.
+        home.getAppsView().setApps(catalog.visible());
+    }
+
+    void dismiss() {
+        if (dialog != null) {
+            dialog.dismiss();
+            dialog = null;
+        }
+    }
+
+    public boolean show(View source) {
+        if (home.isWorkspaceLocked() || home.getDragController().isDragging()
+                || home.getWorkspace().isSwitchingState() || home.isAllAppsVisible()) return false;
+        dismiss();
+        int[] actions = {R.string.menu_apps, R.string.menu_hidden,
+                reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
+                R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit,
+                R.string.wallpaper_button_text, R.string.home_settings};
+        String[] names = new String[actions.length];
+        for (int i = 0; i < actions.length; i++) names[i] = home.getString(actions[i]);
+        dialog = new AlertDialog.Builder(home)
+                .setTitle(R.string.menu_title)
+                .setItems(names, (d, i) -> act(actions[i], source))
+                .setNegativeButton(android.R.string.cancel, null).show();
+        return true;
+    }
+
+    private void act(int action, View source) {
+        if (action == R.string.menu_apps) {
+            home.showAppsView(true, true);
+        } else if (action == R.string.menu_hidden) {
+            showHiddenChoices();
+        } else if (action == R.string.menu_forward || action == R.string.menu_reverse) {
+            prefs.edit().putBoolean(REVERSE, action == R.string.menu_reverse).apply();
+            publish();
+            home.showAppsView(true, true);
+        } else if (action == R.string.menu_refresh) {
+            home.getModel().forceReload();
+        } else if (action == R.string.menu_pages) {
+            showPages();
+        } else if (action == R.string.menu_edit) {
+            Workspace workspace = home.getWorkspace();
+            if (home.isOnCustomContent()) {
+                workspace.setCurrentPage(workspace.getPageIndexForScreenId(HomePages.COMPANION));
+            }
+            home.showOverviewMode(true);
+        } else if (action == R.string.wallpaper_button_text) {
+            home.onClickWallpaperPicker(source);
+        } else {
+            home.onClickSettingsButton(source);
+        }
+    }
+
+    private void showPages() {
+        Workspace workspace = home.getWorkspace();
+        List<Long> ids = new java.util.ArrayList<>(workspace.getScreenOrder());
+        ids.removeIf(id -> id < 0 && id != HomePages.SERVICE);
+        String[] labels = new String[ids.size()];
+        int number = 0;
+        for (int i = 0; i < ids.size(); i++) {
+            long id = ids.get(i);
+            labels[i] = id == HomePages.SERVICE ? home.getString(R.string.bird_settings)
+                    : id == HomePages.COMPANION ? home.getString(R.string.menu_companion)
+                    : home.getString(R.string.menu_page, ++number);
+        }
+        dialog = new AlertDialog.Builder(home).setTitle(R.string.menu_pages)
+                .setItems(labels, (d, i) -> {
+                    long id = ids.get(i);
+                    if (workspace.getScreenWithId(id) != null) workspace.snapToScreenId(id);
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void showHiddenChoices() {
+        List<AppInfo> apps = catalog.editable();
+        if (apps.isEmpty()) {
+            Toast.makeText(home, R.string.menu_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Collections.sort(apps, new AppInfoComparator(home));
+        Set<String> saved = catalog.snapshot();
+        boolean[] checked = new boolean[apps.size()];
+        String[] keys = new String[apps.size()];
+        String[] labels = new String[apps.size()];
+        for (int i = 0; i < apps.size(); i++) {
+            AppInfo app = apps.get(i);
+            keys[i] = key(app);
+            checked[i] = saved.contains(keys[i]);
+            CharSequence title = app.contentDescription == null ? app.title : app.contentDescription;
+            labels[i] = title + "\n" + app.componentName.flattenToShortString();
+        }
+        dialog = new AlertDialog.Builder(home).setTitle(R.string.menu_hide_help)
+                .setMultiChoiceItems(labels, checked, (d, i, value) -> checked[i] = value)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    for (int i = 0; i < keys.length; i++) catalog.hide(keys[i], checked[i]);
+                    prefs.edit().putStringSet(HIDDEN, catalog.snapshot()).apply();
+                    publish();
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+}

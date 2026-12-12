@@ -69,6 +69,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             settings.edit().putBoolean(OMIT, checked).apply();
             bindFigure(!checked);
         });
+        controls.findViewById(R.id.workspace_menu).setOnClickListener(launcher::showWorkspaceMenu);
         controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
         launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.bird_settings));
         bindFigure(!omit.isChecked());

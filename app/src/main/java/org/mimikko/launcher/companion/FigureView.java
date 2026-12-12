@@ -14,7 +14,7 @@ import org.mimikko.launcher.companion.ReactionController.Gesture;
 import org.mimikko.launcher.companion.ReactionController.Hit;
 
 /** A source-drawn test bird. No work is scheduled between reactions. */
-public final class FigureView extends View {
+public class FigureView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final FigurePose pose = new FigurePose();
     private final FigureTouch touch;
@@ -38,6 +38,7 @@ public final class FigureView extends View {
     }
 
     public void setActive(boolean value) {
+        if (active == value) return;
         active = value;
         touch.cancel();
         if (value) {
@@ -80,8 +81,7 @@ public final class FigureView extends View {
         long time = event.getEventTime();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                pose.update(getWidth(), getHeight(), controller.frame());
-                return touch.down(pose.hit(x, y), x, y, time);
+                return touch.down(hit(x, y), x, y, time);
             case MotionEvent.ACTION_MOVE:
                 touch.move(x, y);
                 break;
@@ -99,11 +99,21 @@ public final class FigureView extends View {
         return true;
     }
 
+    final Hit hit(float x, float y) {
+        if (!active) return Hit.MISS;
+        pose.update(getWidth(), getHeight(), controller.frame());
+        return pose.hit(x, y);
+    }
+
     @Override
     public boolean performClick() {
-        if (!active) return false;
+        if (!tap(Hit.HEAD)) return false;
         super.performClick();
-        controller.react(Hit.HEAD, Gesture.TAP, !missing);
+        return true;
+    }
+
+    final boolean tap(Hit target) {
+        if (!active || controller.react(target, Gesture.TAP, !missing) == null) return false;
         invalidate();
         return true;
     }

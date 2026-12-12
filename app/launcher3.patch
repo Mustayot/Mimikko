@@ -114,17 +114,47 @@ index d82579b..f2599da 100644
 -                "http://schemas.android.com/apk/res-auto/com.android.launcher3", attribute,
 +                "http://schemas.android.com/apk/res-auto", attribute,
 diff --git a/src/com/android/launcher3/CellLayout.java b/src/com/android/launcher3/CellLayout.java
-index a75c6d1..f453ba7 100644
+index a75c6d1..e782320 100644
 --- a/src/com/android/launcher3/CellLayout.java
 +++ b/src/com/android/launcher3/CellLayout.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -1066 +1067 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -146,0 +148,8 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++    private View mUnderlay;
++
++    void bindUnderlay(View child) {
++        if (mUnderlay != null) throw new IllegalStateException("Underlay already bound");
++        mUnderlay = child;
++        setMotionEventSplittingEnabled(false);
++        addView(child, 0);
++    }
+@@ -825,0 +835,4 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++        if (mUnderlay != null) {
++            mUnderlay.measure(MeasureSpec.makeMeasureSpec(widthSize, MeasureSpec.EXACTLY),
++                    MeasureSpec.makeMeasureSpec(heightSize, MeasureSpec.EXACTLY));
++        }
+@@ -854,0 +868 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
++        if (mUnderlay != null) mUnderlay.layout(0, 0, r - l, b - t);
+@@ -1066 +1080 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    Math.max(cellX, cellY) + 1);
 +                    String.valueOf(Math.max(cellX, cellY) + 1));
-@@ -1069 +1070 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
+@@ -1069 +1083 @@ public class CellLayout extends ViewGroup implements BubbleTextShadowHandler {
 -                    cellY + 1, cellX + 1);
 +                    String.valueOf(cellY + 1), String.valueOf(cellX + 1));
+diff --git a/src/com/android/launcher3/FocusHelper.java b/src/com/android/launcher3/FocusHelper.java
+index fe7acda..410dc1a 100644
+--- a/src/com/android/launcher3/FocusHelper.java
++++ b/src/com/android/launcher3/FocusHelper.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -293 +294,2 @@ public class FocusHelper {
+-                boolean isPrevPageFullscreen = ((CellLayout.LayoutParams) prevPage
++                boolean isPrevPageFullscreen = prevPage.getShortcutsAndWidgets().getChildCount() > 0
++                        && ((CellLayout.LayoutParams) prevPage
+@@ -305 +307,2 @@ public class FocusHelper {
+-                boolean isNextPageFullscreen = ((CellLayout.LayoutParams) nextPage
++                boolean isNextPageFullscreen = nextPage.getShortcutsAndWidgets().getChildCount() > 0
++                        && ((CellLayout.LayoutParams) nextPage
 diff --git a/src/com/android/launcher3/IconCache.java b/src/com/android/launcher3/IconCache.java
 index 573e8a2..2b0b93d 100644
 --- a/src/com/android/launcher3/IconCache.java
@@ -165,25 +195,81 @@ index 573e8a2..2b0b93d 100644
 -                            mUpdatedPackages, mUserManager.getUserForSerialNumber(mUserSerial));
 +                            mUpdatedPackages, user);
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
-index 32af059..87137f4 100644
+index 32af059..2e41c7b 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -2533,2 +2534 @@ public class Launcher extends BaseActivity
+@@ -18,0 +20,3 @@ package com.android.launcher3;
++import org.mimikko.launcher.companion.HomeCompanion;
++import org.mimikko.launcher.companion.HomePages;
++
+@@ -269,0 +274,4 @@ public class Launcher extends BaseActivity
++    private HomeCompanion mHomeCompanion;
++    private boolean mHomeResumed;
++    private long mHomePageId = HomePages.COMPANION;
++    private static final String HOME_PAGE_ID = "launcher.home_page_id";
+@@ -440,0 +449 @@ public class Launcher extends BaseActivity
++            mHomePageId = savedInstanceState.getLong(HOME_PAGE_ID, HomePages.COMPANION);
+@@ -447,3 +456 @@ public class Launcher extends BaseActivity
+-            // Pages bound synchronously.
+-            mWorkspace.setCurrentPage(currentScreen);
+-
++            // bindScreens resolves the stored ID. The loader hint excludes the service page.
+@@ -577 +584 @@ public class Launcher extends BaseActivity
+-        return false;
++        return true; // The built-in service page.
+@@ -587,0 +595,9 @@ public class Launcher extends BaseActivity
++            return;
++        }
++        CellLayout page = mWorkspace.getScreenWithId(HomePages.COMPANION);
++        if (page != null) {
++            mHomeCompanion = new HomeCompanion(this);
++            page.bindUnderlay(mHomeCompanion);
++            mHomeCompanion.setResumed(mHomeResumed);
++            int requested = mWorkspace.getPageIndexForScreenId(mHomePageId);
++            mWorkspace.setCurrentPage(requested >= 0 ? requested : mWorkspace.indexOfChild(page));
+@@ -1041,0 +1058,2 @@ public class Launcher extends BaseActivity
++        mHomeResumed = true;
++        if (mHomeCompanion != null) mHomeCompanion.setResumed(true);
+@@ -1063,0 +1082,2 @@ public class Launcher extends BaseActivity
++        mHomeResumed = false;
++        if (mHomeCompanion != null) mHomeCompanion.setResumed(false);
+@@ -1795 +1815 @@ public class Launcher extends BaseActivity
+-            mWorkspace.restoreInstanceStateForChild(page);
++            mWorkspace.restoreInstanceStateForChild(page + mWorkspace.numCustomPages());
+@@ -1802,2 +1822,2 @@ public class Launcher extends BaseActivity
+-            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN,
+-                    mWorkspace.getCurrentPageOffsetFromCustomContent());
++            outState.putLong(HOME_PAGE_ID, mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage()));
++            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN, getCurrentWorkspaceScreen());
+@@ -1826,0 +1847 @@ public class Launcher extends BaseActivity
++        if (mHomeCompanion != null) mHomeCompanion.dispose();
+@@ -2003,0 +2025 @@ public class Launcher extends BaseActivity
++        if (mHomeCompanion != null) mHomeCompanion.invalidate();
+@@ -2533,2 +2555 @@ public class Launcher extends BaseActivity
 -        Intent intent = new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
 -                .setPackage(getPackageName());
 +        Intent intent = new Intent(this, SettingsActivity.class);
-@@ -2691,0 +2692,6 @@ public class Launcher extends BaseActivity
+@@ -2691,0 +2713,6 @@ public class Launcher extends BaseActivity
 +            } else if (item != null && item.itemType == Favorites.ITEM_TYPE_APPLICATION) {
 +                if (!org.mimikko.launcher.AppLaunch.start(this, intent.getComponent(), user,
 +                        intent.getSourceBounds(), optsBundle)) {
 +                    Toast.makeText(this, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
 +                    return false;
 +                }
-@@ -2702 +2708 @@ public class Launcher extends BaseActivity
+@@ -2702 +2729 @@ public class Launcher extends BaseActivity
 -            Log.e(TAG, "Unable to launch. tag=" + item + " intent=" + intent, e);
 +            Log.w(TAG, "Activity no longer available");
+@@ -3151 +3178 @@ public class Launcher extends BaseActivity
+-            return mWorkspace.getCurrentPage();
++            return Math.max(0, mWorkspace.getCurrentPageOffsetFromCustomContent());
+@@ -3185,0 +3213,5 @@ public class Launcher extends BaseActivity
++        if (mHomeCompanion != null) {
++            mHomePageId = mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage());
++            mHomeCompanion.dispose();
++            mHomeCompanion = null;
++        }
 diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
 index 1ffe41b..0a56118 100644
 --- a/src/com/android/launcher3/LauncherAppState.java
@@ -347,6 +433,56 @@ index b6876f6..7000ddd 100644
 -        }
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
+diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
+index 37ee6d7..7822bb4 100644
+--- a/src/com/android/launcher3/Workspace.java
++++ b/src/com/android/launcher3/Workspace.java
+@@ -16,0 +17 @@
++// Modified for the independent Mimikko Home port.
+@@ -18,0 +20,2 @@ package com.android.launcher3;
++import org.mimikko.launcher.companion.HomePages;
++
+@@ -128 +131 @@ public class Workspace extends PagedView
+-    public static final long FIRST_SCREEN_ID = 0;
++    public static final long FIRST_SCREEN_ID = HomePages.COMPANION;
+@@ -130 +133 @@ public class Workspace extends PagedView
+-    private final static long CUSTOM_CONTENT_SCREEN_ID = -301;
++    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
+@@ -355 +358 @@ public class Workspace extends PagedView
+-        setMotionEventSplittingEnabled(true);
++        setMotionEventSplittingEnabled(false);
+@@ -528 +531,2 @@ public class Workspace extends PagedView
+-        return numCustomPages();
++        int companion = getPageIndexForScreenId(HomePages.COMPANION);
++        return companion < 0 ? numCustomPages() : companion;
+@@ -772 +776 @@ public class Workspace extends PagedView
+-            if (indexOfChild(cl) == getChildCount() - 1) {
++            if (indexOfChild(cl) == getChildCount() - 1 && !HomePages.reserved(getIdForScreen(cl))) {
+@@ -777 +781 @@ public class Workspace extends PagedView
+-        // If this is the last item on the final screen
++        // Only an ordinary final screen can be recycled when its last item moves.
+@@ -803 +807 @@ public class Workspace extends PagedView
+-        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
++        if (HomePages.reserved(finalScreenId)) return;
+@@ -981 +985 @@ public class Workspace extends PagedView
+-            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
++            if (!HomePages.reserved(id)
+@@ -1147,0 +1152,7 @@ public class Workspace extends PagedView
++    public boolean isCompanionPageSettled() {
++        return mState == State.NORMAL && !mIsSwitchingState && !isPageInTransition()
++                && !mLauncher.isAllAppsVisible() && !mLauncher.mAllAppsController.isTransitioning()
++                && getCurrentPage() == getNextPage()
++                && getScreenIdForPageIndex(getCurrentPage()) == HomePages.COMPANION;
++    }
++
+@@ -1184 +1195,2 @@ public class Workspace extends PagedView
+-                if (currentPage != null) {
++                // Do not turn a child action into a second wallpaper command.
++                if (currentPage != null && !HomePages.reserved(getIdForScreen(currentPage))) {
+@@ -1286,0 +1299 @@ public class Workspace extends PagedView
++        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
+@@ -1683,0 +1697 @@ public class Workspace extends PagedView
++            if (scrollRange == 0) return; // The custom page may bind before layout.
 diff --git a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java b/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
 index 9c23c19..dc93b82 100644
 --- a/src/com/android/launcher3/accessibility/FolderAccessibilityHelper.java
@@ -366,6 +502,17 @@ index a0ad07a..7bc6e68 100644
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
+diff --git a/src/com/android/launcher3/allapps/AllAppsTransitionController.java b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
+index 743b16e..1a21c83 100644
+--- a/src/com/android/launcher3/allapps/AllAppsTransitionController.java
++++ b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
+@@ -0,0 +1 @@
++// Modified for the independent Mimikko Home port.
+@@ -124 +125,3 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
+-            if (!mLauncher.isAllAppsVisible() && mLauncher.getWorkspace().workspaceInModalState()) {
++            if (!mLauncher.isAllAppsVisible() && (mLauncher.getWorkspace().workspaceInModalState()
++                    || mLauncher.isOnCustomContent())) {
++                // The service page needs vertical scrolling on small displays.
 diff --git a/src/com/android/launcher3/badge/BadgeRenderer.java b/src/com/android/launcher3/badge/BadgeRenderer.java
 index c2cc215..7c4a658 100644
 --- a/src/com/android/launcher3/badge/BadgeRenderer.java
@@ -810,35 +957,42 @@ index 8de0de0..6d83c14 100644
 -                    mValidPackages, sourceSize, nextSize).migrateWorkspace();
 +                    sourceSize, nextSize).migrateWorkspace();
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..43985c2 100644
+index 4756edc..61b858d 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -60 +60,0 @@ import com.android.launcher3.logging.FileLog;
+@@ -18,0 +20,2 @@ package com.android.launcher3.model;
++import org.mimikko.launcher.companion.HomePages;
++
+@@ -60 +62,0 @@ import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -66 +65,0 @@ import com.android.launcher3.util.LooperIdleLock;
+@@ -66 +67,0 @@ import com.android.launcher3.util.LooperIdleLock;
 -import com.android.launcher3.util.ManagedProfileHeuristic;
-@@ -227 +226 @@ public class LoaderTask implements Runnable {
+@@ -227 +228 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 +        final boolean isSdCardReady = context.getSystemService(android.os.UserManager.class).isUserUnlocked();
-@@ -231,6 +229,0 @@ public class LoaderTask implements Runnable {
+@@ -231,6 +231,0 @@ public class LoaderTask implements Runnable {
 -        try {
 -            ImportDataTask.performImportIfPossible(context);
 -        } catch (Exception e) {
 -            // Migration failed. Clear workspace.
 -            clearDb = true;
 -        }
-@@ -285,0 +279 @@ public class LoaderTask implements Runnable {
+@@ -285,0 +281 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -810,2 +804 @@ public class LoaderTask implements Runnable {
+@@ -763 +759,2 @@ public class LoaderTask implements Runnable {
+-            if (unusedScreens.size() != 0) {
++            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
++                    || !unusedScreens.isEmpty()) {
+@@ -810,2 +807 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +806 @@ public class LoaderTask implements Runnable {
+@@ -813 +809 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +814,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +817,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java

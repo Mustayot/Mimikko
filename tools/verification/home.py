@@ -60,6 +60,7 @@ def apk_audit(path):
                 "Unexpected native payload")
         require({"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}.issubset(names),
                 "Missing notices")
+        require("res/layout/home_services.xml" in names, "Missing companion service controls")
         dexes = [n for n in names if n.endswith(".dex")]
         dex = len(dexes)
         for name in dexes:
@@ -78,6 +79,9 @@ def apk_audit(path):
     require(all(c.startswith(allowed) for c in classes), "Unexpected class namespace")
     for name in [HOME, SETUP, "com.android.launcher3.Workspace", "com.android.launcher3.LauncherProvider"]:
         require(("L" + name.replace(".", "/") + ";").encode() in classes, "Missing launcher class")
+    for name in ("HomeCompanion", "HomeFigure", "ReactionController"):
+        descriptor = ("Lorg/mimikko/launcher/companion/" + name + ";").encode()
+        require(classes.count(descriptor) == 1, "Expected one packaged " + name)
     print(f"signature=valid dex={dex} classes={len(classes)} unexpected_namespaces=0 native=0")
 
 

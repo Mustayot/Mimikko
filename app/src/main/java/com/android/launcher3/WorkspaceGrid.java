@@ -31,7 +31,7 @@ final class WorkspaceGrid {
 
     private final int columns, rows;
     private final boolean[] dock;
-    private final Map<Long, boolean[][]> pages = new LinkedHashMap<>();
+    private final Map<Long, Item[][]> pages = new LinkedHashMap<>();
     private final LongSupplier newPage;
 
     WorkspaceGrid(int columns, int rows, int dockSize, int drawerRank, List<Long> screens,
@@ -42,9 +42,9 @@ final class WorkspaceGrid {
         this.newPage = newPage;
         dock = new boolean[dockSize];
         if (drawerRank >= 0) dock[drawerRank] = true;
-        pages.put(COMPANION, new boolean[rows][columns]);
+        pages.put(COMPANION, new Item[rows][columns]);
         for (long page : screens) {
-            if (page > 0) pages.put(page, new boolean[rows][columns]);
+            if (page > 0) pages.put(page, new Item[rows][columns]);
         }
     }
 
@@ -74,9 +74,53 @@ final class WorkspaceGrid {
             if (findSlot(item)) continue;
             long id = newPage.getAsLong();
             if (id <= 0 || pages.containsKey(id)) throw new IllegalStateException("Not a new page");
-            pages.put(id, new boolean[rows][columns]);
+            pages.put(id, new Item[rows][columns]);
             claim(item, id, 0, 0);
         }
+    }
+
+    static final class Vacancy {
+        final long page;
+        final int x, y;
+
+        Vacancy(long page, int x, int y) {
+            this.page = page;
+            this.x = x;
+            this.y = y;
+        }
+    }
+
+    /**
+     * Provisional v19 alB: after placement, fill each hole with the next 1x1 on that
+     * page. Only the last populated ordinary page supplies a System apps destination.
+     * Never expose an occupied default (0,0) when the page is full or absent.
+     */
+    Vacancy compactFirstUse() {
+        Vacancy destination = null;
+        for (Map.Entry<Long, Item[][]> page : pages.entrySet()) {
+            if (page.getKey() == COMPANION) continue;
+            Item[][] cells = page.getValue();
+            boolean populated = false;
+            int hole = 0;
+            for (int i = 0; i < rows * columns; i++) {
+                Item item = cells[i / columns][i % columns];
+                if (item == null) continue;
+                populated = true;
+                if (item.width != 1 || item.height != 1) continue;
+                while (hole < i && cells[hole / columns][hole % columns] != null) hole++;
+                if (hole == i) continue;
+                cells[i / columns][i % columns] = null;
+                item.x = hole % columns;
+                item.y = hole / columns;
+                item.moved = true;
+                cells[item.y][item.x] = item;
+            }
+            if (!populated) continue;
+            while (hole < rows * columns && cells[hole / columns][hole % columns] != null) hole++;
+            destination = hole == rows * columns ? null
+                    : new Vacancy(page.getKey(), hole % columns, hole / columns);
+        }
+        return destination;
     }
 
     private boolean findSlot(Item item) {
@@ -92,15 +136,15 @@ final class WorkspaceGrid {
     }
 
     private boolean claim(Item item, long page, int x, int y) {
-        boolean[][] grid = pages.get(page);
+        Item[][] grid = pages.get(page);
         if (grid == null || x < 0 || y < 0 || x > columns - item.width || y > rows - item.height) {
             return false;
         }
         for (int r = y; r < y + item.height; r++) {
-            for (int c = x; c < x + item.width; c++) if (grid[r][c]) return false;
+            for (int c = x; c < x + item.width; c++) if (grid[r][c] != null) return false;
         }
         for (int r = y; r < y + item.height; r++) {
-            for (int c = x; c < x + item.width; c++) grid[r][c] = true;
+            for (int c = x; c < x + item.width; c++) grid[r][c] = item;
         }
         item.page = page;
         item.x = x;

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hider_setup">Set a hidden-app password</string>
+    <string name="hider_pattern_minimum">Use at least three dots.</string>
+    <string name="hider_confirm">Enter your hidden-app password again</string>
+    <string name="hider_previous">Enter the old hidden-app password</string>
+    <string name="hider_enter_pattern">Draw your hidden-app pattern</string>
+    <string name="hider_enter_pin">Enter your hidden-app PIN</string>
+    <string name="hider_previous_pattern">Draw your old pattern to switch unlock mode</string>
+    <string name="hider_previous_pin">Enter your old PIN to switch unlock mode</string>
+    <string name="hider_use_pattern">Switch to pattern unlock</string>
+    <string name="hider_use_pin">Switch to PIN unlock</string>
+    <string name="hider_cancel_change">Discard changes</string>
+    <string name="hider_change">Change password</string>
+    <string name="hider_delete_digit">Delete</string>
+    <string name="hider_mask_empty">0 entered</string>
+    <string name="hider_mask">%1$d entered</string>
+    <string name="hider_pattern_buttons">Use pattern buttons</string>
+    <string name="hider_confirm_pattern">Submit pattern</string>
+    <string name="hider_draw_pattern">Draw pattern</string>
+    <string name="hider_checking">Checking input…</string>
+    <string name="hider_unavailable">Hidden apps are unavailable. No app choices were changed.</string>
+    <string name="hider_retry">Input did not match or is incomplete. Try again.</string>
+    <string name="hider_updated">Password saved. Unlock to continue.</string>
+    <string name="hider_close">Close</string>
+    <string name="hider_add">Add hidden apps</string>
+    <string name="hider_empty">No available hidden apps</string>
+    <string name="hider_restore">Restore</string>
+</resources>

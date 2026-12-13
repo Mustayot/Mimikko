@@ -75,6 +75,9 @@ case "$*" in
     "shell getprop sys.boot_completed") finish 1 ;;
     "shell ip -4 route show table all"|"shell ip -4 route show table all exact 0.0.0.0/0"|\
     "shell ip -6 route show table all"|"shell ip -6 route show table all exact ::/0")
+        if [[ "$ADBD_MODE:$3" == route_before4:-4 ]]; then
+            finish 'synthetic route detail' 1
+        fi
         if (( unroot )); then
             case "$ADBD_MODE:$3" in
                 route4:-4|route6:-6) finish "default dev eth0" ;;
@@ -86,9 +89,17 @@ case "$*" in
         fi
         finish ;;
     "shell settings get global airplane_mode_on")
-        if (( unroot )) && [[ "$ADBD_MODE" == airplane_after ]]; then finish 0; fi
+        if [[ "$ADBD_MODE" == airplane_read ]]; then finish 'synthetic setting detail' 1; fi
+        if (( unroot )) && [[ "$ADBD_MODE" == airplane_after ||
+                             "$ADBD_MODE" == airplane_bad_and_wifi_read ]]; then finish 0; fi
         finish 1 ;;
     "shell settings get global mobile_data"|"shell settings get global wifi_on")
+        if (( unroot )); then
+            case "$ADBD_MODE:$5" in
+                mobile_read:mobile_data|wifi_read:wifi_on|airplane_bad_and_wifi_read:wifi_on)
+                    finish 'synthetic setting detail' 1 ;;
+            esac
+        fi
         if (( unroot )) && [[ "$ADBD_MODE" == "$5" ]]; then finish 1; fi
         if (( ! unroot )) && [[ "$ADBD_MODE" == mobile_before && "$5" == mobile_data ]]; then finish 1; fi
         finish 0 ;;
@@ -204,3 +215,38 @@ class ClassicAdbdTests(unittest.TestCase):
                 run, state = self.exercise(mode)
                 self.assertNotEqual(run.returncode, 0)
                 self.assertEqual(state["installed"], 0)
+
+    def test_offline_guard_reports_one_fixed_terminal_category(self):
+        for mode, stage, category in (
+            ("route_before4", "unroot", "ipv4-query-error"),
+            ("route_error6", "install", "ipv6-query-error"),
+            ("route4", "install", "ipv4-nonempty-output"),
+            ("route_warning6", "install", "ipv6-nonempty-output"),
+            ("count_error", "unroot", "ipv4-counter-error"),
+            ("count_ambiguous", "unroot", "ipv4-counter-error"),
+            ("airplane_read", "unroot", "airplane-read-error"),
+            ("mobile_read", "install", "mobile-read-error"),
+            ("wifi_read", "install", "wifi-read-error"),
+            ("airplane_bad_and_wifi_read", "install", "wifi-read-error"),
+            ("airplane_after", "install", "airplane-state-unconfirmed"),
+            ("mobile_before", "unroot", "mobile-state-unconfirmed"),
+            ("wifi_on", "install", "wifi-state-unconfirmed"),
+        ):
+            with self.subTest(mode=mode):
+                run, state = self.exercise(mode)
+                self.assertEqual(run.returncode, 1)
+                self.assertEqual(state["installed"], 0)
+                self.assertEqual(state["unroot"], int(stage == "install"))
+                lines = [line for line in run.stdout.splitlines()
+                         if "BLOCKED" in line or "offline-check=" in line]
+                self.assertEqual(lines, [f"BLOCKED guest radios or routes before {stage} "
+                                         f"(offline-check={category})"])
+                for detail in ("synthetic route detail", "synthetic setting detail", "route warning"):
+                    self.assertNotIn(detail, run.stdout)
+
+    def test_pass_and_transient_transport_do_not_report_offline_categories(self):
+        for mode in ("normal", "closed_root"):
+            with self.subTest(mode=mode):
+                run, state = self.exercise(mode)
+                self.assertEqual((run.returncode, state["installed"]), (0, 1))
+                self.assertNotIn("offline-check=", run.stdout)

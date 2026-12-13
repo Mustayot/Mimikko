@@ -95,23 +95,45 @@ transition_adbd() {
 }
 
 guest_has_no_default_route() {
-    local bytes
-    # An exact default-prefix query must succeed and emit no bytes. Count both
-    # streams without parsing their contents or dropping trailing line endings.
-    # The script's pipefail preserves errors in either stage.
-    bytes=$(guest_adb shell ip "$1" route show table all exact "$2" 2>&1 |
-            LC_ALL=C wc -c 2>/dev/null) || return 1
-    [[ "$bytes" == 0 ]]
+    local bytes family=$3 status
+    local -a stages
+    # Count both streams; keep the pipeline statuses separate without logging
+    # its output. A failed counter may also close the query pipe.
+    if bytes=$(guest_adb shell ip "$1" route show table all exact "$2" 2>&1 |
+               LC_ALL=C wc -c 2>/dev/null
+               stages=("${PIPESTATUS[@]}")
+               if (( stages[1] != 0 )); then exit 2; fi
+               if (( stages[0] != 0 )); then exit 3; fi
+               exit 0); then
+        if [[ "$bytes" == 0 ]]; then return 0; fi
+        if [[ "$bytes" =~ ^[1-9][0-9]*$ ]]; then
+            status=nonempty-output
+        else
+            status=counter-error
+        fi
+    else
+        case $? in
+            2) status=counter-error ;;
+            *) status=query-error ;;
+        esac
+    fi
+    offline_failure=$family-$status
+    return 1
 }
 
 guest_offline() {
     local airplane mobile wifi
-    guest_has_no_default_route -4 0.0.0.0/0 || return 1
-    guest_has_no_default_route -6 ::/0 || return 1
-    airplane=$(guest_adb shell settings get global airplane_mode_on 2>/dev/null) || return 1
-    mobile=$(guest_adb shell settings get global mobile_data 2>/dev/null) || return 1
-    wifi=$(guest_adb shell settings get global wifi_on 2>/dev/null) || return 1
-    [[ "${airplane//$'\r'/}" == 1 && "${mobile//$'\r'/}" == 0 && "${wifi//$'\r'/}" == 0 ]]
+    guest_has_no_default_route -4 0.0.0.0/0 ipv4 || return 1
+    guest_has_no_default_route -6 ::/0 ipv6 || return 1
+    airplane=$(guest_adb shell settings get global airplane_mode_on 2>/dev/null) ||
+        { offline_failure=airplane-read-error; return 1; }
+    mobile=$(guest_adb shell settings get global mobile_data 2>/dev/null) ||
+        { offline_failure=mobile-read-error; return 1; }
+    wifi=$(guest_adb shell settings get global wifi_on 2>/dev/null) ||
+        { offline_failure=wifi-read-error; return 1; }
+    [[ "${airplane//$'\r'/}" == 1 ]] || { offline_failure=airplane-state-unconfirmed; return 1; }
+    [[ "${mobile//$'\r'/}" == 0 ]] || { offline_failure=mobile-state-unconfirmed; return 1; }
+    [[ "${wifi//$'\r'/}" == 0 ]] || { offline_failure=wifi-state-unconfirmed; return 1; }
 }
 
 echo "Disabling guest radios"
@@ -132,7 +154,7 @@ for attempt in {1..12}; do
     sleep 2
     if guest_offline; then break; fi
 done
-guest_offline || { echo "BLOCKED guest radios or routes before unroot"; exit 1; }
+guest_offline || { echo "BLOCKED guest radios or routes before unroot (offline-check=$offline_failure)"; exit 1; }
 transition_adbd unroot 2000 || { echo "BLOCKED adb unroot transition"; exit 1; }
 adb shell wm size 1080x1920
 adb shell wm density 420
@@ -145,7 +167,7 @@ adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell am get-config | head -1 | grep -o "en-rUS"
-guest_offline || { echo "BLOCKED guest radios or routes before install"; exit 1; }
+guest_offline || { echo "BLOCKED guest radios or routes before install (offline-check=$offline_failure)"; exit 1; }
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

@@ -5,15 +5,19 @@ import android.view.MotionEvent;
 import com.android.launcher3.HomeMenuGesture.Decision;
 import com.android.launcher3.util.TouchController;
 
+import java.util.function.Consumer;
+
 /** DragLayer owns stream arbitration; CellLayout confirms DOWN reached the bare page. */
 public final class HomeMenuTouch implements TouchController {
     private final Launcher home;
     private final HomeMenuMotion motion;
+    private final Consumer<Decision> show;
     private CellLayout page;
     private boolean deferDrawer;
 
-    HomeMenuTouch(Launcher home) {
+    HomeMenuTouch(Launcher home, Consumer<Decision> show) {
         this.home = home;
+        this.show = show;
         motion = new HomeMenuMotion(home);
     }
 
@@ -70,7 +74,7 @@ public final class HomeMenuTouch implements TouchController {
         Decision result = motion.next(event);
         if (result == Decision.PASS || result == Decision.UP || result == Decision.DOWN) {
             cancel();
-            if (result != Decision.PASS) home.openHomeMenu();
+            if (result != Decision.PASS && home.canOpenHomeMenu()) show.accept(result);
         }
         return true;
     }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_about_title">关于兽耳桌面</string>
+    <string name="launcher_about_back">返回</string>
+    <string name="launcher_about_creator">主创微博 :</string>
+    <string name="launcher_about_weibo">官方微博 :</string>
+    <string name="launcher_about_wechat">官方微信 :</string>
+    <string name="launcher_about_tieba">官方贴吧 :</string>
+    <string name="launcher_about_site">官方网址 :</string>
+    <string name="launcher_about_no_browser">无法打开此网址。</string>
+</resources>

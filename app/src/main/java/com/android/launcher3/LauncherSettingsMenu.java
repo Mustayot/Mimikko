@@ -34,6 +34,7 @@ final class LauncherSettingsMenu {
         DEFAULT_HOME(Section.SYSTEM, R.id.launcher_settings_default_home, R.string.launcher_settings_default_home),
         BACKUPS(Section.SYSTEM, R.id.launcher_settings_backups, R.string.launcher_settings_backups),
         APP_INFO(Section.APP, R.id.launcher_settings_app_info, R.string.launcher_settings_app_info),
+        ABOUT(Section.APP, R.id.launcher_settings_about, R.string.launcher_about_title),
         TOOLS(Section.FOOTER, R.id.launcher_settings_tools, R.string.desktop_tools);
 
         final Section section;

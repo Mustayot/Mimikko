@@ -4,7 +4,7 @@
 
 ## Reference pins
 
-[verified] The whole-file digests in the [input lock](../../tools/verification/ci.py) agree with the [upstream](../../upstream/README.md) and [baseline](../../baseline/README.md) records. [reported] Identity and X.509 fingerprints below come from [lineage](version-lineage.md) §2.1, not a fresh signature verification. Both packages are `com.mimikko.mimikkoui`. Matching that name, a signer subject or the platform build number alone is insufficient.
+[verified] The whole-file digests in the [input lock](../../tools/verification/ci.py) agree with the [upstream](../../upstream/README.md) and [baseline](../../baseline/README.md) records. [reported] Identity and X.509 pins come from [lineage](version-lineage.md) §2.1. The fresh check below covers **L1 only**. Both packages are `com.mimikko.mimikkoui`. Matching that name, a signer subject or the platform build number alone is insufficient.
 
 | Track | Version / code | Bytes | File SHA-256 | Signer certificate SHA-256 |
 | --- | --- | ---: | --- | --- |
@@ -13,7 +13,11 @@
 
 [verified] The lock pins the L3 decode to Git tree `559b753601ce91890c468c1cbb66bc0611b6634a`. It is **not** an L1 decode. [reported] The pure launcher (1.0.1 / 962) shares L1's signer but not its package or product scope. Rebuilt v19 is neither the signed sample nor L1. Keep the legacy negative control and the original-user-experience control distinct.
 
-[unverified] Device runs, direct signer validation and fresh screen captures: NOT_RUN. No Android emulator, adb or KVM device was available in the documentation environment. Historical observations and static evidence do not fill these slots. Only authorized private inspection is in scope; file presence does not establish permission for use in a build, local deployment or distribution.
+[verified, L1 static] [Repository integrity](https://github.com/Mustayot/Mimikko/actions/runs/49074515246/job/150955319728) at [PR head 87806b4](https://github.com/Mustayot/Mimikko/commit/87806b4ac7ca0f1180058035d165b1909f4e926a) ran the [L1 SDK check](../../tests/ci/test_reference.py). The length and file SHA-256 matched before inspection. Build Tools 35.0.0 `apksigner verify --print-certs` succeeded with one matching signer certificate SHA-256. `apkanalyzer manifest print` confirmed the package, version name/code and min/target SDK 19/28. This identifies the pinned file; it does not independently authenticate its acquisition or publisher.
+
+[verified, L1 static] The same manifest declares distinct M46 MimikkoStartActivity (MAIN + DEFAULT + LAUNCHER) and M56 MimikkoLauncher (MAIN + DEFAULT + HOME) filters. M56, M143 GuideActivity and M144 NewFeaturesActivity declare portrait and singleTask. Both guide and preparation declare finishOnTaskLaunch; noHistory is **false** for the guide and **true** for preparation. In [separate passes](../development/build-and-test.md#isolated-reference-passes), leave each screen for another app, return via icon and Home separately, and compare the visible state and persisted values. These flags alone do not predict the resulting task stack, first frame or writes.
+
+[unverified] Device runs, fresh L3 signer verification and screen captures: NOT_RUN. No Android emulator, adb or KVM device was available on the local verification host. Historical observations and static evidence do not fill these slots. Only authorized private inspection is in scope; file presence does not establish permission for use in a build, local deployment or distribution.
 
 ## Static inventory
 
@@ -27,9 +31,9 @@ The [surface index](classic-surfaces.md) gives stable, individual keys for the p
 
 | Priority and owner | Evidence keys and first comparison | Reuse, blocker and next action |
 | --- | --- | --- |
-| A · #31 | L1 identity; start; clean first frame; normal and offline paths; L3 separate | Verify signed inputs and inventory L1 directly. No paired trace yet; follow [reference passes](../development/build-and-test.md#isolated-reference-passes) |
+| A · #31 | L1 identity; start; clean first frame; normal and offline paths; L3 separate | L1 signed file and selected manifest fields checked; verify L3 and inventory remaining L1 surfaces. No paired trace yet; follow [reference passes](../development/build-and-test.md#isolated-reference-passes) |
 | A · #32 | [C pack and variant register](character-qualification.md#variant-register), motion, speech and rights | [Runtime routes](character-qualification.md#route-comparison) blocked. Verify original materials and demonstrate an authorized pair on Android before #11 integration |
-| A · #40 | M46, M56, M143.0–7, M144; first use, cancellation and cold return | [Provisional replay](first-run-recovery.md). L1 UNKNOWN, Android NOT_RUN, material and visual gates BLOCKED |
+| A · #40 | M46, M56, M143.0–7, M144; first use, cancellation and cold return | [Provisional replay](first-run-recovery.md). L1 declaration subset verified above; behavior UNKNOWN, Android NOT_RUN, material and visual gates BLOCKED |
 | A · #8, #9, #10 | M46, M56, P1, P2; selection, refusal, icon round trip, recovery | #19–#22 underlay and test fixture; #29–#30 qualification tools. Verify on Android. Engineering evidence only |
 | B · #11 | C1–C9 and M122–M128; hit areas, voice and swaps through Home | Keep input boundary where compatible. Replace fixture calls and art; missing language, tier and downloaded variants remain blockers |
 | B · #33, #12 | P1–P9, F, R, U, K; guide, menus, drawer, special pages and settings | #23 allocator and persistence, not its presets. Recover geometry, labels, colors, type, animation, hit regions, input precedence and original grouping |

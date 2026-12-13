@@ -120,6 +120,7 @@ public final class DesktopTools extends Activity {
             button(R.string.desktop_load, () -> pick(LOAD));
         } else {
             button(R.string.style_title, this::settings);
+            button(R.string.tint_title, () -> HomeTintSettings.open(this));
             button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
             button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
             button(R.string.task_settings, () -> {

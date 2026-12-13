@@ -88,6 +88,21 @@ public final class DesktopStore {
         current = value;
     }
 
+    /** Change the shared tint bit without copying stale or unavailable fallback flags. */
+    void setHomeTint(boolean enabled) {
+        int value;
+        db.beginTransaction();
+        try {
+            int flags = readFlags();
+            value = enabled ? flags | DesktopSnapshot.WARM : flags & ~DesktopSnapshot.WARM;
+            write(value);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        current = value;
+    }
+
     static final class Preview {
         final DesktopSnapshot local;
         final Map<String, Long> matches;

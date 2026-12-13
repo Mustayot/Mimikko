@@ -149,7 +149,7 @@
     <string name="style_fast">Faster page transitions</string>
     <string name="style_first">Desktop tools first in quick menu</string>
     <string name="style_hide">Hide and pause companion</string>
-    <string name="style_warm">Warm eye comfort tint · Home only</string>
+    <string name="style_warm">Tint Home only</string>
     <string name="style_float">Floating tools button · Home only, hold to change side</string>
     <string name="desktop_save">Save a local snapshot</string>
     <string name="desktop_load">Preview and restore</string>

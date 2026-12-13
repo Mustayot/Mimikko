@@ -1,0 +1,198 @@
+package org.mimikko.launcher;
+
+import java.util.*;
+import java.text.SimpleDateFormat;
+
+/** Never compiled into the application. All framework and persistence boundaries are host doubles. */
+final class WholeGuide {
+    static final List<String> log = new ArrayList<>();
+    static final android.content.SharedPreferences prefs = new android.content.SharedPreferences();
+    static final class bjn {
+        static final String cYh = "key_launcher_name", cYc = "key_inited";
+    }
+    static final class awf {
+        static final class m { static int text_luancher_name = 1, dateformat_date_with_year_zh = 2; }
+        static final class a { static int fade_in_guide; }
+    }
+    static final class Context {
+        String getString(int id) { return id == 1 ? "Demo" : "yyyy年MM月dd日"; }
+        Context getResources() { return this; }
+    }
+    static final class App { static Context WY() { return new Context(); } }
+    static final class bjo { static yw gH(Context c) { return new yw(); } }
+    static final class bgs {
+        // INSERT DATE
+    }
+    enum Career {
+        STUDENT, OFFICE, SOHO;
+        String getText(Context context) { return name(); }
+    }
+    static final class yt<T> {
+        final String key;
+        T value;
+        yt(String key, T value) { this.key = key; this.value = value; }
+        void set(T value) { this.value = value; log.add(key + ":" + value); }
+        T get() { return value; }
+    }
+    static final class yw {
+        yt<String> B(String key, String value) { return new yt<>(key, value); }
+        yt<Boolean> a(String key, Boolean value) { return new yt<>(key, value); }
+        <T extends Enum<T>> yt<T> a(String key, T value, Class<T> type) {
+            return new yt<>(key, type.cast(value));
+        }
+    }
+    static final class UserCardPresenter { static long cxy = 5000L; }
+    static final class Looper { static Looper getMainLooper() { return new Looper(); } }
+    static final class Handler {
+        static Runnable pending;
+        static long delay;
+        Handler(Looper looper) {}
+        void postDelayed(Runnable r, long ms) { pending = r; delay = ms; }
+        void removeCallbacksAndMessages(Object token) { if (token == null) pending = null; }
+    }
+    static final class GuideActivity {
+        Context getContext() { return new Context(); }
+        int item;
+        void setCurrentItem(int i) { item = i; }
+        void ada() {}
+        void adb() {}
+    }
+    static final class awt {
+        static awt adC() { return new awt(); }
+        void adE() {}
+    }
+    static final class Animation {}
+    static final class View { void setVisibility(int i) {} void startAnimation(Animation a) {} }
+    static final class AnimationUtils { static Animation loadAnimation(Context c, int i) { return new Animation(); } }
+
+    // INSERT BODIES
+
+    static void require(boolean ok) {
+        if (!ok) throw new AssertionError();
+    }
+
+    static void checkCivilDay(Calendar selected) {
+        org.mimikko.launcher.GuidePresenter candidate =
+                new org.mimikko.launcher.GuidePresenter(selected, "Demo");
+        for (int i = 0; i < 5; i++) candidate.next("Demo", false, 0);
+        candidate.select(false);
+        candidate.next("", false, 0);
+        candidate.next("", false, 0);
+        prefs.data.clear();
+        require(candidate.finish(5000, new GuideProfile(prefs)));
+        require("2024年02月29日".equals(prefs.data.get("key_birthday")));
+    }
+
+    // Emit only temporary compiled identities to the verifier, not preference values.
+    static void signatures(Class<?> owner) {
+        for (java.lang.reflect.Executable member : members(owner)) {
+            if (member.isSynthetic()) continue;
+            java.lang.reflect.Method method = member instanceof java.lang.reflect.Method
+                    ? (java.lang.reflect.Method) member : null;
+            String name = method == null ? "<init>" : method.getName();
+            Class<?> result = method == null ? void.class : method.getReturnType();
+            String descriptor = java.lang.invoke.MethodType.methodType(result, member.getParameterTypes())
+                    .toMethodDescriptorString();
+            System.out.println(owner.getSimpleName() + "->" + name + descriptor);
+        }
+    }
+
+    static List<java.lang.reflect.Executable> members(Class<?> owner) {
+        List<java.lang.reflect.Executable> all = new ArrayList<>();
+        Collections.addAll(all, owner.getDeclaredConstructors());
+        Collections.addAll(all, owner.getDeclaredMethods());
+        return all;
+    }
+
+    static void replay(String name, Career career, boolean request, int[] ymd, boolean cancel) {
+        log.clear();
+        LauncherInitMaster.bZb = null;
+        GuideActivity activity = new GuideActivity();
+        GuidePresenter legacy = new GuidePresenter(activity);
+        Calendar date = new GregorianCalendar(ymd[0], ymd[1], ymd[2]);
+        org.mimikko.launcher.GuidePresenter candidate =
+            new org.mimikko.launcher.GuidePresenter(date, "Demo");
+        require(legacy.adw().equals(candidate.name()) && legacy.adx() == candidate.wantsHome());
+        require(legacy.adu().equals(candidate.career().name()) && !legacy.ady());
+        legacy.a(career);
+        legacy.fC(name);
+        legacy.d(date.getTime());
+        legacy.da(request);
+        legacy.db(true);
+        require(legacy.ady() && legacy.adx() == request);
+        legacy.setCurrentItem(7);
+        require(activity.item == 7);
+        candidate.select(org.mimikko.launcher.GuidePresenter.Career.valueOf(career.name()));
+        for (int i = 0; i < 4; i++) candidate.next("", false, 0);
+        candidate.next(name, false, 0);
+        candidate.select(request);
+        candidate.next("", false, 0);
+        if (request) {
+            candidate.pickerReturned();
+            candidate.next("", false, 0);
+        }
+        candidate.next("", false, 0);
+        prefs.writes.clear();
+        prefs.applies = 0;
+        prefs.data.clear();
+        GuideProfile profile = new GuideProfile(prefs);
+        legacy.x(legacy::ads);
+        require(Handler.delay == org.mimikko.launcher.GuidePresenter.FINISH_MS);
+        require(Handler.pending != null && log.isEmpty() && !candidate.finish(4999, profile));
+        if (cancel) {
+            legacy.onDestroy();
+            candidate.dispose();
+            require(Handler.pending == null && !candidate.finish(5000, profile));
+        } else {
+            Handler.pending.run();
+            require(candidate.finish(5000, profile));
+            LauncherInitMaster store = LauncherInitMaster.adz();
+            require(store.adB() && name.equals(store.adw()) && career.name().equals(store.adA()));
+            require(store.getBirthday().equals(legacy.adv()) && log.size() == 4);
+            legacy.onDestroy();
+        }
+        require(log.equals(prefs.writes) && prefs.applies == (cancel ? 0 : 1));
+        // Entry checks are not a migration or import of the legacy keys.
+        Map<String, Object> previous = new LinkedHashMap<>(prefs.data);
+        Locale.setDefault(Locale.US);
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+        require(new GuideProfile(prefs).entry(() -> false).name().equals(cancel ? "GUIDE" : "PREPARE"));
+        require(previous.equals(prefs.data));
+        Locale.setDefault(Locale.CHINA);
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+    }
+
+    public static void main(String[] args) {
+        signatures(GuidePresenter.class);
+        signatures(LauncherInitMaster.class);
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Locale.setDefault(Locale.CHINA);
+        int cases = 0;
+        for (String name : new String[]{"Demo", "小狐狸", "12345678"}) {
+            for (Career career : Career.values()) {
+                for (boolean request : new boolean[]{false, true}) {
+                    for (int[] day : new int[][]{{1900, 0, 1}, {2000, 1, 29}, {2024, 11, 31}}) {
+                        replay(name, career, request, day, false);
+                        replay(name, career, request, day, true);
+                        cases += 2;
+                    }
+                }
+            }
+        }
+        require(cases == 108);
+        // Probe an instant immediately after midnight UTC vs the selected civil day.
+        Calendar selected = new GregorianCalendar(2024, Calendar.FEBRUARY, 29, 0, 30);
+        GuidePresenter legacy = new GuidePresenter(new GuideActivity());
+        legacy.d(selected.getTime());
+        require(legacy.adv().equals("2024年02月29日"));
+        TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+        require(legacy.adv().equals("2024年02月28日"));
+        checkCivilDay(selected);
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
+        require(!legacy.adv().equals("2024年02月29日"));
+        checkCivilDay(selected);
+        require(selected.get(Calendar.DAY_OF_MONTH) == 29);
+        System.out.println("whole presenter/master cases=" + cases);
+    }
+}

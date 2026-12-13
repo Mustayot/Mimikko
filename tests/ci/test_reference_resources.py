@@ -21,7 +21,7 @@ FILES.update({"layout/az": ("", "-v21"), "xml/g": ("",), "xml/h": ("",),
               "drawable/qk": ("",), "anim/a2": ("",)})
 SCALARS = ("integer/ac", "integer/ab", "dimen/dt", "dimen/dc", "dimen/dk", "dimen/dj",
            "color/al", "color/ah", "color/g_", "color/kz", "color/mg",
-           "string/a8k", "string/tl", "string/a2m", "string/um", "string/y2",
+           "string/h9", "string/a8k", "string/tl", "string/a2m", "string/um", "string/y2",
            "string/r5", "string/r2", "string/r8", "string/r3",
            "string/r7", "string/r_", "string/r6", "string/r4")
 
@@ -160,6 +160,8 @@ class ReferenceResources(unittest.TestCase):
             paths.append(check_table(table, public))
             tables.append(table)
         check_default_names(tables)
+        ci.require(tables[0]["string/h9"][1] == ('() "yyyy年MM月dd日"',),
+                   "Guide date formatter no longer matches the host replay")
         for name in SCALARS:
             if name == "string/a8k":
                 continue

@@ -37,7 +37,7 @@ Usage:
     python java-recovery.py resources --db <index.sqlite> --top 20
     python java-recovery.py stub --db <index.sqlite> --class 'Ldef/ath;' --out stubs/
     python java-recovery.py smali-method --db <index.sqlite> --class 'Ldef/ath;' --method bIT
-    python java-recovery.py guide-probe
+    python java-recovery.py guide-probe [--classes]
     python java-recovery.py repair <java-tree> --out <copy> --rule goto-fallthrough
 
 Requires: Python 3.9+, standard library only, and a JDK 17 or newer on PATH or at
@@ -998,11 +998,21 @@ def smali_path(row):
     return row["smali_path"].removeprefix("archived/decoded/")
 
 
-def guide_bodies(root):
+def source_pair(root, rows, owner):
+    """Resolve a DEX owner through both index conventions; check the actual declaration."""
+    path = owner[1:-1] + ".smali"
+    pairs = [row for row in rows if smali_path(row).partition("/")[2] == path]
+    if len(pairs) != 1:
+        raise ValueError("missing or ambiguous source index entry: " + owner)
+    smali = indexed_text(root / "archived/decoded", smali_path(pairs[0]))
+    if not re.search(r"^\.class [^\n]* " + re.escape(owner) + "$", smali, re.M):
+        raise ValueError("descriptor mismatch: " + owner)
+    return indexed_text(root / "reference/source", pairs[0]["java_path"]), smali
+
+
+def guide_bodies(root, rows):
     """Join each alias to its exact DEX signature, index entry and reviewed source body."""
     symbols = json.loads((root / "data/mappings/symbols/launcher.json").read_text(encoding="utf-8"))
-    index = (root / "reference/source-index.tsv").read_text(encoding="utf-8").splitlines()
-    rows = list(csv.DictReader(index, delimiter="\t"))
     for symbol, alias, declaration, java_hash, smali_hash in GUIDE_PROBES:
         owner, member = symbol.split("->")
         matches = [s for s in symbols["symbols"] if s["id"] == symbol]
@@ -1012,16 +1022,8 @@ def guide_bodies(root):
         if (record["kind"] != "method" or record["owner"] != owner
                 or record["name"] + record["descriptor"] != member):
             raise ValueError("inconsistent mapping: " + alias)
-        path = owner[1:-1] + ".smali"
-        pairs = [row for row in rows if smali_path(row).partition("/")[2] == path]
-        if len(pairs) != 1:
-            raise ValueError("missing or ambiguous source index entry: " + alias)
-        pair = pairs[0]
-        smali = indexed_text(root / "archived/decoded", smali_path(pair))
-        if not re.search(r"^\.class [^\n]* " + re.escape(owner) + "$", smali, re.M):
-            raise ValueError("descriptor mismatch: " + alias)
+        source, smali = source_pair(root, rows, owner)
         pinned_method(smali, r"^\.method [^\n]* " + re.escape(member) + r"\n.*?^\.end method$", smali_hash)
-        source = indexed_text(root / "reference/source", pair["java_path"])
         method = pinned_method(source, r"^    " + re.escape(declaration) + r" \{\n.*?^    \}$", java_hash)
         yield alias, method.replace(record["name"] + "(", alias + "(", 1)
 
@@ -1043,15 +1045,130 @@ def repair_guide(alias, method):
     return method
 
 
-def compile_guide(java, directory, source, presenter, preparation, expect_errors):
-    """Real code generation; isolate the classpath and never forward raw diagnostics."""
+# Full source-body experiments are opt-in. Only the reviewed owner/body pairs can run.
+CLASS_PINS = {
+    "Ldef/aws;": ("abd5bbaefb9973607a731a51f8a93efbd57c2e69719ef72c1af12f52983dc4a5",
+                  "cf9ccdabec5b2800a208293d514c1d0011df4c3c71bee7723136fd6b6911709c"),
+    "Ldef/awr;": ("f89e81c4e63817b4dedf6ecb8424a46ea0e7f76202264bffa67bce0de9b5dee9",
+                  "885e7f51a2e3b65815a288b133f4b816e21517132b7a5594e741b4b38bd1fb0a"),
+}
+# Host-only dependencies. Do not rename serialized fields or original call sites.
+DOUBLES = {
+    "Career": "Lcom/mimikko/common/config/enums/Career;",
+    "GuideActivity": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity;",
+    "Animation": "Landroid/view/animation/Animation;",
+    "Context": "Landroid/content/Context;",
+    "View": "Landroid/view/View;",
+    "yw": "Ldef/yw;",
+}
+
+
+def recover_type_names(source, names):
+    """Token substitution on pinned bodies only; never touch strings, characters or comments."""
+    if len(set(names.values())) != len(names) or set(names) & set(names.values()) or any(
+            not re.fullmatch(r"[A-Za-z_$][\w$]*", s) for s in (*names, *names.values())):
+        raise ValueError("ambiguous or unsupported type names")
+    if "\\u" in source or '"""' in source:
+        raise ValueError("unsupported Java lexical escape or text block")
+    token = r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\w$]+"""
+    return re.sub(token, lambda m: names.get(m[0], m[0]), source, flags=re.S)
+
+
+def compiled_members(lines, types):
+    """Map reflected JVM members (including constructors) back to exact DEX identities."""
+    def restore(match):
+        return types[match[1]]
+
+    result = set()
+    for line in lines:
+        owner, signature = line.split("->", 1)
+        descriptor = re.sub(r"Lorg/mimikko/launcher/WholeGuide\$([\w$]+);", restore, signature)
+        symbol = types[owner] + "->" + descriptor
+        if symbol in result:
+            raise ValueError("ambiguous compiled method")
+        result.add(symbol)
+    return result
+
+
+def class_batch(root, rows):
+    names, bodies, expected = {}, [], set()
+    for owner, pins in CLASS_PINS.items():
+        java, smali = source_pair(root, rows, owner)
+        if tuple(hashlib.sha256(s.rstrip().encode()).hexdigest() for s in (java, smali)) != pins:
+            raise ValueError("class changed; review its Java and Smali before updating pins")
+        name = re.search(r'^\.source "(\w+)\.java"$', smali, re.M)[1]
+        short = owner.split("/")[-1][:-1]
+        if short in names or name in DOUBLES:
+            raise ValueError("ambiguous class name")
+        names[short] = name
+        start = java.index("public class " + name + " {")
+        bodies.append("static " + java[start:])
+        for flags, method in re.findall(r"^\.method (.*) (\S+)$", smali, re.M):
+            # awr's media callback has no Java declaration. Never count it as recovered.
+            if "synthetic" not in flags.split():
+                expected.add(owner + "->" + method)
+    types = {**DOUBLES, **{names[owner.split("/")[-1][:-1]]: owner for owner in CLASS_PINS}}
+    java, smali = source_pair(root, rows, "Ldef/bgs;")
+    pinned_method(smali, r"^\.method public static a\(Ljava/util/Date;Ljava/lang/String;\)"
+                  r"Ljava/lang/String;\n.*?^\.end method$", "0645958e993327dfe1e58456b5178725b2160a98ab63e929d0998f782e9476b0")
+    date = pinned_method(java, r"^    public static String a\(Date date, String str\) \{\n.*?^    \}$",
+                         "9754c8cd3c2f8e02085e30678868effdcc0205c6804416afd5595c162f889a78")
+    template = (root / "tests/analysis/WholeGuide.java.in").read_text(encoding="utf-8")
+    template = template.replace("// INSERT DATE", date)
+    raw = "\n".join(bodies)
+    named = recover_type_names(raw, names)
+    # Apply the enum repair only inside the reviewed method, not the whole class.
+    _, alias, declaration, digest, _ = GUIDE_PROBES[1]
+    method = pinned_method(named, r"^    " + re.escape(declaration) + r" \{\n.*?^    \}$", digest)
+    repaired = named.replace(method, repair_guide(alias, method), 1)
+    return template, raw, named, repaired, types, expected
+
+
+def compile_probe(java, directory, inputs):
+    """Compile each stage with an empty classpath, no processors and no stale classes."""
     directory.mkdir()
-    for name, text in (("GuideProbe", source), ("GuidePresenter", presenter), ("Preparation", preparation)):
-        (directory / (name + ".java")).write_text(text, encoding="utf-8")
+    for name, content in inputs.items():
+        (directory / name).write_text(content, encoding="utf-8")
     command = [java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8", "-target", "8",
                "-encoding", "UTF-8", "-proc:none", "-XDrawDiagnostics", "-classpath", ".",
-               "-d", ".", "GuideProbe.java", "GuidePresenter.java", "Preparation.java"]
-    result = subprocess.run(command, cwd=directory, capture_output=True, timeout=60)
+               "-d", ".", *inputs]
+    return subprocess.run(command, cwd=directory, capture_output=True, timeout=60)
+
+
+def compare_classes(root, java, temp, rows):
+    template, raw, named, repaired, types, expected = class_batch(root, rows)
+    package = root / "app/src/main/java/org/mimikko/launcher"
+    inputs = {name: (package / name).read_text(encoding="utf-8")
+              for name in ("GuidePresenter.java", "GuideProfile.java", "Preparation.java")}
+    inputs["SharedPreferences.java"] = (root / "tests/analysis/SharedPreferences.java.in").read_text(
+        encoding="utf-8")
+    for stage, body, code in (("raw", raw, b"invalid.meth.decl.ret.type.req"),
+                              ("renamed", named, b"prob.found.req"), ("repaired", repaired, None)):
+        directory = temp / ("classes-" + stage)
+        inputs["WholeGuide.java"] = template.replace("// INSERT BODIES", body)
+        result = compile_probe(java, directory, inputs)
+        if code:
+            errors = re.findall(rb"compiler\.err\.([\w.]+)", result.stderr)
+            if result.returncode != 1 or errors != [code, code]:
+                raise ValueError("unexpected compiler control: " + stage)
+            continue
+        if result.returncode != 0:
+            raise ValueError("class batch did not compile")
+        run = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.WholeGuide"],
+                             cwd=directory, capture_output=True, timeout=20)
+        lines = run.stdout.decode().splitlines()
+        if run.returncode != 0 or not lines or lines[-1] != "whole presenter/master cases=108":
+            raise ValueError("class batch behavior diverged")
+        if compiled_members(lines[:-1], types) != expected:
+            raise ValueError("compiled constructor/method descriptor drift")
+        print("classes: two constructor errors, two cast errors, then zero; "
+              f"{len(expected)} descriptors matched; 108 profile cases and two civil-day checks passed")
+
+
+def compile_guide(java, directory, source, presenter, preparation, expect_errors):
+    """Real code generation; isolate the classpath and never forward raw diagnostics."""
+    result = compile_probe(java, directory, {"GuideProbe.java": source, "GuidePresenter.java": presenter,
+                                              "Preparation.java": preparation})
     errors = re.findall(rb"GuideProbe.java:\d+:\d+: (compiler\.err\.[\w.]+)", result.stderr)
     if expect_errors:
         if (result.returncode != 1 or sum(b"cant.resolve" in e for e in errors) != 1
@@ -1075,7 +1192,9 @@ def cmd_guide_probe(args):
     if not java:
         fail("JDK 17+ java not found on PATH", 2)
     try:
-        bodies = list(guide_bodies(root))
+        index = (root / "reference/source-index.tsv").read_text(encoding="utf-8").splitlines()
+        rows = list(csv.DictReader(index, delimiter="\t"))
+        bodies = list(guide_bodies(root, rows))
         template = (root / "tests/analysis/GuideProbe.java.in").read_text(encoding="utf-8")
         package = root / "app/src/main/java/org/mimikko/launcher"
         presenter = (package / "GuidePresenter.java").read_text(encoding="utf-8")
@@ -1089,6 +1208,8 @@ def cmd_guide_probe(args):
                         raise ValueError("missing or ambiguous probe marker")
                     source = source.replace(marker, method if phase == "raw" else repair_guide(alias, method))
                 compile_guide(java, Path(tmp) / phase, source, presenter, preparation, phase == "raw")
+            if args.classes:
+                compare_classes(root, java, Path(tmp), rows)
         return 0
     except (ValueError, KeyError) as error:
         fail(str(error), 1)
@@ -1165,6 +1286,8 @@ def build_parser():
     p.set_defaults(func=cmd_smali_method)
 
     p = sub.add_parser("guide-probe", help="compile pinned guide methods and compare presenter behavior")
+    p.add_argument("--classes", action="store_true",
+                   help="also recover the reviewed presenter and preference class pair")
     p.set_defaults(func=cmd_guide_probe)
 
     p = sub.add_parser("repair", help="apply deterministic repairs to a copy of a tree")

@@ -73,6 +73,7 @@ final class WorkspacePageEffects {
     }
 
     void reset() {
+        if (owners.isEmpty()) return;
         for (Map.Entry<View, WorkspaceMotion.Pose> e : owners.entrySet()) {
             restore(e.getKey(), e.getValue());
         }
@@ -89,7 +90,7 @@ final class WorkspacePageEffects {
             View child = workspace.getChildAt(i);
             if (intersects(workspace, child) && !pageAllowed(workspace, child)) return false;
         }
-        return workspace.getMeasuredWidth() > 0;
+        return workspace.getViewportWidth() > 0;
     }
 
     private boolean pageAllowed(Workspace workspace, View view) {
@@ -98,8 +99,9 @@ final class WorkspacePageEffects {
     }
 
     private static boolean intersects(Workspace workspace, View view) {
-        int left = workspace.getScrollX();
-        return view.getLeft() < left + workspace.getMeasuredWidth() && view.getRight() > left;
+        // PagedView is enlarged to allow overview scaling. Only its viewport is on-screen.
+        return WorkspaceMotion.intersects(workspace.getScrollX(), workspace.getViewportOffsetX(),
+                workspace.getViewportWidth(), view.getLeft(), view.getRight());
     }
 
     private static WorkspaceMotion.Pose capture(View view) {

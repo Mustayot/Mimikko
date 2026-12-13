@@ -85,4 +85,15 @@ public class WorkspaceMotionTest {
         assertFalse(WorkspaceMotion.sample(FADE,Float.NaN,400,700,2,800,baseline,pose));
         assertFalse(WorkspaceMotion.sample(BOUNCE,.5f,400,700,2,800,baseline,pose));
     }
+    @Test public void visibilityTracksTheViewportNotAnOversizedOverviewLayout() {
+        for (int offset : new int[]{0, 800}) {
+            assertFalse(WorkspaceMotion.intersects(600, offset, 400, offset - 400, offset));
+            assertFalse(WorkspaceMotion.intersects(600, offset, 400, offset, offset + 400));
+            assertTrue(WorkspaceMotion.intersects(600, offset, 400, offset + 400, offset + 800));
+            assertTrue(WorkspaceMotion.intersects(600, offset, 400, offset + 800, offset + 1200));
+            assertTrue(WorkspaceMotion.intersects(-50, offset, 400, offset - 400, offset));
+            assertFalse(WorkspaceMotion.intersects(400, offset, 400, offset, offset + 400));
+        }
+    }
+
 }

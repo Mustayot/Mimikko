@@ -56,6 +56,12 @@ final class WorkspaceMotion {
         return screen > HomePages.COMPANION || (screen == HomePages.COMPANION && companion);
     }
 
+    static boolean intersects(int scroll, int viewportOffset, int viewportWidth,
+            int childLeft, int childRight) {
+        int left = scroll + viewportOffset;
+        return viewportWidth > 0 && childLeft < left + viewportWidth && childRight > left;
+    }
+
     static float progress(int scroll, int viewportWidth, int childLeft, int childWidth) {
         if (childWidth <= 0) return 0;
         return (scroll + viewportWidth / 2 - childLeft - childWidth / 2f) / childWidth;

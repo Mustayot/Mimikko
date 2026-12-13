@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -28,11 +26,13 @@ final class NoteEditor {
     private final AlertDialog dialog;
     private final LinearLayout choices;
     private NoteDocument saved;
+    private final FolderIndex.Folder folder;
     private Reminder item;
     private int panel;
     private final List<Runnable> indicators = new ArrayList<>();
 
-    NoteEditor(Activity activity, Planner planner, Reminder item) {
+    NoteEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder) {
+        this.folder = folder;
         this.activity = activity;
         this.planner = planner;
         this.item = item;
@@ -128,18 +128,25 @@ final class NoteEditor {
     }
 
     void show(Runnable closed) {
-        Window window = dialog.getWindow();
-        if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        NotebookActions.secure(dialog);
         dialog.setOnDismissListener(d -> closed.run());
         dialog.show();
         field.requestFocus();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (save()) dialog.dismiss();
+            if (dialog.isShowing() && save()) dialog.dismiss();
         });
     }
 
-    void onPause() {
-        if (dialog.isShowing()) save();
+    boolean onPause() {
+        return !dialog.isShowing() || save();
+    }
+
+    boolean showing() {
+        return dialog.isShowing();
+    }
+
+    void dismiss() {
+        dialog.dismiss();
     }
 
     private boolean save() {
@@ -150,7 +157,7 @@ final class NoteEditor {
                 field.setError(activity.getString(R.string.note_empty));
                 return false;
             }
-            item = planner.saveNote(item, draft);
+            item = planner.saveNote(item, draft, folder);
             saved = draft;
             return true;
         } catch (Planner.StaleEdit stale) {

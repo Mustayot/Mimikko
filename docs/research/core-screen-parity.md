@@ -91,6 +91,8 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 
 ## Gesture and menu ownership
 
+**P5 Notes drawer.** [The L3 chain and candidate](notes-drawer-recovery.md) trace the logical START edge, peek, horizontal drag and Back-first delegation. The provisional host uses a separate secure window and does not mount private content during peek. Compare on isolated Android with a blank Home cell, competing P6 and item gestures, system navigation, RTL, editor IME and closing/reopening; all physical and official behavior is NOT_RUN.
+
 Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All Apps long press opens a flat dialog, also available from a card. Locked workspace, active drag, transition or visible All Apps block that dialog. This is not evidence of any of the following L3 paths.
 
 | Key | L3 branch [verified] | Compare independently |
@@ -134,7 +136,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 ## Settings routes
 
-Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. The [M162 drawer slice](drawer-recovery.md) now opens from Desktop tools; neither route reproduces the full M150 hierarchy below.
+Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.
 
 | Key | L3 route or predicate [verified] | Required observation |
 | --- | --- | --- |

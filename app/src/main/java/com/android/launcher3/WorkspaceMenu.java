@@ -6,7 +6,6 @@ import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
-import android.graphics.drawable.ColorDrawable;
 import android.os.UserHandle;
 import android.view.Gravity;
 import android.view.View;
@@ -68,7 +67,7 @@ public final class WorkspaceMenu {
         if (frame == null) return;
         discovery.restore(frame);
         frame.getViewTreeObserver().removeOnPreDrawListener(checkFloating);
-        frame.setForeground((flags & WARM) == 0 ? null : new ColorDrawable(0x25ff9500));
+        frame.setForeground((flags & WARM) == 0 ? null : HomeTintSettings.layer(home));
         if (floating != null) frame.removeView(floating);
         floating = null;
         if ((flags & FLOAT) != 0) {

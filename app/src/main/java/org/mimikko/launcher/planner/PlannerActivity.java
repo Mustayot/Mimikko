@@ -38,8 +38,7 @@ public final class PlannerActivity extends Activity {
     private boolean roster;
     private Planner planner;
     private RosterView rosterView;
-    private TodoEditor todoEditor;
-    private NoteEditor noteEditor;
+    private NotebookActions actions;
     private NotebookView notebook;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
@@ -60,6 +59,8 @@ public final class PlannerActivity extends Activity {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         planner = Planner.get(this);
+        actions = new NotebookActions(this, planner, this::render, this::closeNotebook, this::guard,
+                item -> edit(item.kind, item));
         roster = getIntent().getBooleanExtra(DUTY_ROSTER, false);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
@@ -84,9 +85,13 @@ public final class PlannerActivity extends Activity {
         // Removal serializes with worker enqueues. No queued render can retain a paused host.
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
-        if (todoEditor != null) todoEditor.onPause();
-        if (noteEditor != null) noteEditor.onPause();
+        actions.save();
         super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        actions.dismiss();
+        super.onDestroy();
     }
 
     @Override public void onBackPressed() {
@@ -123,7 +128,7 @@ public final class PlannerActivity extends Activity {
             button("+ " + getString(TYPES[kind.ordinal()]), () -> edit(kind, null));
         }
         button(getString(R.string.book_title), () -> {
-            notebook = new NotebookView(this, planner, list);
+            notebook = new NotebookView(actions, list);
             notebook.show();
         });
         notificationControls();
@@ -172,18 +177,7 @@ public final class PlannerActivity extends Activity {
     }
 
     void options(Reminder item) {
-        new AlertDialog.Builder(this).setMessage(item.text)
-                .setPositiveButton(R.string.plan_edit, (d, i) -> edit(item.kind, item))
-                .setNeutralButton(R.string.plan_done, (d, i) -> guard(() -> {
-                    planner.save(item, item.kind, item.text, item.due, true);
-                    render();
-                }))
-                .setNegativeButton(R.string.plan_delete, (d, i) -> new AlertDialog.Builder(this)
-                        .setMessage(R.string.plan_confirm)
-                        .setPositiveButton(R.string.plan_delete, (dialog, j) -> guard(() -> {
-                            planner.delete(item);
-                            render();
-                        })).setNegativeButton(android.R.string.cancel, null).show()).show();
+        actions.options(item, null);
     }
 
     static String delayLabel(Context context, Reminder item) {
@@ -226,21 +220,8 @@ public final class PlannerActivity extends Activity {
     }
 
     void edit(Reminder.Kind kind, Reminder item) {
-        if (kind == Reminder.Kind.NOTE) {
-            guard(() -> {
-                NoteEditor editor = new NoteEditor(this, planner, item);
-                noteEditor = editor;
-                editor.show(() -> {
-                    if (noteEditor == editor) noteEditor = null;
-                });
-            });
-            return;
-        }
-        if (kind == Reminder.Kind.TODO) {
-            guard(() -> {
-                todoEditor = new TodoEditor(this, planner, item);
-                todoEditor.show(() -> todoEditor = null);
-            });
+        if (!Reminder.timed(kind)) {
+            guard(() -> actions.edit(kind, item, null));
             return;
         }
         edit(kind, item, item == null ? "" : item.text,

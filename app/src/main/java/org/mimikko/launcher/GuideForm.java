@@ -8,7 +8,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** L3 et/es/ex/ey/eu: center the control, not the combined title and control. */
-@android.annotation.SuppressLint("ViewConstructor")
 final class GuideForm extends LinearLayout {
     private final View title;
     private final View control;

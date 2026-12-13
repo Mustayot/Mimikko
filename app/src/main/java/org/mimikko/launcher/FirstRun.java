@@ -6,6 +6,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -48,8 +49,6 @@ public final class FirstRun {
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
     private FrameLayout pager;
-    private LinearLayout controls;
-    private Button back;
     private Button next;
     private EditText name;
     private ValueAnimator transition;
@@ -78,13 +77,6 @@ public final class FirstRun {
         root.setFitsSystemWindows(true);
         pager = new FrameLayout(theme);
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
-        controls = new LinearLayout(theme);
-        controls.setGravity(Gravity.CENTER);
-        back = button(theme, R.string.guide_back, this::previous);
-        next = button(theme, R.string.guide_next, this::advance);
-        controls.addView(back);
-        controls.addView(next);
-        root.addView(controls);
         // A missing agreement or model must never lock a user out of their default launcher.
         root.addView(button(theme, R.string.guide_offline, this::dispose));
         dialog.setContentView(root);
@@ -119,9 +111,7 @@ public final class FirstRun {
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
-        controls = null;
         next = null;
-        back = null;
         name = null;
         transition = null;
     }
@@ -180,12 +170,7 @@ public final class FirstRun {
             if (ime != null) ime.hideSoftInputFromWindow(name.getWindowToken(), 0);
         }
         name = null;
-        boolean welcome = guide.page() == GuidePresenter.Page.WELCOME;
-        boolean last = guide.page() == GuidePresenter.Page.LAST;
-        back.setVisibility(welcome ? View.GONE : View.VISIBLE);
-        controls.setVisibility(last ? View.GONE : View.VISIBLE);
-        next.setVisibility(View.VISIBLE);
-        next.setText(R.string.guide_next);
+        next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false);
         switch (guide.page()) {
             case WELCOME:
                 welcome(body);
@@ -231,7 +216,61 @@ public final class FirstRun {
                 callbacks.postDelayed(this::finish, GuidePresenter.FINISH_MS);
                 break;
         }
-        display(body, direction);
+        if (next == null) {
+            display(body, direction);
+        } else if (guide.page() == GuidePresenter.Page.WELCOME) {
+            FrameLayout page = new FrameLayout(theme);
+            // After the reveal, the logo starts at y=130 px (not dp). Keep Next reachable
+            // even in a short landscape window via the page's vertical scroller.
+            page.setMinimumHeight(130 + dp(150 + 60 + 48));
+            page.addView(body, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+            FrameLayout.LayoutParams reveal = new FrameLayout.LayoutParams(
+                    WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            reveal.bottomMargin = dp(60);
+            page.addView(next, reveal);
+            display(page, direction);
+        } else {
+            // Controls belong to the transitioning page, not a stationary toolbar.
+            LinearLayout page = column(theme);
+            page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+            LinearLayout nav = new LinearLayout(theme);
+            nav.setGravity(Gravity.CENTER_VERTICAL);
+            nav.addView(navigation(theme, true), WRAP_CONTENT, WRAP_CONTENT);
+            nav.addView(new android.widget.Space(theme), new LinearLayout.LayoutParams(0, 0, 1));
+            nav.addView(next, WRAP_CONTENT, WRAP_CONTENT);
+            LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+            edges.setMargins(dp(20), 0, dp(20), dp(30));
+            page.addView(nav, edges);
+            display(page, direction);
+        }
+    }
+
+    private Button navigation(Context context, boolean back) {
+        Button button = button(context, back ? R.string.guide_back : R.string.guide_next,
+                back ? this::previous : this::advance);
+        // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
+        // on one side only. The original arrow and label images are not included.
+        button.setBackground(null);
+        focusFeedback(button);
+        button.setStateListAnimator(null);
+        button.setAllCaps(false);
+        button.setTextColor(new android.content.res.ColorStateList(
+                new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
+                new int[]{0x80ffffff, Color.WHITE}));
+        button.setMinWidth(dp(96));
+        button.setMinHeight(dp(36));
+        button.setMinimumHeight(dp(36));
+        button.setPaddingRelative(dp(back ? 38 : 8), dp(8), dp(back ? 8 : 38), dp(8));
+        return button;
+    }
+
+    private static void focusFeedback(View view) {
+        android.util.TypedValue focus = new android.util.TypedValue();
+        Context context = view.getContext();
+        if (context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, focus, true)
+                && focus.resourceId != 0) {
+            view.setForeground(context.getDrawable(focus.resourceId));
+        }
     }
 
     private void finish() {
@@ -252,42 +291,77 @@ public final class FirstRun {
     }
 
     private void showPreparation() {
-        LinearLayout body = column(dialog.getContext());
-        back.setVisibility(View.GONE);
-        controls.setVisibility(View.VISIBLE);
+        Context context = dialog.getContext();
+        LinearLayout page = column(context);
+        page.setBackgroundColor(0x99000000);
+        LinearLayout body = column(context);
+        page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        FrameLayout actions = new FrameLayout(context);
+        actions.setMinimumHeight(dp(48));
+        LinearLayout.LayoutParams edge = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        edge.setMargins(dp(8), 0, dp(8), dp(8));
+        page.addView(actions, edge);
+        next = null;
         switch (attempt.state()) {
             case PREPARING:
             case PROGRESS:
-                controls.setVisibility(View.GONE);
-                ProgressBar bar = new ProgressBar(body.getContext(), null,
-                        android.R.attr.progressBarStyleHorizontal);
+                ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
                 bar.setIndeterminate(attempt.state() == Preparation.State.PREPARING);
                 bar.setMax(100);
                 bar.setProgress(attempt.progress());
-                body.addView(bar, MATCH_PARENT, WRAP_CONTENT);
-                break;
-            case READY:
-                next.setText(R.string.home_enter);
+                actions.addView(bar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
                 break;
             case ERROR:
             case CANCELLED:
             case UNAVAILABLE:
-                line(body, R.string.guide_missing);
-                next.setText(R.string.guide_retry);
+                // No carousel or indicator without the original input.
+                TextView notice = new TextView(context);
+                notice.setText(R.string.guide_missing);
+                notice.setGravity(Gravity.CENTER);
+                notice.setPadding(dp(12), dp(4), dp(12), dp(4));
+                body.addView(notice);
+                next = button(context, R.string.guide_retry, this::advance);
+                break;
+            case READY:
+                next = button(context, R.string.home_enter, this::advance);
                 break;
         }
-        display(body, 0);
+        if (next != null) {
+            StateListDrawable states = new StateListDrawable();
+            states.addState(new int[]{android.R.attr.state_pressed}, preparationButton(0x66ffffff));
+            states.addState(new int[0], preparationButton(Color.TRANSPARENT));
+            next.setTextColor(Color.WHITE);
+            focusFeedback(next);
+            next.setBackgroundTintList(null);
+            next.setBackground(states);
+            next.setMinHeight(dp(36));
+            next.setMinimumHeight(dp(36));
+            next.setPadding(dp(16), 0, dp(16), 0);
+            actions.addView(next, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+        }
+        display(page, 0);
+    }
+
+    private GradientDrawable preparationButton(int fill) {
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(fill);
+        outline.setCornerRadius(dp(36));
+        outline.setStroke(dp(1), Color.WHITE);
+        return outline;
     }
 
     private void welcome(LinearLayout body) {
-        TextView title = line(body, R.string.home_name);
+        TextView title = new TextView(body.getContext());
+        title.setText(R.string.home_name);
+        title.setGravity(Gravity.CENTER);
+        body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
         title.setHeight(dp(150));
         title.setTextSize(22);
         revealing = true;
         next.setVisibility(View.INVISIBLE);
         callbacks.postDelayed(() -> {
-            float target = 130f - title.getY();
-            title.animate().translationY(target).setInterpolator(new DecelerateInterpolator())
+            float target = 130f - body.getY();
+            body.animate().translationY(target).setInterpolator(new DecelerateInterpolator())
                     .setDuration(1200).start();
         }, GuidePresenter.LOGO_MS);
         callbacks.postDelayed(() -> {
@@ -342,8 +416,10 @@ public final class FirstRun {
         view.setBackground(surface);
         view.setTextSize(14);
         view.setTextColor(Color.WHITE);
-        view.setMinWidth(dp(129));
+        if (view instanceof EditText) view.setWidth(dp(129));
+        else view.setMinWidth(dp(129));
         view.setMinHeight(dp(height));
+        view.setMinimumHeight(dp(height));
         view.setPadding(0, 0, 0, 0);
     }
 
@@ -357,6 +433,7 @@ public final class FirstRun {
             item.setId(View.generateViewId());
             item.setText(labels[i]);
             item.setButtonDrawable(null);
+            focusFeedback(item);
             item.setGravity(Gravity.CENTER);
             styleField(item, 29, GuideSurface.choice());
             RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
@@ -412,7 +489,7 @@ public final class FirstRun {
     }
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.
-    private void display(LinearLayout body, int direction) {
+    private void display(View body, int direction) {
         ScrollView incoming = new ScrollView(body.getContext());
         incoming.setFillViewport(true);
         incoming.addView(body, MATCH_PARENT, WRAP_CONTENT);
@@ -465,20 +542,6 @@ public final class FirstRun {
         button.setText(label);
         button.setOnClickListener(view -> action.run());
         return button;
-    }
-
-    private TextView line(ViewGroup parent, int label) {
-        return line(parent, home.getString(label));
-    }
-
-    private TextView line(ViewGroup parent, String value) {
-        TextView text = new TextView(parent.getContext());
-        text.setText(value);
-        text.setTextSize(14);
-        text.setGravity(Gravity.CENTER);
-        text.setPadding(dp(12), dp(4), dp(12), dp(4));
-        parent.addView(text);
-        return text;
     }
 
     private int dp(int value) {

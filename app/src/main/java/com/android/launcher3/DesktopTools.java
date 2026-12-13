@@ -286,11 +286,19 @@ public final class DesktopTools extends Activity {
     private void preview(DesktopSnapshot desired, DesktopStore.Preview prior) {
         working = false;
         if (isFinishing() || isDestroyed()) return;
-        StringBuilder details = new StringBuilder(getString(R.string.snapshot_confirm));
+        int sections = desired.restorableSections(prior.matches.keySet());
+        StringBuilder details = new StringBuilder();
+        if (sections != 0) details.append(getString(R.string.snapshot_confirm));
         if (desired.includes(HOME)) {
-            details.append("\n\n").append(getString(R.string.desktop_preview,
-                    prior.count(desired), desired.spots.size()));
+            if (sections != 0) details.append("\n\n");
+            details.append((sections & HOME) == 0 ? getString(R.string.snapshot_nomatch)
+                    : getString(R.string.desktop_preview, prior.count(desired), desired.spots.size()));
             if (desired.needsWidgets) details.append("\n").append(getString(R.string.widget_rebind));
+        }
+        if (sections == 0) {
+            new AlertDialog.Builder(this).setTitle(R.string.desktop_load).setMessage(details)
+                    .setPositiveButton(android.R.string.ok, null).show();
+            return;
         }
         if (desired.includes(SETTINGS)) {
             details.append("\n\n").append(getString(R.string.snapshot_replace));

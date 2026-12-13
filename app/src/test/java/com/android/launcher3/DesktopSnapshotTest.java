@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Collections;
 
 import org.junit.Test;
 
@@ -102,6 +103,25 @@ public class DesktopSnapshotTest {
         smuggled[6] = 0;
         resign(smuggled);
         reject(smuggled);
+    }
+
+    @Test public void anUnmatchedHomeCannotApplyAloneButDoesNotBlockSettings() throws Exception {
+        for (boolean widgets : new boolean[]{false, true}) {
+            DesktopSnapshot saved = new DesktopSnapshot(37, widgets);
+            Spot missing = new Spot("missing/Only", 0, 0, 0);
+            saved.add(missing);
+            for (int version : new int[]{DesktopSnapshot.BOTH, DesktopSnapshot.HOME}) {
+                byte[] data = saved.select(version).encode();
+                DesktopSnapshot read = DesktopSnapshot.read(new ByteArrayInputStream(data));
+                DesktopSnapshot home = read.select(DesktopSnapshot.HOME);
+                assertEquals(0, home.restorableSections(Collections.singleton("different")));
+                assertEquals(widgets, home.needsWidgets);
+                assertEquals(DesktopSnapshot.HOME,
+                        home.restorableSections(Collections.singleton(missing.fingerprint)));
+                assertEquals(version & DesktopSnapshot.SETTINGS,
+                        read.restorableSections(Collections.emptySet()));
+            }
+        }
     }
 
     private void reject(byte[] data) {

@@ -10,8 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
 /** Full v1 or category-limited v2. Never deserialize intents, profile serials, host IDs or provider content. */
 final class DesktopSnapshot {
@@ -66,6 +68,11 @@ final class DesktopSnapshot {
 
     boolean includes(int section) {
         return (sections & section) == section;
+    }
+
+    // A widget reminder is advice, not transferable state.
+    int restorableSections(Set<String> localPins) {
+        return Collections.disjoint(spots.keySet(), localPins) ? sections & ~HOME : sections;
     }
 
     DesktopSnapshot select(int selected) throws IOException {

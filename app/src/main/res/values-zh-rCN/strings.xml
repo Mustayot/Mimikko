@@ -161,6 +161,7 @@
     <string name="snapshot_notes">便签（暂不支持）</string>
     <string name="snapshot_choose">请选择要恢复的内容。快照中缺少的项目不可选。下一步将预览更改。</string>
     <string name="snapshot_confirm">确认恢复以下内容？未选中的项目将保持不变。</string>
+    <string name="snapshot_nomatch">主屏幕：没有可匹配的固定应用，位置不会改变。</string>
     <string name="snapshot_replace">设置：替换以下八项开关（● 开，○ 关）：</string>
     <string name="widget_rebind">不导入小组件。请通过快捷菜单→小组件重新添加缺失的组件并授权。</string>
     <string name="task_settings">前往系统设置管理应用（不会停止任务）</string>

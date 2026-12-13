@@ -176,7 +176,9 @@ public final class DesktopStore {
                     || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)) {
                 throw new IOException("Reopen preview");
             }
-            if (desired.includes(DesktopSnapshot.HOME)) movePins(desired, now, profile);
+            int sections = desired.restorableSections(now.matches.keySet());
+            if (sections == 0) throw new IOException("No matching pins");
+            if ((sections & DesktopSnapshot.HOME) != 0) movePins(desired, now, profile);
             if (desired.includes(DesktopSnapshot.SETTINGS)) write(desired.flags);
             db.setTransactionSuccessful();
         } finally {

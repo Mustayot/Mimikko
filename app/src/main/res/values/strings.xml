@@ -161,6 +161,7 @@
     <string name="snapshot_notes">Notes (unavailable)</string>
     <string name="snapshot_choose">Choose what to restore. Missing sections are disabled. You can review changes next.</string>
     <string name="snapshot_confirm">Restore these items? Unselected items will not change.</string>
+    <string name="snapshot_nomatch">Home: no matching pinned apps. No positions will change.</string>
     <string name="snapshot_replace">Settings: replace these eight switches (● on, ○ off):</string>
     <string name="widget_rebind">Widgets are not imported. Add any missing ones through Quick menu → Widgets to grant access again.</string>
     <string name="task_settings">Manage apps in Android settings · no tasks stopped</string>

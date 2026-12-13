@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+work=$1
+name=$2
+apk=$3
+test "$(ip -o link show | wc -l)" = 1
+export ANDROID_SERIAL=emulator-5554
+export ANDROID_USER_HOME="$HOME/.android"
+"$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
+    -no-boot-anim -gpu swiftshader -skin 1080x1920 -prop persist.sys.locale=zh-CN \
+    > "$work/emulator.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; adb kill-server || true' EXIT
+echo "Waiting for isolated boot"
+timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+echo "Disabling guest radios"
+adb shell svc wifi disable
+adb shell svc data disable
+adb shell wm size 1080x1920
+adb shell wm density 420
+adb shell settings put system font_scale 1.0
+for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+    adb shell settings put global "$setting" 1.0
+done
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell input keyevent KEYCODE_HOME
+sleep 3
+echo "Installing single track"
+track=candidate
+args=(--apk "$apk")
+if [[ "$name" == official ]]; then
+    track=l1
+    args=()
+    python3 -B -c 'import sys; sys.path.insert(0,"tools/verification"); import classic_parity as p; p.require(p.digest(p.Path(sys.argv[1]).read_bytes()) == p.L1,"L1 pin mismatch")' "$apk"
+fi
+adb install "$apk" > "$work/install.log" 2>&1
+python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \
+    --serial "$ANDROID_SERIAL" --isolated --out "$work/$name"

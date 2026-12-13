@@ -81,7 +81,6 @@ jobs:
             app
             gradle
             tests/device
-            tests/parity
             tools/build
             tools/verification
             experiments/launcher3
@@ -114,5 +113,28 @@ jobs:
           ./gradlew --no-daemon --dependency-verification strict -PdeviceFixture=true \
             :deviceFixture:processDebugResources :deviceFixture:compileDebugJavaWithJavac \
             :deviceFixture:testDebugUnitTest
-      - name: Replay classic checkpoints on a disposable candidate
-        run: bash tests/parity/replay.sh
+
+  parity:
+    name: Classic replay
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          fetch-depth: 2
+          sparse-checkout: |
+            app
+            gradle
+            tests/device
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+            upstream
+      - name: Provision an x86 emulator and sample official 2.7.6 offline
+        run: bash tests/parity/replay.sh reference
+      - name: Compare clean base and candidate replays with L1
+        run: bash tests/parity/replay.sh compare

@@ -1,32 +1,46 @@
 #!/usr/bin/env bash
-# Hosted candidate only. No original APK, personal profile or artifact upload.
+# Every track gets a fresh AVD and a separate loopback-only network namespace.
 set -euo pipefail
 sdk="$ANDROID_HOME"
 export PATH="$sdk/platform-tools:$sdk/cmdline-tools/latest/bin:$PATH"
+export JAVA_HOME="$JAVA_HOME_21_X64"
+export PATH="$JAVA_HOME/bin:$PATH"
 image='system-images;android-28;default;x86'
-python3 -m pip install --only-binary=:all: Pillow==12.3.0
-sdkmanager "emulator" "platform-tools" "$image" > "$RUNNER_TEMP/parity-sdk.log" 2>&1
-echo no | avdmanager create avd -n classic -k "$image" > "$RUNNER_TEMP/parity-avd.log" 2>&1
-sudo setfacl -m "u:$(id -un):rw" /dev/kvm
-serial=emulator-5554
-export ANDROID_SERIAL="$serial"
-"$sdk/emulator/emulator" @classic -port 5554 -no-window -no-snapshot -no-audio -no-boot-anim \
-    -gpu swiftshader_indirect -skin 1080x1920 -prop persist.sys.locale=zh-CN \
-    > "$RUNNER_TEMP/parity-emulator.log" 2>&1 &
-pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
-timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
-adb shell svc wifi disable
-adb shell svc data disable
-adb shell wm size 1080x1920
-adb shell wm density 420
-adb shell settings put system font_scale 1.0
-for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
-    adb shell settings put global "$setting" 1.0
-done
-adb shell input keyevent KEYCODE_WAKEUP
-adb shell wm dismiss-keyguard
+work="$RUNNER_TEMP/classic"
 apk=app/build/outputs/apk/debug/app-debug.apk
-adb install "$apk" > "$RUNNER_TEMP/parity-install.log" 2>&1
-python3 -B tools/verification/classic_parity.py capture candidate --apk "$apk" \
-    --serial "$serial" --isolated --out "$RUNNER_TEMP/parity-candidate"
+
+replay() {
+    echo "Starting isolated $1 pass"
+    echo no | avdmanager create avd -n "$1" -k "$image" > "$work/avd.log"
+    sudo unshare --net bash -eu -c '
+        ip link set lo up
+        test "$(ls /sys/class/net)" = lo || test "$(ip -o link show | wc -l)" = 1
+        exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" "$5" "$6"
+    ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$1" "$2"
+}
+
+if [[ "$1" == reference ]]; then
+    mkdir -m 700 "$work"
+    python3 -m pip install --only-binary=:all: Pillow==12.3.0
+    echo "Preparing Android SDK"
+    sdkmanager --list > "$work/sdk.list"
+    grep 'system-images;android-28;default;' "$work/sdk.list" | tail -4
+    sdkmanager "emulator" "platform-tools" "$image" > "$work/sdk.log"
+    sudo chown "$(id -un)" /dev/kvm
+    replay official upstream/official-2.7.6.apk
+    exit
+fi
+
+base="$work/base"
+mkdir "$base"
+git archive HEAD^1 -- app gradle gradlew gradlew.bat settings.gradle gradle.properties \
+    tools/build tools/verification tests/device experiments/launcher3 experiments/gradle-recovery/scripts | tar -x -C "$base"
+sdkmanager "platforms;android-35" "build-tools;35.0.0" > "$work/build-sdk.log"
+for source in "$base" "$PWD"; do
+    echo "Assembling clean debug target"
+    (cd "$source" && ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug) \
+        > "$work/build.log" 2>&1 || { echo "Debug assembly failed"; exit 1; }
+done
+replay base "$base/$apk"
+replay candidate "$apk"
+python3 -B tools/verification/classic_parity.py gate "$work"

@@ -271,6 +271,22 @@ def capture(device, track, apk, out, plan):
     return verdict(compare_records(reference, record, steps))
 
 
+def gate(work, plan):
+    """Compare both builds to fresh L1 without grandfathering new differences."""
+    steps = plan["steps"]
+    reference, base, candidate = [json.loads((work / name / "record.json").read_bytes())
+                                  for name in ("official", "base", "candidate")]
+    before = set(compare_records(reference, base, steps))
+    after = set(compare_records(reference, candidate, steps))
+    regressions = after - before
+    for i, field in sorted(before | after):
+        result = "REGRESSION" if (i, field) in regressions else (
+            "DIFFERENT" if (i, field) in after else "RECOVERED")
+        print(f"{result} step {i} {field}")
+    print(f"{len(after)} remaining checkpoint differences, {len(regressions)} new")
+    return int(bool(regressions))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     subs = parser.add_subparsers(dest="command", required=True)
@@ -280,6 +296,8 @@ def main():
     run.add_argument("--serial", required=True)
     run.add_argument("--isolated", action="store_true", required=True,
                      help="Confirm authorized clean emulator, host egress blocked and fallback tested")
+    check = subs.add_parser("gate")
+    check.add_argument("work", type=Path)
     diff = subs.add_parser("compare")
     diff.add_argument("l1", type=Path)
     diff.add_argument("candidate", type=Path)
@@ -288,6 +306,8 @@ def main():
     args = parser.parse_args()
     try:
         plan = load_plan((ci.ROOT / PLAN).read_bytes())
+        if args.command == "gate":
+            return gate(args.work, plan)
         if args.command == "compare":
             return compare(args.l1, args.candidate, args.out, plan)
         return capture(Emulator(args.serial), args.track, args.apk, args.out, plan)

@@ -23,8 +23,24 @@ for attempt in {1..120}; do
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 echo "Disabling guest radios"
-adb shell svc wifi disable
-adb shell svc data disable
+# Telephony can come up after sys.boot_completed. Disconnect the virtual
+# modem first, then wait for Android to remove both families of routes.
+adb emu gsm data off > "$work/modem.log"
+for attempt in {1..30}; do
+    adb shell svc wifi disable
+    adb shell svc data disable
+    sleep 2
+    routes=$(adb shell ip -4 route show table all && adb shell ip -6 route show table all)
+    if ! grep -q '^default ' <<< "$routes" &&
+        [[ "$(adb shell settings get global mobile_data | tr -d '\r')" == 0 ]] &&
+        [[ "$(adb shell settings get global wifi_on | tr -d '\r')" == 0 ]]; then
+        break
+    fi
+done
+if grep -q '^default ' <<< "$routes"; then
+    echo "BLOCKED guest still has a default route"
+    exit 1
+fi
 adb shell wm size 1080x1920
 adb shell wm density 420
 adb shell settings put system font_scale 1.0

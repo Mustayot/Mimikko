@@ -67,6 +67,15 @@ public final class GuidePresenterTest {
         assertTrue(writes.isEmpty());
     }
 
+    @Test public void fieldLimitPrecedesTrimAndNeverSplitsAPair() {
+        toName();
+        assertEquals("兽耳桌面2.7.", GuidePresenter.fieldValue("兽耳桌面2.7.6"));
+        assertEquals("1234567", GuidePresenter.fieldValue("1234567🐾"));
+        assertEquals(EMPTY_NAME, guide.next("        x", false, 0));
+        assertEquals(SHOW, guide.next(" 12345678", false, 0));
+        assertEquals("1234567", guide.name());
+    }
+
     @Test public void refusalDoesNotPromoteRequestedDefaultOrLaunchAgain() {
         toName();
         guide.next("fox", false, 0);

@@ -4,7 +4,6 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -42,7 +41,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
  */
 public final class FirstRun {
     private final Activity home;
-    private final SharedPreferences prefs;
+    private final GuideProfile profile;
     private final GuidePresenter guide;
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
@@ -58,7 +57,7 @@ public final class FirstRun {
 
     public FirstRun(Activity home) {
         this.home = home;
-        prefs = home.getSharedPreferences("first_run", Context.MODE_PRIVATE);
+        profile = new GuideProfile(home.getSharedPreferences("first_run", Context.MODE_PRIVATE));
         guide = new GuidePresenter(Calendar.getInstance(), home.getString(R.string.guide_initial_name));
     }
 
@@ -72,8 +71,7 @@ public final class FirstRun {
         }
         if (home.isFinishing() || home.isDestroyed()) return;
         started = true;
-        GuidePresenter.Entry entry = GuidePresenter.entry(prefs.getBoolean("key_inited", false),
-                prefs.getInt("key_servant_pkg_version", 0), false); // No verified #11 package yet.
+        GuidePresenter.Entry entry = profile.entry(false); // No verified #11 package yet.
         if (entry == GuidePresenter.Entry.HOME) return;
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
             @Override public void onBackPressed() { previous(); }
@@ -166,6 +164,12 @@ public final class FirstRun {
     private void showPage(int direction) {
         Context theme = dialog.getContext();
         LinearLayout body = column(theme);
+        if (name != null) {
+            name.clearFocus();
+            android.view.inputmethod.InputMethodManager ime =
+                    home.getSystemService(android.view.inputmethod.InputMethodManager.class);
+            if (ime != null) ime.hideSoftInputFromWindow(name.getWindowToken(), 0);
+        }
         name = null;
         boolean welcome = guide.page() == GuidePresenter.Page.WELCOME;
         boolean last = guide.page() == GuidePresenter.Page.LAST;
@@ -197,7 +201,7 @@ public final class FirstRun {
                 name.setSingleLine(true);
                 name.setFilters(new android.text.InputFilter[]{
                         new android.text.InputFilter.LengthFilter(GuidePresenter.NAME_LIMIT)});
-                name.setText(guide.name());
+                name.setText(GuidePresenter.fieldValue(guide.name()));
                 name.setSelection(name.length());
                 name.setContentDescription(home.getString(R.string.guide_name));
                 name.setMinWidth(dp(129));
@@ -230,11 +234,7 @@ public final class FirstRun {
     }
 
     private void finish() {
-        if (guide.finish(SystemClock.uptimeMillis(), (savedName, career, date) ->
-                prefs.edit().putString("key_launcher_name", savedName)
-                        .putString("key_career", career.name())
-                        .putString("key_birthday", date)
-                        .putBoolean("key_inited", true).apply())) {
+        if (guide.finish(SystemClock.uptimeMillis(), profile)) {
             prepare();
         }
     }
@@ -341,6 +341,7 @@ public final class FirstRun {
         }
         View outgoing = pager.getChildAt(0);
         outgoing.clearFocus();
+        blockTouches(outgoing);
         outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         pager.addView(incoming);
         transform(incoming, direction);
@@ -354,6 +355,14 @@ public final class FirstRun {
             if (fraction >= 1f) pager.removeView(outgoing);
         });
         transition.start();
+    }
+
+    private static void blockTouches(View view) {
+        view.setEnabled(false);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) blockTouches(group.getChildAt(i));
+        }
     }
 
     private static void transform(View view, float offset) {

@@ -46,6 +46,13 @@ final class GuidePresenter {
         return millisPerFrame * frameCount;
     }
 
+    // Match a single-line field's eight UTF-16 units without leaving a dangling high surrogate.
+    static String fieldValue(String input) {
+        if (input.length() <= NAME_LIMIT) return input;
+        int end = Character.isHighSurrogate(input.charAt(NAME_LIMIT - 1)) ? NAME_LIMIT - 1 : NAME_LIMIT;
+        return input.substring(0, end);
+    }
+
     // GuideActivity.a(View, float). Both boundaries are transparent, only one is visible.
     static boolean visible(float offset) { return offset >= -0.5f && offset < 0.5f; }
     static float alpha(float offset) { return visible(offset) ? 1f - 2f * Math.abs(offset) : 0f; }
@@ -87,7 +94,7 @@ final class GuidePresenter {
         if (disposed || pickerPending || page == Page.LAST) return Action.WAIT;
         switch (page) {
             case NAME:
-                String trimmed = input.trim();
+                String trimmed = fieldValue(input).trim();
                 if (trimmed.isEmpty()) return Action.EMPTY_NAME;
                 name = trimmed;
                 enterDefault();

@@ -2,31 +2,31 @@
   "conflicts": [],
   "counts": {
     "by_confidence": {
-      "high": 261,
+      "high": 272,
       "low": 4,
       "medium": 25
     },
     "by_kind": {
       "class": 125,
       "field": 28,
-      "method": 137
+      "method": 148
     },
     "by_module": {
       "character": 133,
-      "launcher": 81,
+      "launcher": 92,
       "network": 76
     },
     "by_status": {
-      "candidate": 15,
+      "candidate": 26,
       "confirmed": 192,
       "no-rename": 53,
       "third-party": 29,
       "undetermined": 1
     },
     "conflicts": 0,
-    "symbols": 290
+    "symbols": 301
   },
-  "generated": "2026-12-12",
+  "generated": "2026-12-13",
   "generator": "tools/analysis/symbol-map.py merge",
   "schema_version": 1,
   "seed_entries": 0,
@@ -1966,6 +1966,40 @@
     {
       "alternatives": [],
       "confidence": "high",
+      "description": "v19: Cancel horizontal motion, fade and move the pages at asymmetric visibility thresholds.",
+      "descriptor": "(Landroid/view/View;F)V",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.smali:50-146"
+      ],
+      "id": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity;->a(Landroid/view/View;F)V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "a",
+      "owner": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity;",
+      "semantic_name": "transformGuidePage",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Switch from progress to Enter or Retry; OK only on success.",
+      "descriptor": "(Z)V",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.smali:340-389"
+      ],
+      "id": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity;->cY(Z)V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "cY",
+      "owner": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity;",
+      "semantic_name": "showPreparationResult",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
       "description": "Trampoline entry: checks default-launcher status via def/avq.df and desktopresolver.b.cD, then either starts MimikkoLauncher in a new task or reuses the home task, and finishes its own affinity.",
       "descriptor": "(Landroid/os/Bundle;)V",
       "evidence": [
@@ -2342,6 +2376,23 @@
     {
       "alternatives": [],
       "confidence": "high",
+      "description": "v19: Route to the guide, then companion preparation; true permits normal Home initialization.",
+      "descriptor": "()Z",
+      "evidence": [
+        "archived/decoded/smali/com/mimikko/mimikkoui/launcher3/customization/c.smali:967-1036"
+      ],
+      "id": "Lcom/mimikko/mimikkoui/launcher3/customization/c;->aiL()Z",
+      "kind": "method",
+      "module": "launcher",
+      "name": "aiL",
+      "owner": "Lcom/mimikko/mimikkoui/launcher3/customization/c;",
+      "semantic_name": "checkHomeEntry",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
       "description": "Static helpers that encode a list into one DELIMITER-joined preference string and back (aA/gx) and read the SharedPreferences they live in.",
       "descriptor": null,
       "evidence": [
@@ -2709,6 +2760,40 @@
       "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
       "semantic_name": "doOrder",
       "status": "no-rename",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Compare the saved package version (default zero) with six.",
+      "descriptor": "(Landroid/content/Context;)Z",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:358-386"
+      ],
+      "id": "Lcom/mimikko/mimikkoui/servant_library/utils/b;->fA(Landroid/content/Context;)Z",
+      "kind": "method",
+      "module": "launcher",
+      "name": "fA",
+      "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+      "semantic_name": "requiresCompanionPackage",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Store version six after the completion callback.",
+      "descriptor": "(Landroid/content/Context;)V",
+      "evidence": [
+        "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:388-418"
+      ],
+      "id": "Lcom/mimikko/mimikkoui/servant_library/utils/b;->fB(Landroid/content/Context;)V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "fB",
+      "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+      "semantic_name": "recordCompanionPackage",
+      "status": "candidate",
       "type": null
     },
     {
@@ -3813,6 +3898,108 @@
       "owner": "Ldef/awc;",
       "semantic_name": "CheckInService",
       "status": "confirmed",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Bind the profile, replace the choice with the resolved default and mark confirmation visited.",
+      "descriptor": "()V",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awl.smali:37-114"
+      ],
+      "id": "Ldef/awl;->ZQ()V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "ZQ",
+      "owner": "Ldef/awl;",
+      "semantic_name": "refreshGuideConfirmation",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Trim the field; report an empty name or retain it and advance to the Home choice.",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awo.smali:29-90"
+      ],
+      "id": "Ldef/awo;->av(Ljava/lang/Object;)V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "av",
+      "owner": "Ldef/awo;",
+      "semantic_name": "validateLauncherName",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Consult the prior confirmation, changed choice and picker callback before opening Home selection or confirming.",
+      "descriptor": "(Ljava/lang/Object;)V",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awp.smali:80-172"
+      ],
+      "id": "Ldef/awp;->au(Ljava/lang/Object;)V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "au",
+      "owner": "Ldef/awp;",
+      "semantic_name": "continueFromHomeChoice",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Run the welcome drawable and delay its movement by frame duration times frame count.",
+      "descriptor": "()V",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awq.smali:283-336"
+      ],
+      "id": "Ldef/awq;->adm()V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "adm",
+      "owner": "Ldef/awq;",
+      "semantic_name": "startWelcomeLogo",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Write launcher name, career, birthday and finally the initialization flag.",
+      "descriptor": "()V",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awr.smali:184-228"
+      ],
+      "id": "Ldef/awr;->ads()V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "ads",
+      "owner": "Ldef/awr;",
+      "semantic_name": "saveGuideProfile",
+      "status": "candidate",
+      "type": null
+    },
+    {
+      "alternatives": [],
+      "confidence": "high",
+      "description": "v19: Enqueue the final-page callback after 5000 milliseconds.",
+      "descriptor": "(Ljava/lang/Runnable;)V",
+      "evidence": [
+        "archived/decoded/smali_classes3/def/awr.smali:414-425"
+      ],
+      "id": "Ldef/awr;->x(Ljava/lang/Runnable;)V",
+      "kind": "method",
+      "module": "launcher",
+      "name": "x",
+      "owner": "Ldef/awr;",
+      "semantic_name": "scheduleGuideCompletion",
+      "status": "candidate",
       "type": null
     },
     {

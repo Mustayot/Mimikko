@@ -1,0 +1,304 @@
+"""Replay the classic first-run pilot on one isolated, preinstalled emulator.
+
+Usage: python tools/verification/classic_parity.py capture l1 --serial emulator-5554 --isolated --out <private-dir>
+       python tools/verification/classic_parity.py capture candidate --serial emulator-5554 --isolated --out <private-dir> --apk <debug.apk>
+       python tools/verification/classic_parity.py compare <l1-dir> <candidate-dir> --out <private-dir>
+
+Requires: Python 3.10+, adb on PATH and Pillow 12.3.0 for device and image work.
+Exit codes: 0 completed, 1 observed difference, 2 invalid input or blocked.
+Outputs contain private evidence. Use new directories outside the checkout.
+"""
+
+from __future__ import annotations
+
+import argparse
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from xml.etree import ElementTree as ET
+
+import ci
+
+PLAN = "tests/parity/classic.json"
+L1 = ci.APK_HASHES["upstream/official-2.7.6.apk"]
+PACKAGES = {"l1": "com.mimikko.mimikkoui", "candidate": "org.mimikko.launcher"}
+SIZE = (1080, 1920)
+FIELDS = ("class", "text", "content-desc", "bounds", "enabled", "clickable",
+          "long-clickable", "checkable", "checked", "selected", "focused",
+          "focusable", "scrollable", "password")
+SETTLE_MS = 1500
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def encode(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":")).encode()
+
+
+def load_plan(raw):
+    data = json.loads(raw)
+    require(isinstance(data, dict) and set(data) == {"version", "steps", "reference"}
+            and type(data["version"]) is int and data["version"] == 1, "Invalid protocol")
+    steps = data["steps"]
+    require(isinstance(steps, list) and 1 <= len(steps) <= 64 and steps[0] == ["icon"],
+            "Missing icon entry or invalid length")
+    for step in steps:
+        require(isinstance(step, list) and step and isinstance(step[0], str), "Bad action")
+        op, *args = step
+        arity = {"icon": 0, "cold": 0, "back": 0, "tap": 2, "swipe": 5}
+        require(arity.get(op) == len(args) and all(type(v) is int for v in args), "Bad arguments")
+        require(all(0 <= v < SIZE[i % 2] for i, v in enumerate(args[:4])), "Outside screen")
+        require(op != "swipe" or 1 <= args[4] <= 3000, "Invalid swipe duration")
+    if data["reference"] is not None:
+        validate_record(data["reference"], "l1", steps)
+    return data
+
+
+def validate_record(record, track, steps):
+    def valid(value):
+        return isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
+
+    require(isinstance(record, dict) and set(record) == {"track", "apk", "profile", "plan", "frames"}
+            and record["track"] == track and valid(record["apk"]) and valid(record["profile"])
+            and (record["apk"] == L1) == (track == "l1")
+            and record["plan"] == plan_hash(steps), "Wrong source, APK or replay plan")
+    frames = record["frames"]
+    require(isinstance(frames, list) and len(frames) == len(steps), "Incomplete trace")
+    for frame in frames:
+        require(isinstance(frame, dict) and set(frame) == {"pixels", "ui"}
+                and all(valid(value) for value in frame.values()), "Bad checkpoint")
+
+
+def plan_hash(steps):
+    return digest(encode([1, steps, SIZE, SETTLE_MS, FIELDS]))
+
+
+def unchanged(old, new):
+    """An established oracle cannot be removed, reordered or rewritten in a PR."""
+    if old["reference"] is not None:
+        require(old == new, "Pinned L1 changed. Review a separate protocol migration.")
+
+
+def pixels(png):
+    from PIL import Image
+
+    with Image.open(BytesIO(png), formats=["PNG"]) as image:
+        require(image.size == SIZE, "Unexpected display dimensions")
+        return image.convert("RGB")
+
+
+def projection(xml, track, op):
+    root = ET.fromstring(xml)
+    require(root.tag == "hierarchy" and root.get("rotation") == "0" and len(root) == 1,
+            "Missing or rotated UI")
+    package = PACKAGES[track]
+    foreground = root[0].get("package")
+    require(foreground and (foreground == package or op == "back"), "Unexpected foreground")
+    require(any(node.get("text") or node.get("content-desc") or node.get("clickable") == "true"
+                for node in root.iter("node")), "No observable controls")
+
+    def node_state(node):
+        owner = node.get("package")
+        require(node.tag == "node" and owner and node.get("class") and node.get("bounds"),
+                "Incomplete UI node")
+        return ["app" if owner == package else owner, [node.get(k) for k in FIELDS],
+                [node_state(child) for child in node]]
+
+    return encode(node_state(root[0]))
+
+
+def inspect_frame(directory, index, track, op):
+    image = pixels((directory / f"{index}.png").read_bytes())
+    ui = projection((directory / f"{index}.xml").read_bytes(), track, op)
+    return {"pixels": digest(image.tobytes()), "ui": digest(ui)}, image
+
+
+def compare_records(expected, actual, steps):
+    validate_record(expected, "l1", steps)
+    validate_record(actual, "candidate", steps)
+    require(expected["profile"] == actual["profile"], "Incompatible emulator profiles")
+    return [(i, field) for i, (left, right) in enumerate(zip(expected["frames"], actual["frames"]))
+            for field in ("pixels", "ui") if left[field] != right[field]]
+
+
+def private_dir(path):
+    path = path.resolve()
+    require(not path.is_relative_to(ci.ROOT), "Keep evidence outside the repository")
+    path.mkdir(mode=0o700, parents=True, exist_ok=False)
+    return path
+
+
+def compare(left, right, out, plan):
+    from PIL import ImageChops
+
+    steps = plan["steps"]
+    records = [json.loads((p / "record.json").read_bytes()) for p in (left, right)]
+    differences = compare_records(*records, steps)
+    if plan["reference"] is not None:
+        require(records[0] == plan["reference"], "L1 replay differs from pinned trace")
+    directory = private_dir(out)
+    for i, (op, *_) in enumerate(steps):
+        images = []
+        for path, track, record in zip((left, right), ("l1", "candidate"), records):
+            frame, image = inspect_frame(path, i, track, op)
+            require(frame == record["frames"][i], "Evidence changed after capture")
+            images.append(image)
+        diff = ImageChops.difference(*images)
+        mask = ImageChops.lighter(ImageChops.lighter(diff.getchannel(0), diff.getchannel(1)),
+                                  diff.getchannel(2)).point(lambda x: 255 if x else 0)
+        mask.save(directory / f"{i}-diff.png")
+        print(f"Step {i} ({op}) changed pixels {mask.histogram()[255]}")
+    (directory / "differences.json").write_bytes(encode(differences))
+    return verdict(differences)
+
+
+def verdict(differences):
+    for i, field in differences:
+        print(f"DIFFERENT step {i} {field}")
+    if not differences:
+        print("Exact pixel and UI agreement for sampled checkpoints only")
+    return int(bool(differences))
+
+
+class Emulator:
+    def __init__(self, serial):
+        require(re.fullmatch(r"emulator-[0-9]+", serial), "Use a disposable Android emulator")
+        self.serial = serial
+
+    def run(self, *args):
+        proc = subprocess.run(["adb", "-s", self.serial, *args], capture_output=True,
+                              stdin=subprocess.DEVNULL, timeout=60, check=True)
+        return proc.stdout
+
+    def shell(self, *args):
+        return self.run("shell", *args).decode().strip()
+
+    def profile(self):
+        require(self.shell("getprop", "ro.kernel.qemu") == "1", "Not an emulator")
+        require(self.shell("getprop", "ro.build.version.sdk") == "28"
+                and "x86" in self.shell("getprop", "ro.product.cpu.abilist").split(","),
+                "Need the API 28 x86 profile")
+        require("default " not in self.shell("ip", "route", "show", "table", "all")
+                and "default " not in self.shell("ip", "-6", "route", "show", "table", "all"),
+                "Network route present")
+        for key in ("mobile_data", "wifi_on"):
+            require(self.shell("settings", "get", "global", key) == "0", "Network still enabled")
+        config = [self.shell("getprop", "ro.build.fingerprint"),
+                  self.shell("wm", "size"), self.shell("wm", "density"),
+                  self.shell("am", "get-config").splitlines()[0],
+                  self.shell("settings", "get", "system", "font_scale")]
+        for key in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+            config.append(self.shell("settings", "get", "global", key))
+        require(all(config) and config[1].endswith("1080x1920") and config[2].endswith("420"),
+                "Expected 1080x1920 at 420 dpi")
+        return digest(encode(config))
+
+    def installed(self, track, expected):
+        package = PACKAGES[track]
+        packages = self.shell("pm", "list", "packages").splitlines()
+        require([p for p in PACKAGES.values() if "package:" + p in packages] == [package],
+                "Install exactly one track on a clean snapshot")
+        path = self.shell("pm", "path", package)
+        require(re.fullmatch(r"package:/data/app/[a-zA-Z0-9._=+/-]+/base\.apk", path),
+                "Need a single installed APK")
+        actual = digest(self.run("exec-out", "cat", path[8:]))
+        require(actual == expected, "Installed APK differs from input")
+
+    def act(self, package, step):
+        op, *args = step
+        if op in ("icon", "cold"):
+            if op == "cold":
+                self.shell("am", "force-stop", package)
+            report = self.shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
+                                "-c", "android.intent.category.LAUNCHER", "-p", package)
+            require("Status: ok" in report and "Error:" not in report, "Launch failed")
+        elif op == "back":
+            self.shell("input", "keyevent", "KEYCODE_BACK")
+        else:
+            self.shell("input", op, *map(str, args))
+
+    def snapshot(self, out, index):
+        # Never reuse a previous XML dump if the accessibility service timed out.
+        remote = f"/data/local/tmp/mimikko-{time.time_ns()}.xml"
+        try:
+            self.shell("uiautomator", "dump", remote)
+            xml = self.run("exec-out", "cat", remote)
+            png = self.run("exec-out", "screencap", "-p")
+        finally:
+            self.shell("rm", "-f", remote)
+        (out / f"{index}.xml").write_bytes(xml)
+        (out / f"{index}.png").write_bytes(png)
+
+
+def capture(device, track, apk, out, plan):
+    require((track == "candidate") == bool(apk), "Only candidate requires --apk")
+    expected = L1 if track == "l1" else digest(apk.read_bytes())
+    profile = device.profile()
+    device.installed(track, expected)
+    out = private_dir(out)
+    steps = plan["steps"]
+    frames = []
+    for index, step in enumerate(steps):
+        print(f"Replaying {track} step {index} ({step[0]})", flush=True)
+        device.act(PACKAGES[track], step)
+        time.sleep(SETTLE_MS / 1000)
+        device.snapshot(out, index)
+        frame, _ = inspect_frame(out, index, track, step[0])
+        frames.append(frame)
+    require(device.profile() == profile, "Profile changed during replay")
+    record = dict(track=track, apk=expected, profile=profile, plan=plan_hash(steps), frames=frames)
+    validate_record(record, track, steps)
+    (out / "record.json").write_bytes(encode(record) + b"\n")
+    reference = plan["reference"]
+    if reference is None:
+        print("Captured only. Pinned runtime comparison NOT_RUN.")
+        return 0
+    if track == "l1":
+        require(reference == record, "Reference replay changed")
+        return 0
+    return verdict(compare_records(reference, record, steps))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    subs = parser.add_subparsers(dest="command", required=True)
+    run = subs.add_parser("capture")
+    run.add_argument("track", choices=PACKAGES)
+    run.add_argument("--apk", type=Path)
+    run.add_argument("--serial", required=True)
+    run.add_argument("--isolated", action="store_true", required=True,
+                     help="Confirm authorized clean emulator, host egress blocked and fallback tested")
+    diff = subs.add_parser("compare")
+    diff.add_argument("l1", type=Path)
+    diff.add_argument("candidate", type=Path)
+    for sub in (run, diff):
+        sub.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        plan = load_plan((ci.ROOT / PLAN).read_bytes())
+        if args.command == "compare":
+            return compare(args.l1, args.candidate, args.out, plan)
+        return capture(Emulator(args.serial), args.track, args.apk, args.out, plan)
+    except ImportError:
+        print("Install Pillow with python -m pip install Pillow==12.3.0", file=sys.stderr)
+    except ValueError as error:
+        print(f"BLOCKED {error}", file=sys.stderr)
+    except (OSError, subprocess.SubprocessError, ET.ParseError, IndexError):
+        print("BLOCKED check adb, APK, display, new output directory and complete evidence", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

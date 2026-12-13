@@ -26,6 +26,8 @@ jobs:
           persist-credentials: false
           show-progress: false
           fetch-depth: 2
+      - name: Install screenshot test dependency
+        run: python3 -m pip install --only-binary=:all: Pillow==12.3.0
       - name: Check CI policy tests
         run: python3 -B -m unittest discover -s tests/ci
       - name: Check engineering documents, frozen inputs and hygiene
@@ -78,6 +80,7 @@ jobs:
             app
             gradle
             tests/device
+            tests/parity
             tools/build
             tools/verification
             experiments/launcher3
@@ -110,3 +113,5 @@ jobs:
           ./gradlew --no-daemon --dependency-verification strict -PdeviceFixture=true \
             :deviceFixture:processDebugResources :deviceFixture:compileDebugJavaWithJavac \
             :deviceFixture:testDebugUnitTest
+      - name: Replay classic checkpoints on a disposable candidate
+        run: bash tests/parity/replay.sh

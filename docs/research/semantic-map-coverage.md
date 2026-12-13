@@ -1,5 +1,7 @@
 # The symbol map and what it actually covers
 
+[verified] The historical counts below predate the [first-run pilot](first-run-recovery.md). Its 11 additional launcher method aliases are candidates, not original names. The 2026-12-13 merge has 301 entries and zero conflicts; it does not recompute whole-index coverage.
+
 ## 1. Two questions that must not be merged
 
 The reconstruction needs two different things from the obfuscated tree, and

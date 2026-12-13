@@ -1,7 +1,7 @@
 {
  "schema_version": 1,
  "module": "launcher",
- "generated": "2026-12-12",
+ "generated": "2026-12-13",
  "symbols": [
   {
    "id": "Ldef/gl;",
@@ -1520,6 +1520,193 @@
    "alternatives": [
     "writeToContentWriter"
    ]
+  },
+  {
+   "id": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity;->a(Landroid/view/View;F)V",
+   "owner": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity;",
+   "kind": "method",
+   "name": "a",
+   "descriptor": "(Landroid/view/View;F)V",
+   "type": null,
+   "semantic_name": "transformGuidePage",
+   "module": "launcher",
+   "description": "v19: Cancel horizontal motion, fade and move the pages at asymmetric visibility thresholds.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.smali:50-146"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Ldef/awp;->au(Ljava/lang/Object;)V",
+   "owner": "Ldef/awp;",
+   "kind": "method",
+   "name": "au",
+   "descriptor": "(Ljava/lang/Object;)V",
+   "type": null,
+   "semantic_name": "continueFromHomeChoice",
+   "module": "launcher",
+   "description": "v19: Consult the prior confirmation, changed choice and picker callback before opening Home selection or confirming.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/awp.smali:80-172"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Ldef/awr;->ads()V",
+   "owner": "Ldef/awr;",
+   "kind": "method",
+   "name": "ads",
+   "descriptor": "()V",
+   "type": null,
+   "semantic_name": "saveGuideProfile",
+   "module": "launcher",
+   "description": "v19: Write launcher name, career, birthday and finally the initialization flag.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/awr.smali:184-228"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Ldef/awr;->x(Ljava/lang/Runnable;)V",
+   "owner": "Ldef/awr;",
+   "kind": "method",
+   "name": "x",
+   "descriptor": "(Ljava/lang/Runnable;)V",
+   "type": null,
+   "semantic_name": "scheduleGuideCompletion",
+   "module": "launcher",
+   "description": "v19: Enqueue the final-page callback after 5000 milliseconds.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/awr.smali:414-425"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Ldef/awl;->ZQ()V",
+   "owner": "Ldef/awl;",
+   "kind": "method",
+   "name": "ZQ",
+   "descriptor": "()V",
+   "type": null,
+   "semantic_name": "refreshGuideConfirmation",
+   "module": "launcher",
+   "description": "v19: Bind the profile, replace the choice with the resolved default and mark confirmation visited.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/awl.smali:37-114"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Ldef/awq;->adm()V",
+   "owner": "Ldef/awq;",
+   "kind": "method",
+   "name": "adm",
+   "descriptor": "()V",
+   "type": null,
+   "semantic_name": "startWelcomeLogo",
+   "module": "launcher",
+   "description": "v19: Run the welcome drawable and delay its movement by frame duration times frame count.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/awq.smali:283-336"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Lcom/mimikko/mimikkoui/launcher3/customization/c;->aiL()Z",
+   "owner": "Lcom/mimikko/mimikkoui/launcher3/customization/c;",
+   "kind": "method",
+   "name": "aiL",
+   "descriptor": "()Z",
+   "type": null,
+   "semantic_name": "checkHomeEntry",
+   "module": "launcher",
+   "description": "v19: Route to the guide, then companion preparation; true permits normal Home initialization.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali/com/mimikko/mimikkoui/launcher3/customization/c.smali:967-1036"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Lcom/mimikko/mimikkoui/servant_library/utils/b;->fA(Landroid/content/Context;)Z",
+   "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+   "kind": "method",
+   "name": "fA",
+   "descriptor": "(Landroid/content/Context;)Z",
+   "type": null,
+   "semantic_name": "requiresCompanionPackage",
+   "module": "launcher",
+   "description": "v19: Compare the saved package version (default zero) with six.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:358-386"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Lcom/mimikko/mimikkoui/servant_library/utils/b;->fB(Landroid/content/Context;)V",
+   "owner": "Lcom/mimikko/mimikkoui/servant_library/utils/b;",
+   "kind": "method",
+   "name": "fB",
+   "descriptor": "(Landroid/content/Context;)V",
+   "type": null,
+   "semantic_name": "recordCompanionPackage",
+   "module": "launcher",
+   "description": "v19: Store version six after the completion callback.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/b.smali:388-418"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Ldef/awo;->av(Ljava/lang/Object;)V",
+   "owner": "Ldef/awo;",
+   "kind": "method",
+   "name": "av",
+   "descriptor": "(Ljava/lang/Object;)V",
+   "type": null,
+   "semantic_name": "validateLauncherName",
+   "module": "launcher",
+   "description": "v19: Trim the field; report an empty name or retain it and advance to the Home choice.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/awo.smali:29-90"
+   ],
+   "alternatives": []
+  },
+  {
+   "id": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity;->cY(Z)V",
+   "owner": "Lcom/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity;",
+   "kind": "method",
+   "name": "cY",
+   "descriptor": "(Z)V",
+   "type": null,
+   "semantic_name": "showPreparationResult",
+   "module": "launcher",
+   "description": "v19: Switch from progress to Enter or Retry; OK only on success.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.smali:340-389"
+   ],
+   "alternatives": []
   }
  ]
 }

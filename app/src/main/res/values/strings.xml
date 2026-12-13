@@ -190,4 +190,27 @@
     <string name="photo_reset">Original preview</string>
     <string name="photo_copy">Save a new PNG copy</string>
     <string name="photo_empty">Choose a photo first.</string>
+    <string name="guide_back">Back</string>
+    <string name="guide_next">Next</string>
+    <string name="guide_offline">Use Home without the assistant</string>
+    <string name="guide_agreement">License agreement</string>
+    <string name="guide_no_terms">The original agreement is unavailable. Continuing does not accept any terms. Your choices stay on this device.</string>
+    <string name="guide_identity">Choose your occupation</string>
+    <string name="guide_student">Student</string>
+    <string name="guide_office">Employed</string>
+    <string name="guide_freelance">Freelancer</string>
+    <string name="guide_soho">Self-employed</string>
+    <string name="guide_date">Set your birthday</string>
+    <string name="guide_name">Name your Home</string>
+    <string name="guide_initial_name">Mimikko</string>
+    <string name="guide_empty">Enter a name</string>
+    <string name="guide_question">Set as your default Home?</string>
+    <string name="guide_set">Set</string>
+    <string name="guide_decline">Do not set</string>
+    <string name="guide_confirm">Confirm your details</string>
+    <string name="guide_chosen_date">%1$04d-%2$02d-%3$02d</string>
+    <string name="guide_welcome">Welcome to Mimikko</string>
+    <string name="guide_check">Checking assistant availability…</string>
+    <string name="guide_missing">The original assistant and its runtime are unavailable in this build. You can still use Home offline.</string>
+    <string name="guide_retry">Retry</string>
 </resources>

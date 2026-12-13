@@ -1,0 +1,15 @@
+<resources>
+    <string name="photo_square">方形裁剪 · 最大 200 像素</string>
+    <string name="photo_adjust">调整</string>
+    <string name="photo_gestures">拖动、双指缩放或旋转照片，双击可放大。单击打开调整选项。</string>
+    <string-array name="photo_adjustments">
+        <item>放大</item>
+        <item>缩小</item>
+        <item>向左旋转 90°</item>
+        <item>向右旋转 90°</item>
+        <item>向左移动照片</item>
+        <item>向右移动照片</item>
+        <item>向上移动照片</item>
+        <item>向下移动照片</item>
+    </string-array>
+</resources>

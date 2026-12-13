@@ -1,0 +1,15 @@
+<resources>
+    <string name="photo_square">Square crop · up to 200 px</string>
+    <string name="photo_adjust">Adjust</string>
+    <string name="photo_gestures">Move, pinch, twist or double-tap the photo. Tap for adjustment controls.</string>
+    <string-array name="photo_adjustments">
+        <item>Zoom in</item>
+        <item>Zoom out</item>
+        <item>Rotate left 90°</item>
+        <item>Rotate right 90°</item>
+        <item>Move photo left</item>
+        <item>Move photo right</item>
+        <item>Move photo up</item>
+        <item>Move photo down</item>
+    </string-array>
+</resources>

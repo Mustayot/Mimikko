@@ -13,11 +13,15 @@ public final class HomePages {
         return screenId == COMPANION || screenId == SERVICE;
     }
 
-    /** Keep the user's order. Even a completely empty desktop needs the character page. */
-    public static boolean retainCompanion(List<Long> desktop, List<Long> unused) {
+    /** Keep the user's order and return whether the loader should persist the resulting screens. */
+    public static boolean reconcileScreens(List<Long> desktop, List<Long> unused, boolean prepared) {
+        boolean added = !desktop.contains(COMPANION);
+        if (added) desktop.add(0, COMPANION);
+        // Bind a usable page after rollback, but do not turn it into a durable first-use marker.
+        if (!prepared) return false;
+
         unused.remove(Long.valueOf(COMPANION));
-        if (desktop.contains(COMPANION)) return false;
-        desktop.add(0, COMPANION);
-        return true;
+        boolean removed = desktop.removeAll(unused);
+        return added || removed;
     }
 }

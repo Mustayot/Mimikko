@@ -104,6 +104,10 @@ The [surface index](classic-surfaces.md) gives stable, individual keys for the p
 | S4 #15/#16 | Energy/max, affection/max, level and tier table, nickname list, exchange, sign count/date, local vs server time, receipt, award and VIP state. Server-supplied rules UNKNOWN; patched VIP, forced looks or empty fallback are not defaults |
 | S5 each service owner | Preserve error evidence per screen: 403 session loss, 16 binding conflict, 601 upgrade, 900/901 connectivity and unknown-code silence are L3 handler leads. Check actual visible effects separately; never infer an original success or failure from a stub |
 
+## Automated pilot
+
+[First-run replay](../development/classic-replay.md) maps the M46 icon route, Back, second launch and cold reopen to ordered checkpoints. The [plan](../../tests/parity/classic.json) distinguishes a missing runtime reference from a measured trace. The candidate zh-CN initial name now participates in the [L1 resource check](../../tests/ci/test_reference_resources.py). That static comparison cannot establish which value the user sees.
+
 ## Verdicts
 
 For each evidence key, keep the following fields separate. Extend [feature coverage](recovery-status.md#feature-coverage) with the key and tested configuration rather than counting families as passes.

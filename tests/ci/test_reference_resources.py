@@ -20,8 +20,12 @@ FILES = {"layout/" + name: ("",) for name in (*PAGES, "b0", "hv", "lw")}
 FILES.update({"layout/az": ("", "-v21"), "xml/g": ("",), "xml/h": ("",),
               "drawable/qk": ("",), "anim/a2": ("",)})
 FILES.update({"layout/c0": ("",), "layout/e9": ("",)})
+FILES.update({"layout/ay": ("",), "layout/bb": ("",)})
 FILES.update({"layout/ei": ("",), "layout/ej": ("",)})
+FILES.update({"layout/hw": ("",), "layout/fu": ("",)})
 SCALARS = ("integer/ac", "integer/ab", "dimen/dt", "dimen/dc", "dimen/dk", "dimen/dj",
+           "color/f0", "color/f1", "color/f2", "color/f3",
+           "color/ew", "color/ex", "color/ey", "color/ez",
            "dimen/g_", "dimen/gc", "color/ep", "color/eq", "color/er",
            "dimen/b", "dimen/d", "dimen/mr", "color/lj", "string/a", "string/b", "string/c",
            "color/c4", "color/c_", "color/al", "color/ah", "color/g_", "color/kz", "color/mg",
@@ -167,6 +171,11 @@ class ReferenceResources(unittest.TestCase):
             paths.append(check_table(table, public))
             tables.append(table)
         check_default_names(tables)
+        candidate_strings = ci.ROOT / "app/src/main/res/values-zh-rCN/strings.xml"
+        names = ET.parse(candidate_strings).findall("./string[@name='guide_initial_name']")
+        self.assertEqual(len(names), 1)
+        self.assertEqual(tables[0]["string/a8k"][1], (f'() "{names[0].text}"',),
+                         "Candidate zh-CN initial name drifted from L1")
         ci.require(tables[0]["string/h7"][1] == ('() "yyyy-MM-dd"',),
                    "Profile service-date parser no longer matches the host replay")
         ci.require(tables[0]["string/h9"][1] == ('() "yyyy年MM月dd日"',),

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_settings_title">Launcher settings</string>
+    <string name="launcher_settings_home">Home</string>
+    <string name="launcher_settings_system">System settings</string>
+    <string name="launcher_settings_icons">Icon layout</string>
+    <string name="launcher_settings_drawer">Drawer layout</string>
+    <string name="launcher_settings_scroll">Screen transitions</string>
+    <string name="launcher_settings_shortcuts">Quick menu</string>
+    <string name="launcher_settings_default_home">Default launcher</string>
+    <string name="launcher_settings_backups">Backup and restore</string>
+    <string name="launcher_settings_app_info">App information</string>
+    <item type="id" name="launcher_settings_scroll_area" />
+    <item type="id" name="launcher_settings_icons" />
+    <item type="id" name="launcher_settings_drawer" />
+    <item type="id" name="launcher_settings_scroll" />
+    <item type="id" name="launcher_settings_shortcuts" />
+    <item type="id" name="launcher_settings_default_home" />
+    <item type="id" name="launcher_settings_backups" />
+    <item type="id" name="launcher_settings_app_info" />
+    <item type="id" name="launcher_settings_tools" />
+</resources>

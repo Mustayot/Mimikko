@@ -1,0 +1,36 @@
+package com.android.launcher3;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+import static com.android.launcher3.LauncherSettingsMenu.Action.*;
+import static com.android.launcher3.LauncherSettingsMenu.Section.*;
+import static com.android.launcher3.LauncherSettingsMenu.actionsIn;
+import static org.junit.Assert.*;
+
+public class LauncherSettingsMenuTest {
+    @Test public void supportedHomeRowsKeepTheirRelativeOrderFromM150() {
+        assertEquals(Arrays.asList(ICONS, DRAWER, SCROLL, SHORTCUTS), actionsIn(HOME));
+    }
+
+    @Test public void systemAndApplicationAreSeparateFromMaintainedUtilityFooter() {
+        assertEquals(Arrays.asList(DEFAULT_HOME, BACKUPS), actionsIn(SYSTEM));
+        assertEquals(Collections.singletonList(APP_INFO), actionsIn(APP));
+        assertEquals(Collections.singletonList(TOOLS), actionsIn(FOOTER));
+        assertEquals(0, FOOTER.title);
+    }
+
+    @Test public void everyFocusableDestinationHasDistinctStableIdAndANamedLabel() {
+        Set<Integer> ids = new HashSet<>();
+        for (LauncherSettingsMenu.Action action : LauncherSettingsMenu.Action.values()) {
+            assertNotEquals(0, action.viewId);
+            assertTrue(ids.add(action.viewId));
+            assertNotEquals(0, action.label);
+        }
+        assertFalse(ids.contains(R.id.launcher_settings_scroll_area));
+    }
+}

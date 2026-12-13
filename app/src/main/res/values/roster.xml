@@ -51,4 +51,5 @@
         <item>Custom</item>
         <item>Birthday</item>
     </string-array>
+    <string name="roster_marked_day">%1$s, has scheduled tasks</string>
 </resources>

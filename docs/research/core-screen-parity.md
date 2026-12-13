@@ -1,6 +1,6 @@
 # Core screen comparison
 
-**The first gap is before the desktop.** [verified] The patched Home checks guide completion and then companion package preparation. The candidate icon opens a setup form instead. Compare these as separate states, not a single “setup” check. [unverified] No official first frame or behavior was observed. Do not implement the patched defaults on this evidence alone.
+**The first gap is before the desktop.** [verified] The patched Home checks guide completion and then companion package preparation. The candidate icon opens a setup form instead. Compare these as separate states, not a single “setup” check. [unverified] No official first frame or behavior was observed. Treat implementations based on this evidence as provisional.
 
 ## Evidence boundary
 
@@ -104,6 +104,24 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 | 5 / 8 | `系统设置` (system settings) → Android settings | #14 app management is a different target |
 | 6 / 0 | `帮助` (help) → `/launcher_settings/help/main` | #17 missing from workspace dialog |
 
+### P6 trigger and M167 version
+
+[verified] Further L3 inspection against [the P6 base](https://github.com/Mustayot/Mimikko/commit/18979fe12d745b2a8c6d0bb7998f43da778b4994) distinguishes three surfaces. This supplements the earlier candidate snapshot. None of these joins proves the official default or actual pixels.
+
+1. **Vertical gestures.** `MimikkoLauncher.setContentView` wraps the content through `ayi.bo`. `GestureDrawerLayout` installs the controller on DragLayer and registers the callback. The L3 guide (`n6`, `na`) describes opening outside the service page and exiting in either direction. MOVE samples the active pointer; thresholds round positive dp values to pixels. The common UP/CANCEL branch checks final displacement against the last MOVE velocity. Do not infer that cancellation should open a menu in the maintained app.
+2. **M167.** `axj` presents `老版` (Old, 0) then `新版` (New, 1); changing the selection saves K59. The L3 resource IDs 0x7f120480–0x7f120482 join to `a4i`–`a4k`. Old uses the quick manager with linear lists. New is the read fallback and uses the shortcut manager with four grid spans, including a span-size lookup. The animation-speed setting K61 is not the opening speed threshold. The [candidate](../../app/README.md#vertical-menus-and-overview) uses a uniform grid or one column, not recovered tile spans, pool entries or edit modes.
+3. **Overview.** `MimikkoLauncher` delegates creation and `jm` setup to Launcher. In the default L3 resources, Launcher inflates `hs` (0x7f0d013a). Its initially hidden `yz` (0x7f0a03b1) includes `k4` (0x7f0d0190), a horizontal bottom row. `jn` binds the actions below. The ordinary blank-area long press reaches `ad` → `e` → OVERVIEW. The workspace transition obtains this group through `jv`; `be.IW` tests the OVERVIEW destination for its target alpha. Check actual visibility after transition rather than reading the initial visibility as a permanent exclusion.
+
+| P6.overview, L3 order | Resource / handler | PROVISIONAL candidate destination |
+| --- | --- | --- |
+| 1 桌面设置 (desktop settings) | `a5r` / `Launcher$38` → M150 | Desktop tools, including M167 version; not the M150 hierarchy |
+| 2 隐藏应用 (hide apps) | `b5` / `Launcher$40` → password route | Drawer visibility only, no password protection |
+| 3 小工具 (widgets) | `afm` / `Launcher$39` → add widget | Existing widget picker |
+| 4 公告签到 (announcements and check-in) | `a69` / `Launcher$2` → check-in | Local journal; no announcements or original service |
+| 5 批量整理 (batch organize) | `bs` / `Launcher$3`, GONE and empty handler | No control |
+
+[verified] The separate `k5` (0x7f0d0191) declares a BottomPage. `MimikkoLauncher.dD` can request LAUNCHER_MENU, whose transition in `ayb` casts the group returned by `jv` to BottomPage. [unverified] A matching inflation or replacement of the default horizontal group and a reachable trigger for this path have not been established. Do not assign the six panel actions above to either fling, or assume the guide's earlier help and system-settings hints prove that this pager appeared. Verify resource variants, state, actual order and the caller on each track.
+
 ## Settings routes
 
 Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. Neither route reproduces the M150 hierarchy below.
@@ -138,3 +156,5 @@ Use matched disposable configurations and separate before/after records for each
 - L `topmenu/TopMenuBar.smali` lines 157–238, 274, 480–498, 722–759, 949–1004, 1262–1324. Under L `overpanel/`: `BottomPage.smali` lines 342–488, 546–597, 645–653, 857–896, `CellBottomPanel.smali` lines 2–56, `a.smali` lines 139–193, 239–251, `b.smali` lines 83–150, 288–290, `b$1.smali` lines 53–63, `c.smali` lines 17–45. D `ayu.smali` lines 87–221, 247–272, 296–498.
 - Under `smali/com/android/launcher3/`: `ba$g.smali` lines 230–232, 952, `ba$q.smali` lines 218–230; `res/values/public.xml` lines 1696–1697, 2152, 5831–5837, `dimens.xml` lines 139–140, 595, `strings.xml` lines 233–239.
 - L3 manifest lines 63–68, 150–167; under `smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/`: `LauncherSettingActivity.smali` lines 8, 56–60, `QuickMenuSettingActivity.smali` and `SetDefaultGuideActivity.smali` line 8 each. D `axh.smali` lines 431–780, 808–1055, 1200–1240, 1270–1319, 2151–2191, 2671–2677 and `axj.smali` lines 293–355; `smali/com/mimikko/common/utils/e.smali` lines 80–125.
+- P6 follow-up, L3 paths under `archived/decoded/`: L `MimikkoLauncher.smali` lines 1102–1123, 1355–1395, 1557–1567, 1797–1839, 2279–2405, 2659–2864, 3163–3188; `gesture/core/GestureDrawerLayout.smali` lines 427–496. D `bgt.smali` lines 16–36, `axj.smali` lines 82–149, 304–319, 359–445, 522–540, 594–605. Under L `gesture/drawer/`: `quickmenu/d.smali` lines 259–265, `quickmenu/QuickMenuContainer.smali` lines 840–872, `shortcut/d.smali` lines 111–117, `shortcut/ShortcutMenuContainer.smali` lines 1474–1504, 2277–2397, `shortcut/ShortcutMenuContainer$2.smali` lines 2–32.
+- Under `smali/com/android/launcher3/`: `Launcher.smali` lines 4448–4454, 5909–5954, 7667, 7766–7868, 7934–7938, 9175–9188 and 9340; `Launcher$2.smali`, `Launcher$3.smali`, `Launcher$38.smali` to `Launcher$40.smali`, method `l`; `be.smali` lines 208–220, `bi.smali` lines 1017–1070; D `ayb.smali` lines 1550–1632. Resource joins: `ba$j.smali`, `ba$m.smali`, `smali/com/mimikko/mimikkoui/feature_launcher_settings/b$m.smali`, `res/values/public.xml`, `res/values/strings.xml` lines 232–239, 567–595 and 1303–1305, `res/layout/hs.xml`, `k4.xml` and `k5.xml`.

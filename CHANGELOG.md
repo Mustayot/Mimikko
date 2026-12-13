@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Add provisional [Home flings, menu version and overview controls](app/README.md#vertical-menus-and-overview) from v19 evidence. Preserve drawer and character input paths; original visuals and device comparisons remain open.
 - Seed [Home](app/README.md#workspace-and-drawer) from provisional v19 component and dock rules, with a 4×5 standard phone profile and at most nine items per folder page. Existing desktops are not reseeded.
 - Pin [official classic restoration evidence](docs/research/classic-reference.md) separately from v19 and fixture results; require paired observations and explicit exceptions.
 - Supply an [opt-in offline device fixture](tests/device/README.md) for launch, widget and postcard checks without adding components to Home.

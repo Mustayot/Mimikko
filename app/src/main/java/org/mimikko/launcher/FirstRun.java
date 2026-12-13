@@ -54,6 +54,7 @@ public final class FirstRun {
     private FrameLayout pager;
     private Button next;
     private EditText name;
+    private Toast emptyNameToast;
     private ValueAnimator transition;
     private final Preparation.Source source = Preparation.MISSING;
     private Preparation attempt;
@@ -109,6 +110,7 @@ public final class FirstRun {
 
     public void dispose() {
         guide.dispose();
+        cancelEmptyNameToast();
         callbacks.removeCallbacksAndMessages(null);
         if (transition != null) transition.cancel();
         if (attempt != null) attempt.detach();
@@ -128,6 +130,12 @@ public final class FirstRun {
         if (!busy() && attempt == null && guide.back()) showPage(-1);
     }
 
+    private void cancelEmptyNameToast() {
+        if (emptyNameToast == null) return;
+        emptyNameToast.cancel();
+        emptyNameToast = null;
+    }
+
     private void advance() {
         if (busy() || attempt != null) return;
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
@@ -136,7 +144,12 @@ public final class FirstRun {
             case WAIT:
                 return;
             case EMPTY_NAME:
-                name.setError(home.getString(R.string.guide_empty));
+                // L3 GuideActivity.fB -> bht.ad, scoped to this guide rather than the process.
+                cancelEmptyNameToast();
+                Toast message = Toast.makeText(home.getApplicationContext(),
+                        home.getString(R.string.guide_empty), Toast.LENGTH_SHORT);
+                message.show();
+                emptyNameToast = message;
                 return;
             case ASK_HOME:
                 if (held && guide.wantsHome()) {

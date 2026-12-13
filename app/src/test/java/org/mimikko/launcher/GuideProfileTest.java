@@ -41,6 +41,34 @@ public final class GuideProfileTest {
         assertEquals(GUIDE, reopen().entry(() -> true));
     }
 
+    @Test public void rejectedNameRetriesKeepTheLastAcceptedNameAndDoNotWrite() {
+        GuideProfile profile = reopen();
+        GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024, 1, 29), "initial");
+        for (int i = 0; i < 4; i++) guide.next("", false, 0);
+        assertEquals(GuidePresenter.Action.SHOW, guide.next(" Fox ", false, 0));
+        assertTrue(guide.back());
+        for (String rejected : new String[]{"", "        X"}) {
+            // In the second case the field clips X before trim.
+            assertEquals(GuidePresenter.Action.EMPTY_NAME, guide.next(rejected, false, 1));
+            assertEquals(GuidePresenter.Page.NAME, guide.page());
+            assertEquals("Fox", guide.name());
+            assertFalse(guide.finish(6000, profile));
+            assertTrue(saved.isEmpty());
+        }
+
+        assertEquals(GuidePresenter.Action.SHOW, guide.next(" Lynx ", false, 6001));
+        assertEquals(GuidePresenter.Page.DEFAULT, guide.page());
+        assertEquals("Lynx", guide.name());
+        assertFalse(guide.pickerPending());
+        assertTrue(saved.isEmpty());
+        guide.select(false);
+        guide.next("", false, 6002);
+        guide.next("", false, 6003);
+        assertTrue(guide.finish(11003, profile));
+        assertEquals("Lynx", saved.get("key_launcher_name"));
+        assertFalse(saved.containsKey("key_servant_pkg_version"));
+    }
+
     @Test public void loadedVersionIsSeparateFromGuideCommitAndRequiresFreshVerification() {
         saved.put("key_servant_pkg_version", 6);
         assertEquals(GUIDE, reopen().entry(() -> true));

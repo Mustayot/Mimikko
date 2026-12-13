@@ -1,0 +1,12 @@
+<resources>
+    <string name="launcher_info">Launcher info (local)</string>
+    <string name="launcher_info_name_label">Launcher name</string>
+    <string name="launcher_info_role">Role: %1$s</string>
+    <string name="launcher_info_day">Birthday: %1$s</string>
+    <string name="launcher_info_save">Save</string>
+    <string name="launcher_info_dirty">Save changes to your launcher info?</string>
+    <string name="launcher_info_discard">Discard</string>
+    <string name="launcher_info_stale">Launcher info changed. Reopen it to see the latest values.</string>
+    <string name="launcher_info_failed">Could not save. Check your details and try again.</string>
+    <string name="launcher_info_uncertain">The save could not be verified. Check your launcher info after restarting.</string>
+</resources>

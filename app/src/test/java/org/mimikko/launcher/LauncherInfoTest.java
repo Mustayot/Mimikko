@@ -1,0 +1,142 @@
+package org.mimikko.launcher;
+
+import static org.junit.Assert.*;
+
+import android.content.SharedPreferences;
+import java.lang.reflect.Proxy;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.Test;
+
+public final class LauncherInfoTest {
+    private static final int YEAR = 2025;
+    private final Map<String, Object> memory = new HashMap<>();
+    private final Map<String, Object> disk = new HashMap<>();
+    private int commits;
+    private int failures;
+    private final SharedPreferences prefs = (SharedPreferences) Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[]{SharedPreferences.class}, (p, method, args) -> {
+                if (method.getName().equals("getAll")) return new HashMap<>(memory);
+                if (method.getName().equals("edit")) return editor();
+                throw new AssertionError(method);
+            });
+
+    // Mirror commit's important failure case: memory can change before disk succeeds.
+    private SharedPreferences.Editor editor() {
+        Map<String, Object> changes = new HashMap<>();
+        return (SharedPreferences.Editor) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{SharedPreferences.Editor.class}, (p, method, args) -> {
+                    if (method.getName().equals("putString")) {
+                        changes.put((String) args[0], args[1]);
+                        return p;
+                    }
+                    if (!method.getName().equals("commit")) throw new AssertionError(method);
+                    assertEquals(3, changes.size());
+                    assertTrue(changes.containsKey("key_launcher_name"));
+                    assertTrue(changes.containsKey("key_career"));
+                    assertTrue(changes.containsKey("key_birthday"));
+                    memory.putAll(changes);
+                    commits++;
+                    if (failures > 0) { failures--; return false; }
+                    disk.putAll(memory);
+                    return true;
+                });
+    }
+
+    private LauncherInfo seed() {
+        memory.put("key_inited", true);
+        memory.put("key_launcher_name", "Demo");
+        memory.put("key_career", "STUDENT");
+        memory.put("key_birthday", "2000年02月29日");
+        memory.put("key_servant_pkg_version", 99);
+        memory.put("key_local_id", "unrelated");
+        disk.putAll(memory);
+        return LauncherInfo.read(prefs, YEAR);
+    }
+
+    @Test public void requiresInitializedValidGuideFieldsAndNeverRepairsOnRead() {
+        assertNull(LauncherInfo.read(prefs, YEAR));
+        for (Object value : new Object[] {false, "true", null}) {
+            seed();
+            memory.put("key_inited", value);
+            assertNull(LauncherInfo.read(prefs, YEAR));
+        }
+        for (Object date : new Object[] {"1900年02月29日", "2024年04月31日", "2024-02-29",
+                "2026年01月01日", "1899年12月31日", 1234, null}) {
+            seed();
+            memory.put("key_birthday", date);
+            assertNull(LauncherInfo.read(prefs, YEAR));
+        }
+        seed();
+        memory.put("key_career", "OFFICE_WORKER");
+        assertNull(LauncherInfo.read(prefs, YEAR));
+        assertEquals(0, commits);
+    }
+
+    @Test public void discardAndCleanBackNeverWrite() {
+        LauncherInfo original = seed();
+        assertFalse(original.changed(" Demo ", original.career, original.date));
+        assertTrue(original.changed("", original.career, original.date));
+        assertTrue(original.changed("Demo", GuidePresenter.Career.SOHO, original.date));
+        assertTrue(original.changed("Demo", original.career, LocalDate.of(2001, 1, 1)));
+        assertEquals(LauncherInfo.Result.UNCHANGED, original.save(prefs,
+                " Demo ", original.career, original.date, YEAR));
+        assertEquals(0, commits);
+        assertEquals(disk, memory);
+    }
+
+    @Test public void profileNameIsNotTheGuideFieldOrAccountId() {
+        LauncherInfo original = seed();
+        LocalDate date = LocalDate.of(1994, 12, 31);
+        assertEquals(LauncherInfo.Result.SAVED, original.save(prefs,
+                " 12345678🌙 ", GuidePresenter.Career.OFFICE, date, YEAR));
+        assertEquals(1, commits);
+        memory.clear();
+        memory.putAll(disk);
+        LauncherInfo reopened = LauncherInfo.read(prefs, YEAR);
+        assertEquals("12345678🌙", reopened.name);
+        assertEquals(GuidePresenter.Career.OFFICE, reopened.career);
+        assertEquals(date, reopened.date);
+        assertEquals("1994年12月31日", disk.get("key_birthday"));
+        assertEquals("unrelated", disk.get("key_local_id"));
+        assertEquals(99, disk.get("key_servant_pkg_version"));
+        assertEquals(true, disk.get("key_inited"));
+    }
+
+    @Test public void rejectsInvalidEditsAndStaleSnapshots() {
+        LauncherInfo original = seed();
+        assertEquals(LauncherInfo.Result.INVALID,
+                original.save(prefs, "   ", original.career, original.date, YEAR));
+        assertEquals(LauncherInfo.Result.INVALID,
+                original.save(prefs, "A", original.career, LocalDate.of(2026, 1, 1), YEAR));
+        memory.put("key_launcher_name", "Changed");
+        assertEquals(LauncherInfo.Result.STALE,
+                original.save(prefs, "B", original.career, original.date, YEAR));
+        assertEquals("Changed", memory.get("key_launcher_name"));
+        assertEquals(0, commits);
+    }
+
+    @Test public void failedSaveRestoresMemoryAndAllowsAnExplicitRetry() {
+        LauncherInfo original = seed();
+        failures = 1;
+        assertEquals(LauncherInfo.Result.FAILED,
+                original.save(prefs, "New", GuidePresenter.Career.SOHO, original.date, YEAR));
+        assertEquals(2, commits);
+        assertEquals(disk, memory);
+        assertEquals("Demo", disk.get("key_launcher_name"));
+        assertEquals("STUDENT", disk.get("key_career"));
+        assertEquals(LauncherInfo.Result.SAVED,
+                original.save(prefs, "New", GuidePresenter.Career.SOHO, original.date, YEAR));
+        assertEquals("New", disk.get("key_launcher_name"));
+    }
+
+    @Test public void doubleFailureDoesNotClaimDurability() {
+        LauncherInfo original = seed();
+        failures = 2;
+        assertEquals(LauncherInfo.Result.UNCERTAIN,
+                original.save(prefs, "New", original.career, original.date, YEAR));
+        assertEquals(2, commits);
+        assertEquals("Demo", memory.get("key_launcher_name"));
+    }
+}

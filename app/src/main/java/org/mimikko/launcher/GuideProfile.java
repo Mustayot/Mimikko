@@ -6,6 +6,12 @@ import java.util.function.BooleanSupplier;
 
 /** Private profile, separate from Launcher3's workspace, role and package readiness. */
 final class GuideProfile implements GuidePresenter.Profile {
+    static final String FILE = "first_run";
+    static final String INITIALIZED = "key_inited";
+    static final String NAME = "key_launcher_name";
+    static final String CAREER = "key_career";
+    static final String BIRTHDAY = "key_birthday";
+
     private final SharedPreferences prefs;
 
     GuideProfile(SharedPreferences prefs) {
@@ -15,7 +21,7 @@ final class GuideProfile implements GuidePresenter.Profile {
     GuidePresenter.Entry entry(BooleanSupplier verified) {
         boolean initialized;
         try {
-            initialized = prefs.getBoolean("key_inited", false);
+            initialized = prefs.getBoolean(INITIALIZED, false);
         } catch (ClassCastException invalidFlag) {
             initialized = false;
         }
@@ -33,9 +39,9 @@ final class GuideProfile implements GuidePresenter.Profile {
     }
 
     @Override public void save(String name, GuidePresenter.Career career, String birthday) {
-        prefs.edit().putString("key_launcher_name", name)
-                .putString("key_career", career.name())
-                .putString("key_birthday", birthday)
-                .putBoolean("key_inited", true).apply();
+        prefs.edit().putString(NAME, name)
+                .putString(CAREER, career.name())
+                .putString(BIRTHDAY, birthday)
+                .putBoolean(INITIALIZED, true).apply();
     }
 }

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:importantForAutofill="noExcludeDescendants">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:minHeight="48dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:labelFor="@+id/launcher_info_name"
+                android:text="@string/launcher_info_name_label" />
+
+            <EditText
+                android:id="@id/launcher_info_name"
+                android:layout_width="150dp"
+                android:layout_height="wrap_content"
+                android:gravity="end|center_vertical"
+                android:imeOptions="actionDone|flagNoPersonalizedLearning"
+                android:inputType="text"
+                android:maxLines="1"
+                android:minHeight="48dp"
+                android:saveEnabled="false"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/launcher_info_career"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:textAllCaps="false" />
+
+        <Button
+            android:id="@+id/launcher_info_birthday"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:textAllCaps="false" />
+    </LinearLayout>
+</ScrollView>

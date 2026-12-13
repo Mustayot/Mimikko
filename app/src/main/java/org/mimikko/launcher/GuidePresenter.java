@@ -1,6 +1,7 @@
 package org.mimikko.launcher;
 
 import java.util.Calendar;
+import java.util.function.BooleanSupplier;
 
 /** Recovered L3 M143 state and decisions. No view, process-global profile or Android clock. */
 final class GuidePresenter {
@@ -36,9 +37,9 @@ final class GuidePresenter {
     }
 
     // c.aiL and servant_library.utils.b.fA. A stale version alone is never proof of content.
-    static Entry entry(boolean initialized, int version, boolean verified) {
+    static Entry entry(boolean initialized, int version, BooleanSupplier verified) {
         if (!initialized) return Entry.GUIDE;
-        return version == Preparation.VERSION && verified ? Entry.HOME : Entry.PREPARE;
+        return version == Preparation.VERSION && verified.getAsBoolean() ? Entry.HOME : Entry.PREPARE;
     }
 
     // awq.adm: the decompiler lost the frame-count receiver; qk.xml supplies the frame list.

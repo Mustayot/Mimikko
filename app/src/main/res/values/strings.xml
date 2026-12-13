@@ -219,5 +219,8 @@
     <string name="guide_welcome">Welcome to Mimikko</string>
     <string name="guide_check">Checking assistant availability…</string>
     <string name="guide_missing">The original assistant and its runtime are unavailable in this build. You can still use Home offline.</string>
+    <string name="guide_loading">Unpacking assistant data…</string>
+    <string name="guide_enter">Enter the new world</string>
+    <string name="guide_interrupted">Preparation did not finish. Retry or use Home offline.</string>
     <string name="guide_retry">Retry</string>
 </resources>

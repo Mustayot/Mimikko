@@ -2,6 +2,8 @@ package org.mimikko.launcher;
 
 import android.content.SharedPreferences;
 
+import java.util.function.BooleanSupplier;
+
 /** Private profile, separate from Launcher3's workspace, role and package readiness. */
 final class GuideProfile implements GuidePresenter.Profile {
     private final SharedPreferences prefs;
@@ -10,7 +12,7 @@ final class GuideProfile implements GuidePresenter.Profile {
         this.prefs = prefs;
     }
 
-    GuidePresenter.Entry entry(boolean verified) {
+    GuidePresenter.Entry entry(BooleanSupplier verified) {
         boolean initialized;
         try {
             initialized = prefs.getBoolean("key_inited", false);
@@ -19,11 +21,15 @@ final class GuideProfile implements GuidePresenter.Profile {
         }
         int version;
         try {
-            version = prefs.getInt("key_servant_pkg_version", 0);
+            version = initialized ? prefs.getInt("key_servant_pkg_version", 0) : 0;
         } catch (ClassCastException invalidVersion) {
             version = 0;
         }
         return GuidePresenter.entry(initialized, version, verified);
+    }
+
+    void recordPackage() {
+        prefs.edit().putInt("key_servant_pkg_version", Preparation.VERSION).apply();
     }
 
     @Override public void save(String name, GuidePresenter.Career career, String birthday) {

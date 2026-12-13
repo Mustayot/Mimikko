@@ -219,5 +219,8 @@
     <string name="guide_welcome">欢迎使用兽耳桌面</string>
     <string name="guide_check">正在检查虚拟助手是否可用…</string>
     <string name="guide_missing">此版本尚未接入原版助手和运行环境。你仍可离线使用桌面。</string>
+    <string name="guide_loading">助手数据展开中…</string>
+    <string name="guide_enter">开启全新世界</string>
+    <string name="guide_interrupted">助手准备未完成。你可以重试或离线使用桌面。</string>
     <string name="guide_retry">重试</string>
 </resources>

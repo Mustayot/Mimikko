@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover the [desktop grid choices](docs/research/desktop-grid-recovery.md) on supported Home profiles. Persist the chosen grid and intact placements together, or leave both unchanged.
+
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.

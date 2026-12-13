@@ -228,7 +228,7 @@ final class BirthdayPicker extends HorizontalScrollView {
                 scroll.startScroll(0, offset, 0, target - offset);
             }
             // Commit the bounded target before navigation can remove the view.
-            wheel.select(field, origin - scroll.getFinalY() / step);
+            wheel.release(field, origin, scroll.getFinalY(), step);
             if (field != Calendar.DAY_OF_MONTH) day.reset();
             postInvalidateOnAnimation();
         }

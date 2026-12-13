@@ -37,6 +37,27 @@ public final class BirthdayWheelTest {
         assertTrue(guide.finish(5000, (name, career, date) -> assertEquals("2000年02月29日", date)));
     }
 
+    @Test public void releasePrecedesEditingOrRapidForwardAndBack() {
+        GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2000, 0, 31), "A");
+        for (int i = 0; i < 3; i++) guide.next("", false, 0);
+        BirthdayWheel wheel = new BirthdayWheel(guide, 2024);
+        wheel.release(Calendar.MONTH, 1, BirthdayWheel.snap(-17, 20, -220, 0), 20);
+        // The native editor reads this same calendar even before the first scroll frame.
+        assertEquals(1, guide.birthday().get(Calendar.MONTH));
+        assertEquals(29, guide.birthday().get(Calendar.DAY_OF_MONTH));
+        guide.next("", false, 0);
+        guide.next("A", false, 0);
+        assertEquals(GuidePresenter.Page.DEFAULT, guide.page());
+        assertTrue(guide.back());
+        assertTrue(guide.back());
+        assertEquals(GuidePresenter.Page.BIRTHDAY, guide.page());
+        wheel = new BirthdayWheel(guide, 2024);
+        assertEquals(29, wheel.value(Calendar.DAY_OF_MONTH));
+        wheel.release(Calendar.YEAR, 2000, 2000, 20);
+        assertEquals(1900, wheel.value(Calendar.YEAR));
+        assertEquals(28, wheel.value(Calendar.DAY_OF_MONTH));
+    }
+
     @Test public void boundariesNeverWrapAndCurrentYearIncludesDecember() {
         GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2025, 4, 5), "A");
         BirthdayWheel wheel = new BirthdayWheel(guide, 2025);

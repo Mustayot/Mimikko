@@ -29,6 +29,11 @@ final class BirthdayWheel {
         return date.getActualMaximum(Calendar.DAY_OF_MONTH);
     }
 
+    void release(int field, int origin, int target, int step) {
+        // A positive finger displacement scrolls toward a lower value.
+        select(field, origin - target / step);
+    }
+
     void select(int field, int number) {
         number = Math.max(min(field), Math.min(max(field), number));
         int day = field == Calendar.DAY_OF_MONTH ? number : value(Calendar.DAY_OF_MONTH);

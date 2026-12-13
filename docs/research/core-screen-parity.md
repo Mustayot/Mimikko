@@ -134,7 +134,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 ## Settings routes
 
-Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. Neither route reproduces the M150 hierarchy below.
+Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. The [M162 drawer slice](drawer-recovery.md) now opens from Desktop tools; neither route reproduces the full M150 hierarchy below.
 
 | Key | L3 route or predicate [verified] | Required observation |
 | --- | --- | --- |

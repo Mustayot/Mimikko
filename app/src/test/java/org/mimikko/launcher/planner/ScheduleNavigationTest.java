@@ -64,25 +64,59 @@ public class ScheduleNavigationTest {
         assertEquals(4, pages.selected());
         pages.browse(3);
         assertEquals(today, pages.date());
-        pages.select(25);
+        pages.select(25, () -> {});
         assertEquals(today.plusWeeks(3), pages.date());
-        pages.select(20);
+        pages.select(20, () -> {});
         assertEquals(2, pages.week());
         assertEquals(LocalDate.of(2024, 3, 16), pages.date());
-        pages.today();
+        pages.select(pages.today(), () -> {});
         assertEquals(today, pages.date());
         assertEquals(0, pages.week());
+    }
+
+    @Test public void interruptedPagersCannotReportTheOldVisiblePageOverTodayOrATab() {
+        LocalDate today = LocalDate.of(2026, 12, 31);
+        SchedulePages pages = new SchedulePages(today);
+        pages.select(27, () -> {});
+        Runnable oldIdle = () -> {
+            pages.browse(3);
+            pages.select(27, () -> fail("stale daily IDLE reached the heading"));
+        };
+        pages.select(pages.today(), oldIdle);
+        assertEquals(today, pages.date());
+        assertEquals(0, pages.week());
+        pages.select(8, oldIdle);
+        assertEquals(8, pages.selected());
+        assertEquals(1, pages.week());
+        pages.select(27, () -> assertEquals(3, pages.week()));
+        assertEquals(27, pages.selected());
+        pages.browse(1);
+        assertEquals(1, pages.week());
+        assertEquals(27, pages.selected());
+    }
+
+    @Test public void interruptedDisplayCannotSuppressSubsequentGenuineSwipes() {
+        SchedulePages pages = new SchedulePages(LocalDate.of(2026, 12, 31));
+        assertThrows(IllegalStateException.class, () -> pages.select(27, () -> {
+            pages.browse(1);
+            throw new IllegalStateException();
+        }));
+        assertEquals(3, pages.week());
+        pages.browse(2);
+        assertEquals(2, pages.week());
+        pages.select(0, () -> assertEquals(0, pages.week()));
+        assertEquals(0, pages.selected());
     }
 
     @Test public void allTwentyEightDaysRemainInRangeAcrossTheYear() {
         SchedulePages pages = new SchedulePages(LocalDate.of(2026, 12, 31));
         for (int i = 0; i < 28; i++) {
-            pages.select(i);
+            pages.select(i, () -> {});
             assertEquals(i / 7, pages.week());
             assertEquals(LocalDate.of(2026, 12, 27).plusDays(i), pages.date());
         }
-        assertThrows(IllegalArgumentException.class, () -> pages.select(-1));
-        assertThrows(IllegalArgumentException.class, () -> pages.select(28));
+        assertThrows(IllegalArgumentException.class, () -> pages.select(-1, () -> {}));
+        assertThrows(IllegalArgumentException.class, () -> pages.select(28, () -> {}));
         assertThrows(IllegalArgumentException.class, () -> pages.browse(4));
     }
 }

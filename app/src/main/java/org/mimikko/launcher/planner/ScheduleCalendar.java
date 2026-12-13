@@ -64,10 +64,7 @@ final class ScheduleCalendar {
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         Button today = new Button(activity);
         today.setText(R.string.roster_today);
-        today.setOnClickListener(v -> {
-            pages.today();
-            select(pages.selected(), true);
-        });
+        today.setOnClickListener(v -> select(pages.today(), true));
         header.addView(today);
         body.addView(header, -1, dp(60));
         body.addView(weeks, -1, dp(76));
@@ -100,11 +97,12 @@ final class ScheduleCalendar {
 
     private void select(int index, boolean fromStrip) {
         int previousWeek = pages.week();
-        pages.select(index);
-        title.setText(fullDate.format(pages.date()));
-        if (pages.week() != previousWeek || fromStrip) weeks.scrollToPosition(pages.week());
-        weeks.getAdapter().notifyDataSetChanged();
-        if (fromStrip) days.scrollToPosition(index);
+        pages.select(index, () -> {
+            title.setText(fullDate.format(pages.date()));
+            if (pages.week() != previousWeek || fromStrip) weeks.scrollToPosition(pages.week());
+            weeks.getAdapter().notifyDataSetChanged();
+            if (fromStrip) days.scrollToPosition(index);
+        });
     }
 
     void refresh() {

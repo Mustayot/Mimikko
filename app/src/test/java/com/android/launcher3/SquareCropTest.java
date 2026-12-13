@@ -75,4 +75,30 @@ public final class SquareCropTest {
             }
         }
     }
+
+    @Test public void reorderingStationaryAndMovingContactsPreservesDirectedRotation() {
+        SquareCrop start = new SquareCrop(600, 400);
+        SquareCrop.Drag drag = new SquareCrop.Drag();
+        assertSame(start, drag.move(start, 19, -.1, 0, 3, .1, 0));
+        SquareCrop still = drag.move(start, 3, .1, 0, 19, -.1, 0);
+        assertArrayEquals(start.projection(200, 100, 100), still.projection(200, 100, 100), 0);
+        SquareCrop moved = drag.move(still, 19, .1, -.3, 3, .1, .3);
+        SquareCrop expected = start.change(0, 0, .1, 0, 3, 90);
+        assertArrayEquals(expected.projection(133, 66, 66), moved.projection(133, 66, 66), .0001f);
+    }
+
+    @Test public void replacementAndResetRebaseEvenWithTheSameNumberOfContacts() {
+        SquareCrop start = new SquareCrop(800, 400);
+        SquareCrop.Drag drag = new SquareCrop.Drag();
+        drag.move(start, 7, -.1, 0);
+        assertSame(start, drag.move(start, 9, .4, 0));
+        assertEquals(440, drag.move(start, 9, .3, 0).x, EPS);
+        assertSame(start, drag.move(start, 9, 0, 0, 3, .3, .3));
+        assertSame(start, drag.move(start, 9, .2, .3, 7, .1, .1));
+        drag.reset();
+        assertSame(start, drag.move(start, 7, 0, .4, 9, 0, .5));
+        assertSame(start, drag.move(start, 7, 0, .4));
+        drag.reset();
+        assertSame(start, drag.move(start, 7, .1, .1));
+    }
 }

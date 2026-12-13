@@ -24,8 +24,7 @@ final class SquareCropView extends View {
     private final int inset;
     private SquareCrop crop;
     private AlertDialog adjustments;
-    private int pointers;
-    private double focusX, focusY, distance, angle;
+    private final SquareCrop.Drag drag = new SquareCrop.Drag();
 
     static AlertDialog open(Activity owner, Bitmap image, Consumer<Bitmap> apply,
             Consumer<AlertDialog> dismissed) {
@@ -137,37 +136,20 @@ final class SquareCropView extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         taps.onTouchEvent(event);
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            pointers = 0;
-            return true;
-        }
-        if (action == MotionEvent.ACTION_POINTER_UP || event.getPointerCount() > 2) {
-            // Rebase on the next event; never transfer the departing finger's deltas.
-            pointers = 0;
-            return true;
-        }
         int count = event.getPointerCount();
-        double x = event.getX(), y = event.getY(), length = 0, turn = 0;
-        if (count == 2) {
-            double dx = event.getX(1) - x, dy = event.getY(1) - y;
-            x += dx / 2;
-            y += dy / 2;
-            length = Math.hypot(dx, dy);
-            turn = Math.toDegrees(Math.atan2(dy, dx));
+        if (action != MotionEvent.ACTION_MOVE) drag.reset();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_POINTER_UP || count < 1 || count > 2) {
+            drag.reset();
+            return true;
         }
-        x = (x - getWidth() / 2f) / side();
-        y = (y - getHeight() / 2f) / side();
-        if (action == MotionEvent.ACTION_MOVE && pointers == count) {
-            boolean twist = distance > 0 && length > 0;
-            crop = crop.change(focusX, focusY, x, y, twist ? length / distance : 1,
-                    twist ? turn - angle : 0);
-            invalidate();
-        }
-        pointers = count;
-        focusX = x;
-        focusY = y;
-        distance = length;
-        angle = turn;
+        float cx = getWidth() / 2f, cy = getHeight() / 2f, size = side();
+        double x = (event.getX(0) - cx) / size, y = (event.getY(0) - cy) / size;
+        int id = event.getPointerId(0);
+        crop = count == 1 ? drag.move(crop, id, x, y)
+                : drag.move(crop, id, x, y, event.getPointerId(1),
+                        (event.getX(1) - cx) / size, (event.getY(1) - cy) / size);
+        invalidate();
         return true;
     }
 

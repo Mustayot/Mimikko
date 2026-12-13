@@ -61,4 +61,41 @@ final class SquareCrop {
         return new float[]{(float) a, (float) -b, (float) (cx - a * x + b * y),
                 (float) b, (float) a, (float) (cy - b * x - a * y), 0, 0, 1};
     }
+
+    // Pointer indices are local to an event. Use the same directed pair across reordering.
+    static final class Drag {
+        private int first = -1, second = -1;
+        private double focusX, focusY, distance, angle;
+
+        void reset() {
+            first = second = -1;
+        }
+
+        SquareCrop move(SquareCrop crop, int id, double x, double y) {
+            return update(crop, id, -1, x, y, 0, 0);
+        }
+
+        SquareCrop move(SquareCrop crop, int a, double ax, double ay, int b, double bx, double by) {
+            double dx = a < b ? bx - ax : ax - bx;
+            double dy = a < b ? by - ay : ay - by;
+            return update(crop, Math.min(a, b), Math.max(a, b), (ax + bx) / 2, (ay + by) / 2,
+                    Math.hypot(dx, dy), Math.toDegrees(Math.atan2(dy, dx)));
+        }
+
+        private SquareCrop update(SquareCrop crop, int a, int b, double x, double y,
+                double length, double turn) {
+            if (a == first && b == second) {
+                boolean twist = distance > 0 && length > 0;
+                crop = crop.change(focusX, focusY, x, y, twist ? length / distance : 1,
+                        twist ? turn - angle : 0);
+            }
+            first = a;
+            second = b;
+            focusX = x;
+            focusY = y;
+            distance = length;
+            angle = turn;
+            return crop;
+        }
+    }
 }

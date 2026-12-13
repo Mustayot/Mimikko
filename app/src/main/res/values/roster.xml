@@ -1,0 +1,32 @@
+<resources>
+    <string name="roster_title">Duty roster</string>
+    <string name="roster_tasks">Task list</string>
+    <string name="roster_empty">No scheduled tasks</string>
+    <string name="roster_calendar">Calendar</string>
+    <string name="roster_today">Today</string>
+    <string name="roster_new">New task</string>
+    <string name="roster_disabled">Disabled</string>
+    <string name="roster_toggle">Reminder for %1$s</string>
+    <string name="roster_notice">One notification per task. Delivery may be late. No repeat or voice.</string>
+    <string name="roster_due">Due in %1$s</string>
+    <string-array name="roster_units">
+        <item>d</item>
+        <item>h</item>
+        <item>m</item>
+        <item>s</item>
+    </string-array>
+    <string-array name="roster_templates">
+        <item>Good morning</item>
+        <item>Good night</item>
+        <item>Breakfast</item>
+        <item>Lunch</item>
+        <item>Dinner</item>
+        <item>School</item>
+        <item>Go to work</item>
+        <item>Work</item>
+        <item>Homework</item>
+        <item>Date</item>
+        <item>Custom</item>
+        <item>Birthday</item>
+    </string-array>
+</resources>

@@ -125,7 +125,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         // wallpaper, bangumi or news as a desktop picker, planner or sample feed.
         if ("/schedule/alltasks".equals(card.route)) {
             tile.setText(launcher.getString(R.string.service_grid_local, title));
-            tile.setOnClickListener(v -> PlannerActivity.open(launcher));
+            tile.setOnClickListener(v -> PlannerActivity.openRoster(launcher));
         } else {
             tile.setText(launcher.getString(R.string.service_grid_blocked, title));
             tile.setOnClickListener(v -> unavailable(title));

@@ -68,17 +68,26 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized void save(Reminder old, Reminder.Kind kind, String body, long due, boolean done) {
-        boolean timed = Reminder.timed(kind);
-        if (body.trim().isEmpty() || body.length() > 1024
-                || (timed && !done && due <= System.currentTimeMillis())) {
+        Reminder.State target = done ? DONE : Reminder.timed(kind) ? WAITING : LOCAL;
+        write(old, new Reminder(old == null ? 0 : old.id, old == null ? 1 : old.version + 1,
+                kind, body, due, target));
+    }
+
+    synchronized void toggle(Reminder item) {
+        write(item, Roster.toggle(item, System.currentTimeMillis()));
+    }
+
+    private void write(Reminder old, Reminder next) {
+        if (next.text.trim().isEmpty() || next.text.length() > 1024
+                || (next.state == WAITING && next.due <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
         }
         ContentValues row = new ContentValues();
-        row.put("kind", kind.name());
-        row.put("body", body);
-        row.put("due", timed ? due : 0);
-        row.put("version", old == null ? 1 : old.version + 1);
-        row.put("state", (done ? DONE : timed ? WAITING : LOCAL).name());
+        row.put("kind", next.kind.name());
+        row.put("body", next.text);
+        row.put("due", Reminder.timed(next.kind) ? next.due : 0);
+        row.put("version", next.version);
+        row.put("state", next.state.name());
         SQLiteDatabase db = getWritableDatabase();
         long id;
         if (old == null) {
@@ -91,7 +100,7 @@ final class Planner extends SQLiteOpenHelper {
             id = old.id;
             cancel(old);
         }
-        if (timed && !done) {
+        if (next.state == WAITING) {
             for (Reminder item : entries()) if (item.id == id) request(item);
         }
     }

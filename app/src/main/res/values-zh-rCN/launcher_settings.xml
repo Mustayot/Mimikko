@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_settings_title">桌面设置</string>
+    <string name="launcher_settings_home">桌面</string>
+    <string name="launcher_settings_system">系统设置</string>
+    <string name="launcher_settings_icons">图标布局</string>
+    <string name="launcher_settings_drawer">抽屉布局</string>
+    <string name="launcher_settings_scroll">滑屏设置</string>
+    <string name="launcher_settings_shortcuts">快捷菜单</string>
+    <string name="launcher_settings_default_home">设为默认桌面</string>
+    <string name="launcher_settings_backups">备份与恢复</string>
+    <string name="launcher_settings_app_info">应用信息</string>
+</resources>

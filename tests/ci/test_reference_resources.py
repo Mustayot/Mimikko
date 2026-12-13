@@ -76,7 +76,10 @@ def xml_projection(report):
             attrs.append([])
         elif line.lstrip().startswith("A:"):
             ci.require(nodes, "Attribute before first element")
-            attrs[-1].append(re.sub(r" \(Raw: .*\)$", "", line.strip()))
+            value = re.sub(r" \(Raw: .*\)$", "", line.strip())
+            # A resolved attribute is keyed by its numeric ID, not a namespace prefix.
+            value = re.sub(r"^A: .*?(\(0x[0-9a-fA-F]{8}\)=)", r"A: \1", value)
+            attrs[-1].append(value)
     ci.require(nodes and any(attrs), "Incomplete XML tree")
     return [(node, sorted(values)) for node, values in zip(nodes, attrs)]
 
@@ -87,7 +90,14 @@ def check_structure(left, right, archived):
                "Element order differs from archived XML")
     ci.require([node for node, _ in left] == [node for node, _ in right], "L1/L3 hierarchy differs")
     mismatches = sum(a != b for (_, a), (_, b) in zip(left, right))
-    ci.require(not mismatches, f"L1/L3 typed attributes differ on {mismatches} nodes")
+    if mismatches:
+        delta = [item for (_, a), (_, b) in zip(left, right) for item in a if item not in b]
+        same_keys = all([v.split("=", 1)[0] for v in a] == [v.split("=", 1)[0] for v in b]
+                        for (_, a), (_, b) in zip(left, right))
+        same_values = all(sorted(v.partition("=")[2] for v in a) == sorted(v.partition("=")[2] for v in b)
+                          for (_, a), (_, b) in zip(left, right))
+        ci.require(False, f"XML differs on {mismatches} nodes; keys={same_keys} values={same_values} "
+                   f"typed={sum('0x' in v for v in delta)} attrs={len(delta)}")
 
 
 def check_presets(root, source):
@@ -130,7 +140,7 @@ class ReferenceResources(unittest.TestCase):
             ci.require(len(rows) == 1 and match and
                        len(match[1].encode("utf-16-le")) == (8 if not index else 18),
                        "Unexpected guide default name qualifier or length")
-            print(f"Name probe {index}: public product name={match[1] == '兽耳桌面'}")
+            ci.require((match[1] == "兽耳桌面") == (index == 0), "M143.4 default identity differs")
         for name in SCALARS:
             if name == "string/a8k":
                 continue

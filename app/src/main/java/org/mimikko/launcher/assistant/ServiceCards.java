@@ -28,6 +28,7 @@ import java.util.List;
 public final class ServiceCards {
     private final Launcher launcher;
     private final SharedPreferences prefs;
+    private final ServicePage service;
     private final CardDeck deck;
     private final LinearLayout container;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -41,6 +42,10 @@ public final class ServiceCards {
         if (com.android.launcher3.DesktopStore.classic(launcher)) page.setBackgroundColor(0xffffedf1);
         container = page.findViewById(R.id.service_cards);
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
+        service = new ServicePage(launcher, page, prefs);
+        View fixtures = page.findViewById(R.id.service_fixtures);
+        page.findViewById(R.id.service_fixture_toggle).setOnClickListener(v ->
+                fixtures.setVisibility(fixtures.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         deck = new CardDeck(prefs.getString("order", null), prefs.getString("city", null),
                 prefs.getLong("sample", 0));
         page.findViewById(R.id.manage_cards).setOnClickListener(v -> manage());
@@ -215,6 +220,7 @@ public final class ServiceCards {
 
     public void dispose() {
         disposed = true;
+        service.dispose();
         deck.cancel();
         handler.removeCallbacksAndMessages(null);
         if (dialog != null) dialog.dismiss();

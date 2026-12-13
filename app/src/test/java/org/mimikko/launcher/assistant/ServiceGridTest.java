@@ -78,6 +78,9 @@ public class ServiceGridTest {
         ServiceGrid grid = all("2-3");
         assertTrue(grid.remove(0));
         assertEquals("", grid.order());
-        assertEquals(all("").added(), all(grid.order()).added());
+        ServiceGrid reopened = all(grid.order());
+        grid.refreshIfEmpty();
+        assertEquals(all("").added(), grid.added());
+        assertEquals(grid.added(), reopened.added());
     }
 }

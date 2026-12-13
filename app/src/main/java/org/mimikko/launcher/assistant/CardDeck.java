@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** A single service page, never a Launcher3 favorite or an Android widget. */
+/** Legacy development controls only. These keys do not participate in P9 resolution. */
 final class CardDeck {
     enum Card { QUICK_MENU, CLOCK, WEATHER }
     enum State { EMPTY, CACHED, STALE }

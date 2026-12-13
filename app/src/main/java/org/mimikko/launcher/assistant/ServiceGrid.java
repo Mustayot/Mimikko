@@ -103,6 +103,11 @@ final class ServiceGrid {
         return true;
     }
 
+    /** b.anE(): after saving the empty string, even the current editor re-queries the catalog. */
+    void refreshIfEmpty() {
+        if (selected.isEmpty()) resolve("");
+    }
+
     boolean swap(int from, int to) {
         if (from == to || !editable(from) || !editable(to)) return false;
         Collections.swap(selected, from, to);

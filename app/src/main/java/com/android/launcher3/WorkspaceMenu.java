@@ -38,6 +38,7 @@ public final class WorkspaceMenu {
     private final UserManagerCompat users;
     private final DrawerCatalog<AppInfo> catalog;
     private final HiddenAppsUi hider;
+    private final HomeShortcutPool shortcuts;
     private AlertDialog dialog;
     final HomeMenuTouch touch;
 
@@ -51,6 +52,7 @@ public final class WorkspaceMenu {
         catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
         hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
+        shortcuts = new HomeShortcutPool(home, catalog::visible, this::key, this::isExactLaunchable);
     }
 
     public static boolean reverse(Launcher launcher) {
@@ -141,7 +143,7 @@ public final class WorkspaceMenu {
         apps.removeIf(app -> app.intent == null || app.isDisabled != 0);
         Collections.sort(apps, new AppInfoComparator(home));
         if (reverse(home)) Collections.reverse(apps);
-        dialog = new HomeMenuDialog(home, apps, direction);
+        dialog = new HomeMenuDialog(home, apps, shortcuts, direction);
         dialog.show();
     }
 

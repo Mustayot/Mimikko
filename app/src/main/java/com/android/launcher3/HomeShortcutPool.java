@@ -1,0 +1,184 @@
+package com.android.launcher3;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Process;
+import android.view.View;
+
+import org.mimikko.launcher.planner.PlannerActivity;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import com.android.launcher3.ShortcutProjection.Item;
+
+/** Bind and launch the recovered unit-span subset without using archived artwork or intents. */
+final class HomeShortcutPool {
+    private static final String KEY = "home.shortcut-order.v1";
+
+    enum Change { SAVED, FULL, NO_CHANGE }
+
+    private final Launcher home;
+    private final SharedPreferences prefs;
+    private final Supplier<List<AppInfo>> visible;
+    private final Function<AppInfo, String> exactKey;
+    private final Predicate<AppInfo> canLaunch;
+
+    HomeShortcutPool(Launcher home, Supplier<List<AppInfo>> visible,
+            Function<AppInfo, String> exactKey, Predicate<AppInfo> canLaunch) {
+        this.home = home;
+        prefs = Utilities.getPrefs(home);
+        this.visible = visible;
+        this.exactKey = exactKey;
+        this.canLaunch = canLaunch;
+    }
+
+    List<Item<AppInfo>> pinned() {
+        return projection().pinned(state());
+    }
+
+    List<Item<AppInfo>> choices() {
+        ShortcutSelection state = state();
+        ShortcutProjection<AppInfo> projection = projection();
+        List<Item<AppInfo>> pinned = projection.pinned(state);
+        List<Item<AppInfo>> result = new ArrayList<>();
+        boolean full = state.size() == ShortcutSelection.CAPACITY;
+        for (Item<AppInfo> option : projection.options()) {
+            if (state.find(option.preset.id) < 0 && full) {
+                continue;
+            }
+            if (!containsTarget(pinned, option.target())) result.add(option);
+        }
+        return result;
+    }
+
+    Change pin(Item<AppInfo> selected) {
+        ShortcutSelection state = state();
+        ShortcutProjection<AppInfo> projection = projection();
+        Item<AppInfo> item = projection.stillAvailable(selected);
+        if (item == null || containsTarget(projection.pinned(state), item.target())) {
+            return Change.NO_CHANGE;
+        }
+        if (state.find(item.preset.id) < 0 && state.size() == ShortcutSelection.CAPACITY) {
+            return Change.FULL;
+        }
+        if (!state.pin(item.explicitPin())) return Change.NO_CHANGE;
+        save(state);
+        return Change.SAVED;
+    }
+
+    boolean remove(Item<AppInfo> expected) {
+        ShortcutSelection state = state();
+        if (projection().stillPinned(state, expected) == null || !state.remove(expected.preset.id)) {
+            return false;
+        }
+        save(state);
+        return true;
+    }
+
+    boolean move(Item<AppInfo> expected, int step) {
+        if (step != -1 && step != 1) return false;
+        ShortcutSelection state = state();
+        List<Item<AppInfo>> current = projection().pinned(state);
+        for (int i = 0; i < current.size(); i++) {
+            Item<AppInfo> item = current.get(i);
+            if (!item.preset.id.equals(expected.preset.id) || !item.target().equals(expected.target())) continue;
+            int destination = i + step;
+            if (destination < 0 || destination >= current.size()
+                    || !state.swapVisible(item.preset.id, current.get(destination).preset.id)) return false;
+            save(state);
+            return true;
+        }
+        return false;
+    }
+
+    boolean launch(View view, Item<AppInfo> expected) {
+        Item<AppInfo> item = projection().stillPinned(state(), expected);
+        if (item == null) return false;
+        if (item.activity != null) {
+            AppInfo app = item.activity.value;
+            if (!canLaunch.test(app) || !app.componentName.equals(app.intent.getComponent())) return false;
+            return home.startActivitySafely(view, new Intent(app.intent), app);
+        }
+        try {
+            switch (item.preset.local) {
+                case TASKS:
+                    PlannerActivity.open(home);
+                    return true;
+                case DESKTOP_SETTINGS:
+                    DesktopTools.open(home);
+                    return true;
+                default:
+                    return false;
+            }
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    CharSequence title(Item<AppInfo> item) {
+        if (item.activity != null) return item.activity.value.title;
+        return home.getText(item.preset.local == ShortcutPresets.Local.TASKS
+                ? R.string.plan_title : R.string.desktop_tools);
+    }
+
+    CharSequence description(Item<AppInfo> item) {
+        if (item.activity != null) {
+            CharSequence description = item.activity.value.contentDescription;
+            if (description != null) return description;
+        }
+        return title(item);
+    }
+
+    CharSequence choiceLabel(Item<AppInfo> item) {
+        CharSequence name = description(item);
+        if (item.activity == null) return name;
+        AppInfo app = item.activity.value;
+        return home.getString(R.string.shortcut_pool_target, name, app.componentName.getShortClassName());
+    }
+
+    Drawable icon(Item<AppInfo> item) {
+        if (item.activity == null) {
+            return home.getDrawable(item.preset.local == ShortcutPresets.Local.TASKS
+                    ? android.R.drawable.ic_menu_agenda : android.R.drawable.ic_menu_preferences);
+        }
+        AppInfo app = item.activity.value;
+        return app.iconBitmap != null ? new BitmapDrawable(home.getResources(), app.iconBitmap)
+                : home.getDrawable(android.R.drawable.sym_def_app_icon);
+    }
+
+    private ShortcutSelection state() {
+        String saved;
+        try {
+            saved = prefs.getString(KEY, null);
+        } catch (ClassCastException corrupt) {
+            saved = "";
+        }
+        return ShortcutSelection.read(saved, ShortcutPresets.defaults(), id -> ShortcutPresets.get(id) != null);
+    }
+
+    private void save(ShortcutSelection state) {
+        prefs.edit().putString(KEY, state.encode()).apply();
+    }
+
+    private ShortcutProjection<AppInfo> projection() {
+        List<ShortcutProjection.Activity<AppInfo>> activities = new ArrayList<>();
+        for (AppInfo app : visible.get()) {
+            if (app.user == null || app.componentName == null || app.isDisabled != 0 || app.intent == null
+                    || !app.componentName.equals(app.intent.getComponent())) continue;
+            activities.add(new ShortcutProjection.Activity<>(exactKey.apply(app),
+                    app.componentName.getPackageName(), Process.myUserHandle().equals(app.user), app));
+        }
+        return new ShortcutProjection<>(activities);
+    }
+
+    private static boolean containsTarget(List<Item<AppInfo>> items, String target) {
+        for (Item<AppInfo> item : items) if (item.target().equals(target)) return true;
+        return false;
+    }
+}

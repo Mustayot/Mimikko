@@ -91,6 +91,8 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 
 ## Gesture and menu ownership
 
+**P5 Notes drawer.** [The L3 chain and candidate](notes-drawer-recovery.md) trace the logical START edge, peek, horizontal drag and Back-first delegation. The provisional host uses a separate secure window and does not mount private content during peek. Compare on isolated Android with a blank Home cell, competing P6 and item gestures, system navigation, RTL, editor IME and closing/reopening; all physical and official behavior is NOT_RUN.
+
 Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All Apps long press opens a flat dialog, also available from a card. Locked workspace, active drag, transition or visible All Apps block that dialog. This is not evidence of any of the following L3 paths.
 
 | Key | L3 branch [verified] | Compare independently |

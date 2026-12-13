@@ -59,6 +59,33 @@ public class RosterTest {
         assertEquals("", Roster.distance(entry(2, 0, 0, 0, BLOCKED), 1, units));
     }
 
+    @Test public void disablingAndReenablingPreservesTheEditAndInvalidatesEarlierGenerations() {
+        for (Reminder.State state : Arrays.asList(WAITING, REQUESTED, BLOCKED)) {
+            Reminder old = entry(12, 0, 16, 35, state);
+            Reminder off = Roster.toggle(old, old.due - 500);
+            assertEquals(LOCAL, off.state);
+            assertFalse(off.pending());
+            assertFalse(off.claimable(old.version, old.due));
+            assertFalse(off.claimable(off.version, off.due));
+            Reminder on = Roster.toggle(off, old.due - 1);
+            assertEquals(old.id, on.id);
+            assertEquals(old.kind, on.kind);
+            assertEquals(old.text, on.text);
+            assertEquals(old.due, on.due);
+            assertEquals(old.version + 2, on.version);
+            assertEquals(WAITING, on.state);
+            assertFalse(on.claimable(old.version, old.due));
+            assertTrue(on.claimable(on.version, on.due));
+        }
+    }
+
+    @Test public void expiredAndUntimedRowsCannotBeSilentlyArmed() {
+        Reminder consumed = entry(1, 0, 8, 0, CONSUMED);
+        assertThrows(IllegalArgumentException.class, () -> Roster.toggle(consumed, consumed.due));
+        Reminder note = new Reminder(1, 1, Reminder.Kind.NOTE, "note", 0, LOCAL);
+        assertThrows(IllegalArgumentException.class, () -> Roster.toggle(note, 1));
+    }
+
     @Test public void pickerHasTwelveSlotsAndSuggestsTheNextOccurrence() {
         int[] times = {800, 2200, 830, 1200, 1830, 730, 800, 1600, 1800, 1100, 800, 900};
         assertEquals(times.length, Roster.Template.values().length);

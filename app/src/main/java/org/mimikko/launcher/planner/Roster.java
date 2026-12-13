@@ -73,5 +73,15 @@ final class Roster {
         return time.toString();
     }
 
+    static Reminder toggle(Reminder item, long now) {
+        if (!Reminder.timed(item.kind) || (!item.pending() && item.due <= now)) {
+            throw new IllegalArgumentException();
+        }
+        // LOCAL keeps a disabled one-shot in the existing journal without marking it completed.
+        // A new generation invalidates the old PendingIntent even if platform cancellation fails.
+        return new Reminder(item.id, item.version + 1, item.kind, item.text, item.due,
+                item.pending() ? Reminder.State.LOCAL : Reminder.State.WAITING);
+    }
+
     private Roster() {}
 }

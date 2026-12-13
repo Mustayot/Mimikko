@@ -1,0 +1,8 @@
+<resources>
+    <string name="alarm_clear">Dismiss</string>
+    <string name="alarm_snooze">Snooze 10 min</string>
+    <string name="alarm_delay_notice">Snoozed until %1$s · Tap to cancel</string>
+    <string name="alarm_delay_time">Snooze time: %1$s</string>
+    <string name="alarm_cancel">Cancel snooze</string>
+    <string name="alarm_cancel_prompt">Cancel this snooze? A weekly task will return to its regular schedule.</string>
+</resources>

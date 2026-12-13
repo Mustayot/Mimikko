@@ -110,7 +110,11 @@ public final class PlannerActivity extends Activity {
             String label = getString(TYPES[entry.kind.ordinal()]) + " · "
                     + getString(stateLabel(entry)) + date
                     + (entry.week == 0 ? "" : " · " + WeekPicker.summary(this, entry.week)) + "\n" + entry.text;
+            if (entry.snoozeUntil != 0) label += "\n" + delayLabel(this, entry);
             button(label, () -> options(entry));
+            if (entry.snoozeUntil != 0) {
+                button(getString(R.string.alarm_cancel), () -> cancelDelay(entry));
+            }
         }
     }
 
@@ -159,8 +163,23 @@ public final class PlannerActivity extends Activity {
                         })).setNegativeButton(android.R.string.cancel, null).show()).show();
     }
 
+    static String delayLabel(Context context, Reminder item) {
+        String time = android.text.format.DateFormat.getTimeFormat(context).format(new Date(item.snoozeUntil));
+        return context.getString(R.string.alarm_delay_time, time);
+    }
+
+    private void cancelDelay(Reminder item) {
+        new AlertDialog.Builder(this).setTitle(item.text).setMessage(R.string.alarm_cancel_prompt)
+                .setPositiveButton(R.string.alarm_cancel, (d, which) -> guard(() -> {
+                    planner.act(item.id, item.version, AlarmAction.CANCEL_DELAY);
+                    render();
+                })).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
     private void toggle(Reminder item) {
-        if (item.pending() && item.week != 0) {
+        if (item.snoozeUntil != 0) {
+            cancelDelay(item);
+        } else if (item.pending() && item.week != 0) {
             // ScheduleListAdapter: skipping once keeps the switch on. Cancel changes nothing.
             new AlertDialog.Builder(this).setTitle(item.text)
                     .setItems(R.array.roster_stop, (d, which) -> guard(() -> {

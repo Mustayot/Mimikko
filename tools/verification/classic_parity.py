@@ -315,6 +315,35 @@ def lost_regions(before, after):
     return total
 
 
+def unexplained_change(states, images):
+    """A pre-existing mismatch does not authorize an arbitrary third result."""
+    reference, base, candidate = states
+    if candidate != base and candidate != reference:
+        return "UI changed without matching the reference"
+    if base[0] != "app" or candidate[0] != "app":
+        return None
+    # The host controls the clock and navigation bars. Never mask them in
+    # the full-frame verdict. Here check only the fixed inner portrait area.
+    width, height = images[0].size
+    if height <= 192:
+        return None
+    area = (0, 64, width, height - 128)
+    original, old, new = [image.crop(area) for image in images]
+    if difference_mask(old, new).getbbox() is None:
+        return None
+    if reference[0] != "app":
+        return "app pixels changed behind an unresolved reference boundary"
+    previous = difference_mask(original, old)
+    current = difference_mask(original, new)
+    from PIL import ImageChops
+
+    # Require progress without losing a single previously correct pixel.
+    if (ImageChops.subtract(current, previous).getbbox() is not None
+            or current.histogram()[255] >= previous.histogram()[255]):
+        return "app pixels changed without preserving and extending exact matches"
+    return None
+
+
 def gate(work, plan):
     """Compare both builds to fresh L1 without grandfathering new differences."""
     steps = plan["steps"]
@@ -338,6 +367,11 @@ def gate(work, plan):
         masks[1].save(work / f"step-{i}-diff.png")
         counts = [m.histogram()[255] for m in masks]
         print(f"Step {i} changed pixels vs L1, base {counts[0]}, candidate {counts[1]}")
+        reason = unexplained_change(states, images)
+        if reason:
+            print(f"REVIEW REQUIRED step {i} {reason}")
+            regressions.add((i, "drift"))
+        print(f"Step {i} foreground roles", *("app" if s[0] == "app" else "external" for s in states))
         lost = lost_regions(*masks)
         if lost and all(state[0] == "app" for state in states):
             print(f"REGRESSION step {i} lost {lost} exact app regions")

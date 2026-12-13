@@ -49,6 +49,21 @@ class Policy(unittest.TestCase):
         self.assertEqual(parity.lost_regions(before, after), 1)
         self.assertEqual(parity.lost_regions(after, before), 0)
 
+    def test_existing_difference_does_not_authorize_a_third_result(self):
+        from PIL import Image
+
+        old = Image.new("RGB", (64, 256))
+        original = old.copy()
+        original.putpixel((1, 100), (8, 9, 10))
+        other = old.copy()
+        other.putpixel((1, 100), (4, 5, 6))
+        states = [["app", label] for label in ("original", "old", "old")]
+        self.assertIsNone(parity.unexplained_change(states, [original, old, old]))
+        self.assertIsNone(parity.unexplained_change(states, [original, old, original]))
+        self.assertTrue(parity.unexplained_change(states, [original, old, other]))
+        states[2] = ["app", "other"]
+        self.assertTrue(parity.unexplained_change(states, [original, old, old]))
+
     def test_no_shell_or_out_of_bounds_input(self):
         for step in (["shell"], ["tap", -1, 4], ["tap", True, 4], ["swipe", 0, 0, 1, 1, 3001]):
             with self.assertRaises(ValueError):

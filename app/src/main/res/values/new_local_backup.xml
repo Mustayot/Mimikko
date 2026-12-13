@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="snapshot_new_name" />
+    <string name="snapshot_new_title">New local backup</string>
+    <string name="snapshot_new_name">Backup name</string>
+    <string name="snapshot_new_scope">Include in this backup</string>
+    <string name="snapshot_new_destination">Choose file location</string>
+    <string name="snapshot_new_file_hint">Choose a trusted local folder for the .mmd file. The file is not encrypted.</string>
+    <string name="snapshot_new_invalid_name">Use a nonblank file name of up to 240 UTF-8 bytes, without slashes or control characters.</string>
+    <string name="snapshot_new_empty">Select Home, Settings or both.</string>
+    <string name="snapshot_new_writing">Writing and checking the backup…</string>
+    <string name="snapshot_new_interrupted">The previous save could not be verified. Check the selected folder before trying again.</string>
+</resources>

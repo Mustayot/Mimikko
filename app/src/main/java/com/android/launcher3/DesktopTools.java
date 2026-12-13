@@ -22,17 +22,13 @@ import com.android.launcher3.allapps.DrawerLayoutSettings;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
-import java.text.SimpleDateFormat;
-import java.util.Arrays;
-import java.util.Date;
-import java.util.Locale;
 import java.util.concurrent.ForkJoinPool;
 
 /** Private launcher settings and maintained local tools. */
 public final class DesktopTools extends Activity {
     private static final String LOCAL_TOOLS = "local_tools";
     private static final String SNAPSHOT_PANEL = "snapshot_panel";
+    private static final String NEW_BACKUP = "new_backup";
     private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final String SCROLL_EFFECTS = "scroll_effects";
     private static final String DESKTOP_SIZING = "desktop_sizing";
@@ -47,6 +43,7 @@ public final class DesktopTools extends Activity {
 
     private LinearLayout body;
     private DesktopSizingSettings desktopSizing;
+    private NewBackupForm newBackup;
     private boolean working;
 
     public static void open(Context context) {
@@ -61,6 +58,14 @@ public final class DesktopTools extends Activity {
         }
         if (saved != null) pending = saved.getInt(PICKER);
         ScrollView scroll = new ScrollView(this);
+        // Old save picker states contained section masks. NewBackupForm owns creation now.
+        if (pending != LOAD) pending = 0;
+        if (getIntent().getBooleanExtra(NEW_BACKUP, false)) {
+            Object retained = getLastNonConfigurationInstance();
+            newBackup = new NewBackupForm(this, saved, retained instanceof NewBackupForm.ExportJob
+                    ? (NewBackupForm.ExportJob) retained : null);
+            return;
+        }
         scroll.setId(R.id.launcher_settings_scroll_area);
         scroll.setFitsSystemWindows(true);
         body = new LinearLayout(this);
@@ -70,6 +75,24 @@ public final class DesktopTools extends Activity {
         scroll.addView(body);
         setContentView(scroll);
         render();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (newBackup != null) newBackup.start();
+    }
+
+    @Override protected void onStop() {
+        if (newBackup != null) newBackup.stop();
+        super.onStop();
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        return newBackup == null ? super.onRetainNonConfigurationInstance() : newBackup.retain();
+    }
+
+    @Override public void onBackPressed() {
+        if (newBackup == null || !newBackup.busy()) super.onBackPressed();
     }
 
     @Override protected void onPause() {
@@ -121,8 +144,8 @@ public final class DesktopTools extends Activity {
         }
 
         if (snapshotPanel) {
-            button(R.string.desktop_save, () -> choose(null));
-            button(R.string.desktop_load, () -> pick(LOAD));
+            button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
+            button(R.string.desktop_load, this::pickBackupToRestore);
         } else {
             button(R.string.style_title, this::settings);
             button(R.string.tint_title, () -> HomeTintSettings.open(this));
@@ -217,41 +240,37 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
-        state.putInt(PICKER, pending);
+        if (newBackup == null) state.putInt(PICKER, pending);
+        else newBackup.save(state);
         super.onSaveInstanceState(state);
     }
 
     private void choose(DesktopSnapshot source) {
         working = false;
         if (isFinishing() || isDestroyed()) return;
-        boolean save = source == null;
         LinearLayout choices = new LinearLayout(this);
         choices.setOrientation(LinearLayout.VERTICAL);
-        CheckBox home = category(choices, R.string.snapshot_home, save || source.includes(HOME));
-        CheckBox settings = category(choices, R.string.snapshot_settings, save || source.includes(SETTINGS));
+        CheckBox home = category(choices, R.string.snapshot_home, source.includes(HOME));
+        CheckBox settings = category(choices, R.string.snapshot_settings, source.includes(SETTINGS));
         category(choices, R.string.snapshot_wallpaper, false);
         category(choices, R.string.snapshot_notes, false);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(choices);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(save ? R.string.desktop_save : R.string.desktop_load)
-                .setMessage(save ? R.string.snapshot_notice : R.string.snapshot_choose)
+                .setTitle(R.string.desktop_load)
+                .setMessage(R.string.snapshot_choose)
                 .setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, which) -> {
                     if (isFinishing() || isDestroyed() || working || pending != 0) return;
                     int sections = (home.isChecked() ? HOME : 0) | (settings.isChecked() ? SETTINGS : 0);
                     if (sections == 0) return;
-                    if (save) {
-                        pick(sections);
-                    } else {
-                        working = true;
-                        model(() -> {
-                            DesktopSnapshot desired = source.select(sections);
-                            DesktopStore.Preview prior = new DesktopStore(this).scan(sections);
-                            runOnUiThread(() -> preview(desired, prior));
-                        });
-                    }
+                    working = true;
+                    model(() -> {
+                        DesktopSnapshot desired = source.select(sections);
+                        DesktopStore.Preview prior = new DesktopStore(this).scan(sections);
+                        runOnUiThread(() -> preview(desired, prior));
+                    });
                 }).show();
         Button next = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         home.setOnCheckedChangeListener((button, checked) -> next.setEnabled(checked || settings.isChecked()));
@@ -267,18 +286,12 @@ public final class DesktopTools extends Activity {
         return option;
     }
 
-    private void pick(int request) {
-        boolean save = request != LOAD;
-        Intent intent = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .setType(save ? "application/octet-stream" : "*/*");
-        if (save) {
-            String stamp = new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.CHINA).format(new Date());
-            intent.putExtra(Intent.EXTRA_TITLE, stamp + ".mmd");
-        }
+    private void pickBackupToRestore() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("*/*");
         try {
-            pending = request;
-            startActivityForResult(intent, request);
+            pending = LOAD;
+            startActivityForResult(intent, LOAD);
         } catch (RuntimeException unavailable) {
             pending = 0;
             message(R.string.tool_unavailable);
@@ -287,7 +300,11 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent intent) {
         super.onActivityResult(code, result, intent);
-        if (code == 0 || code != pending) return;
+        if (newBackup != null) {
+            newBackup.onResult(code, result, intent);
+            return;
+        }
+        if (code != LOAD || code != pending) return;
         pending = 0;
         if (result != RESULT_OK || isFinishing() || isDestroyed()) return;
         Uri uri = intent == null ? null : intent.getData();
@@ -296,24 +313,10 @@ public final class DesktopTools extends Activity {
             return;
         }
         working = true;
-        if (code != LOAD) {
-            model(() -> {
-                byte[] bytes = new DesktopStore(this).scan(code).local.encode();
-                io(() -> {
-                    try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (out == null) throw new IOException();
-                        out.write(bytes);
-                    }
-                    if (!Arrays.equals(bytes, read(uri).encode())) throw new IOException();
-                    runOnUiThread(() -> message(R.string.tool_saved));
-                });
-            });
-        } else {
-            io(() -> {
-                DesktopSnapshot desired = read(uri);
-                runOnUiThread(() -> choose(desired));
-            });
-        }
+        io(() -> {
+            DesktopSnapshot desired = read(uri);
+            runOnUiThread(() -> choose(desired));
+        });
     }
 
     private DesktopSnapshot read(Uri uri) throws IOException {

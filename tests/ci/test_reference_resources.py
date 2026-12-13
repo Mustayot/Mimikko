@@ -132,6 +132,18 @@ class ReferenceResources(unittest.TestCase):
             if track == L1:
                 official_paths = paths
             tables.append(table)
+        candidate = ET.parse(ci.ROOT / "app/src/main/res/values-zh-rCN/strings.xml").findtext(
+            "string[@name='guide_initial_name']")
+        for index, table in enumerate(tables, 1):
+            for row in table["string/a8k"][1]:
+                match = re.fullmatch(r'\(([^)]*)\) "(.*)"', row)
+                if match:
+                    name = match[2]
+                    print(f"Name probe {index}: default={not match[1]} "
+                          f"utf16={len(name.encode('utf-16-le')) // 2} "
+                          f"same={name == candidate} prefix8={name[:8] == candidate[:8]}")
+                else:
+                    print(f"Name probe {index}: unrecognized format; length={len(row)}")
         for name in SCALARS:
             with self.subTest(scalar=name):
                 ci.require(tables[0][name] == tables[1][name], "L1/L3 scalar differs: " + name)
@@ -142,7 +154,7 @@ class ReferenceResources(unittest.TestCase):
             for suffix in variants:
                 with self.subTest(resource=name, qualifier=suffix):
                     path = f"{kind}{suffix}/{stem}.xml"
-                    report = ci.capture(str(analyzer), "resources", "xml", "--file", official_paths[name][suffix],
+                    report = ci.capture(str(analyzer), "resources", "xml", "--file", "/" + official_paths[name][suffix],
                                         str(ci.ROOT / L1))
                     root = ET.fromstring(report)
                     archived = ET.parse(RES / path).getroot()

@@ -53,6 +53,14 @@ Android [requires a for-result launch](https://developer.android.com/reference/a
 
 [verified] Checked the eleven listed layout names including hv at default, land, sw600dp and v21 paths. Only v21/az also resolved; checked v21 styles/colors/dimensions and land/sw600dp dimensions for relevant overrides. Not an exhaustive qualifier inventory. No legacy IDs consumed or vendor resources copied. Host JUnit 4.13.2 with API 35 stubs and local R doubles: 15 tests including [GuideFormTest](../../app/src/test/java/org/mimikko/launcher/GuideFormTest.java). Deliberately subtracting title height and gap before centering failed two tests (career top 204 instead of 221 at height 560). Arithmetic only, not Android measurement or rendering.
 
+### Agreement positioning and touch targets
+
+[verified] The agreement heading explicitly uses START gravity. With a full-width child measured minus its 20 dp start margin, the Android 15 vertical [LinearLayout placement](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/widget/LinearLayout.java#L1656) gives 20 dp from the left in LTR or from the right in RTL. Inheriting CENTER_HORIZONTAL would place it at 30 dp in LTR and clip 10 dp. RTL mirroring is a modern platform adaptation, not an L3 observation. The original layout specifies a left margin.
+
+[verified] The real control views own the enlarged touch bounds. Inset fills and focus feedback keep the L3 nominal visual heights of 36/25/29 dp at ordinary scale. Back/Next, Retry and the name field reach 48 dp wherever the viewport permits. Navigation preserves the visible bottom margin; the extra touch band leaves slightly less space above it. Neighboring selectors split the exact visible gap and spend outside padding on the end rows, without placing any targets over each other or the heading. The center occupation row is limited to a 44 dp pitch rather than overlapping a neighboring target. Selector roles, keyboard focus and the editable field remain native; no forwarding or duplicate controls.
+
+Android pointer focus, IME, taps between adjacent choices, Back vs Next and Retry are NOT_RUN. On the isolated replay, tap the inset strips and visual centers separately; verify one checked update, caret/IME focus on the original editable view, correct Back and Next selection, and Retry still unavailable without setting readiness. Toggle RTL and compare both horizontal margins. Compare size and focus with larger fonts before accepting the visual/device rows.
+
 ## Checks and retests
 
 Use the [clean Home build and package checks](../../app/README.md#clean-build). Targeted checks from the repository root:

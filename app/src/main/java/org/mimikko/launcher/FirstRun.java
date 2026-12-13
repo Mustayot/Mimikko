@@ -6,7 +6,9 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Handler;
@@ -180,12 +182,12 @@ public final class FirstRun {
                 agreement(body);
                 break;
             case CAREER:
-                form(body, R.string.guide_identity, 0, choices(theme, guide.career().ordinal(), 15,
+                choiceForm(body, R.string.guide_identity, 0, guide.career().ordinal(), 15,
                         new int[]{R.string.guide_student, R.string.guide_office, R.string.guide_freelance},
-                        index -> guide.select(GuidePresenter.Career.values()[index])));
+                        index -> guide.select(GuidePresenter.Career.values()[index]));
                 break;
             case BIRTHDAY:
-                form(body, R.string.guide_date, 0, datePicker(theme));
+                form(body, R.string.guide_date, 0, datePicker(theme), 0);
                 break;
             case NAME:
                 name = new EditText(theme);
@@ -202,19 +204,21 @@ public final class FirstRun {
                     name.setTextCursorDrawable(cursor);
                 }
                 name.setContentDescription(home.getString(R.string.guide_name));
-                styleField(name, 25, new GuideSurface(GuideSurface.Kind.FIELD));
+                styleField(name, new GuideSurface(GuideSurface.Kind.FIELD));
                 name.setPaddingRelative(dp(8), 0, 0, 0);
                 name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-                form(body, R.string.guide_name, 0, name);
+                int fieldInset = hitPadding(25);
+                padTarget(name, dp(25), fieldInset, fieldInset);
+                form(body, R.string.guide_name, 0, name, fieldInset);
                 break;
             case DEFAULT:
-                form(body, R.string.guide_question, R.string.guide_hint,
-                        choices(theme, guide.wantsHome() ? 0 : 1, 10,
-                                new int[]{R.string.guide_set, R.string.guide_decline},
-                                index -> guide.select(index == 0)));
+                choiceForm(body, R.string.guide_question, R.string.guide_hint,
+                        guide.wantsHome() ? 0 : 1, 10,
+                        new int[]{R.string.guide_set, R.string.guide_decline},
+                        index -> guide.select(index == 0));
                 break;
             case CONFIRM:
-                form(body, R.string.guide_confirm, 0, confirmation(theme));
+                form(body, R.string.guide_confirm, 0, confirmation(theme), 0);
                 break;
             case LAST:
                 body.addView(GuideForm.title(theme, R.string.guide_welcome), WRAP_CONTENT, WRAP_CONTENT);
@@ -234,7 +238,7 @@ public final class FirstRun {
             page.addView(body, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
             FrameLayout.LayoutParams reveal = new FrameLayout.LayoutParams(
                     WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-            reveal.bottomMargin = dp(60);
+            reveal.bottomMargin = dp(60) - hitPadding(36);
             page.addView(next, reveal);
             display(page, direction);
         } else {
@@ -246,7 +250,7 @@ public final class FirstRun {
             addEdge(nav, navigation(theme, true), Gravity.START);
             addEdge(nav, next, Gravity.END);
             LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-            edges.setMargins(dp(20), 0, dp(20), dp(30));
+            edges.setMargins(dp(20), 0, dp(20), dp(30) - hitPadding(36));
             page.addView(nav, edges);
             display(page, direction);
         }
@@ -255,7 +259,7 @@ public final class FirstRun {
     private static void addEdge(LinearLayout nav, Button button, int edge) {
         // Constrain each to its own half so a wide translation cannot displace the other.
         FrameLayout slot = new FrameLayout(nav.getContext());
-        slot.addView(button, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, edge));
+        slot.addView(button, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, edge | Gravity.CENTER_VERTICAL));
         nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
     }
 
@@ -273,10 +277,30 @@ public final class FirstRun {
                 new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
                 new int[]{0x80ffffff, Color.WHITE}));
         button.setMinWidth(dp(96));
-        button.setMinHeight(dp(36));
-        button.setMinimumHeight(dp(36));
         button.setPaddingRelative(dp(back ? 38 : 8), dp(8), dp(back ? 8 : 38), dp(8));
+        int inset = hitPadding(36);
+        padTarget(button, dp(36), inset, inset);
         return button;
+    }
+
+    private int hitPadding(int visibleHeight) {
+        return GuideTouchGeometry.edgePadding(dp(48), dp(visibleHeight));
+    }
+
+    // Keep the fill, focus ripple and text inside their visual bounds. The surrounding
+    // real view bounds remain clickable/focusable, with no synthetic touch routing.
+    private static void padTarget(TextView view, int visibleHeight, int top, int bottom) {
+        int start = view.getPaddingStart();
+        int end = view.getPaddingEnd();
+        int textTop = view.getPaddingTop();
+        int textBottom = view.getPaddingBottom();
+        Drawable background = view.getBackground();
+        Drawable foreground = view.getForeground();
+        if (background != null) view.setBackground(new InsetDrawable(background, 0, top, 0, bottom));
+        if (foreground != null) view.setForeground(new InsetDrawable(foreground, 0, top, 0, bottom));
+        view.setPaddingRelative(start, textTop + top, end, textBottom + bottom);
+        view.setMinHeight(visibleHeight + top + bottom);
+        view.setMinimumHeight(visibleHeight + top + bottom);
     }
 
     private static void focusFeedback(View view) {
@@ -352,9 +376,9 @@ public final class FirstRun {
             focusFeedback(next);
             next.setBackgroundTintList(null);
             next.setBackground(states);
-            next.setMinHeight(dp(36));
-            next.setMinimumHeight(dp(36));
             next.setPadding(dp(16), 0, dp(16), 0);
+            int inset = hitPadding(36);
+            padTarget(next, dp(36), inset, inset);
             actions.addView(next, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
         }
         display(page, 0);
@@ -393,6 +417,7 @@ public final class FirstRun {
     private void agreement(LinearLayout body) {
         Context context = body.getContext();
         LinearLayout.LayoutParams heading = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        heading.gravity = Gravity.START;
         heading.setMarginStart(dp(20));
         heading.topMargin = dp(30);
         body.addView(GuideForm.heading(context, R.string.guide_agreement, 0, 10), heading);
@@ -409,10 +434,10 @@ public final class FirstRun {
         body.addView(notice, content);
     }
 
-    private void form(LinearLayout body, int label, int detail, View control) {
+    private void form(LinearLayout body, int label, int detail, View control, int hitInset) {
         boolean summary = guide.page() == GuidePresenter.Page.CONFIRM;
         int gap = guide.page() == GuidePresenter.Page.BIRTHDAY ? 10 : 15;
-        body.addView(new GuideForm(body.getContext(), label, detail, control, gap, summary),
+        body.addView(new GuideForm(body.getContext(), label, detail, control, gap, summary, hitInset),
                 MATCH_PARENT, MATCH_PARENT);
     }
 
@@ -429,21 +454,23 @@ public final class FirstRun {
         return picker;
     }
 
-    private void styleField(TextView view, int height, android.graphics.drawable.Drawable surface) {
+    private void styleField(TextView view, Drawable surface) {
         view.setBackgroundTintList(null);
         view.setBackground(surface);
         view.setTextSize(14);
         view.setTextColor(Color.WHITE);
         if (view instanceof EditText) view.setWidth(dp(129));
         else view.setMinWidth(dp(129));
-        view.setMinHeight(dp(height));
-        view.setMinimumHeight(dp(height));
         view.setPadding(0, 0, 0, 0);
     }
 
-    private RadioGroup choices(Context context, int selected, int spacing, int[] labels,
-                               java.util.function.IntConsumer choose) {
+    private void choiceForm(LinearLayout body, int label, int detail, int selected,
+                            int spacing, int[] labels, java.util.function.IntConsumer choose) {
+        Context context = body.getContext();
         RadioGroup group = new RadioGroup(context);
+        int gap = dp(spacing);
+        int visible = dp(29);
+        int outside = GuideTouchGeometry.selectorOutsidePadding(dp(48), visible, gap, dp(15));
         group.setOrientation(RadioGroup.VERTICAL);
         group.setGravity(Gravity.CENTER_HORIZONTAL);
         for (int i = 0; i < labels.length; i++) {
@@ -453,17 +480,17 @@ public final class FirstRun {
             item.setButtonDrawable(null);
             focusFeedback(item);
             item.setGravity(Gravity.CENTER);
-            styleField(item, 29, GuideSurface.choice());
-            RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
-            if (i > 0) params.topMargin = dp(spacing);
-            group.addView(item, params);
+            styleField(item, GuideSurface.choice());
+            padTarget(item, visible, GuideTouchGeometry.selectorTop(i, gap, outside),
+                    GuideTouchGeometry.selectorBottom(i, labels.length, gap, outside));
+            group.addView(item, new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
         }
         group.check(group.getChildAt(selected).getId());
         group.setOnCheckedChangeListener((view, id) -> {
             int index = view.indexOfChild(view.findViewById(id));
             if (index >= 0) choose.accept(index);
         });
-        return group;
+        form(body, label, detail, group, outside);
     }
 
     private LinearLayout confirmation(Context context) {

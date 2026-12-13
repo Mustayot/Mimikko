@@ -13,7 +13,8 @@ final class GuideForm extends LinearLayout {
     private final View control;
     private final boolean alignRule;
 
-    GuideForm(Context context, int label, int detail, View control, int gap, boolean alignRule) {
+    GuideForm(Context context, int label, int detail, View control, int gap, boolean alignRule,
+              int touchInset) {
         super(context);
         setOrientation(VERTICAL);
         this.control = control;
@@ -21,7 +22,7 @@ final class GuideForm extends LinearLayout {
         title = heading(context, label, detail, 14);
         addView(title, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(context, gap);
+        params.topMargin = Math.max(0, dp(context, gap) - touchInset);
         addView(control, params);
     }
 

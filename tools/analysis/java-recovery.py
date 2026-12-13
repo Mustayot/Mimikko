@@ -25,6 +25,8 @@ Subcommands:
                 spotted in decompiled Java can be checked against the bytecode.
     guide-probe Compile and compare the three reviewed guide methods with the maintained
                 presenter in isolated host doubles. Requires a complete checkout.
+    profile-probe
+                Recover pinned M188 profile classes and compare synthetic edit outcomes.
     repair      Apply a small set of deterministic, provably behaviour-preserving
                 rewrites to a copy of a tree, then re-measure.
 
@@ -38,11 +40,12 @@ Usage:
     python java-recovery.py stub --db <index.sqlite> --class 'Ldef/ath;' --out stubs/
     python java-recovery.py smali-method --db <index.sqlite> --class 'Ldef/ath;' --method bIT
     python java-recovery.py guide-probe [--classes]
+    python java-recovery.py profile-probe
     python java-recovery.py repair <java-tree> --out <copy> --rule goto-fallthrough
 
 Requires: Python 3.9+, standard library only, and a JDK 17 or newer on PATH or at
 `--javac` / `$JAVA_HOME`. The javac census driver is generated into a temporary
-directory at run time; nothing is installed. The guide probe uses java on PATH.
+directory at run time; nothing is installed. The guide and profile probes use java on PATH.
 
 Exit codes: 0 success, 1 findings that stop a pipeline (diagnostics found by
 `census`/`compile`, or a repair that did not verify), 2 bad input.
@@ -1074,7 +1077,7 @@ def recover_type_names(source, names):
     return re.sub(token, lambda m: names.get(m[0], m[0]), source, flags=re.S)
 
 
-def compiled_members(lines, types):
+def compiled_members(lines, types, wrapper="WholeGuide"):
     """Map reflected JVM members (including constructors) back to exact DEX identities."""
     def restore(match):
         return types[match[1]]
@@ -1082,7 +1085,7 @@ def compiled_members(lines, types):
     result = set()
     for line in lines:
         owner, signature = line.split("->", 1)
-        descriptor = re.sub(r"Lorg/mimikko/launcher/WholeGuide\$([\w$]+);", restore, signature)
+        descriptor = re.sub(r"Lorg/mimikko/launcher/" + re.escape(wrapper) + r"\$([\w$]+);", restore, signature)
         symbol = types[owner] + "->" + descriptor
         if symbol in result:
             raise ValueError("ambiguous compiled method")
@@ -1142,6 +1145,7 @@ def compare_classes(root, java, temp, rows):
               for name in ("GuidePresenter.java", "GuideProfile.java", "Preparation.java")}
     inputs["SharedPreferences.java"] = (root / "tests/analysis/SharedPreferences.java.in").read_text(
         encoding="utf-8")
+    inputs["ProbeMembers.java"] = (root / "tests/analysis/ProbeMembers.java.in").read_text(encoding="utf-8")
     for stage, body, code in (("raw", raw, b"invalid.meth.decl.ret.type.req"),
                               ("renamed", named, b"prob.found.req"), ("repaired", repaired, None)):
         directory = temp / ("classes-" + stage)
@@ -1163,6 +1167,149 @@ def compare_classes(root, java, temp, rows):
             raise ValueError("compiled constructor/method descriptor drift")
         print("classes: two constructor errors, two cast errors, then zero; "
               f"{len(expected)} descriptors matched; 108 profile cases and two civil-day checks passed")
+
+
+# Four complete local types and nine slices. Source and bytecode hashes are paired;
+# the remaining Android, cache, account, JSON and transport boundaries are host doubles.
+PROFILE_CLASSES = {
+    "Lcom/mimikko/common/config/enums/Career;": (
+        "868fadda4317b6ec79616e54e818e4a7a589b4031749e019d31622cb51a1e515",
+        "6b9fee883640a8ca38e215efcbbb4aba60e2b953e0ad85442bec569c1ce2c409"),
+    "Lcom/mimikko/user/beans/UserInformation;": (
+        "f04fc4246b63dbac3c7957e2da57539c33d4d9b90eb1fddec73cfd7a87157f65",
+        "9ac7c1a56dfb9fedf7ae2ebe38e4cd3a4965614f9cb5457f5d9421f7e8ffce40"),
+    "Ldef/blw;": (
+        "11c2e805f609a1ad66ecd95ee3d3502e4a207cd3e2d53c7fd0e7c20480f45932",
+        "cc3f3f18df6ab57d4bf14672bdf4f29f8afe7fdeb388d74c32cf14a04b1c9016"),
+    "Ldef/blz;": (
+        "a7284b9852215921102686edf88413ec9d1b01db615ded51bcd8faa82bd01e0d",
+        "8eaea66f4b3ec06fc779ee3384042130709bd6a9563de43d1f7044d74ab0e795"),
+}
+
+PROFILE_METHODS = (
+    ("Lcom/mimikko/user/function/userinfo/b;->g(Ljava/util/Date;)V",
+     "public void g(Date date)",
+     "83ed4641dc9305f1bbe575d87d2395bc06652f2ea06294f0073d215e7e37c71f",
+     "33a61bc34c76f422acca2297e0106e489e43439164357784d31f0669ce097137"),
+    ("Lcom/mimikko/user/function/userinfo/b;->a(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
+     "public void a(String str, String str2, String str3, String str4, String str5, String str6)",
+     "ff4fc000af460106d01a0add54295157e7f160b9d371b52aebee78fc7e501f18",
+     "f19beae609e19945a0a271de52bf8dabcfe49a4395240ff50600d1ac30aa7741"),
+    ("Lcom/mimikko/user/function/userinfo/b;->b(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
+     "public boolean b(String str, String str2, String str3, String str4, String str5, String str6)",
+     "80d1f569fd79ee013a6cc79f9d3a0d873e31c2bc5188800f9159c0fd1b6bc757",
+     "4d5618fbf6c37b9c850fdb0bb288b518415fa49377d1bf90145dfc999f011fdc"),
+    ("Lcom/mimikko/user/function/userinfo/b;->lj(Ljava/lang/String;)Ljava/lang/String;",
+     "private String lj(String str)",
+     "c8ae8a6948a60af069ac60b1c076de489478d977730f9ec0718354d5ca28389e",
+     "b280bb01ddbeda3e156298858e2762212ada8a9341ab68acb2e629b1b829e383"),
+    ("Ldef/bgs;->a(Ljava/util/Date;Ljava/lang/String;)Ljava/lang/String;",
+     "public static String a(Date date, String str)",
+     "9754c8cd3c2f8e02085e30678868effdcc0205c6804416afd5595c162f889a78",
+     "0645958e993327dfe1e58456b5178725b2160a98ab63e929d0998f782e9476b0"),
+    ("Ldef/bgs;->ac(Ljava/lang/String;Ljava/lang/String;)Ljava/util/Calendar;",
+     "public static Calendar ac(String str, String str2)",
+     "62e24f8e78652c1cbb4a528b8274d93b8000b929d9c25b3d90dc6e7be88de622",
+     "993270b7b128362b49d76175dd96090e2a7da6e4373af1bd125691d0ba6fffe0"),
+    ("Ldef/bma;->hn(Landroid/content/Context;)Lcom/mimikko/user/beans/UserInformation;",
+     "public UserInformation hn(Context context)",
+     "64aeefef39df54f9db1922fa541b4d113e016f125591aed456b25369150c663d",
+     "ea251f326899728fcc2fa1f6ca15a4eb2ced6d1004618814257a6b16d84ffe42"),
+    ("Ldef/bma;->ho(Landroid/content/Context;)Lcom/mimikko/user/beans/UserInformation;",
+     "private UserInformation ho(Context context)",
+     "05c34a718dc8216d4b27a066ee39707df8c9f2e583ca547c0d77b7d548b9d252",
+     "a06211b23a3a79f0c5d36cd4c9dcc0f5551c8526bc311f5b08efcfd95bf53b95"),
+    ("Ldef/bma;->g(Lcom/mimikko/user/beans/UserInformation;)V",
+     "private void g(UserInformation userInformation)",
+     "d171b5d281295cd8b3b6cddc41441cd871e990a29ac1b0e39f7d768f4291661c",
+     "fa3348e50377eefdacf148f1c12a78d8458c72f9db5b5e7e1f5e3577a8b93bbf"),
+)
+
+
+def profile_batch(root, rows):
+    expected, classes, methods = set(), [], {}
+    types = {"Context": "Landroid/content/Context;", "Resources": "Landroid/content/res/Resources;"}
+    names = {"blw": "UserConverUtils", "blz": "UserInfoMaster", "m203clone": "clone"}
+    for owner, pins in PROFILE_CLASSES.items():
+        java, smali = source_pair(root, rows, owner)
+        if tuple(hashlib.sha256(s.rstrip().encode()).hexdigest() for s in (java, smali)) != pins:
+            raise ValueError("profile class changed; re-review both bodies")
+        name = re.search(r'^\.source "(\w+)\.java"$', smali, re.M)[1]
+        types[name] = owner
+        start = re.search(r"^public (?:class|enum) " + name + r" ", java, re.M).start()
+        classes.append("static " + java[start:])
+        for flags, method in re.findall(r"^\.method (.*) (\S+)$", smali, re.M):
+            if "synthetic" not in flags.split() and method != "<clinit>()V":
+                expected.add(owner + "->" + method)
+
+    fragments = {"Ldef/bgs;": ("bgs", "DATES"), "Ldef/bma;": ("UserUtils", "HYDRATION"),
+                 "Lcom/mimikko/user/function/userinfo/b;": ("Presenter", "EDIT")}
+    markers = {"CLASSES": classes}
+    for symbol, declaration, j_hash, s_hash in PROFILE_METHODS:
+        owner, signature = symbol.split("->")
+        name, marker = fragments[owner]
+        if owner not in methods:
+            methods[owner] = source_pair(root, rows, owner)
+        java, smali = methods[owner]
+        pinned_method(smali, r"^\.method [^\n]* " + re.escape(signature) + r"\n.*?^\.end method$", s_hash)
+        body = pinned_method(java, r"^    " + re.escape(declaration) + r" \{\n.*?^    \}$", j_hash)
+        types[name] = owner
+        expected.add(symbol)
+        markers.setdefault(marker, []).append(body)
+
+    template = (root / "tests/analysis/ProfileProbe.java.in").read_text(encoding="utf-8")
+    for marker, bodies in markers.items():
+        token = "// INSERT " + marker
+        if template.count(token) != 1:
+            raise ValueError("missing or ambiguous profile insertion marker")
+        template = template.replace(token, "\n".join(bodies))
+    named = recover_type_names(template, names)
+    repaired = repair_guide("bindGuidePreferences", named)
+    return template, named, repaired, types, expected
+
+
+def compare_profile(root, java, temp, rows):
+    raw, named, repaired, types, expected = profile_batch(root, rows)
+    package = root / "app/src/main/java/org/mimikko/launcher"
+    inputs = {name: (package / name).read_text(encoding="utf-8")
+              for name in ("GuidePresenter.java", "GuideProfile.java", "Preparation.java", "LauncherInfo.java")}
+    for name in ("SharedPreferences.java", "ProbeMembers.java"):
+        inputs[name] = (root / "tests/analysis" / (name + ".in")).read_text(encoding="utf-8")
+    for phase, source, codes in (("raw", raw, [b"invalid.meth.decl.ret.type.req"]),
+                                 ("named", named, [b"prob.found.req"] * 2),
+                                 ("fixed", repaired, [])):
+        directory = temp / phase
+        inputs["ProfileProbe.java"] = source
+        result = compile_probe(java, directory, inputs)
+        errors = re.findall(rb"compiler\.err\.([\w.]+)", result.stderr)
+        if errors != codes or result.returncode != int(bool(codes)):
+            raise ValueError("unexpected profile compiler result: " + phase)
+    run = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.ProfileProbe"],
+                         cwd=directory, capture_output=True, timeout=20)
+    lines = run.stdout.decode().splitlines()
+    if run.returncode != 0 or not lines or lines[-1] != "profile cases=216":
+        raise ValueError("profile replay diverged")
+    if compiled_members(lines[:-1], types, "ProfileProbe") != expected:
+        raise ValueError("profile constructor/method descriptor drift")
+    print(f"profile: one constructor error, two cast errors, then zero; {len(expected)} descriptors "
+          "matched; 216 edits and cache, clone, dirty and date controls passed")
+
+
+def cmd_profile_probe(args):
+    root = Path(REPO_ROOT)
+    java = shutil.which("java")
+    if not java:
+        fail("JDK 17+ java not found on PATH", 2)
+    try:
+        index = (root / "reference/source-index.tsv").read_text(encoding="utf-8").splitlines()
+        rows = list(csv.DictReader(index, delimiter="\t"))
+        with tempfile.TemporaryDirectory(prefix="profile-probe-") as tmp:
+            compare_profile(root, java, Path(tmp), rows)
+        return 0
+    except (ValueError, KeyError) as error:
+        fail(str(error), 1)
+    except (OSError, subprocess.TimeoutExpired):
+        fail("profile probe needs a full checkout and JDK 17+", 2)
 
 
 def compile_guide(java, directory, source, presenter, preparation, expect_errors):
@@ -1289,6 +1436,9 @@ def build_parser():
     p.add_argument("--classes", action="store_true",
                    help="also recover the reviewed presenter and preference class pair")
     p.set_defaults(func=cmd_guide_probe)
+
+    p = sub.add_parser("profile-probe", help="compile M188 profile behavior and compare local state")
+    p.set_defaults(func=cmd_profile_probe)
 
     p = sub.add_parser("repair", help="apply deterministic repairs to a copy of a tree")
     p.add_argument("tree")

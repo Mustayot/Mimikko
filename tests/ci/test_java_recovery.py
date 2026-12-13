@@ -28,6 +28,23 @@ class GuideRecovery(unittest.TestCase):
                         and b"repaired: 3 methods compiled" in result.stdout
                         and b"36 descriptors matched; 108 profile cases" in result.stdout)
 
+    def test_profile_checkout(self):
+        if not shutil.which("java") and os.environ.get("GITHUB_ACTIONS") != "true":
+            self.skipTest("Profile probe NOT_RUN: install a JDK 17+")
+        result = subprocess.run([sys.executable, "-B", str(TOOL), "profile-probe"],
+                                cwd=ROOT, capture_output=True, timeout=360)
+        self.assertEqual(result.returncode, 0, "Run the profile probe locally to investigate")
+        self.assertIn(b"84 descriptors matched; 216 edits", result.stdout)
+
+    def test_profile_clone_is_not_the_synthetic_bridge(self):
+        owner = "Lcom/mimikko/user/beans/UserInformation;"
+        types = {"UserInformation": owner}
+        java = "UserInformation->clone()Lorg/mimikko/launcher/ProfileProbe$UserInformation;"
+        mapped = recovery.compiled_members([java], types, "ProfileProbe")
+        self.assertEqual(mapped, {owner + "->clone()" + owner})
+        self.assertNotIn(owner + "->clone()Ljava/lang/Object;", mapped)
+        self.assertNotEqual(recovery.compiled_members([java], types), mapped)
+
     def test_wrong_overload_body_or_duplicate(self):
         signature = r"^\.method public a\(I\)V\n.*?^\.end method$"
         method = ".method public a(I)V\nreturn-void\n.end method"

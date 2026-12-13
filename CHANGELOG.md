@@ -8,7 +8,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
 
-- Connect the [duty roster](app/README.md#desktop-tools-runtime-record) to a timed task list, four-week calendar and twelve one-shot suggestions. Keep notification limits visible.
+- Connect the [duty roster](app/README.md#desktop-tools-runtime-record) to a timed task list, four-week calendar and twelve task types. Recover weekday selection and skip once. Keep existing entries single and notification limits visible.
 - Recover the [service grid and module editor](docs/research/core-screen-parity.md#service-card-grid) from v19, keeping demo preferences and unavailable content separate.
 - Recover [first-use workspace compaction before System apps](docs/research/workspace-parity.md#first-use-transaction). Preserve existing layouts and defer singleton replacement to folder binding. Keep the fallback screen in memory after rollback so the next load can retry.
 - Restore [short, replaceable feedback for empty guide names](docs/research/first-run-recovery.md#empty-name-feedback) without changing the field or advancing.
@@ -27,6 +27,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 - Adopt Conventional Commits and a consistent pull request review format.
 
 ### Added
+
+- Recover the [hidden-app password and management route](docs/research/hidden-app-recovery.md), with exact profile selection and local credential replacement.
 
 - [Offline discovery](app/README.md#offline-discovery): two Home backgrounds with search and history, local articles, text postcards, a mini-game and guides. No recovered feed or device result.
 - [Local journal and free previews](app/README.md#check-ins-missions-and-collection): check-ins, make-up, play missions, collectible stickers and a choice to cancel or apply. Android checks remain open.

@@ -81,3 +81,37 @@ class HomeFailureTests(unittest.TestCase):
         line = self.summarize("org.gradle.wrapper.GradleWrapperMain: UnknownHostException")
         self.assertIn("Gradle wrapper distribution retrieval", line)
         self.assertIn("Android SDK prerequisites", self.summarize("SDK location not found"))
+
+    def test_gradle_hints_are_fixed_and_independent_of_elapsed_time(self):
+        cases = (
+            ("Could not resolve all files for configuration 'private'.\n"
+             "  > Could not GET 'https://private.invalid'. Received status code 503 from server: private",
+             "Gradle HTTP status failure"),
+            ("Could not HEAD 'https://private.invalid'.\n  > Read timed out",
+             "Gradle HTTP request failure and timeout markers"),
+            ("Could not GET 'https://private.invalid'.", "Gradle HTTP request failure"),
+            ("Could not resolve all artifacts for configuration 'private'.", "Gradle dependency resolution"),
+            ("Plugin [id: 'private'] was not found in any of the following sources:",
+             "Gradle plugin resolution"),
+            ("Gradle build daemon disappeared unexpectedly (private)", "Gradle daemon disappeared"),
+            ("java.lang.OutOfMemoryError: private", "JVM out of memory"),
+            ("private: No space left on device", "storage space error"),
+            ("Verified Launcher3 source and generated three nano schemas.\nprivate",
+             "input preparation completed; no recognized Gradle failure marker"),
+        )
+        for data, hint in cases:
+            with self.subTest(hint=hint):
+                line = self.summarize(data + "\n::error::private\n")
+                self.assertEqual(line, f"Standalone Home: Gradle wrapper/build; exit 1; category: {hint}.")
+        self.assertIn("no recognized failure marker", self.summarize("BUILD FAILED in 5m 9s"))
+        self.assertIn("no recognized failure marker", self.summarize("Read timed out"))
+
+    def test_gradle_fallback_never_displaces_existing_hints(self):
+        marker = "\nCould not GET 'https://private.invalid'."
+        for existing, hint in (("Dependency verification failed", "strict dependency verification"),
+                               ("> Task :app:lintDebug FAILED", "Android lint"),
+                               ("prepare_home.py", "Launcher3 source/tool preparation"),
+                               ("org.gradle.wrapper.GradleWrapperMain", "Gradle wrapper bootstrap"),
+                               ("SDK location not found", "Android SDK prerequisites")):
+            self.assertIn(hint, self.summarize(existing + marker))
+        self.assertIn("SDK provisioning failed", self.summarize(marker, stage="sdk"))

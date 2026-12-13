@@ -28,12 +28,23 @@ public class WorkspaceGridTest {
         String late = "com.baidu.netdisk/com.baidu.netdisk.ui.Navigate";
         apps.put(late, true);
         assertTrue(defaults(-1, apps).groups.isEmpty());
-        List<StarterLayout.Group> one = defaults(4, apps).groups;
+        StarterLayout layout = defaults(4, apps);
+        assertTrue(layout.system.members.isEmpty());
+        List<StarterLayout.Group> one = layout.groups;
         assertEquals(1, one.size()); // No duplicate under System apps.
         assertEquals(Arrays.asList(late), one.get(0).members);
         assertEquals(7, one.get(0).position);
-        assertEquals(0, one.get(0).column(0, 4));
-        assertEquals(0, one.get(0).row(0, 4));
+        assertFalse(one.get(0).needsFolder());
+        Item singleton = icon(7, 8, 3, 1);
+        WorkspaceGrid grid = new WorkspaceGrid(4, 5, 5, 2, Arrays.asList(0L, 8L), () -> 9);
+        grid.place(Arrays.asList(singleton));
+        assertFalse(singleton.moved);
+        WorkspaceGrid.Vacancy next = grid.compactFirstUse();
+        assertTrue(singleton.moved);
+        assertEquals(0, singleton.x);
+        assertEquals(0, singleton.y);
+        assertEquals(1, next.x);
+        assertEquals(0, next.y);
         StarterLayout dock = StarterLayout.resolve(4, 5, 2, apps, role -> late, pkg -> null);
         assertEquals(1, dock.dock.size());
         assertTrue(dock.groups.isEmpty());
@@ -50,10 +61,15 @@ public class WorkspaceGridTest {
             int i = group.position;
             assertEquals(2, group.members.size());
             assertEquals(ClassicPresets.GROUPS[i][0], group.members.get(0));
-            items.add(icon(i, 8, group.column(i, 3), group.row(i, 3)));
+            items.add(icon(i, 8, i % 4, i / 4));
         }
         assertEquals(8, items.size());
-        new WorkspaceGrid(3, 3, 3, 1, Arrays.asList(0L, 8L), () -> 9).place(items);
+        WorkspaceGrid grid = new WorkspaceGrid(3, 3, 3, 1, Arrays.asList(0L, 8L), () -> 9);
+        grid.place(items);
+        WorkspaceGrid.Vacancy next = grid.compactFirstUse();
+        assertEquals(8, next.page);
+        assertEquals(2, next.x);
+        assertEquals(2, next.y);
         Long[] cells = new Long[9];
         for (Item item : items) {
             assertEquals(8, item.page);
@@ -61,6 +77,55 @@ public class WorkspaceGridTest {
             cells[item.y * 3 + item.x] = item.id;
         }
         assertArrayEquals(new Long[]{0L, 1L, 2L, 4L, 5L, 6L, 3L, 7L, null}, cells);
+    }
+
+    @Test public void aSparsePresetPacksBeforeTheSystemDestinationOnWideAndNarrowGrids() {
+        for (int width : new int[]{3, 4, 5}) {
+            WorkspaceGrid grid = new WorkspaceGrid(width, 3, 5, 2, Arrays.asList(0L, 8L), () -> 9);
+            Item first = icon(1, 8, 1, 0);
+            Item second = icon(2, 8, 0, 1);
+            Item last = icon(3, 8, 1, 1);
+            grid.place(Arrays.asList(first, second, last));
+            WorkspaceGrid.Vacancy next = grid.compactFirstUse();
+            assertEquals(0, first.x);
+            assertEquals(1, second.x);
+            assertEquals(2, last.x);
+            assertEquals(0, first.y + second.y + last.y);
+            assertEquals(3 % width, next.x);
+            assertEquals(3 / width, next.y);
+        }
+    }
+
+    @Test public void compactionIsStablePageLocalAndNeverPullsSpansOrReservedItems() {
+        Item companion = icon(1, 0, 2, 1);
+        Item dock = new Item(2, 1, 1, 0, 1, 1, true);
+        Item widget = new Item(3, 12, 1, 0, 2, 2, false);
+        Item early = icon(4, 12, 0, 1);
+        Item late = icon(5, 12, 2, 2);
+        Item lastPage = icon(6, 7, 2, 2);
+        WorkspaceGrid grid = new WorkspaceGrid(3, 3, 5, 2, Arrays.asList(0L, 12L, 7L, 9L), () -> 13);
+        grid.place(Arrays.asList(late, companion, dock, widget, early, lastPage));
+        WorkspaceGrid.Vacancy next = grid.compactFirstUse();
+        assertFalse(companion.moved || dock.moved || widget.moved);
+        assertTrue(early.moved && late.moved && lastPage.moved);
+        assertEquals(0, early.x);
+        assertEquals(0, early.y);
+        assertEquals(0, late.x);
+        assertEquals(1, late.y);
+        assertEquals(7, lastPage.page);
+        assertEquals(0, lastPage.x);
+        assertEquals(0, lastPage.y);
+        assertEquals(7, next.page); // Screen order, not numeric ID or the trailing empty page.
+        assertEquals(1, next.x);
+        assertEquals(0, next.y);
+    }
+
+    @Test public void unmappedOrFullLastPageNeverReturnsAnOccupiedOrigin() {
+        WorkspaceGrid grid = new WorkspaceGrid(2, 2, 5, 2, Arrays.asList(0L, 8L, 9L), () -> 10);
+        grid.place(Arrays.asList(icon(1, 0, 1, 0)));
+        assertNull(grid.compactFirstUse());
+        grid.place(Arrays.asList(icon(2, 8, 0, 0), new Item(3, 9, 0, 0, 2, 2, false)));
+        assertNull(grid.compactFirstUse());
     }
 
     @Test public void spansManualCompanionDockReservedSlotsAndOverflow() {

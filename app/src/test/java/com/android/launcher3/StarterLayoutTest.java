@@ -23,10 +23,10 @@ public class StarterLayoutTest {
         assertEquals(2, layout.groups.get(1).position);
         assertEquals(Arrays.asList("new.pkg/com.tencent.mm.ui.LauncherUI"),
                 layout.groups.get(1).members);
-        assertEquals(1, layout.groups.get(1).column(1, 4));
+        assertFalse(layout.groups.get(1).needsFolder());
     }
 
-    @Test public void allEightPresetsAndSystemAppsUseCompactSlotsButOriginalTitles() {
+    @Test public void presetsRetainOriginalTitlesAndSystemAppsWaitForPlacement() {
         Map<String, Boolean> visible = new LinkedHashMap<>();
         visible.put("system/a", true);
         visible.put("other/b", false);
@@ -36,17 +36,28 @@ public class StarterLayoutTest {
         }
         assertEquals(119 + 3, visible.size());
         StarterLayout layout = StarterLayout.resolve(0, 5, 2, visible, role -> null, pkg -> null);
-        int[] sizes = {21, 27, 8, 2, 13, 20, 17, 11, 2};
+        int[] sizes = {21, 27, 8, 2, 13, 20, 17, 11};
         assertEquals(sizes.length, layout.groups.size());
         for (int i = 0; i < sizes.length; i++) {
             StarterLayout.Group group = layout.groups.get(i);
             assertEquals(sizes[i], group.members.size());
             assertEquals(i, group.position);
-            assertEquals(i % 5, group.column(i, 5));
-            assertEquals(i / 5, group.row(i, 5));
-            if (i < 8) assertEquals(Arrays.asList(ClassicPresets.GROUPS[i]), group.members);
+            assertTrue(group.needsFolder());
+            assertEquals(Arrays.asList(ClassicPresets.GROUPS[i]), group.members);
         }
-        assertEquals(Arrays.asList("system/a", "system/c"), layout.groups.get(8).members);
+        assertEquals(8, layout.system.position);
+        assertEquals(Arrays.asList("system/a", "system/c"), layout.system.members);
+    }
+
+    @Test public void onlyTheSystemSingletonStartsAsAFolder() {
+        Map<String, Boolean> visible = new LinkedHashMap<>();
+        visible.put(ClassicPresets.GROUPS[2][0], true);
+        visible.put("system/a", true);
+        StarterLayout layout = StarterLayout.resolve(0, 5, 2, visible, role -> null, pkg -> null);
+        assertEquals(1, layout.groups.size());
+        assertFalse(layout.groups.get(0).needsFolder());
+        assertEquals(Arrays.asList("system/a"), layout.system.members);
+        assertTrue(layout.system.needsFolder());
     }
 
     private static StarterLayout dock(int slots, int drawer, String missing) {
@@ -61,7 +72,7 @@ public class StarterLayoutTest {
         StarterLayout phone = dock(5, 2, "MESSAGES");
         assertEquals(Arrays.asList(0, 3, 4), new ArrayList<>(phone.dock.keySet()));
         assertEquals(Arrays.asList("DIAL", "BROWSER", "CAMERA"), new ArrayList<>(phone.dock.values()));
-        assertEquals(Arrays.asList("EMAIL", "MUSIC", "GALLERY"), phone.groups.get(0).members);
+        assertEquals(Arrays.asList("EMAIL", "MUSIC", "GALLERY"), phone.system.members);
         StarterLayout tablet = dock(7, 3, null);
         assertEquals(Arrays.asList(0, 1, 2, 4, 5, 6), new ArrayList<>(tablet.dock.keySet()));
         assertEquals(Arrays.asList("MESSAGES", "EMAIL", "BROWSER", "MUSIC", "GALLERY", "CAMERA"),

@@ -53,7 +53,8 @@ final class WorkspaceStore {
             }
             // If the process died after commit but before clearing Launcher3's preference,
             // even a zero-match bootstrap has a durable companion screen.
-            if (defaults != null && pages.isEmpty() && isEmpty()) {
+            boolean bootstrap = defaults != null && pages.isEmpty() && isEmpty();
+            if (bootstrap) {
                 insertScreen(COMPANION);
                 pages.add(COMPANION);
                 for (Map.Entry<Integer, String> pin : defaults.dock.entrySet()) {
@@ -64,13 +65,17 @@ final class WorkspaceStore {
                 if (!defaults.groups.isEmpty()) {
                     long page = addPage();
                     pages.add(page);
-                    seed(defaults.groups, owner, page, profile.numColumns);
+                    // Keep h.xml coordinates until valid cells and overflow have been resolved.
+                    for (StarterLayout.Group group : defaults.groups) {
+                        seed(group, owner, page, group.position % 4, group.position / 4);
+                    }
                 }
             }
             List<Item> items = readItems();
             WorkspaceGrid grid = new WorkspaceGrid(profile.numColumns, profile.numRows,
                     profile.numHotseatIcons, profile.getAllAppsButtonRank(), pages, this::addPage);
             grid.place(items);
+            WorkspaceGrid.Vacancy vacancy = bootstrap ? grid.compactFirstUse() : null;
             for (Item item : items) {
                 if (!item.moved) continue;
                 ContentValues values = new ContentValues();
@@ -83,6 +88,11 @@ final class WorkspaceStore {
                         new String[]{Long.toString(item.id)}) != 1) {
                     throw new SQLiteException("Missing layout row");
                 }
+            }
+            if (bootstrap && !defaults.system.members.isEmpty()) {
+                // Never overwrite a full page or allocate onto the reserved companion screen.
+                if (vacancy == null) vacancy = new WorkspaceGrid.Vacancy(addPage(), 0, 0);
+                seed(defaults.system, owner, vacancy.page, vacancy.x, vacancy.y);
             }
             db.setTransactionSuccessful();
         } finally {
@@ -126,23 +136,18 @@ final class WorkspaceStore {
                 && DatabaseUtils.queryNumEntries(db, Favorites.TABLE_NAME) == 0;
     }
 
-    private void seed(List<StarterLayout.Group> groups, long owner, long page, int columns) {
-        String[] titles = context.getResources().getStringArray(R.array.starter_groups);
-        for (int index = 0; index < groups.size(); index++) {
-            StarterLayout.Group group = groups.get(index);
-            long parent = CONTAINER_DESKTOP;
-            int x = group.column(index, columns);
-            int y = group.row(index, columns);
-            if (group.members.size() > 1) {
-                parent = insert(owner, parent, page, x, y, 0, titles[group.position], null);
-            }
-            int rank = 0;
-            for (String key : group.members) {
-                boolean child = parent != CONTAINER_DESKTOP;
-                insert(owner, parent, child ? 0 : page, child ? rank % 3 : x,
-                        child ? (rank / 3) % 3 : y, rank, null, ComponentName.unflattenFromString(key));
-                rank++;
-            }
+    private void seed(StarterLayout.Group group, long owner, long page, int x, int y) {
+        long parent = CONTAINER_DESKTOP;
+        if (group.needsFolder()) {
+            String[] titles = context.getResources().getStringArray(R.array.starter_groups);
+            parent = insert(owner, parent, page, x, y, 0, titles[group.position], null);
+        }
+        int rank = 0;
+        for (String key : group.members) {
+            boolean child = parent != CONTAINER_DESKTOP;
+            insert(owner, parent, child ? 0 : page, child ? rank % 3 : x,
+                    child ? (rank / 3) % 3 : y, rank, null, ComponentName.unflattenFromString(key));
+            rank++;
         }
     }
 

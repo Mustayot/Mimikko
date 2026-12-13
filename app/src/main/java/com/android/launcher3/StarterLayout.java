@@ -27,19 +27,16 @@ final class StarterLayout {
             this.position = position;
         }
 
-        // P3.compact is first-use only. On narrower displays preserve the 4×2
-        // footprint for WorkspaceGrid's valid-cells-first overflow pass.
-        int column(int index, int columns) {
-            return columns < 4 ? position % 4 : index % columns;
-        }
-
-        int row(int index, int columns) {
-            return columns < 4 ? position / 4 : index / columns;
+        boolean needsFolder() {
+            // L3 adds System apps after parsing F. Even a singleton starts as a folder.
+            return members.size() > 1 || (members.size() == 1
+                    && position == ClassicPresets.GROUPS.length);
         }
     }
 
     final Map<Integer, String> dock = new LinkedHashMap<>();
     final List<Group> groups = new ArrayList<>();
+    final Group system = new Group(ClassicPresets.GROUPS.length);
 
     /** A chooser is not a default. Only one system activity may break a tie. */
     static String chooseHandler(String resolved, Map<String, Boolean> handlers) {
@@ -84,11 +81,9 @@ final class StarterLayout {
             }
             if (!group.members.isEmpty()) layout.groups.add(group);
         }
-        Group system = new Group(ClassicPresets.GROUPS.length);
         for (Map.Entry<String, Boolean> app : visible.entrySet()) {
-            if (app.getValue() && seen.add(app.getKey())) system.members.add(app.getKey());
+            if (app.getValue() && seen.add(app.getKey())) layout.system.members.add(app.getKey());
         }
-        if (!system.members.isEmpty()) layout.groups.add(system);
         return layout;
     }
 }

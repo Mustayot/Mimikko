@@ -205,6 +205,13 @@
     <string name="guide_initial_name">兽耳桌面2.7.6</string>
     <string name="guide_empty">桌面名称不能为空</string>
     <string name="guide_question">要设置为默认桌面吗？</string>
+    <string name="guide_hint">设置为默认桌面有更好的体验</string>
+    <string name="guide_role_label">身　　份</string>
+    <string name="guide_date_label">生　　日</string>
+    <string name="guide_name_label">名　　称</string>
+    <string name="guide_home_label">默认桌面</string>
+    <string name="guide_yes">是</string>
+    <string name="guide_no">否</string>
     <string name="guide_set">设置</string>
     <string name="guide_decline">不设置</string>
     <string name="guide_confirm">请阁下确认信息</string>

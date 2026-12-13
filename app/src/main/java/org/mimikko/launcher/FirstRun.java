@@ -4,6 +4,8 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -189,21 +191,17 @@ public final class FirstRun {
                 welcome(body);
                 break;
             case AGREEMENT:
-                line(body, R.string.guide_agreement);
-                line(body, R.string.guide_no_terms);
+                agreement(body);
                 break;
             case CAREER:
-                line(body, R.string.guide_identity);
-                choices(body, guide.career().ordinal(), 15, new int[]{R.string.guide_student,
-                        R.string.guide_office, R.string.guide_freelance},
-                        index -> guide.select(GuidePresenter.Career.values()[index]));
+                form(body, R.string.guide_identity, 0, choices(theme, guide.career().ordinal(), 15,
+                        new int[]{R.string.guide_student, R.string.guide_office, R.string.guide_freelance},
+                        index -> guide.select(GuidePresenter.Career.values()[index])));
                 break;
             case BIRTHDAY:
-                line(body, R.string.guide_date);
-                datePicker(body);
+                form(body, R.string.guide_date, 0, datePicker(theme));
                 break;
             case NAME:
-                line(body, R.string.guide_name);
                 name = new EditText(theme);
                 name.setSingleLine(true);
                 name.setFilters(new android.text.InputFilter[]{
@@ -211,29 +209,25 @@ public final class FirstRun {
                 name.setText(GuidePresenter.fieldValue(guide.name()));
                 name.setSelection(name.length());
                 name.setContentDescription(home.getString(R.string.guide_name));
-                name.setMinWidth(dp(129));
-                name.setGravity(Gravity.CENTER);
-                body.addView(name, WRAP_CONTENT, WRAP_CONTENT);
+                styleField(name, 25, new GuideSurface(GuideSurface.Kind.FIELD));
+                name.setPaddingRelative(dp(8), 0, 0, 0);
+                name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                form(body, R.string.guide_name, 0, name);
                 break;
             case DEFAULT:
-                line(body, R.string.guide_question);
-                choices(body, guide.wantsHome() ? 0 : 1, 10,
-                        new int[]{R.string.guide_set, R.string.guide_decline},
-                        index -> guide.select(index == 0));
+                form(body, R.string.guide_question, R.string.guide_hint,
+                        choices(theme, guide.wantsHome() ? 0 : 1, 10,
+                                new int[]{R.string.guide_set, R.string.guide_decline},
+                                index -> guide.select(index == 0)));
                 break;
             case CONFIRM:
-                line(body, R.string.guide_confirm);
-                line(body, new int[]{R.string.guide_student, R.string.guide_office,
-                        R.string.guide_soho}[guide.career().ordinal()]);
-                Calendar date = guide.birthday();
-                line(body, home.getString(R.string.guide_chosen_date, date.get(Calendar.YEAR),
-                        date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)));
-                line(body, guide.name());
-                line(body, guide.wantsHome() ? R.string.home_default : R.string.home_inactive);
+                form(body, R.string.guide_confirm, 0, confirmation(theme));
                 break;
             case LAST:
-                line(body, R.string.guide_welcome);
-                line(body, R.string.guide_check).setPadding(0, dp(3), 0, 0);
+                body.addView(GuideForm.title(theme, R.string.guide_welcome), WRAP_CONTENT, WRAP_CONTENT);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+                params.topMargin = dp(3);
+                body.addView(GuideForm.title(theme, R.string.guide_check), params);
                 callbacks.postDelayed(this::finish, GuidePresenter.FINISH_MS);
                 break;
         }
@@ -304,28 +298,69 @@ public final class FirstRun {
         }, GuidePresenter.LOGO_MS + 1200 + 700);
     }
 
-    private void datePicker(LinearLayout body) {
-        DatePicker picker = (DatePicker) View.inflate(body.getContext(), R.layout.guide_birthday, null);
+    private void agreement(LinearLayout body) {
+        Context context = body.getContext();
+        LinearLayout.LayoutParams heading = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        heading.setMarginStart(dp(20));
+        heading.topMargin = dp(30);
+        body.addView(GuideForm.heading(context, R.string.guide_agreement, 0, 10), heading);
+        TextView notice = new TextView(context);
+        notice.setText(R.string.guide_no_terms);
+        notice.setTextColor(Color.WHITE);
+        notice.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable panel = new GradientDrawable();
+        panel.setColor(0x34ffffff);
+        panel.setCornerRadius(dp(3));
+        notice.setBackground(panel);
+        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1);
+        content.setMargins(dp(15), dp(10), dp(15), dp(20));
+        body.addView(notice, content);
+    }
+
+    private void form(LinearLayout body, int label, int detail, View control) {
+        boolean summary = guide.page() == GuidePresenter.Page.CONFIRM;
+        int gap = guide.page() == GuidePresenter.Page.BIRTHDAY ? 10 : 15;
+        body.addView(new GuideForm(body.getContext(), label, detail, control, gap, summary),
+                MATCH_PARENT, MATCH_PARENT);
+    }
+
+    private DatePicker datePicker(Context context) {
+        DatePicker picker = (DatePicker) View.inflate(context, R.layout.guide_birthday, null);
+        // The platform spinner may need more than the L3 wheel's 120 dp. Never crop its controls.
+        picker.setMinimumHeight(dp(120));
         Calendar date = guide.birthday();
         picker.setMinDate(new java.util.GregorianCalendar(1900, Calendar.JANUARY, 1).getTimeInMillis());
         picker.setMaxDate(new java.util.GregorianCalendar(Calendar.getInstance().get(Calendar.YEAR),
                 Calendar.DECEMBER, 31).getTimeInMillis());
         picker.init(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH),
                 (view, year, month, day) -> guide.setBirthday(year, month, day));
-        body.addView(picker);
+        return picker;
     }
 
-    private void choices(LinearLayout body, int selected, int spacing, int[] labels,
-                         java.util.function.IntConsumer choose) {
-        RadioGroup group = new RadioGroup(body.getContext());
+    private void styleField(TextView view, int height, android.graphics.drawable.Drawable surface) {
+        view.setBackgroundTintList(null);
+        view.setBackground(surface);
+        view.setTextSize(14);
+        view.setTextColor(Color.WHITE);
+        view.setMinWidth(dp(129));
+        view.setMinHeight(dp(height));
+        view.setPadding(0, 0, 0, 0);
+    }
+
+    private RadioGroup choices(Context context, int selected, int spacing, int[] labels,
+                               java.util.function.IntConsumer choose) {
+        RadioGroup group = new RadioGroup(context);
+        group.setOrientation(RadioGroup.VERTICAL);
+        group.setGravity(Gravity.CENTER_HORIZONTAL);
         for (int i = 0; i < labels.length; i++) {
-            RadioButton item = new RadioButton(body.getContext());
+            RadioButton item = new RadioButton(context);
             item.setId(View.generateViewId());
             item.setText(labels[i]);
-            item.setMinWidth(dp(129));
-            item.setMinHeight(dp(29));
+            item.setButtonDrawable(null);
+            item.setGravity(Gravity.CENTER);
+            styleField(item, 29, GuideSurface.choice());
             RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
-            params.topMargin = dp(spacing);
+            if (i > 0) params.topMargin = dp(spacing);
             group.addView(item, params);
         }
         group.check(group.getChildAt(selected).getId());
@@ -333,7 +368,47 @@ public final class FirstRun {
             int index = view.indexOfChild(view.findViewById(id));
             if (index >= 0) choose.accept(index);
         });
-        body.addView(group);
+        return group;
+    }
+
+    private LinearLayout confirmation(Context context) {
+        LinearLayout panel = column(context);
+        panel.setBackground(new GuideSurface(GuideSurface.Kind.SUMMARY));
+        panel.setPaddingRelative(dp(10), dp(17), 0, dp(17));
+        panel.setMinimumWidth(dp(220));
+        Calendar date = guide.birthday();
+        int career = new int[]{R.string.guide_student, R.string.guide_office,
+                R.string.guide_soho}[guide.career().ordinal()];
+        row(panel, R.string.guide_role_label, home.getString(career));
+        row(panel, R.string.guide_date_label, home.getString(R.string.guide_chosen_date,
+                date.get(Calendar.YEAR), date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)));
+        row(panel, R.string.guide_name_label, guide.name());
+        // awl.ZQ: the presenter has already replaced intent with the actual resolved role.
+        row(panel, R.string.guide_home_label, home.getString(
+                guide.wantsHome() ? R.string.guide_yes : R.string.guide_no));
+        return panel;
+    }
+
+    private void row(LinearLayout panel, int label, String value) {
+        LinearLayout row = new LinearLayout(panel.getContext());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView key = new TextView(row.getContext());
+        key.setText(label);
+        key.setTextSize(14);
+        key.setTextColor(Color.WHITE);
+        key.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
+        keyParams.setMarginEnd(dp(20));
+        row.addView(key, keyParams);
+        TextView result = new TextView(row.getContext());
+        result.setText(value);
+        result.setTextSize(14);
+        result.setTextColor(Color.WHITE);
+        result.setGravity(Gravity.START);
+        row.addView(result, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        if (panel.getChildCount() != 0) params.topMargin = dp(10);
+        panel.addView(row, params);
     }
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.

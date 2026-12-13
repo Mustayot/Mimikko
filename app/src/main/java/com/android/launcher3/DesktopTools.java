@@ -4,11 +4,13 @@ import static com.android.launcher3.DesktopSnapshot.*;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
+import android.provider.Settings;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -27,8 +29,10 @@ import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ForkJoinPool;
 
-/** Private surface. The picker selects one local document; preview never applies it. */
+/** Private launcher settings and maintained local tools. */
 public final class DesktopTools extends Activity {
+    private static final String LOCAL_TOOLS = "local_tools";
+    private static final String SNAPSHOT_PANEL = "snapshot_panel";
     private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final String SCROLL_EFFECTS = "scroll_effects";
     private static final String DESKTOP_SIZING = "desktop_sizing";
@@ -52,6 +56,7 @@ public final class DesktopTools extends Activity {
         super.onCreate(saved);
         if (saved != null) pending = saved.getInt(PICKER);
         ScrollView scroll = new ScrollView(this);
+        scroll.setId(R.id.launcher_settings_scroll_area);
         scroll.setFitsSystemWindows(true);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -76,9 +81,14 @@ public final class DesktopTools extends Activity {
         boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);
         boolean effects = getIntent().getBooleanExtra(SCROLL_EFFECTS, false);
         boolean sizing = getIntent().getBooleanExtra(DESKTOP_SIZING, false);
+        boolean localTools = getIntent().getBooleanExtra(LOCAL_TOOLS, false);
+        boolean snapshotPanel = getIntent().getBooleanExtra(SNAPSHOT_PANEL, false);
         heading.setText(drawer ? R.string.drawer_layout_title
                 : effects ? R.string.scroll_settings
-                : sizing ? R.string.desktop_sizing_title : R.string.desktop_tools);
+                : sizing ? R.string.desktop_sizing_title
+                : snapshotPanel ? R.string.launcher_settings_backups
+                : localTools ? R.string.desktop_tools : R.string.launcher_settings_title);
+        LauncherSettingsMenu.markHeading(heading);
         heading.setTextSize(26);
         heading.setTextColor(0xff45243d);
         body.addView(heading);
@@ -100,26 +110,70 @@ public final class DesktopTools extends Activity {
             return;
         }
 
-        button(R.string.style_title, this::settings);
-        button(R.string.desktop_sizing_title, () -> startActivity(
-                new Intent(this, DesktopTools.class).putExtra(DESKTOP_SIZING, true)));
-        button(R.string.drawer_layout_title, () -> startActivity(
-                new Intent(this, DesktopTools.class).putExtra(DRAWER_LAYOUT, true)));
-        button(R.string.scroll_settings, () -> startActivity(
-                new Intent(this, DesktopTools.class).putExtra(SCROLL_EFFECTS, true)));
-        button(R.string.home_menu_settings_title, () -> HomeMenuSettings.open(this, () -> {}));
-        button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
-        button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
-        button(R.string.desktop_save, () -> choose(null));
-        button(R.string.desktop_load, () -> pick(LOAD));
-        button(R.string.task_settings, () -> {
-            try {
-                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
-            } catch (RuntimeException unavailable) {
-                message(R.string.tool_unavailable);
-            }
-        });
+        if (!localTools && !snapshotPanel) {
+            LauncherSettingsMenu.bind(this, body, this::openSetting);
+            return;
+        }
+
+        if (snapshotPanel) {
+            button(R.string.desktop_save, () -> choose(null));
+            button(R.string.desktop_load, () -> pick(LOAD));
+        } else {
+            button(R.string.style_title, this::settings);
+            button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
+            button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
+            button(R.string.task_settings, () -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
+                } catch (RuntimeException unavailable) {
+                    message(R.string.tool_unavailable);
+                }
+            });
+        }
         button(android.R.string.cancel, this::finish);
+    }
+
+    private void openSetting(LauncherSettingsMenu.Action action) {
+        if (working || isFinishing() || isDestroyed()) return;
+        switch (action) {
+            case ICONS:
+                openPanel(DESKTOP_SIZING);
+                break;
+            case DRAWER:
+                openPanel(DRAWER_LAYOUT);
+                break;
+            case SCROLL:
+                openPanel(SCROLL_EFFECTS);
+                break;
+            case SHORTCUTS:
+                HomeMenuSettings.open(this, () -> {});
+                break;
+            case DEFAULT_HOME:
+                openSystem(new Intent(Settings.ACTION_HOME_SETTINGS));
+                break;
+            case BACKUPS:
+                openPanel(SNAPSHOT_PANEL);
+                break;
+            case APP_INFO:
+                openSystem(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(Uri.fromParts("package", getPackageName(), null)));
+                break;
+            case TOOLS:
+                openPanel(LOCAL_TOOLS);
+                break;
+        }
+    }
+
+    private void openPanel(String panel) {
+        startActivity(new Intent(this, DesktopTools.class).putExtra(panel, true));
+    }
+
+    private void openSystem(Intent intent) {
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            message(R.string.tool_unavailable);
+        }
     }
 
     private void button(int title, Runnable action) {

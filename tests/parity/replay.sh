@@ -43,10 +43,23 @@ mkdir "$base"
 git archive HEAD^1 -- app gradle gradlew gradlew.bat settings.gradle gradle.properties \
     tools/build tools/verification tests/device experiments/launcher3 experiments/gradle-recovery/scripts | tar -x -C "$base"
 sdkmanager "platforms;android-35" "build-tools;35.0.0" > "$work/build-sdk.log"
-for source in "$base" "$PWD"; do
-    echo "Assembling clean debug target"
+df -h --output=avail "$work" 2>/dev/null || true
+for source in "$PWD" "$base"; do
+    if [[ "$source" == "$base" ]]; then
+        echo "Assembling base"
+        mkdir -p "$base/.gradle"
+        cp -R .gradle/home-inputs "$base/.gradle/"
+        cp gradle/wrapper/gradle-wrapper.jar "$base/gradle/wrapper/"
+    else
+        echo "Assembling candidate"
+    fi
     (cd "$source" && ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug) \
-        > "$work/build.log" 2>&1 || { echo "Debug assembly failed"; exit 1; }
+        > "$work/build.log" 2>&1 || {
+        status=$?
+        python3 -B tools/verification/home_failure.py gradle "$status" "$work/build.log"
+        grep -oE '(OSError|PermissionError|FileNotFoundError|ValueError|CalledProcessError|HTTPError|PinnedInputFetchError|No space left on device|Permission denied|No such file or directory|[Ee]rror [0-9]{3}|prepare_home.py", line [0-9]+)' "$work/build.log" | tail -8 || true
+        exit "$status"
+    }
 done
 replay base "$base/$apk"
 replay candidate "$apk"

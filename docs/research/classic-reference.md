@@ -19,6 +19,8 @@
 
 The [surface index](classic-surfaces.md) gives stable, individual keys for the patched manifest, settings, menu controls, public and private resources and service declarations. These leads include journeys absent from the candidate matrix. Verify against L1 before treating any as original. A static key can lead to many screens or none; discover unmapped states independently.
 
+[Core screen comparison](core-screen-parity.md) traces M46/M56, M143.0–7, M144, P1–P3, P6, P9 and settings branches against the maintained app. These are L3 navigation and layout probes, not verified L1 defaults.
+
 ## Prioritized gap map
 
 [reported] Engineering cut: [#19](https://github.com/Mustayot/Mimikko/pull/19) through [#30](https://github.com/Mustayot/Mimikko/pull/30) on the pinned main above. See [candidate evidence and limitations](recovery-status.md#integrated-candidate) for what actually ran. All keys below inherit L1 default UNKNOWN, L1/L3/candidate runtime NOT_RUN and fidelity BLOCKED unless stated otherwise. [inferred] Routing and probes are proposed checks. Each semicolon-separated case requires its own result, not one aggregate pass. #33 joins all visible states; #18 repeats the complete set together.

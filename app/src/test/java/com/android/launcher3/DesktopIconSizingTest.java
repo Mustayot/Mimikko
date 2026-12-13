@@ -30,10 +30,10 @@ public class DesktopIconSizingTest {
     @Test public void emptyCellsAndHiddenNativeLabelsDoNotInventText() {
         DesktopIconSizing scale = new DesktopIconSizing(125, 125);
         assertEquals(0, scale.fit(54, 13, 8, 0, 0, 1.2f).icon);
-        DesktopIconSizing.Metrics hotseat = scale.fit(54, 0, 8, 56, 48, 1.2f);
-        assertEquals(0, hotseat.label);
-        assertEquals(0, hotseat.padding);
-        assertEquals(48, hotseat.icon);
+        DesktopIconSizing.Metrics iconOnly = scale.fit(54, 0, 8, 56, 48, 1.2f);
+        assertEquals(0, iconOnly.label);
+        assertEquals(0, iconOnly.padding);
+        assertEquals(48, iconOnly.icon);
     }
 
     @Test public void persistedInvalidScalesReturnToSourceDefaultRatherThanOversizing() {

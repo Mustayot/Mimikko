@@ -261,33 +261,34 @@ index 3ee6e51..859aeb7 100644
 @@ -86,0 +87 @@ public abstract class BaseRecyclerView extends RecyclerView
 +        if (!mScrollbar.isShown()) return false;
 diff --git a/src/com/android/launcher3/BubbleTextView.java b/src/com/android/launcher3/BubbleTextView.java
-index ac842f9..c8b27ea 100644
+index ac842f9..06ffd91 100644
 --- a/src/com/android/launcher3/BubbleTextView.java
 +++ b/src/com/android/launcher3/BubbleTextView.java
-@@ -83 +83,7 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -83 +83,8 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 -    private final int mIconSize;
 +    private final int mDefaultIconSize;
-+    private final boolean mDesktopSizingDisplay;
++    private final int mDesktopSizingDisplay;
++    private boolean mDesktopSizeApplied;
 +    private final int mDesktopBaseLabel;
 +    private final int mDesktopBasePadding;
 +    private final float mDesktopFontHeight;
 +    private final boolean mDrawerDisplay;
 +    private int mIconSize;
-@@ -168,2 +174,10 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -168,2 +175,10 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 -        mIconSize = a.getDimensionPixelSize(R.styleable.BubbleTextView_iconSizeOverride,
 -                defaultIconSize);
 +        mDrawerDisplay = display == DISPLAY_ALL_APPS && !mLayoutHorizontal;
 +        mDefaultIconSize = mIconSize = a.getDimensionPixelSize(
 +                R.styleable.BubbleTextView_iconSizeOverride, defaultIconSize);
-+        mDesktopSizingDisplay = !mLayoutHorizontal && (display == DISPLAY_WORKSPACE
-+                || display == DISPLAY_FOLDER) && !a.hasValue(R.styleable.BubbleTextView_iconSizeOverride);
++        mDesktopSizingDisplay = !mLayoutHorizontal
++                && !a.hasValue(R.styleable.BubbleTextView_iconSizeOverride) ? display : -1;
 +        mDesktopBaseLabel = Math.round(getTextSize());
 +        mDesktopBasePadding = getCompoundDrawablePadding();
 +        Paint.FontMetrics initialFont = getPaint().getFontMetrics();
 +        mDesktopFontHeight = mDesktopBaseLabel > 0
 +                ? (initialFont.bottom - initialFont.top) / mDesktopBaseLabel : 1f;
-@@ -418,0 +433,12 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
-+        DesktopIconSizing desktop = mDesktopSizingDisplay
+@@ -418,0 +434,17 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
++        DesktopIconSizing desktop = isDesktopSizingTarget()
 +                ? mLauncher.desktopIconSizing() : DesktopIconSizing.NORMAL;
 +        boolean fitDesktop = !desktop.equals(DesktopIconSizing.NORMAL);
 +        if (mDrawerDisplay && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
@@ -298,14 +299,31 @@ index ac842f9..c8b27ea 100644
 +            }
 +        } else if (fitDesktop) {
 +            updateDesktopSizing(desktop, widthMeasureSpec, heightMeasureSpec);
++            mDesktopSizeApplied = true;
++        } else if (mDesktopSizeApplied) {
++            // A live shortcut can be reused after moving between workspace and dock.
++            setDesktopMetrics(mDefaultIconSize, mDesktopBaseLabel, mDesktopBasePadding);
++            mDesktopSizeApplied = false;
 +        }
-@@ -424,2 +450,3 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -424,2 +456,3 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
 -            setPadding(getPaddingLeft(), (height - cellHeightPx) / 2, getPaddingRight(),
 -                    getPaddingBottom());
 +            int top = fitDesktop ? Math.max(0, (height - getPaddingBottom() - cellHeightPx) / 2)
 +                    : (height - cellHeightPx) / 2;
 +            setPadding(getPaddingLeft(), top, getPaddingRight(), getPaddingBottom());
-@@ -429,0 +457,28 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
+@@ -429,0 +463,44 @@ public class BubbleTextView extends TextView implements ItemInfoUpdateReceiver {
++    private boolean isDesktopSizingTarget() {
++        if (mDesktopSizingDisplay != DISPLAY_WORKSPACE && mDesktopSizingDisplay != DISPLAY_FOLDER) {
++            return false;
++        }
++        // Closed FolderIcon names have no app drawable; their parent owns separate metrics.
++        Object tag = getTag();
++        if (getParent() instanceof FolderIcon || !(tag instanceof ShortcutInfo)) return false;
++        long container = ((ShortcutInfo) tag).container;
++        return mDesktopSizingDisplay == DISPLAY_WORKSPACE
++                ? container == LauncherSettings.Favorites.CONTAINER_DESKTOP : container >= 0;
++    }
++
 +    private void updateDesktopSizing(DesktopIconSizing sizing, int widthSpec, int heightSpec) {
 +        int sidePadding = getPaddingLeft() + getPaddingRight();
 +        int verticalPadding = getPaddingBottom() + (mCenterVertically ? 0 : getPaddingTop());
@@ -313,9 +331,13 @@ index ac842f9..c8b27ea 100644
 +        DesktopIconSizing.Metrics fit = sizing.fit(mDefaultIconSize, label ? mDesktopBaseLabel : 0,
 +                mDesktopBasePadding, availableCellDimension(widthSpec, sidePadding),
 +                availableCellDimension(heightSpec, verticalPadding), mDesktopFontHeight);
-+        setMeasuredIconSize(fit.icon);
-+        if (getTextSize() != fit.label) setTextSize(TypedValue.COMPLEX_UNIT_PX, fit.label);
-+        if (getCompoundDrawablePadding() != fit.padding) setCompoundDrawablePadding(fit.padding);
++        setDesktopMetrics(fit.icon, fit.label, fit.padding);
++    }
++
++    private void setDesktopMetrics(int icon, int label, int padding) {
++        setMeasuredIconSize(icon);
++        if (getTextSize() != label) setTextSize(TypedValue.COMPLEX_UNIT_PX, label);
++        if (getCompoundDrawablePadding() != padding) setCompoundDrawablePadding(padding);
 +    }
 +
 +    private static int availableCellDimension(int spec, int padding) {

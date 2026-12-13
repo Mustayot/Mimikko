@@ -15,8 +15,9 @@ import ci
 L1 = "upstream/official-2.7.6.apk"
 PREFIX = "assets/servants/"
 # L3 ServantInitUtils and bkw; sizes from the tracked directory records.
+PACKAGE = PREFIX + "acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip"
 EXPECTED = {
-    PREFIX + "acfc5434-a131-4cb9-855f-88d6ac07fe3a.zip": 49705224,
+    PACKAGE: 49705224,
     PREFIX + "servant_model.hitarea.json": 976,
     PREFIX + "servant_model.physics.json": 5136,
 }
@@ -63,15 +64,18 @@ def compare(left, right):
     ci.require(libs == other, "Native library paths differ")
     ci.require(all(official[name][0] == patched[name][0] for name in EXPECTED),
                "Outer character CRC fields differ")
-    return sum(official[name][1:] == patched[name][1:] for name in EXPECTED)
+    return tuple((official[name][1] == patched[name][1], official[name][2] == patched[name][2])
+                 for name in EXPECTED)
 
 
 class CharacterRecords(unittest.TestCase):
     def test_outer_records(self):
         with patch.object(ZipFile, "open", side_effect=AssertionError("Member access forbidden")):
-            same = compare(pinned(L1), pinned(ci.BASELINE))
+            flags = compare(pinned(L1), pinned(ci.BASELINE))
+        for label, (method, size) in zip(("initializer", "hit fallback", "physics fallback"), flags):
+            print(f"L1/L3 {label}: same compression method={method}, same packed size={size}")
         print("L1/L3: three character paths, sizes and CRC fields agree;"
-              f" {same}/3 matching compression method and packed size;"
+              f" {flags.count((True, True))}/3 matching compression method and packed size;"
               " same five library paths per ABI (armeabi-v7a, x86)")
 
     def test_reject_ambiguous_or_changed_records(self):
@@ -85,7 +89,7 @@ class CharacterRecords(unittest.TestCase):
         entries.extend(record(f"lib/{abi}/{i}.so", 1)
                        for abi, count in NATIVE.items() for i in range(count))
         positive = bounded_records(entries)
-        self.assertEqual(compare(positive, bounded_records(reversed(entries))), 3)
+        self.assertEqual(compare(positive, bounded_records(reversed(entries))), ((True, True),) * 3)
         for bad in (entries[1:], entries[:-1], entries + entries[:1], entries + entries[-1:],
                     entries + [record(PREFIX + "unknown", 1)],
                     entries + [record("lib/arm64-v8a/extra.so", 1)],
@@ -93,7 +97,7 @@ class CharacterRecords(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 bounded_records(bad)
         entries[1].compress_size -= 1
-        self.assertEqual(compare(positive, bounded_records(entries)), 2)
+        self.assertEqual(compare(positive, bounded_records(entries))[1], (True, False))
         entries[1].CRC ^= 1
         with self.assertRaises(SystemExit):
             compare(positive, bounded_records(entries))

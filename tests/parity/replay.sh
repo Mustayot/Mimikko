@@ -11,7 +11,10 @@ apk=app/build/outputs/apk/debug/app-debug.apk
 
 replay() {
     echo "Starting isolated $1 pass"
+    export ANDROID_AVD_HOME="$work/avds"
+    mkdir -p "$ANDROID_AVD_HOME"
     echo no | avdmanager create avd -n "$1" -k "$image" > "$work/avd.log"
+    test -s "$ANDROID_AVD_HOME/$1.ini"
     sudo unshare --net bash -eu -c '
         ip link set lo up
         test "$(ip -o link show | wc -l)" = 1

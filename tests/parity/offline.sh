@@ -5,7 +5,7 @@ name=$2
 apk=$3
 test "$(ip -o link show | wc -l)" = 1
 export ANDROID_SERIAL=emulator-5554
-export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$work/avds"
 "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
     -no-boot-anim -gpu swiftshader -skin 1080x1920 -prop persist.sys.locale=zh-CN \
     > "$work/emulator.log" 2>&1 &

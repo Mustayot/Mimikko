@@ -23,7 +23,9 @@ class Policy(unittest.TestCase):
         if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
             parent = subprocess.check_output(["git", "rev-parse", "HEAD^1"], text=True).strip()
             event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
-            self.assertEqual(parent, event["pull_request"]["base"]["sha"])
+            # A concurrent merge can advance main between webhook and merge creation.
+            head = subprocess.check_output(["git", "rev-parse", "HEAD^2"], text=True).strip()
+            self.assertEqual(head, event["pull_request"]["head"]["sha"])
             if subprocess.check_output(["git", "ls-tree", parent, "--", parity.PLAN]):
                 old = subprocess.check_output(["git", "show", parent + ":" + parity.PLAN])
                 parity.unchanged(parity.load_plan(old), plan)

@@ -19,7 +19,7 @@ public class LauncherSettingsMenuTest {
 
     @Test public void systemAndApplicationAreSeparateFromMaintainedUtilityFooter() {
         assertEquals(Arrays.asList(DEFAULT_HOME, BACKUPS), actionsIn(SYSTEM));
-        assertEquals(Collections.singletonList(APP_INFO), actionsIn(APP));
+        assertEquals(Arrays.asList(APP_INFO, ABOUT), actionsIn(APP));
         assertEquals(Collections.singletonList(TOOLS), actionsIn(FOOTER));
         assertEquals(0, FOOTER.title);
     }

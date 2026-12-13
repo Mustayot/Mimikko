@@ -4,6 +4,8 @@ import static com.android.launcher3.DesktopSnapshot.*;
 
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.content.pm.LauncherActivityInfo;
+import android.content.pm.LauncherApps;
 import android.graphics.drawable.ColorDrawable;
 import android.os.UserHandle;
 import android.view.Gravity;
@@ -23,7 +25,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
 public final class WorkspaceMenu {
@@ -36,6 +37,7 @@ public final class WorkspaceMenu {
     private final SharedPreferences prefs;
     private final UserManagerCompat users;
     private final DrawerCatalog<AppInfo> catalog;
+    private final HiddenAppsUi hider;
     private AlertDialog dialog;
     final HomeMenuTouch touch;
 
@@ -47,6 +49,8 @@ public final class WorkspaceMenu {
         prefs = Utilities.getPrefs(home);
         users = UserManagerCompat.getInstance(home);
         catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
+        hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
+                this::canShowHiddenApp, this::isExactLaunchable, this::publish);
     }
 
     public static boolean reverse(Launcher launcher) {
@@ -93,6 +97,7 @@ public final class WorkspaceMenu {
     }
 
     private String key(AppInfo app) {
+        if (app.user == null || app.componentName == null) return null;
         return DrawerCatalog.key(users.getSerialNumberForUser(app.user),
                 app.componentName.flattenToString());
     }
@@ -102,9 +107,11 @@ public final class WorkspaceMenu {
         if (reset) catalog.clear();
         Map<UserHandle, Boolean> available = new HashMap<>();
         for (AppInfo app : apps) {
+            String key = key(app);
+            if (key == null) continue;
             boolean enabled = !removed && available.computeIfAbsent(app.user,
                     user -> !users.isQuietModeEnabled(user) && users.isUserUnlocked(user));
-            catalog.update(key(app), enabled ? app : null);
+            catalog.update(key, enabled ? app : null);
         }
         publish();
     }
@@ -117,6 +124,7 @@ public final class WorkspaceMenu {
     void dismiss() {
         touch.cancel();
         discovery.dismiss();
+        hider.dismiss();
         if (dialog != null) {
             dialog.dismiss();
             dialog = null;
@@ -212,30 +220,35 @@ public final class WorkspaceMenu {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
+    private boolean canShowHiddenApp(AppInfo app) {
+        if (app.componentName == null || app.user == null || app.isDisabled != 0
+                || app instanceof PromiseAppInfo) return false;
+        try {
+            return !users.isQuietModeEnabled(app.user) && users.isUserUnlocked(app.user);
+        } catch (SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    private boolean isExactLaunchable(AppInfo app) {
+        if (!canShowHiddenApp(app)) return false;
+        try {
+            LauncherApps launcherApps = home.getSystemService(LauncherApps.class);
+            if (launcherApps == null) return false;
+            for (LauncherActivityInfo item : launcherApps.getActivityList(
+                    app.componentName.getPackageName(), app.user)) {
+                if (app.user.equals(item.getUser()) && app.componentName.equals(item.getComponentName())) {
+                    return true;
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+        return false;
+    }
+
     void showHiddenChoices() {
-        List<AppInfo> apps = catalog.editable();
-        if (apps.isEmpty()) {
-            Toast.makeText(home, R.string.menu_empty, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Collections.sort(apps, new AppInfoComparator(home));
-        Set<String> saved = catalog.snapshot();
-        boolean[] checked = new boolean[apps.size()];
-        String[] keys = new String[apps.size()];
-        String[] labels = new String[apps.size()];
-        for (int i = 0; i < apps.size(); i++) {
-            AppInfo app = apps.get(i);
-            keys[i] = key(app);
-            checked[i] = saved.contains(keys[i]);
-            CharSequence title = app.contentDescription == null ? app.title : app.contentDescription;
-            labels[i] = title + "\n" + app.componentName.flattenToShortString();
-        }
-        dialog = new AlertDialog.Builder(home).setTitle(R.string.menu_hide_help)
-                .setMultiChoiceItems(labels, checked, (d, i, value) -> checked[i] = value)
-                .setPositiveButton(android.R.string.ok, (d, which) -> {
-                    for (int i = 0; i < keys.length; i++) catalog.hide(keys[i], checked[i]);
-                    prefs.edit().putStringSet(HIDDEN, catalog.snapshot()).apply();
-                    publish();
-                }).setNegativeButton(android.R.string.cancel, null).show();
+        dismiss();
+        hider.show();
     }
 }

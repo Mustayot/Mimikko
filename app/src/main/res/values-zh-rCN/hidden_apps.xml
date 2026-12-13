@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hider_setup">设定隐藏应用密码</string>
+    <string name="hider_pattern_minimum">至少连接三个点。</string>
+    <string name="hider_confirm">再次输入隐藏应用密码</string>
+    <string name="hider_previous">输入原隐藏应用密码</string>
+    <string name="hider_enter_pattern">请绘制您的隐藏应用密码</string>
+    <string name="hider_enter_pin">请输入您的隐藏应用密码</string>
+    <string name="hider_previous_pattern">请绘制原密码以更换解锁方式</string>
+    <string name="hider_previous_pin">请输入原密码以更换解锁方式</string>
+    <string name="hider_use_pattern">切换为图案解锁</string>
+    <string name="hider_use_pin">切换为数字解锁</string>
+    <string name="hider_cancel_change">放弃修改</string>
+    <string name="hider_change">修改密码</string>
+    <string name="hider_delete_digit">删除</string>
+    <string name="hider_mask_empty">已输入 0 项</string>
+    <string name="hider_mask">已输入 %1$d 项</string>
+    <string name="hider_pattern_buttons">使用图案按钮</string>
+    <string name="hider_confirm_pattern">提交图案</string>
+    <string name="hider_draw_pattern">绘制图案</string>
+    <string name="hider_checking">正在验证…</string>
+    <string name="hider_unavailable">隐藏应用暂不可用，应用选择未更改。</string>
+    <string name="hider_retry">输入不匹配或不完整，请重试。</string>
+    <string name="hider_updated">密码已保存，请解锁后继续。</string>
+    <string name="hider_close">关闭</string>
+    <string name="hider_add">添加隐藏应用</string>
+    <string name="hider_empty">没有可用的隐藏应用</string>
+    <string name="hider_restore">恢复显示</string>
+</resources>

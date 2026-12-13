@@ -1,0 +1,110 @@
+package org.mimikko.launcher;
+
+import java.util.Date;
+import java.util.GregorianCalendar;
+
+/** Host doubles for three reviewed L3 methods only. Not an Android implementation. */
+final class GuideProbe {
+    static class View {
+        int visibility = -1;
+        float x, y, alpha;
+
+        int getWidth() { return 240; }
+        void setVisibility(int value) { visibility = value; }
+        void setTranslationX(float value) { x = value; }
+        void setTranslationY(float value) { y = value; }
+        void setAlpha(float value) { alpha = value; }
+    }
+
+    static final class AnimationDrawable {
+        private boolean started;
+        int frames;
+        void start() { started = true; }
+        int getNumberOfFrames() {
+            if (!started) throw new AssertionError("unstarted frame sequence");
+            return frames;
+        }
+    }
+
+    static final class Handler {
+        static long delay;
+        void postDelayed(Runnable task, long millis) {
+            delay = millis;
+            task.run();
+        }
+    }
+
+    static final class awf {
+        static final class j { static int guide_logo_duration; }
+        static final class m { static int text_luancher_name, dateformat_date_with_year_zh; }
+    }
+
+    static final class awq {
+        final View bYK = new View();
+        final awq bYI = this;
+        final AnimationDrawable logo = new AnimationDrawable();
+        int starts, reads, duration;
+
+        Object getDrawable() { reads++; return logo; }
+        awq getResources() { return this; }
+        int getInteger(int key) { return duration; }
+        void ado() { starts++; }
+
+        // INSERT startWelcomeLogo
+    }
+
+    enum Career { STUDENT, OFFICE, SOHO }
+    static final class yt<T> {
+        final T value;
+        yt(T value) { this.value = value; }
+    }
+    static final class yw {
+        yt<String> B(String key, String value) { return new yt<>(value); }
+        yt<Boolean> a(String key, Boolean value) { return new yt<>(value); }
+        <E extends Enum<E>> yt<E> a(String key, E value, Class<E> type) {
+            if (!"key_career".equals(key) || type != Career.class) throw new AssertionError();
+            return new yt<>(type.cast(value));
+        }
+    }
+    static final class bjn { static String cYh, cYc; }
+    static final class bgs { static String a(Date date, String format) { return ""; } }
+
+    static final class aws {
+        final aws mContext = this;
+        yt<String> bZc, bZe;
+        yt<Career> bZd;
+        yt<Boolean> bZf;
+        String getString(int key) { return ""; }
+
+        // INSERT bindGuidePreferences
+    }
+
+    // INSERT transformGuidePage
+
+    public static void main(String[] args) {
+        for (int[] sample : new int[][]{{18, 40}, {1, 0}, {3, 75}, {0, 40}, {2, Integer.MAX_VALUE}}) {
+            awq welcome = new awq();
+            welcome.logo.frames = sample[0];
+            welcome.duration = sample[1];
+            welcome.startWelcomeLogo();
+            if (welcome.reads != 1 || welcome.bYK.visibility != 0 || welcome.starts != 1
+                    || Handler.delay != GuidePresenter.logoDuration(sample[1], sample[0])) {
+                throw new AssertionError("welcome");
+            }
+        }
+        aws defaults = new aws();
+        defaults.bindGuidePreferences(new yw());
+        GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2026, 0, 1), "");
+        if (defaults.bZd.value != Career.STUDENT || !guide.career().name().equals(defaults.bZd.value.name())
+                || defaults.bZf.value) throw new AssertionError("preferences");
+
+        for (int i = -1024; i <= 1024; i++) {
+            float offset = i / 1024f;
+            View page = new View();
+            transformGuidePage(page, offset);
+            if (page.visibility != (GuidePresenter.visible(offset) ? 0 : 4)
+                    || page.alpha != GuidePresenter.alpha(offset) || page.y != GuidePresenter.lift(offset)
+                    || page.x != -page.getWidth() * offset) throw new AssertionError("transform");
+        }
+    }
+}

@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
+
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
 
 - Recover [clear, ten-minute snooze and cancellation](app/README.md#desktop-tools-runtime-record) as private reminder actions without requesting full-screen access.

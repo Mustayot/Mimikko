@@ -16,6 +16,7 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.LauncherInfoEditor;
 import org.mimikko.launcher.companion.CompanionState.Bird;
 import org.mimikko.launcher.companion.CompanionState.Event;
 import org.mimikko.launcher.companion.CompanionState.Item;
@@ -339,7 +340,9 @@ final class CompanionPanel {
                     String nick = nickname.getText().toString().trim();
                     Item avatar = moon.isChecked() ? Item.MOON : Item.SUN;
                     submit(() -> store.edit(display, avatar, bird.character, nick), null);
-                }).show();
+                }).create();
+        LauncherInfoEditor.attach(box, dialog, WORKER);
+        dialog.show();
     }
 
     void dispose() {

@@ -1,0 +1,33 @@
+# 0012: Recover original first-party implementation before rewriting
+
+- Status: Proposed for maintainer review
+- Date: 2026-12-13
+- Supersedes: [ADR 0008](0008-reconstruction-route.md) for first-party implementation strategy (decisions 1–4); retains its historical measurements and resource-identity requirements as refined by [ADR 0011](0011-source-resource-boundary.md).
+- Related: #7, #31, #40, #41, #32.
+
+## Context
+
+Official classic 2.7.6 user-visible fidelity is the minimum deliverable. The upstream Launcher3 base is useful, but the original first-party layer must not be replaced by independently designed behavior by default. ADR 0008 measured substantial decompiler defects and dependency-closure errors. Its 252/355 sample result is not a complete source build; neither it nor the successful hybrid packaging probe compares the total effort or fidelity of source recovery versus independent implementation. Existing name maps and the indexed v19 Java/Smali offer a starting point, not proof of parity. Official code and resource differences remain to be checked under #31.
+
+## Decision
+
+1. Keep the maintained Launcher3 base and functioning infrastructure where useful. Recover first-party code from the original implementation by default. Reuse permitted original source bodies after repairing decompiler defects and dependencies, using the Smali/DEX control flow as the authority when Java is missing or wrong. Preserve behavior, including failure paths, defaults, ordering, side effects and persistence. Restore permitted original XML and resources rather than designing substitutes.
+2. Prefer exact identified upstream dependencies where compatible and permitted. Replace incompatible dependencies or service/platform boundaries with narrowly scoped adaptations; preserve original user-visible semantics and the non-commercial, independent-operation requirements. Locally unavailable server logic is not recoverable merely from a client stub.
+3. Maintain reusable, versioned symbol mappings keyed by DEX descriptors and member signatures. Distinguish confirmed original names, inferred semantic aliases and unknowns. Use existing mapping tools, cross-version matching, reference metadata and deterministic remapping; AI may propose aliases or repairs, but mappings and semantic changes must be reviewed and tested. Check overloads, overrides, reflection, JNI, serialization and resource identity before applying renames.
+4. Permit bounded batch or whole-tree analysis, symbol recovery, automated repair and compilation experiments in isolated scratch workspaces where they accelerate product recovery. Do not make exhaustive deobfuscation or a complete legacy-tree build a prerequisite for delivering a journey. Do not commit another generated vendor tree. Promote only individually reviewed, permitted and maintainable recovered code into the app; raw generated reference remains reference. If direct recovery is demonstrably impractical, port the original control flow from Smali and resources; independently reimplement only the necessary remainder with evidence and tests.
+5. Use a narrow mixed-source/bytecode or runtime bridge when evidence supports it, subject to ADR 0011 resource reconciliation and applicable material permissions. A larger architectural change is permitted if measured compatibility, fidelity or maintenance benefits justify it. Preserve the baseline and existing useful work; no automatic rollback or parallel competing launcher.
+6. Deliver working product slices in the order of #7, beginning with #40. Use L1 official observations/static inputs first; use v19 static leads provisionally with explicit version and retest records. Missing device/reference evidence blocks the affected final acceptance, not supported reversible implementation. Missing use permission blocks the affected material integration, not independent authorized work.
+
+## Verification and promotion
+
+For #40, recover at least one original class or method where feasible and restore one missing/decompiler-failed behavior from its bytecode where the evidence supports it. Record the descriptor/signature, original version, relevant branch/resource references, repair method, build/test result and unresolved differences. Use this actual product slice to evaluate recovery cost and fidelity; do not stop at a route report. Compare original and candidate runtime when available. Compile and test each integration, including negative branches, and preserve the #31 ledger and #18 final acceptance gates. A successful build, fixture or mapping count is not parity.
+
+## Boundaries
+
+No change to the frozen baseline, tracking exceptions, applicable license/authorization requirements, confidentiality, signing or release policy. No protected extraction, access-control circumvention, unapproved vendor payload copies or publication. The source-only resource boundary remains intact until a justified integration decision changes it. Do not misrepresent inferred symbols as original names or untested behavior as an observed match.
+
+## Sources
+
+- [ADR 0008](0008-reconstruction-route.md), [ADR 0011](0011-source-resource-boundary.md), [ADR 0009](0009-track-the-build-inputs-in-the-private-remote.md).
+- [Source recovery pipeline](../research/source-recovery-pipeline.md), [semantic map coverage](../research/semantic-map-coverage.md), [reference ledger](../research/classic-reference.md).
+- [Product vision](../product/vision.md), [agent workflow](../development/agent-workflow.md).

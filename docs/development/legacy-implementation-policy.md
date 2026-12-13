@@ -108,11 +108,11 @@ project's rule is that nothing which is the only copy of a fact gets removed
 
 The [patched lineage](../research/version-lineage.md) ends at v19. Rebuild it for comparison, not as a delivery vehicle. The project does not hold the historical signing key [reported]. Its [32-bit native dependencies](../research/platform-compatibility-and-security.md) §6 and [service assumptions](../research/network-data-recovery.md) §§6–7 describe the reference, not the intended support matrix.
 
-[ADR 0008](../decisions/0008-reconstruction-route.md) places new behavior in maintained source. Preserve the experience under the [product vision](../product/vision.md), including independent alternatives where required. This decision does not depend on proving that a service has shut down.
+[ADR 0012](../decisions/0012-source-recovery-first.md) prioritizes recovering permitted original implementations into maintained source, outside the frozen tree. Preserve the experience under the [product vision](../product/vision.md), including independent alternatives where required. This decision does not depend on proving that a service has shut down.
 
 ## 7. Companion material and current tracking
 
-ADR 0009 tracks the character bundle, ten native libraries, baseline APK, official samples and framework input in the private working copy. A normal clone does not require staging these inputs. Restore a missing input from the tracked revision first; the optional staging mode is for older or incomplete checkouts. The source reconstruction proceeds separately under ADR 0008. No new numbered legacy patches or public distribution are authorized.
+ADR 0009 tracks the character bundle, ten native libraries, baseline APK, official samples and framework input in the private working copy. A normal clone does not require staging these inputs. Restore a missing input from the tracked revision first; the optional staging mode is for older or incomplete checkouts. The source reconstruction proceeds separately under ADR 0012. No new numbered legacy patches or public distribution are authorized.
 
 ## Sources
 

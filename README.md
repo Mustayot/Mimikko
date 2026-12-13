@@ -4,7 +4,7 @@ Mimikko is a private, non-commercial Android reconstruction project dedicated to
 
 Start with the [product vision](docs/product/vision.md) for what to restore and the [feature inventory](docs/research/recovery-status.md#feature-coverage) for what remains unproven. The [reference ledger](docs/research/classic-reference.md) separates the official target from patched v19 and development fixtures. The first useful comparison is a [round trip from Home](docs/research/recovery-status.md#first-useful-comparison): interact with the character, open an app, come back and restart, all offline.
 
-The archived implementation and research are references for that goal, not the destination. The selected route is [ADR 0008](docs/decisions/0008-reconstruction-route.md): reuse the identified AOSP Launcher3 base, implement the first-party layer as maintainable source, and use hybrid integration during reconstruction where necessary.
+The archived implementation and research are reference inputs. The [recovery-first route](docs/decisions/0012-source-recovery-first.md) retains useful AOSP Launcher3 infrastructure, repairs and recovers permitted original first-party implementation, and uses evidence-backed ports or hybrid integration where necessary. Independent reimplementation is a fallback, not the default.
 
 ## Current state
 
@@ -49,5 +49,5 @@ This is a private working repository containing third-party material. Repository
 
 ## Sources
 
-- [Reconstruction layout](docs/decisions/0007-reconstruction-work-layout.md), [route](docs/decisions/0008-reconstruction-route.md) and [tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+- [Reconstruction layout](docs/decisions/0007-reconstruction-work-layout.md), [route](docs/decisions/0012-source-recovery-first.md) and [tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
 - [Legacy build record](archived/README.md), [recovery status](docs/research/recovery-status.md) and [experiment](experiments/gradle-recovery/README.md).

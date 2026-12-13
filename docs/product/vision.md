@@ -40,7 +40,7 @@ A user who has not configured an AI provider, disables AI, or loses connectivity
 
 When requirements genuinely conflict, preserve the recognizable and complete original experience first; then consider compatibility and operator independence, maintainability and reliability, justified modernization, and optional innovation. Security, privacy, platform restrictions and material-use obligations are constraints on all of these outcomes, not features that can be traded away.
 
-Product fidelity is behavioral and experiential, not a requirement to retain original implementation details, language, library versions, classes or architecture. The currently accepted [reconstruction route](../decisions/0008-reconstruction-route.md) remains the engineering baseline until evidence warrants a superseding decision. The preserved legacy tree remains a reference, not a destination for new development.
+Product fidelity is behavioral and experiential, not a requirement to retain original implementation details, language, library versions, classes or architecture. The [recovery-first route](../decisions/0012-source-recovery-first.md) prioritizes recovering permitted original implementations while allowing necessary adaptations and evidence-backed architecture changes. The preserved legacy tree remains frozen; reviewed recovered code belongs in maintained source.
 
 ## Acceptance
 
@@ -68,5 +68,5 @@ The intended audience includes the maintainer and people who value the original 
 
 - [Controlling restoration objective](https://github.com/Mustayot/Mimikko/issues/7) and [reference contract](https://github.com/Mustayot/Mimikko/issues/31).
 - Maintainer-confirmed product direction: restoration, independent preservation, non-commercial operation and optional AI (2026-12-13).
-- [Existing project overview](../../README.md), [reconstruction route](../decisions/0008-reconstruction-route.md) and [recovery status](../research/recovery-status.md).
+- [Existing project overview](../../README.md), [reconstruction route](../decisions/0012-source-recovery-first.md) and [recovery status](../research/recovery-status.md).
 - [Offline feasibility research](../research/offline-feasibility.md) and [build and test matrix](../development/build-and-test.md).

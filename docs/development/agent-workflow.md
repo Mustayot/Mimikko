@@ -10,7 +10,9 @@ Read the issue, comments, existing PR and relevant decisions. Establish the revi
 
 | Situation | Action |
 | --- | --- |
-| Clear outcome | Implement and verify the complete coherent change |
+| Clear outcome | Recover the original implementation where permitted; implement and verify the complete coherent change |
+| Decompiler defect or missing body | Repair against Smali/DEX and test the original branches; use a narrow port if needed |
+| Repeated symbol or dependency obstacle | Reuse or improve mappings and tooling; run bounded batch recovery where beneficial without delaying product slices |
 | Missing technical fact | Inspect source, run a targeted probe and continue |
 | Unresolved architectural choice | Compare alternatives and record the decision with evidence |
 | Missing prerequisite or authorization | Report the blocked dependent check and continue independent work |
@@ -24,4 +26,4 @@ Review the actual combined diff. Run the applicable [matrix](build-and-test.md).
 
 ## Sources
 
-- [Agent guidance](../../AGENTS.md), [contributing](../../CONTRIBUTING.md), [reconstruction route](../decisions/0008-reconstruction-route.md).
+- [Agent guidance](../../AGENTS.md), [contributing](../../CONTRIBUTING.md), [reconstruction route](../decisions/0012-source-recovery-first.md).

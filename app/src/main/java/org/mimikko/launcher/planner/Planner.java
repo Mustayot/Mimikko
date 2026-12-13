@@ -152,7 +152,7 @@ final class Planner extends SQLiteOpenHelper {
                 throw new StaleEdit();
             }
             id = old.id;
-            cancel(old, next.snoozeUntil == 0);
+            cancel(old, true);
         }
         changed();
         if (next.state == WAITING) {
@@ -195,7 +195,7 @@ final class Planner extends SQLiteOpenHelper {
 
     private void removeNotice(Reminder item) {
         try {
-            if (notifications != null) notifications.cancel(String.valueOf(item.id), 1);
+            if (notifications != null) notifications.cancel(ReminderNotices.tag(item), ReminderNotices.ID);
         } catch (RuntimeException ignored) {
             // An unavailable notification service cannot make a stale action valid.
         }
@@ -229,10 +229,11 @@ final class Planner extends SQLiteOpenHelper {
             // Denial or OS quota: do not turn the saved record into a success indication.
         }
         set(item, accepted ? REQUESTED : BLOCKED);
-        if (!accepted) cancel(item, true);
+        if (!accepted) cancel(item, !item.alertOpen);
         else if (item.snoozeUntil != 0 && item.state != REQUESTED) {
             try {
-                notifications.notify(String.valueOf(item.id), 1, ReminderNotices.delayed(app, CHANNEL, item));
+                notifications.notify(ReminderNotices.tag(item), ReminderNotices.ID,
+                        ReminderNotices.delayed(app, CHANNEL, item));
             } catch (RuntimeException unavailable) {
                 // Scheduling succeeded. The user can also cancel from the planner.
                 removeNotice(item);
@@ -242,6 +243,7 @@ final class Planner extends SQLiteOpenHelper {
 
     synchronized void reconcile() {
         for (Reminder item : entries()) if (item.pending()) request(item);
+        ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
     }
 
     synchronized void deliver(long id, long version) {
@@ -258,7 +260,8 @@ final class Planner extends SQLiteOpenHelper {
             write(item, claimed);
             try {
                 if (permitted()) {
-                    notifications.notify(String.valueOf(id), 1, ReminderNotices.due(app, CHANNEL, claimed));
+                    notifications.notify(ReminderNotices.tag(claimed), ReminderNotices.ID,
+                            ReminderNotices.due(app, CHANNEL, claimed));
                     return;
                 }
             } catch (RuntimeException denied) {
@@ -276,6 +279,8 @@ final class Planner extends SQLiteOpenHelper {
             else write(item, action.replacement(item, System.currentTimeMillis()));
             return;
         }
+        // Tapping an orphaned notice after process death must clear only stale tags.
+        ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
     }
 
     private void closeAlert(Reminder item, boolean failed) {

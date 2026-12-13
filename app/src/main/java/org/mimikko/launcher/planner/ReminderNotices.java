@@ -2,17 +2,57 @@ package org.mimikko.launcher.planner;
 
 import android.app.Application;
 import android.app.Notification;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Intent;
 import android.net.Uri;
+import android.service.notification.StatusBarNotification;
 import android.text.format.DateFormat;
 
 import com.android.launcher3.R;
 
 import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /** No private task text, alarm-screen privileges or externally routable actions. */
 final class ReminderNotices {
+    static final int ID = 1;
+    private static final Pattern OWNED = Pattern.compile("planner:(alert|delay):[1-9][0-9]*:[1-9][0-9]*");
+
+    static String tag(Reminder item) {
+        String phase = item.snoozeUntil == 0 ? "alert" : "delay";
+        return "planner:" + phase + ":" + item.id + ":" + item.version;
+    }
+
+    static void reconcile(Application app, NotificationManager manager, String channel,
+            List<Reminder> entries) {
+        if (manager == null) return;
+        // A process cut can leave an ongoing notice after a delete, cancellation or edit
+        // committed but before cancel() ran. Check even an empty journal. Do not cancel
+        // by row ID alone: a newer generation may already have posted its own alert.
+        Set<String> current = new HashSet<>();
+        for (Reminder item : entries) {
+            if (item.alertOpen || (item.snoozeUntil != 0 && item.state == Reminder.State.REQUESTED)) {
+                current.add(tag(item));
+            }
+        }
+        try {
+            for (StatusBarNotification active : manager.getActiveNotifications()) {
+                String tag = active.getTag();
+                if (active.getId() == ID && app.getPackageName().equals(active.getPackageName())
+                        && channel.equals(active.getNotification().getChannelId())
+                        && tag != null && OWNED.matcher(tag).matches() && !current.contains(tag)) {
+                    manager.cancel(tag, ID);
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            // The next reconciliation retries against a fresh snapshot. Never cancel all.
+        }
+    }
+
     static Notification due(Application app, String channel, Reminder item) {
         PendingIntent clear = action(app, item, AlarmAction.CLEAR);
         PendingIntent snooze = action(app, item, AlarmAction.SNOOZE);

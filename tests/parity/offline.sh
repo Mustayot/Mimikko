@@ -22,14 +22,105 @@ for attempt in {1..120}; do
     sleep 2
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+
+# adbd can drop its transport around a privilege change. Stay on this exact
+# serial in the already isolated namespace; never restart the emulator or adb.
+guest_adb() {
+    timeout --kill-after=1s 4s adb -s "$ANDROID_SERIAL" "$@"
+}
+
+transport_closed() {
+    case "$1" in
+        'error: closed'|'adb: device offline'|'error: device offline'|'offline'|\
+        "adb: unable to connect for $2: closed"|"adb: unable to connect for $2: device offline")
+            return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+probing_transport() {
+    transport_closed "$1" probe ||
+        [[ "$1" == "error: device '$ANDROID_SERIAL' not found" ||
+           "$1" == "adb: device '$ANDROID_SERIAL' not found" ]]
+}
+
+probe_guest() {
+    local result
+    kill -0 "$pid" 2>/dev/null || return 2
+    if ! result=$(guest_adb get-state 2>&1); then
+        if probing_transport "$result"; then return 1; else return 2; fi
+    fi
+    if [[ "$result" == offline ]]; then return 1; fi
+    [[ "$result" == device ]] || return 2
+    if ! result=$(guest_adb get-serialno 2>&1); then
+        if probing_transport "$result"; then return 1; else return 2; fi
+    fi
+    [[ "$result" == "$ANDROID_SERIAL" ]] || return 2
+    if ! result=$(guest_adb shell id -u 2>&1); then
+        if probing_transport "$result"; then return 1; else return 2; fi
+    fi
+    guest_uid=${result//$'\r'/}
+    [[ "$guest_uid" == 0 || "$guest_uid" == 2000 ]] || return 2
+}
+
+wait_for_guest() {
+    local expected=$1 attempt
+    for attempt in {1..8}; do
+        if probe_guest; then
+            if [[ -z "$expected" || "$guest_uid" == "$expected" ]]; then return 0; fi
+        elif [[ "$?" == 2 ]]; then
+            return 1
+        fi
+        sleep 1
+    done
+    return 1
+}
+
+transition_adbd() {
+    local action=$1 expected=$2 output
+    wait_for_guest "" || return 1
+    if [[ "$guest_uid" == "$expected" ]]; then return 0; fi
+    if ! output=$(guest_adb "$action" 2>&1); then
+        transport_closed "$output" "$action" || return 1
+        wait_for_guest "" || return 1
+        # The first request may have taken effect just before adb disconnected.
+        if [[ "$guest_uid" != "$expected" ]]; then
+            echo "Reissuing isolated adb $action transition once"
+            if ! output=$(guest_adb "$action" 2>&1); then
+                transport_closed "$output" "$action" || return 1
+            fi
+        fi
+    fi
+    wait_for_guest "$expected"
+}
+
+guest_has_no_default_route() {
+    local bytes
+    # An exact default-prefix query must succeed and emit no bytes. Count both
+    # streams without parsing their contents or dropping trailing line endings.
+    # The script's pipefail preserves errors in either stage.
+    bytes=$(guest_adb shell ip "$1" route show table all exact "$2" 2>&1 |
+            LC_ALL=C wc -c 2>/dev/null) || return 1
+    [[ "$bytes" == 0 ]]
+}
+
+guest_offline() {
+    local airplane mobile wifi
+    guest_has_no_default_route -4 0.0.0.0/0 || return 1
+    guest_has_no_default_route -6 ::/0 || return 1
+    airplane=$(guest_adb shell settings get global airplane_mode_on 2>/dev/null) || return 1
+    mobile=$(guest_adb shell settings get global mobile_data 2>/dev/null) || return 1
+    wifi=$(guest_adb shell settings get global wifi_on 2>/dev/null) || return 1
+    [[ "${airplane//$'\r'/}" == 1 && "${mobile//$'\r'/}" == 0 && "${wifi//$'\r'/}" == 0 ]]
+}
+
 echo "Disabling guest radios"
 # Telephony can come up after sys.boot_completed. Disconnect the virtual
 # modem first, then wait for Android to remove both families of routes.
 adb emu gsm data off > "$work/modem.log"
 # Only the disposable AOSP guest is affected. adb uses the emulator
 # transport, independent of the virtual Ethernet link.
-adb root > "$work/guest.log"
-adb wait-for-device
+transition_adbd root 0 || { echo "BLOCKED adb root transition"; exit 1; }
 adb shell settings put global airplane_mode_on 1
 adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true > "$work/airplane.log"
 for attempt in {1..12}; do
@@ -39,20 +130,10 @@ for attempt in {1..12}; do
         if [ -d /sys/class/net/$nic ]; then ip link set dev "$nic" down; fi
     done'
     sleep 2
-    routes=$(adb shell ip -4 route show table all && adb shell ip -6 route show table all)
-    if ! grep -q '^default ' <<< "$routes" &&
-        [[ "$(adb shell settings get global mobile_data | tr -d '\r')" == 0 ]] &&
-        [[ "$(adb shell settings get global wifi_on | tr -d '\r')" == 0 ]]; then
-        break
-    fi
+    if guest_offline; then break; fi
 done
-if grep -q '^default ' <<< "$routes"; then
-    echo "BLOCKED guest still has a default route"
-    awk '/^default / {for(i=1;i<NF;i++) if ($i=="dev" && $(i+1) ~ /^[a-z]+[0-9]+$/) print $(i+1)}' <<< "$routes"
-    exit 1
-fi
-adb unroot > "$work/guest.log"
-adb wait-for-device
+guest_offline || { echo "BLOCKED guest radios or routes before unroot"; exit 1; }
+transition_adbd unroot 2000 || { echo "BLOCKED adb unroot transition"; exit 1; }
 adb shell wm size 1080x1920
 adb shell wm density 420
 adb shell settings put system font_scale 1.0
@@ -64,6 +145,7 @@ adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell am get-config | head -1 | grep -o "en-rUS"
+guest_offline || { echo "BLOCKED guest radios or routes before install"; exit 1; }
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

@@ -1115,7 +1115,7 @@ index a906b00..122873a 100644
 +            // Rebind placeholders and the drawer from the newly visible profiles.
 +            forceReload();
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
-index b31df98..64080e7 100644
+index b31df98..e467da7 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
 +++ b/src/com/android/launcher3/LauncherProvider.java
 @@ -16,0 +17 @@
@@ -1162,12 +1162,18 @@ index b31df98..64080e7 100644
 -                && Favorites.TABLE_NAME.equalsIgnoreCase(args.table)) {
 -            mOpenHelper.removeGhostWidgets(mOpenHelper.getWritableDatabase());
 -        }
-@@ -421,4 +389,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -418,6 +387,4 @@ public class LauncherProvider extends ContentProvider {
+-                loadDefaultFavoritesIfNecessary();
+-                return null;
+-            }
 -            case LauncherSettings.Settings.METHOD_REMOVE_GHOST_WIDGETS: {
 -                mOpenHelper.removeGhostWidgets(mOpenHelper.getWritableDatabase());
 -                return null;
--            }
-@@ -475,7 +440 @@ public class LauncherProvider extends ContentProvider {
++                Bundle result = new Bundle();
++                result.putBoolean(LauncherSettings.Settings.EXTRA_VALUE,
++                        loadDefaultFavoritesIfNecessary());
++                return result;
+@@ -475,86 +442,11 @@ public class LauncherProvider extends ContentProvider {
 -    /**
 -     * Loads the default workspace based on the following priority scheme:
 -     *   1) From the app restrictions
@@ -1175,8 +1181,7 @@ index b31df98..64080e7 100644
 -     *   3) From a partner configuration APK, already in the system image
 -     *   4) The default configuration for the particular device
 -     */
-+    /** Reconcile the current grid before binding, even when this is not a fresh install. */
-@@ -483,78 +442,7 @@ public class LauncherProvider extends ContentProvider {
+-    synchronized private void loadDefaultFavoritesIfNecessary() {
 -        SharedPreferences sp = Utilities.getPrefs(getContext());
 -
 -        if (sp.getBoolean(EMPTY_DATABASE_CREATED, false)) {
@@ -1255,25 +1260,29 @@ index b31df98..64080e7 100644
 -        UserManagerCompat um = UserManagerCompat.getInstance(getContext());
 -        if (um.isDemoUser() && idp.demoModeLayoutId != 0) {
 -            defaultLayout = idp.demoModeLayoutId;
++    /** Reconcile the current grid before binding, even when this is not a fresh install. */
++    synchronized private boolean loadDefaultFavoritesIfNecessary() {
 +        boolean firstUse = Utilities.getPrefs(getContext()).getBoolean(EMPTY_DATABASE_CREATED, false);
 +        try {
 +            new WorkspaceStore(getContext(), mOpenHelper).prepare(firstUse);
 +            if (firstUse) clearFlagEmptyDbCreated();
++            return true;
 +        } catch (android.database.sqlite.SQLiteException unavailable) {
 +            // Never erase a user's layout to recover a failed migration.
 +            Log.w(TAG, "Layout update rolled back; retry on the next load");
-@@ -562,3 +449,0 @@ public class LauncherProvider extends ContentProvider {
++            return false;
+@@ -562,3 +453,0 @@ public class LauncherProvider extends ContentProvider {
 -
 -        return new DefaultLayoutParser(getContext(), widgetHost,
 -                mOpenHelper, getContext().getResources(), defaultLayout);
-@@ -645 +530,5 @@ public class LauncherProvider extends ContentProvider {
+@@ -645 +534,5 @@ public class LauncherProvider extends ContentProvider {
 -                newLauncherWidgetHost().deleteHost();
 +                try {
 +                    newLauncherWidgetHost().deleteHost();
 +                } catch (RuntimeException unavailable) {
 +                    Log.w(TAG, "Host reset unavailable; retry cleanup after loading");
 +                }
-@@ -862,40 +750,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -862,40 +754,0 @@ public class LauncherProvider extends ContentProvider {
 -        /**
 -         * Removes widgets which are registered to the Launcher's host, but are not present
 -         * in our model.
@@ -2127,7 +2136,7 @@ index bc7da9b..e32711b 100644
 -            if (item.screenId >= mIDP.numHotseatIcons) {
 +            if (item.screenId < 0 || item.screenId >= mIDP.numHotseatIcons) {
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..0d119f4 100644
+index 4756edc..1c78914 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
@@ -2137,21 +2146,22 @@ index 4756edc..0d119f4 100644
 +
 @@ -24 +26,0 @@ import android.content.Intent;
 -import android.content.IntentFilter;
-@@ -28 +29,0 @@ import android.graphics.Bitmap;
+@@ -28 +30 @@ import android.graphics.Bitmap;
 -import android.os.Handler;
-@@ -50 +50,0 @@ import com.android.launcher3.Utilities;
++import android.os.Bundle;
+@@ -50 +51,0 @@ import com.android.launcher3.Utilities;
 -import com.android.launcher3.compat.AppWidgetManagerCompat;
-@@ -59,2 +58,0 @@ import com.android.launcher3.graphics.LauncherIcons;
+@@ -59,2 +59,0 @@ import com.android.launcher3.graphics.LauncherIcons;
 -import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -66,2 +63,0 @@ import com.android.launcher3.util.LooperIdleLock;
+@@ -66,2 +64,0 @@ import com.android.launcher3.util.LooperIdleLock;
 -import com.android.launcher3.util.ManagedProfileHeuristic;
 -import com.android.launcher3.util.MultiHashMap;
-@@ -100 +95,0 @@ public class LoaderTask implements Runnable {
+@@ -100 +96,0 @@ public class LoaderTask implements Runnable {
 -    private final AppWidgetManagerCompat mAppWidgetManager;
-@@ -116 +110,0 @@ public class LoaderTask implements Runnable {
+@@ -116 +111,0 @@ public class LoaderTask implements Runnable {
 -        mAppWidgetManager = AppWidgetManagerCompat.getInstance(mApp.getContext());
-@@ -227,22 +221 @@ public class LoaderTask implements Runnable {
+@@ -227,22 +222 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 -        final MultiHashMap<UserHandle, String> pendingPackages = new MultiHashMap<>();
 -
@@ -2175,32 +2185,37 @@ index 4756edc..0d119f4 100644
 -                    LauncherSettings.Settings.METHOD_CREATE_EMPTY_DB);
 -        }
 +        mUserManager.enableAndResetCache();
-@@ -265 +238 @@ public class LoaderTask implements Runnable {
+@@ -251 +225 @@ public class LoaderTask implements Runnable {
+-        LauncherSettings.Settings.call(contentResolver,
++        Bundle result = LauncherSettings.Settings.call(contentResolver,
+@@ -252,0 +227 @@ public class LoaderTask implements Runnable {
++        boolean prepared = result != null && result.getBoolean(LauncherSettings.Settings.EXTRA_VALUE);
+@@ -265 +240 @@ public class LoaderTask implements Runnable {
 -            HashMap<ComponentKey, AppWidgetProviderInfo> widgetProvidersMap = null;
 +            ProfileRows rows = new ProfileRows();
-@@ -282 +255 @@ public class LoaderTask implements Runnable {
+@@ -282 +257 @@ public class LoaderTask implements Runnable {
 -                final LongSparseArray<Boolean> quietMode = new LongSparseArray<>();
 +                final LongSparseArray<Boolean> canReadApps = new LongSparseArray<>();
-@@ -285,0 +259 @@ public class LoaderTask implements Runnable {
+@@ -285,0 +261 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -287 +260,0 @@ public class LoaderTask implements Runnable {
+@@ -287 +262,0 @@ public class LoaderTask implements Runnable {
 -                    quietMode.put(serialNo, mUserManager.isQuietModeEnabled(user));
-@@ -289,0 +263,2 @@ public class LoaderTask implements Runnable {
+@@ -289,0 +265,2 @@ public class LoaderTask implements Runnable {
 +                    canReadApps.put(serialNo,
 +                            userUnlocked && !mUserManager.isQuietModeEnabled(user));
-@@ -292 +267 @@ public class LoaderTask implements Runnable {
+@@ -292 +269 @@ public class LoaderTask implements Runnable {
 -                    if (userUnlocked) {
 +                    if (canReadApps.get(serialNo)) {
-@@ -313 +287,0 @@ public class LoaderTask implements Runnable {
+@@ -313 +289,0 @@ public class LoaderTask implements Runnable {
 -                String targetPkg;
-@@ -316,0 +291,6 @@ public class LoaderTask implements Runnable {
+@@ -316,0 +293,6 @@ public class LoaderTask implements Runnable {
 +                // A missing user may be temporarily invisible. Preflight the entire cursor so
 +                // earlier siblings cannot cause a partially bound folder to auto-dissolve.
 +                while (!mStopped && c.moveToNext()) {
 +                    rows.observe(c.id, c.container, c.user != null);
 +                }
 +                c.moveToPosition(-1);
-@@ -319,7 +299 @@ public class LoaderTask implements Runnable {
+@@ -319,7 +301 @@ public class LoaderTask implements Runnable {
 -                        if (c.user == null) {
 -                            // User has been deleted, remove the item.
 -                            c.markDeleted("User has been deleted");
@@ -2209,10 +2224,10 @@ index 4756edc..0d119f4 100644
 -
 -                        boolean allowMissingTarget = false;
 +                        if (rows.skip(c.id, c.container)) continue;
-@@ -336,2 +309,0 @@ public class LoaderTask implements Runnable {
+@@ -336,2 +311,0 @@ public class LoaderTask implements Runnable {
 -                            int disabledState = quietMode.get(c.serialNumber) ?
 -                                    ShortcutInfo.FLAG_DISABLED_QUIET_USER : 0;
-@@ -339,11 +311,12 @@ public class LoaderTask implements Runnable {
+@@ -339,11 +313,12 @@ public class LoaderTask implements Runnable {
 -                            targetPkg = cn == null ? intent.getPackage() : cn.getPackageName();
 -
 -                            if (!Process.myUserHandle().equals(c.user)) {
@@ -2236,7 +2251,7 @@ index 4756edc..0d119f4 100644
 +                                    || c.restoreFlag != 0))) {
 +                                bindUnavailable(c, intent, rankIndex);
 +                                continue;
-@@ -356,85 +329 @@ public class LoaderTask implements Runnable {
+@@ -356,85 +331 @@ public class LoaderTask implements Runnable {
 -
 -                            // If there is no target package, its an implicit intent
 -                            // (legacy shortcut) which is always valid
@@ -2323,22 +2338,22 @@ index 4756edc..0d119f4 100644
 -                                // The shortcut points to a valid target (either no target
 -                                // or something which is ready to be used)
 +                            if ((c.restoreFlag & ShortcutInfo.FLAG_SUPPORTS_WEB_UI) == 0) {
-@@ -453 +342,5 @@ public class LoaderTask implements Runnable {
+@@ -453 +344,5 @@ public class LoaderTask implements Runnable {
 -                                        intent, allowMissingTarget, useLowResIcon);
 +                                        intent, false, useLowResIcon);
 +                                if (info == null) {
 +                                    bindUnavailable(c, intent, rankIndex);
 +                                    continue;
 +                                }
-@@ -463 +356 @@ public class LoaderTask implements Runnable {
+@@ -463 +358 @@ public class LoaderTask implements Runnable {
 -                                        c.markDeleted("Pinned shortcut not found");
 +                                        bindUnavailable(c, intent, rankIndex);
-@@ -495 +388 @@ public class LoaderTask implements Runnable {
+@@ -495 +390 @@ public class LoaderTask implements Runnable {
 -                                    disabledState |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
 +                                    info.isDisabled |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
-@@ -518 +410,0 @@ public class LoaderTask implements Runnable {
+@@ -518 +412,0 @@ public class LoaderTask implements Runnable {
 -                                info.isDisabled |= disabledState;
-@@ -555,2 +447,7 @@ public class LoaderTask implements Runnable {
+@@ -555,2 +449,7 @@ public class LoaderTask implements Runnable {
 -                            if (FeatureFlags.GO_DISABLE_WIDGETS) {
 -                                c.markDeleted("Only legacy shortcuts can have null package");
 +                            // Recheck the actual host binding at inflation, not a provider list.
@@ -2348,7 +2363,7 @@ index 4756edc..0d119f4 100644
 +                                    : ComponentName.unflattenFromString(saved);
 +                            if (provider == null || c.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) {
 +                                c.markDeleted("Invalid hosted widget row");
-@@ -559,116 +456,8 @@ public class LoaderTask implements Runnable {
+@@ -559,116 +458,8 @@ public class LoaderTask implements Runnable {
 -                            // Follow through
 -                        case LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET:
 -                            // Read all Launcher-specific widget details
@@ -2473,13 +2488,13 @@ index 4756edc..0d119f4 100644
 +                            appWidgetInfo.spanY = c.getInt(spanYIndex);
 +                            appWidgetInfo.restoreStatus = c.restoreFlag;
 +                            c.checkAndAddItem(appWidgetInfo, mBgDataModel);
-@@ -704,3 +492,0 @@ public class LoaderTask implements Runnable {
+@@ -704,3 +494,0 @@ public class LoaderTask implements Runnable {
 -                // Remove any ghost widgets
 -                LauncherSettings.Settings.call(contentResolver,
 -                        LauncherSettings.Settings.METHOD_REMOVE_GHOST_WIDGETS);
-@@ -711,0 +498 @@ public class LoaderTask implements Runnable {
+@@ -711,0 +500 @@ public class LoaderTask implements Runnable {
 +            if (!rows.complete()) shortcutKeyToPinnedShortcuts.clear();
-@@ -744,8 +530,0 @@ public class LoaderTask implements Runnable {
+@@ -744,8 +532,0 @@ public class LoaderTask implements Runnable {
 -            if (!isSdCardReady && !pendingPackages.isEmpty()) {
 -                context.registerReceiver(
 -                        new SdCardAvailableReceiver(mApp, pendingPackages),
@@ -2488,13 +2503,13 @@ index 4756edc..0d119f4 100644
 -                        new Handler(LauncherModel.getWorkerLooper()));
 -            }
 -
-@@ -761,0 +541 @@ public class LoaderTask implements Runnable {
-+            if (!rows.complete()) unusedScreens.clear(); // Deferred pages still own their IDs.
-@@ -763 +543,2 @@ public class LoaderTask implements Runnable {
+@@ -762,3 +543,2 @@ public class LoaderTask implements Runnable {
+-            // If there are any empty screens remove them, and update.
 -            if (unusedScreens.size() != 0) {
-+            if (HomePages.retainCompanion(mBgDataModel.workspaceScreens, unusedScreens)
-+                    || !unusedScreens.isEmpty()) {
-@@ -772,0 +554,14 @@ public class LoaderTask implements Runnable {
+-                mBgDataModel.workspaceScreens.removeAll(unusedScreens);
++            if (!rows.complete()) unusedScreens.clear(); // Deferred pages still own their IDs.
++            if (HomePages.reconcileScreens(mBgDataModel.workspaceScreens, unusedScreens, prepared)) {
+@@ -772,0 +553,14 @@ public class LoaderTask implements Runnable {
 +    private void bindUnavailable(LoaderCursor c, Intent intent, int rankIndex) {
 +        ShortcutInfo info = new ShortcutInfo();
 +        info.itemType = c.itemType;
@@ -2509,16 +2524,16 @@ index 4756edc..0d119f4 100644
 +        c.checkAndAddItem(info, mBgDataModel);
 +    }
 +
-@@ -801,0 +597 @@ public class LoaderTask implements Runnable {
+@@ -801,0 +596 @@ public class LoaderTask implements Runnable {
 +            if (mUserManager.isQuietModeEnabled(user) || !mUserManager.isUserUnlocked(user)) continue;
-@@ -810,2 +606 @@ public class LoaderTask implements Runnable {
+@@ -810,2 +605 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +608 @@ public class LoaderTask implements Runnable {
+@@ -813 +607 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +616,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +615,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java

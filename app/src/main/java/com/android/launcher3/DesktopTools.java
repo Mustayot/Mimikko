@@ -81,7 +81,7 @@ public final class DesktopTools extends Activity {
                 new Intent(this, DesktopTools.class).putExtra(DRAWER_LAYOUT, true)));
         button(R.string.scroll_settings, () -> startActivity(
                 new Intent(this, DesktopTools.class).putExtra(SCROLL_EFFECTS, true)));
-        button(R.string.home_menu_version, () -> HomeMenuVersion.choose(this, () -> {}));
+        button(R.string.home_menu_settings_title, () -> HomeMenuSettings.open(this, () -> {}));
         button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
         button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
         button(R.string.desktop_save, () -> new AlertDialog.Builder(this)

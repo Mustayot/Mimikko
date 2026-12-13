@@ -62,13 +62,7 @@ public final class FirstRun {
     }
 
     public void resume() {
-        if (started) {
-            if (dialog != null && guide.pickerPending()) {
-                guide.pickerReturned();
-                next.setEnabled(true);
-            }
-            return;
-        }
+        if (started) return;
         if (home.isFinishing() || home.isDestroyed()) return;
         started = true;
         GuidePresenter.Entry entry = profile.entry(false); // No verified #11 package yet.
@@ -102,6 +96,17 @@ public final class FirstRun {
         }
         if (entry == GuidePresenter.Entry.GUIDE) showPage(0);
         else prepare();
+    }
+
+    /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */
+    public boolean onActivityResult(int requestCode) {
+        if (!HomeChoice.handles(requestCode)) return false;
+        if (dialog != null && guide.pickerPending()) {
+            // A return is not consent. The next explicit Next samples the current role.
+            guide.pickerReturned();
+            next.setEnabled(true);
+        }
+        return true;
     }
 
     public void dispose() {
@@ -149,11 +154,13 @@ public final class FirstRun {
                 if (held && guide.wantsHome()) {
                     guide.pickerReturned();
                     advance();
-                } else if (HomeChoice.open(home, guide.wantsHome())) {
-                    next.setEnabled(false);
                 } else {
-                    guide.pickerReturned();
-                    Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
+                    next.setEnabled(false);
+                    if (!HomeChoice.open(home, guide.wantsHome())) {
+                        guide.pickerReturned();
+                        next.setEnabled(true);
+                        Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
+                    }
                 }
                 return;
             case SHOW:

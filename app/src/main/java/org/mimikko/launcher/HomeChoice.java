@@ -9,9 +9,19 @@ import android.content.pm.ResolveInfo;
 import android.os.Build;
 import android.provider.Settings;
 
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+
 /** User-initiated role requests only. Neither a successful launch nor a result code implies a grant. */
 final class HomeChoice {
+    // Launcher3's internal activity codes are below REQUEST_LAST (100); 46 is reserved here.
+    private static final int REQUEST_HOME_CHOICE = 46;
+
     private HomeChoice() {}
+
+    static boolean handles(int requestCode) {
+        return requestCode == REQUEST_HOME_CHOICE;
+    }
 
     static boolean held(Activity owner) {
         try {
@@ -32,21 +42,26 @@ final class HomeChoice {
     }
 
     static boolean open(Activity owner, boolean requested) {
-        // A change away from us always goes through system settings, never a forced default.
-        if (requested && Build.VERSION.SDK_INT >= 29) {
-            try {
-                RoleManager roles = owner.getSystemService(RoleManager.class);
-                if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME)
-                        && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
-                    owner.startActivity(roles.createRequestRoleIntent(RoleManager.ROLE_HOME));
-                    return true;
-                }
-            } catch (ActivityNotFoundException | SecurityException missing) {
-                // Some system images expose the role without the request activity.
-            }
+        return launchForResult(code -> {
+            // A change away from us uses system settings, never a forced default.
+            if (!requested || Build.VERSION.SDK_INT < 29) return false;
+            RoleManager roles = owner.getSystemService(RoleManager.class);
+            if (roles == null || !roles.isRoleAvailable(RoleManager.ROLE_HOME)
+                    || roles.isRoleHeld(RoleManager.ROLE_HOME)) return false;
+            // PermissionController obtains the requesting package from the for-result launch.
+            owner.startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), code);
+            return true;
+        }, code -> owner.startActivityForResult(new Intent(Settings.ACTION_HOME_SETTINGS), code));
+    }
+
+    static boolean launchForResult(IntPredicate requestRole, IntConsumer openSettings) {
+        try {
+            if (requestRole.test(REQUEST_HOME_CHOICE)) return true;
+        } catch (ActivityNotFoundException | SecurityException missing) {
+            // Some system images expose the role without a usable request activity.
         }
         try {
-            owner.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS));
+            openSettings.accept(REQUEST_HOME_CHOICE);
             return true;
         } catch (ActivityNotFoundException | SecurityException missing) {
             return false;

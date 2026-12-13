@@ -57,29 +57,29 @@ This is the static index of the [reference ledger](classic-reference.md), not an
 
 ## Resource leads
 
-[verified] R plus the exact public ID is the key, e.g. R0x7f0d0000. Each line of [public.xml](../../archived/decoded/res/values/public.xml) in these ranges supplies the individual type, name and ID. Follow each use and configuration-qualified value to the owning screen; record locale, density, orientation, theme, selected/enabled state and animation frame separately. #33 owns unresolved keys until routed. Candidate correspondence UNKNOWN. These are **L3 identifiers**, not evidence that an asset exists in L1 or can be reused. Neither identical numeric IDs nor visually similar replacements prove a match.
+[verified] R plus the exact public ID is the key, e.g. R0x7f0d0000. Each line of [public.xml](../../archived/decoded/res/values/public.xml) in these ranges supplies the individual type, name and ID. Declaration order is not numeric order. Follow each use and configuration-qualified value to the owning screen; record locale, density, orientation, theme, selected/enabled state and animation frame separately. #33 owns unresolved keys until routed. Candidate correspondence UNKNOWN. These are **L3 identifiers**, not evidence that an asset exists in L1 or can be reused. Neither identical numeric IDs nor visually similar replacements prove a match.
 
-| Type | Lines | First and last ID | Entries |
+| Type | Lines | Minimum and maximum ID | Entries |
 | --- | ---: | --- | ---: |
 | `anim` | 3–57 | `0x7f010000` to `0x7f010036` | 55 |
-| `animator` | 58–77 | `0x7f020000` to `0x7f020005` | 20 |
+| `animator` | 58–77 | `0x7f020000` to `0x7f020013` | 20 |
 | `array` | 78–100 | `0x7f030000` to `0x7f030016` | 23 |
 | `attr` | 101–1058 | `0x7f040000` to `0x7f0403bd` | 958 |
 | `bool` | 1059–1069 | `0x7f050000` to `0x7f05000a` | 11 |
-| `color` | 1070–1559 | `0x7f060000` to `0x7f060004` | 490 |
+| `color` | 1070–1559 | `0x7f060000` to `0x7f0601e9` | 490 |
 | `dimen` | 1560–2152 | `0x7f070000` to `0x7f070250` | 593 |
-| `drawable` | 2153–3386 | `0x7f080009` to `0x7f080006` | 1234 |
+| `drawable` | 2153–3386 | `0x7f080000` to `0x7f0804d1` | 1234 |
 | `fraction` | 3387–3387 | `0x7f090000` to `0x7f090000` | 1 |
 | `id` | 3388–5025 | `0x7f0a0000` to `0x7f0a0665` | 1638 |
 | `integer` | 5026–5072 | `0x7f0b0000` to `0x7f0b002e` | 47 |
 | `interpolator` | 5073–5082 | `0x7f0c0000` to `0x7f0c0009` | 10 |
 | `layout` | 5083–5567 | `0x7f0d0000` to `0x7f0d01e4` | 485 |
 | `menu` | 5568–5576 | `0x7f0e0000` to `0x7f0e0008` | 9 |
-| `mipmap` | 5577–5586 | `0x7f0f0004` to `0x7f0f0002` | 10 |
+| `mipmap` | 5577–5586 | `0x7f0f0000` to `0x7f0f0009` | 10 |
 | `plurals` | 5587–5592 | `0x7f100000` to `0x7f100005` | 6 |
 | `raw` | 5593–5601 | `0x7f110000` to `0x7f110008` | 9 |
 | `string` | 5602–7179 | `0x7f120000` to `0x7f120629` | 1578 |
-| `style` | 7180–7864 | `0x7f130000` to `0x7f130080` | 685 |
+| `style` | 7180–7864 | `0x7f130000` to `0x7f1302ac` | 685 |
 | `xml` | 7865–7897 | `0x7f150000` to `0x7f150020` | 33 |
 
 [reported] The [table reconciliation](../../experiments/gradle-recovery/reports/resource-table-reconciliation.md) §4 identifies eight more L3 private drawable keys R0x7f0804d2 through R0x7f0804d9 (`cover_0` through `cover_7`). The public index does not enumerate private entries, physical variants, font files, assets outside the resource table or downloaded content. No navigation or font type here does not imply no navigation graph or custom fonts. Inventory those separately from the actual L1 file and UI. Compare menu items, dialog buttons, labels, icons, dimensions, typography, audio, transition start/end and interrupted animations, not just base layouts.

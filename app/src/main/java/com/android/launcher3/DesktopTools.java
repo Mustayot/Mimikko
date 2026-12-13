@@ -15,6 +15,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.allapps.DrawerLayoutSettings;
+
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.ForkJoinPool;
@@ -58,6 +60,9 @@ public final class DesktopTools extends Activity {
         heading.setTextColor(0xff45243d);
         body.addView(heading);
         button(R.string.style_title, this::settings);
+        Button drawerLayout = new Button(this);
+        DrawerLayoutSettings.bind(drawerLayout);
+        body.addView(drawerLayout);
         button(R.string.home_menu_version, () -> HomeMenuVersion.choose(this, () -> {}));
         button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
         button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawer_columns_summary">Drawer layout: %1$d columns</string>
+    <string name="drawer_choose_columns">Choose the number of columns</string>
+    <string name="drawer_jump_to">Jump to %1$s</string>
+</resources>

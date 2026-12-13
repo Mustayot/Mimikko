@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="drawer_columns_summary">抽屉布局：%1$d 列</string>
+    <string name="drawer_choose_columns">请选择网格列数</string>
+    <string name="drawer_jump_to">跳至 %1$s</string>
+</resources>

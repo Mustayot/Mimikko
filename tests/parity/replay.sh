@@ -23,9 +23,11 @@ if [[ "$1" == reference ]]; then
     mkdir -m 700 "$work"
     python3 -m pip install --only-binary=:all: Pillow==12.3.0
     echo "Preparing Android SDK"
-    sdkmanager --list > "$work/sdk.list"
-    grep 'system-images;android-28;default;' "$work/sdk.list" | tail -4
-    sdkmanager "emulator" "platform-tools" "$image" > "$work/sdk.log"
+    sdkmanager "$image" | tr '\r' '\n' | tail -12
+    if [[ ! -x "$sdk/emulator/emulator" ]]; then
+        sdkmanager "emulator" | tr '\r' '\n' | tail -8
+    fi
+    echo "Enabling KVM"
     sudo chown "$(id -un)" /dev/kvm
     replay official upstream/official-2.7.6.apk
     exit

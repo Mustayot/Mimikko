@@ -25,6 +25,7 @@ import java.util.concurrent.ForkJoinPool;
 public final class DesktopTools extends Activity {
     private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final String SCROLL_EFFECTS = "scroll_effects";
+    private static final String DESKTOP_SIZING = "desktop_sizing";
     private static final int SAVE = 1;
     private static final int LOAD = 2;
     private static final int[] LABELS = {R.string.style_classic, R.string.style_dock,
@@ -32,6 +33,7 @@ public final class DesktopTools extends Activity {
             R.string.style_hide, R.string.style_warm, R.string.style_float};
 
     private LinearLayout body;
+    private DesktopSizingSettings desktopSizing;
     private boolean working;
 
     public static void open(Context context) {
@@ -51,6 +53,11 @@ public final class DesktopTools extends Activity {
         render();
     }
 
+    @Override protected void onPause() {
+        if (desktopSizing != null) desktopSizing.saveChanges();
+        super.onPause();
+    }
+
     private void render() {
         body.removeAllViews();
         int flags = DesktopStore.flags(this);
@@ -59,8 +66,10 @@ public final class DesktopTools extends Activity {
         TextView heading = new TextView(this);
         boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);
         boolean effects = getIntent().getBooleanExtra(SCROLL_EFFECTS, false);
+        boolean sizing = getIntent().getBooleanExtra(DESKTOP_SIZING, false);
         heading.setText(drawer ? R.string.drawer_layout_title
-                : effects ? R.string.scroll_settings : R.string.desktop_tools);
+                : effects ? R.string.scroll_settings
+                : sizing ? R.string.desktop_sizing_title : R.string.desktop_tools);
         heading.setTextSize(26);
         heading.setTextColor(0xff45243d);
         body.addView(heading);
@@ -76,7 +85,15 @@ public final class DesktopTools extends Activity {
             return;
         }
 
+        if (sizing) {
+            desktopSizing = new DesktopSizingSettings(this, body);
+            button(android.R.string.ok, this::finish);
+            return;
+        }
+
         button(R.string.style_title, this::settings);
+        button(R.string.desktop_sizing_title, () -> startActivity(
+                new Intent(this, DesktopTools.class).putExtra(DESKTOP_SIZING, true)));
         button(R.string.drawer_layout_title, () -> startActivity(
                 new Intent(this, DesktopTools.class).putExtra(DRAWER_LAYOUT, true)));
         button(R.string.scroll_settings, () -> startActivity(

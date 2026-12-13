@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_menu_settings_title">快捷菜单设置</string>
+    <string name="home_menu_setting_summary">%1$s：%2$s</string>
+    <string name="home_menu_speed">动画速度</string>
+    <string name="home_menu_speed_default">动画速度 1x</string>
+    <string name="home_menu_speed_middle">动画速度 1.5x</string>
+    <string name="home_menu_speed_high">动画速度 2x</string>
+    <string name="home_menu_app_labels">应用名称</string>
+</resources>

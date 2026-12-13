@@ -21,6 +21,15 @@ class HomeFailureTests(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1)
         return result.stdout.strip()
 
+    def test_fetch_stage_marker_requires_preparation_and_known_exact_label(self):
+        for label in ("Gradle wrapper JAR", "nano compiler", "Launcher3 source archive"):
+            data = f"prepare_home.py\nprepare_home.PinnedInputFetchError: {label}\n"
+            self.assertIn(f"pinned {label} retrieval", self.summarize(data))
+        unknown = self.summarize("prepare_home.py\nPinnedInputFetchError: synthetic-private-token\n")
+        self.assertIn("Launcher3 source/tool preparation", unknown)
+        self.assertNotIn("synthetic-private-token", unknown)
+        self.assertIn("no recognized", self.summarize("PinnedInputFetchError: nano compiler\n"))
+
     def test_early_preparation_has_distinct_fetch_validation_and_patch_hints(self):
         common = 'File "/mock/secret-repo/tools/build/prepare_home.py"\n'
         cases = (

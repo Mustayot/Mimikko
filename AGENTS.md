@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Maintenance guide for humans and agents working in Mimikko. The objective is the non-commercial, faithful and independently usable reconstruction defined in the [product vision](docs/product/vision.md). Optional AI is an extension, not a prerequisite. The legacy implementation is an evidence source, not the new application.
+Maintenance guide for humans and agents working in Mimikko. The objective is the non-commercial, faithful and independently usable reconstruction defined in the [product vision](docs/product/vision.md). Optional AI is an extension, not a prerequisite. The frozen legacy tree is a reference; permitted, repaired original implementations may become maintained application source.
 
 ## 1. Start here
 
@@ -8,15 +8,15 @@ Read the [product vision](docs/product/vision.md), issue, relevant comments, exi
 
 ## 2. Engineering direction
 
-Follow [ADR 0008](docs/decisions/0008-reconstruction-route.md) and the [recovery status](docs/research/recovery-status.md). Reuse the identified Launcher3 base and reconstruct first-party behavior as maintainable source. Hybrid integration and recovered Java are transition tools, not evidence of a completed application. Change architecture when evidence warrants it; record a superseding decision rather than silently contradicting an ADR.
+Follow [ADR 0012](docs/decisions/0012-source-recovery-first.md) and the [recovery status](docs/research/recovery-status.md). Retain useful Launcher3 infrastructure; recover permitted original first-party implementations as the default. Repair Java against Smali/DEX, reuse suitable dependencies and original resources, and port missing control flow before considering independent reimplementation. Maintain reusable semantic mappings and permit bounded batch recovery experiments without making them a prerequisite for product slices. Apply [ADR 0011](docs/decisions/0011-source-resource-boundary.md) to identity consumers. Change architecture when evidence warrants it; record a superseding decision rather than silently contradicting an ADR.
 
 Require 1:1 user-visible restoration of official classic 2.7.6. Use the [reference ledger](docs/research/classic-reference.md) before defining behavior. Keep v19, fixtures and implementation choices separate. Missing official observations block acceptance, not implementation. Use authorized static evidence for reversible PROVISIONAL work, record the source and unresolved cases, test the behavior and replace provisional choices when paired observations arrive. Do not expand substitute content as product work, infer defaults from the candidate, or pass a gap without a scoped maintainer decision. Evaluate changes against the product vision; avoid narrowing the feature scope to fit the current implementation. Preserve core operation without original services or AI. For a changed journey, update [feature coverage](docs/research/recovery-status.md#feature-coverage) with its ledger keys, owner, reference defaults, gaps and [runtime evidence](docs/development/build-and-test.md#product-runtime-evidence). Do not copy v19 workarounds or require a vendor service merely because the archive contains them.
 
 ## 3. Repository ownership
 
 - `archived/decoded/`, `baseline/`, `upstream/` and `dependencies/framework/`: preserved legacy reference and inputs.
-- `reference/`: generated Java reading aid; never treat it as maintained source.
-- `app/`: formal application source when implementation exists; do not create empty modules.
+- `reference/`: generated Java reading aid and recovery input; never build it as maintained source unchanged.
+- `app/`: formal application source, including reviewed and permitted recovered implementations; do not create empty modules.
 - `experiments/`: bounded experiments with question, reproducible commands, result and disposition.
 - `docs/`, `data/`, `tools/`, `tests/`: documentation, derived contracts, maintained tools and regression coverage respectively.
 
@@ -25,7 +25,7 @@ See [ADR 0007](docs/decisions/0007-reconstruction-work-layout.md) and [ADR 0009]
 ## 4. Invariants
 
 1. Preserve the historical baseline, shipped identifiers, reference APKs and generated evidence. Do not normalize vendor trees or modify the historical external workspace. Reconstruction must not mutate the baseline; exceptions require a separate documented decision and the [legacy verification procedure](docs/development/legacy-implementation-policy.md).
-2. Distinguish legacy behavior, experimental findings and implemented application behavior. Never describe decompiled Java as buildable application source.
+2. Distinguish legacy behavior, experimental findings and implemented application behavior. Never describe raw decompiled Java as buildable application source; verify repaired source before promotion.
 3. Preserve resource identifiers and compatibility contracts where the hybrid route depends on them. Validate changed integration edges and intentional differences against the reference.
 4. Keep signing identity, payload equivalence, static surface parity and runtime parity separate.
 5. Do not delete or weaken applicable tests to manufacture a pass. Replace obsolete coverage only with justified, equivalent or better evidence.
@@ -64,5 +64,5 @@ Report actual commands, exits, meaningful results, skipped checks and unresolved
 
 ## Sources
 
-- [Reconstruction layout](docs/decisions/0007-reconstruction-work-layout.md), [route](docs/decisions/0008-reconstruction-route.md), [tracking policy](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+- [Reconstruction layout](docs/decisions/0007-reconstruction-work-layout.md), [route](docs/decisions/0012-source-recovery-first.md), [tracking policy](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
 - [Legacy policy](docs/development/legacy-implementation-policy.md), [recovery status](docs/research/recovery-status.md), [tool inventory](tools/README.md).

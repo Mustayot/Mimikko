@@ -84,7 +84,7 @@ These results concern different artifacts. None advances a feature row by itself
 
 Start with a small **offline Home round trip**. On an isolated test profile, select the reconstructed launcher, place an icon, interact with the character, open the app, return Home and restart. Check layout, interaction and saved appearance again. A development fixture qualifies the engineering boundary only. Repeat with authorized original content and paired evidence for the product checkpoint. This crosses the launcher/character boundary that a standalone viewer misses, without waiting for accounts, online replacements or AI.
 
-This is a suggested integration check, not a reduction in scope or a new architecture decision. Follow [ADR 0008](../decisions/0008-reconstruction-route.md) for the route and [known limitations](../development/known-limitations.md) for unresolved constraints.
+This is a suggested integration check, not a reduction in scope or a new architecture decision. Follow [ADR 0012](../decisions/0012-source-recovery-first.md) for the route and [known limitations](../development/known-limitations.md) for unresolved constraints.
 
 ## Sources
 

@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
+
 - Recover [first-use workspace compaction before System apps](docs/research/workspace-parity.md#first-use-transaction). Preserve existing layouts and defer singleton replacement to folder binding. Keep the fallback screen in memory after rollback so the next load can retry.
 - Restore [short, replaceable feedback for empty guide names](docs/research/first-run-recovery.md#empty-name-feedback) without changing the field or advancing.
 - Separate [first-run file completion and companion loading](docs/research/first-run-recovery.md#preparation-and-home-return). Recheck Home entry, reject stale callbacks and keep the unqualified package unavailable.

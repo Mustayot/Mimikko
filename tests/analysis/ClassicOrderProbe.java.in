@@ -1,0 +1,116 @@
+package org.mimikko.launcher.companion;
+
+import com.mimikko.mimikkoui.servant_service.ServantOrder;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Compile real L3 manager dispatch and category admission against a single prepared model. */
+final class ClassicOrderProbe implements ClassicSession.Timer, ClassicSession.Backend {
+    final List<String> events = new ArrayList<>();
+    final ClassicOrderProbe bQu = this;
+    final ClassicOrderProbe auc = this;
+    final ClassicOrderProbe diM = this;
+    final ClassicOrderProbe SystemClock = this;
+    final String mTag = "";
+    final Object mContext = null;
+    float bMR;
+    int diJ, diK, diZ;
+    boolean dja;
+    long diL, now;
+
+    // The category need only supply getPriority(); the original order supplies that here.
+    boolean accepts(ServantOrder jO) {
+        /*ADMISSION*/
+        return false;
+    }
+
+    /*DISPATCH*/
+
+    // Only the manager call order is under comparison. These stand in for GL and the service.
+    static final class auh { static boolean eT(String key) { return key != null; } }
+    static final class bgl { static void d(String tag, String message) { } }
+    void aC(float value) { }
+    void playSound(ServantOrder order) {
+        if (order.isNeedPlaySound()) voice(order.getSoundPath());
+    }
+    void eS(String key) { events.add("lip"); }
+    void c(String key, int in, int out) { body(key, in, out); }
+    ClassicOrderProbe Yt() { return this; }
+    void d(Object context, long duration) { events.add("duration:" + duration); }
+    long elapsedRealtime() { return now; }
+
+    public void voice(String key) { events.add("voice:" + key); }
+    public void lip(String key, int in, int out) { events.add("lip"); }
+    public void body(String key, int in, int out) { events.add("body:" + key + ":" + in + ":" + out); }
+    public void resume() { }
+    public void pause() { }
+    public void release() { }
+    public void idle() { }
+    public long now() { return now; }
+    public void cancel(Runnable callback) { }
+    public boolean schedule(Runnable callback, long delay) {
+        events.add("duration:" + (delay - 10));
+        return true;
+    }
+
+    ClassicSession open() {
+        ClassicSession session = new ClassicSession(this, this, () -> { });
+        session.resume();
+        return session;
+    }
+
+    int dispatch() {
+        int cases = 0;
+        for (String voice : new String[] {null, "clip"})
+        for (String motion : new String[] {null, "motion"})
+        for (boolean allow : new boolean[] {false, true})
+        for (int in : new int[] {0, 1, 999})
+        for (int out : new int[] {0, 1, 2345}) {
+            ServantOrder original = new ServantOrder(voice, motion, in, out, 2530, 4, 0, "", "", "");
+            original.setSoundExist(voice != null);
+            original.setNeedPlaySound(allow && original.isSoundExist());
+            events.clear();
+            a(original, true);
+            List<String> expected = new ArrayList<>(events);
+            events.clear();
+            ClassicSession candidate = open();
+            ClassicSession.Order order = new ClassicSession.Order(4, 2530, voice, "lip", motion, in, out);
+            if (!candidate.submit(1, order, allow) || !events.equals(expected)) throw new AssertionError();
+            candidate.release();
+            cases++;
+        }
+        return cases;
+    }
+
+    int admission() {
+        int cases = 0;
+        diZ = 1;
+        diL = 50;
+        for (diJ = 0; diJ <= 2; diJ++)
+        for (int next = 0; next <= 2; next++)
+        for (diK = 1; diK <= 2; diK++)
+        for (boolean audible : new boolean[] {false, true})
+        for (int instant = 49; instant <= 51; instant++) {
+            now = 0;
+            dja = audible;
+            ClassicSession candidate = open();
+            if (!candidate.submit(diZ, new ClassicSession.Order(diJ, 50, "v", null, null, 0, 0),
+                    audible)) throw new AssertionError();
+            now = instant;
+            ServantOrder category = new ServantOrder();
+            category.setPriority(next);
+            boolean accepted = candidate.submit(diK,
+                    new ClassicSession.Order(next, 1, null, null, null, 0, 0), false);
+            if (accepted != accepts(category)) throw new AssertionError();
+            candidate.release();
+            cases++;
+        }
+        return cases;
+    }
+
+    public static void main(String[] args) {
+        ClassicOrderProbe probe = new ClassicOrderProbe();
+        System.out.println(probe.dispatch() + " dispatch; " + probe.admission() + " admission");
+    }
+}

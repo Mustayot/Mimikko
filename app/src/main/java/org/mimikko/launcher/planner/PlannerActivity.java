@@ -39,6 +39,7 @@ public final class PlannerActivity extends Activity {
     private Planner planner;
     private RosterView rosterView;
     private TodoEditor todoEditor;
+    private NoteEditor noteEditor;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
     private final Runnable journalChanged = () -> {
@@ -83,6 +84,7 @@ public final class PlannerActivity extends Activity {
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
         if (todoEditor != null) todoEditor.onPause();
+        if (noteEditor != null) noteEditor.onPause();
         super.onPause();
     }
 
@@ -205,6 +207,16 @@ public final class PlannerActivity extends Activity {
     }
 
     private void edit(Reminder.Kind kind, Reminder item) {
+        if (kind == Reminder.Kind.NOTE) {
+            guard(() -> {
+                NoteEditor editor = new NoteEditor(this, planner, item);
+                noteEditor = editor;
+                editor.show(() -> {
+                    if (noteEditor == editor) noteEditor = null;
+                });
+            });
+            return;
+        }
         if (kind == Reminder.Kind.TODO) {
             guard(() -> {
                 todoEditor = new TodoEditor(this, planner, item);
@@ -228,11 +240,6 @@ public final class PlannerActivity extends Activity {
                 .setPositiveButton(android.R.string.ok, (d, i) -> guard(() -> {
                     String text = editor.getText().toString().trim();
                     if (text.isEmpty()) throw new IllegalArgumentException();
-                    if (!Reminder.timed(kind)) {
-                        planner.save(item, kind, text, 0, false);
-                        render();
-                        return;
-                    }
                     if (type == null) {
                         dateAndTime(kind, item, text, suggested, null, 0);
                     } else {

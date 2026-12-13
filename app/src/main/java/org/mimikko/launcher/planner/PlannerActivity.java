@@ -172,7 +172,15 @@ public final class PlannerActivity extends Activity {
     }
 
     void options(Reminder item) {
-        new AlertDialog.Builder(this).setMessage(item.text)
+        options(item, null);
+    }
+
+    void options(Reminder item, Runnable move) {
+        AlertDialog.Builder actions = new AlertDialog.Builder(this);
+        if (move == null) actions.setMessage(item.text);
+        else actions.setTitle(item.text).setItems(new String[]{getString(R.string.book_folder_move)},
+                (dialog, which) -> guard(move));
+        AlertDialog menu = actions
                 .setPositiveButton(R.string.plan_edit, (d, i) -> edit(item.kind, item))
                 .setNeutralButton(R.string.plan_done, (d, i) -> guard(() -> {
                     planner.save(item, item.kind, item.text, item.due, true);
@@ -183,7 +191,13 @@ public final class PlannerActivity extends Activity {
                         .setPositiveButton(R.string.plan_delete, (dialog, j) -> guard(() -> {
                             planner.delete(item);
                             render();
-                        })).setNegativeButton(android.R.string.cancel, null).show()).show();
+                        })).setNegativeButton(android.R.string.cancel, null).show()).create();
+        privateDialog(menu);
+    }
+
+    void privateDialog(AlertDialog dialog) {
+        if (dialog.getWindow() != null) dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
     }
 
     static String delayLabel(Context context, Reminder item) {
@@ -226,9 +240,13 @@ public final class PlannerActivity extends Activity {
     }
 
     void edit(Reminder.Kind kind, Reminder item) {
+        edit(kind, item, null);
+    }
+
+    void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
         if (kind == Reminder.Kind.NOTE) {
             guard(() -> {
-                NoteEditor editor = new NoteEditor(this, planner, item);
+                NoteEditor editor = new NoteEditor(this, planner, item, folder);
                 noteEditor = editor;
                 editor.show(() -> {
                     if (noteEditor == editor) noteEditor = null;
@@ -238,7 +256,7 @@ public final class PlannerActivity extends Activity {
         }
         if (kind == Reminder.Kind.TODO) {
             guard(() -> {
-                todoEditor = new TodoEditor(this, planner, item);
+                todoEditor = new TodoEditor(this, planner, item, folder);
                 todoEditor.show(() -> todoEditor = null);
             });
             return;

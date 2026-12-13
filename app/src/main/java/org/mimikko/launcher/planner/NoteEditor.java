@@ -28,11 +28,13 @@ final class NoteEditor {
     private final AlertDialog dialog;
     private final LinearLayout choices;
     private NoteDocument saved;
+    private final FolderIndex.Folder folder;
     private Reminder item;
     private int panel;
     private final List<Runnable> indicators = new ArrayList<>();
 
-    NoteEditor(Activity activity, Planner planner, Reminder item) {
+    NoteEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder) {
+        this.folder = folder;
         this.activity = activity;
         this.planner = planner;
         this.item = item;
@@ -150,7 +152,7 @@ final class NoteEditor {
                 field.setError(activity.getString(R.string.note_empty));
                 return false;
             }
-            item = planner.saveNote(item, draft);
+            item = planner.saveNote(item, draft, folder);
             saved = draft;
             return true;
         } catch (Planner.StaleEdit stale) {

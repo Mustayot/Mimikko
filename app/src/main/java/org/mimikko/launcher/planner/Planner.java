@@ -57,7 +57,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 5);
+        super(context, "planner.db", null, 6);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
@@ -68,11 +68,12 @@ final class Planner extends SQLiteOpenHelper {
                 + "version INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, "
                 + "due INTEGER NOT NULL, state TEXT NOT NULL, "
                 + "template TEXT, week INTEGER NOT NULL DEFAULT 0, "
-                + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0, todo_document TEXT, note_document TEXT)");
+                + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0, todo_document TEXT, "
+                + "note_document TEXT, note_updated INTEGER NOT NULL DEFAULT 0)");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || oldVersion > 4 || newVersion != 5) {
+        if (oldVersion < 1 || oldVersion > 5 || newVersion != 6) {
             throw new IllegalStateException("Unknown journal version");
         }
         if (oldVersion == 1) {
@@ -86,7 +87,9 @@ final class Planner extends SQLiteOpenHelper {
         }
         // NULL remains literal legacy text. No eager conversion, including JSON-looking bodies.
         if (oldVersion <= 3) db.execSQL("ALTER TABLE entries ADD COLUMN todo_document TEXT");
-        db.execSQL("ALTER TABLE entries ADD COLUMN note_document TEXT");
+        if (oldVersion <= 4) db.execSQL("ALTER TABLE entries ADD COLUMN note_document TEXT");
+        // Old records have no trustworthy edit time. Do not stamp every entry with the upgrade time.
+        db.execSQL("ALTER TABLE entries ADD COLUMN note_updated INTEGER NOT NULL DEFAULT 0");
     }
 
     synchronized List<Reminder> entries() {
@@ -104,6 +107,42 @@ final class Planner extends SQLiteOpenHelper {
             }
         }
         return entries;
+    }
+
+    synchronized int childCount(int parent) {
+        if (parent == Notebook.DIARY) return 0;
+        try (Cursor row = getReadableDatabase().rawQuery("SELECT count(*) FROM entries WHERE kind=?",
+                new String[]{category(parent)})) {
+            if (!row.moveToNext()) throw new IllegalStateException();
+            return row.getInt(0);
+        }
+    }
+
+    private static String category(int parent) {
+        if (parent == Notebook.MEMOS) return Reminder.Kind.NOTE.name();
+        if (parent == Notebook.CHECKLISTS) return Reminder.Kind.TODO.name();
+        throw new IllegalArgumentException();
+    }
+
+    synchronized List<Notebook.Entry> notebook(int parent, String query) {
+        List<Notebook.Entry> results = new ArrayList<>();
+        boolean search = query != null;
+        if (search ? query.isEmpty() : parent == Notebook.DIARY) return results;
+        // NoteDbManager.gP uses LIKE across titles in all sections. Keep wildcard behavior,
+        // but bind the entire value. Never match the private document or a scheduled task.
+        String filter = search ? "kind IN ('NOTE','TODO') AND body LIKE ?" : "kind=?";
+        String value = search ? "%" + query + "%" : category(parent);
+        try (Cursor rows = getReadableDatabase().rawQuery(
+                "SELECT id,version,kind,body,state,note_updated FROM entries WHERE "
+                        + filter + " ORDER BY note_updated DESC,id DESC", new String[]{value})) {
+            while (rows.moveToNext()) {
+                Reminder item = new Reminder(rows.getLong(0), rows.getLong(1),
+                        Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
+                        0, Reminder.State.valueOf(rows.getString(4)));
+                results.add(new Notebook.Entry(item, rows.getLong(5)));
+            }
+        }
+        return results;
     }
 
     synchronized NoteDocument readNote(Reminder item) {
@@ -183,6 +222,7 @@ final class Planner extends SQLiteOpenHelper {
         ContentValues row = new ContentValues();
         row.put("kind", next.kind.name());
         row.put("body", next.text);
+        if (!Reminder.timed(next.kind)) row.put("note_updated", System.currentTimeMillis());
         if (document != null) {
             row.put(next.kind == Reminder.Kind.NOTE ? "note_document" : "todo_document", document);
         }

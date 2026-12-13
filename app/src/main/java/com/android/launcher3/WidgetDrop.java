@@ -1,8 +1,19 @@
 package com.android.launcher3;
 
+import java.util.function.BooleanSupplier;
+
 /** Authorize only the ID allocated for this drop. An activity result never chooses what to delete. */
 final class WidgetDrop {
     enum Next { CANCEL, CONFIGURE, PLACE }
+
+    /** A platform that rejects a direct bind can still present its system consent dialog. */
+    static boolean bindWithGrant(BooleanSupplier bind) {
+        try {
+            return bind.getAsBoolean();
+        } catch (SecurityException denied) {
+            return false;
+        }
+    }
 
     static Next afterResult(int allocated, int returned, boolean ok, boolean sameBinding,
             boolean vacant, boolean needsConfiguration, boolean configurationResult) {

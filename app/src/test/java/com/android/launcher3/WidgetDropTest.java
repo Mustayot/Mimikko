@@ -7,6 +7,17 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public class WidgetDropTest {
+    @Test public void onlyAnExplicitPlatformGrantSkipsTheBindingDialog() {
+        assertTrue(bindWithGrant(() -> true));
+        assertFalse(bindWithGrant(() -> false));
+        assertFalse(bindWithGrant(() -> { throw new SecurityException(); }));
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void failedServiceDoesNotTriggerAnotherBindAttempt() {
+        bindWithGrant(() -> { throw new IllegalStateException(); });
+    }
+
     @Test public void consentIsNotConfiguration() {
         assertEquals(CONFIGURE, afterResult(11, 11, true, true, true, true, false));
         assertEquals(PLACE, afterResult(11, 11, true, true, true, true, true));

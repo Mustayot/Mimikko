@@ -11,6 +11,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Process;
 import android.os.UserHandle;
@@ -53,26 +54,23 @@ final class HostedWidgets {
 
     void begin(PendingAddWidgetInfo item) {
         int id = INVALID_APPWIDGET_ID;
+        PendingRequestArgs bound = null;
         try {
-            if (vacant(item) && !item.info.isCustomWidget) {
-                // Never pre-bind on drag or assume the Home role confers a grant.
-                Intent request = new Intent(ACTION_APPWIDGET_BIND)
-                        .putExtra(EXTRA_APPWIDGET_PROVIDER, item.info.provider)
-                        .putExtra(EXTRA_APPWIDGET_PROVIDER_PROFILE, item.user)
-                        .putExtra(EXTRA_APPWIDGET_OPTIONS,
-                                WidgetHostViewLoader.getDefaultOptionsForWidget(home, item));
-                ResolveInfo target = home.getPackageManager().resolveActivity(request,
-                        PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
-                if (target != null && target.activityInfo != null) {
-                    request.setClassName(target.activityInfo.packageName, target.activityInfo.name);
-                    id = host.allocateAppWidgetId();
-                    if (id > 0) {
-                        request.putExtra(EXTRA_APPWIDGET_ID, id);
-                        // Keep our own immutable identity through rotation, not provider extras.
-                        Intent identity = new Intent().setComponent(item.info.provider)
-                                .putExtra(EXTRA_APPWIDGET_ID, id);
-                        home.setWaitingForResult(PendingRequestArgs.forIntent(BIND, identity, item));
-                        home.startActivityForResult(request, BIND);
+            if (manager != null && vacant(item) && !item.info.isCustomWidget
+                    && item.user.equals(item.info.getProfile())) {
+                Bundle options = WidgetHostViewLoader.getDefaultOptionsForWidget(home, item);
+                id = host.allocateAppWidgetId();
+                if (id > 0) {
+                    // Pin our allocation and provider across rotation, never provider-supplied extras.
+                    ComponentName provider = item.info.provider;
+                    Intent identity = new Intent().setComponent(provider)
+                            .putExtra(EXTRA_APPWIDGET_ID, id);
+                    PendingRequestArgs args = PendingRequestArgs.forIntent(BIND, identity, item);
+                    final int allocated = id;
+                    if (WidgetDrop.bindWithGrant(() -> manager.bindAppWidgetIdIfAllowed(
+                            allocated, item.user, provider, options))) {
+                        bound = args;
+                    } else if (requestConsent(args, id, provider, options)) {
                         return;
                     }
                 }
@@ -80,12 +78,33 @@ final class HostedWidgets {
         } catch (RuntimeException unavailable) {
             Log.w("Widgets", "Could not open system binding");
         }
-        finish(id, false);
+        if (bound == null) finish(id, false);
+        else advance(bound, true, null);
+    }
+
+    private boolean requestConsent(PendingRequestArgs args, int id, ComponentName provider,
+            Bundle options) {
+        Intent request = new Intent(ACTION_APPWIDGET_BIND)
+                .putExtra(EXTRA_APPWIDGET_ID, id)
+                .putExtra(EXTRA_APPWIDGET_PROVIDER, provider)
+                .putExtra(EXTRA_APPWIDGET_PROVIDER_PROFILE, args.user)
+                .putExtra(EXTRA_APPWIDGET_OPTIONS, options);
+        ResolveInfo target = home.getPackageManager().resolveActivity(request,
+                PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
+        if (target == null || target.activityInfo == null) return false;
+        request.setClassName(target.activityInfo.packageName, target.activityInfo.name);
+        home.setWaitingForResult(args);
+        home.startActivityForResult(request, BIND);
+        return true;
     }
 
     void result(PendingRequestArgs args, int code, int result, Intent data) {
         if (args == null || args.getRequestCode() != code
                 || args.getPendingIntent() == null) return;
+        advance(args, result == Activity.RESULT_OK, data);
+    }
+
+    private void advance(PendingRequestArgs args, boolean accepted, Intent data) {
         Intent identity = args.getPendingIntent();
         int id = identity.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
         boolean placed = false;
@@ -93,9 +112,9 @@ final class HostedWidgets {
             int returned = data == null ? id : data.getIntExtra(EXTRA_APPWIDGET_ID, id);
             LauncherAppWidgetProviderInfo provider = resolve(id, identity.getComponent(), args.user);
             boolean available = provider != null && home.getWorkspace().getWidgetForAppWidgetId(id) == null;
-            WidgetDrop.Next next = WidgetDrop.afterResult(id, returned, result == Activity.RESULT_OK,
+            WidgetDrop.Next next = WidgetDrop.afterResult(id, returned, accepted,
                     available, vacant(args), provider != null && provider.configure != null,
-                    code == CONFIGURE);
+                    args.getRequestCode() == CONFIGURE);
             if (next == WidgetDrop.Next.CONFIGURE) {
                 home.setWaitingForResult(PendingRequestArgs.forIntent(CONFIGURE, identity, args));
                 host.startAppWidgetConfigureActivityForResult(home, id, 0, CONFIGURE, null);

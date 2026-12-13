@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -192,7 +193,14 @@ public final class FirstRun {
                 name.setFilters(new android.text.InputFilter[]{
                         new android.text.InputFilter.LengthFilter(GuidePresenter.NAME_LIMIT)});
                 name.setText(GuidePresenter.fieldValue(guide.name()));
-                name.setSelection(name.length());
+                // awo.setUserVisibleHint uses the trimmed length of the filtered field.
+                name.setSelection(name.getText().toString().trim().length());
+                if (Build.VERSION.SDK_INT >= 29) {
+                    GradientDrawable cursor = new GradientDrawable();
+                    cursor.setColor(Color.WHITE);
+                    cursor.setSize(dp(2), -1);
+                    name.setTextCursorDrawable(cursor);
+                }
                 name.setContentDescription(home.getString(R.string.guide_name));
                 styleField(name, 25, new GuideSurface(GuideSurface.Kind.FIELD));
                 name.setPaddingRelative(dp(8), 0, 0, 0);
@@ -235,14 +243,20 @@ public final class FirstRun {
             page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
             LinearLayout nav = new LinearLayout(theme);
             nav.setGravity(Gravity.CENTER_VERTICAL);
-            nav.addView(navigation(theme, true), WRAP_CONTENT, WRAP_CONTENT);
-            nav.addView(new android.widget.Space(theme), new LinearLayout.LayoutParams(0, 0, 1));
-            nav.addView(next, WRAP_CONTENT, WRAP_CONTENT);
+            addEdge(nav, navigation(theme, true), Gravity.START);
+            addEdge(nav, next, Gravity.END);
             LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
             edges.setMargins(dp(20), 0, dp(20), dp(30));
             page.addView(nav, edges);
             display(page, direction);
         }
+    }
+
+    private static void addEdge(LinearLayout nav, Button button, int edge) {
+        // Constrain each to its own half so a wide translation cannot displace the other.
+        FrameLayout slot = new FrameLayout(nav.getContext());
+        slot.addView(button, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, edge));
+        nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
     }
 
     private Button navigation(Context context, boolean back) {
@@ -254,7 +268,8 @@ public final class FirstRun {
         focusFeedback(button);
         button.setStateListAnimator(null);
         button.setAllCaps(false);
-        button.setTextColor(new android.content.res.ColorStateList(
+        button.setSingleLine(false);
+        button.setTextColor(new ColorStateList(
                 new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
                 new int[]{0x80ffffff, Color.WHITE}));
         button.setMinWidth(dp(96));
@@ -307,6 +322,9 @@ public final class FirstRun {
             case PROGRESS:
                 ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
                 bar.setIndeterminate(attempt.state() == Preparation.State.PREPARING);
+                // layout-v21/az.xml adds both tints. No progress view in the unavailable state.
+                bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+                bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
                 bar.setMax(100);
                 bar.setProgress(attempt.progress());
                 actions.addView(bar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));

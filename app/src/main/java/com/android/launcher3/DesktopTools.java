@@ -15,12 +15,15 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.allapps.DrawerLayoutSettings;
+
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.ForkJoinPool;
 
 /** Private surface. The picker selects one local document; preview never applies it. */
 public final class DesktopTools extends Activity {
+    private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final int SAVE = 1;
     private static final int LOAD = 2;
     private static final int[] LABELS = {R.string.style_classic, R.string.style_dock,
@@ -53,11 +56,21 @@ public final class DesktopTools extends Activity {
         boolean rose = (flags & CLASSIC) != 0;
         body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
         TextView heading = new TextView(this);
-        heading.setText(R.string.desktop_tools);
+        boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);
+        heading.setText(drawer ? R.string.drawer_layout_title : R.string.desktop_tools);
         heading.setTextSize(26);
         heading.setTextColor(0xff45243d);
         body.addView(heading);
+        if (drawer) {
+            Button drawerLayout = new Button(this);
+            DrawerLayoutSettings.bind(drawerLayout);
+            body.addView(drawerLayout);
+            return;
+        }
+
         button(R.string.style_title, this::settings);
+        button(R.string.drawer_layout_title, () -> startActivity(
+                new Intent(this, DesktopTools.class).putExtra(DRAWER_LAYOUT, true)));
         button(R.string.home_menu_version, () -> HomeMenuVersion.choose(this, () -> {}));
         button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
         button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));

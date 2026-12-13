@@ -74,7 +74,7 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 | P9.2-0 | News center, span count 2 | #17 check news entry and offline state |
 | P9.2-1 | Wallpaper main, span count 2 | #17 compare gallery and return without applying |
 | P9.2-2 | Bangumi main, span count 2 | #17 compare schedule destination and Back |
-| P9.2-3 | All schedule tasks, span count 2 | #14 planner is separate from this tile |
+| P9.2-3 | All schedule tasks, span count 2 | #14 duty roster list and calendar; compare edit and return |
 | P9.2-4 | Games, conditional on `ath.bJu`, absent from fallback | #17 verify visibility in available catalog, not assumed on Home |
 
 [verified, L3 static] The following aliases describe behavior, not recovered names. Paths below are relative to `com/mimikko/mimikkoui/launcher_info_assistant/ui/` in the indexed Java and matching L3 Smali. Resource names refer to the L3 default qualifier.
@@ -85,7 +85,7 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 | `servicepage/a;->anz()V`, `a$1;->getSpanSize(I)I`, `a$2;->getItemOffsets` | [ServicePage](../../app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java): first later item that fits fills a gap, skipped once at its prior position. Only the projection changes. Check 8 dp top except position zero, half the 6 dp spacing at inner edges, 73 dp quick entries (`h1`) and trailing full-width custom item (`gx`). Compare inset and outer scrolling separately. |
 | `cardedit/ServiceCardEditActivity;->anx()Ljava/util/ArrayList;`, `lX(I)V`, `bA(II)V`, `any()V`, `cardedit/a;->anp()Z` | [ServiceEditor](../../app/src/main/java/org/mimikko/launcher/assistant/ServiceEditor.java): M147 `/serviceCard/edit`, `bo/gy/gz/h0`. Added models precede available ones. The user model is protected when added. Remove first equal, append from available or swap editable rows. Persist immediately; OK finishes. L3 `cardedit/c.onMove` and `ServiceCardEditAdapter.onMoved` both swap the adapter copy before the activity swaps the persisted list. Use one authoritative list here; compare transient drag order and Back. |
 | `usercard/AnimationViewpager;->setTimeContainer()V`, `anL()V`, `usercard/UserCardPresenter;->anW()V`, `ajF()V`, `anT()V` | [Header](../../app/src/main/java/org/mimikko/launcher/assistant/ServiceHeading.java): `d3/hc` logged-out date and weekday via D `bgs.fX/fY`, tap for the D `bap.eM` six-period greeting fallback; return by tap or 5 seconds, deduct time detached. Compare changes at midnight, resume and time-zone changes. Distinct from the seven personalized greeting periods. |
-| `quickmenu/QuickMenuCardProvider;->eg(Landroid/content/Context;)Ljava/util/List;` | Type 2 subtype 3 dispatches to `/schedule/alltasks` without the other quick routes' flags. `smali_classes2/com/mimikko/schedule/activity/ScheduleAllTasksActivity.smali` confirms the target. Candidate opens the existing local task list, not recovered schedule UI. Games switch initially false (D `ath`); later changes unknown. |
+| `quickmenu/QuickMenuCardProvider;->eg(Landroid/content/Context;)Ljava/util/List;` | Type 2 subtype 3 dispatches to `/schedule/alltasks` without the other quick routes' flags. `smali_classes2/com/mimikko/schedule/activity/ScheduleAllTasksActivity.smali` confirms the target. Candidate opens the [provisional duty roster](../../app/README.md#desktop-tools-runtime-record), not the generic planner list. Games switch initially false (D `ath`); later changes unknown. |
 
 [unverified] L1 defaults and visual fidelity remain open. See [runtime probes and missing content](../../app/README.md#widget-and-card-runtime-record). The separate development controls are not P9 providers.
 
@@ -134,7 +134,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 ## Settings routes
 
-Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. Neither route reproduces the M150 hierarchy below.
+Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. The [M162 drawer slice](drawer-recovery.md) now opens from Desktop tools; neither route reproduces the full M150 hierarchy below.
 
 | Key | L3 route or predicate [verified] | Required observation |
 | --- | --- | --- |

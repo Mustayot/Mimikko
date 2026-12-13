@@ -1,6 +1,6 @@
 # Core screen comparison
 
-**The first gap is before the desktop.** [verified] The patched Home checks guide completion and then companion package preparation. The candidate icon opens a role chooser screen instead. Compare these as separate states, not a single “setup” check. [unverified] No official first frame or behavior was observed. Do not implement the patched defaults on this evidence alone.
+**The first gap is before the desktop.** [verified] The patched Home checks guide completion and then companion package preparation. The candidate icon opens a setup form instead. Compare these as separate states, not a single “setup” check. [unverified] No official first frame or behavior was observed. Do not implement the patched defaults on this evidence alone.
 
 ## Evidence boundary
 
@@ -31,7 +31,7 @@ Priority 1: #10, #15 for persisted fields, #11/#32 for original preparation. [ve
 
 | Key and layout | L3 controls and state [verified] | Comparison to run |
 | --- | --- | --- |
-| M143.0 `ez` | Centered 150 dp high image, animated reveal, initially hidden next control 60 dp from bottom; D `awq` 136–154, 278–333 | First frame, reveal timing and advance to 1 |
+| M143.0 `ez` | Centered 150 dp high image, 1,200 ms translation, initially hidden next control 60 dp from bottom; D `awq` 83–154, 278–333 | First frame, reveal timing and advance to 1 |
 | M143.1 `er` | WebView loads local agreement HTML; back/next targets 0/2; D `awh` 62–93, 133–195 | Scroll inside text, decline by returning, advance |
 | M143.2 `et` | Student initially checked, employed and freelance options; 129 × 29 dp controls with 15 dp gaps; D `awk` 144–231, 290–322 | Change each selection, revisit from 3 and verify confirmation |
 | M143.3 `es` | 120 dp date wheel, five visible items, year frame 1900 to current year; presenter starts with current date; D `awj` 79–148, 423–499 | Check initial displayed date, change and revisit with fixed device date |
@@ -40,11 +40,85 @@ Priority 1: #10, #15 for persisted fields, #11/#32 for original preparation. [ve
 | M143.6 `eu` | Career, date, name and actual default status; replaces selected flag with resolver result and marks confirmation visited; D `awl` 37–111, 150–181, 221–265 | Compare refusal with success, back to 5, then confirm |
 | M143.7 `ew` | Two centered welcome/matching lines 3 dp apart; 14 sp white, shadow radius 10; D `awn` 27–81, 136–157 | Interrupt before delayed write, compare completion and cold reopen |
 
-[verified] Name seed: `text_luancher_name` → `0x7f120516` → `a8k` → `兽耳桌面2.7.6` (“Mimikko Desktop 2.7.6”). On page 5 visibility the current choice is snapshotted and the callback flag reset. Next calls the resolver and returns if no callback yet and either (first visit to confirmation pending and set selected) or (confirmation previously seen and choice changed). The callback sets a flag regardless of result; it is not evidence of selection. Otherwise Next goes to 6. Check whether a second tap is required on return.
+[verified] Name seed: `text_luancher_name` → `0x7f120516` → `a8k` → `兽耳桌面2.7.6` (“Mimikko Desktop 2.7.6”). On page 5 visibility the current choice is snapshotted and the callback flag reset. Next calls the resolver and returns if no callback yet and either (confirmation not yet visited and set selected) or (confirmation previously seen and choice changed). The callback sets a flag regardless of result; it is not evidence of selection. Otherwise Next goes to 6. Check whether a second tap is required on return.
 
 [verified] Page 7 schedules a 5,000 ms callback. It requests writes in order: `key_launcher_name`, `key_career`, `key_birthday`, `key_inited=true`, then sets OK and calls a helper using finish-and-remove-task on API 21+ or finish otherwise. Presenter destruction removes pending callbacks. [unverified] Write durability, partial progress after process loss, foreground destination and actual delay remain open.
 
 [verified] M144 uses `az`, seven image references, pager, indicator and progress (max 100). Preparation toggles indeterminate then numeric progress. Success requests version 6 persistence and exposes the enter button; its click can forward to an injected destination before finishing. Error/cancel exposes retry. Back key-down is consumed. Only enter is subscribed in the inspected binding method. [unverified] Do not infer that retry works, that a bind failure reaches the error UI, or that the seven images are visible. Compare M144.prepare, .progress, .error, .cancel, .retry, .enter and subsequent re-entry individually. Never trigger original network or account operations.
+
+## Home and app return
+
+Priority 2: test after each gate as well as on a warm desktop. [verified] These are static paths, not a guarantee of visibility.
+
+| Key and owner | L3 | Candidate and comparison |
+| --- | --- | --- |
+| P1.bind #10/#11 | First-create flag path puts 1000 at list index zero; launcher binds it via `ServantUIService` | ID 0 retained even when empty, fixture underlay; compare actual page order and icon overlap |
+| P2.bind #10/#13 | Custom −1001 via `ServicePageService`, not the loader’s positive 1001 | Custom −301 with controls; compare crossing, settling, visibility and restoration on each side |
+| P3.home #12 | Bind selects index for `sp_key_home_id`, read fallback 1000; top bar may set a nonnegative page | Saved-instance page ID, fallback companion; select an ordinary Home, recreate, return, then cold-start separately |
+| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | Companion reserved; compare cancel, confirm, and whether 1000 can be removed **after** changing Home |
+| P1.restore #12/#10 | Edit states include add-servant; callback checks for 1000 before insertion at child count minus one | Candidate retains or reinserts the companion; check reachability, final index and duplicates after restart |
+| P3.open #8/#10 | Visible gesture layer blocks click delegation; normal path reads tag and intent, supplies view bounds and can dispatch with a user handle | Exact profile and component rechecked before launch; try a disposable pin, then unavailable app and quiet profile |
+| P3.react #10/#11 | Successful component launch passes package to presenter; when not silent, a music-stream order can reach the character service | Fixture stops on pause; no equivalent package cue in the checked dispatch. Compare muted, missing cue and repeat launches |
+| P3.return #8/#10 | Successful bubble launch sets pressed; resume clears it and revisits the gates. New MAIN intent takes a separate interception path | Pause dismisses workspace menu; reaction requires resumed, focused, settled, unobstructed page. Compare Back, Home and repeated Home, including a folder or menu left open |
+
+[verified] In the Home interception path, the base checks focus or `home_has_focus` and excludes flag `0x400000`. The presenter clears a true “already on Home” argument when the absolute elapsed-time difference from its pause stamp exceeds 150 ms. The gesture layer can consume the intent when a manager is showing. [unverified] Test either side of that threshold; it is not a measured animation duration. A submitted character order does not prove a voice played. Use synthetic apps only; do not collect package histories.
+
+## Service card grid
+
+Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical recycler with 8 dp horizontal padding. `sp_key_service_cards` falls back to the type/subtype keys below in this order. Empty parsed list requests the provider catalog; a nonempty list looks up individual pairs and can skip unresolved pairs. The manager takes the maximum provider span count, the adapter divides it by each positive provider count. [inferred] With these three providers present, expect a two-column grid with the first two cards full-width, then two pairs. Compare actual packing, provider availability and missing entries before treating this as a default.
+
+| Key | L3 provider or target [verified] | Comparison partner and probe |
+| --- | --- | --- |
+| P9.0-0 | User card, span count 1 | #15 profile controls are not this card |
+| P9.1-0 | Daily share, span count 1 | #17 compare content, failure and return without sharing |
+| P9.2-0 | News center, span count 2 | #17 check news entry and offline state |
+| P9.2-1 | Wallpaper main, span count 2 | #17 compare gallery and return without applying |
+| P9.2-2 | Bangumi main, span count 2 | #17 compare schedule destination and Back |
+| P9.2-3 | All schedule tasks, span count 2 | #14 planner is separate from this tile |
+| P9.2-4 | Games, conditional on `ath.bJu`, absent from fallback | #17 verify visibility in available catalog, not assumed on Home |
+
+[verified] The adapter contains `/serviceCard/edit`; resume can refresh changed models. Candidate `CardDeck` instead seeds Quick menu, clock and weather on null order; its Quick menu button opens the workspace dialog. None of these three card types represents the six-key fallback. Check editing, reordering, removing the last card, empty versus absent state and cold reopen separately. Do not seed replacement tiles from this table.
+
+## Gesture and menu ownership
+
+Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All Apps long press opens a flat dialog, also available from a card. Locked workspace, active drag, transition or visible All Apps block that dialog. This is not evidence of any of the following L3 paths.
+
+| Key | L3 branch [verified] | Compare independently |
+| --- | --- | --- |
+| P6.edit | Eligible workspace long press requests overview and haptic feedback; hardware Menu path excludes 1000 and −1001 from its overview request | Ordinary blank area, icon drag, special pages and edit mode |
+| P6.pinch | Extra two-pointer interception with touch slop excludes negative next-page IDs and 1000. Separate touch handler requests overview below 0.7 distance ratio in normal state off service; above 2.5 requests workspace from overview | Threshold equality and either side; do not infer that all pinch events bypass the companion |
+| P6.fling | Resize and drag checks precede quick-menu controller in DragLayer; controller rejects service page. Move requires one pointer, vertical travel over 25 dp, absolute vertical speed over density-scaled 400 per second and horizontal travel below half vertical | Slow, diagonal, two-pointer, interrupted stream and open floating view. Test UP and CANCEL separately: same terminal branch |
+| P6.direction | Up maps to callback 0 then slot 2; down to 1 then slot 3. Both slots registered on the same menu manager; an already visible layer can receive dismissal instead | Both directions, opposite direction to dismiss, repeat during opening |
+| P6.type | Type read fallback 1 selects **shortcut**, otherwise **quick menu**; registration rechecked on resume | Switch via M167, return and reopen; do not equate a settings fallback with an observed selection |
+| P6.back | After guide-task check, gesture layer offers Back to the showing manager before dismissal; shortcut modes 2 and 3 handle Back separately | Nested edit, item selection, normal menu, drag and floating view; compare order and single activation |
+| P6.top | Help and system settings actions, Home selection and deletion; vertical slide/fade 200 ms with 56 dp fallback offset on show | Compare actual height, edit visibility, cancel and return to selected page |
+
+[verified] P6.panel is a different surface. The bottom pager is centered at the bottom, 200 dp high with bottom inset margin; translation resource 24 dp. Child entrance uses 150 ms with index × 30 ms delay; exit uses 60 ms with (count − index) × 15 ms delay. The presenter configures three columns and six items per page. [unverified] Exact opening gesture and visible ordering remain to be captured; neither vertical direction above proves entry to this panel.
+
+| P6.panel order / action | L3 label and route [verified] | Candidate comparison |
+| --- | --- | --- |
+| 1 / 2 | `小工具` (widgets) → add-widget handler | #13 dialog widget action |
+| 2 / 3 | `桌面设置` (desktop settings) → M150 | #14 not M63 |
+| 3 / 4 | `公告签到` (announcements and check-in) → `/checkin/sign` | #16 missing from workspace dialog |
+| 4 / 11 | `隐藏应用` (hide apps) → `/apphider/password` | #12 visibility control; password route unverified |
+| 5 / 8 | `系统设置` (system settings) → Android settings | #14 app management is a different target |
+| 6 / 0 | `帮助` (help) → `/launcher_settings/help/main` | #17 missing from workspace dialog |
+
+## Settings routes
+
+Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. Desktop tools separately offers style flags, planner, photo, snapshot export/import and application management. Neither route reproduces the M150 hierarchy below.
+
+| Key | L3 route or predicate [verified] | Required observation |
+| --- | --- | --- |
+| M150.desktop | Icon pack and cache → desktop M163 → dock dialog → drawer M162 → scroll M165 | Compare list order and [individual settings](classic-surfaces.md#settings-and-menu-leads), preview, cancel and persistence |
+| M150.optional | Float M164 requires enabled provider, Home lock uses device predicate, quick menu M167 precedes conditional eye shield | Record absent and present rows, not just switch defaults |
+| M167.entry | Both menu containers reference quick-menu settings; shortcut has a mode-2 branch | Compare entry from edit versus root settings and return to same layer |
+| M150.default | Resolver and false-result route to M157 default guide | Refusal, OEM fallback and return without retry loop |
+| M152/M153 | Before API 23 or with both fine and coarse grants → home Wi-Fi; otherwise location permission | Test denial and approximate-only separately without real location or network data |
+| M150.system | Backup list M159, lab M166, conditional notice and developer M158 entries | Check visibility before testing entry; no forced developer state |
+| M150.app | Application information and About M151 | #17 compare destination, offline and Back |
+
+Use matched disposable configurations and separate before/after records for each key. First resolve L1 entry, guide and package-gate behavior, then the special-page layout and action ownership, then individual settings. Preserve safe modern role selection, profile isolation and offline operation. Reconcile every visible compromise through the [exception register](classic-reference.md#exception-register); no exceptions proposed here.
 
 ## Sources
 
@@ -55,3 +129,12 @@ Priority 1: #10, #15 for persisted fields, #11/#32 for original preparation. [ve
 - Under `smali/com/mimikko/mimikkoui/feature_launcher_init/activity/`: [GuideActivity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.smali) lines 11, 50–281, 336–367, 434–470, 479–529; `NewFeaturesActivity.smali` lines 14, 35–38, 118–251, 278–386, 439–470, 493–510, `NewFeaturesActivity$1.smali` lines 45–119, 150–225 and `NewFeaturesActivity$a.smali` lines 63–129.
 - D fragment files and lines in the table; `awr.smali` lines 43–121, 184–225, 262–313, 350–422, `aws.smali` lines 81–156, 271–367, `awv.smali` lines 60–88; `smali/def/bjl.smali` lines 147–167.
 - D `awf$l.smali` lines 74–76, 138–154, `awf$m.smali` line 558; `res/values/public.xml` lines 5145–5146, 5285–5293, 6904, `strings.xml` lines 914, 1060, 1422–1424, 1459, 1468–1469, 1553, 1561, `styles.xml` lines 3041–3050, `dimens.xml` line 170, `colors.xml` line 386. `res/layout/b0.xml` lines 2–6, `az.xml` lines 2–12 and fragment layouts in the table.
+- Candidate [launcher patch](../../app/launcher3.patch) lines 85–93, 237–270, 456–468, 641–658, 1214–1250, 2284; under `app/src/main/java/org/mimikko/launcher/`: `AppLaunch.java` lines 14–39, `ExactLaunch.java` lines 12–19, `companion/HomePages.java` lines 6–22, `companion/HomeCompanion.java` lines 40–59, 119–140, `assistant/CardDeck.java` lines 12, 49–63, `assistant/ServiceCards.java` lines 58–59, 122–127. Under `app/src/main/java/com/android/launcher3/`: `WorkspaceMenu.java` lines 123–193 and `DesktopTools.java` lines 26–28, 56–75, 93–113.
+- L `MimikkoLauncher.smali` lines 78–96, 314–318, 1102–1123, 1273–1350, 1423–1485, 1627–1711, 1785–1792, 1963–2108, 2236–2273, 2556–2864, 2994–3097; `model/f.smali` lines 4278–4376, `workspace/MimikkoWorkspace.smali` lines 96–138, 908–917, 953–961, 1359–1376, 1509–1541, 1900–2024, 2074–2194 and `workspace/MimikkoWorkspace$1.smali` lines 62–119; D `azf.smali` lines 66–108, 269–311.
+- Under `smali/com/android/launcher3/`: `bf.smali` lines 1722–1757, 2432–2445, `Launcher.smali` lines 3782–3969, 4293–4382, 4435–4454, 5909–5952, 6146, 8669–8722, 8785–8821, 10115–10178, 10941–10978, 11137–11144, `Workspace.smali` lines 14267–14326, 14664–14670, `SettingsActivity.smali` lines 37–64 and `dragndrop/DragLayer.smali` lines 2242–2319, 2536, 2705–2709. Launcher presenter `c.smali` above lines 1214–1258, 1435–1481, 1613–1646 and servant utility `b.smali` above lines 101–115, 243–286, 343–353, 632–645.
+- Under `smali/com/mimikko/mimikkoui/launcher_info_assistant/ui/servicepage/`: `ServicePageImpl.smali` lines 12, 65–92, 131, 167, 235–275; D `bak$l.smali` line 278, `res/values/public.xml` line 5524 and `res/layout/l8.xml` lines 2–4.
+- Under `smali_classes2/com/mimikko/mimikkoui/`: `launcher_info_assistent/providers/b.smali` lines 29–68 and `information_feature/function/dailyshare/DailyShareCardProvider.smali` lines 174–251. Relative to `launcher_info_assistant/ui/` there: `servicepage/a.smali` lines 83–101, 119–198, 300–452, 546–563, `servicepage/a$1.smali` lines 35–64, `servicepage/b.smali` lines 119–185, 240–365, 554–665, 703–846, `servicepage/b$a.smali` lines 18–48, 157–200, `usercard/UserCardProviderImpl.smali` lines 100–177, `quickmenu/QuickMenuCardProvider.smali` lines 103–126, 305–470 and `quickmenu/QuickMenuCardProvider$a.smali` lines 24–28.
+- D `ayi.smali` lines 109–238, 310–359, 404–484, 565–611, 743–851; L `gesture/core/a.smali` lines 32–58, 78–261, 264–523, `gesture/core/GestureDrawerLayout.smali` lines 87–337, 407–411, 496–608 and `gesture/core/GestureDrawerLayout$1.smali` lines 58–83. Under L `gesture/drawer/`: `shortcut/d.smali` lines 172, 245, 336–345, `shortcut/ShortcutMenuContainer.smali` lines 380–492, 543–577, 762–796, 2614–2650, `quickmenu/d.smali` lines 317, 417, 481–508, `quickmenu/QuickMenuContainer.smali` lines 126–145, 1296–1318.
+- L `topmenu/TopMenuBar.smali` lines 157–238, 274, 480–498, 722–759, 949–1004, 1262–1324. Under L `overpanel/`: `BottomPage.smali` lines 342–488, 546–597, 645–653, 857–896, `CellBottomPanel.smali` lines 2–56, `a.smali` lines 139–193, 239–251, `b.smali` lines 83–150, 288–290, `b$1.smali` lines 53–63, `c.smali` lines 17–45. D `ayu.smali` lines 87–221, 247–272, 296–498.
+- Under `smali/com/android/launcher3/`: `ba$g.smali` lines 230–232, 952, `ba$q.smali` lines 218–230; `res/values/public.xml` lines 1696–1697, 2152, 5831–5837, `dimens.xml` lines 139–140, 595, `strings.xml` lines 233–239.
+- L3 manifest lines 63–68, 150–167; under `smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/`: `LauncherSettingActivity.smali` lines 8, 56–60, `QuickMenuSettingActivity.smali` and `SetDefaultGuideActivity.smali` line 8 each. D `axh.smali` lines 431–780, 808–1055, 1200–1240, 1270–1319, 2151–2191, 2671–2677 and `axj.smali` lines 293–355; `smali/com/mimikko/common/utils/e.smali` lines 80–125.

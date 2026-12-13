@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CompoundButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -75,10 +76,17 @@ final class RosterView {
                 row.findViewById(R.id.roster_content).setOnClickListener(v -> edit.accept(item));
                 enabled.setChecked(item.pending());
                 enabled.setContentDescription(activity.getString(R.string.roster_toggle, item.text));
-                enabled.setOnClickListener(v -> {
-                    // Keep the persisted value until the write succeeds and the list is rebound.
-                    enabled.setChecked(item.pending());
-                    toggle.accept(item);
+                // A thumb drag commits checked state without a click. Listen only after binding.
+                enabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
+                        if (checked == item.pending()) return;
+                        // Restore the persisted value without re-entering, including on cancellation,
+                        // stale writes or an expired task that opens the date picker instead.
+                        button.setOnCheckedChangeListener(null);
+                        button.setChecked(item.pending());
+                        button.setOnCheckedChangeListener(this);
+                        toggle.accept(item);
+                    }
                 });
             } else {
                 // Calendar rows are read-only: no switch, distance, edit or swipe-to-delete.

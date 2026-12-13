@@ -1,0 +1,40 @@
+<resources>
+    <string name="service_grid_custom">自定义</string>
+    <string name="service_grid_edit">自定义模块</string>
+    <string name="service_grid_hint">定制阁下需要的兽耳服务吧~</string>
+    <string name="service_grid_added">已添加模块</string>
+    <string name="service_grid_available">可添加模块</string>
+    <string name="service_grid_user">兽耳面板</string>
+    <string name="service_grid_daily">每日分享</string>
+    <string name="service_grid_news">新闻</string>
+    <string name="service_grid_wallpaper">壁纸</string>
+    <string name="service_grid_bangumi">番剧</string>
+    <string name="service_grid_schedule">执勤表</string>
+    <string name="service_grid_games">游戏</string>
+    <string name="service_grid_quick">快捷功能 - %1$s</string>
+    <string name="service_grid_login">登录</string>
+    <string name="service_grid_settings">桌面设置</string>
+    <string name="service_grid_mine">我的助手</string>
+    <string name="service_grid_store">兽耳商店</string>
+    <string name="service_grid_sign">公告签到</string>
+    <string name="service_grid_skin">自定义皮肤</string>
+    <string name="service_grid_blocked">%1$s · 暂不可用</string>
+    <string name="service_grid_local">%1$s · 本地计划表</string>
+    <string name="service_grid_fixtures">开发选项与演示卡片</string>
+    <string name="service_grid_welcome">欢迎回来</string>
+    <string name="service_grid_hello">%1$s，今天阁下要做些什么呢</string>
+    <string name="service_grid_date">yyyy年MM月dd日</string>
+    <string name="service_grid_day">EEEE</string>
+    <string name="service_grid_plus">+</string>
+    <string name="service_grid_minus">−</string>
+    <string name="service_grid_remove">移除%1$s</string>
+    <string name="service_grid_move">调整%1$s的顺序</string>
+    <string-array name="service_grid_greetings">
+        <item>凌晨好</item>
+        <item>早上好</item>
+        <item>上午好</item>
+        <item>中午好</item>
+        <item>下午好</item>
+        <item>晚上好</item>
+    </string-array>
+</resources>

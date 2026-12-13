@@ -14,6 +14,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
 
+- Find Han app names by [phonetic drawer search](docs/research/drawer-recovery.md#local-phonetic-search) on Android 10 and later, after direct visible title matches.
+
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
 
 - Restore [Notebook folders](app/README.md#desktop-tools-runtime-record), same-category moves and duplicate-title handling. Deletion requires confirmation and an empty user-created folder.

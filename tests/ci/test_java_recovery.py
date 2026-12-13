@@ -1,4 +1,4 @@
-"""Guard the real first-run repair and its refusal of unreviewed method bodies."""
+"""Guard source recovery and its refusal of unreviewed method bodies."""
 
 import hashlib
 import importlib.util
@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 
@@ -27,6 +28,49 @@ class GuideRecovery(unittest.TestCase):
         self.assertTrue(b"raw: expected compilation failure" in result.stdout
                         and b"repaired: 3 methods compiled" in result.stdout
                         and b"36 descriptors matched; 108 profile cases" in result.stdout)
+
+    def test_classic_order_checkout(self):
+        java = shutil.which("java")
+        if not java and os.environ.get("GITHUB_ACTIONS") != "true":
+            self.skipTest("Classic order probe NOT_RUN: install a JDK 17+")
+        root = ROOT / "reference/source/com/mimikko"
+        original = recovery.indexed_text(root, "mimikkoui/servant_service/ServantOrder.java")
+        self.assertEqual(hashlib.sha256(original.encode()).hexdigest(),
+                         "dd6a96a57f5662b5e1d640f0666ca231c25d88258b9a592b8d82be141e6715d4")
+        dispatch = recovery.pinned_method(
+            recovery.indexed_text(root, "live2d/view/a.java"),
+            r"^    public void a\(ServantOrder servantOrder, boolean z\) \{.*?^    \}$",
+            "729ee045119d11cff5204c4519f9c2abd74f9c564da97eb2ccf17669f72f5694")
+        admission = recovery.pinned_method(
+            recovery.indexed_text(root, "servant/service/ServantControllerService.java"),
+            r"^ +if \(jO != null && [^\n]+\{$",
+            "072268acd1c3d44588c43e0b145ab49bf3e72922d956c8ed8ebdc06ad316f49e")
+        template = (ROOT / "tests/analysis/ClassicOrderProbe.java.in").read_text(encoding="utf-8")
+        app = ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSession.java"
+        inputs = {
+            "ServantOrder.java": original,
+            "ClassicSession.java": app.read_text(encoding="utf-8"),
+            "ClassicOrderProbe.java": template.replace("/*DISPATCH*/", dispatch).replace(
+                "/*ADMISSION*/", admission + " return true; }"),
+            # Link Android signatures only: no parcel serialization in this comparison.
+            "Parcelable.java": """package android.os; public interface Parcelable {
+                int describeContents(); void writeToParcel(Parcel p, int flags);
+                interface Creator<T> { T createFromParcel(Parcel p); T[] newArray(int n); }
+            }""",
+            "Parcel.java": """package android.os; public abstract class Parcel {
+                public abstract long readLong(); public abstract String readString();
+                public abstract int readInt(); public abstract byte readByte();
+                public abstract void writeLong(long n); public abstract void writeString(String s);
+                public abstract void writeInt(int n); public abstract void writeByte(byte b);
+            }""",
+        }
+        with tempfile.TemporaryDirectory(prefix="order-probe-") as tmp:
+            directory = Path(tmp) / "classes"
+            self.assertEqual(recovery.compile_probe(java, directory, inputs).returncode, 0)
+            result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.companion.ClassicOrderProbe"],
+                                    cwd=directory, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, "Classic order replay diverged")
+        self.assertEqual(result.stdout.strip(), b"72 dispatch; 108 admission")
 
     def test_profile_checkout(self):
         if not shutil.which("java") and os.environ.get("GITHUB_ACTIONS") != "true":

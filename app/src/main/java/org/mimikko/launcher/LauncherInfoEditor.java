@@ -7,6 +7,8 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
@@ -28,6 +30,8 @@ public final class LauncherInfoEditor extends AlertDialog {
     private final Executor worker;
     private final LauncherInfo initial;
     private final EditText name;
+    private final View nameRow;
+    private final View clearName;
     private final Button career;
     private final Button birthday;
     private GuidePresenter.Career role;
@@ -70,10 +74,32 @@ public final class LauncherInfoEditor extends AlertDialog {
         View content = View.inflate(getContext(), R.layout.launcher_info, null);
         setView(content);
         name = content.findViewById(R.id.launcher_info_name);
+        nameRow = content.findViewById(R.id.launcher_info_name_row);
+        clearName = content.findViewById(R.id.launcher_info_clear);
         career = content.findViewById(R.id.launcher_info_career);
         birthday = content.findViewById(R.id.launcher_info_birthday);
         name.setText(initial.name);
         name.setSelection(name.length());
+        nameRow.setOnClickListener(v -> {
+            if (saving || !isShowing()) return;
+            name.requestFocus();
+            try {
+                InputMethodManager ime = name.getContext().getSystemService(InputMethodManager.class);
+                if (ime != null) ime.showSoftInput(name, 0);
+            } catch (RuntimeException unavailable) {
+                // The keyboard is optional. bgx.bY still returns to the cursor update.
+            }
+            name.setSelection(name.length());
+        });
+        // Observe only. EditText still handles the gesture, cursor placement and click.
+        name.setOnTouchListener((v, event) -> {
+            clearName.setVisibility(View.VISIBLE);
+            return false;
+        });
+        name.setOnFocusChangeListener((v, focused) -> {
+            if (!focused) clearName.setVisibility(View.GONE);
+        });
+        clearName.setOnClickListener(v -> name.setText(""));
         career.setOnClickListener(v -> chooseRole());
         birthday.setOnClickListener(v -> chooseDay());
         render();
@@ -136,24 +162,31 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseDay() {
-        DatePicker picker = (DatePicker) View.inflate(getContext(), R.layout.guide_birthday, null);
-        picker.setMinDate(new GregorianCalendar(1900, Calendar.JANUARY, 1).getTimeInMillis());
-        picker.setMaxDate(new GregorianCalendar(Year.now().getValue(), Calendar.DECEMBER, 31)
-                .getTimeInMillis());
-        // An untouched editor must not normalize a non-existent local day to a different date.
-        LocalDate date = selectedDay.date;
-        LocalDate[] pending = {null};
-        picker.init(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth(),
-                (view, y, m, d) -> pending[0] = LocalDate.of(y, m + 1, d));
+        BirthdayWheel draft = new BirthdayWheel(selectedDay.date, Year.now().getValue());
+        BirthdayPicker picker = new BirthdayPicker(getContext(), draft, () -> nativeEditor(draft));
         prompt = new Builder(getContext()).setTitle(R.string.guide_date)
                 .setView(picker)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     picker.clearFocus();
-                    selectedDay = selectedDay.confirm(pending[0],
+                    selectedDay = selectedDay.confirm(draft.date(),
                             getContext().getResources().getConfiguration().getLocales().get(0));
                     render();
                 }).show();
+        // The wheel has no editable child at show time. A tap can install one later.
+        prompt.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+    }
+
+    private DatePicker nativeEditor(BirthdayWheel draft) {
+        DatePicker picker = (DatePicker) View.inflate(getContext(), R.layout.guide_birthday, null);
+        picker.setMinDate(new GregorianCalendar(1900, Calendar.JANUARY, 1).getTimeInMillis());
+        picker.setMaxDate(new GregorianCalendar(draft.max(Calendar.YEAR), Calendar.DECEMBER, 31)
+                .getTimeInMillis());
+        // Only adopt a callback. Reading initial platform fields can normalize a skipped day.
+        LocalDate date = draft.date();
+        picker.init(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth(),
+                (view, y, m, d) -> draft.select(LocalDate.of(y, m + 1, d)));
+        return picker;
     }
 
     private void save() {
@@ -178,6 +211,8 @@ public final class LauncherInfoEditor extends AlertDialog {
     private void setSaving(boolean value) {
         saving = value;
         name.setEnabled(!value);
+        nameRow.setEnabled(!value);
+        clearName.setEnabled(!value);
         career.setEnabled(!value);
         birthday.setEnabled(!value);
         getButton(BUTTON_POSITIVE).setEnabled(!value);

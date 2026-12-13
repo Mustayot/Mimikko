@@ -79,6 +79,7 @@ class Policy(unittest.TestCase):
                 device.act("demo", step)
             self.assertEqual(shell.call_args_list[0].args, ("am", "force-stop", "demo"))
             self.assertIn("android.intent.category.LAUNCHER", shell.call_args_list[1].args)
+            self.assertEqual(shell.call_args_list[1].args[-2:], ("-n", "demo/.SetupActivity"))
             self.assertEqual(shell.call_args_list[2].args, ("input", "keyevent", "KEYCODE_BACK"))
             self.assertEqual(shell.call_args_list[3].args, ("input", "tap", "2", "3"))
             self.assertEqual(shell.call_args_list[4].args, ("input", "swipe", "1", "2", "3", "4", "500"))

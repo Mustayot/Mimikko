@@ -231,8 +231,13 @@ class Emulator:
         if op in ("icon", "cold"):
             if op == "cold":
                 self.shell("am", "force-stop", package)
+            # Icon launches are explicit. A package-only implicit intent would
+            # incorrectly require CATEGORY_DEFAULT on the candidate entry.
+            entry = (".launcher3.MimikkoStartActivity" if package == PACKAGES["l1"]
+                     else ".SetupActivity")
             report = self.shell("am", "start", "-W", "-a", "android.intent.action.MAIN",
-                                "-c", "android.intent.category.LAUNCHER", "-p", package)
+                                "-c", "android.intent.category.LAUNCHER", "-f", "0x10200000",
+                                "-n", package + "/" + entry)
             require("Status: ok" in report and "Error:" not in report, "Launch failed")
         elif op == "back":
             self.shell("input", "keyevent", "KEYCODE_BACK")

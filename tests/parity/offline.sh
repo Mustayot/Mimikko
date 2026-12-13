@@ -7,7 +7,7 @@ test "$(ip -o link show | wc -l)" = 1
 export ANDROID_SERIAL=emulator-5554
 export ANDROID_AVD_HOME="$work/avds"
 "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
-    -no-boot-anim -gpu swiftshader -skin 1080x1920 -prop persist.sys.locale=zh-CN \
+    -no-boot-anim -gpu swiftshader -skin 1080x1920 \
     > "$work/emulator.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; adb kill-server || true' EXIT
@@ -35,7 +35,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_HOME
 sleep 3
-adb shell am get-config | head -1 | grep -oE "zh-rCN|en-rUS" || true
+adb shell am get-config | head -1 | grep -o "en-rUS"
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

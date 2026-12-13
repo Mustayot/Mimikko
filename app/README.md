@@ -25,16 +25,22 @@ The first build downloads public source and tools. Once populated, rerun the wra
 
 The icon cache checks metadata only for enumerated launchables. Grid migration preserves positions and leaves app availability to the profile-aware loader. A missing profile has serial −1, never owner serial 0. The [serial test](src/test/java/com/android/launcher3/compat/ProfileSerialTest.java) covers this distinction, not real Android profile removal. There is no private-space support claim.
 
+## First-run guide
+
+Icon entry and direct system Home now share the [provisional guide](../docs/research/first-run-recovery.md). On an isolated profile test the icon first, not the manual setup action below. Complete the guide or use the offline exit before trying workspace actions. No role request on startup. On the default page choose **Set** and **Next** to open the system picker when eligible. On return, use **Next** to see the actual status. Back and choose a different option to retry. The offline exit does not persist unfinished choices, change the role or mark an assistant installed. A new Launcher instance can show the gate again. The original terms and character runtime are unavailable. The development fixture remains separate from preparation.
+
 ## Isolated installation and recovery
 
 Use a disposable emulator with exactly one connected emulator and a known working fallback Home. Start with no private data, mobile data or Wi-Fi; do not connect a personal phone. Record the original Home privately in system settings. If no fallback is available, stop before changing the role.
 
 ```sh
 adb -e install app/build/outputs/apk/debug/app-debug.apk
-adb -e shell am start -n org.mimikko.launcher/.SetupActivity
+adb -e shell am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.mimikko.launcher/.SetupActivity
+# Separate setup/settings recovery surface (not an icon launch)
+adb -e shell am start -a android.intent.action.VIEW -n org.mimikko.launcher/.SetupActivity
 ```
 
-1. On API 29+, select **Choose Home**, decline and verify no retry or default change. Request again and select Mimikko. For API 27–28 or unavailable role UI use **Home settings**. Press Home. Long-press the workspace and check that Home settings opens a route back to setup even on a tablet without a rotation preference. No account, cached session, AI or provider should be required.
+1. On the setup surface, on API 29+, select **Choose Home**, decline and verify no retry or default change. Request again and select Mimikko. For API 27–28 or unavailable role UI use **Home settings**. Press Home. Complete or exit any guide or package gate. Long-press the workspace and check that Home settings opens a route back to setup even on a tablet without a rotation preference. No account, cached session, AI or provider should be required.
 2. Open all apps, drag a known disposable test app onto the workspace, launch it and press Home. Launch it again, then while Home is backgrounded run `adb -e shell am kill org.mimikko.launcher`. Confirm the process actually exited before pressing Home and checking the icon persists. Also check after reboot.
 3. Remove the disposable test app through Settings. Check that the stale icon cannot start another activity. If a managed test profile is available, put the same app in both profiles, pause and then remove the managed profile. Check that its icon never opens the personal copy, including after restart.
 4. Always restore the original default in Settings → Apps → Default apps → Home app. If setup is unreachable, open the system chooser with `adb -e shell am start -a android.settings.HOME_SETTINGS`. Verify Home returns to the fallback before discarding the emulator.

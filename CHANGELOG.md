@@ -26,6 +26,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Added
 
+- Recover the [hidden-app password and management route](docs/research/hidden-app-recovery.md), with exact profile selection and local credential replacement.
+
 - [Offline discovery](app/README.md#offline-discovery): two Home backgrounds with search and history, local articles, text postcards, a mini-game and guides. No recovered feed or device result.
 - [Local journal and free previews](app/README.md#check-ins-missions-and-collection): check-ins, make-up, play missions, collectible stickers and a choice to cancel or apply. Android checks remain open.
 - [Local profile and progression](app/README.md#local-profile-and-progression): per-bird appearance and calls, a free local collection and transactional feather rewards. Device validation remains open.

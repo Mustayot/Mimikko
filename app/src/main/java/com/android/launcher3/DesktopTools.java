@@ -196,7 +196,8 @@ public final class DesktopTools extends Activity {
 
     static boolean external(Uri uri) {
         return uri != null && "content".equals(uri.getScheme()) && uri.getAuthority() != null
-                && !uri.getAuthority().contains("@") && !LauncherProvider.AUTHORITY.equals(uri.getAuthority());
+                && !uri.getAuthority().contains("@") && !LauncherProvider.AUTHORITY.equals(uri.getAuthority())
+                && !CameraProvider.AUTHORITY.equals(uri.getAuthority());
     }
 
     private interface Task { void run() throws Exception; }

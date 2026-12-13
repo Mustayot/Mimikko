@@ -10,6 +10,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 PACKAGE = "org.mimikko.launcher"
 HOME = "com.android.launcher3.Launcher"
 SETUP = PACKAGE + ".SetupActivity"
+CAMERA = "com.android.launcher3.CameraProvider"
 BUILD = Path("app/build")
 SDK = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
 
@@ -17,6 +18,33 @@ SDK = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
+
+
+def provider_audit(app):
+    nodes = app.findall("provider")
+    providers = {p.get(ANDROID + "authorities"): p for p in nodes}
+    require(len(nodes) == 2 and set(providers) == {PACKAGE + ".settings", PACKAGE + ".capture"},
+            "Expected exactly the workspace and capture providers")
+    require(all(p.get(ANDROID + "exported") == "false" for p in nodes), "Unexpected public provider")
+    settings = providers[PACKAGE + ".settings"]
+    require(settings.get(ANDROID + "name") == "com.android.launcher3.LauncherProvider"
+            and settings.get(ANDROID + "grantUriPermissions", "false") == "false" and not len(settings),
+            "Workspace provider must remain private without grants")
+    camera = providers[PACKAGE + ".capture"]
+    require(camera.get(ANDROID + "name") == CAMERA
+            and camera.get(ANDROID + "grantUriPermissions") == "true"
+            and len(camera) == 1 and camera[0].tag == "meta-data"
+            and camera[0].attrib == {ANDROID + "name": "android.support.FILE_PROVIDER_PATHS",
+                                     ANDROID + "resource": "@xml/photo_capture_paths"},
+            "Unexpected camera file provider")
+
+
+def capture_paths_audit(tree):
+    elements = re.findall(r"^\s*E: ([^\s]+)", tree, re.M)
+    attrs = re.findall(r'^\s*A: ([^=\s]+)="([^"]*)"', tree, re.M)
+    require(elements == ["paths", "cache-path"] and tree.count("A: ") == 2
+            and sorted(attrs) == [("name", "shot"), ("path", "camera-capture/")],
+            "Expected only the dedicated capture cache directory")
 
 
 def manifest_audit(path):
@@ -41,10 +69,7 @@ def manifest_audit(path):
         require(actions == ["android.intent.action.MAIN"], "Unexpected entry action")
         actual = {n.get(ANDROID + "name") for n in filters[0].findall("category")}
         require(actual == {"android.intent.category." + c for c in categories}, "Wrong route")
-    providers = app.findall("provider")
-    require(len(providers) == 1 and providers[0].get(ANDROID + "exported") == "false"
-            and providers[0].get(ANDROID + "authorities") == PACKAGE + ".settings",
-            "Expected private workspace provider")
+    provider_audit(app)
     receivers = app.findall("receiver")
     require(len(receivers) == 1 and receivers[0].get(ANDROID + "exported") == "false"
             and receivers[0].get(ANDROID + "name") == PACKAGE + ".planner.ReminderReceiver",
@@ -55,7 +80,7 @@ def manifest_audit(path):
             "Unexpected planner trigger")
     require(not any(app.findall(tag) for tag in ("service", "activity-alias")),
             "Unexpected background or entry component")
-    print(f"activities={len(activities)} exported={len(exported)} private_providers=1 "
+    print(f"activities={len(activities)} exported={len(exported)} private_providers=2 "
           "permissions=3 internet=0 services=0 receivers=1")
 
 
@@ -71,6 +96,8 @@ def apk_audit(path):
         require({"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}.issubset(names),
                 "Missing notices")
         require("res/layout/home_services.xml" in names, "Missing companion service controls")
+        require([n for n in names if re.fullmatch(r"res/xml[^/]*/photo_capture_paths\.xml", n)]
+                == ["res/xml/photo_capture_paths.xml"], "Unexpected capture path variants")
         dexes = [n for n in names if n.endswith(".dex")]
         dex = len(dexes)
         for name in dexes:
@@ -82,12 +109,15 @@ def apk_audit(path):
                               capture_output=True, check=True, text=True).stdout
     require(f'="{SETUP}"' in settings and f'="{PACKAGE}"' in settings,
             "Home settings must retain the same-app setup link even without rotation")
+    capture_paths_audit(subprocess.run(
+        [SDK / ("aapt2" + suffix), "dump", "xmltree", path, "--file", "res/xml/photo_capture_paths.xml"],
+        capture_output=True, check=True, text=True).stdout)
     result = subprocess.run([SDK / ("dexdump" + suffix), path], capture_output=True, check=True)
     classes = re.findall(rb"Class descriptor\s*:\s*'([^']+)'", result.stdout)
     allowed = (b"Landroid/support/", b"Landroid/arch/", b"Landroidx/",
                b"Lcom/android/launcher3/", b"Lorg/mimikko/launcher/", b"Lcom/google/protobuf/")
     require(all(c.startswith(allowed) for c in classes), "Unexpected class namespace")
-    for name in [HOME, SETUP, "com.android.launcher3.Workspace", "com.android.launcher3.LauncherProvider"]:
+    for name in [HOME, SETUP, CAMERA, "com.android.launcher3.Workspace", "com.android.launcher3.LauncherProvider"]:
         require(("L" + name.replace(".", "/") + ";").encode() in classes, "Missing launcher class")
     for name in ("HomeCompanion", "HomeFigure", "ReactionController"):
         descriptor = ("Lorg/mimikko/launcher/companion/" + name + ";").encode()

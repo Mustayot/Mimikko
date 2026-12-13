@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Separate [first-run file completion and companion loading](docs/research/first-run-recovery.md#preparation-and-home-return). Recheck Home entry, reject stale callbacks and keep the unqualified package unavailable.
 - Recover [guide control placement, selection styling and confirmation rows](docs/research/first-run-recovery.md#guide-layout-recovery) from v19. Keep original artwork, terms and Android visual parity open.
 - Recover the [first-run guide and offline Home handoff](docs/research/first-run-recovery.md) from v19 branches. Preserve settings recovery, distinguish role selection from confirmation and keep original companion readiness blocked.
 - Add provisional [Home flings, menu version and overview controls](app/README.md#vertical-menus-and-overview) from v19 evidence. Preserve drawer and character input paths; original visuals and device comparisons remain open.

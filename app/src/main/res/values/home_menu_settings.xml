@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_menu_settings_title">Quick menu settings</string>
+    <string name="home_menu_setting_summary">%1$s: %2$s</string>
+    <string name="home_menu_speed">Animation speed</string>
+    <string name="home_menu_speed_default">1x</string>
+    <string name="home_menu_speed_middle">1.5x</string>
+    <string name="home_menu_speed_high">2x</string>
+    <string name="home_menu_app_labels">App names</string>
+</resources>

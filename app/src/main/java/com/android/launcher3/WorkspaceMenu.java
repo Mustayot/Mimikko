@@ -43,7 +43,7 @@ public final class WorkspaceMenu {
 
     WorkspaceMenu(Launcher home) {
         this.home = home;
-        touch = new HomeMenuTouch(home);
+        touch = new HomeMenuTouch(home, this::showSelected);
         discovery = new Discovery(home);
         org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);
         prefs = Utilities.getPrefs(home);
@@ -132,12 +132,16 @@ public final class WorkspaceMenu {
     }
 
     void showSelected() {
+        showSelected(HomeMenuGesture.Decision.UP);
+    }
+
+    private void showSelected(HomeMenuGesture.Decision direction) {
         dismiss();
         List<AppInfo> apps = catalog.visible();
         apps.removeIf(app -> app.intent == null || app.isDisabled != 0);
         Collections.sort(apps, new AppInfoComparator(home));
         if (reverse(home)) Collections.reverse(apps);
-        dialog = new HomeMenuDialog(home, apps);
+        dialog = new HomeMenuDialog(home, apps, direction);
         dialog.show();
     }
 

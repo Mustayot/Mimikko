@@ -1,12 +1,17 @@
 """Materialize the pinned Launcher3 variant without committing tool archives or generated Java."""
 
+from enum import Enum
 import hashlib
+from http.client import HTTPException, IncompleteRead
 from pathlib import Path, PurePosixPath
 import platform
 import shutil
+import socket
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
+from time import sleep
+from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -23,14 +28,58 @@ COMPILERS = {
 }
 
 
-def pinned(path, url, digest):
+class InputStage(Enum):
+    WRAPPER = "Gradle wrapper JAR"
+    COMPILER = "nano compiler"
+    SOURCE = "Launcher3 source archive"
+
+
+class PinnedInputFetchError(OSError):
+    """A transport failed. The message is a fixed input label, not a raw exception."""
+
+
+def is_transient(error):
+    if isinstance(error, HTTPError):
+        return error.code in (408, 429, 500, 502, 503, 504)
+    if isinstance(error, URLError):
+        error = error.reason
+    if isinstance(error, socket.gaierror):
+        return error.errno == socket.EAI_AGAIN
+    return isinstance(error, (TimeoutError, ConnectionResetError, ConnectionAbortedError,
+                              IncompleteRead))
+
+
+def fetch(url, stage):
+    # Only retry retrieval, never validation, cache writes, patching or code generation.
+    for first_attempt in (True, False):
+        try:
+            with urlopen(url, timeout=120) as response:
+                return response.read()
+        except (OSError, HTTPException) as error:
+            if isinstance(error, HTTPError) and error.fp is not None:
+                error.close()
+            if not first_attempt or not is_transient(error):
+                raise PinnedInputFetchError(stage.value) from None
+            sleep(1)
+
+
+def cache_atomic(path, data, validate=None):
+    # Do not expose a partially written or rejected input under its cache name.
+    with TemporaryDirectory(dir=path.parent) as scratch:
+        pending = Path(scratch) / path.name
+        pending.write_bytes(data)
+        if validate is not None:
+            validate(pending)
+        pending.replace(path)
+
+
+def pinned(path, url, digest, stage):
     if not path.is_file():
-        with urlopen(url, timeout=120) as response:
-            data = response.read()
-        if digest is not None and hashlib.sha256(data).hexdigest() != digest:
+        data = fetch(url, stage)
+        if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("Unexpected download: " + path.name)
-        path.write_bytes(data)
-    if digest is not None and hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        cache_atomic(path, data)
+    if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         raise ValueError("Unexpected input: " + path.name)
     return path
 
@@ -60,22 +109,30 @@ def unpack(archive, target):
             path.write_bytes(data)
 
 
+def materialize_source(stage):
+    archive = CACHE / "launcher3.tar.gz"
+    if archive.is_file():
+        unpack(archive, stage)
+    else:
+        data = fetch(SOURCE + REV + ".tar.gz", InputStage.SOURCE)
+        cache_atomic(archive, data, lambda pending: unpack(pending, stage))
+
+
 def prepare():
     CACHE.mkdir(parents=True, exist_ok=True)
     pinned(ROOT / "gradle/wrapper/gradle-wrapper.jar",
            "https://raw.githubusercontent.com/gradle/gradle/v8.11.1/gradle/wrapper/gradle-wrapper.jar",
-           WRAPPER)
+           WRAPPER, InputStage.WRAPPER)
     if platform.machine().lower() not in ("amd64", "x86_64"):
         raise SystemExit("The pinned nano generator requires an x86-64 build host.")
     system, expected = COMPILERS[platform.system()]
     name = f"protoc-3.0.0-alpha-3-{system}-x86_64.exe"
     compiler = pinned(CACHE / name, "https://repo.maven.apache.org/maven2/com/google/protobuf/"
-                      "protoc/3.0.0-alpha-3/" + name, expected)
+                      "protoc/3.0.0-alpha-3/" + name, expected, InputStage.COMPILER)
     compiler.chmod(0o755)
-    archive = pinned(CACHE / "launcher3.tar.gz", SOURCE + REV + ".tar.gz", None)
     with TemporaryDirectory() as scratch:
         stage = Path(scratch)
-        unpack(archive, stage)
+        materialize_source(stage)
         subprocess.run(["git", "apply", "--unidiff-zero", "--whitespace=error",
                         str(APP / "launcher3.patch")], check=True, cwd=stage)
         # Keep only supported SDK paths in both javac and lint inputs.

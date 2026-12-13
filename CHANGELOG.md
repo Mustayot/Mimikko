@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover the [M46 icon and recovery Home handoff](docs/research/first-run-recovery.md#icon-entry-and-recovery). Target this app first and keep setup reachable if both local attempts fail.
+
 - Add [classic first-run replay](docs/development/classic-replay.md) and compare the candidate Chinese guide default with the pinned official resource.
 
 - Recover the [P5 Home Notes drawer](docs/research/notes-drawer-recovery.md). An edge preview never mounts private notes; completing the gesture opens the existing Notebook in a secure window.

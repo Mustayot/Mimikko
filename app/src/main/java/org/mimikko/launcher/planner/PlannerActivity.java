@@ -38,6 +38,7 @@ public final class PlannerActivity extends Activity {
     private boolean roster;
     private Planner planner;
     private RosterView rosterView;
+    private TodoEditor todoEditor;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
     private final Runnable journalChanged = () -> {
@@ -81,6 +82,7 @@ public final class PlannerActivity extends Activity {
         // Removal serializes with worker enqueues. No queued render can retain a paused host.
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
+        if (todoEditor != null) todoEditor.onPause();
         super.onPause();
     }
 
@@ -203,6 +205,13 @@ public final class PlannerActivity extends Activity {
     }
 
     private void edit(Reminder.Kind kind, Reminder item) {
+        if (kind == Reminder.Kind.TODO) {
+            guard(() -> {
+                todoEditor = new TodoEditor(this, planner, item);
+                todoEditor.show(() -> todoEditor = null);
+            });
+            return;
+        }
         edit(kind, item, item == null ? "" : item.text,
                 item == null ? System.currentTimeMillis() + 3600000 : item.due,
                 item == null ? null : item.template);

@@ -1,0 +1,27 @@
+package org.mimikko.launcher;
+
+import java.util.*;
+
+final class ProbeMembers {
+    // Emit only temporary compiled identities to the verifier, not preference values.
+    static void signatures(Class<?> owner, String... names) {
+        for (java.lang.reflect.Executable member : members(owner)) {
+            if (member.isSynthetic()) continue;
+            java.lang.reflect.Method method = member instanceof java.lang.reflect.Method
+                    ? (java.lang.reflect.Method) member : null;
+            String name = method == null ? "<init>" : method.getName();
+            if (names.length != 0 && !Arrays.asList(names).contains(name)) continue;
+            Class<?> result = method == null ? void.class : method.getReturnType();
+            String descriptor = java.lang.invoke.MethodType.methodType(result, member.getParameterTypes())
+                    .toMethodDescriptorString();
+            System.out.println(owner.getSimpleName() + "->" + name + descriptor);
+        }
+    }
+
+    static List<java.lang.reflect.Executable> members(Class<?> owner) {
+        List<java.lang.reflect.Executable> all = new ArrayList<>();
+        Collections.addAll(all, owner.getDeclaredConstructors());
+        Collections.addAll(all, owner.getDeclaredMethods());
+        return all;
+    }
+}

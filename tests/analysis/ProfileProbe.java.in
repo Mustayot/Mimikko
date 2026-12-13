@@ -1,0 +1,237 @@
+package org.mimikko.launcher;
+
+import android.content.SharedPreferences;
+import java.time.LocalDate;
+import java.text.*;
+import java.util.*;
+
+/** Host replay only. The source index provides the reviewed bodies at runtime. */
+final class ProfileProbe {
+    static void check(boolean condition) {
+        if (!condition) throw new AssertionError();
+    }
+
+    // Synthetic names are deliberately unlike any locale. Test the mapping, not translated copy.
+    static class b {
+        static class q {
+            static final int career_student = 1, career_office = 2, career_soho = 3;
+            static final int gender_male = 4, gender_female = 5;
+            static final int dateformat_date_with_year_en = 6, dateformat_date_with_year_zh = 7;
+        }
+    }
+    static class c { static class m extends b.q {} }
+    static class Resources {
+        String getString(int id) {
+            if (id == 6) return "yyyy-MM-dd";
+            if (id == 7) return "yyyy年MM月dd日";
+            return "label" + id;
+        }
+    }
+    static class Context extends Resources {
+        Resources getResources() { return this; }
+        Context getApplicationContext() { return this; }
+    }
+    static final Context context = new Context();
+    static class App { static Context WY() { return context; } }
+    static class TextUtils { static boolean isEmpty(String s) { return s == null || s.isEmpty(); } }
+    static class Log { static void e(String tag, String ignored) {} }
+    static class bgl { static void d(String tag, String ignored) {} }
+    static class bjm extends bgl {}
+    @interface StringRes {}
+    @interface zt { String value(); }
+    interface d { String toJson(); }
+    interface e {}
+    static class RequestParameters { static final String SIGNATURE = "signature"; }
+
+    // Never parse a real profile or run a serializer. Only a fixed cache marker is accepted.
+    static UserInformation cached;
+    static class com {
+        static class google {
+            static class gson {
+                static class e {
+                    Object e(String marker, Class<?> type) {
+                        check("fixture".equals(marker) && type == UserInformation.class);
+                        return cached;
+                    }
+                    String W(Object value) { throw new AssertionError(); }
+                }
+            }
+        }
+    }
+
+    static final SharedPreferences prefs = new SharedPreferences();
+    static final SharedPreferences account = new SharedPreferences();
+    static class bjn {
+        static final String cYh = "key_launcher_name", cYm = "key_latest_login_accounts";
+    }
+    static class bju { static final String cZi = "key_user_information"; }
+    static class bjo {
+        static Preferences gH(Context c) { return new Preferences(prefs); }
+        static Preferences gK(Context c) { return new Preferences(account); }
+    }
+    static class Preferences {
+        final SharedPreferences values;
+        Preferences(SharedPreferences values) { this.values = values; }
+        yt<String> B(String key, String value) { return new yt<>(values, key, value); }
+        yt<Career> a(String key, Career value, Class<Career> type) {
+            check(type == Career.class);
+            return new yt<>(values, key, value);
+        }
+    }
+    static class yt<T> {
+        final SharedPreferences store;
+        final String key;
+        final T fallback;
+        yt(SharedPreferences store, String key, T fallback) {
+            this.store = store;
+            this.key = key;
+            this.fallback = fallback;
+        }
+        @SuppressWarnings("unchecked") T get() {
+            String item = (String) store.data.get(key);
+            if (item == null) return fallback;
+            return (T) (fallback instanceof Career ? Career.valueOf(item) : item);
+        }
+        void set(T value) { store.data.put(key, String.valueOf(value)); }
+        void delete() { store.data.remove(key); }
+    }
+
+    // INSERT CLASSES
+
+    static class bgs {
+        static final String cSX = "yyyy-MM-dd";
+        // INSERT DATES
+    }
+
+    static class UserUtils {
+        UserInformation local;
+        int writes;
+        UserInformation aCX() { return local; }
+        void f(UserInformation value) {
+            // Count the store boundary separately; only the g projection is recovered.
+            writes++;
+            local = value;
+        }
+        // INSERT HYDRATION
+    }
+
+    static class a {
+        static class InterfaceC0104a {
+            boolean finished, busy;
+            String day;
+            Context getContext() { return context; }
+            void setBirthDay(String value) { day = value; }
+            void onFinish() { finished = true; }
+            void ach() { busy = true; }
+        }
+    }
+
+    static class Presenter {
+        final a.InterfaceC0104a cWJ = new a.InterfaceC0104a();
+        UserInformation duD, submitted;
+        String duC;
+        boolean duE;
+        void c(UserInformation info) { submitted = info; } // Stop before any API call.
+        // INSERT EDIT
+    }
+
+    static void choices(String name, Career role, int year, int month, int day, int mask) {
+        prefs.data.clear();
+        account.data.clear();
+        String civil = String.format(Locale.ROOT, "%04d年%02d月%02d日", year, month, day);
+        new GuideProfile(prefs).save(name, GuidePresenter.Career.valueOf(role.name()), civil);
+        LauncherInfo before = LauncherInfo.read(prefs, 2025);
+        UserUtils users = new UserUtils();
+        UserInformation guest = users.hn(context);
+        check(guest.getUIName().equals(before.name) && guest.getBirthday().equals(civil));
+        check(guest.getIdentity() == 2 - role.ordinal() && users.writes == 1);
+        check(users.hn(context) == guest && users.writes == 1);
+        Presenter presenter = new Presenter();
+        presenter.duD = guest;
+        Career selected = (mask & 1) == 0 ? role : Career.values()[(role.ordinal() + 1) % 3];
+        String text = (mask & 2) == 0 ? name : "12345678XY";
+        LocalDate value = (mask & 4) == 0 ? before.date : before.date.minusDays(1);
+        LauncherInfo.Birthday label = new LauncherInfo.Birthday(before.date, civil)
+                .confirm(value, Locale.CHINA);
+        if (!value.equals(before.date)) {
+            presenter.g(new GregorianCalendar(value.getYear(), value.getMonthValue() - 1,
+                    value.getDayOfMonth()).getTime());
+            check(label.label.equals(presenter.cWJ.day));
+        }
+        String candidateDay = label.label;
+        String title = selected.getText(context);
+        boolean edited = presenter.b(text, "", guest.getRegion(), title, candidateDay, "");
+        GuidePresenter.Career picked = GuidePresenter.Career.valueOf(selected.name());
+        check(edited == (mask != 0) && edited == before.changed(text, picked, value));
+        presenter.a(text, "", guest.getRegion(), title, candidateDay, "");
+        check(presenter.cWJ.finished == !edited && presenter.cWJ.busy == edited);
+        check((presenter.submitted != null) == edited);
+        LauncherInfo.Result result = before.save(prefs, text, picked, value, 2025);
+        check(result == (edited ? LauncherInfo.Result.SAVED : LauncherInfo.Result.UNCHANGED));
+        LauncherInfo after = LauncherInfo.read(prefs, 2025);
+        check(after.name.equals(guest.getUIName()) && after.date.equals(value));
+        check(after.career.name().equals(UserConverUtils.pv(guest.getIdentity()).name()));
+        check(guest.getBirthday().equals(candidateDay));
+    }
+
+    static void cacheAndConversion() {
+        prefs.data.clear();
+        new GuideProfile(prefs).save("Seed", GuidePresenter.Career.OFFICE, "2000年02月29日");
+        UserUtils users = new UserUtils();
+        cached = new UserInformation();
+        cached.setUserId("fixture-id");
+        cached.setUIName("empty birthday");
+        cached.setSignature("unrelated");
+        account.data.put(bju.cZi, "fixture");
+        UserInformation filled = users.hn(context);
+        check(filled != cached && filled.getUIName().equals("Seed") && filled.getIdentity() == 1);
+        check(filled.getBirthday().equals("2000年02月29日") && filled.getSignature().equals("unrelated"));
+        check(cached.getUIName().equals("empty birthday") && cached.getBirthday().isEmpty());
+        check(account.data.isEmpty() && users.hn(context) == filled && users.writes == 1);
+        cached.setBirthday("2001-02-03T00:30:00+0000");
+        cached.setUIName("cached");
+        cached.setIdentity(2);
+        account.data.put(bju.cZi, "fixture");
+        check(users.hn(context) == cached && users.writes == 2 && account.data.isEmpty());
+        users.g(cached);
+        LauncherInfo projected = LauncherInfo.read(prefs, 2025);
+        check(projected.name.equals("cached") && projected.career == GuidePresenter.Career.STUDENT);
+        check(projected.date.equals(LocalDate.of(2001, 2, 3)));
+        Presenter presenter = new Presenter();
+        presenter.duD = cached;
+        String title = Career.STUDENT.getText(context);
+        check(!presenter.b("cached", "", cached.getRegion(), title, "2001-02-03", "unrelated"));
+        presenter.duE = true;
+        check(presenter.b("cached", "", cached.getRegion(), title, "2001-02-03", "unrelated"));
+        presenter.g(new GregorianCalendar(2004, Calendar.FEBRUARY, 29).getTime());
+        check("2004-02-29".equals(presenter.cWJ.day));
+        // Projecting guide-formatted text as if it were a service response loses the birthday.
+        users.g(filled);
+        check("".equals(prefs.data.get("key_birthday")));
+    }
+
+    public static void main(String[] args) {
+        Locale.setDefault(Locale.ROOT);
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        ProbeMembers.signatures(Career.class);
+        ProbeMembers.signatures(UserInformation.class);
+        ProbeMembers.signatures(UserConverUtils.class);
+        ProbeMembers.signatures(UserInfoMaster.class);
+        ProbeMembers.signatures(UserUtils.class, "hn", "ho", "g");
+        ProbeMembers.signatures(Presenter.class, "g", "a", "b", "lj");
+        ProbeMembers.signatures(bgs.class, "a", "ac");
+        int cases = 0;
+        for (String name : new String[] {"A", "Demo", "123456🌙"}) {
+            for (Career career : Career.values()) {
+                for (int[] date : new int[][] {{2000, 2, 29}, {2024, 3, 1}, {2001, 1, 1}}) {
+                    for (int mask = 0; mask < 8; mask++) {
+                        choices(name, career, date[0], date[1], date[2], mask);
+                        cases++;
+                    }
+                }
+            }
+        }
+        cacheAndConversion();
+        System.out.println("profile cases=" + cases);
+    }
+}

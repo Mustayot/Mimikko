@@ -11,6 +11,7 @@ import android.widget.Button;
 import android.widget.TextView;
 
 import com.android.launcher3.BuildConfig;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.FixtureActivity;
@@ -23,6 +24,14 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // M46: only the launcher icon hands off. Keep the explicit settings route recoverable.
+        if (Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)
+                && open(new Intent(this, Launcher.class).setAction(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
+            finish();
+            return;
+        }
         setContentView(R.layout.home_setup);
         if (BuildConfig.DEBUG) {
             Button preview = findViewById(R.id.fixture_open);
@@ -38,6 +47,7 @@ public final class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (status == null) return;
         // Re-query even when returning from the system picker without a result.
         if (Build.VERSION.SDK_INT >= 29) {
             RoleManager roles = getSystemService(RoleManager.class);

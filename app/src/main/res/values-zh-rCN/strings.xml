@@ -190,4 +190,27 @@
     <string name="photo_reset">恢复原预览</string>
     <string name="photo_copy">另存为 PNG 副本</string>
     <string name="photo_empty">请先选择照片。</string>
+    <string name="guide_back">上一步</string>
+    <string name="guide_next">下一步</string>
+    <string name="guide_offline">暂不使用助手，进入桌面</string>
+    <string name="guide_agreement">阅读许可协议</string>
+    <string name="guide_no_terms">原版协议暂不可用。继续不会代表同意任何条款。以下设置仅保存在本机。</string>
+    <string name="guide_identity">请阁下设置身份</string>
+    <string name="guide_student">学生党</string>
+    <string name="guide_office">工作党</string>
+    <string name="guide_freelance">自由职业</string>
+    <string name="guide_soho">自由业</string>
+    <string name="guide_date">请设置阁下的生日</string>
+    <string name="guide_name">请为本系统取个名字</string>
+    <string name="guide_initial_name">兽耳桌面2.7.6</string>
+    <string name="guide_empty">桌面名称不能为空</string>
+    <string name="guide_question">要设置为默认桌面吗？</string>
+    <string name="guide_set">设置</string>
+    <string name="guide_decline">不设置</string>
+    <string name="guide_confirm">请阁下确认信息</string>
+    <string name="guide_chosen_date">%1$04d年%2$02d月%3$02d日</string>
+    <string name="guide_welcome">欢迎使用兽耳桌面</string>
+    <string name="guide_check">正在检查虚拟助手是否可用…</string>
+    <string name="guide_missing">此版本尚未接入原版助手和运行环境。你仍可离线使用桌面。</string>
+    <string name="guide_retry">重试</string>
 </resources>

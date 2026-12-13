@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -30,6 +31,17 @@ final class DesktopSizingSettings {
         layout = new Button(context);
         layout.setAllCaps(false);
         layout.setOnClickListener(view -> chooseGrid());
+        Runnable gridStatus = this::updateGridRow;
+        layout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                app.desktopGridChange().observe(gridStatus);
+                gridStatus.run();
+            }
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                app.desktopGridChange().unobserve(gridStatus);
+            }
+        });
         updateGridRow();
         body.addView(layout);
         addSlider(body, R.string.desktop_sizing_icon, icon, value -> icon = value);

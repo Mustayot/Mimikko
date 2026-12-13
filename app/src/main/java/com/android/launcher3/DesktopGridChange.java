@@ -5,7 +5,9 @@ import android.graphics.Point;
 import android.os.Handler;
 import android.view.WindowManager;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -15,6 +17,8 @@ final class DesktopGridChange {
     private final Handler worker = new Handler(LauncherModel.getWorkerLooper());
     private final MainThreadExecutor main = new MainThreadExecutor();
     private volatile boolean pending;
+    // Registered and notified on the main thread by attached settings rows.
+    private final LinkedHashSet<Runnable> observers = new LinkedHashSet<>();
 
     DesktopGridChange(LauncherAppState app) {
         this.app = app;
@@ -22,6 +26,18 @@ final class DesktopGridChange {
 
     boolean isPending() {
         return pending;
+    }
+
+    void observe(Runnable observer) {
+        observers.add(observer);
+    }
+
+    void unobserve(Runnable observer) {
+        observers.remove(observer);
+    }
+
+    private void notifyObservers() {
+        for (Runnable observer : new ArrayList<>(observers)) observer.run();
     }
 
     boolean canChoose() {
@@ -72,6 +88,7 @@ final class DesktopGridChange {
         }
 
         pending = true;
+        notifyObservers();
         if (!worker.post(() -> {
             // No UI-thread wait on LoaderTask. Earlier placement work drains first.
             model.invalidateForDesktopGrid();
@@ -98,11 +115,13 @@ final class DesktopGridChange {
         pending = false;
         LauncherModel model = app.getModel();
         LauncherModel.Callbacks active = model.getCallback();
-        boolean recreating = active instanceof Launcher
-                && ((Launcher) active).finishDeferredDesktopGridResume();
-        if (invalidated && !recreating && result != DesktopGridStore.Result.APPLIED) {
+        Launcher home = active instanceof Launcher ? (Launcher) active : null;
+        boolean live = home == null || (!home.isFinishing() && !home.isDestroyed());
+        boolean recreating = live && home != null && home.finishDeferredDesktopGridResume();
+        if (invalidated && live && !recreating && result != DesktopGridStore.Result.APPLIED) {
             model.startLoaderFromBackground();
         }
+        notifyObservers();
         callback.accept(result);
     }
 }

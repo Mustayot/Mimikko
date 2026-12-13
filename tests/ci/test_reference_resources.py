@@ -20,6 +20,7 @@ FILES = {"layout/" + name: ("",) for name in (*PAGES, "b0", "hv", "lw")}
 FILES.update({"layout/az": ("", "-v21"), "xml/g": ("",), "xml/h": ("",),
               "drawable/qk": ("",), "anim/a2": ("",)})
 FILES.update({"layout/c0": ("",), "layout/e9": ("",)})
+FILES.update({"layout/ay": ("",), "layout/bb": ("",)})
 SCALARS = ("integer/ac", "integer/ab", "dimen/dt", "dimen/dc", "dimen/dk", "dimen/dj",
            "dimen/b", "dimen/d", "dimen/mr", "color/lj", "string/a", "string/b", "string/c",
            "color/c4", "color/c_", "color/al", "color/ah", "color/g_", "color/kz", "color/mg",

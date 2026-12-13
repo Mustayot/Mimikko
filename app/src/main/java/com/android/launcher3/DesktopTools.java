@@ -10,6 +10,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -17,8 +18,13 @@ import android.widget.Toast;
 
 import com.android.launcher3.allapps.DrawerLayoutSettings;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.ForkJoinPool;
 
 /** Private surface. The picker selects one local document; preview never applies it. */
@@ -26,8 +32,10 @@ public final class DesktopTools extends Activity {
     private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final String SCROLL_EFFECTS = "scroll_effects";
     private static final String DESKTOP_SIZING = "desktop_sizing";
-    private static final int SAVE = 1;
-    private static final int LOAD = 2;
+    // Save request codes are the selected section mask. The open request is disjoint.
+    private static final int LOAD = 10;
+    private static final String PICKER = "snapshot.request";
+    private int pending;
     private static final int[] LABELS = {R.string.style_classic, R.string.style_dock,
             R.string.menu_reverse, R.string.style_fast, R.string.style_first,
             R.string.style_hide, R.string.style_warm, R.string.style_float};
@@ -42,6 +50,7 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (saved != null) pending = saved.getInt(PICKER);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
         body = new LinearLayout(this);
@@ -101,10 +110,7 @@ public final class DesktopTools extends Activity {
         button(R.string.home_menu_settings_title, () -> HomeMenuSettings.open(this, () -> {}));
         button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
         button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
-        button(R.string.desktop_save, () -> new AlertDialog.Builder(this)
-                .setMessage(R.string.snapshot_notice)
-                .setPositiveButton(android.R.string.ok, (d, i) -> pick(SAVE))
-                .setNegativeButton(android.R.string.cancel, null).show());
+        button(R.string.desktop_save, () -> choose(null));
         button(R.string.desktop_load, () -> pick(LOAD));
         button(R.string.task_settings, () -> {
             try {
@@ -119,7 +125,7 @@ public final class DesktopTools extends Activity {
     private void button(int title, Runnable action) {
         Button view = new Button(this);
         view.setText(title);
-        view.setOnClickListener(v -> { if (!working) action.run(); });
+        view.setOnClickListener(v -> { if (!working && pending == 0) action.run(); });
         body.addView(view);
     }
 
@@ -147,50 +153,110 @@ public final class DesktopTools extends Activity {
                 }).show();
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt(PICKER, pending);
+        super.onSaveInstanceState(state);
+    }
+
+    private void choose(DesktopSnapshot source) {
+        working = false;
+        if (isFinishing() || isDestroyed()) return;
+        boolean save = source == null;
+        LinearLayout choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        CheckBox home = category(choices, R.string.snapshot_home, save || source.includes(HOME));
+        CheckBox settings = category(choices, R.string.snapshot_settings, save || source.includes(SETTINGS));
+        category(choices, R.string.snapshot_wallpaper, false);
+        category(choices, R.string.snapshot_notes, false);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(choices);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(save ? R.string.desktop_save : R.string.desktop_load)
+                .setMessage(save ? R.string.snapshot_notice : R.string.snapshot_choose)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    if (isFinishing() || isDestroyed() || working || pending != 0) return;
+                    int sections = (home.isChecked() ? HOME : 0) | (settings.isChecked() ? SETTINGS : 0);
+                    if (sections == 0) return;
+                    if (save) {
+                        pick(sections);
+                    } else {
+                        working = true;
+                        model(() -> {
+                            DesktopSnapshot desired = source.select(sections);
+                            DesktopStore.Preview prior = new DesktopStore(this).scan(sections);
+                            runOnUiThread(() -> preview(desired, prior));
+                        });
+                    }
+                }).show();
+        Button next = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        home.setOnCheckedChangeListener((button, checked) -> next.setEnabled(checked || settings.isChecked()));
+        settings.setOnCheckedChangeListener((button, checked) -> next.setEnabled(checked || home.isChecked()));
+    }
+
+    private CheckBox category(LinearLayout parent, int label, boolean available) {
+        CheckBox option = new CheckBox(this);
+        option.setText(label);
+        option.setEnabled(available);
+        option.setChecked(available);
+        parent.addView(option);
+        return option;
+    }
+
     private void pick(int request) {
-        Intent intent = new Intent(request == SAVE ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
+        boolean save = request != LOAD;
+        Intent intent = new Intent(save ? Intent.ACTION_CREATE_DOCUMENT : Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .setType(request == SAVE ? "application/octet-stream" : "*/*");
-        if (request == SAVE) intent.putExtra(Intent.EXTRA_TITLE, "Mimikko.mmd");
+                .setType(save ? "application/octet-stream" : "*/*");
+        if (save) {
+            String stamp = new SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.CHINA).format(new Date());
+            intent.putExtra(Intent.EXTRA_TITLE, stamp + ".mmd");
+        }
         try {
+            pending = request;
             startActivityForResult(intent, request);
         } catch (RuntimeException unavailable) {
+            pending = 0;
             message(R.string.tool_unavailable);
         }
     }
 
     @Override protected void onActivityResult(int code, int result, Intent intent) {
         super.onActivityResult(code, result, intent);
-        if (result != RESULT_OK || (code != SAVE && code != LOAD)) return;
+        if (code == 0 || code != pending) return;
+        pending = 0;
+        if (result != RESULT_OK || isFinishing() || isDestroyed()) return;
         Uri uri = intent == null ? null : intent.getData();
         if (!external(uri)) {
             message(R.string.tool_failed);
             return;
         }
         working = true;
-        if (code == SAVE) {
+        if (code != LOAD) {
             model(() -> {
-                byte[] bytes = new DesktopStore(this).scan().local.encode();
+                byte[] bytes = new DesktopStore(this).scan(code).local.encode();
                 io(() -> {
                     try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (out == null) throw new java.io.IOException();
+                        if (out == null) throw new IOException();
                         out.write(bytes);
                     }
+                    if (!Arrays.equals(bytes, read(uri).encode())) throw new IOException();
                     runOnUiThread(() -> message(R.string.tool_saved));
                 });
             });
         } else {
             io(() -> {
-                DesktopSnapshot desired;
-                try (InputStream in = getContentResolver().openInputStream(uri)) {
-                    if (in == null) throw new java.io.IOException();
-                    desired = DesktopSnapshot.read(in);
-                }
-                model(() -> {
-                    DesktopStore.Preview prior = new DesktopStore(this).scan();
-                    runOnUiThread(() -> preview(desired, prior));
-                });
+                DesktopSnapshot desired = read(uri);
+                runOnUiThread(() -> choose(desired));
             });
+        }
+    }
+
+    private DesktopSnapshot read(Uri uri) throws IOException {
+        try (InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IOException();
+            return DesktopSnapshot.read(input);
         }
     }
 
@@ -220,15 +286,22 @@ public final class DesktopTools extends Activity {
     private void preview(DesktopSnapshot desired, DesktopStore.Preview prior) {
         working = false;
         if (isFinishing() || isDestroyed()) return;
-        StringBuilder details = new StringBuilder(getString(R.string.desktop_preview,
-                prior.count(desired), desired.spots.size()));
-        for (int i = 0; i < LABELS.length; i++) {
-            details.append((desired.flags & (1 << i)) == 0 ? "\n○ " : "\n● ").append(getString(LABELS[i]));
+        StringBuilder details = new StringBuilder(getString(R.string.snapshot_confirm));
+        if (desired.includes(HOME)) {
+            details.append("\n\n").append(getString(R.string.desktop_preview,
+                    prior.count(desired), desired.spots.size()));
+            if (desired.needsWidgets) details.append("\n").append(getString(R.string.widget_rebind));
         }
-        if (desired.needsWidgets) details.append("\n\n").append(getString(R.string.widget_rebind));
+        if (desired.includes(SETTINGS)) {
+            details.append("\n\n").append(getString(R.string.snapshot_replace));
+            for (int i = 0; i < LABELS.length; i++) {
+                details.append((desired.flags & (1 << i)) == 0 ? "\n○ " : "\n● ").append(getString(LABELS[i]));
+            }
+        }
         new AlertDialog.Builder(this).setTitle(R.string.desktop_load).setMessage(details)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, which) -> {
+                    if (isFinishing() || isDestroyed() || working || pending != 0) return;
                     working = true;
                     model(() -> {
                         new DesktopStore(this).apply(desired, prior);

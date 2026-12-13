@@ -13,7 +13,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Fixed-width v1. Never deserialize intents, profile serials, host IDs or provider content. */
+/** Full v1 or category-limited v2. Never deserialize intents, profile serials, host IDs or provider content. */
 final class DesktopSnapshot {
     static final int CLASSIC = 1;
     static final int DOCK_TINT = 2;
@@ -25,9 +25,13 @@ final class DesktopSnapshot {
     static final int FLOAT = 128;
     static final int DOCK = -1;
     static final int LIMIT = 512;
-    private static final int VERSION = 0x4d4d4401;
+    static final int HOME = 1;
+    static final int SETTINGS = 2;
+    static final int BOTH = HOME | SETTINGS;
+    private static final int FULL = 0x4d4d4401;
+    private static final int PARTIAL = 0x4d4d4402;
     private static final int DIGEST = 32;
-    private static final int MAX_BYTES = 8 + LIMIT * (DIGEST + 3) + DIGEST;
+    private static final int MAX_BYTES = 9 + LIMIT * (DIGEST + 3) + DIGEST;
 
     static final class Spot {
         final int page, x, y;
@@ -45,17 +49,36 @@ final class DesktopSnapshot {
         }
     }
 
+    final int sections;
     final int flags;
     final boolean needsWidgets;
     final Map<String, Spot> spots = new LinkedHashMap<>();
 
     DesktopSnapshot(int flags, boolean needsWidgets) {
+        this(BOTH, flags, needsWidgets);
+    }
+
+    private DesktopSnapshot(int sections, int flags, boolean needsWidgets) {
+        this.sections = sections;
         this.flags = flags;
         this.needsWidgets = needsWidgets;
     }
 
+    boolean includes(int section) {
+        return (sections & section) == section;
+    }
+
+    DesktopSnapshot select(int selected) throws IOException {
+        if (selected == 0 || !includes(selected)) throw new IOException("Unavailable selection");
+        if (selected == sections) return this;
+        boolean home = selected == HOME;
+        DesktopSnapshot subset = new DesktopSnapshot(selected, home ? 0 : flags, home && needsWidgets);
+        if (home) subset.spots.putAll(spots);
+        return subset;
+    }
+
     void add(Spot spot) throws IOException {
-        if (spots.size() >= LIMIT || spots.containsKey(spot.fingerprint)
+        if (!includes(HOME) || spots.size() >= LIMIT || spots.containsKey(spot.fingerprint)
                 || spot.page < DOCK || spot.page > 127 || spot.x < 0 || spot.x > 63
                 || spot.y < 0 || spot.y > 63 || (spot.page == DOCK && spot.y != 0)) {
             throw new IOException("Invalid position");
@@ -71,7 +94,11 @@ final class DesktopSnapshot {
     byte[] encode() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(VERSION);
+        if (flags < 0 || flags > 255 || spots.size() > LIMIT || (!includes(HOME) && !spots.isEmpty())) {
+            throw new IOException("Invalid snapshot");
+        }
+        out.writeInt(sections == BOTH ? FULL : PARTIAL);
+        if (sections != BOTH) out.writeByte(sections);
         out.writeByte(flags);
         out.writeBoolean(needsWidgets);
         out.writeShort(spots.size());
@@ -100,14 +127,24 @@ final class DesktopSnapshot {
             throw new IOException("Damaged snapshot");
         }
         DataInputStream in = new DataInputStream(new ByteArrayInputStream(data, 0, size - DIGEST));
-        if (in.readInt() != VERSION) throw new IOException("Unsupported version");
+        int version = in.readInt();
+        int sections = BOTH;
+        if (version == PARTIAL) {
+            sections = in.readUnsignedByte();
+            if (sections != HOME && sections != SETTINGS) throw new IOException("Bad selection");
+        } else if (version != FULL) {
+            throw new IOException("Unsupported version");
+        }
         int flags = in.readUnsignedByte();
         int widgets = in.readUnsignedByte();
         int entries = in.readUnsignedShort();
         if (widgets > 1 || entries > LIMIT || entries * (DIGEST + 3) != in.available()) {
             throw new IOException("Bad header");
         }
-        DesktopSnapshot result = new DesktopSnapshot(flags, widgets == 1);
+        if ((sections == HOME && flags != 0) || (sections == SETTINGS && (entries != 0 || widgets != 0))) {
+            throw new IOException("Unexpected section");
+        }
+        DesktopSnapshot result = new DesktopSnapshot(sections, flags, widgets == 1);
         for (int i = 0; i < entries; i++) {
             byte[] digest = new byte[DIGEST];
             in.readFully(digest);

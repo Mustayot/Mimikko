@@ -81,9 +81,14 @@ public final class LauncherInfoEditor extends AlertDialog {
         name.setText(initial.name);
         name.setSelection(name.length());
         nameRow.setOnClickListener(v -> {
+            if (saving || !isShowing()) return;
             name.requestFocus();
-            InputMethodManager ime = getContext().getSystemService(InputMethodManager.class);
-            if (ime != null) ime.showSoftInput(name, InputMethodManager.SHOW_IMPLICIT);
+            try {
+                InputMethodManager ime = name.getContext().getSystemService(InputMethodManager.class);
+                if (ime != null) ime.showSoftInput(name, 0);
+            } catch (RuntimeException unavailable) {
+                // The keyboard is optional. bgx.bY still returns to the cursor update.
+            }
             name.setSelection(name.length());
         });
         // Observe only. EditText still handles the gesture, cursor placement and click.

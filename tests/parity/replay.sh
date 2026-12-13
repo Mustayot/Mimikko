@@ -5,7 +5,7 @@ sdk="$ANDROID_HOME"
 export PATH="$sdk/platform-tools:$sdk/cmdline-tools/latest/bin:$PATH"
 export JAVA_HOME="$JAVA_HOME_21_X64"
 export PATH="$JAVA_HOME/bin:$PATH"
-image='system-images;android-28;default;x86'
+image='system-images;android-28;google_apis;x86'
 work="$RUNNER_TEMP/classic"
 apk=app/build/outputs/apk/debug/app-debug.apk
 
@@ -14,7 +14,7 @@ replay() {
     echo no | avdmanager create avd -n "$1" -k "$image" > "$work/avd.log"
     sudo unshare --net bash -eu -c '
         ip link set lo up
-        test "$(ls /sys/class/net)" = lo || test "$(ip -o link show | wc -l)" = 1
+        test "$(ip -o link show | wc -l)" = 1
         exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" "$5" "$6"
     ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$1" "$2"
 }
@@ -24,6 +24,7 @@ if [[ "$1" == reference ]]; then
     python3 -m pip install --only-binary=:all: Pillow==12.3.0
     echo "Preparing Android SDK"
     sdkmanager "$image" | tr '\r' '\n' | tail -12
+    test -d "$sdk/system-images/android-28/google_apis/x86"
     if [[ ! -x "$sdk/emulator/emulator" ]]; then
         sdkmanager "emulator" | tr '\r' '\n' | tail -8
     fi
@@ -33,7 +34,7 @@ if [[ "$1" == reference ]]; then
     exit
 fi
 
-base="$work/base"
+base="$work/base-source"
 mkdir "$base"
 git archive HEAD^1 -- app gradle gradlew gradlew.bat settings.gradle gradle.properties \
     tools/build tools/verification tests/device experiments/launcher3 experiments/gradle-recovery/scripts | tar -x -C "$base"

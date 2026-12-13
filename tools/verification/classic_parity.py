@@ -2,6 +2,7 @@
 
 Usage: python tools/verification/classic_parity.py capture l1 --serial emulator-5554 --isolated --out <private-dir>
        python tools/verification/classic_parity.py capture candidate --serial emulator-5554 --isolated --out <private-dir> --apk <debug.apk>
+       python tools/verification/classic_parity.py gate <three-track-dir>
        python tools/verification/classic_parity.py compare <l1-dir> <candidate-dir> --out <private-dir>
 
 Requires: Python 3.10+, adb on PATH and Pillow 12.3.0 for device and image work.
@@ -87,6 +88,7 @@ def plan_hash(steps):
 
 def unchanged(old, new):
     """An established oracle cannot be removed, reordered or rewritten in a PR."""
+    require(new["steps"][:len(old["steps"])] == old["steps"], "Existing steps cannot change")
     if old["reference"] is not None:
         require(old == new, "Pinned L1 changed. Review a separate protocol migration.")
 
@@ -105,7 +107,11 @@ def projection(xml, track, op):
             "Missing or rotated UI")
     package = PACKAGES[track]
     foreground = root[0].get("package")
-    require(foreground and (foreground == package or op == "back"), "Unexpected foreground")
+    system = {"com.android.packageinstaller", "com.android.permissioncontroller", "android"}
+    require(foreground and (foreground == package or op == "back" or foreground in system),
+            "Unexpected foreground")
+    if foreground in system:
+        print("System dialog visible. Underlying application state BLOCKED.")
     require(any(node.get("text") or node.get("content-desc") or node.get("clickable") == "true"
                 for node in root.iter("node")), "No observable controls")
 
@@ -140,9 +146,15 @@ def private_dir(path):
     return path
 
 
-def compare(left, right, out, plan):
+def difference_mask(left, right):
     from PIL import ImageChops
 
+    diff = ImageChops.difference(left, right)
+    return ImageChops.lighter(ImageChops.lighter(diff.getchannel(0), diff.getchannel(1)),
+                              diff.getchannel(2)).point(lambda x: 255 if x else 0)
+
+
+def compare(left, right, out, plan):
     steps = plan["steps"]
     records = [json.loads((p / "record.json").read_bytes()) for p in (left, right)]
     differences = compare_records(*records, steps)
@@ -155,9 +167,7 @@ def compare(left, right, out, plan):
             frame, image = inspect_frame(path, i, track, op)
             require(frame == record["frames"][i], "Evidence changed after capture")
             images.append(image)
-        diff = ImageChops.difference(*images)
-        mask = ImageChops.lighter(ImageChops.lighter(diff.getchannel(0), diff.getchannel(1)),
-                                  diff.getchannel(2)).point(lambda x: 255 if x else 0)
+        mask = difference_mask(*images)
         mask.save(directory / f"{i}-diff.png")
         print(f"Step {i} ({op}) changed pixels {mask.histogram()[255]}")
     (directory / "differences.json").write_bytes(encode(differences))
@@ -190,8 +200,8 @@ class Emulator:
         require(self.shell("getprop", "ro.build.version.sdk") == "28"
                 and "x86" in self.shell("getprop", "ro.product.cpu.abilist").split(","),
                 "Need the API 28 x86 profile")
-        require("default " not in self.shell("ip", "route", "show", "table", "all")
-                and "default " not in self.shell("ip", "-6", "route", "show", "table", "all"),
+        require(not any(re.search(r"(?m)^default ", self.shell("ip", proto, "route", "show", "table", "all"))
+                        for proto in ("-4", "-6")),
                 "Network route present")
         for key in ("mobile_data", "wifi_on"):
             require(self.shell("settings", "get", "global", key) == "0", "Network still enabled")
@@ -271,6 +281,22 @@ def capture(device, track, apk, out, plan):
     return verdict(compare_records(reference, record, steps))
 
 
+def controls(state):
+    from collections import Counter
+
+    owner, fields, children = state
+    found = Counter()
+    if owner == "app" and (fields[1] or fields[2] or fields[5] == "true"):
+        found[tuple(fields)] += 1
+    for child in children:
+        found.update(controls(child))
+    return found
+
+
+def lost_controls(reference, base, candidate):
+    return (controls(reference) & controls(base)) - controls(candidate)
+
+
 def gate(work, plan):
     """Compare both builds to fresh L1 without grandfathering new differences."""
     steps = plan["steps"]
@@ -278,7 +304,25 @@ def gate(work, plan):
                                   for name in ("official", "base", "candidate")]
     before = set(compare_records(reference, base, steps))
     after = set(compare_records(reference, candidate, steps))
+    if plan["reference"] is not None:
+        require(reference == plan["reference"], "Approved reference changed")
     regressions = after - before
+    for i, (op, *_) in enumerate(steps):
+        images, states = [], []
+        for name, track, record in (("official", "l1", reference), ("base", "candidate", base),
+                                    ("candidate", "candidate", candidate)):
+            path = work / name
+            frame, image = inspect_frame(path, i, track, op)
+            require(frame == record["frames"][i], "Evidence changed after capture")
+            images.append(image)
+            states.append(json.loads(projection((path / f"{i}.xml").read_bytes(), track, op)))
+        masks = [difference_mask(images[0], other) for other in images[1:]]
+        masks[1].save(work / f"step-{i}-diff.png")
+        counts = [m.histogram()[255] for m in masks]
+        print(f"Step {i} changed pixels vs L1, base {counts[0]}, candidate {counts[1]}")
+        if lost_controls(*states):
+            print(f"REGRESSION step {i} lost a previously matched control")
+            regressions.add((i, "control"))
     for i, field in sorted(before | after):
         result = "REGRESSION" if (i, field) in regressions else (
             "DIFFERENT" if (i, field) in after else "RECOVERED")
@@ -315,6 +359,8 @@ def main():
         print("Install Pillow with python -m pip install Pillow==12.3.0", file=sys.stderr)
     except ValueError as error:
         print(f"BLOCKED {error}", file=sys.stderr)
+    except subprocess.CalledProcessError as error:
+        print(f"BLOCKED adb {error.cmd[3]} operation failed ({error.returncode})", file=sys.stderr)
     except (OSError, subprocess.SubprocessError, ET.ParseError, IndexError):
         print("BLOCKED check adb, APK, display, new output directory and complete evidence", file=sys.stderr)
     return 2

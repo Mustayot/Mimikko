@@ -12,7 +12,16 @@ export ANDROID_USER_HOME="$HOME/.android"
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true; adb kill-server || true' EXIT
 echo "Waiting for isolated boot"
-timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+for attempt in {1..120}; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo "Emulator exited before boot"
+        grep -iE 'error|panic|fatal' "$work/emulator.log" | cut -c1-160 | head -4
+        exit 1
+    fi
+    if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+    sleep 2
+done
+test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 echo "Disabling guest radios"
 adb shell svc wifi disable
 adb shell svc data disable
@@ -26,6 +35,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_HOME
 sleep 3
+adb shell am get-config | head -1 | grep -oE "zh-rCN|en-rUS" || true
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

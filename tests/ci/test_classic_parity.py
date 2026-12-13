@@ -30,6 +30,13 @@ class Policy(unittest.TestCase):
         if plan["reference"] is None:
             print("Runtime reference NOT_RUN. No observed match claimed.")
 
+    def test_individual_control_survives_a_different_screen(self):
+        button = ["app", ["Button", "Save", "", "bounds", "true", "true"], []]
+        changed = copy.deepcopy(button)
+        changed[1][4] = "false"
+        self.assertTrue(parity.lost_controls(button, button, changed))
+        self.assertFalse(parity.lost_controls(button, changed, button))
+
     def test_no_shell_or_out_of_bounds_input(self):
         for step in (["shell"], ["tap", -1, 4], ["tap", True, 4], ["swipe", 0, 0, 1, 1, 3001]):
             with self.assertRaises(ValueError):
@@ -39,7 +46,9 @@ class Policy(unittest.TestCase):
 
     def test_reject_substitution(self):
         with self.assertRaises(ValueError):
-            parity.unchanged({"reference": "locked"}, {"reference": None})
+            parity.unchanged({"steps": [], "reference": "locked"}, {"steps": [], "reference": None})
+        with self.assertRaises(ValueError):
+            parity.unchanged({"steps": [["icon"]]}, {"steps": []})
         with self.assertRaises(ValueError):
             parity.projection(b"<hierarchy/>", "candidate", "icon")
 
@@ -104,13 +113,13 @@ class Replay(unittest.TestCase):
             steps = [["icon"], ["back"]]
             plan = dict(steps=steps, reference=None)
             reference = Synthetic(False)
-            left = root / "l1"
+            left = root / "official"
             parity.capture(reference, "l1", None, left, plan)
             record = json.loads((left / "record.json").read_bytes())
             plan["reference"] = record
             parity.load_plan(json.dumps(dict(version=1, **plan)))
             for changed in (False, True):
-                right = root / str(changed)
+                right = root / ("candidate" if changed else "base")
                 candidate = Synthetic(changed)
                 self.assertEqual(parity.capture(candidate, "candidate", apk, right, plan), int(changed))
                 self.assertEqual(reference.actions, candidate.actions)
@@ -120,6 +129,7 @@ class Replay(unittest.TestCase):
                     self.assertEqual(mask.histogram()[255], int(changed))
             self.assertEqual(json.loads((out / "differences.json").read_bytes()),
                              [[0, "pixels"], [1, "ui"]])
+            self.assertEqual(parity.gate(root, plan), 1)
             actual = json.loads((right / "record.json").read_bytes())
             for key, value in (("track", "l1"), ("frames", []), ("apk", parity.L1),
                                ("plan", "3" * 64), ("profile", "2" * 64)):

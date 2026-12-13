@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.Collections;
 
 import org.junit.Test;
 
@@ -52,6 +53,75 @@ public class DesktopSnapshotTest {
             assertThrows(IOException.class, () -> snapshot.add(spot));
         }
         assertArrayEquals(sample().encode(), snapshot.encode());
+    }
+
+    @Test public void completeV1RemainsByteIdentical() throws Exception {
+        byte[] full = sample().select(DesktopSnapshot.BOTH).encode();
+        assertEquals(110, full.length);
+        assertEquals(1, full[3]);
+        StringBuilder digest = new StringBuilder();
+        for (int i = full.length - 32; i < full.length; i++) {
+            digest.append(String.format("%02x", full[i] & 255));
+        }
+        assertEquals("8193360322a8b9f5448a8f16cd81a16b74b59b2a20e5e2b65e4e306ea48742fd", digest.toString());
+        assertEquals(DesktopSnapshot.BOTH, DesktopSnapshot.read(new ByteArrayInputStream(full)).sections);
+    }
+
+    @Test public void projectionOmitsUnselectedContentAndCannotWidenItself() throws Exception {
+        DesktopSnapshot full = sample();
+        byte[] before = full.encode();
+        for (int selected : new int[]{DesktopSnapshot.HOME, DesktopSnapshot.SETTINGS}) {
+            byte[] data = full.select(selected).encode();
+            assertEquals(2, data[3]);
+            assertEquals(selected, data[4]);
+            DesktopSnapshot subset = DesktopSnapshot.read(new ByteArrayInputStream(data));
+            boolean home = selected == DesktopSnapshot.HOME;
+            assertEquals(selected, subset.sections);
+            assertEquals(home ? 0 : 205, subset.flags);
+            assertEquals(home, subset.needsWidgets);
+            assertEquals(home ? 2 : 0, subset.spots.size());
+            assertEquals(home ? 111 : 41, data.length);
+            assertArrayEquals(data, subset.encode());
+            assertThrows(IOException.class, () -> subset.select(DesktopSnapshot.BOTH));
+            for (int i = 0; i < data.length; i++) reject(Arrays.copyOf(data, i));
+            for (int mask : new int[]{0, 3, 4, 8, 255}) {
+                byte[] invalid = data.clone();
+                invalid[4] = (byte) mask;
+                resign(invalid);
+                reject(invalid);
+            }
+            data[home ? 5 : 6] = 1;
+            resign(data);
+            reject(data);
+        }
+        assertArrayEquals(before, full.encode());
+        for (int mask : new int[]{0, 4, 7, -1}) assertThrows(IOException.class, () -> full.select(mask));
+        DesktopSnapshot settings = full.select(DesktopSnapshot.SETTINGS);
+        assertThrows(IOException.class, () -> settings.add(new Spot("other", 0, 0, 0)));
+        byte[] smuggled = full.select(DesktopSnapshot.HOME).encode();
+        smuggled[4] = DesktopSnapshot.SETTINGS;
+        smuggled[6] = 0;
+        resign(smuggled);
+        reject(smuggled);
+    }
+
+    @Test public void anUnmatchedHomeCannotApplyAloneButDoesNotBlockSettings() throws Exception {
+        for (boolean widgets : new boolean[]{false, true}) {
+            DesktopSnapshot saved = new DesktopSnapshot(37, widgets);
+            Spot missing = new Spot("missing/Only", 0, 0, 0);
+            saved.add(missing);
+            for (int version : new int[]{DesktopSnapshot.BOTH, DesktopSnapshot.HOME}) {
+                byte[] data = saved.select(version).encode();
+                DesktopSnapshot read = DesktopSnapshot.read(new ByteArrayInputStream(data));
+                DesktopSnapshot home = read.select(DesktopSnapshot.HOME);
+                assertEquals(0, home.restorableSections(Collections.singleton("different")));
+                assertEquals(widgets, home.needsWidgets);
+                assertEquals(DesktopSnapshot.HOME,
+                        home.restorableSections(Collections.singleton(missing.fingerprint)));
+                assertEquals(version & DesktopSnapshot.SETTINGS,
+                        read.restorableSections(Collections.emptySet()));
+            }
+        }
     }
 
     private void reject(byte[] data) {

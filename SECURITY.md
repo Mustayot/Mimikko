@@ -16,7 +16,7 @@ The acknowledgment target is seven days. There is no paid bounty or guaranteed f
 
 ## 3. How secrets are handled
 
-Follow the [sensitive data policy](docs/development/sensitive-data-policy.md) for credentials, redaction, test evidence and review. Keep keys and keystores outside the repository. A private remote and ignore rules do not protect secrets included in a commit.
+Follow the [sensitive data policy](docs/development/sensitive-data-policy.md) for credentials, redaction, test evidence and review. Keep keys and keystores outside the repository. Repository access controls and ignore rules do not protect secrets included in a commit.
 
 ## 4. Testing safely
 
@@ -26,7 +26,7 @@ Follow the [sensitive data policy](docs/development/sensitive-data-policy.md) fo
 
 ## 5. Project boundaries
 
-[ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) permits specified legacy inputs and generated references on the existing private remote. It does not authorize additional payloads, mirrors, public releases, download links or APK artifacts. Preserve [third-party notices](THIRD_PARTY_NOTICES.md).
+[ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) permits specified legacy inputs and generated references on the existing public remote. Publicly obtainable reference APKs and assets are authorized project research inputs, not inherently confidential. Apply third-party distribution rights separately; protect credentials and private evidence. Preserve [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Use permitted content with direct free access or clearly identified local simulations under the [product vision](docs/product/vision.md). No live payment, vendor entitlement manipulation, access-control bypass or instructions to defeat protections.
 

@@ -86,6 +86,39 @@ public final class LauncherInfoTest {
         assertEquals(disk, memory);
     }
 
+    @Test public void legacyPaddingIsNotAnEditAndSurvivesFailureOrUnrelatedSave() {
+        seed();
+        disk.put("key_launcher_name", " Demo ");
+        memory.putAll(disk);
+        LauncherInfo original = LauncherInfo.read(prefs, YEAR);
+        assertEquals("Demo", original.name);
+        assertFalse(original.changed(original.name, original.career, original.date));
+        assertEquals(LauncherInfo.Result.UNCHANGED, original.save(prefs,
+                " Demo ", original.career, original.date, YEAR));
+        assertEquals(0, commits);
+        failures = 1;
+        assertEquals(LauncherInfo.Result.FAILED, original.save(prefs,
+                "New", original.career, original.date, YEAR));
+        assertEquals(" Demo ", memory.get("key_launcher_name"));
+        assertEquals(" Demo ", disk.get("key_launcher_name"));
+        assertEquals(LauncherInfo.Result.SAVED, original.save(prefs,
+                "Demo", GuidePresenter.Career.OFFICE, original.date, YEAR));
+        assertEquals(" Demo ", disk.get("key_launcher_name"));
+        assertEquals("OFFICE", disk.get("key_career"));
+    }
+
+    @Test public void concurrentPaddingOnlyChangesAreNeverOverwritten() {
+        LauncherInfo original = seed();
+        memory.put("key_launcher_name", " Demo ");
+        assertEquals(LauncherInfo.Result.STALE, original.save(prefs,
+                "New", original.career, original.date, YEAR));
+        LauncherInfo padded = LauncherInfo.read(prefs, YEAR);
+        memory.put("key_launcher_name", "Demo");
+        assertEquals(LauncherInfo.Result.STALE, padded.save(prefs,
+                "New", padded.career, padded.date, YEAR));
+        assertEquals(0, commits);
+    }
+
     @Test public void profileNameIsNotTheGuideFieldOrAccountId() {
         LauncherInfo original = seed();
         LocalDate date = LocalDate.of(1994, 12, 31);

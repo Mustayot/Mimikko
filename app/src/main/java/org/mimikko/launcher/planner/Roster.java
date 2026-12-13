@@ -8,20 +8,32 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.TimeZone;
 
-/** Visible one-shot subset of the v19 schedule screens. No implicit recurrence or system alarm. */
+import static org.mimikko.launcher.planner.Recurrence.EVERY_DAY;
+import static org.mimikko.launcher.planner.Recurrence.WORK_DAYS;
+
+/** Visible v19 schedule types and weekday projection, not a system alarm clock. */
 final class Roster {
     // ScheduleNewTaskActivity.aca(): first twelve ScheduleTypes, in declaration order.
     enum Template {
-        GOOD_MORNING(8, 0), GOOD_EVENING(22, 0), BREAKFAST(8, 30),
-        LUNCH(12, 0), DINNER(18, 30), SCHOOL(7, 30),
-        JOB(8, 0), WORK(16, 0), HOMEWORK(18, 0),
-        DATE(11, 0), CUSTOM(8, 0), BIRTHDAY(9, 0);
+        GOOD_MORNING(8, 0, EVERY_DAY), GOOD_EVENING(22, 0, EVERY_DAY), BREAKFAST(8, 30, EVERY_DAY),
+        LUNCH(12, 0, EVERY_DAY), DINNER(18, 30, EVERY_DAY), SCHOOL(7, 30, WORK_DAYS),
+        JOB(8, 0, WORK_DAYS), WORK(16, 0, WORK_DAYS), HOMEWORK(18, 0, WORK_DAYS),
+        DATE(11, 0, 0), CUSTOM(8, 0, EVERY_DAY), BIRTHDAY(9, 0, 0);
 
         final LocalTime time;
+        final int week;
 
-        Template(int hour, int minute) {
+        Template(int hour, int minute, int week) {
+            this.week = week;
             time = LocalTime.of(hour, minute);
+        }
+
+        boolean flexible() { return this == CUSTOM; }
+
+        boolean accepts(int selected) {
+            return flexible() || (week == 0) == (selected == 0);
         }
 
         ZonedDateTime suggestion(ZonedDateTime now) {
@@ -41,7 +53,10 @@ final class Roster {
         List<Reminder> result = new ArrayList<>();
         for (Reminder item : items) {
             if (!Reminder.timed(item.kind)) continue;
-            if (day == null || local(item, zone).toLocalDate().equals(day)) result.add(item);
+            if (day == null || local(item, zone).toLocalDate().equals(day)
+                    || (item.week & Recurrence.bit(day.getDayOfWeek().getValue() % 7)) != 0) {
+                result.add(item);
+            }
         }
         // bkr.axh() orders enabled rows first, then local hour/minute, NOT absolute instants.
         // Its equal-minute branch returns -1 both ways. Preserve input order on ties instead.
@@ -74,13 +89,29 @@ final class Roster {
     }
 
     static Reminder toggle(Reminder item, long now) {
-        if (!Reminder.timed(item.kind) || (!item.pending() && item.due <= now)) {
+        if (!Reminder.timed(item.kind) || (!item.pending() && item.week == 0 && item.due <= now)) {
             throw new IllegalArgumentException();
         }
-        // LOCAL keeps a disabled one-shot in the existing journal without marking it completed.
-        // A new generation invalidates the old PendingIntent even if platform cancellation fails.
+        if (!item.pending() && item.week != 0) return advance(item, now, false);
         return new Reminder(item.id, item.version + 1, item.kind, item.text, item.due,
-                item.pending() ? Reminder.State.LOCAL : Reminder.State.WAITING);
+                item.pending() ? Reminder.State.LOCAL : Reminder.State.WAITING, item.template, item.week);
+    }
+
+    static Reminder skip(Reminder item, long now) {
+        if (!item.pending() || item.week == 0) throw new IllegalArgumentException();
+        return advance(item, now, true);
+    }
+
+    static Reminder afterDelivery(Reminder item, long now) {
+        if (item.week == 0 || !item.claimable(item.version, now)) throw new IllegalArgumentException();
+        // getNextTime accepts equality. A claimed minute must not be its own successor.
+        return advance(item, Math.max(now, item.due + 1), false);
+    }
+
+    private static Reminder advance(Reminder item, long now, boolean skip) {
+        long next = Recurrence.next(item.due, now, item.week, skip, TimeZone.getDefault());
+        return new Reminder(item.id, item.version + 1, item.kind, item.text, next,
+                Reminder.State.WAITING, item.template, item.week);
     }
 
     private Roster() {}

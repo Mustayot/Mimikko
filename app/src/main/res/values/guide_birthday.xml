@@ -1,0 +1,6 @@
+<resources>
+    <dimen name="guide_birthday_number">16sp</dimen>
+    <string name="guide_year">Y</string>
+    <string name="guide_month">M</string>
+    <string name="guide_day">D</string>
+</resources>

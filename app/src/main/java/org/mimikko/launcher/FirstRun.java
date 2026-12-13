@@ -37,6 +37,7 @@ import android.window.OnBackInvokedDispatcher;
 import com.android.launcher3.R;
 
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 
 import static android.view.ViewGroup.LayoutParams.MATCH_PARENT;
 import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -64,7 +65,7 @@ public final class FirstRun {
     public FirstRun(Activity home) {
         this.home = home;
         profile = new GuideProfile(home.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE));
-        guide = new GuidePresenter(Calendar.getInstance(), home.getString(R.string.guide_initial_name));
+        guide = new GuidePresenter(new GregorianCalendar(), home.getString(R.string.guide_initial_name));
     }
 
     public void resume() {
@@ -471,14 +472,18 @@ public final class FirstRun {
                 MATCH_PARENT, MATCH_PARENT);
     }
 
-    private DatePicker datePicker(Context context) {
+    private View datePicker(Context context) {
+        return new BirthdayPicker(context, guide, () -> birthdayEditor(context));
+    }
+
+    private DatePicker birthdayEditor(Context context) {
         DatePicker picker = (DatePicker) View.inflate(context, R.layout.guide_birthday, null);
         // The platform spinner may need more than the L3 wheel's 120 dp. Never crop its controls.
         picker.setMinimumHeight(dp(120));
         Calendar date = guide.birthday();
-        picker.setMinDate(new java.util.GregorianCalendar(1900, Calendar.JANUARY, 1).getTimeInMillis());
-        picker.setMaxDate(new java.util.GregorianCalendar(Calendar.getInstance().get(Calendar.YEAR),
-                Calendar.DECEMBER, 31).getTimeInMillis());
+        picker.setMinDate(new GregorianCalendar(1900, Calendar.JANUARY, 1).getTimeInMillis());
+        int lastYear = new GregorianCalendar().get(Calendar.YEAR);
+        picker.setMaxDate(new GregorianCalendar(lastYear, Calendar.DECEMBER, 31).getTimeInMillis());
         picker.init(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH),
                 (view, year, month, day) -> guide.setBirthday(year, month, day));
         return picker;

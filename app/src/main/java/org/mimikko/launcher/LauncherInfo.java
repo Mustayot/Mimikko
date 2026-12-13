@@ -16,12 +16,14 @@ final class LauncherInfo {
     private static final DateTimeFormatter STORAGE =
             DateTimeFormatter.ofPattern("uuuu年MM月dd日", Locale.ROOT)
                     .withResolverStyle(ResolverStyle.STRICT);
+    private final String storedName;
     final String name;
     final GuidePresenter.Career career;
     final LocalDate date;
 
     private LauncherInfo(String name, GuidePresenter.Career career, LocalDate date) {
-        this.name = name;
+        this.storedName = name;
+        this.name = name.trim();
         this.career = career;
         this.date = date;
     }
@@ -58,10 +60,14 @@ final class LauncherInfo {
         if (!valid(input, day, currentYear)) return Result.INVALID;
         if (!changed(input, role, day)) return Result.UNCHANGED;
         LauncherInfo current = read(prefs, currentYear);
-        if (current == null || changed(current.name, current.career, current.date)) return Result.STALE;
-        if (write(prefs, input.trim(), role, day)) return Result.SAVED;
+        // Compare the raw snapshot, not the trimmed field shown to the user. A role or date
+        // edit must neither undo a concurrent padding change nor silently normalize old data.
+        if (current == null || !storedName.equals(current.storedName)
+                || career != current.career || !date.equals(current.date)) return Result.STALE;
+        String nextName = name.equals(input.trim()) ? storedName : input.trim();
+        if (write(prefs, nextName, role, day)) return Result.SAVED;
         // Android can expose changed in-memory values even after a failed disk commit.
-        return write(prefs, name, career, date) ? Result.FAILED : Result.UNCERTAIN;
+        return write(prefs, storedName, career, date) ? Result.FAILED : Result.UNCERTAIN;
     }
 
     private static boolean write(SharedPreferences prefs, String name, GuidePresenter.Career career,

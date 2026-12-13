@@ -16,4 +16,5 @@
     <string name="shortcut_pool_release_confirm">Release the unavailable shortcut slots? Released shortcuts will not reappear automatically.</string>
     <string name="shortcut_pool_replace_slot">Replace %1$s</string>
     <string name="shortcut_pool_no_replacement">No other shortcut is available.</string>
+    <string name="shortcut_pool_changed">Shortcuts changed. Open the picker again.</string>
 </resources>

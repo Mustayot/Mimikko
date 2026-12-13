@@ -104,17 +104,21 @@ final class HomeShortcutEditor {
     }
 
     private void choose() {
-        List<Item<AppInfo>> options = pool.choices();
+        HomeShortcutPool.Picker offered = pool.picker();
+        List<Item<AppInfo>> options = offered.options;
         if (options.isEmpty()) return;
-        List<Item<AppInfo>> pinned = pool.pinned();
         CharSequence[] names = new CharSequence[options.size()];
-        for (int i = 0; i < options.size(); i++) names[i] = pool.choiceLabel(options.get(i), pinned);
+        for (int i = 0; i < options.size(); i++) {
+            names[i] = pool.choiceLabel(options.get(i), offered.shown);
+        }
         picker = new AlertDialog.Builder(context).setTitle(R.string.shortcut_pool_add)
                 .setItems(names, (dialog, index) -> {
                     if (index < 0 || index >= options.size()) return;
-                    HomeShortcutPool.Change change = pool.choose(options.get(index), pinned);
-                    if (change == HomeShortcutPool.Change.FULL) {
-                        Toast.makeText(context, R.string.shortcut_pool_full, Toast.LENGTH_SHORT).show();
+                    HomeShortcutPool.Change change = pool.choose(offered, options.get(index));
+                    if (change == HomeShortcutPool.Change.FULL || change == HomeShortcutPool.Change.STALE) {
+                        Toast.makeText(context, change == HomeShortcutPool.Change.FULL
+                                ? R.string.shortcut_pool_full : R.string.shortcut_pool_changed,
+                                Toast.LENGTH_SHORT).show();
                     }
                     edited(change == HomeShortcutPool.Change.SAVED);
                 }).setNegativeButton(android.R.string.cancel, null).show();

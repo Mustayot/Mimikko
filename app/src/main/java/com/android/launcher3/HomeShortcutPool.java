@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -23,7 +24,7 @@ import com.android.launcher3.ShortcutProjection.Item;
 final class HomeShortcutPool {
     private static final String KEY = "home.shortcut-order.v1";
 
-    enum Change { SAVED, FULL, NO_CHANGE }
+    enum Change { SAVED, FULL, STALE, NO_CHANGE }
 
     static final class ReleasePlan {
         private final List<ShortcutSelection.Pin> pins;
@@ -31,6 +32,18 @@ final class HomeShortcutPool {
         private ReleasePlan(List<ShortcutSelection.Pin> pins) { this.pins = pins; }
 
         int count() { return pins.size(); }
+    }
+
+    static final class Picker {
+        final List<Item<AppInfo>> options;
+        final List<Item<AppInfo>> shown;
+        private final ShortcutSelection saved;
+
+        private Picker(List<Item<AppInfo>> options, List<Item<AppInfo>> shown, ShortcutSelection saved) {
+            this.options = options;
+            this.shown = shown;
+            this.saved = saved;
+        }
     }
 
     private final Launcher home;
@@ -53,6 +66,10 @@ final class HomeShortcutPool {
     }
 
     List<Item<AppInfo>> choices() {
+        return picker().options;
+    }
+
+    Picker picker() {
         ShortcutSelection state = state();
         ShortcutProjection<AppInfo> projection = projection();
         List<Item<AppInfo>> pinned = projection.pinned(state);
@@ -75,7 +92,7 @@ final class HomeShortcutPool {
                 result.set(existing, option);
             }
         }
-        return result;
+        return new Picker(result, pinned, state);
     }
 
     List<Item<AppInfo>> replacements(Item<AppInfo> expected) {
@@ -106,22 +123,23 @@ final class HomeShortcutPool {
         return true;
     }
 
-    Change choose(Item<AppInfo> target, List<Item<AppInfo>> shown) {
-        Item<AppInfo> previous = selectedSlot(shown, target.preset.id);
-        if (previous != null) return replace(previous, target) ? Change.SAVED : Change.NO_CHANGE;
-        return pin(target);
-    }
-
-    Change pin(Item<AppInfo> selected) {
+    Change choose(Picker offered, Item<AppInfo> target) {
         ShortcutSelection state = state();
         ShortcutProjection<AppInfo> projection = projection();
-        Item<AppInfo> item = projection.stillAvailable(selected);
-        if (item == null || containsTarget(projection.pinned(state), item.target())) {
-            return Change.NO_CHANGE;
+        String id = target.preset.id;
+        if (!Objects.equals(offered.saved.byId(id), state.byId(id))) return Change.STALE;
+
+        Item<AppInfo> item = projection.stillAvailable(target);
+        if (item == null) return Change.STALE;
+        Item<AppInfo> previous = selectedSlot(offered.shown, id);
+        List<Item<AppInfo>> now = projection.pinned(state);
+        Item<AppInfo> current = selectedSlot(now, id);
+        if (previous == null ? current != null
+                : current == null || !previous.target().equals(current.target())) {
+            return Change.STALE;
         }
-        if (state.find(item.preset.id) < 0 && state.size() == ShortcutSelection.CAPACITY) {
-            return Change.FULL;
-        }
+        if (containsTarget(now, item.target())) return Change.NO_CHANGE;
+        if (state.find(id) < 0 && state.size() == ShortcutSelection.CAPACITY) return Change.FULL;
         if (!state.pin(item.explicitPin())) return Change.NO_CHANGE;
         save(state);
         return Change.SAVED;

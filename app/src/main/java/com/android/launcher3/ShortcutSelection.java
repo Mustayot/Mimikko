@@ -47,6 +47,11 @@ final class ShortcutSelection {
         return -1;
     }
 
+    Pin byId(String id) {
+        int index = find(id);
+        return index < 0 ? null : ordered.get(index);
+    }
+
     boolean pin(Pin pin) {
         int index = find(pin.id);
         if (index == -1) {

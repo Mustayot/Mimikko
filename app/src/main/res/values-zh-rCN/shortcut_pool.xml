@@ -16,4 +16,5 @@
     <string name="shortcut_pool_release_confirm">清理后，这些快捷项即使重新可用也不会自动恢复。</string>
     <string name="shortcut_pool_replace_slot">替换%1$s</string>
     <string name="shortcut_pool_no_replacement">暂无可用于替换的快捷项。</string>
+    <string name="shortcut_pool_changed">快捷项已变化，请重新打开选择列表。</string>
 </resources>

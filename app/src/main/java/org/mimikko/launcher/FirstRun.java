@@ -471,7 +471,11 @@ public final class FirstRun {
                 MATCH_PARENT, MATCH_PARENT);
     }
 
-    private DatePicker datePicker(Context context) {
+    private View datePicker(Context context) {
+        return new BirthdayPicker(context, guide, () -> birthdayEditor(context));
+    }
+
+    private DatePicker birthdayEditor(Context context) {
         DatePicker picker = (DatePicker) View.inflate(context, R.layout.guide_birthday, null);
         // The platform spinner may need more than the L3 wheel's 120 dp. Never crop its controls.
         picker.setMinimumHeight(dp(120));

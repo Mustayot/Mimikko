@@ -16,10 +16,11 @@ RES = ci.ROOT / "archived/decoded/res"
 L1 = "upstream/official-2.7.6.apk"
 # Logical order from the L3 GuideActivity, NOT an assertion about L1 code execution.
 PAGES = ("ez", "er", "et", "es", "ex", "ey", "eu", "ew")
-FILES = {"layout/" + name: ("",) for name in (*PAGES, "b0", "hv")}
+FILES = {"layout/" + name: ("",) for name in (*PAGES, "b0", "hv", "lw")}
 FILES.update({"layout/az": ("", "-v21"), "xml/g": ("",), "xml/h": ("",),
               "drawable/qk": ("",), "anim/a2": ("",)})
 SCALARS = ("integer/ac", "integer/ab", "dimen/dt", "dimen/dc", "dimen/dk", "dimen/dj",
+           "dimen/b", "dimen/d", "dimen/mr", "color/lj", "string/a", "string/b", "string/c",
            "color/al", "color/ah", "color/g_", "color/kz", "color/mg",
            "string/a8k", "string/tl", "string/a2m", "string/um", "string/y2",
            "string/r5", "string/r2", "string/r8", "string/r3",

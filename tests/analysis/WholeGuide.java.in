@@ -83,27 +83,6 @@ final class WholeGuide {
         require("2024年02月29日".equals(prefs.data.get("key_birthday")));
     }
 
-    // Emit only temporary compiled identities to the verifier, not preference values.
-    static void signatures(Class<?> owner) {
-        for (java.lang.reflect.Executable member : members(owner)) {
-            if (member.isSynthetic()) continue;
-            java.lang.reflect.Method method = member instanceof java.lang.reflect.Method
-                    ? (java.lang.reflect.Method) member : null;
-            String name = method == null ? "<init>" : method.getName();
-            Class<?> result = method == null ? void.class : method.getReturnType();
-            String descriptor = java.lang.invoke.MethodType.methodType(result, member.getParameterTypes())
-                    .toMethodDescriptorString();
-            System.out.println(owner.getSimpleName() + "->" + name + descriptor);
-        }
-    }
-
-    static List<java.lang.reflect.Executable> members(Class<?> owner) {
-        List<java.lang.reflect.Executable> all = new ArrayList<>();
-        Collections.addAll(all, owner.getDeclaredConstructors());
-        Collections.addAll(all, owner.getDeclaredMethods());
-        return all;
-    }
-
     static void replay(String name, Career career, boolean request, int[] ymd, boolean cancel) {
         log.clear();
         LauncherInitMaster.bZb = null;
@@ -163,8 +142,8 @@ final class WholeGuide {
     }
 
     public static void main(String[] args) {
-        signatures(GuidePresenter.class);
-        signatures(LauncherInitMaster.class);
+        ProbeMembers.signatures(GuidePresenter.class);
+        ProbeMembers.signatures(LauncherInitMaster.class);
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
         Locale.setDefault(Locale.CHINA);
         int cases = 0;

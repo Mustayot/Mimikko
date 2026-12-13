@@ -6,9 +6,9 @@ import android.content.Intent;
 import android.content.res.Resources;
 import android.graphics.drawable.Drawable;
 import android.provider.Settings;
-import android.text.Editable;
-import android.text.TextWatcher;
+import android.text.InputFilter;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -36,14 +36,15 @@ import java.util.List;
 public final class Discovery {
     private final Launcher home;
     private final WallpaperFile file;
+    private final WallpaperSearchHistory searches;
     private final Edition edition;
     private Catalog catalog;
     private AlertDialog dialog;
-    private String query = "";
 
     public Discovery(Launcher home) {
         this.home = home;
         file = new WallpaperFile(home.getFilesDir().toPath());
+        searches = new WallpaperSearchHistory(home.getNoBackupFilesDir().toPath());
         edition = new Edition(home);
     }
 
@@ -59,12 +60,12 @@ public final class Discovery {
     }
 
     public void dismiss() {
-        if (dialog != null) dialog.dismiss();
+        AlertDialog previous = dialog;
         dialog = null;
+        if (previous != null) previous.dismiss();
     }
 
     public void open(boolean wallpapers) {
-        query = "";
         try {
             catalog = edition.load();
         } catch (Resources.NotFoundException | IllegalArgumentException failure) {
@@ -181,23 +182,8 @@ public final class Discovery {
         if (active != null) {
             button(box, home.getString(R.string.discover_reset), () -> commit(null, null));
         }
-        EditText search = new EditText(box.getContext());
-        search.setSingleLine();
-        search.setHint(R.string.discover_search);
-        search.setText(query);
-        box.addView(search);
-        LinearLayout matches = new LinearLayout(box.getContext());
-        matches.setOrientation(LinearLayout.VERTICAL);
-        box.addView(matches);
-        search.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
-            @Override public void afterTextChanged(Editable text) {
-                query = text.toString();
-                results(matches);
-            }
-        });
-        results(matches);
+        button(box, home.getString(R.string.discover_search_wallpapers), () -> search(""));
+        results(box, "", this::gallery);
         if (!history.recent.isEmpty()) {
             note(box, home.getString(R.string.discover_recent));
             for (Item item : history.recent) {
@@ -205,16 +191,107 @@ public final class Discovery {
                 button(box, page.title, () -> preview(page));
             }
         }
-        // The dialog checks for text editors when shown. Attach search before that check.
         dialog.show();
     }
 
-    private void results(LinearLayout box) {
-        box.removeAllViews();
-        List<Page> pages = catalog.find(Kind.WALLPAPER, query);
+    private void search(String draft) {
+        LinearLayout box = screen(home.getString(R.string.discover_search_wallpapers),
+                this::gallery);
+        AlertDialog owner = dialog;
+        EditText entry = new EditText(box.getContext());
+        entry.setSingleLine();
+        entry.setHint(R.string.discover_search);
+        entry.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        entry.setFilters(new InputFilter[]{new InputFilter.LengthFilter(
+                WallpaperSearchHistory.MAX_LENGTH)});
+        entry.setText(draft);
+        box.addView(entry);
+        Runnable submit = () -> {
+            if (ownsSearch(owner, entry)) submitSearch(entry.getText().toString());
+        };
+        entry.setOnEditorActionListener((view, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH || !ownsSearch(owner, entry)) return false;
+            submit.run();
+            return true;
+        });
+        button(box, home.getString(R.string.discover_search_submit), submit);
+
+        try {
+            List<String> terms = searches.read();
+            if (!terms.isEmpty()) {
+                note(box, home.getString(R.string.discover_search_recent));
+                for (String term : terms) {
+                    LinearLayout row = new LinearLayout(box.getContext());
+                    Button replay = button(row, term, () -> {
+                        if (ownsSearch(owner, entry)) submitSearch(term);
+                    });
+                    replay.setLayoutParams(new LinearLayout.LayoutParams(0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+                    Button remove = button(row, home.getString(R.string.discover_search_remove),
+                            () -> editOwnedSearchHistory(owner, entry, term));
+                    remove.setLayoutParams(new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT));
+                    remove.setContentDescription(home.getString(R.string.discover_search_remove_item,
+                            term));
+                    box.addView(row);
+                }
+                clearSearchButton(box, owner, entry);
+            }
+        } catch (IOException | SecurityException unavailable) {
+            note(box, home.getString(R.string.discover_search_history_error));
+            clearSearchButton(box, owner, entry);
+        }
+        dialog.show();
+    }
+
+    private boolean ownsSearch(AlertDialog owner, EditText entry) {
+        return owner == dialog && owner.isShowing() && entry.isAttachedToWindow()
+                && !home.isFinishing() && !home.isDestroyed();
+    }
+
+    private void clearSearchButton(LinearLayout box, AlertDialog owner, EditText entry) {
+        button(box, home.getString(R.string.discover_search_clear),
+                () -> editOwnedSearchHistory(owner, entry, null));
+    }
+
+    private void editOwnedSearchHistory(AlertDialog owner, EditText entry, String term) {
+        if (!ownsSearch(owner, entry)) return;
+        String draft = entry.getText().toString();
+        try {
+            if (term == null) searches.clear();
+            else searches.remove(term);
+            search(draft);
+        } catch (IOException | SecurityException unavailable) {
+            tell(R.string.discover_search_history_error);
+        }
+    }
+
+    private void submitSearch(String draft) {
+        String term = draft.trim();
+        if (term.isEmpty()) return;
+        try {
+            searches.submit(term);
+        } catch (IOException | SecurityException unavailable) {
+            // Catalog search does not depend on history being writable.
+            tell(R.string.discover_search_history_error);
+        }
+        searchResults(term);
+    }
+
+    private void searchResults(String term) {
+        Runnable back = () -> search("");
+        LinearLayout box = screen(home.getString(R.string.discover_search_results), back);
+        note(box, home.getString(R.string.discover_search_match, term));
+        results(box, term, () -> searchResults(term));
+        dialog.show();
+    }
+
+    private void results(LinearLayout box, String term, Runnable back) {
+        List<Page> pages = catalog.find(Kind.WALLPAPER, term);
         if (pages.isEmpty()) note(box, home.getString(R.string.discover_none));
         for (Page page : pages) {
-            Button choice = button(box, page.title, () -> preview(page));
+            Button choice = button(box, page.title, () -> preview(page, back));
             Drawable art = edition.picture(page.item);
             if (art != null) {
                 art.setBounds(0, 0, dp(45), dp(80));
@@ -224,8 +301,12 @@ public final class Discovery {
     }
 
     private void preview(Page page) {
+        preview(page, this::gallery);
+    }
+
+    private void preview(Page page, Runnable back) {
         if (readOrRecover() == null) return;
-        LinearLayout box = screen(page.title, this::gallery);
+        LinearLayout box = screen(page.title, back);
         Drawable picture = edition.picture(page.item);
         if (!page.available || picture == null) {
             note(box, home.getString(R.string.discover_missing));

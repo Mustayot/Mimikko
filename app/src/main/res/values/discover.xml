@@ -47,4 +47,13 @@
     <string name="discover_about_body">An independent, non-commercial launcher. These landscapes, postcards and game were made for this edition. They are not recovered operator pages. No account is needed.</string>
     <string name="discover_default_home">Choose the default Home</string>
     <string name="discover_default_body">In Android settings, open Apps → Default apps → Home app. Choose Mimikko Home, or select your previous launcher there to switch back. Names vary by device.</string>
+    <string name="discover_search_wallpapers">Search wallpapers</string>
+    <string name="discover_search_submit">Search</string>
+    <string name="discover_search_recent">Search history</string>
+    <string name="discover_search_remove">Remove</string>
+    <string name="discover_search_remove_item">Remove %1$s from search history</string>
+    <string name="discover_search_clear">Clear search history</string>
+    <string name="discover_search_history_error">Search history is unavailable. You can still search.</string>
+    <string name="discover_search_results">Search results</string>
+    <string name="discover_search_match">Results for “%1$s”</string>
 </resources>

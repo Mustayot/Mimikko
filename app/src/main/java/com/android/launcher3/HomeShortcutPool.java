@@ -10,6 +10,7 @@ import android.view.View;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +33,16 @@ final class HomeShortcutPool {
         private ReleasePlan(List<ShortcutSelection.Pin> pins) { this.pins = pins; }
 
         int count() { return pins.size(); }
+    }
+
+    static final class ReorderOffer {
+        final List<Item<AppInfo>> shown;
+        private final List<ShortcutSelection.Pin> saved;
+
+        private ReorderOffer(List<Item<AppInfo>> shown, ShortcutSelection state) {
+            this.shown = Collections.unmodifiableList(shown);
+            saved = state.pins();
+        }
     }
 
     static final class Picker {
@@ -170,6 +181,34 @@ final class HomeShortcutPool {
         return false;
     }
 
+    ReorderOffer offerReorder() {
+        ShortcutSelection selection = state();
+        return new ReorderOffer(projection().pinned(selection), selection);
+    }
+
+    boolean reorder(ReorderOffer offer, List<Item<AppInfo>> proposed) {
+        ShortcutSelection selection = state();
+        if (!selection.pins().equals(offer.saved)) return false;
+        List<Item<AppInfo>> current = projection().pinned(selection);
+        if (current.size() != offer.shown.size() || current.size() != proposed.size()) return false;
+        List<String> before = new ArrayList<>();
+        List<String> after = new ArrayList<>();
+        for (int i = 0; i < current.size(); i++) {
+            Item<AppInfo> item = current.get(i);
+            if (!sameSlot(item, offer.shown.get(i))) return false;
+            Item<AppInfo> candidate = proposed.get(i);
+            Item<AppInfo> exact = selectedSlot(current, candidate.preset.id);
+            if (exact == null || !sameSlot(candidate, exact)
+                    || (!sameSlot(candidate, item) && exact.activity != null
+                            && !canLaunch.test(exact.activity.value))) return false;
+            before.add(item.preset.id);
+            after.add(exact.preset.id);
+        }
+        if (!selection.reorderVisible(before, after)) return false;
+        save(selection);
+        return true;
+    }
+
     ReleasePlan unavailable() {
         ShortcutSelection state = state();
         List<Item<AppInfo>> shown = projection().pinned(state);
@@ -279,6 +318,10 @@ final class HomeShortcutPool {
                     app.componentName.getPackageName(), Process.myUserHandle().equals(app.user), app));
         }
         return new ShortcutProjection<>(activities);
+    }
+
+    static boolean sameSlot(Item<AppInfo> a, Item<AppInfo> b) {
+        return a.preset.id.equals(b.preset.id) && a.target().equals(b.target());
     }
 
     private static Item<AppInfo> selectedSlot(List<Item<AppInfo>> items, String id) {

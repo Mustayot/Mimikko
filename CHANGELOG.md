@@ -14,6 +14,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 - Recover [formatted notes](app/README.md#desktop-tools-runtime-record) with selection and typing styles, paragraph alignment and changed-only pause-save. Treat legacy text as literal, not markup.
 - Recover [editable to-do lists](app/README.md#desktop-tools-runtime-record) with per-item completion and pause-save. Keep old plain text literal until edited.
 - Recover [clear, ten-minute snooze and cancellation](app/README.md#desktop-tools-runtime-record) as private reminder actions without requesting full-screen access.
+- Restore [weekday sweeps and linked calendar pages](app/README.md#desktop-tools-runtime-record) in Duty roster. Browse weeks without changing the selected day.
 - Connect the [duty roster](app/README.md#desktop-tools-runtime-record) to a timed task list, four-week calendar and twelve task types. Recover weekday selection and skip once. Keep existing entries single and notification limits visible.
 - Recover the [service grid and module editor](docs/research/core-screen-parity.md#service-card-grid) from v19, keeping demo preferences and unavailable content separate.
 - Recover [first-use workspace compaction before System apps](docs/research/workspace-parity.md#first-use-transaction). Preserve existing layouts and defer singleton replacement to folder binding. Keep the fallback screen in memory after rollback so the next load can retry.

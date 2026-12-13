@@ -1,20 +1,24 @@
 package com.android.launcher3;
 
 import org.junit.Test;
+import org.xml.sax.Attributes;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.XMLReader;
+import org.xml.sax.ext.DefaultHandler2;
+import org.xml.sax.helpers.AttributesImpl;
 import org.xmlpull.v1.XmlPullParser;
-import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.IOException;
 import java.io.StringReader;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.ToIntFunction;
 
-import javax.xml.stream.XMLInputFactory;
-import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamReader;
+import javax.xml.parsers.SAXParserFactory;
 
 import static org.junit.Assert.*;
 
@@ -80,15 +84,19 @@ public class IconPackMappingTest {
     }
 
     @Test public void malformedOrDocumentDeclarationCannotReturnAPartialPack() throws Exception {
-        for (String invalid : new String[]{"<!DOCTYPE resources><resources/>",
-                "<resources>" + ITEM, "<resources>" + String.join("",
-                java.util.Collections.nCopies(20, "<nested>")) + "</resources>"}) {
-            try {
-                parse(invalid);
-                fail("Malformed appfilter was accepted");
-            } catch (IOException | XmlPullParserException expected) {
-                // No partially read entries may reach the cache.
-            }
+        assertRejected("<!DOCTYPE resources><resources/>", "Unsupported appfilter");
+        assertRejected("<resources>" + String.join("",
+                java.util.Collections.nCopies(20, "<nested>")) + "</resources>",
+                "Unsupported appfilter");
+        assertRejected("<resources>" + ITEM, "Malformed test XML");
+    }
+
+    private void assertRejected(String input, String reason) throws Exception {
+        try {
+            parse(input);
+            fail("Malformed appfilter was accepted");
+        } catch (IOException expected) {
+            assertEquals(reason, expected.getMessage());
         }
     }
 
@@ -115,51 +123,90 @@ public class IconPackMappingTest {
     }
 
     private static IconPackMapping read(String input, ToIntFunction<String> ids) throws Exception {
-        XMLInputFactory factory = XMLInputFactory.newFactory();
-        factory.setProperty(XMLInputFactory.SUPPORT_DTD, false);
-        factory.setProperty(XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        XMLStreamReader reader = factory.createXMLStreamReader(new StringReader(input));
-        int[] depth = {0};
+        // Use the Android-available SAX API on the unit-test compile classpath. The host
+        // supplies the XML reader; the real mapping still pulls tokens and enforces its limits.
+        SAXParserFactory factory = SAXParserFactory.newInstance();
+        factory.setNamespaceAware(true);
+        XMLReader reader = factory.newSAXParser().getXMLReader();
+        reader.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        reader.setEntityResolver((publicId, systemId) -> {
+            throw new SAXException("External entities are not part of this fixture");
+        });
+        SaxTokens events = new SaxTokens();
+        reader.setContentHandler(events);
+        reader.setErrorHandler(events);
+        reader.setProperty("http://xml.org/sax/properties/lexical-handler", events);
+        try {
+            reader.parse(new InputSource(new StringReader(input)));
+            events.complete = true;
+        } catch (SAXException stopped) {
+            // Replay the prefix. If the real mapping consumes it, its next read must fail.
+        }
+
+        int[] cursor = {-1};
         XmlPullParser parser = (XmlPullParser) Proxy.newProxyInstance(
                 XmlPullParser.class.getClassLoader(), new Class<?>[]{XmlPullParser.class},
                 (source, method, args) -> {
+                    if ("nextToken".equals(method.getName())) {
+                        if (++cursor[0] < events.tokens.size()) {
+                            return events.tokens.get(cursor[0]).type;
+                        }
+                        if (!events.complete) throw new IOException("Malformed test XML");
+                        return XmlPullParser.END_DOCUMENT;
+                    }
+                    Token token = events.tokens.get(cursor[0]);
                     switch (method.getName()) {
                         case "getAttributeCount":
-                            return reader.getAttributeCount();
+                            return token.attributes.getLength();
                         case "getAttributeValue":
-                            return args.length == 1 ? reader.getAttributeValue((Integer) args[0])
-                                    : reader.getAttributeValue((String) args[0], (String) args[1]);
+                            return args.length == 1 ? token.attributes.getValue((Integer) args[0])
+                                    : token.attributes.getValue(
+                                            args[0] == null ? "" : (String) args[0], (String) args[1]);
                         case "getDepth":
-                            return depth[0];
+                            return token.depth;
                         case "getName":
-                            return reader.getLocalName();
-                        case "nextToken":
-                            try {
-                                switch (reader.next()) {
-                                    case XMLStreamConstants.START_ELEMENT:
-                                        depth[0]++;
-                                        return XmlPullParser.START_TAG;
-                                    case XMLStreamConstants.END_ELEMENT:
-                                        depth[0]--;
-                                        return XmlPullParser.END_TAG;
-                                    case XMLStreamConstants.DTD:
-                                        return XmlPullParser.DOCDECL;
-                                    case XMLStreamConstants.END_DOCUMENT:
-                                        return XmlPullParser.END_DOCUMENT;
-                                    default:
-                                        return XmlPullParser.TEXT;
-                                }
-                            } catch (XMLStreamException failure) {
-                                throw new XmlPullParserException("Malformed input");
-                            }
+                            return token.name;
                         default:
                             throw new AssertionError(method.getName());
                     }
                 });
-        try {
-            return IconPackMapping.parse(parser, ids);
-        } finally {
-            reader.close();
+        return IconPackMapping.parse(parser, ids);
+    }
+
+    private static final class SaxTokens extends DefaultHandler2 {
+        final List<Token> tokens = new ArrayList<>();
+        int depth;
+        boolean complete;
+
+        @Override public void startElement(String uri, String localName, String qualifiedName,
+                Attributes attributes) {
+            tokens.add(new Token(XmlPullParser.START_TAG, ++depth, localName,
+                    new AttributesImpl(attributes)));
+        }
+
+        @Override public void endElement(String uri, String localName, String qualifiedName) {
+            tokens.add(new Token(XmlPullParser.END_TAG, depth--, localName, null));
+        }
+
+        @Override public void startDTD(String name, String publicId, String systemId)
+                throws SAXException {
+            tokens.add(new Token(XmlPullParser.DOCDECL, depth, name, null));
+            throw new SAXException("Stop before processing the document type");
+        }
+    }
+
+    private static final class Token {
+        final int type;
+        final int depth;
+        final String name;
+        final Attributes attributes;
+
+        Token(int type, int depth, String name, Attributes attributes) {
+            this.type = type;
+            this.depth = depth;
+            this.name = name;
+            this.attributes = attributes;
         }
     }
 }

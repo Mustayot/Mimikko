@@ -1,0 +1,126 @@
+package org.mimikko.launcher;
+
+import java.util.Calendar;
+
+/** Recovered L3 M143 state and decisions. No view, process-global profile or Android clock. */
+final class GuidePresenter {
+    enum Page { WELCOME, AGREEMENT, CAREER, BIRTHDAY, NAME, DEFAULT, CONFIRM, LAST }
+    enum Career { STUDENT, OFFICE, SOHO }
+    enum Action { SHOW, ASK_HOME, EMPTY_NAME, WAIT }
+    enum Entry { GUIDE, PREPARE, HOME }
+
+    interface Profile {
+        void save(String name, Career career, String birthday);
+    }
+
+    static final int NAME_LIMIT = 8;
+    static final int TRANSITION_MS = 800;
+    static final int FINISH_MS = 5000;
+    static final int LOGO_MS = logoDuration(40, 18);
+
+    private Page page = Page.WELCOME;
+    private Career career = Career.STUDENT;
+    private final Calendar birthday;
+    private String name;
+    private boolean wantsHome = true;
+    private boolean choiceAtEntry;
+    private boolean visitedConfirmation;
+    private boolean pickerPending;
+    private boolean pickerReturned;
+    private boolean disposed;
+    private long finishAt;
+
+    GuidePresenter(Calendar today, String initialName) {
+        birthday = (Calendar) today.clone();
+        name = initialName;
+    }
+
+    // c.aiL and servant_library.utils.b.fA. A stale version alone is never proof of content.
+    static Entry entry(boolean initialized, int version, boolean verified) {
+        if (!initialized) return Entry.GUIDE;
+        return version == Preparation.VERSION && verified ? Entry.HOME : Entry.PREPARE;
+    }
+
+    // awq.adm: the decompiler lost the frame-count receiver; qk.xml supplies the frame list.
+    static int logoDuration(int millisPerFrame, int frameCount) {
+        return millisPerFrame * frameCount;
+    }
+
+    // GuideActivity.a(View, float). Both boundaries are transparent, only one is visible.
+    static boolean visible(float offset) { return offset >= -0.5f && offset < 0.5f; }
+    static float alpha(float offset) { return visible(offset) ? 1f - 2f * Math.abs(offset) : 0f; }
+    static float lift(float offset) { return -100f * Math.abs(offset); }
+
+    Page page() { return page; }
+    Career career() { return career; }
+    Calendar birthday() { return (Calendar) birthday.clone(); }
+    String name() { return name; }
+    boolean wantsHome() { return wantsHome; }
+    boolean pickerPending() { return pickerPending; }
+
+    void select(Career value) { career = value; }
+    void select(boolean value) { wantsHome = value; }
+    void setBirthday(int year, int month, int day) { birthday.set(year, month, day); }
+
+    private void enterDefault() {
+        page = Page.DEFAULT;
+        choiceAtEntry = wantsHome;
+        pickerReturned = false;
+    }
+
+    // awp.cZ ignores the callback value. Only awl.ZQ samples the actual default.
+    void pickerReturned() {
+        if (pickerPending) {
+            pickerPending = false;
+            pickerReturned = true;
+        }
+    }
+
+    boolean back() {
+        if (disposed || pickerPending || page == Page.WELCOME || page == Page.LAST) return false;
+        if (page == Page.CONFIRM) enterDefault();
+        else page = Page.values()[page.ordinal() - 1];
+        return true;
+    }
+
+    Action next(String input, boolean isHome, long now) {
+        if (disposed || pickerPending || page == Page.LAST) return Action.WAIT;
+        switch (page) {
+            case NAME:
+                String trimmed = input.trim();
+                if (trimmed.isEmpty()) return Action.EMPTY_NAME;
+                name = trimmed;
+                enterDefault();
+                break;
+            case DEFAULT:
+                boolean ask = visitedConfirmation ? choiceAtEntry != wantsHome : wantsHome;
+                if (ask && !pickerReturned) {
+                    pickerPending = true;
+                    return Action.ASK_HOME;
+                }
+                wantsHome = isHome;
+                visitedConfirmation = true;
+                page = Page.CONFIRM;
+                break;
+            case CONFIRM:
+                page = Page.LAST;
+                finishAt = now + FINISH_MS;
+                break;
+            default:
+                page = Page.values()[page.ordinal() + 1];
+        }
+        return Action.SHOW;
+    }
+
+    boolean finish(long now, Profile profile) {
+        if (disposed || page != Page.LAST || now < finishAt) return false;
+        disposed = true;
+        String date = String.format(java.util.Locale.ROOT, "%04d年%02d月%02d日",
+                birthday.get(Calendar.YEAR), birthday.get(Calendar.MONTH) + 1,
+                birthday.get(Calendar.DAY_OF_MONTH));
+        profile.save(name, career, date);
+        return true;
+    }
+
+    void dispose() { disposed = true; }
+}

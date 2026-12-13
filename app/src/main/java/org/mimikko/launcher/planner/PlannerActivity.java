@@ -39,6 +39,8 @@ public final class PlannerActivity extends Activity {
     private Planner planner;
     private RosterView rosterView;
     private TodoEditor todoEditor;
+    private NoteEditor noteEditor;
+    private NotebookView notebook;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
     private final Runnable journalChanged = () -> {
@@ -83,11 +85,26 @@ public final class PlannerActivity extends Activity {
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
         if (todoEditor != null) todoEditor.onPause();
+        if (noteEditor != null) noteEditor.onPause();
         super.onPause();
+    }
+
+    @Override public void onBackPressed() {
+        if (notebook == null) super.onBackPressed();
+        else guard(notebook::back);
+    }
+
+    void closeNotebook() {
+        notebook = null;
+        render();
     }
 
     private void render() {
         main.removeCallbacks(refresh);
+        if (notebook != null) {
+            notebook.refresh();
+            return;
+        }
         list.removeAllViews();
         if (roster) {
             if (rosterView == null) {
@@ -105,6 +122,10 @@ public final class PlannerActivity extends Activity {
         for (Reminder.Kind kind : Reminder.Kind.values()) {
             button("+ " + getString(TYPES[kind.ordinal()]), () -> edit(kind, null));
         }
+        button(getString(R.string.book_title), () -> {
+            notebook = new NotebookView(this, planner, list);
+            notebook.show();
+        });
         notificationControls();
         for (Reminder entry : planner.entries()) {
             String date = entry.due == 0 ? "" : "\n" + DateFormat.getDateTimeInstance(
@@ -150,7 +171,7 @@ public final class PlannerActivity extends Activity {
         list.addView(view);
     }
 
-    private void options(Reminder item) {
+    void options(Reminder item) {
         new AlertDialog.Builder(this).setMessage(item.text)
                 .setPositiveButton(R.string.plan_edit, (d, i) -> edit(item.kind, item))
                 .setNeutralButton(R.string.plan_done, (d, i) -> guard(() -> {
@@ -204,7 +225,17 @@ public final class PlannerActivity extends Activity {
                 type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli(), type);
     }
 
-    private void edit(Reminder.Kind kind, Reminder item) {
+    void edit(Reminder.Kind kind, Reminder item) {
+        if (kind == Reminder.Kind.NOTE) {
+            guard(() -> {
+                NoteEditor editor = new NoteEditor(this, planner, item);
+                noteEditor = editor;
+                editor.show(() -> {
+                    if (noteEditor == editor) noteEditor = null;
+                });
+            });
+            return;
+        }
         if (kind == Reminder.Kind.TODO) {
             guard(() -> {
                 todoEditor = new TodoEditor(this, planner, item);
@@ -228,11 +259,6 @@ public final class PlannerActivity extends Activity {
                 .setPositiveButton(android.R.string.ok, (d, i) -> guard(() -> {
                     String text = editor.getText().toString().trim();
                     if (text.isEmpty()) throw new IllegalArgumentException();
-                    if (!Reminder.timed(kind)) {
-                        planner.save(item, kind, text, 0, false);
-                        render();
-                        return;
-                    }
                     if (type == null) {
                         dateAndTime(kind, item, text, suggested, null, 0);
                     } else {
@@ -270,7 +296,7 @@ public final class PlannerActivity extends Activity {
         }
     }
 
-    private void guard(Runnable action) {
+    void guard(Runnable action) {
         try {
             action.run();
         } catch (Planner.StaleEdit stale) {

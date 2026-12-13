@@ -2,11 +2,11 @@
 
 **BLOCKED: no qualified original model and runtime pair.** [#32](https://github.com/Mustayot/Mimikko/issues/32) supplies evidence to [#11](https://github.com/Mustayot/Mimikko/issues/11), not a renderer decision. Base `e125c6448468ba67575c5b6dfd4fa6345dfd0b3c`. Use the [reference pins](classic-reference.md#reference-pins): official 2.7.6 (L1) controls every comparison. Patched v19 (L3) supplies leads, never missing L1 defaults. [reported] The [candidate](../../app/README.md#renderer-decision) has test birds and generated calls, not originals.
 
-[unverified] For **every** item below, L1 membership, first-use selection, integrity and coverage are UNKNOWN. Inspection here covers repository text and directory metadata only. No approval established for protected payload access, integration, local playback or distribution. Original-content integration builds and Android runs on all tracks: NOT_RUN. No exception requested. Unknown is not absent or corrupt.
+[unverified] Beyond the outer records below, L1 variant membership, first-use selection, integrity and coverage are UNKNOWN. Inspection covers repository text, directory metadata and the pinned APKs' central directories only. No approval established for protected payload access, integration, local playback or distribution. Original-content integration builds and Android runs on all tracks: NOT_RUN. No exception requested. Unknown is not absent or corrupt.
 
 ## Frozen inputs
 
-[verified] The [upstream](../../upstream) and [baseline](../../baseline) directory records match the ledger sizes for L1 (75,853,825 bytes) and L3 (77,954,996 bytes). Neither APK was opened here. An L3 nested ZIP match to L1 remains [unverified].
+[verified] The [upstream](../../upstream) and [baseline](../../baseline) directory records match the ledger sizes for L1 (75,853,825 bytes) and L3 (77,954,996 bytes). The initial directory check did not open the APKs. A byte match of the nested ZIP remains [unverified].
 
 [verified] Git directory metadata at the pinned revision for [servants](../../archived/decoded/assets/servants) gives these three entries. Recheck without opening payloads with `git ls-tree -l e125c64:archived/decoded/assets/servants` in a full clone. Git blob IDs identify tracked objects, not inner files or L1 provenance.
 
@@ -17,6 +17,14 @@
 | `servant_model.physics.json` | 5,136 | `8cacdf9f5838dd80a013da0dd683733db7a1f3d2` |
 
 [verified] [Initializer](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/ServantInitUtils.smali) lines 53 and 236 name that ZIP. [Helper](../../archived/decoded/smali_classes3/def/bkw.smali) lines 141–180 point to **one** physics and one hit-area fallback here. [reported] The [asset study](../architecture/character-assets.md) §5 counts two global physics files but names just one. Do not assume an eleventh physics input without another locator. A fallback's presence does not prove selection.
+
+## Official outer records
+
+[verified, L1/L3 static] [Full-checkout check at 5aa7769](https://github.com/Mustayot/Mimikko/actions/runs/49087932979/job/150997650236) passed the independent L1 signer check and [both APK digest pins](../../tests/ci/test_reference_character.py). In each central directory the three records above are the **only files directly or indirectly under** `assets/servants/`, each listed once. All three declared uncompressed lengths and CRC fields agree between the APKs. Only two of three match on both compression method and packed length. Do not infer either a content mismatch or byte identity. The comparison did not open any member, recompute any member CRC or inspect the nested archive.
+
+[verified, L1/L3 static] Both directories expose the same five native library paths per ABI under `lib/`: armeabi-v7a and x86 only. No arm64-v8a or x86_64 path there. Use an image with matching 32-bit support for the reference experiment. This does not establish ELF architecture, loadability, alignment, the dependency graph, or a native requirement for the Java/GLES character path.
+
+Reproduce in a full checkout with `python -B -m unittest discover -s tests/ci -p test_reference_character.py -v`; run the [separate signature check](../development/build-and-test.md#isolated-reference-passes) on the same revision. The first missing input for #41 is no longer a locator for the outer package: it is an authorized variant-level manifest and usable export binding one L1 skin/color to its model, ordered atlases, hit and physics, action, body, lip and voice. None of those inner relationships or use grants follows from these results. #32 still needs a separately permitted compatible runtime and matched isolated Android evidence.
 
 ## Variant register
 

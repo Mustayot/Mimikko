@@ -25,17 +25,26 @@ import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.function.Supplier;
 
-/** Provisional M143.3 wheel with a native, editable alternative in the same form. */
+/** M143.3 inline and M188 modal wheels. A native editor can take over the current selection. */
 final class BirthdayPicker extends HorizontalScrollView {
+    // M188 aCr: c4 / c_ and the unit-label color from lw.
+    private static final int DISABLED = 0xffcccccc;
+    private static final int SELECTED = 0xfff7657c;
+    private static final int UNIT = 0xff536d8a;
     private final BirthdayWheel wheel;
+    private final int desiredWidth;
     private final Supplier<DatePicker> editor;
     private final LinearLayout row;
     private final Drum day;
 
     BirthdayPicker(Context context, GuidePresenter guide, Supplier<DatePicker> editor) {
+        this(context, new BirthdayWheel(guide, new GregorianCalendar().get(Calendar.YEAR)), editor);
+    }
+
+    BirthdayPicker(Context context, BirthdayWheel wheel, Supplier<DatePicker> editor) {
         super(context);
         this.editor = editor;
-        wheel = new BirthdayWheel(guide, new GregorianCalendar().get(Calendar.YEAR));
+        this.wheel = wheel;
         row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER);
         row.setMotionEventSplittingEnabled(false);
@@ -47,14 +56,28 @@ final class BirthdayPicker extends HorizontalScrollView {
         row.setContentDescription(context.getString(R.string.guide_date));
         int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         row.measure(free, free);
+        int inset = wheel.modal ? dp(10) : 0;
+        desiredWidth = row.getMeasuredWidth() + 2 * inset;
         Configuration config = getResources().getConfiguration();
         AccessibilityManager services = context.getSystemService(AccessibilityManager.class);
-        if (BirthdayWheel.useEditor(row.getMeasuredWidth(), dp(config.screenWidthDp),
+        if (BirthdayWheel.useEditor(desiredWidth, dp(config.screenWidthDp),
                 services != null && services.isEnabled(),
                 config.keyboard == Configuration.KEYBOARD_QWERTY, config.fontScale > 1f)) {
             addView(editor.get(), LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        } else if (wheel.modal) {
+            setFillViewport(true);
+            setPadding(inset, inset, inset, inset);
+            addView(row, LayoutParams.WRAP_CONTENT, dp(240) - 2 * inset);
         } else {
             addView(row, LayoutParams.WRAP_CONTENT, dp(120));
+        }
+    }
+
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        // A dialog may be narrower than the screen. Don't leave a hidden drum off the edge.
+        if (wheel.modal && width > 0 && width < desiredWidth && row.getParent() == this) {
+            post(this::edit);
         }
     }
 
@@ -67,7 +90,7 @@ final class BirthdayPicker extends HorizontalScrollView {
         row.addView(drum);
         TextView unit = new TextView(getContext());
         unit.setText(label);
-        unit.setTextColor(Color.WHITE);
+        unit.setTextColor(wheel.modal ? UNIT : Color.WHITE);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         params.setMarginStart(dp(8));
@@ -79,6 +102,7 @@ final class BirthdayPicker extends HorizontalScrollView {
     private void edit() {
         if (!isEnabled() || !isAttachedToWindow() || row.getParent() != this) return;
         removeView(row);
+        if (wheel.modal) setPadding(0, 0, 0, 0);
         DatePicker picker = editor.get();
         addView(picker, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         picker.requestFocus();
@@ -111,10 +135,11 @@ final class BirthdayPicker extends HorizontalScrollView {
             for (int i = 0; i < numbers.length; i++) {
                 numbers[i] = Integer.toString(wheel.min(field) + i);
             }
-            paint.setTextSize(getResources().getDimensionPixelSize(R.dimen.guide_birthday_number));
+            paint.setTextSize(wheel.modal ? dp(16)
+                    : getResources().getDimensionPixelSize(R.dimen.guide_birthday_number));
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setColor(Color.WHITE);
-            setPadding(dp(6), 0, dp(6), 0);
+            if (!wheel.modal) setPadding(dp(6), 0, dp(6), 0);
             setOnClickListener(v -> post(BirthdayPicker.this::edit));
             reset();
         }
@@ -122,13 +147,14 @@ final class BirthdayPicker extends HorizontalScrollView {
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             Paint.FontMetrics metrics = paint.getFontMetrics();
             int width = (int) paint.measureText(field == Calendar.YEAR ? "0000" : "00");
-            int height = BirthdayWheel.height((int) (metrics.bottom - metrics.top), dp(12), dp(120));
+            int height = wheel.height((int) (metrics.bottom - metrics.top), dp(12),
+                    wheel.modal ? dp(240) - 2 * dp(10) : dp(120));
             setMeasuredDimension(resolveSize(width + getPaddingLeft() + getPaddingRight(), widthSpec),
                     resolveSize(height, heightSpec));
         }
 
         private int step() {
-            return Math.max(1, getHeight() / BirthdayWheel.ROWS);
+            return Math.max(1, getHeight() / wheel.rows());
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -139,7 +165,7 @@ final class BirthdayPicker extends HorizontalScrollView {
             int step = step();
             int middle = origin - offset / step;
             int max = wheel.max(field);
-            int edge = BirthdayWheel.ROWS / 2 + 1;
+            int edge = wheel.rows() / 2 + 1;
             canvas.save();
             canvas.clipRect(getPaddingLeft(), 0, getWidth() - getPaddingRight(), getHeight());
             for (int i = -edge; i <= edge; i++) {
@@ -162,8 +188,23 @@ final class BirthdayPicker extends HorizontalScrollView {
                 tilt.postTranslate(x, pivot);
                 canvas.save();
                 canvas.concat(tilt);
-                paint.setAlpha(BirthdayWheel.alpha(y, base));
-                canvas.drawText(numbers[number - wheel.min(field)], x, base - rise, paint);
+                String text = numbers[number - wheel.min(field)];
+                if (wheel.modal) {
+                    // L3 clips after projection: a digit can cross the band during a drag.
+                    int top = center - step / 2;
+                    int bottom = center + step / 2;
+                    canvas.save();
+                    canvas.clipOutRect(0, top, getWidth(), bottom);
+                    paint.setColor(DISABLED);
+                    canvas.drawText(text, x, base - rise, paint);
+                    canvas.restore();
+                    canvas.clipRect(0, top, getWidth(), bottom);
+                    paint.setColor(SELECTED);
+                    canvas.drawText(text, x, base - rise, paint);
+                } else {
+                    paint.setAlpha(BirthdayWheel.alpha(y, base));
+                    canvas.drawText(text, x, base - rise, paint);
+                }
                 canvas.restore();
             }
             canvas.restore();

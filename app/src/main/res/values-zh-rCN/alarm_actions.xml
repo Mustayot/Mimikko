@@ -1,0 +1,8 @@
+<resources>
+    <string name="alarm_clear">关闭</string>
+    <string name="alarm_snooze">稍后提醒（10 分钟）</string>
+    <string name="alarm_delay_notice">已延后至 %1$s，点按取消</string>
+    <string name="alarm_delay_time">延后时间：%1$s</string>
+    <string name="alarm_cancel">取消稍后提醒</string>
+    <string name="alarm_cancel_prompt">取消本次延后？重复任务将恢复原计划。</string>
+</resources>

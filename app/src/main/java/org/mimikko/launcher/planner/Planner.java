@@ -5,7 +5,6 @@ import static org.mimikko.launcher.planner.Reminder.State.*;
 import android.Manifest;
 import android.app.AlarmManager;
 import android.app.Application;
-import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
@@ -58,7 +57,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 2);
+        super(context, "planner.db", null, 3);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
@@ -68,26 +67,35 @@ final class Planner extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "version INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, "
                 + "due INTEGER NOT NULL, state TEXT NOT NULL, "
-                + "template TEXT, week INTEGER NOT NULL DEFAULT 0)");
+                + "template TEXT, week INTEGER NOT NULL DEFAULT 0, "
+                + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0)");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion != 1 || newVersion != 2) throw new IllegalStateException("Unknown journal version");
-        // SQLiteOpenHelper wraps the upgrade. Never infer a recurrence from a v1 label.
-        db.execSQL("ALTER TABLE entries ADD COLUMN template TEXT");
-        db.execSQL("ALTER TABLE entries ADD COLUMN week INTEGER NOT NULL DEFAULT 0");
+        if (oldVersion < 1 || oldVersion > 2 || newVersion != 3) {
+            throw new IllegalStateException("Unknown journal version");
+        }
+        if (oldVersion == 1) {
+            // Never infer a recurrence from a v1 label.
+            db.execSQL("ALTER TABLE entries ADD COLUMN template TEXT");
+            db.execSQL("ALTER TABLE entries ADD COLUMN week INTEGER NOT NULL DEFAULT 0");
+        }
+        db.execSQL("ALTER TABLE entries ADD COLUMN snooze_until INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE entries ADD COLUMN alert_open INTEGER NOT NULL DEFAULT 0");
     }
 
     synchronized List<Reminder> entries() {
         List<Reminder> entries = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().rawQuery(
-                "SELECT id,version,kind,body,due,state,template,week FROM entries ORDER BY due,id", null)) {
+                "SELECT id,version,kind,body,due,state,template,week,snooze_until,alert_open "
+                        + "FROM entries ORDER BY due,id", null)) {
             while (rows.moveToNext()) {
                 String type = rows.getString(6);
                 entries.add(new Reminder(rows.getLong(0), rows.getLong(1),
                         Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
                         rows.getLong(4), Reminder.State.valueOf(rows.getString(5)),
-                        type == null ? null : Roster.Template.valueOf(type), rows.getInt(7)));
+                        type == null ? null : Roster.Template.valueOf(type), rows.getInt(7),
+                        rows.getLong(8), rows.getInt(9) != 0));
             }
         }
         return entries;
@@ -121,7 +129,7 @@ final class Planner extends SQLiteOpenHelper {
 
     private void write(Reminder old, Reminder next) {
         if (next.text.trim().isEmpty() || next.text.length() > 1024
-                || (next.state == WAITING && next.week == 0 && next.due <= System.currentTimeMillis())) {
+                || (next.state == WAITING && next.week == 0 && next.deliveryTime() <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
         }
         ContentValues row = new ContentValues();
@@ -131,6 +139,8 @@ final class Planner extends SQLiteOpenHelper {
         row.put("version", next.version);
         row.put("state", next.state.name());
         row.put("week", next.week);
+        row.put("snooze_until", next.snoozeUntil);
+        row.put("alert_open", next.alertOpen ? 1 : 0);
         row.put("template", next.template == null ? null : next.template.name());
         SQLiteDatabase db = getWritableDatabase();
         long id;
@@ -142,7 +152,7 @@ final class Planner extends SQLiteOpenHelper {
                 throw new StaleEdit();
             }
             id = old.id;
-            cancel(old);
+            cancel(old, true);
         }
         changed();
         if (next.state == WAITING) {
@@ -154,7 +164,7 @@ final class Planner extends SQLiteOpenHelper {
         if (getWritableDatabase().delete("entries", "id=? AND version=?", key(item)) != 1) {
             throw new StaleEdit();
         }
-        cancel(item);
+        cancel(item, true);
         changed();
     }
 
@@ -169,7 +179,7 @@ final class Planner extends SQLiteOpenHelper {
         return PendingIntent.getBroadcast(app, 0, intent, flag | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private void cancel(Reminder item) {
+    private void cancel(Reminder item, boolean clearNotice) {
         if (!Reminder.timed(item.kind)) return;
         try {
             PendingIntent pending = token(item, PendingIntent.FLAG_NO_CREATE);
@@ -177,9 +187,17 @@ final class Planner extends SQLiteOpenHelper {
                 if (alarms != null) alarms.cancel(pending);
                 pending.cancel();
             }
-            if (notifications != null) notifications.cancel(String.valueOf(item.id), 1);
         } catch (RuntimeException ignored) {
             // Old generations are already invalid even when the platform is unavailable.
+        }
+        if (clearNotice) removeNotice(item);
+    }
+
+    private void removeNotice(Reminder item) {
+        try {
+            if (notifications != null) notifications.cancel(ReminderNotices.tag(item), ReminderNotices.ID);
+        } catch (RuntimeException ignored) {
+            // An unavailable notification service cannot make a stale action valid.
         }
     }
 
@@ -204,18 +222,28 @@ final class Planner extends SQLiteOpenHelper {
         boolean accepted = false;
         try {
             if (alarms != null && permitted()) {
-                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.due, token(item, 0));
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.deliveryTime(), token(item, 0));
                 accepted = true;
             }
         } catch (RuntimeException denied) {
             // Denial or OS quota: do not turn the saved record into a success indication.
         }
         set(item, accepted ? REQUESTED : BLOCKED);
-        if (!accepted) cancel(item);
+        if (!accepted) cancel(item, !item.alertOpen);
+        else if (item.snoozeUntil != 0 && item.state != REQUESTED) {
+            try {
+                notifications.notify(ReminderNotices.tag(item), ReminderNotices.ID,
+                        ReminderNotices.delayed(app, CHANNEL, item));
+            } catch (RuntimeException unavailable) {
+                // Scheduling succeeded. The user can also cancel from the planner.
+                removeNotice(item);
+            }
+        }
     }
 
     synchronized void reconcile() {
         for (Reminder item : entries()) if (item.pending()) request(item);
+        ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
     }
 
     synchronized void deliver(long id, long version) {
@@ -226,30 +254,43 @@ final class Planner extends SQLiteOpenHelper {
                 if (item.state != BLOCKED) request(item);
                 return;
             }
-            // Claim before posting: at-most-once, not a guarantee that the user saw it.
-            if (item.week != 0) {
-                // Receiver re-arms using today's clock, not the skip path. Require progress
-                // even on an exact-minute callback. One conditional row update claims the
-                // old generation and persists the next before requesting it or posting.
-                write(item, Roster.afterDelivery(item, now));
-            } else if (!set(item, CONSUMED)) return;
+            // Persist the claim before posting. A late callback cannot post again, even
+            // if the user has already snoozed or canceled this particular notification.
+            Reminder claimed = AlarmAction.claim(item, now);
+            write(item, claimed);
             try {
                 if (permitted()) {
-                    Intent open = new Intent(app, PlannerActivity.class);
-                    Notification notification = new Notification.Builder(app, CHANNEL)
-                            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                            .setContentTitle(app.getString(R.string.plan_title))
-                            .setContentText(app.getString(R.string.plan_due))
-                            .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE))
-                            .setAutoCancel(true).build();
-                    notifications.notify(String.valueOf(item.id), 1, notification);
+                    notifications.notify(ReminderNotices.tag(claimed), ReminderNotices.ID,
+                            ReminderNotices.due(app, CHANNEL, claimed));
                     return;
                 }
             } catch (RuntimeException denied) {
                 // No notification was confirmed.
             }
-            if (item.week == 0) set(item, BLOCKED);
+            closeAlert(claimed, true);
             return;
+        }
+    }
+
+    synchronized void act(long id, long version, AlarmAction action) {
+        for (Reminder item : entries()) {
+            if (item.id != id || item.version != version || !action.allowed(item)) continue;
+            if (action == AlarmAction.CLEAR) closeAlert(item, false);
+            else write(item, action.replacement(item, System.currentTimeMillis()));
+            return;
+        }
+        // Tapping an orphaned notice after process death must clear only stale tags.
+        ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
+    }
+
+    private void closeAlert(Reminder item, boolean failed) {
+        // Clearing the current notice must not cancel or rewrite a future weekly request.
+        ContentValues values = new ContentValues();
+        values.put("alert_open", 0);
+        if (failed && item.week == 0) values.put("state", BLOCKED.name());
+        if (getWritableDatabase().update("entries", values, "id=? AND version=? AND alert_open=1", key(item)) == 1) {
+            changed();
+            removeNotice(item);
         }
     }
 }

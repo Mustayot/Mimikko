@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scroll_settings">滑屏设置</string>
+    <string name="scroll_choose_effect">选择屏幕滑动效果</string>
+    <string name="scroll_effect_summary">屏幕滑动效果：%1$s</string>
+    <string name="scroll_companion">助手页滑屏特效</string>
+    <string name="scroll_classic">经典</string>
+    <string name="scroll_bounce">回弹</string>
+    <string name="scroll_fade">淡入淡出</string>
+    <string name="scroll_wheel">转盘</string>
+    <string name="scroll_cube">方块</string>
+    <string name="scroll_stack">层叠</string>
+    <string name="scroll_rotate">旋转</string>
+</resources>

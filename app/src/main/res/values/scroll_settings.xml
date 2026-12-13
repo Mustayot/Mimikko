@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scroll_settings">Scroll effects</string>
+    <string name="scroll_choose_effect">Choose a scroll effect</string>
+    <string name="scroll_effect_summary">Scroll effect: %1$s</string>
+    <string name="scroll_companion">Include the companion page</string>
+    <string name="scroll_classic">Classic</string>
+    <string name="scroll_bounce">Bounce</string>
+    <string name="scroll_fade">Fade</string>
+    <string name="scroll_wheel">Wheel</string>
+    <string name="scroll_cube">Cube</string>
+    <string name="scroll_stack">Stack</string>
+    <string name="scroll_rotate">Rotate</string>
+</resources>

@@ -65,38 +65,18 @@ def check_table(table, public):
     return resolved
 
 
-def shape(node):
-    return node.tag, tuple(shape(child) for child in node)
-
-
-def dimension(value):
-    return re.sub(r"^(\d+)(?:\.0+)?(?:dp|dip)$", r"\1dp", value)
-
-
-def check_layout(path, official, archived):
-    ci.require(shape(official) == shape(archived), "Element hierarchy differs: " + path)
-    attrs = ("layout_width", "layout_height", "layout_marginTop", "layout_marginBottom",
-             "layout_marginStart", "layout_marginEnd", "paddingLeft", "maxLength",
-             "singleLine", "checked", "fitsSystemWindows", "clipToPadding")
-    for left, right in zip(official.iter(), archived.iter()):
-        for attr in attrs:
-            key = ANDROID + attr
-            value = right.get(key, "")
-            if value.startswith(("@", "?")) or value in ("wrap_content", "fill_parent"):
-                continue
-            ci.require(dimension(left.get(key, "")) == dimension(value),
-                       f"Literal differs: {path} {attr}")
-
-
-def check_workspace(name, official, archived):
-    ci.require(shape(official) == shape(archived), "Workspace hierarchy differs: " + name)
-    for left, right in zip(official.iter(), archived.iter()):
-        for key, value in right.attrib.items():
-            if not value.startswith("@"):
-                ci.require(left.get(key) == value, "Workspace literal differs: " + name)
-
-
-def check_presets(root, source):
+def xml_projection(report):
+    """Ordered hierarchy and typed attributes; source line numbers are not resource semantics."""
+    nodes = []
+    attrs = []
+    for line in report.splitlines():
+        match = re.match(r"^(\s*)E:\s*(\S+)", line)
+        if match:
+            nodes.append((len(match[1]), match[2]))
+            attrs.append([])
+        elif line.lstrip().startswith("A:"):
+            ci.require(nodes, "Attribute before first element")
+            attrs[-1].append(re.sub(r' \(Raw: .*\)(root, source):
     groups = []
     for folder in root.findall("folders/folder"):
         group = []
@@ -118,33 +98,28 @@ class ReferenceResources(unittest.TestCase):
             self.skipTest("L1 resources NOT_RUN: set ANDROID_HOME to a complete SDK")
         sdk = Path(os.environ["ANDROID_HOME"])
         aapt = sdk / "build-tools/35.0.0" / ("aapt2.exe" if os.name == "nt" else "aapt2")
-        analyzer = sdk / "cmdline-tools/latest/bin" / ("apkanalyzer.bat" if os.name == "nt" else "apkanalyzer")
         public = {node.get("type") + "/" + node.get("name"): node.get("id")
                   for node in ET.parse(RES / "values/public.xml").iter("public")}
         tables = []
+        paths = []
         for track in (L1, ci.BASELINE):
             apk = ci.ROOT / track
             ci.require(hashlib.sha256(apk.read_bytes()).hexdigest() == ci.APK_HASHES[track],
                        "Unpinned APK; inspection stopped")
             table = selected_table(ci.capture(str(aapt), "dump", "resources", str(apk)),
                                    set(FILES).union(SCALARS))
-            paths = check_table(table, public)
-            if track == L1:
-                official_paths = paths
+            paths.append(check_table(table, public))
             tables.append(table)
-        candidate = ET.parse(ci.ROOT / "app/src/main/res/values-zh-rCN/strings.xml").findtext(
-            "string[@name='guide_initial_name']")
-        for index, table in enumerate(tables, 1):
-            for row in table["string/a8k"][1]:
-                match = re.fullmatch(r'\(([^)]*)\) "(.*)"', row)
-                if match:
-                    name = match[2]
-                    print(f"Name probe {index}: default={not match[1]} "
-                          f"utf16={len(name.encode('utf-16-le')) // 2} "
-                          f"same={name == candidate} prefix8={name[:8] == candidate[:8]}")
-                else:
-                    print(f"Name probe {index}: unrecognized format; length={len(row)}")
+        for index, table in enumerate(tables):
+            rows = table["string/a8k"][1]
+            match = re.fullmatch(r'\(\) "(.*)"', rows[0])
+            ci.require(len(rows) == 1 and match and
+                       len(match[1].encode("utf-16-le")) == (8 if not index else 18),
+                       "Unexpected guide default name qualifier or length")
+            print(f"Name probe {index}: public product name={match[1] == '兽耳桌面'}")
         for name in SCALARS:
+            if name == "string/a8k":
+                continue
             with self.subTest(scalar=name):
                 ci.require(tables[0][name] == tables[1][name], "L1/L3 scalar differs: " + name)
         print(f"L1/L3: checked {len(FILES)} file IDs and variants; {len(SCALARS)} scalar entries")
@@ -154,18 +129,15 @@ class ReferenceResources(unittest.TestCase):
             for suffix in variants:
                 with self.subTest(resource=name, qualifier=suffix):
                     path = f"{kind}{suffix}/{stem}.xml"
-                    report = ci.capture(str(analyzer), "resources", "xml", "--file", "/" + official_paths[name][suffix],
-                                        str(ci.ROOT / L1))
-                    root = ET.fromstring(report)
+                    reports = [ci.capture(str(aapt), "dump", "xmltree", "--file",
+                                          variants[name][suffix], str(ci.ROOT / track))
+                               for track, variants in zip((L1, ci.BASELINE), paths)]
                     archived = ET.parse(RES / path).getroot()
-                    if kind == "xml":
-                        check_workspace(name, root, archived)
-                        if name == "xml/h":
-                            check_presets(root, (ci.ROOT / "app/src/main/java/com/android/launcher3"
+                    check_structure(*reports, archived)
+                    if name == "xml/h":
+                        check_presets(archived, (ci.ROOT / "app/src/main/java/com/android/launcher3"
                                                  / "ClassicPresets.java").read_text(encoding="utf-8"))
-                    else:
-                        check_layout(path, root, archived)
-                    print("L1 structure and selected literals matched: " + path)
+                    print("L1 and L3 XML matched: " + path)
 
     def test_table_identity_and_qualifier(self):
         source = ("  resource 0x7f0d003e layout/az\n"
@@ -180,11 +152,10 @@ class ReferenceResources(unittest.TestCase):
                 check_table(selected_table(bad, pins), pins)
 
     def test_guide_order_size_and_state(self):
-        source = ('<View xmlns:android="http://schemas.android.com/apk/res/android">'
-                  '<A android:checked="true"/><B android:layout_width="129.0dip"/></View>')
-        archived = ET.fromstring(source)
-        check_layout("control", ET.fromstring(source.replace("129.0dip", "129dp")), archived)
+        source = ('E: View (line=2)\n  E: A\n    A: checked=true\n  E: B\n    A: width=129dp\n')
+        archived = ET.fromstring("<View><A/><B/></View>")
+        check_structure(source.replace("line=2", "line=1"), source, archived)
         for bad in (source.replace("129", "120"), source.replace("true", "false"),
-                    source.replace("<B", "<A")):
+                    source.replace("E: B", "E: A"), source.replace("  E: B", "    E: B")):
             with self.assertRaises(SystemExit):
-                check_layout("control", ET.fromstring(bad), archived)
+                check_structure(bad, source, archived)

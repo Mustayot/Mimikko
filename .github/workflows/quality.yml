@@ -27,7 +27,8 @@ jobs:
           show-progress: false
           fetch-depth: 2
       - name: Install screenshot test dependency
-        run: python3 -m pip install --only-binary=:all: Pillow==12.3.0
+        run: |
+          python3 -m pip install --only-binary=:all: Pillow==12.3.0
       - name: Check CI policy tests
         run: python3 -B -m unittest discover -s tests/ci
       - name: Check engineering documents, frozen inputs and hygiene

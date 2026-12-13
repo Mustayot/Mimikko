@@ -205,6 +205,13 @@
     <string name="guide_initial_name">Mimikko</string>
     <string name="guide_empty">Enter a name</string>
     <string name="guide_question">Set as your default Home?</string>
+    <string name="guide_hint">Setting Mimikko as Home improves the experience.</string>
+    <string name="guide_role_label">Role</string>
+    <string name="guide_date_label">Birthday</string>
+    <string name="guide_name_label">Name</string>
+    <string name="guide_home_label">Default Home</string>
+    <string name="guide_yes">Yes</string>
+    <string name="guide_no">No</string>
     <string name="guide_set">Set</string>
     <string name="guide_decline">Do not set</string>
     <string name="guide_confirm">Confirm your details</string>

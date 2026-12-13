@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover [guide control placement, selection styling and confirmation rows](docs/research/first-run-recovery.md#guide-layout-recovery) from v19. Keep original artwork, terms and Android visual parity open.
 - Recover the [first-run guide and offline Home handoff](docs/research/first-run-recovery.md) from v19 branches. Preserve settings recovery, distinguish role selection from confirmation and keep original companion readiness blocked.
 - Add provisional [Home flings, menu version and overview controls](app/README.md#vertical-menus-and-overview) from v19 evidence. Preserve drawer and character input paths; original visuals and device comparisons remain open.
 - Seed [Home](app/README.md#workspace-and-drawer) from provisional v19 component and dock rules, with a 4×5 standard phone profile and at most nine items per folder page. Existing desktops are not reseeded.

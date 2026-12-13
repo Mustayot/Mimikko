@@ -4,6 +4,12 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,8 +52,6 @@ public final class FirstRun {
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
     private FrameLayout pager;
-    private LinearLayout controls;
-    private Button back;
     private Button next;
     private EditText name;
     private ValueAnimator transition;
@@ -76,13 +80,6 @@ public final class FirstRun {
         root.setFitsSystemWindows(true);
         pager = new FrameLayout(theme);
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
-        controls = new LinearLayout(theme);
-        controls.setGravity(Gravity.CENTER);
-        back = button(theme, R.string.guide_back, this::previous);
-        next = button(theme, R.string.guide_next, this::advance);
-        controls.addView(back);
-        controls.addView(next);
-        root.addView(controls);
         // A missing agreement or model must never lock a user out of their default launcher.
         root.addView(button(theme, R.string.guide_offline, this::dispose));
         dialog.setContentView(root);
@@ -117,9 +114,7 @@ public final class FirstRun {
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
-        controls = null;
         next = null;
-        back = null;
         name = null;
         transition = null;
     }
@@ -178,66 +173,143 @@ public final class FirstRun {
             if (ime != null) ime.hideSoftInputFromWindow(name.getWindowToken(), 0);
         }
         name = null;
-        boolean welcome = guide.page() == GuidePresenter.Page.WELCOME;
-        boolean last = guide.page() == GuidePresenter.Page.LAST;
-        back.setVisibility(welcome ? View.GONE : View.VISIBLE);
-        controls.setVisibility(last ? View.GONE : View.VISIBLE);
-        next.setVisibility(View.VISIBLE);
-        next.setText(R.string.guide_next);
+        next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false);
         switch (guide.page()) {
             case WELCOME:
                 welcome(body);
                 break;
             case AGREEMENT:
-                line(body, R.string.guide_agreement);
-                line(body, R.string.guide_no_terms);
+                agreement(body);
                 break;
             case CAREER:
-                line(body, R.string.guide_identity);
-                choices(body, guide.career().ordinal(), 15, new int[]{R.string.guide_student,
-                        R.string.guide_office, R.string.guide_freelance},
+                choiceForm(body, R.string.guide_identity, 0, guide.career().ordinal(), 15,
+                        new int[]{R.string.guide_student, R.string.guide_office, R.string.guide_freelance},
                         index -> guide.select(GuidePresenter.Career.values()[index]));
                 break;
             case BIRTHDAY:
-                line(body, R.string.guide_date);
-                datePicker(body);
+                form(body, R.string.guide_date, 0, datePicker(theme), 0);
                 break;
             case NAME:
-                line(body, R.string.guide_name);
                 name = new EditText(theme);
                 name.setSingleLine(true);
                 name.setFilters(new android.text.InputFilter[]{
                         new android.text.InputFilter.LengthFilter(GuidePresenter.NAME_LIMIT)});
                 name.setText(GuidePresenter.fieldValue(guide.name()));
-                name.setSelection(name.length());
+                // awo.setUserVisibleHint uses the trimmed length of the filtered field.
+                name.setSelection(name.getText().toString().trim().length());
+                if (Build.VERSION.SDK_INT >= 29) {
+                    GradientDrawable cursor = new GradientDrawable();
+                    cursor.setColor(Color.WHITE);
+                    cursor.setSize(dp(2), -1);
+                    name.setTextCursorDrawable(cursor);
+                }
                 name.setContentDescription(home.getString(R.string.guide_name));
-                name.setMinWidth(dp(129));
-                name.setGravity(Gravity.CENTER);
-                body.addView(name, WRAP_CONTENT, WRAP_CONTENT);
+                styleField(name, new GuideSurface(GuideSurface.Kind.FIELD));
+                name.setPaddingRelative(dp(8), 0, 0, 0);
+                name.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                int fieldInset = hitPadding(25);
+                padTarget(name, dp(25), fieldInset, fieldInset);
+                form(body, R.string.guide_name, 0, name, fieldInset);
                 break;
             case DEFAULT:
-                line(body, R.string.guide_question);
-                choices(body, guide.wantsHome() ? 0 : 1, 10,
+                choiceForm(body, R.string.guide_question, R.string.guide_hint,
+                        guide.wantsHome() ? 0 : 1, 10,
                         new int[]{R.string.guide_set, R.string.guide_decline},
                         index -> guide.select(index == 0));
                 break;
             case CONFIRM:
-                line(body, R.string.guide_confirm);
-                line(body, new int[]{R.string.guide_student, R.string.guide_office,
-                        R.string.guide_soho}[guide.career().ordinal()]);
-                Calendar date = guide.birthday();
-                line(body, home.getString(R.string.guide_chosen_date, date.get(Calendar.YEAR),
-                        date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)));
-                line(body, guide.name());
-                line(body, guide.wantsHome() ? R.string.home_default : R.string.home_inactive);
+                form(body, R.string.guide_confirm, 0, confirmation(theme), 0);
                 break;
             case LAST:
-                line(body, R.string.guide_welcome);
-                line(body, R.string.guide_check).setPadding(0, dp(3), 0, 0);
+                body.addView(GuideForm.title(theme, R.string.guide_welcome), WRAP_CONTENT, WRAP_CONTENT);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
+                params.topMargin = dp(3);
+                body.addView(GuideForm.title(theme, R.string.guide_check), params);
                 callbacks.postDelayed(this::finish, GuidePresenter.FINISH_MS);
                 break;
         }
-        display(body, direction);
+        if (next == null) {
+            display(body, direction);
+        } else if (guide.page() == GuidePresenter.Page.WELCOME) {
+            FrameLayout page = new FrameLayout(theme);
+            // After the reveal, the logo starts at y=130 px (not dp). Keep Next reachable
+            // even in a short landscape window via the page's vertical scroller.
+            page.setMinimumHeight(130 + dp(150 + 60 + 48));
+            page.addView(body, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+            FrameLayout.LayoutParams reveal = new FrameLayout.LayoutParams(
+                    WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            reveal.bottomMargin = dp(60) - hitPadding(36);
+            page.addView(next, reveal);
+            display(page, direction);
+        } else {
+            // Controls belong to the transitioning page, not a stationary toolbar.
+            LinearLayout page = column(theme);
+            page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+            LinearLayout nav = new LinearLayout(theme);
+            nav.setGravity(Gravity.CENTER_VERTICAL);
+            addEdge(nav, navigation(theme, true), Gravity.START);
+            addEdge(nav, next, Gravity.END);
+            LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+            edges.setMargins(dp(20), 0, dp(20), dp(30) - hitPadding(36));
+            page.addView(nav, edges);
+            display(page, direction);
+        }
+    }
+
+    private static void addEdge(LinearLayout nav, Button button, int edge) {
+        // Constrain each to its own half so a wide translation cannot displace the other.
+        FrameLayout slot = new FrameLayout(nav.getContext());
+        slot.addView(button, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, edge | Gravity.CENTER_VERTICAL));
+        nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
+    }
+
+    private Button navigation(Context context, boolean back) {
+        Button button = button(context, back ? R.string.guide_back : R.string.guide_next,
+                back ? this::previous : this::advance);
+        // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
+        // on one side only. The original arrow and label images are not included.
+        button.setBackground(null);
+        focusFeedback(button);
+        button.setStateListAnimator(null);
+        button.setAllCaps(false);
+        button.setSingleLine(false);
+        button.setTextColor(new ColorStateList(
+                new int[][]{new int[]{-android.R.attr.state_enabled}, new int[0]},
+                new int[]{0x80ffffff, Color.WHITE}));
+        button.setMinWidth(dp(96));
+        button.setPaddingRelative(dp(back ? 38 : 8), dp(8), dp(back ? 8 : 38), dp(8));
+        int inset = hitPadding(36);
+        padTarget(button, dp(36), inset, inset);
+        return button;
+    }
+
+    private int hitPadding(int visibleHeight) {
+        return GuideTouchGeometry.edgePadding(dp(48), dp(visibleHeight));
+    }
+
+    // Keep the fill, focus ripple and text inside their visual bounds. The surrounding
+    // real view bounds remain clickable/focusable, with no synthetic touch routing.
+    private static void padTarget(TextView view, int visibleHeight, int top, int bottom) {
+        int start = view.getPaddingStart();
+        int end = view.getPaddingEnd();
+        int textTop = view.getPaddingTop();
+        int textBottom = view.getPaddingBottom();
+        Drawable background = view.getBackground();
+        Drawable foreground = view.getForeground();
+        if (background != null) view.setBackground(new InsetDrawable(background, 0, top, 0, bottom));
+        if (foreground != null) view.setForeground(new InsetDrawable(foreground, 0, top, 0, bottom));
+        view.setPaddingRelative(start, textTop + top, end, textBottom + bottom);
+        view.setMinHeight(visibleHeight + top + bottom);
+        view.setMinimumHeight(visibleHeight + top + bottom);
+    }
+
+    private static void focusFeedback(View view) {
+        android.util.TypedValue focus = new android.util.TypedValue();
+        Context context = view.getContext();
+        if (context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, focus, true)
+                && focus.resourceId != 0) {
+            view.setForeground(context.getDrawable(focus.resourceId));
+        }
     }
 
     private void finish() {
@@ -258,42 +330,80 @@ public final class FirstRun {
     }
 
     private void showPreparation() {
-        LinearLayout body = column(dialog.getContext());
-        back.setVisibility(View.GONE);
-        controls.setVisibility(View.VISIBLE);
+        Context context = dialog.getContext();
+        LinearLayout page = column(context);
+        page.setBackgroundColor(0x99000000);
+        LinearLayout body = column(context);
+        page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        FrameLayout actions = new FrameLayout(context);
+        actions.setMinimumHeight(dp(48));
+        LinearLayout.LayoutParams edge = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        edge.setMargins(dp(8), 0, dp(8), dp(8));
+        page.addView(actions, edge);
+        next = null;
         switch (attempt.state()) {
             case PREPARING:
             case PROGRESS:
-                controls.setVisibility(View.GONE);
-                ProgressBar bar = new ProgressBar(body.getContext(), null,
-                        android.R.attr.progressBarStyleHorizontal);
+                ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
                 bar.setIndeterminate(attempt.state() == Preparation.State.PREPARING);
+                // layout-v21/az.xml adds both tints. No progress view in the unavailable state.
+                bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+                bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
                 bar.setMax(100);
                 bar.setProgress(attempt.progress());
-                body.addView(bar, MATCH_PARENT, WRAP_CONTENT);
-                break;
-            case READY:
-                next.setText(R.string.home_enter);
+                actions.addView(bar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
                 break;
             case ERROR:
             case CANCELLED:
             case UNAVAILABLE:
-                line(body, R.string.guide_missing);
-                next.setText(R.string.guide_retry);
+                // No carousel or indicator without the original input.
+                TextView notice = new TextView(context);
+                notice.setText(R.string.guide_missing);
+                notice.setGravity(Gravity.CENTER);
+                notice.setPadding(dp(12), dp(4), dp(12), dp(4));
+                body.addView(notice);
+                next = button(context, R.string.guide_retry, this::advance);
+                break;
+            case READY:
+                next = button(context, R.string.home_enter, this::advance);
                 break;
         }
-        display(body, 0);
+        if (next != null) {
+            StateListDrawable states = new StateListDrawable();
+            states.addState(new int[]{android.R.attr.state_pressed}, preparationButton(0x66ffffff));
+            states.addState(new int[0], preparationButton(Color.TRANSPARENT));
+            next.setTextColor(Color.WHITE);
+            focusFeedback(next);
+            next.setBackgroundTintList(null);
+            next.setBackground(states);
+            next.setPadding(dp(16), 0, dp(16), 0);
+            int inset = hitPadding(36);
+            padTarget(next, dp(36), inset, inset);
+            actions.addView(next, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+        }
+        display(page, 0);
+    }
+
+    private GradientDrawable preparationButton(int fill) {
+        GradientDrawable outline = new GradientDrawable();
+        outline.setColor(fill);
+        outline.setCornerRadius(dp(36));
+        outline.setStroke(dp(1), Color.WHITE);
+        return outline;
     }
 
     private void welcome(LinearLayout body) {
-        TextView title = line(body, R.string.home_name);
+        TextView title = new TextView(body.getContext());
+        title.setText(R.string.home_name);
+        title.setGravity(Gravity.CENTER);
+        body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
         title.setHeight(dp(150));
         title.setTextSize(22);
         revealing = true;
         next.setVisibility(View.INVISIBLE);
         callbacks.postDelayed(() -> {
-            float target = 130f - title.getY();
-            title.animate().translationY(target).setInterpolator(new DecelerateInterpolator())
+            float target = 130f - body.getY();
+            body.animate().translationY(target).setInterpolator(new DecelerateInterpolator())
                     .setDuration(1200).start();
         }, GuidePresenter.LOGO_MS);
         callbacks.postDelayed(() -> {
@@ -304,40 +414,127 @@ public final class FirstRun {
         }, GuidePresenter.LOGO_MS + 1200 + 700);
     }
 
-    private void datePicker(LinearLayout body) {
-        DatePicker picker = (DatePicker) View.inflate(body.getContext(), R.layout.guide_birthday, null);
+    private void agreement(LinearLayout body) {
+        Context context = body.getContext();
+        LinearLayout.LayoutParams heading = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        heading.gravity = Gravity.START;
+        heading.setMarginStart(dp(20));
+        heading.topMargin = dp(30);
+        body.addView(GuideForm.heading(context, R.string.guide_agreement, 0, 10), heading);
+        TextView notice = new TextView(context);
+        notice.setText(R.string.guide_no_terms);
+        notice.setTextColor(Color.WHITE);
+        notice.setPadding(dp(12), dp(12), dp(12), dp(12));
+        GradientDrawable panel = new GradientDrawable();
+        panel.setColor(0x34ffffff);
+        panel.setCornerRadius(dp(3));
+        notice.setBackground(panel);
+        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1);
+        content.setMargins(dp(15), dp(10), dp(15), dp(20));
+        body.addView(notice, content);
+    }
+
+    private void form(LinearLayout body, int label, int detail, View control, int hitInset) {
+        boolean summary = guide.page() == GuidePresenter.Page.CONFIRM;
+        int gap = guide.page() == GuidePresenter.Page.BIRTHDAY ? 10 : 15;
+        body.addView(new GuideForm(body.getContext(), label, detail, control, gap, summary, hitInset),
+                MATCH_PARENT, MATCH_PARENT);
+    }
+
+    private DatePicker datePicker(Context context) {
+        DatePicker picker = (DatePicker) View.inflate(context, R.layout.guide_birthday, null);
+        // The platform spinner may need more than the L3 wheel's 120 dp. Never crop its controls.
+        picker.setMinimumHeight(dp(120));
         Calendar date = guide.birthday();
         picker.setMinDate(new java.util.GregorianCalendar(1900, Calendar.JANUARY, 1).getTimeInMillis());
         picker.setMaxDate(new java.util.GregorianCalendar(Calendar.getInstance().get(Calendar.YEAR),
                 Calendar.DECEMBER, 31).getTimeInMillis());
         picker.init(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH),
                 (view, year, month, day) -> guide.setBirthday(year, month, day));
-        body.addView(picker);
+        return picker;
     }
 
-    private void choices(LinearLayout body, int selected, int spacing, int[] labels,
-                         java.util.function.IntConsumer choose) {
-        RadioGroup group = new RadioGroup(body.getContext());
+    private void styleField(TextView view, Drawable surface) {
+        view.setBackgroundTintList(null);
+        view.setBackground(surface);
+        view.setTextSize(14);
+        view.setTextColor(Color.WHITE);
+        if (view instanceof EditText) view.setWidth(dp(129));
+        else view.setMinWidth(dp(129));
+        view.setPadding(0, 0, 0, 0);
+    }
+
+    private void choiceForm(LinearLayout body, int label, int detail, int selected,
+                            int spacing, int[] labels, java.util.function.IntConsumer choose) {
+        Context context = body.getContext();
+        RadioGroup group = new RadioGroup(context);
+        int gap = dp(spacing);
+        int visible = dp(29);
+        int outside = GuideTouchGeometry.selectorOutsidePadding(dp(48), visible, gap, dp(15));
+        group.setOrientation(RadioGroup.VERTICAL);
+        group.setGravity(Gravity.CENTER_HORIZONTAL);
         for (int i = 0; i < labels.length; i++) {
-            RadioButton item = new RadioButton(body.getContext());
+            RadioButton item = new RadioButton(context);
             item.setId(View.generateViewId());
             item.setText(labels[i]);
-            item.setMinWidth(dp(129));
-            item.setMinHeight(dp(29));
-            RadioGroup.LayoutParams params = new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
-            params.topMargin = dp(spacing);
-            group.addView(item, params);
+            item.setButtonDrawable(null);
+            focusFeedback(item);
+            item.setGravity(Gravity.CENTER);
+            styleField(item, GuideSurface.choice());
+            padTarget(item, visible, GuideTouchGeometry.selectorTop(i, gap, outside),
+                    GuideTouchGeometry.selectorBottom(i, labels.length, gap, outside));
+            group.addView(item, new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
         }
         group.check(group.getChildAt(selected).getId());
         group.setOnCheckedChangeListener((view, id) -> {
             int index = view.indexOfChild(view.findViewById(id));
             if (index >= 0) choose.accept(index);
         });
-        body.addView(group);
+        form(body, label, detail, group, outside);
+    }
+
+    private LinearLayout confirmation(Context context) {
+        LinearLayout panel = column(context);
+        panel.setBackground(new GuideSurface(GuideSurface.Kind.SUMMARY));
+        panel.setPaddingRelative(dp(10), dp(17), 0, dp(17));
+        panel.setMinimumWidth(dp(220));
+        Calendar date = guide.birthday();
+        int career = new int[]{R.string.guide_student, R.string.guide_office,
+                R.string.guide_soho}[guide.career().ordinal()];
+        row(panel, R.string.guide_role_label, home.getString(career));
+        row(panel, R.string.guide_date_label, home.getString(R.string.guide_chosen_date,
+                date.get(Calendar.YEAR), date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)));
+        row(panel, R.string.guide_name_label, guide.name());
+        // awl.ZQ: the presenter has already replaced intent with the actual resolved role.
+        row(panel, R.string.guide_home_label, home.getString(
+                guide.wantsHome() ? R.string.guide_yes : R.string.guide_no));
+        return panel;
+    }
+
+    private void row(LinearLayout panel, int label, String value) {
+        LinearLayout row = new LinearLayout(panel.getContext());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView key = new TextView(row.getContext());
+        key.setText(label);
+        key.setTextSize(14);
+        key.setTextColor(Color.WHITE);
+        key.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
+        keyParams.setMarginEnd(dp(20));
+        row.addView(key, keyParams);
+        TextView result = new TextView(row.getContext());
+        result.setText(value);
+        result.setTextSize(14);
+        result.setTextColor(Color.WHITE);
+        result.setGravity(Gravity.START);
+        row.addView(result, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
+        if (panel.getChildCount() != 0) params.topMargin = dp(10);
+        panel.addView(row, params);
     }
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.
-    private void display(LinearLayout body, int direction) {
+    private void display(View body, int direction) {
         ScrollView incoming = new ScrollView(body.getContext());
         incoming.setFillViewport(true);
         incoming.addView(body, MATCH_PARENT, WRAP_CONTENT);
@@ -390,20 +587,6 @@ public final class FirstRun {
         button.setText(label);
         button.setOnClickListener(view -> action.run());
         return button;
-    }
-
-    private TextView line(ViewGroup parent, int label) {
-        return line(parent, home.getString(label));
-    }
-
-    private TextView line(ViewGroup parent, String value) {
-        TextView text = new TextView(parent.getContext());
-        text.setText(value);
-        text.setTextSize(14);
-        text.setGravity(Gravity.CENTER);
-        text.setPadding(dp(12), dp(4), dp(12), dp(4));
-        parent.addView(text);
-        return text;
     }
 
     private int dp(int value) {

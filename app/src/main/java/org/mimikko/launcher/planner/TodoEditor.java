@@ -5,8 +5,6 @@ import android.app.AlertDialog;
 import android.graphics.Paint;
 import android.text.InputType;
 import android.view.KeyEvent;
-import android.view.Window;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -66,18 +64,25 @@ final class TodoEditor {
     }
 
     void show(Runnable closed) {
-        Window window = dialog.getWindow();
-        if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        NotebookActions.secure(dialog);
         dialog.setOnDismissListener(d -> closed.run());
         dialog.show();
         // Keep the editor and draft open on a rejected write.
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (save()) dialog.dismiss();
+            if (dialog.isShowing() && save()) dialog.dismiss();
         });
     }
 
-    void onPause() {
-        if (dialog.isShowing()) save();
+    boolean onPause() {
+        return !dialog.isShowing() || save();
+    }
+
+    boolean showing() {
+        return dialog.isShowing();
+    }
+
+    void dismiss() {
+        dialog.dismiss();
     }
 
     private boolean save() {

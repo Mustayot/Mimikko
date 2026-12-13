@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
-import android.view.Window;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -130,18 +128,25 @@ final class NoteEditor {
     }
 
     void show(Runnable closed) {
-        Window window = dialog.getWindow();
-        if (window != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        NotebookActions.secure(dialog);
         dialog.setOnDismissListener(d -> closed.run());
         dialog.show();
         field.requestFocus();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (save()) dialog.dismiss();
+            if (dialog.isShowing() && save()) dialog.dismiss();
         });
     }
 
-    void onPause() {
-        if (dialog.isShowing()) save();
+    boolean onPause() {
+        return !dialog.isShowing() || save();
+    }
+
+    boolean showing() {
+        return dialog.isShowing();
+    }
+
+    void dismiss() {
+        dialog.dismiss();
     }
 
     private boolean save() {

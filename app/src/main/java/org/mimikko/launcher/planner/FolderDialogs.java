@@ -1,5 +1,6 @@
 package org.mimikko.launcher.planner;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -9,12 +10,14 @@ import android.widget.EditText;
 import com.android.launcher3.R;
 
 final class FolderDialogs {
-    private final PlannerActivity activity;
+    private final NotebookActions actions;
+    private final Activity activity;
     private final Planner planner;
 
-    FolderDialogs(PlannerActivity activity, Planner planner) {
-        this.activity = activity;
-        this.planner = planner;
+    FolderDialogs(NotebookActions actions) {
+        this.actions = actions;
+        this.activity = actions.activity;
+        this.planner = actions.planner;
     }
 
     void options(FolderIndex.Folder source, Runnable move) {
@@ -23,10 +26,10 @@ final class FolderDialogs {
         String rename = activity.getString(R.string.book_folder_rename);
         String moveLabel = activity.getString(R.string.book_folder_move);
         boolean empty = planner.childCount(source.id) == 0;
-        String[] actions = empty ? new String[]{rename, moveLabel, activity.getString(R.string.plan_delete)}
+        String[] items = empty ? new String[]{rename, moveLabel, activity.getString(R.string.plan_delete)}
                 : new String[]{rename, moveLabel};
-        activity.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
-                .setItems(actions, (dialog, which) -> activity.guard(() -> {
+        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
+                .setItems(items, (dialog, which) -> actions.guard(() -> {
                     if (which == 0) name(source.parent, source);
                     else if (which == 1) move.run();
                     else if (which == 2 && empty) confirmDelete(opened, source);
@@ -34,10 +37,10 @@ final class FolderDialogs {
     }
 
     private void confirmDelete(FolderIndex opened, FolderIndex.Folder source) {
-        activity.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
+        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
                 .setMessage(R.string.book_folder_confirm)
                 .setPositiveButton(R.string.plan_delete,
-                        (d, i) -> activity.guard(() -> planner.deleteEmptyFolder(opened, source)))
+                        (d, i) -> actions.guard(() -> planner.deleteEmptyFolder(opened, source)))
                 .setNegativeButton(android.R.string.cancel, null).create());
     }
 
@@ -57,8 +60,8 @@ final class FolderDialogs {
                 .setTitle(source == null ? R.string.book_folder_new : R.string.book_folder_rename)
                 .setView(name).setPositiveButton(android.R.string.ok, null)
                 .setNegativeButton(android.R.string.cancel, null).create();
-        activity.privateDialog(prompt);
-        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> activity.guard(() -> {
+        actions.privateDialog(prompt);
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> actions.guard(() -> {
             String text = name.getText().toString().trim();
             if (text.isEmpty()) {
                 name.setError(activity.getString(R.string.book_folder_name));

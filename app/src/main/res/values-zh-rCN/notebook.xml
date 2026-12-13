@@ -13,4 +13,5 @@
     <string name="book_count">%1$d 条内容</string>
     <string name="book_create">+ %1$s</string>
     <string name="book_choice">编辑器：%1$s</string>
+    <string name="book_save_failed">更改未保存，请检查条目和可用存储空间。</string>
 </resources>

@@ -19,12 +19,15 @@ PAGES = ("ez", "er", "et", "es", "ex", "ey", "eu", "ew")
 FILES = {"layout/" + name: ("",) for name in (*PAGES, "b0", "hv", "lw")}
 FILES.update({"layout/az": ("", "-v21"), "xml/g": ("",), "xml/h": ("",),
               "drawable/qk": ("",), "anim/a2": ("",)})
+FILES.update({"layout/c0": ("",), "layout/e9": ("",)})
 SCALARS = ("integer/ac", "integer/ab", "dimen/dt", "dimen/dc", "dimen/dk", "dimen/dj",
            "dimen/b", "dimen/d", "dimen/mr", "color/lj", "string/a", "string/b", "string/c",
            "color/al", "color/ah", "color/g_", "color/kz", "color/mg",
            "string/h9", "string/a8k", "string/tl", "string/a2m", "string/um", "string/y2",
            "string/r5", "string/r2", "string/r8", "string/r3",
-           "string/r7", "string/r_", "string/r6", "string/r4")
+           "string/r7", "string/r_", "string/r6", "string/r4",
+           "dimen/da", "string/ph", "string/g5", "string/g6", "string/g7", "string/g8",
+           "string/g9", "string/fd", "string/sm", "string/sz", "string/tk", "string/a9q")
 
 
 def selected_table(report, names):

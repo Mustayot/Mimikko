@@ -64,7 +64,7 @@ public final class FirstRun {
 
     public FirstRun(Activity home) {
         this.home = home;
-        profile = new GuideProfile(home.getSharedPreferences("first_run", Context.MODE_PRIVATE));
+        profile = new GuideProfile(home.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE));
         guide = new GuidePresenter(new GregorianCalendar(), home.getString(R.string.guide_initial_name));
     }
 

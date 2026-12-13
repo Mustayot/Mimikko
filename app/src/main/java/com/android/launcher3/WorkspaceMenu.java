@@ -37,9 +37,11 @@ public final class WorkspaceMenu {
     private final UserManagerCompat users;
     private final DrawerCatalog<AppInfo> catalog;
     private AlertDialog dialog;
+    final HomeMenuTouch touch;
 
     WorkspaceMenu(Launcher home) {
         this.home = home;
+        touch = new HomeMenuTouch(home);
         discovery = new Discovery(home);
         org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);
         prefs = Utilities.getPrefs(home);
@@ -113,6 +115,7 @@ public final class WorkspaceMenu {
     }
 
     void dismiss() {
+        touch.cancel();
         discovery.dismiss();
         if (dialog != null) {
             dialog.dismiss();
@@ -120,11 +123,21 @@ public final class WorkspaceMenu {
         }
     }
 
+    void showSelected() {
+        dismiss();
+        List<AppInfo> apps = catalog.visible();
+        apps.removeIf(app -> app.intent == null || app.isDisabled != 0);
+        Collections.sort(apps, new AppInfoComparator(home));
+        if (reverse(home)) Collections.reverse(apps);
+        dialog = new HomeMenuDialog(home, apps);
+        dialog.show();
+    }
+
     public boolean show(View source) {
         if (home.isWorkspaceLocked() || home.getDragController().isDragging()
                 || home.getWorkspace().isSwitchingState() || home.isAllAppsVisible()) return false;
         dismiss();
-        int[] actions = {R.string.menu_apps, R.string.menu_hidden,
+        int[] actions = {R.string.home_menu_open, R.string.menu_apps, R.string.menu_hidden,
                 reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
                 R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit, R.string.widget_button_text,
                 R.string.discover_title, R.string.discover_gallery, R.string.wallpaper_button_text,
@@ -143,7 +156,9 @@ public final class WorkspaceMenu {
     }
 
     private void act(int action, View source) {
-        if (action == R.string.desktop_tools) {
+        if (action == R.string.home_menu_open) {
+            showSelected();
+        } else if (action == R.string.desktop_tools) {
             DesktopTools.open(home);
         } else if (action == R.string.discover_title || action == R.string.discover_gallery) {
             discovery.open(action == R.string.discover_gallery);
@@ -197,7 +212,7 @@ public final class WorkspaceMenu {
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 
-    private void showHiddenChoices() {
+    void showHiddenChoices() {
         List<AppInfo> apps = catalog.editable();
         if (apps.isEmpty()) {
             Toast.makeText(home, R.string.menu_empty, Toast.LENGTH_SHORT).show();

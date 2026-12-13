@@ -94,6 +94,15 @@
         <item>Everyday life</item>
         <item>System apps</item>
     </string-array>
+    <string name="home_menu_open">Open quick apps</string>
+    <string name="home_menu_version">Quick menu version</string>
+    <string name="home_menu_old">Old</string>
+    <string name="home_menu_new">New</string>
+    <string name="home_menu_title">Quick menu · %1$s</string>
+    <string name="overview_desktop">Desktop settings</string>
+    <string name="overview_hide">Hide apps</string>
+    <string name="overview_widgets">Widgets</string>
+    <string name="overview_check_in">Check-in</string>
     <string name="menu_title">Quick menu</string>
     <string name="menu_apps">Open app drawer</string>
     <string name="menu_hidden">Hide or restore drawer apps</string>

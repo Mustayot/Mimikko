@@ -126,6 +126,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && AbstractFloatingView.getTopOpenView(launcher) == null;
     }
 
+    public boolean openCheckIn() {
+        if (!resumed || disposed || !panel.idle()) return false;
+        panel.openJournal(null);
+        return true;
+    }
+
     public void setResumed(boolean value) {
         resumed = value;
         if (value) cards.refreshWeather();

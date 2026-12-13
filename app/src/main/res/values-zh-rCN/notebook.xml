@@ -1,0 +1,16 @@
+<resources>
+    <string name="book_title">备忘录</string>
+    <string name="book_memos">备忘录</string>
+    <string name="book_lists">待办</string>
+    <string name="book_diary">助手日记</string>
+    <string name="book_back">返回</string>
+    <string name="book_search">搜索</string>
+    <string name="book_search_title">搜索备忘录</string>
+    <string name="book_search_hint">搜索备忘录和待办标题</string>
+    <string name="book_no_results">没有找到匹配的标题</string>
+    <string name="book_empty">这里没有内容</string>
+    <string name="book_date">MM月dd日 HH:mm</string>
+    <string name="book_count">%1$d 条内容</string>
+    <string name="book_create">+ %1$s</string>
+    <string name="book_choice">编辑器：%1$s</string>
+</resources>

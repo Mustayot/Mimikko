@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_pool_edit">Edit shortcuts</string>
+    <string name="shortcut_pool_add">Add or change shortcut</string>
+    <string name="shortcut_pool_remove">Remove</string>
+    <string name="shortcut_pool_up">Up</string>
+    <string name="shortcut_pool_down">Down</string>
+    <string name="shortcut_pool_full">The shortcut menu is full.</string>
+    <string name="shortcut_pool_empty">No shortcuts are available in this menu.</string>
+    <string name="shortcut_pool_action">%1$s: %2$s</string>
+    <string name="shortcut_pool_target">%1$s (%2$s)</string>
+    <string name="shortcut_pool_add_choice">Add %1$s</string>
+    <string name="shortcut_pool_replace_choice">Replace %1$s with %2$s</string>
+    <string name="shortcut_pool_unavailable_count">Unavailable slots: %1$d</string>
+    <string name="shortcut_pool_release">Release unavailable slots</string>
+    <string name="shortcut_pool_release_confirm">Release the unavailable shortcut slots? Released shortcuts will not reappear automatically.</string>
+    <string name="shortcut_pool_replace_slot">Replace %1$s</string>
+    <string name="shortcut_pool_no_replacement">No other shortcut is available.</string>
+    <string name="shortcut_pool_changed">Shortcuts changed. Open the picker again.</string>
+</resources>

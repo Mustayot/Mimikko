@@ -6,9 +6,13 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -28,10 +32,14 @@ final class NotebookView {
     private final LinearLayout page;
     private final LinearLayout rows;
     private final LinearLayout chooser;
+    private final boolean standalone;
+    private final Window window;
     private final SharedPreferences settings;
     private final Notebook book;
     private final FolderDialogs dialogs;
     private FolderMove move;
+    private NotebookMenu menu;
+    private FolderIndex displayedFolders;
     private TextView heading;
 
     NotebookView(NotebookActions actions, LinearLayout page) {
@@ -39,6 +47,8 @@ final class NotebookView {
         this.activity = actions.activity;
         this.planner = actions.planner;
         this.page = page;
+        standalone = activity instanceof PlannerActivity;
+        window = standalone ? activity.getWindow() : null;
         dialogs = new FolderDialogs(actions);
         rows = column();
         chooser = column();
@@ -87,15 +97,20 @@ final class NotebookView {
     }
 
     void back() {
+        if (menu != null && menu.back()) return;
         if (move != null && book.parent() < 0) {
             Toast.makeText(activity, R.string.book_folder_top, Toast.LENGTH_LONG).show();
             return;
         }
         if (book.back(planner.folderIndex())) show();
-        else actions.closeNotebook();
+        else {
+            removeFloatingMenu();
+            actions.closeNotebook();
+        }
     }
 
     void show() {
+        if (standalone) removeFloatingMenu();
         page.removeAllViews();
         button(page, activity.getString(R.string.book_back), this::back);
         heading = null;
@@ -142,6 +157,21 @@ final class NotebookView {
 
     /** Only replace results on a journal event. Never reset the search field or an editor. */
     void refresh() {
+        if (!standalone) {
+            refreshRows();
+            return;
+        }
+        boolean loaded = false;
+        try {
+            refreshRows();
+            loaded = true;
+        } finally {
+            if (loaded) syncFloatingMenu();
+            else removeFloatingMenu();
+        }
+    }
+
+    private void refreshRows() {
         FolderIndex index = planner.folderIndex();
         if (book.reconcile(index) || (move != null && (!index.unchangedPath(move.opened, book.parent())
                 || !index.unchangedPath(move.opened, move.origin)
@@ -149,6 +179,7 @@ final class NotebookView {
             finishMove();
             return;
         }
+        if (standalone) displayedFolders = index;
         if (heading != null) heading.setText(index.get(book.parent()).title);
         rows.removeAllViews();
         if (!book.searching() && book.parent() == Notebook.ROOT) {
@@ -183,12 +214,16 @@ final class NotebookView {
             if (entry.updated > 0) text += "\n" + date.format(new Date(entry.updated));
             Button row = button(rows, text, () -> {
                 if (!book.accept(SystemClock.elapsedRealtime())) return;
-                if (!book.searching()) choices();
+                if (menu != null) menu.dismissFromRow();
+                else if (!book.searching()) choices();
                 actions.edit(item.kind, item, null);
             });
             if (!book.searching()) {
                 row.setOnLongClickListener(v -> {
-                    actions.guard(() -> actions.options(item, entry.typed ? () -> startMove(null, item) : null));
+                    actions.guard(() -> {
+                        if (menu != null) menu.dismissFromRow();
+                        actions.options(item, entry.typed ? () -> startMove(null, item) : null);
+                    });
                     return true;
                 });
             }
@@ -239,8 +274,67 @@ final class NotebookView {
         });
     }
 
+    private void syncFloatingMenu() {
+        View content = window == null ? null : window.findViewById(android.R.id.content);
+        if (!(content instanceof FrameLayout) || !canFloat((FrameLayout) content)) {
+            removeFloatingMenu();
+            return;
+        }
+        FrameLayout frame = (FrameLayout) content;
+        if (menu == null || menu.getParent() != frame) {
+            menu = new NotebookMenu(activity, page, frame, book, () -> canFloat(frame),
+                    () -> actions.guard(this::createFromFloatingMenu),
+                    () -> settings.edit().putInt(Notebook.PREF, book.choice()).apply());
+            menu.mount();
+            int extra = Math.round(140 * activity.getResources().getDisplayMetrics().density);
+            rows.setPadding(0, 0, 0, extra);
+        }
+    }
+
+    private boolean canFloat(FrameLayout frame) {
+        return window != null && window == activity.getWindow()
+                && (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
+                && !activity.isFinishing() && !activity.isDestroyed()
+                && page.isAttachedToWindow() && page.getRootView() == frame.getRootView()
+                && displayedFolders != null && move == null && !book.searching();
+    }
+
+    private void removeFloatingMenu() {
+        displayedFolders = null;
+        if (menu != null) {
+            NotebookMenu old = menu;
+            menu = null;
+            old.remove();
+            rows.setPadding(0, 0, 0, 0);
+        }
+    }
+
+    private void createFromFloatingMenu() {
+        Reminder.Kind kind = book.createKind();
+        int parent = book.parent();
+        FolderIndex.Folder folder = null;
+        if (parent > 0) {
+            FolderIndex current = planner.folderIndex();
+            if (displayedFolders == null || !current.contains(parent)
+                    || !current.unchangedPath(displayedFolders, parent)) throw new Planner.StaleEdit();
+            if (current.root(parent) != FolderIndex.rootOf(kind)) {
+                Toast.makeText(activity, R.string.book_fab_folder_kind, Toast.LENGTH_LONG).show();
+                return;
+            }
+            folder = current.get(parent);
+        }
+        actions.edit(kind, null, folder);
+    }
+
     private void choices() {
         chooser.removeAllViews();
+        if (!standalone) inlineChoices();
+        if (book.parent() != Notebook.ROOT && book.parent() != Notebook.DIARY) {
+            button(chooser, activity.getString(R.string.book_folder_new), () -> dialogs.name(book.parent(), null));
+        }
+    }
+
+    private void inlineChoices() {
         String current = activity.getString(book.choice() == 0 ? R.string.plan_note : R.string.plan_todo);
         button(chooser, activity.getString(R.string.book_create, current), () -> {
             FolderIndex.Folder folder = book.parent() > 0 ? planner.folderIndex().get(book.parent()) : null;
@@ -257,9 +351,6 @@ final class NotebookView {
                 settings.edit().putInt(Notebook.PREF, book.choice()).apply();
                 choices();
             });
-        }
-        if (book.parent() != Notebook.ROOT && book.parent() != Notebook.DIARY) {
-            button(chooser, activity.getString(R.string.book_folder_new), () -> dialogs.name(book.parent(), null));
         }
     }
 }

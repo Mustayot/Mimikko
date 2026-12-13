@@ -1,6 +1,6 @@
 # 0008 — Rebuild on an upstream Launcher3 base, integrate the first-party layer as new source
 
-- Status: Historical decision; decisions 1–4 superseded in strategy by [ADR 0012](0012-source-recovery-first.md) upon acceptance; decision 5 refined by [ADR 0011](0011-source-resource-boundary.md) for source-only builds
+- Status: Historical decision; decisions 1–4 superseded in strategy by [ADR 0012](0012-source-recovery-first.md); decision 5 refined by [ADR 0011](0011-source-resource-boundary.md) for source-only builds
 - Historical clarification (2026-12-13, before ADR 0012): the route stood. The measurements below concern the archive and experiments. [ADR 0010](0010-engineering-foundation.md) distinguishes baseline reproduction from product validation; the [vision](../product/vision.md) defines what to restore.
 - Date: 2026-12-12
 - Supersedes: the gradual smali-patch migration assumed by `0002` (that decision

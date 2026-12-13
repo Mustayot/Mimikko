@@ -1,6 +1,6 @@
 # 0012: Recover original first-party implementation before rewriting
 
-- Status: Proposed for maintainer review
+- Status: Accepted in [PR #42](https://github.com/Mustayot/Mimikko/pull/42) under [#7](https://github.com/Mustayot/Mimikko/issues/7)
 - Date: 2026-12-13
 - Supersedes: [ADR 0008](0008-reconstruction-route.md) for first-party implementation strategy (decisions 1–4); retains its historical measurements and resource-identity requirements as refined by [ADR 0011](0011-source-resource-boundary.md).
 - Related: #7, #31, #40, #41, #32.

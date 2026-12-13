@@ -81,5 +81,14 @@
             android:name="com.android.launcher3.LauncherProvider"
             android:authorities="${applicationId}.settings"
             android:exported="false" />
+        <provider
+            android:name="com.android.launcher3.CameraProvider"
+            android:authorities="${applicationId}.capture"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/photo_capture_paths" />
+        </provider>
     </application>
 </manifest>

@@ -189,10 +189,10 @@
     <string name="plan_due">有到期提醒，打开本地计划查看。</string>
     <string name="plan_error">请检查内容、未来时间、存储空间或系统支持情况，然后刷新。</string>
     <string name="photo_title">照片工坊</string>
-    <string name="photo_hint">一次预览一张照片，最大 12 MiB、6400 万像素。另存为长边最多 1024 像素的 PNG。相机仅返回缩略图。退出或旋转后请重新选择。</string>
+    <string name="photo_hint">一次预览一张照片，最大 12 MiB、6400 万像素。另存为长边最多 1024 像素的 PNG。拍照结果仅临时保留。退出或旋转后请重新选择。</string>
     <string name="photo_pick">选择照片</string>
     <string name="photo_file">打开本地图片</string>
-    <string name="photo_capture">拍摄缩略图</string>
+    <string name="photo_capture">拍照</string>
     <string name="photo_gray">黑白</string>
     <string name="photo_warm">暖纸色</string>
     <string name="photo_reset">恢复原预览</string>

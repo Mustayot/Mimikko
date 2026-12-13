@@ -31,9 +31,11 @@ final class TodoEditor {
     private final List<EditText> fields = new ArrayList<>();
     private final AlertDialog dialog;
     private TodoDocument saved;
+    private final FolderIndex.Folder folder;
     private Reminder item;
 
-    TodoEditor(Activity activity, Planner planner, Reminder item) {
+    TodoEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder) {
+        this.folder = folder;
         this.activity = activity;
         this.planner = planner;
         this.item = item;
@@ -86,8 +88,9 @@ final class TodoEditor {
             return false;
         }
         try {
-            item = planner.saveTodo(item, draft);
-            saved = draft.copy();
+            item = planner.saveTodo(item, draft, folder);
+            saved = draft.committed(item.text);
+            if (!item.text.contentEquals(title.getText())) title.setText(item.text);
             return true;
         } catch (Planner.StaleEdit stale) {
             title.setError(activity.getString(R.string.todo_stale));

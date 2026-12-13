@@ -71,4 +71,22 @@ public class TodoDocumentTest {
         assertThrows(IllegalStateException.class, () -> doc.insertAfter(0));
         assertEquals(TodoDocument.MAX_ROWS, doc.rows.size());
     }
+    @Test public void resumedBodyEditsKeepTheResolvedTitleUntilAnExplicitRename() {
+        TodoDocument draft = TodoDocument.empty();
+        draft.rows.get(0).content = "second";
+        draft.title = "same";
+        TodoDocument saved = draft.committed("same(1)");
+        assertTrue(draft.sameEdits(saved));
+        assertEquals("same(1)", draft.displayTitle());
+        draft.rows.get(0).content = "changed";
+        assertFalse(draft.sameEdits(saved));
+        assertEquals("second", saved.rows.get(0).content);
+        assertEquals("same(1)", draft.displayTitle());
+        draft.title = "same";
+        assertEquals("same", draft.displayTitle());
+        saved = draft.committed("same(3)");
+        assertEquals("same(3)", draft.displayTitle());
+        assertTrue(draft.sameEdits(saved));
+        assertEquals("changed", saved.rows.get(0).content);
+    }
 }

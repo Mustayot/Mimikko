@@ -10,6 +10,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
 
+- Restore [Notebook folders](app/README.md#desktop-tools-runtime-record), same-category moves and duplicate-title handling. Deletion requires confirmation and an empty user-created folder.
 - Recover [notebook browsing](app/README.md#desktop-tools-runtime-record), title search, edit-time ordering and persistent editor choice. Preserve old note and checklist content.
 - Recover [formatted notes](app/README.md#desktop-tools-runtime-record) with selection and typing styles, paragraph alignment and changed-only pause-save. Treat legacy text as literal, not markup.
 - Recover [editable to-do lists](app/README.md#desktop-tools-runtime-record) with per-item completion and pause-save. Keep old plain text literal until edited.

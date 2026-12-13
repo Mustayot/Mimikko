@@ -55,6 +55,7 @@ public final class FirstRun {
     private Button next;
     private EditText name;
     private ValueAnimator transition;
+    private final Preparation.Source source = Preparation.MISSING;
     private Preparation attempt;
     private boolean started;
     private boolean revealing;
@@ -69,7 +70,7 @@ public final class FirstRun {
         if (started) return;
         if (home.isFinishing() || home.isDestroyed()) return;
         started = true;
-        GuidePresenter.Entry entry = profile.entry(false); // No verified #11 package yet.
+        GuidePresenter.Entry entry = profile.entry(source::verified);
         if (entry == GuidePresenter.Entry.HOME) return;
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
             @Override public void onBackPressed() { previous(); }
@@ -110,7 +111,7 @@ public final class FirstRun {
         guide.dispose();
         callbacks.removeCallbacksAndMessages(null);
         if (transition != null) transition.cancel();
-        if (attempt != null) attempt.cancel();
+        if (attempt != null) attempt.detach();
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
@@ -128,15 +129,7 @@ public final class FirstRun {
     }
 
     private void advance() {
-        if (busy()) return;
-        if (attempt != null) {
-            if (attempt.state() == Preparation.State.READY) {
-                dispose();
-                return;
-            }
-            prepare();
-            return;
-        }
+        if (busy() || attempt != null) return;
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
         switch (guide.next(name == null ? "" : name.getText().toString(), held,
                 SystemClock.uptimeMillis())) {
@@ -313,23 +306,40 @@ public final class FirstRun {
     }
 
     private void finish() {
-        if (guide.finish(SystemClock.uptimeMillis(), profile)) {
-            prepare();
-        }
+        if (!guide.finish(SystemClock.uptimeMillis(), profile)) return;
+        // L3 finishes the guide and checks the Home gate again on return.
+        if (profile.entry(source::verified) == GuidePresenter.Entry.HOME) dispose();
+        else prepare();
     }
 
     private void prepare() {
-        boolean retry = attempt != null;
-        attempt = new Preparation();
-        // No approved runtime/material pair. Do not simulate a download or a successful check.
-        attempt.unavailable();
-        showPreparation();
-        if (retry && attempt.state() == Preparation.State.UNAVAILABLE) {
-            Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
+        boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
+        if (attempt != null) attempt.detach();
+        attempt = new Preparation(source, profile::recordPackage, () -> showPreparation(recheck));
+        source.prepare(attempt);
+    }
+
+    private void preparationAction(Preparation owner) {
+        if (busy() || owner != attempt) return;
+        if (owner.state() == Preparation.State.READY) {
+            // Completion and Enter are separate. Recheck if the package vanished between them.
+            if (profile.entry(source::verified) == GuidePresenter.Entry.HOME) dispose();
+            else prepare();
+        } else if (owner.retryable()) {
+            prepare();
+            if (attempt.state() == Preparation.State.UNAVAILABLE) {
+                Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
+            }
         }
     }
 
-    private void showPreparation() {
+    private void showPreparation(boolean recheck) {
+        Preparation owner = attempt;
+        if (recheck && owner.state() == Preparation.State.UNAVAILABLE && next != null) {
+            // An immediate failed recheck should not discard the focused Retry button or scroll.
+            next.setOnClickListener(view -> preparationAction(owner));
+            return;
+        }
         Context context = dialog.getContext();
         LinearLayout page = column(context);
         page.setBackgroundColor(0x99000000);
@@ -341,31 +351,38 @@ public final class FirstRun {
         edge.setMargins(dp(8), 0, dp(8), dp(8));
         page.addView(actions, edge);
         next = null;
-        switch (attempt.state()) {
+        switch (owner.state()) {
             case PREPARING:
             case PROGRESS:
                 ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-                bar.setIndeterminate(attempt.state() == Preparation.State.PREPARING);
+                bar.setIndeterminate(owner.state() == Preparation.State.PREPARING);
                 // layout-v21/az.xml adds both tints. No progress view in the unavailable state.
                 bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
                 bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
                 bar.setMax(100);
-                bar.setProgress(attempt.progress());
-                actions.addView(bar, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
+                bar.setProgress(owner.progress());
+                LinearLayout progress = column(context);
+                progress.addView(bar, MATCH_PARENT, WRAP_CONTENT);
+                TextView caption = new TextView(context);
+                caption.setText(R.string.guide_loading);
+                caption.setTextColor(Color.WHITE);
+                progress.addView(caption);
+                actions.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
                 break;
             case ERROR:
             case CANCELLED:
             case UNAVAILABLE:
                 // No carousel or indicator without the original input.
                 TextView notice = new TextView(context);
-                notice.setText(R.string.guide_missing);
+                notice.setText(owner.state() == Preparation.State.UNAVAILABLE
+                        ? R.string.guide_missing : R.string.guide_interrupted);
                 notice.setGravity(Gravity.CENTER);
                 notice.setPadding(dp(12), dp(4), dp(12), dp(4));
                 body.addView(notice);
-                next = button(context, R.string.guide_retry, this::advance);
+                next = button(context, R.string.guide_retry, () -> preparationAction(owner));
                 break;
             case READY:
-                next = button(context, R.string.home_enter, this::advance);
+                next = button(context, R.string.guide_enter, () -> preparationAction(owner));
                 break;
         }
         if (next != null) {

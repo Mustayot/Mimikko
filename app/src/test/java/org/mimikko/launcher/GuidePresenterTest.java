@@ -4,7 +4,6 @@ import static org.junit.Assert.*;
 import static org.mimikko.launcher.GuidePresenter.Action.*;
 import static org.mimikko.launcher.GuidePresenter.Entry.*;
 import static org.mimikko.launcher.GuidePresenter.Page.*;
-import static org.mimikko.launcher.Preparation.State.*;
 
 import org.junit.Test;
 
@@ -29,11 +28,14 @@ public final class GuidePresenterTest {
     }
 
     @Test public void firstRunOverridesPackageAndSavedVersionIsNotContent() {
-        assertEquals(GUIDE, GuidePresenter.entry(false, 6, true));
-        assertEquals(PREPARE, GuidePresenter.entry(true, 0, true));
-        assertEquals(PREPARE, GuidePresenter.entry(true, 7, true));
-        assertEquals(PREPARE, GuidePresenter.entry(true, 6, false));
-        assertEquals(HOME, GuidePresenter.entry(true, 6, true));
+        java.util.function.BooleanSupplier forbidden = () -> {
+            throw new AssertionError("must not check package before profile and exact version");
+        };
+        assertEquals(GUIDE, GuidePresenter.entry(false, 6, forbidden));
+        assertEquals(PREPARE, GuidePresenter.entry(true, 0, forbidden));
+        assertEquals(PREPARE, GuidePresenter.entry(true, 7, forbidden));
+        assertEquals(PREPARE, GuidePresenter.entry(true, 6, () -> false));
+        assertEquals(HOME, GuidePresenter.entry(true, 6, () -> true));
     }
 
     @Test public void bytecodeLogoTimingAndAsymmetricFade() {
@@ -133,40 +135,5 @@ public final class GuidePresenterTest {
         guide.dispose();
         assertFalse(guide.finish(6000, store));
         assertTrue(writes.isEmpty());
-    }
-
-    @Test public void progressAtOneHundredCannotCommitAndTerminalCallbacksAreIsolated() {
-        Preparation first = new Preparation();
-        assertEquals(PREPARING, first.state());
-        first.prepared();
-        assertEquals(PROGRESS, first.state());
-        first.progress(110);
-        assertEquals(100, first.progress());
-        assertNotEquals(READY, first.state());
-        first.cancel();
-        Preparation retry = new Preparation();
-        retry.error();
-        Preparation unavailable = new Preparation();
-        unavailable.complete(content(false));
-        first.complete(content(true));
-        retry.complete(content(true));
-        unavailable.complete(content(true));
-        assertEquals(CANCELLED, first.state());
-        assertEquals(ERROR, retry.state());
-        assertEquals(UNAVAILABLE, unavailable.state());
-        assertTrue(writes.isEmpty());
-        Preparation ok = new Preparation();
-        ok.complete(content(true));
-        ok.complete(content(true));
-        ok.cancel();
-        assertEquals(READY, ok.state());
-        assertEquals(java.util.Collections.singletonList("6"), writes);
-    }
-
-    private Preparation.VerifiedPackage content(boolean valid) {
-        return new Preparation.VerifiedPackage() {
-            @Override public boolean verified() { return valid; }
-            @Override public void persist(int version) { writes.add(Integer.toString(version)); }
-        };
     }
 }

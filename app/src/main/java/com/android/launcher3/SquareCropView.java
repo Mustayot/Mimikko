@@ -1,0 +1,175 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.Toast;
+
+import java.util.function.Consumer;
+
+/** Local preview only. Never takes a URI, reads an account or writes the selected source. */
+final class SquareCropView extends View {
+    private final Bitmap image;
+    private final Paint photo = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Paint overlay = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Matrix matrix = new Matrix();
+    private final GestureDetector taps;
+    private final int inset;
+    private SquareCrop crop;
+    private AlertDialog adjustments;
+    private final SquareCrop.Drag drag = new SquareCrop.Drag();
+
+    static AlertDialog open(Activity owner, Bitmap image, Consumer<Bitmap> apply,
+            Consumer<AlertDialog> dismissed) {
+        SquareCropView view = new SquareCropView(owner, image);
+        AlertDialog editor = new AlertDialog.Builder(owner)
+                .setTitle(R.string.photo_square)
+                .setView(view)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.photo_adjust, null)
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        editor.setOnDismissListener(d -> {
+            if (view.adjustments != null) view.adjustments.dismiss();
+            dismissed.accept(editor);
+        });
+        view.setOnClickListener(v -> {
+            if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
+            view.adjustments = new AlertDialog.Builder(owner)
+                    .setTitle(R.string.photo_adjust)
+                    .setItems(R.array.photo_adjustments, (d, which) -> view.adjust(which))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .create();
+            showSecurely(view.adjustments);
+        });
+        showSecurely(editor);
+        editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> view.performClick());
+        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
+            Bitmap result;
+            try {
+                result = view.copy();
+            } catch (RuntimeException | OutOfMemoryError failed) {
+                Toast.makeText(owner, R.string.tool_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
+            apply.accept(result);
+            editor.dismiss();
+        });
+        return editor;
+    }
+
+    private static void showSecurely(AlertDialog dialog) {
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.show();
+    }
+
+    private SquareCropView(Activity activity, Bitmap image) {
+        super(activity);
+        this.image = image;
+        crop = new SquareCrop(image.getWidth(), image.getHeight());
+        setFocusable(true);
+        setContentDescription(activity.getString(R.string.photo_gestures));
+        float density = getResources().getDisplayMetrics().density;
+        inset = Math.round(16 * density);
+        overlay.setStrokeWidth(Math.max(1, Math.round(density)));
+        taps = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                return performClick();
+            }
+
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                crop = crop.doubleTap((e.getX() - getWidth() / 2f) / side(),
+                        (e.getY() - getHeight() / 2f) / side());
+                invalidate();
+                return true;
+            }
+        });
+    }
+
+    private float side() {
+        return Math.max(1, Math.min(getWidth(), getHeight()) - 2 * inset);
+    }
+
+    private Bitmap copy() {
+        int side = crop.outputSize();
+        Bitmap result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        matrix.setValues(crop.projection(side, side / 2f, side / 2f));
+        new Canvas(result).drawBitmap(image, matrix, photo);
+        return result;
+    }
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int size = inset * 24;
+        setMeasuredDimension(resolveSize(size, widthSpec), resolveSize(size, heightSpec));
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        float cx = getWidth() / 2f, cy = getHeight() / 2f;
+        float size = side(), l = cx - size / 2, t = cy - size / 2;
+        matrix.setValues(crop.projection(size, cx, cy));
+        canvas.drawBitmap(image, matrix, photo);
+        canvas.save();
+        canvas.clipOutRect(l, t, l + size, t + size);
+        canvas.drawColor(0x8c000000);
+        canvas.restore();
+        overlay.setStyle(Paint.Style.STROKE);
+        overlay.setColor(0x80ffffff);
+        for (int i = 1; i <= 2; i++) {
+            float delta = size * i / 3;
+            canvas.drawLine(l, t + delta, l + size, t + delta, overlay);
+            canvas.drawLine(l + delta, t, l + delta, t + size, overlay);
+        }
+        overlay.setColor(0xffffffff);
+        canvas.drawRect(l, t, l + size, t + size, overlay);
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        taps.onTouchEvent(event);
+        int count = event.getPointerCount();
+        if (action != MotionEvent.ACTION_MOVE) drag.reset();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || action == MotionEvent.ACTION_POINTER_UP || count < 1 || count > 2) {
+            drag.reset();
+            return true;
+        }
+        float cx = getWidth() / 2f, cy = getHeight() / 2f, size = side();
+        double x = (event.getX(0) - cx) / size, y = (event.getY(0) - cy) / size;
+        int id = event.getPointerId(0);
+        crop = count == 1 ? drag.move(crop, id, x, y)
+                : drag.move(crop, id, x, y, event.getPointerId(1),
+                        (event.getX(1) - cx) / size, (event.getY(1) - cy) / size);
+        invalidate();
+        return true;
+    }
+
+    @Override public boolean performClick() {
+        return super.performClick();
+    }
+
+    // Explicit alternative to touch gestures, not the hidden M213 controller row.
+    private void adjust(int action) {
+        switch (action) {
+            case 0: crop = crop.zoom(1); break;
+            case 1: crop = crop.zoom(-1); break;
+            case 2: crop = crop.turn(-90); break;
+            case 3: crop = crop.turn(90); break;
+            case 4: crop = crop.change(0, 0, -.1, 0, 1, 0); break;
+            case 5: crop = crop.change(0, 0, .1, 0, 1, 0); break;
+            case 6: crop = crop.change(0, 0, 0, -.1, 1, 0); break;
+            case 7: crop = crop.change(0, 0, 0, .1, 1, 0); break;
+            default: return;
+        }
+        invalidate();
+    }
+}

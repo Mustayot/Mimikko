@@ -1,6 +1,7 @@
 package com.android.launcher3;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -28,7 +29,8 @@ public final class PhotoActivity extends Activity {
     private static final int COPY = 3;
     private ImageView preview;
     private LinearLayout body;
-    private Bitmap original, shown;
+    private Bitmap original, base, shown;
+    private AlertDialog crop;
     private Uri selected;
     private boolean busy;
 
@@ -58,9 +60,24 @@ public final class PhotoActivity extends Activity {
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 .setType("image/*"), PICK));
         button(R.string.photo_capture, () -> start(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), CAMERA));
+        button(R.string.photo_square, () -> {
+            if (shown == null) {
+                message(R.string.photo_empty);
+                return;
+            }
+            crop = SquareCropView.open(this, shown, result -> {
+                base = result;
+                display(result);
+            }, dismissed -> {
+                if (crop == dismissed) crop = null;
+            });
+        });
         button(R.string.photo_gray, () -> filter(false));
         button(R.string.photo_warm, () -> filter(true));
-        button(R.string.photo_reset, () -> display(original));
+        button(R.string.photo_reset, () -> {
+            base = original;
+            display(original);
+        });
         button(R.string.photo_copy, () -> {
             if (shown == null) {
                 message(R.string.photo_empty);
@@ -72,6 +89,11 @@ public final class PhotoActivity extends Activity {
         });
         button(android.R.string.cancel, this::finish);
         setContentView(scroll);
+    }
+
+    @Override protected void onDestroy() {
+        if (crop != null) crop.dismiss();
+        super.onDestroy();
     }
 
     private void button(int title, Runnable action) {
@@ -101,7 +123,7 @@ public final class PhotoActivity extends Activity {
                 if (PhotoFilter.sample(image.getWidth(), image.getHeight()) != 1) {
                     throw new IllegalArgumentException();
                 }
-                original = image.copy(Bitmap.Config.ARGB_8888, false);
+                base = original = image.copy(Bitmap.Config.ARGB_8888, false);
                 selected = null;
                 display(original);
                 return;
@@ -112,7 +134,7 @@ public final class PhotoActivity extends Activity {
                 work(() -> {
                     Bitmap image = decode(uri);
                     runOnUiThread(() -> {
-                        original = image;
+                        base = original = image;
                         selected = uri;
                         display(image);
                     });
@@ -161,7 +183,7 @@ public final class PhotoActivity extends Activity {
     }
 
     private void filter(boolean warm) {
-        Bitmap source = original;
+        Bitmap source = base;
         if (source == null) {
             message(R.string.photo_empty);
             return;

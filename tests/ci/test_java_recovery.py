@@ -1,0 +1,42 @@
+"""Guard the real first-run repair and its refusal of unreviewed method bodies."""
+
+import hashlib
+import importlib.util
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOL = ROOT / "tools/analysis/java-recovery.py"
+SPEC = importlib.util.spec_from_file_location("java_recovery", TOOL)
+recovery = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(recovery)
+
+
+class GuideRecovery(unittest.TestCase):
+    def test_full_checkout(self):
+        if not shutil.which("java") and os.environ.get("GITHUB_ACTIONS") != "true":
+            self.skipTest("Guide probe NOT_RUN: install a JDK 17+")
+        result = subprocess.run([sys.executable, "-B", str(TOOL), "guide-probe"],
+                                cwd=ROOT, capture_output=True, timeout=150)
+        self.assertEqual(result.returncode, 0, "Run the guide probe locally to investigate")
+        self.assertTrue(b"raw: expected compilation failure" in result.stdout
+                        and b"repaired: 3 methods compiled" in result.stdout)
+
+    def test_wrong_overload_body_or_duplicate(self):
+        signature = r"^\.method public a\(I\)V\n.*?^\.end method$"
+        method = ".method public a(I)V\nreturn-void\n.end method"
+        digest = hashlib.sha256(method.encode()).hexdigest()
+        overload = method.replace("(I)", "(F)")
+        self.assertEqual(recovery.pinned_method(overload + "\n" + method, signature, digest), method)
+        for bad in (overload, method + "\n" + method, method.replace("return-void", "nop")):
+            with self.assertRaises(ValueError):
+                recovery.pinned_method(bad, signature, digest)
+
+    def test_index_cannot_escape_input_tree(self):
+        with self.assertRaises(ValueError):
+            recovery.indexed_text(ROOT / "reference/source", "../../AGENTS.md")

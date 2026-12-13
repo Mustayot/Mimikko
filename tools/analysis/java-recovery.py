@@ -23,6 +23,8 @@ Subcommands:
     smali-method
                 Print the smali body of a method found through the index, so a defect
                 spotted in decompiled Java can be checked against the bytecode.
+    guide-probe Compile and compare the three reviewed guide methods with the maintained
+                presenter in isolated host doubles. Requires a complete checkout.
     repair      Apply a small set of deterministic, provably behaviour-preserving
                 rewrites to a copy of a tree, then re-measure.
 
@@ -35,11 +37,12 @@ Usage:
     python java-recovery.py resources --db <index.sqlite> --top 20
     python java-recovery.py stub --db <index.sqlite> --class 'Ldef/ath;' --out stubs/
     python java-recovery.py smali-method --db <index.sqlite> --class 'Ldef/ath;' --method bIT
+    python java-recovery.py guide-probe
     python java-recovery.py repair <java-tree> --out <copy> --rule goto-fallthrough
 
 Requires: Python 3.9+, standard library only, and a JDK 17 or newer on PATH or at
 `--javac` / `$JAVA_HOME`. The javac census driver is generated into a temporary
-directory at run time; nothing is installed.
+directory at run time; nothing is installed. The guide probe uses java on PATH.
 
 Exit codes: 0 success, 1 findings that stop a pipeline (diagnostics found by
 `census`/`compile`, or a repair that did not verify), 2 bad input.
@@ -47,6 +50,9 @@ Exit codes: 0 success, 1 findings that stop a pipeline (diagnostics found by
 
 import argparse
 import collections
+import csv
+import hashlib
+from pathlib import Path
 import json
 import os
 import re
@@ -956,6 +962,135 @@ def cmd_repair(args):
     return 0
 
 
+# Methods only: the first-party guide pilot is not a second, buildable vendor tree.
+# Exact Java and Smali digests (LF, declaration through closing line) gate both
+# repair and execution. Never apply these substitutions to another overload/body.
+GUIDE_PROBES = (
+    ("Ldef/awq;->adm()V", "startWelcomeLogo", "public void adm()",
+     "155848ab46ad9498bf0fa5c76cd02add0077996bf8f2fc970a9aa31c7090b4ac",
+     "7324f7e3d94eeea6a5f64d4d6d9ccdf6fb9a0841f46e8c5a83acae8f3ae2a955"),
+    ("Ldef/aws;->a(Ldef/yw;)V", "bindGuidePreferences", "private void a(yw ywVar)",
+     "24e37ba2c738f13db87585a140276851edb1bd162de55fff90dfa75e0c9df390",
+     "f15ff43c5c5c33cc37db2834820ad0c9e3702fff20aeb69acd9ad51af39771f7"),
+    ("Lcom/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity;->a(Landroid/view/View;F)V",
+     "transformGuidePage", "public static /* synthetic */ void a(View view, float f)",
+     "dcde3c881177983eb04e7724f7caec593ff101cc746da2e975fcf228fc669ce8",
+     "18990d0b1fe2a647c3e114460bf06d6b75747e6ea72f631d98afd1c945923637"),
+)
+
+
+def pinned_method(source, pattern, digest):
+    matches = re.findall(pattern, source, re.M | re.S)
+    if len(matches) != 1 or hashlib.sha256(matches[0].encode("utf-8")).hexdigest() != digest:
+        raise ValueError("missing, ambiguous or changed method; review its source and Smali")
+    return matches[0]
+
+
+def indexed_text(root, path):
+    path = (root / path).resolve()
+    if not path.is_relative_to(root.resolve()):
+        raise ValueError("source index path outside its assigned tree")
+    return path.read_text(encoding="utf-8")
+
+
+def guide_bodies(root):
+    """Join each alias to its exact DEX signature, index entry and reviewed source body."""
+    symbols = json.loads((root / "data/mappings/symbols/launcher.json").read_text(encoding="utf-8"))
+    index = (root / "reference/source-index.tsv").read_text(encoding="utf-8").splitlines()
+    rows = list(csv.DictReader(index, delimiter="\t"))
+    for symbol, alias, declaration, java_hash, smali_hash in GUIDE_PROBES:
+        owner, member = symbol.split("->")
+        matches = [s for s in symbols["symbols"] if s["id"] == symbol]
+        if len(matches) != 1 or matches[0]["semantic_name"] != alias:
+            raise ValueError("missing or ambiguous alias: " + alias)
+        record = matches[0]
+        if (record["kind"] != "method" or record["owner"] != owner
+                or record["name"] + record["descriptor"] != member):
+            raise ValueError("inconsistent mapping: " + alias)
+        path = owner[1:-1] + ".smali"
+        pairs = [row for row in rows if row["smali_path"].partition("/")[2] == path]
+        if len(pairs) != 1:
+            raise ValueError("missing or ambiguous source index entry: " + alias)
+        pair = pairs[0]
+        smali = indexed_text(root / "archived/decoded", pair["smali_path"])
+        if not re.search(r"^\.class [^\n]* " + re.escape(owner) + "$", smali, re.M):
+            raise ValueError("descriptor mismatch: " + alias)
+        pinned_method(smali, r"^\.method [^\n]* " + re.escape(member) + r"\n.*?^\.end method$", smali_hash)
+        source = indexed_text(root / "reference/source", pair["java_path"])
+        method = pinned_method(source, r"^    " + re.escape(declaration) + r" \{\n.*?^    \}$", java_hash)
+        yield alias, method.replace(record["name"] + "(", alias + "(", 1)
+
+
+def repair_guide(alias, method):
+    if alias == "startWelcomeLogo":
+        # awq.adm: v0 survives start; compute the delay BEFORE constructing the Handler.
+        method = method.replace("((AnimationDrawable) this.bYI.getDrawable()).start();",
+                                "AnimationDrawable logo = (AnimationDrawable) this.bYI.getDrawable();\n"
+                                "        logo.start();\n"
+                                "        int delay = getResources().getInteger(awf.j.guide_logo_duration)"
+                                " * logo.getNumberOfFrames();")
+        method = method.replace("getResources().getInteger(awf.j.guide_logo_duration) * r0.getNumberOfFrames()",
+                                "delay")
+    elif alias == "bindGuidePreferences":
+        # aws.a: invoke yw.a(String,Enum,Class), not the invalid String casts.
+        method = method.replace("(String) Career.STUDENT, (Class<String>) Career.class",
+                                "Career.STUDENT, Career.class")
+    return method
+
+
+def compile_guide(java, directory, source, presenter, preparation, expect_errors):
+    """Real code generation; isolate the classpath and never forward raw diagnostics."""
+    directory.mkdir()
+    for name, text in (("GuideProbe", source), ("GuidePresenter", presenter), ("Preparation", preparation)):
+        (directory / (name + ".java")).write_text(text, encoding="utf-8")
+    command = [java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8", "-target", "8",
+               "-encoding", "UTF-8", "-proc:none", "-XDrawDiagnostics", "-classpath", ".",
+               "-d", ".", "GuideProbe.java", "GuidePresenter.java", "Preparation.java"]
+    result = subprocess.run(command, cwd=directory, capture_output=True, timeout=60)
+    errors = re.findall(rb"GuideProbe.java:\d+:\d+: (compiler\.err\.[\w.]+)", result.stderr)
+    if expect_errors:
+        if (result.returncode != 1 or sum(b"cant.resolve" in e for e in errors) != 1
+                or sum(b"prob.found.req" in e or b"inconvertible.types" in e for e in errors) != 2
+                or len(errors) != 3):
+            raise ValueError("expected the lost receiver and invalid enum casts in the raw control")
+        print("raw: expected compilation failure (%d guide diagnostics)" % len(errors))
+        return
+    if result.returncode != 0:
+        raise ValueError("repaired guide did not compile (%d guide diagnostics)" % len(errors))
+    result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.GuideProbe"],
+                            cwd=directory, capture_output=True, timeout=15)
+    if result.returncode != 0:
+        raise ValueError("repaired guide behavior diverged")
+    print("repaired: 3 methods compiled; 5 logo, 1 preference and 2049 transform cases passed")
+
+
+def cmd_guide_probe(args):
+    root = Path(REPO_ROOT)
+    java = shutil.which("java")
+    if not java:
+        fail("JDK 17+ java not found on PATH", 2)
+    try:
+        bodies = list(guide_bodies(root))
+        template = (root / "tests/analysis/GuideProbe.java.in").read_text(encoding="utf-8")
+        package = root / "app/src/main/java/org/mimikko/launcher"
+        presenter = (package / "GuidePresenter.java").read_text(encoding="utf-8")
+        preparation = (package / "Preparation.java").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory(prefix="guide-probe-") as tmp:
+            for phase in ("raw", "repaired"):
+                source = template
+                for alias, method in bodies:
+                    marker = "// INSERT " + alias
+                    if source.count(marker) != 1:
+                        raise ValueError("missing or ambiguous probe marker")
+                    source = source.replace(marker, method if phase == "raw" else repair_guide(alias, method))
+                compile_guide(java, Path(tmp) / phase, source, presenter, preparation, phase == "raw")
+        return 0
+    except (ValueError, KeyError) as error:
+        fail(str(error), 1)
+    except (OSError, subprocess.TimeoutExpired):
+        fail("guide probe needs the full checkout and a working JDK 17+", 2)
+
+
 def ensure_parent(path):
     parent = os.path.dirname(os.path.abspath(path))
     if parent and not os.path.isdir(parent):
@@ -1023,6 +1158,9 @@ def build_parser():
     p.add_argument("--method", required=True)
     p.add_argument("--body", action="store_true", default=True)
     p.set_defaults(func=cmd_smali_method)
+
+    p = sub.add_parser("guide-probe", help="compile pinned guide methods and compare presenter behavior")
+    p.set_defaults(func=cmd_guide_probe)
 
     p = sub.add_parser("repair", help="apply deterministic repairs to a copy of a tree")
     p.add_argument("tree")

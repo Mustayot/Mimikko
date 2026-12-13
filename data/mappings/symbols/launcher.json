@@ -1707,6 +1707,23 @@
     "archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.smali:340-389"
    ],
    "alternatives": []
+  },
+  {
+   "id": "Ldef/aws;->a(Ldef/yw;)V",
+   "owner": "Ldef/aws;",
+   "kind": "method",
+   "name": "a",
+   "descriptor": "(Ldef/yw;)V",
+   "type": null,
+   "semantic_name": "bindGuidePreferences",
+   "module": "launcher",
+   "description": "v19: Bind guide defaults, passing Career.STUDENT and Career.class to the enum overload.",
+   "confidence": "high",
+   "status": "candidate",
+   "evidence": [
+    "archived/decoded/smali_classes3/def/aws.smali:81-159"
+   ],
+   "alternatives": []
   }
  ]
 }

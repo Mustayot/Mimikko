@@ -72,6 +72,8 @@ For restoration acceptance, run the applicable cases separately:
 
 Use a row per tested configuration, not a promise derived from a manifest. These are release-level comparisons; a prose edit does not require a device run.
 
+For the M46 icon, Back, re-entry and cold reopen pilot, use [automated replay](classic-replay.md). It records exact pixels and ordered UI state. Keep the manual checks below for intermediate frames, transitions, gestures outside the script, sound, persistence and other paths.
+
 ### Isolated reference passes
 
 [reported] [ABI evidence](../architecture/rendering-live2d.md) §7.1 records x86 and armeabi-v7a native payloads for official classic 2.7.6 and modified v19. Start with a **proposed**, not qualified, disposable API 28 x86 AVD (AOSP image with 32-bit x86 support, portrait, 1080×1920, 420 dpi, zh-CN, font scale 1, animation scales 1, three-button navigation). Record actual resolved values, image revision, clock, time zone, GPU mode and refresh rate. If incompatible, retain that failure and try another separately authorized compatible image. A modern candidate-only pass cannot substitute for the matched comparison.
@@ -135,6 +137,8 @@ Repeat the [interaction cases](../../app/README.md#integrated-runtime-record) wi
 ## CI and evidence
 
 [verified] The [quality workflow](../../.github/workflows/quality.yml) runs on pull requests, pushes to `main` and manual dispatch. A newer run supersedes an older one for the same event and PR or ref. Read the job results for the **current revision**. A skipped job, canceled run or missing check supplies no evidence.
+
+Before running policy tests, install Pillow 12.3.0 on Python 3.10+ with `python -m pip install --only-binary=:all: Pillow==12.3.0`. See the [replay protocol](classic-replay.md) for the two checks that enforce the reference and the remaining coverage gaps.
 
 ### Reproduce a check
 

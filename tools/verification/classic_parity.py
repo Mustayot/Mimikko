@@ -273,7 +273,7 @@ def capture(device, track, apk, out, plan):
     (out / "record.json").write_bytes(encode(record) + b"\n")
     reference = plan["reference"]
     if reference is None:
-        print("Captured only. Pinned runtime comparison NOT_RUN.")
+        print("Captured. No additional fixed trace configured.")
         return 0
     if track == "l1":
         require(reference == record, "Reference replay changed")
@@ -295,6 +295,19 @@ def controls(state):
 
 def lost_controls(reference, base, candidate):
     return (controls(reference) & controls(base)) - controls(candidate)
+
+
+def lost_regions(before, after):
+    """Count formerly exact 64-pixel tiles inside the fixed portrait app area."""
+    width, height = before.size
+    total = 0
+    # The full-frame check still includes both system bars.
+    for y in range(64, height - 128, 64):
+        for x in range(0, width, 64):
+            box = (x, y, min(x + 64, width), min(y + 64, height - 128))
+            if before.crop(box).getbbox() is None and after.crop(box).getbbox() is not None:
+                total += 1
+    return total
 
 
 def gate(work, plan):
@@ -320,6 +333,10 @@ def gate(work, plan):
         masks[1].save(work / f"step-{i}-diff.png")
         counts = [m.histogram()[255] for m in masks]
         print(f"Step {i} changed pixels vs L1, base {counts[0]}, candidate {counts[1]}")
+        lost = lost_regions(*masks)
+        if lost and all(state[0] == "app" for state in states):
+            print(f"REGRESSION step {i} lost {lost} exact app regions")
+            regressions.add((i, "region"))
         if lost_controls(*states):
             print(f"REGRESSION step {i} lost a previously matched control")
             regressions.add((i, "control"))

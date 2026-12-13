@@ -1,0 +1,40 @@
+# Classic replay
+
+The [quality workflow](../../.github/workflows/quality.yml) tests two independent properties. Repository integrity checks the frozen APK identities, selected L1 resources, the zh-CN guide name and first-use preset groups. Classic replay measures a short sequence on three separate emulator installations. Neither job establishes full product acceptance.
+
+## Automated comparison
+
+The [plan](../../tests/parity/classic.json) starts with the MAIN/LAUNCHER intent (M46), Back, the same entry again and a force-stop followed by re-entry. These are four checkpoints, not an assertion that M143 or M144 was reached. The plan also supports integer pixel coordinates for `["tap", x, y]` and `["swipe", x1, y1, x2, y2, duration_ms]`. Append steps only after confirming safe destinations on all tracks. Never script consent, accounts, purchases or access to a personal installation.
+
+[Provisioning](../../tests/parity/replay.sh) requests the Android SDK license for the specific API 28 AOSP x86 image. Use the GitHub-hosted ephemeral runner for this authorized project only. [Each pass](../../tests/parity/offline.sh) creates a fresh AVD with no saved snapshot, starts the emulator and adb in a Linux network namespace with only loopback, disables guest Wi-Fi and mobile data, and installs one APK. Never forward ports, upload APKs or retain logs, XML, difference masks or screenshots as artifacts.
+
+The reference is always the SHA-256 pinned official 2.7.6. The other APKs come from the first parent of the tested merge and the tested merge itself. On a main push these are the previous and current trees. The [driver](../../tools/verification/classic_parity.py) verifies installed bytes and compares profile and plan digests. Each action settles for 1.5 seconds before UIAutomator and screencap sampling. This is a checkpoint test. It cannot measure intermediate animation, speech, touch latency, real-time lip sync or unscripted journeys.
+
+- A checkpoint includes full RGB pixels and a separate ordered UI projection. The projection maps each tested package to the same role and retains external package names, widget classes, bounds, text, descriptions, focus, enablement, selection and other interaction flags. Resource IDs and implementation package names need not coincide.
+- A newly lost match against L1 fails the job. Existing mismatches remain visible as DIFFERENT. For app-owned frames the check also protects every previously identical 64-pixel square between y=64 and the bottom 128 pixels. Full-frame checks still include the system bars. A missing or altered previously matching labeled or clickable app control also fails, even when the screen as a whole already differs. Successful execution with outstanding differences cannot qualify that screen.
+- Unknown profiles, missing evidence, bad commands, changed inputs, inconsistent traces or incomplete replay block the check. A system dialog describes only that dialog. Keep the underlying state BLOCKED. No exception is inferred from an unavailable service or a green run.
+- The optional fixed reference starts as `null`. CI always samples fresh L1. A separate fixed record must come from repeated, reviewed L1 captures of this exact protocol. Never substitute a candidate capture. The base check rejects step removal and replacement of a pinned record. Review changes to the workflow, scripts and tests together.
+
+## Private reproduction
+
+Use Python 3.10+, platform-tools on PATH and `python -m pip install --only-binary=:all: Pillow==12.3.0` for PNG decoding and pixel operations. Run the [host controls](../../tests/ci/test_classic_parity.py) with `python -B -m unittest discover -s tests/ci -p test_classic_parity.py -v`. No device is contacted by these tests.
+
+For exploratory checks follow the [isolation procedure](build-and-test.md#isolated-reference-passes) first. Use the same clean API 28 x86 snapshot at 1080 by 1920, 420 dpi, a known fallback Home and no personal data. Confirm host isolation and install exactly one verified APK per pass. Supply a fresh private directory outside the checkout. Replace the illustrative serial with the disposable emulator selector.
+
+```bash
+python tools/verification/classic_parity.py capture l1 --serial emulator-5554 --isolated --out "$PRIVATE/official"
+# Restore the clean snapshot and install only the candidate before continuing.
+python tools/verification/classic_parity.py capture candidate --serial emulator-5554 --isolated --apk app/build/outputs/apk/debug/app-debug.apk --out "$PRIVATE/candidate"
+python tools/verification/classic_parity.py compare "$PRIVATE/official" "$PRIVATE/candidate" --out "$PRIVATE/diff"
+```
+
+The pairwise command rechecks the evidence and fails on **any** difference. Each white mask pixel marks a changed RGB value. A black mask cannot clear a UI mismatch. The three-track gate additionally needs a fresh `base` capture under the same private root. Use `python tools/verification/classic_parity.py gate "$PRIVATE"`. Exit 1 reports a difference under the selected policy and 2 reports blocked or invalid input. Capture alone supplies evidence only.
+
+## Enforcement and review
+
+Require pull requests targeting main to be current and require Repository integrity, Standalone Home and Classic replay from GitHub Actions. Check the live ruleset independently of the workflow file. Preserve the [exception register](../research/classic-reference.md#exception-register) and obtain an explicit scoped decision for any proposed departure. Keep raw evidence private and record only sanitized checkpoint results and outstanding gaps in the PR.
+
+## Sources
+
+- [Reference inventory](../research/classic-reference.md), [product acceptance](../product/vision.md#acceptance) and [runtime evidence](build-and-test.md#product-runtime-evidence).
+- [Sensitive data policy](sensitive-data-policy.md), [replay implementation](../../tools/verification/classic_parity.py) and [workflow](../../.github/workflows/quality.yml).

@@ -28,7 +28,7 @@ class Policy(unittest.TestCase):
                 old = subprocess.check_output(["git", "show", parent + ":" + parity.PLAN])
                 parity.unchanged(parity.load_plan(old), plan)
         if plan["reference"] is None:
-            print("Runtime reference NOT_RUN. No observed match claimed.")
+            print("Fixed trace absent. Classic replay compares against fresh L1.")
 
     def test_individual_control_survives_a_different_screen(self):
         button = ["app", ["Button", "Save", "", "bounds", "true", "true"], []]
@@ -36,6 +36,16 @@ class Policy(unittest.TestCase):
         changed[1][4] = "false"
         self.assertTrue(parity.lost_controls(button, button, changed))
         self.assertFalse(parity.lost_controls(button, changed, button))
+
+    def test_pixel_loss_on_partially_matching_screens(self):
+        from PIL import Image
+
+        before = Image.new("L", (128, 256))
+        before.putpixel((0, 64), 255)
+        after = before.copy()
+        after.putpixel((100, 64), 255)
+        self.assertEqual(parity.lost_regions(before, after), 1)
+        self.assertEqual(parity.lost_regions(after, before), 0)
 
     def test_no_shell_or_out_of_bounds_input(self):
         for step in (["shell"], ["tap", -1, 4], ["tap", True, 4], ["swipe", 0, 0, 1, 1, 3001]):

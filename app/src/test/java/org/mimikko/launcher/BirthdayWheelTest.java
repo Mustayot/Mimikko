@@ -2,12 +2,39 @@ package org.mimikko.launcher;
 
 import static org.junit.Assert.*;
 
+import java.time.LocalDate;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.TimeZone;
 import org.junit.Test;
 
 public final class BirthdayWheelTest {
+    @Test public void profileStagesCivilFieldsWithoutSharingGuideOrPreviousDraft() {
+        LocalDate saved = LocalDate.of(2000, 1, 31);
+        BirthdayWheel first = new BirthdayWheel(saved, 2024);
+        assertEquals(saved, first.date());
+        first.release(Calendar.MONTH, 1, -20, 20);
+        assertEquals(LocalDate.of(2000, 2, 29), first.date());
+        first.select(Calendar.YEAR, 1900);
+        assertEquals(LocalDate.of(1900, 2, 28), first.date());
+        // Cancel is a discarded draft. Opening again reads the unchanged owner value.
+        BirthdayWheel second = new BirthdayWheel(saved, 2024);
+        assertEquals(saved, second.date());
+        second.select(LocalDate.of(1994, 12, 31));
+        assertEquals(31, second.value(Calendar.DAY_OF_MONTH));
+        assertEquals(LocalDate.of(1900, 2, 28), first.date());
+        second.select(Calendar.YEAR, 2030);
+        assertEquals(LocalDate.of(2024, 12, 31), second.date());
+    }
+
+    @Test public void profileUsesSevenRowsInTheInsetModalNotFiveGuideRows() {
+        BirthdayWheel pending = new BirthdayWheel(LocalDate.of(2024, 3, 6), 2024);
+        assertEquals(7, pending.rows());
+        assertEquals(143, pending.height(22, 12, 220));
+        assertEquals(220, pending.height(48, 12, 220));
+        assertEquals(20, pending.height(22, 12, 220) / pending.rows());
+    }
+
     @Test public void dayFollowsTheLastValidDateAndRehydratesAfterBack() {
         GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024, 0, 31), "A");
         for (int i = 0; i < 3; i++) guide.next("", false, 0);
@@ -155,8 +182,11 @@ public final class BirthdayWheelTest {
     }
 
     @Test public void cylinderUsesMeasuredMetricsAndFadesFromTheBaseline() {
-        assertEquals(100, BirthdayWheel.height(22, 12, 120));
-        assertEquals(120, BirthdayWheel.height(30, 12, 120));
+        BirthdayWheel guide = new BirthdayWheel(
+                new GuidePresenter(new GregorianCalendar(2000, 0, 31), "A"), 2024);
+        assertEquals(5, guide.rows());
+        assertEquals(100, guide.height(22, 12, 120));
+        assertEquals(120, guide.height(30, 12, 120));
         assertEquals(0f, BirthdayWheel.angle(0, 60), 0.001f);
         assertEquals(-30f, BirthdayWheel.angle(20, 60), 0.001f);
         assertEquals(90f, BirthdayWheel.angle(-80, 60), 0.001f);

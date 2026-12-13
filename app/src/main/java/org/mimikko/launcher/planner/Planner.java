@@ -57,7 +57,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 3);
+        super(context, "planner.db", null, 5);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
@@ -68,11 +68,11 @@ final class Planner extends SQLiteOpenHelper {
                 + "version INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, "
                 + "due INTEGER NOT NULL, state TEXT NOT NULL, "
                 + "template TEXT, week INTEGER NOT NULL DEFAULT 0, "
-                + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0)");
+                + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0, todo_document TEXT, note_document TEXT)");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || oldVersion > 2 || newVersion != 3) {
+        if (oldVersion < 1 || oldVersion > 4 || newVersion != 5) {
             throw new IllegalStateException("Unknown journal version");
         }
         if (oldVersion == 1) {
@@ -80,8 +80,13 @@ final class Planner extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE entries ADD COLUMN template TEXT");
             db.execSQL("ALTER TABLE entries ADD COLUMN week INTEGER NOT NULL DEFAULT 0");
         }
-        db.execSQL("ALTER TABLE entries ADD COLUMN snooze_until INTEGER NOT NULL DEFAULT 0");
-        db.execSQL("ALTER TABLE entries ADD COLUMN alert_open INTEGER NOT NULL DEFAULT 0");
+        if (oldVersion <= 2) {
+            db.execSQL("ALTER TABLE entries ADD COLUMN snooze_until INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE entries ADD COLUMN alert_open INTEGER NOT NULL DEFAULT 0");
+        }
+        // NULL remains literal legacy text. No eager conversion, including JSON-looking bodies.
+        if (oldVersion <= 3) db.execSQL("ALTER TABLE entries ADD COLUMN todo_document TEXT");
+        db.execSQL("ALTER TABLE entries ADD COLUMN note_document TEXT");
     }
 
     synchronized List<Reminder> entries() {
@@ -99,6 +104,45 @@ final class Planner extends SQLiteOpenHelper {
             }
         }
         return entries;
+    }
+
+    synchronized NoteDocument readNote(Reminder item) {
+        if (item.kind != Reminder.Kind.NOTE) throw new IllegalArgumentException();
+        try (Cursor row = getReadableDatabase().rawQuery(
+                "SELECT note_document FROM entries WHERE id=? AND version=?", key(item))) {
+            if (!row.moveToNext()) throw new StaleEdit();
+            String encoded = row.getString(0);
+            return encoded == null ? NoteDocument.plain(item.text) : NoteDocument.decode(encoded);
+        }
+    }
+
+    synchronized Reminder saveNote(Reminder old, NoteDocument doc) {
+        if (old != null && old.kind != Reminder.Kind.NOTE) throw new IllegalArgumentException();
+        String title = doc.title();
+        long version = old == null ? 1 : old.version + 1;
+        Reminder next = new Reminder(old == null ? 0 : old.id, version, Reminder.Kind.NOTE, title, 0, LOCAL);
+        long id = write(old, next, doc.encode());
+        return new Reminder(id, version, Reminder.Kind.NOTE, title, 0, LOCAL);
+    }
+
+    synchronized TodoDocument readTodo(Reminder item) {
+        if (item.kind != Reminder.Kind.TODO) throw new IllegalArgumentException();
+        try (Cursor row = getReadableDatabase().rawQuery(
+                "SELECT todo_document FROM entries WHERE id=? AND version=?", key(item))) {
+            if (!row.moveToNext()) throw new StaleEdit();
+            String json = row.getString(0);
+            return json == null ? TodoDocument.legacy(item) : TodoCodec.decode(item.text, json);
+        }
+    }
+
+    synchronized Reminder saveTodo(Reminder old, TodoDocument doc) {
+        if (old != null && old.kind != Reminder.Kind.TODO) throw new IllegalArgumentException();
+        String title = doc.displayTitle();
+        String document = TodoCodec.encode(doc);
+        long version = old == null ? 1 : old.version + 1;
+        Reminder next = new Reminder(old == null ? 0 : old.id, version, Reminder.Kind.TODO, title, 0, LOCAL);
+        long id = write(old, next, document);
+        return new Reminder(id, version, Reminder.Kind.TODO, title, 0, LOCAL);
     }
 
     synchronized void save(Reminder old, Reminder.Kind kind, String body, long due, boolean done) {
@@ -128,6 +172,10 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private void write(Reminder old, Reminder next) {
+        write(old, next, null);
+    }
+
+    private long write(Reminder old, Reminder next, String document) {
         if (next.text.trim().isEmpty() || next.text.length() > 1024
                 || (next.state == WAITING && next.week == 0 && next.deliveryTime() <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
@@ -135,6 +183,9 @@ final class Planner extends SQLiteOpenHelper {
         ContentValues row = new ContentValues();
         row.put("kind", next.kind.name());
         row.put("body", next.text);
+        if (document != null) {
+            row.put(next.kind == Reminder.Kind.NOTE ? "note_document" : "todo_document", document);
+        }
         row.put("due", Reminder.timed(next.kind) ? next.due : 0);
         row.put("version", next.version);
         row.put("state", next.state.name());
@@ -158,6 +209,7 @@ final class Planner extends SQLiteOpenHelper {
         if (next.state == WAITING) {
             for (Reminder item : entries()) if (item.id == id) request(item);
         }
+        return id;
     }
 
     synchronized void delete(Reminder item) {

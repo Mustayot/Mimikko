@@ -4,6 +4,7 @@ import static org.junit.Assert.*;
 
 import java.util.Calendar;
 import java.util.GregorianCalendar;
+import java.util.TimeZone;
 import org.junit.Test;
 
 public final class BirthdayWheelTest {
@@ -41,7 +42,7 @@ public final class BirthdayWheelTest {
         GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2000, 0, 31), "A");
         for (int i = 0; i < 3; i++) guide.next("", false, 0);
         BirthdayWheel wheel = new BirthdayWheel(guide, 2024);
-        wheel.release(Calendar.MONTH, 1, BirthdayWheel.snap(-17, 20, -220, 0), 20);
+        wheel.release(Calendar.MONTH, 1, BirthdayWheel.snap(-17, -17, 20, -220, 0), 20);
         // The native editor reads this same calendar even before the first scroll frame.
         assertEquals(1, guide.birthday().get(Calendar.MONTH));
         assertEquals(29, guide.birthday().get(Calendar.DAY_OF_MONTH));
@@ -56,6 +57,61 @@ public final class BirthdayWheelTest {
         wheel.release(Calendar.YEAR, 2000, 2000, 20);
         assertEquals(1900, wheel.value(Calendar.YEAR));
         assertEquals(28, wheel.value(Calendar.DAY_OF_MONTH));
+    }
+
+    @Test public void dhakaClockGapDoesNotRewriteCivilDate() {
+        checkDate("Asia/Dhaka", 2009, Calendar.JUNE, 19, "2009年06月19日");
+    }
+
+    @Test public void nuukClockGapDoesNotRewriteCivilDate() {
+        checkDate("America/Nuuk", 2024, Calendar.MARCH, 30, "2024年03月30日");
+    }
+
+    @Test public void skippedDayDoesNotRewriteCivilDate() {
+        checkDate("Pacific/Kiritimati", 1994, Calendar.DECEMBER, 31, "1994年12月31日");
+    }
+
+    private static void checkDate(String zone, int year, int month, int day, String expected) {
+        TimeZone local = TimeZone.getTimeZone(zone);
+        assertEquals(zone, local.getID());
+        Calendar now = new GregorianCalendar(local);
+        now.clear();
+        now.set(2025, Calendar.JULY, 15, 23, 30);
+        GuidePresenter guide = new GuidePresenter(now, "A");
+        assertEquals(15, guide.birthday().get(Calendar.DAY_OF_MONTH));
+        for (int i = 0; i < 3; i++) guide.next("", false, 0);
+        BirthdayWheel wheel = new BirthdayWheel(guide, 2025);
+        wheel.select(Calendar.YEAR, year);
+        wheel.select(Calendar.MONTH, month + 1);
+        wheel.select(Calendar.DAY_OF_MONTH, day);
+        assertEquals(day, wheel.value(Calendar.DAY_OF_MONTH));
+        guide.next("", false, 0);
+        assertTrue(guide.back());
+        Calendar selected = guide.birthday();
+        assertEquals(year, selected.get(Calendar.YEAR));
+        assertEquals(month, selected.get(Calendar.MONTH));
+        assertEquals(day, selected.get(Calendar.DAY_OF_MONTH));
+        guide.setBirthday(year, month, day); // Same field callback as the native editor.
+        guide.next("", false, 0);
+        guide.next("A", false, 0);
+        guide.select(false);
+        guide.next("", false, 0);
+        guide.next("", false, 0);
+        assertTrue(guide.finish(5000, (name, career, date) -> assertEquals(expected, date)));
+    }
+
+    @Test public void invalidEditorDatesLeaveTheLastValidChoiceIntact() {
+        GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2000, 1, 29), "A");
+        for (int[] date : new int[][] {{1900, 1, 29}, {2024, 1, 30}, {2024, -1, 1},
+                {2024, 12, 1}, {2024, 5, 0}}) {
+            try {
+                guide.setBirthday(date[0], date[1], date[2]);
+                fail("Invalid date was accepted");
+            } catch (IllegalArgumentException expected) {
+                assertEquals(2000, guide.birthday().get(Calendar.YEAR));
+                assertEquals(29, guide.birthday().get(Calendar.DAY_OF_MONTH));
+            }
+        }
     }
 
     @Test public void boundariesNeverWrapAndCurrentYearIncludesDecember() {
@@ -74,12 +130,28 @@ public final class BirthdayWheelTest {
     }
 
     @Test public void symmetricSnapKeepsHalfStepsAndClipsBothEdges() {
-        assertEquals(0, BirthdayWheel.snap(10, 20, -40, 60));
-        assertEquals(0, BirthdayWheel.snap(-10, 20, -40, 60));
-        assertEquals(20, BirthdayWheel.snap(11, 20, -40, 60));
-        assertEquals(-20, BirthdayWheel.snap(-11, 20, -40, 60));
-        assertEquals(60, BirthdayWheel.snap(400, 20, -40, 60));
-        assertEquals(-40, BirthdayWheel.snap(-400, 20, -40, 60));
+        assertEquals(0, BirthdayWheel.snap(10, 10, 20, -40, 60));
+        assertEquals(0, BirthdayWheel.snap(-10, -10, 20, -40, 60));
+        assertEquals(20, BirthdayWheel.snap(11, 11, 20, -40, 60));
+        assertEquals(-20, BirthdayWheel.snap(-11, -11, 20, -40, 60));
+        assertEquals(60, BirthdayWheel.snap(400, 400, 20, -40, 60));
+        assertEquals(-40, BirthdayWheel.snap(-400, -400, 20, -40, 60));
+    }
+
+    @Test public void reverseFlingUsesTheDragSignNotTheProjectedSign() {
+        GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024, 5, 15), "A");
+        BirthdayWheel wheel = new BirthdayWheel(guide, 2024);
+        int june = wheel.value(Calendar.MONTH);
+        wheel.release(Calendar.MONTH, june, BirthdayWheel.snap(20, -32, 20, -120, 100), 20);
+        assertEquals(6, wheel.value(Calendar.MONTH));
+        assertEquals(0, BirthdayWheel.snap(-20, 32, 20, -120, 100));
+        assertEquals(0, BirthdayWheel.snap(0, -32, 20, -120, 100));
+        assertEquals(-40, BirthdayWheel.snap(-20, -32, 20, -120, 100));
+        assertEquals(40, BirthdayWheel.snap(20, 32, 20, -120, 100));
+        for (int offset = -120; offset <= 100; offset++) {
+            int nearest = Integer.signum(offset) * ((Math.abs(offset) + 9) / 20) * 20;
+            assertEquals(nearest, BirthdayWheel.snap(offset, offset, 20, -120, 100));
+        }
     }
 
     @Test public void cylinderUsesMeasuredMetricsAndFadesFromTheBaseline() {

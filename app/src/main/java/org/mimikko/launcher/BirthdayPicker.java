@@ -22,6 +22,7 @@ import android.widget.TextView;
 import com.android.launcher3.R;
 
 import java.util.Calendar;
+import java.util.GregorianCalendar;
 import java.util.function.Supplier;
 
 /** Provisional M143.3 wheel with a native, editable alternative in the same form. */
@@ -34,7 +35,7 @@ final class BirthdayPicker extends HorizontalScrollView {
     BirthdayPicker(Context context, GuidePresenter guide, Supplier<DatePicker> editor) {
         super(context);
         this.editor = editor;
-        wheel = new BirthdayWheel(guide, Calendar.getInstance().get(Calendar.YEAR));
+        wheel = new BirthdayWheel(guide, new GregorianCalendar().get(Calendar.YEAR));
         row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER);
         row.setMotionEventSplittingEnabled(false);
@@ -222,9 +223,9 @@ final class BirthdayPicker extends HorizontalScrollView {
             int high = (origin - wheel.min(field)) * step;
             if (Math.abs(velocity) > input.getScaledMinimumFlingVelocity()) {
                 scroll.fling(0, offset, 0, velocity, 0, 0, low, high);
-                scroll.setFinalY(BirthdayWheel.snap(scroll.getFinalY(), step, low, high));
+                scroll.setFinalY(BirthdayWheel.snap(offset, scroll.getFinalY(), step, low, high));
             } else {
-                int target = BirthdayWheel.snap(offset, step, low, high);
+                int target = BirthdayWheel.snap(offset, offset, step, low, high);
                 scroll.startScroll(0, offset, 0, target - offset);
             }
             // Commit the bounded target before navigation can remove the view.

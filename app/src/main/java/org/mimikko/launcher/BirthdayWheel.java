@@ -56,10 +56,11 @@ final class BirthdayWheel {
         return Math.min(limit, (int) (2 * arc / Math.PI));
     }
 
-    static int snap(int offset, int step, int min, int max) {
-        int remainder = offset % step;
-        int result = offset - remainder;
-        if (Math.abs(remainder) > step / 2) result += Integer.signum(remainder) * step;
+    static int snap(int drag, int projected, int step, int min, int max) {
+        int remainder = projected % step;
+        int result = projected - remainder;
+        // L3 WheelPicker.o(I) uses the current drag sign even when a fling crosses zero.
+        if (Math.abs(remainder) > step / 2) result += drag < 0 ? -step : step;
         return Math.max(min, Math.min(max, result));
     }
 

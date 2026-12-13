@@ -19,6 +19,19 @@
 
 [unverified] Device runs, fresh L3 signer verification and screen captures: NOT_RUN. No Android emulator, adb or KVM device was available on the local verification host. Historical observations and static evidence do not fill these slots. Only authorized private inspection is in scope; file presence does not establish permission for use in a build, local deployment or distribution.
 
+## First-run resource comparison
+
+[verified, L1 and L3 static] [#51](https://github.com/Mustayot/Mimikko/pull/51) checks the pinned packages directly with Build Tools 35.0.0. Run `python -B -m unittest discover -s tests/ci -p 'test_reference*.py' -v` in a full checkout with the [SDK prerequisites](../development/build-and-test.md#isolated-reference-passes). Require the SDK cases to run, not skip. The [resource check](../../tests/ci/test_reference_resources.py) binds numeric IDs to the frozen public table, follows each package's actual XML path and compares ordered element trees and typed attributes. It ignores source lines, redundant raw spellings and names on attributes already identified by numeric ID. It does not compare media bytes, resolve styles transitively or prove which resources execute.
+
+| Key | Pinned resource result | Candidate at [7642882](https://github.com/Mustayot/Mimikko/commit/764288276278c0a94df8efaf2d243b7342673c48) and retest |
+| --- | --- | --- |
+| M143.0–7, #40/#33 | Default-only ez, er, et, es, ex, ey, eu, ew, host b0, button hv, frame list qk and fade a2 agree. Order here is L3 code order, not L1 observation. | [Provisional controls](first-run-recovery.md#guide-layout-recovery), no original artwork. Compare real order, transitions, field limits and rendering. |
+| M143.4, #40 | **Different**: a8k has one unqualified value. L1 is the public product name (four UTF-16 units); L3 has nine units. The ex layout agrees, including the eight-unit edit limit. | zh-CN starts from L3 and clips on entry; the unqualified candidate uses its English name. Neither is the L1 default. Recheck initial field, cursor, edits, confirmation and persisted name on a clean profile. |
+| M144, #40/#33 | az agrees at default and v21, including v21 progress tints. Across guide, preparation and folders 23 of the 24 selected scalar entries match including configurations. Only a8k differs. | Preparation unavailable; XML cannot establish that an image, progress, retry or success appears. |
+| P3.grid and F, #12 | g and h are default-only and match, including the [six profiles](workspace-parity.md#profile-and-layout-selection), F coordinates and order. | All eight groups and 119 normalized component keys agree with ClassicPresets. Grid selection, handler resolution, compaction, bound placement and cold reopen remain unverified. |
+
+Runtime NOT_RUN on all three tracks; paired fidelity BLOCKED. The following broader L3 leads remain provisional outside those exact checks.
+
 ## Static inventory
 
 The [surface index](classic-surfaces.md) gives stable, individual keys for the patched manifest, settings, menu controls, public and private resources and service declarations. These leads include journeys absent from the candidate matrix. Verify against L1 before treating any as original. A static key can lead to many screens or none; discover unmapped states independently.

@@ -32,6 +32,7 @@ SCALARS = ("integer/ac", "integer/ab", "dimen/dt", "dimen/dc", "dimen/dk", "dime
            "string/h7", "string/h9", "string/a8k", "string/tl", "string/a2m", "string/um", "string/y2",
            "string/r5", "string/r2", "string/r8", "string/r3",
            "string/r7", "string/r_", "string/r6", "string/r4",
+           "dimen/hq", "dimen/hr", "dimen/hm", "dimen/hn",
            "dimen/da", "string/ph", "string/g5", "string/g6", "string/g7", "string/g8",
            "string/g9", "string/fd", "string/sm", "string/sz", "string/tk", "string/a9q")
 

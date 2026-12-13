@@ -139,18 +139,19 @@ final class ScheduleCalendar {
         @Override public void onBindViewHolder(Page holder, int position) {
             holder.content.removeAllViews();
             if (strip) {
-                for (int i = 0; i < 7; i++) dayTab(holder.content, 7 * position + i);
+                for (int i = 0; i < 7; i++) dayTab(holder, 7 * position + i, i);
             } else {
-                if (holder.bound != position) holder.itemView.scrollTo(0, 0);
-                holder.bound = position;
-                rows.accept(holder.content, pages.date(position));
+                LocalDate date = pages.date(position);
+                if (!date.equals(holder.boundDate)) holder.itemView.scrollTo(0, 0);
+                holder.boundDate = date;
+                rows.accept(holder.content, date);
             }
         }
     }
 
     private static final class Page extends RecyclerView.ViewHolder {
         final LinearLayout content;
-        int bound = RecyclerView.NO_POSITION;
+        LocalDate boundDate;
 
         Page(View view, LinearLayout content) {
             super(view);
@@ -158,7 +159,7 @@ final class ScheduleCalendar {
         }
     }
 
-    private void dayTab(LinearLayout week, int index) {
+    private void dayTab(Page holder, int index, int cell) {
         LocalDate day = pages.date(index);
         boolean selected = pages.selected() == index;
         boolean tasks = hasTasks.test(day);
@@ -169,7 +170,11 @@ final class ScheduleCalendar {
         tab.setSelected(selected);
         String description = fullDate.format(day);
         tab.setContentDescription(tasks ? activity.getString(R.string.roster_marked_day, description) : description);
-        tab.setOnClickListener(v -> select(index, true));
+        tab.setOnClickListener(v -> {
+            if (v.getParent() != holder.content) return;
+            int week = holder.getAdapterPosition();
+            if (week != RecyclerView.NO_POSITION) select(7 * week + cell, true);
+        });
         TextView weekday = new TextView(activity);
         weekday.setText(labels[index % 7]);
         weekday.setTextSize(13);
@@ -186,7 +191,7 @@ final class ScheduleCalendar {
         mark.setBackground(circle(Color.WHITE));
         mark.setVisibility(tasks ? View.VISIBLE : View.INVISIBLE);
         tab.addView(mark, dp(4), dp(4));
-        week.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
+        holder.content.addView(tab, new LinearLayout.LayoutParams(0, -1, 1));
     }
 
     private GradientDrawable circle(int color) {

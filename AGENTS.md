@@ -34,6 +34,8 @@ See [ADR 0007](docs/decisions/0007-reconstruction-work-layout.md) and [ADR 0009]
 
 Use the [build and test matrix](docs/development/build-and-test.md). Prefer targeted checks backed by a combined-tree review. Run the baseline comparison when changing build inputs or packaging. For new source, compile and test the affected behavior, and record whether device testing occurred. A skipped or unavailable check is not a pass.
 
+For every changed interaction, identify which [classic replay](docs/development/classic-replay.md) checkpoints cover it and list uncovered states in the PR. Keep observed expectations tied to the pinned official sample. Never regenerate them from the current implementation. Preserve existing assertions and add negative controls when changing the comparator. A first-run smoke run cannot qualify other journeys.
+
 ## 6. Evidence and documentation
 
 Write active engineering work, code comments, issues, PRs and handoffs in English. Direct maintainer communication may use their preferred language. Follow the [documentation policy](docs/development/documentation-style.md); retain evidence grades for material technical claims and the scope of historical measurements. Do not invent numbers or promote static inference to runtime observation.

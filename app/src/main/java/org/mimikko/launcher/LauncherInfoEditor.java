@@ -31,7 +31,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     private final Button career;
     private final Button birthday;
     private GuidePresenter.Career role;
-    private LocalDate date;
+    private LauncherInfo.Birthday selectedDay;
     private AlertDialog prompt;
     private boolean saving;
 
@@ -62,7 +62,9 @@ public final class LauncherInfoEditor extends AlertDialog {
         this.worker = worker;
         this.initial = initial;
         role = initial.career;
-        date = initial.date;
+        LocalDate date = initial.date;
+        selectedDay = new LauncherInfo.Birthday(date, context.getString(R.string.guide_chosen_date,
+                date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
         setCanceledOnTouchOutside(false);
         setTitle(R.string.launcher_info);
         View content = View.inflate(getContext(), R.layout.launcher_info, null);
@@ -101,7 +103,7 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     private void back() {
         if (saving) return;
-        if (!initial.changed(name.getText().toString(), role, date)) {
+        if (!initial.changed(name.getText().toString(), role, selectedDay.date)) {
             dismiss();
             return;
         }
@@ -119,9 +121,7 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     private void render() {
         career.setText(getContext().getString(R.string.launcher_info_role, roles()[role.ordinal()]));
-        String day = getContext().getString(R.string.guide_chosen_date, date.getYear(),
-                date.getMonthValue(), date.getDayOfMonth());
-        birthday.setText(getContext().getString(R.string.launcher_info_day, day));
+        birthday.setText(getContext().getString(R.string.launcher_info_day, selectedDay.label));
     }
 
     private void chooseRole() {
@@ -141,7 +141,8 @@ public final class LauncherInfoEditor extends AlertDialog {
         picker.setMaxDate(new GregorianCalendar(Year.now().getValue(), Calendar.DECEMBER, 31)
                 .getTimeInMillis());
         // An untouched editor must not normalize a non-existent local day to a different date.
-        LocalDate[] pending = {date};
+        LocalDate date = selectedDay.date;
+        LocalDate[] pending = {null};
         picker.init(date.getYear(), date.getMonthValue() - 1, date.getDayOfMonth(),
                 (view, y, m, d) -> pending[0] = LocalDate.of(y, m + 1, d));
         prompt = new Builder(getContext()).setTitle(R.string.guide_date)
@@ -149,7 +150,8 @@ public final class LauncherInfoEditor extends AlertDialog {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     picker.clearFocus();
-                    date = pending[0];
+                    selectedDay = selectedDay.confirm(pending[0],
+                            getContext().getResources().getConfiguration().getLocales().get(0));
                     render();
                 }).show();
     }
@@ -163,7 +165,7 @@ public final class LauncherInfoEditor extends AlertDialog {
             return;
         }
         GuidePresenter.Career selected = role;
-        LocalDate chosen = date;
+        LocalDate chosen = selectedDay.date;
         setSaving(true);
         Handler main = new Handler(Looper.getMainLooper());
         worker.execute(() -> {

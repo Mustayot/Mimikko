@@ -9,12 +9,14 @@ public final class SharedPreferences {
     public int applies;
     public int getInt(String k, int value) { return (Integer) data.getOrDefault(k, value); }
     public boolean getBoolean(String k, boolean value) { return (Boolean) data.getOrDefault(k, value); }
+    public Map<String, ?> getAll() { return new LinkedHashMap<>(data); }
     public Editor edit() { return new Editor(); }
     public final class Editor {
         private final Map<String, Object> changes = new LinkedHashMap<>();
         public Editor putString(String k, String v) { changes.put(k, v); return this; }
         public Editor putInt(String k, int v) { changes.put(k, v); return this; }
         public Editor putBoolean(String k, boolean v) { changes.put(k, v); return this; }
+        public boolean commit() { apply(); return true; }
         public void apply() {
             applies++;
             data.putAll(changes);

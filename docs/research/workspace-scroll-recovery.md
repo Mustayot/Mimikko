@@ -1,0 +1,38 @@
+# Workspace scroll effect recovery
+
+[Partial #14](https://github.com/Mustayot/Mimikko/issues/14) with [#12](https://github.com/Mustayot/Mimikko/issues/12) and [#33](https://github.com/Mustayot/Mimikko/issues/33). **M150 → M165 / K25 and K27.** PROVISIONAL L3 source recovery. L1 defaults UNKNOWN. L1, L3 and candidate Android NOT_RUN.
+
+## Descriptor trace
+
+| L3 source | Recovered behavior | Candidate |
+| --- | --- | --- |
+| `Ldef/axk;->abU()V`, `afc()V`, `afT()V`; `Ldef/bae;->amJ()Z` | The screen selects one effect and independently toggles effects on the assistant/character page. Read fallbacks are Classic (0) and false. Arrays pair labels with IDs in XML order, but `SparseArray.valueAt` enumerates ascending IDs | Overview → Desktop settings → Scroll settings. Same seven options, read defaults, immediate changed choice or Cancel; keep preferences local. The screen uses a native dialog/control, not a skin import |
+| `Lcom/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace;->bs(Landroid/view/View;)V`, `amr()Z`, `amq()Z`, `bt(Landroid/view/View;)V` | Transform each page with `(scrollX + workspaceWidth / 2 − pageCenter) / pageWidth`. Normal Workspace only. Do not effect across service ID −1001; assistant/character ID 1000 checks the toggle | Preserves semantic identities via HomePages, not historic database IDs. Apply only during ordinary horizontal motion with no overview, switch, layout rebind or drag. Exclude service and temporary pages. If the companion toggle is off, a swipe involving that page keeps stock behavior |
+| `Ldef/bae;->lT(I)Ldef/azt;` and `Ldef/azt;->bv(Landroid/view/View;)V` | Dispatch by effect ID. Renderer resets alpha, translation, rotation, scale and pivots during effect changes | WorkspacePageEffects captures the launcher-owned starting pose and restores it at an offscreen edge, settle, detached page, layout/overview transition or choice change. Preserve unrelated alpha, camera and geometry rather than hard-resetting another animation. API 28+ also restores an implicit pivot; API 27 restores its saved coordinates using public setters |
+| `Lcom/android/launcher3/PagedView;->a(IIIZLandroid/animation/TimeInterpolator;)V`, `MimikkoWorkspace;->lZ()Z`, `ma()V`, `ams()V`, `PagedView$a;->getInterpolation(F)F` | Apply the selected easing and cap, `min(requested, GM)`, only when the effect has nonzero tension and no explicit interpolator. The quintic curve is used with zero tension | Bounce, Wheel and Rotate use their own curve and cap for eligible ordinary snaps. Stack declares 270 ms but its zero tension does not reach this cap. Keep immediate snaps, custom interpolators, overview and other exclusions stock. The independent Fast page override still applies when explicitly enabled |
+
+## Recoverable effect math
+
+| ID, label | L3 method owner for `a(FLandroid/view/View;)V` | Effect |
+| --- | --- | --- |
+| 0 Classic | `Ldef/azu;` | Unmodified motion |
+| 1 Bounce | `Ldef/baa;` | No page transform; 1.3 tension, 400 ms cap |
+| 2 Fade | `Ldef/azv;` | For magnitude up to 1, alpha is `0.3 + 0.7 × (1 − abs(progress))` |
+| 3 Wheel | `Ldef/baf;` | Bottom-center pivot, `−30 × progress` planar degrees, 1280 dp camera; 1.3 tension, 300 ms cap |
+| 4 Cube | `Ldef/azw;` | Hinge at the physical edge facing the direction of motion, `−90 × progress` vertical rotation |
+| 7 Stack | `Ldef/bad;` | Positive progress below 1 only; alpha `1 − progress`, scale `0.6 + 0.4 × alpha`, X offset responds to scale |
+| 8 Rotate | `Ldef/bac;` | Center pivot, translation `pageWidth × progress`, alpha `1 − abs(progress)`, `−90 × progress` vertical rotation; 1.3 tension, 330 ms cap |
+
+Cube and Rotate use the L3 display-density camera formula. Verify actual viewport and rendering rather than treating formulas as visual acceptance. The candidate uses the stock launcher render layer, status bar, overscroll geometry and accessibility system. The timing and viewport positions in this table are source behavior, not Android measurements.
+
+## Validation and replay
+
+- [Trajectory/eligibility tests](../../app/src/test/java/com/android/launcher3/WorkspaceMotionTest.java): six host tests cover exact effect IDs, both progress signs, nominal caps and short requests, overshoot and endpoints, all transform families and offscreen/settled identity.
+- JDK 21 host Android doubles compiled the real settings and page effect classes plus the staged Workspace dispatch/duration/gating methods. Four cases cover default, chooser cancel/no-op, persisted reopen and toggle; actual controller draw and reset including prior alpha, camera and pivot; companion/service/overview exclusion; and target duration, immediate and explicit interpolator precedence. This is not a real Android UI/rendering run.
+- Repeat from Overview → Desktop settings → Scroll settings on an isolated API 27 and current image. Inspect slow swipes, flings, reversed/canceled movement, snap to the same page and snap across multiple pages. Compare regular → regular separately from entering/exiting service and companion with its switch on/off. Check clean resumption after rotation, background, cold reopen, overview and widget drag. Sample centered, half-travel and beyond-edge frames on two display widths/densities; time complete snaps against requested duration. Record remaining native differences in separate L1 and L3 passes.
+
+## Sources
+
+- [Settings fragment](../../archived/decoded/smali_classes3/def/axk.smali), [indexed Java](../../reference/source/def/ScrollSettingFragment.java), [selector](../../archived/decoded/smali_classes3/def/bae.smali), [workspace application](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.smali).
+- `archived/decoded/smali_classes3/def/`: `azt.smali`, `azu.smali`, `baa.smali`, `azv.smali`, `baf.smali`, `azw.smali`, `bad.smali`, `bac.smali`. `archived/decoded/smali/com/android/launcher3/`: `PagedView.smali` and `PagedView$a.smali`.
+- `archived/decoded/res/values/arrays.xml` entries `r` and `s`; `strings.xml` aliases `a5a`, `a5c`, `a5d`, `a9r`, `aau` through `ab0`. Android [View API 27→28](https://developer.android.com/sdk/api_diff/28/changes/android.view.View) for pivot reset support.

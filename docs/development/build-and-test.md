@@ -140,6 +140,8 @@ Repeat the [interaction cases](../../app/README.md#integrated-runtime-record) wi
 
 Before running policy tests, install Pillow 12.3.0 on Python 3.10+ with `python -m pip install --only-binary=:all: Pillow==12.3.0`. See the [replay protocol](classic-replay.md) for the two checks that enforce the reference and the remaining coverage gaps.
 
+For an already retryable Launcher3 archive HTTP failure, [input preparation](../../tools/build/prepare_home.py) makes at most one more request to the same URL. Its wait is the greater of a random 2–5 seconds and a valid [Retry-After](https://www.rfc-editor.org/rfc/rfc9110.html#section-10.2.3) delay (seconds or HTTP date). A missing or malformed value uses the random wait. Multiple values or a wait over 30 seconds stop retrieval rather than retrying early. Other inputs and non-HTTP errors keep their existing retry policy.
+
 ### Reproduce a check
 
 Use a clean, complete Git checkout. Start at the repository root with Python 3.9+ and Git. The last two commands require Windows PowerShell 5.1; the final command also needs `JAVA_HOME` set to JDK 17 and network access on the first run unless the verified jar is in the ignored tool cache.

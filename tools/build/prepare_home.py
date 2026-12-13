@@ -1,16 +1,20 @@
 """Materialize the pinned Launcher3 variant without committing tool archives or generated Java."""
 
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from enum import Enum
 import hashlib
 from http.client import HTTPException, IncompleteRead
 from pathlib import Path, PurePosixPath
 import platform
+from random import uniform
+import re
 import shutil
 import socket
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
-from time import sleep
+from time import sleep, time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
@@ -58,9 +62,49 @@ def fetch(url, stage):
         except (OSError, HTTPException) as error:
             if isinstance(error, HTTPError) and error.fp is not None:
                 error.close()
-            if not first_attempt or not is_transient(error):
+            delay = retry_delay(stage, error) if first_attempt and is_transient(error) else None
+            if delay is None:
                 raise PinnedInputFetchError(stage.value) from None
-            sleep(1)
+            sleep(delay)
+
+
+MAX_SOURCE_WAIT = 30
+
+
+def retry_delay(stage, error):
+    """Delay the one allowed retry, or decline it instead of retrying too early."""
+    if stage is not InputStage.SOURCE or not isinstance(error, HTTPError):
+        return 1
+    # RFC 9110 section 10.2.3: delay-seconds or HTTP-date. Keep simultaneous
+    # cold builds from immediately repeating the same archive request together.
+    floor = uniform(2, 5)
+    headers = error.headers
+    if not headers:
+        return floor
+    if hasattr(headers, "get_all") and len(headers.get_all("Retry-After", [])) > 1:
+        return None
+    value = headers.get("Retry-After", "").strip(" \t")
+    if value.isascii() and value.isdecimal():
+        digits = value.lstrip("0") or "0"
+        if len(digits) > len(str(MAX_SOURCE_WAIT)):
+            return None
+        seconds = int(digits)
+    elif re.fullmatch(r"(?:[A-Za-z]{3}, \d{2} [A-Za-z]{3} \d{4} \d{2}:\d{2}:\d{2} GMT"
+                      r"|[A-Za-z]{6,9}, \d{2}-[A-Za-z]{3}-\d{2} \d{2}:\d{2}:\d{2} GMT"
+                      r"|[A-Za-z]{3} [A-Za-z]{3} [ 0-9]\d \d{2}:\d{2}:\d{2} \d{4})",
+                      value, re.ASCII):
+        try:
+            target = parsedate_to_datetime(value).replace(tzinfo=timezone.utc)
+            now = datetime.fromtimestamp(time(), timezone.utc)
+            if "-" in value:  # Obsolete RFC 850 date with a two-digit year.
+                year = now.year + 50 - (now.year + 50 - target.year) % 100
+                target = target.replace(year=year)
+            seconds = (target - now).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            return floor
+    else:
+        return floor
+    return max(floor, seconds) if seconds <= MAX_SOURCE_WAIT else None
 
 
 def cache_atomic(path, data, validate=None):

@@ -36,5 +36,5 @@ The historical patch lineage remains frozen. New application versions are distin
 
 ## Sources
 
-- [Agent guidance](AGENTS.md), [reconstruction route](docs/decisions/0008-reconstruction-route.md), [tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+- [Agent guidance](AGENTS.md), [reconstruction route](docs/decisions/0012-source-recovery-first.md), [tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
 - [Documentation policy](docs/development/documentation-style.md) and [legacy policy](docs/development/legacy-implementation-policy.md).

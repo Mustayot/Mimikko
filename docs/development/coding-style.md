@@ -18,4 +18,4 @@ Test externally meaningful behavior and failure paths. Match tests to the actual
 
 ## Sources
 
-- [Reconstruction route](../decisions/0008-reconstruction-route.md), [legacy policy](legacy-implementation-policy.md), [tool conventions](tool-conventions.md), [build matrix](build-and-test.md).
+- [Reconstruction route](../decisions/0012-source-recovery-first.md), [legacy policy](legacy-implementation-policy.md), [tool conventions](tool-conventions.md), [build matrix](build-and-test.md).

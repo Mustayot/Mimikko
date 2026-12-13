@@ -1,0 +1,234 @@
+import java.util.HashMap;
+import java.util.Map;
+
+/** Framework and workspace doubles only. The driver inserts the exact production methods. */
+public final class WidgetResultProbe {
+    private static final int BIND = 11, CONFIGURE = 5, OTHER = 61, ID = 123;
+    private static final int RESULT_OK = -1, RESULT_CANCELED = 0;
+    private static final int INVALID_APPWIDGET_ID = 0;
+    private static final String EXTRA_APPWIDGET_ID = "appWidgetId";
+    private static int checks;
+
+    static final class Intent {
+        final Map<String, Object> extras = new HashMap<>();
+        boolean unreadable;
+        Intent putExtra(String key, int value) { extras.put(key, value); return this; }
+        boolean hasExtra(String key) {
+            if (unreadable) throw new IllegalStateException("Unreadable result double");
+            return extras.containsKey(key);
+        }
+        int getIntExtra(String key, int fallback) {
+            return extras.get(key) instanceof Integer ? (Integer) extras.get(key) : fallback;
+        }
+    }
+
+    static final class Bundle {
+        final Map<String, Object> values = new HashMap<>();
+        void putParcelable(String key, Object value) { values.put(key, value); }
+        @SuppressWarnings("unchecked") <T> T getParcelable(String key) { return (T) values.get(key); }
+        void putInt(String key, int value) { values.put(key, value); }
+        void putLong(String key, long value) { values.put(key, value); }
+        int getInt(String key, int fallback) { return (int) values.getOrDefault(key, fallback); }
+    }
+
+    record PendingRequestArgs(int code, int widgetId) {
+        static PendingRequestArgs widget(int stage) { return new PendingRequestArgs(stage, ID); }
+        int getRequestCode() { return code; }
+        static final int cellX = 1, cellY = 0;
+        static final long container = 1, screenId = 2;
+    }
+    record ActivityResultInfo(int requestCode, int resultCode, Intent data) {}
+
+    static final class HostedWidgets {
+        final Launcher home;
+        int calls, placements, deletions, configurations, reconciled, lastId, lastCode;
+        HostedWidgets(Launcher home) { this.home = home; }
+        static boolean handles(int code) { return code == BIND || code == CONFIGURE; }
+        void result(PendingRequestArgs owner, int code, int result, Intent data) {
+            if (owner == null || owner.code != code) return;
+            check(!home.isWorkspaceLoading(), "no result dispatch before model bind");
+            calls++;
+            lastId = data == null ? owner.widgetId : data.getIntExtra(EXTRA_APPWIDGET_ID,
+                    owner.widgetId);
+            lastCode = code;
+            if (result != RESULT_OK || lastId != owner.widgetId || home.blocked) {
+                deletions++;
+                home.setWaitingForResult(null);
+            } else if (home.needsConfig && code == BIND) {
+                configurations++;
+                home.setWaitingForResult(PendingRequestArgs.widget(CONFIGURE));
+            } else {
+                placements++;
+                home.setWaitingForResult(null);
+            }
+        }
+        void reconcile() { reconciled++; }
+
+$RESULT_SNAPSHOT
+    }
+
+    enum State { WORKSPACE, APPS, WIDGETS }
+    static class Base { protected void onSaveInstanceState(Bundle state) {} }
+    static class Launcher extends Base {
+        static final String HOME_PAGE_ID = "page", RUNTIME_STATE_CURRENT_SCREEN = "screen",
+                RUNTIME_STATE = "state", RUNTIME_STATE_PENDING_REQUEST_ARGS = "request",
+                RUNTIME_STATE_PENDING_ACTIVITY_RESULT = "result";
+        static final int REQUEST_PICK_WALLPAPER = OTHER, REQUEST_CREATE_SHORTCUT = OTHER + 1;
+        static final int EXIT_SPRINGLOADED_MODE_SHORT_TIMEOUT = 0,
+                ON_ACTIVITY_RESULT_ANIMATION_DELAY = 0;
+        boolean mWorkspaceLoading = true, needsConfig, blocked;
+        int ordinaryResults;
+        State mState = State.WORKSPACE, mOnResumeState;
+        PendingRequestArgs mPendingRequestArgs;
+        ActivityResultInfo mPendingActivityResult;
+        final HostedWidgets mHostedWidgets = new HostedWidgets(this);
+        final Workspace mWorkspace = new Workspace();
+        final Callbacks mLauncherCallbacks = null;
+        final DragLayer mDragLayer = new DragLayer();
+        final Object mPopupDataProvider = null;
+        boolean isWorkspaceLoading() { return mWorkspaceLoading; }
+        boolean isWorkspaceLocked() { return mWorkspaceLoading || mPendingRequestArgs != null; }
+        void onWorkspaceLockedChanged() {}
+        boolean waitUntilResume(Runnable run) { return false; }
+        int getCurrentWorkspaceScreen() { return 0; }
+        void exitSpringLoadedDragModeDelayed(boolean ok, int timeout, Object callback) {}
+        void showWorkspace(boolean value) { ordinaryResults++; }
+        long ensurePendingDropLayoutExists(long screen) { return screen; }
+        void completeAddShortcut(Intent data, long container, long screen, int x, int y, PendingRequestArgs args) {}
+
+$LAUNCHER_METHODS
+    }
+
+    static final class Workspace {
+        int getChildCount() { return 0; }
+        long getScreenIdForPageIndex(int page) { return 0; }
+        int getNextPage() { return 0; }
+        boolean isInOverviewMode() { return true; }
+        int getPageNearestToCenterOfScreen() { return 0; }
+        void setCurrentPage(int page) {}
+        void restoreInstanceStateForRemainingPages() {}
+        void removeExtraEmptyScreenDelayed(boolean strip, Runnable done, int delay, boolean deferral) {}
+    }
+    static final class DragLayer { void clearAnimatedView() {} }
+    static final class LauncherAppState { static final boolean PROFILE_STARTUP = false; }
+    static final class Trace { static void beginSection(String name) {} static void endSection() {} }
+    static final class Callbacks {
+        void finishBindingItems(boolean value) {}
+        void onSaveInstanceState(Bundle savedState) {}
+    }
+    static final class AbstractFloatingView { static void closeAllOpenViews(Launcher a, boolean b) {} }
+    static final class InstallShortcutReceiver {
+        static final int FLAG_LOADER_RUNNING = 0;
+        static void disableAndFlushInstallQueue(int i, Launcher home) {}
+    }
+    static final class NotificationListener { static void setNotificationsChangedListener(Object p) {} }
+    static final class ItemInfo { static final long NO_ID = -1; }
+    static final class LauncherSettings { static final class Favorites { static final long CONTAINER_DESKTOP = 1; } }
+
+    static void check(boolean passed, String description) {
+        if (!passed) throw new AssertionError(description);
+        checks++;
+    }
+
+    static Intent reply(int id) { return new Intent().putExtra(EXTRA_APPWIDGET_ID, id); }
+
+    static Launcher pending(int stage) {
+        Launcher home = new Launcher();
+        home.setWaitingForResult(PendingRequestArgs.widget(stage));
+        return home;
+    }
+
+    static Launcher rotate(Launcher prior) {
+        Bundle saved = new Bundle();
+        prior.onSaveInstanceState(saved);
+        Launcher next = new Launcher();
+        next.needsConfig = prior.needsConfig;
+        next.blocked = prior.blocked;
+        next.restoreState(saved);
+        return next;
+    }
+
+    public static void main(String[] argv) {
+        // Positive old-image control: existing workspace replay alone already worked.
+        Launcher normal = pending(CONFIGURE);
+        normal.handleActivityResult(CONFIGURE, RESULT_OK, reply(ID));
+        normal = rotate(normal);
+        check(normal.mHostedWidgets.calls == 0 && normal.isWorkspaceLocked(), "no placement during loading");
+        normal.finishBindingItems();
+        check(normal.mHostedWidgets.placements == 1 && !normal.isWorkspaceLocked(), "owned result completes after loading");
+
+        Launcher protectedOwner = pending(CONFIGURE);
+        protectedOwner.handleActivityResult(CONFIGURE, RESULT_OK, reply(ID));
+        protectedOwner.handleActivityResult(BIND, RESULT_CANCELED, reply(900));
+        protectedOwner.handleActivityResult(OTHER, RESULT_CANCELED, null);
+        protectedOwner = rotate(rotate(protectedOwner));
+        protectedOwner.finishBindingItems();
+        check(protectedOwner.mHostedWidgets.placements == 1 && !protectedOwner.isWorkspaceLocked(),
+                "mismatched stage/result cannot replace the queued widget owner");
+        protectedOwner.finishBindingItems();
+        protectedOwner.handleActivityResult(CONFIGURE, RESULT_OK, reply(ID));
+        check(protectedOwner.mHostedWidgets.calls == 1, "second bind/late result must be inert");
+
+        Launcher cancel = pending(CONFIGURE);
+        cancel.handleActivityResult(CONFIGURE, RESULT_CANCELED, null);
+        cancel.handleActivityResult(CONFIGURE, RESULT_OK, reply(ID));
+        cancel = rotate(cancel);
+        cancel.finishBindingItems();
+        check(cancel.mHostedWidgets.deletions == 1 && cancel.mHostedWidgets.placements == 0
+                && !cancel.isWorkspaceLocked(), "first owned cancellation survives later success");
+
+        Launcher noWidget = new Launcher();
+        noWidget.setWaitingForResult(new PendingRequestArgs(OTHER, 0));
+        noWidget.handleActivityResult(OTHER, RESULT_OK, null);
+        noWidget.handleActivityResult(BIND, RESULT_OK, reply(ID));
+        noWidget = rotate(noWidget);
+        noWidget.finishBindingItems();
+        check(noWidget.ordinaryResults == 1 && noWidget.mHostedWidgets.calls == 0,
+                "stray widget result cannot replace an ordinary deferred result");
+
+        Launcher phases = pending(BIND);
+        phases.needsConfig = true;
+        Intent original = reply(ID);
+        original.extras.put("synthetic-provider-payload", "not needed");
+        phases.handleActivityResult(BIND, RESULT_OK, original);
+        original.putExtra(EXTRA_APPWIDGET_ID, 800);
+        phases = rotate(phases);
+        check(phases.mPendingActivityResult.data.extras.size() == 1,
+                "queued widget result stores only its numeric ID");
+        phases.finishBindingItems();
+        check(phases.mHostedWidgets.configurations == 1 && phases.mHostedWidgets.placements == 0
+                && phases.mHostedWidgets.lastId == ID && phases.mPendingRequestArgs.code == CONFIGURE,
+                "consent stays separate and uses immutable ID snapshot");
+        phases.handleActivityResult(BIND, RESULT_CANCELED, reply(ID));
+        check(phases.mHostedWidgets.calls == 1 && phases.isWorkspaceLocked(), "wrong warm stage is inert");
+        phases = rotate(phases);
+        phases.handleActivityResult(CONFIGURE, RESULT_OK, null);
+        phases.finishBindingItems();
+        check(phases.mHostedWidgets.lastCode == CONFIGURE && phases.mHostedWidgets.lastId == ID
+                && phases.mHostedWidgets.placements == 1, "omitted ID uses only current allocation");
+
+        Launcher wrongId = pending(CONFIGURE);
+        wrongId.handleActivityResult(CONFIGURE, RESULT_OK, reply(900));
+        wrongId = rotate(wrongId);
+        wrongId.finishBindingItems();
+        check(wrongId.mHostedWidgets.deletions == 1 && wrongId.mHostedWidgets.placements == 0,
+                "foreign returned ID cannot select a widget");
+
+        Launcher malformed = pending(CONFIGURE);
+        Intent bad = new Intent();
+        bad.unreadable = true;
+        malformed.handleActivityResult(CONFIGURE, RESULT_OK, bad);
+        malformed.finishBindingItems();
+        check(malformed.mHostedWidgets.deletions == 1 && malformed.mHostedWidgets.placements == 0,
+                "unreadable widget result does not silently become an omitted ID");
+
+        Launcher occupied = pending(CONFIGURE);
+        occupied.handleActivityResult(CONFIGURE, RESULT_OK, null);
+        occupied = rotate(occupied);
+        occupied.blocked = true;
+        occupied.finishBindingItems();
+        check(occupied.mHostedWidgets.deletions == 1 && occupied.mHostedWidgets.placements == 0,
+                "late occupied slot is still rejected");
+        System.out.println("WidgetResultProbe: " + checks + " lifecycle controls passed");
+    }
+}

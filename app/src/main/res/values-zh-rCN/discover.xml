@@ -47,4 +47,13 @@
     <string name="discover_about_body">这是独立的非商业桌面。这里的风景、明信片与游戏为本版原创，不是找回的官方网页。无需账号。</string>
     <string name="discover_default_home">设置默认桌面</string>
     <string name="discover_default_body">打开系统设置 → 应用 → 默认应用 → 桌面，选择本桌面。要恢复原桌面，在同一位置选回即可。不同设备名称可能不同。</string>
+    <string name="discover_search_wallpapers">搜索壁纸</string>
+    <string name="discover_search_submit">搜索</string>
+    <string name="discover_search_recent">搜索历史</string>
+    <string name="discover_search_remove">移除</string>
+    <string name="discover_search_remove_item">从搜索历史移除 %1$s</string>
+    <string name="discover_search_clear">清空搜索历史</string>
+    <string name="discover_search_history_error">搜索历史不可用，仍可搜索。</string>
+    <string name="discover_search_results">搜索结果</string>
+    <string name="discover_search_match">“%1$s”的搜索结果</string>
 </resources>

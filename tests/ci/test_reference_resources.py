@@ -14,7 +14,6 @@ import ci
 
 RES = ci.ROOT / "archived/decoded/res"
 L1 = "upstream/official-2.7.6.apk"
-ANDROID = "{http://schemas.android.com/apk/res/android}"
 # Logical order from the L3 GuideActivity, NOT an assertion about L1 code execution.
 PAGES = ("ez", "er", "et", "es", "ex", "ey", "eu", "ew")
 FILES = {"layout/" + name: ("",) for name in (*PAGES, "b0", "hv")}
@@ -65,12 +64,22 @@ def check_table(table, public):
     return resolved
 
 
+def check_default_names(tables):
+    for table, units in zip(tables, (4, 9)):
+        rows = table["string/a8k"][1]
+        match = re.fullmatch(r'\(\) "(.*)"', rows[0])
+        ci.require(len(rows) == 1 and match and len(match[1].encode("utf-16-le")) == units * 2,
+                   "Unexpected guide default name qualifier or length")
+        if units == 4:
+            ci.require(match[1] == "兽耳桌面", "L1 default is not the original product name")
+
+
 def xml_projection(report):
     """Ordered hierarchy and typed attributes; source line numbers are not resource semantics."""
     nodes = []
     attrs = []
     for line in report.splitlines():
-        match = re.match(r"^(\s*)E:\s*(\S+)", line)
+        match = re.match(r"^(\s*)E:[ \t]*(\S+)", line)
         if match:
             nodes.append((len(match[1]), match[2]))
             attrs.append([])
@@ -78,7 +87,7 @@ def xml_projection(report):
             ci.require(nodes, "Attribute before first element")
             value = re.sub(r" \(Raw: .*\)$", "", line.strip())
             # A resolved attribute is keyed by its numeric ID, not a namespace prefix.
-            value = re.sub(r"^A: .*?(\(0x[0-9a-fA-F]{8}\)=)", r"A: \1", value)
+            value = re.sub(r"^A: [^=]*?(\(0x[0-9a-fA-F]{8}\)=)", r"A: \1", value)
             attrs[-1].append(value)
     ci.require(nodes and any(attrs), "Incomplete XML tree")
     return [(node, sorted(values)) for node, values in zip(nodes, attrs)]
@@ -89,30 +98,30 @@ def check_structure(left, right, archived):
     ci.require([node[1] for node, _ in left] == [el.tag for el in archived.iter()],
                "Element order differs from archived XML")
     ci.require([node for node, _ in left] == [node for node, _ in right], "L1/L3 hierarchy differs")
-    mismatches = sum(a != b for (_, a), (_, b) in zip(left, right))
-    if mismatches:
-        delta = [item for (_, a), (_, b) in zip(left, right) for item in a if item not in b]
-        same_keys = all([v.split("=", 1)[0] for v in a] == [v.split("=", 1)[0] for v in b]
-                        for (_, a), (_, b) in zip(left, right))
-        same_values = all(sorted(v.partition("=")[2] for v in a) == sorted(v.partition("=")[2] for v in b)
-                          for (_, a), (_, b) in zip(left, right))
-        ci.require(False, f"XML differs on {mismatches} nodes; keys={same_keys} values={same_values} "
-                   f"typed={sum('0x' in v for v in delta)} attrs={len(delta)}")
+    ci.require(left == right, "L1/L3 typed attributes differ")
+    return left
 
 
-def check_presets(root, source):
+def check_presets(root, compiled, source):
+    # Tie the decoded F list to every ordered, literal APK component before normalizing.
+    attributes = [values for (_, tag), values in compiled if tag == "folderapp"]
     groups = []
+    index = 0
     for folder in root.findall("folders/folder"):
         group = []
         for node in folder.findall("folderapp"):
             component = node.get("{http://schemas.android.com/apk/res-auto/com.android.launcher3}componentName", "")
             package, _, activity = component.partition("/")
-            ci.require(package and activity, "Invalid F component")
+            ci.require(package and activity and index < len(attributes)
+                       and len(attributes[index]) == 1
+                       and attributes[index][0].partition("=")[2] == '"' + component + '"',
+                       "F literal differs")
+            index += 1
             group.append(package + "/" + (package if activity.startswith(".") else "") + activity)
         groups.append(group)
     candidate = [re.findall(r'"([^"]+)"', body) for body in re.findall(r'\{([^{}]*)\}', source)
                  if '"' in body]
-    ci.require(len(groups) == 8 and sum(map(len, groups)) == 119 and candidate == groups,
+    ci.require(len(groups) == 8 and index == len(attributes) == 119 and candidate == groups,
                "F group, order or component mismatch")
 
 
@@ -134,13 +143,7 @@ class ReferenceResources(unittest.TestCase):
                                    set(FILES).union(SCALARS))
             paths.append(check_table(table, public))
             tables.append(table)
-        for index, table in enumerate(tables):
-            rows = table["string/a8k"][1]
-            match = re.fullmatch(r'\(\) "(.*)"', rows[0])
-            ci.require(len(rows) == 1 and match and
-                       len(match[1].encode("utf-16-le")) == (8 if not index else 18),
-                       "Unexpected guide default name qualifier or length")
-            ci.require((match[1] == "兽耳桌面") == (index == 0), "M143.4 default identity differs")
+        check_default_names(tables)
         for name in SCALARS:
             if name == "string/a8k":
                 continue
@@ -154,13 +157,13 @@ class ReferenceResources(unittest.TestCase):
                 with self.subTest(resource=name, qualifier=suffix):
                     path = f"{kind}{suffix}/{stem}.xml"
                     reports = [ci.capture(str(aapt), "dump", "xmltree", "--file",
-                                          variants[name][suffix], str(ci.ROOT / track))
-                               for track, variants in zip((L1, ci.BASELINE), paths)]
+                                          entries[name][suffix], str(ci.ROOT / track))
+                               for track, entries in zip((L1, ci.BASELINE), paths)]
                     archived = ET.parse(RES / path).getroot()
-                    check_structure(*reports, archived)
+                    compiled = check_structure(*reports, archived)
                     if name == "xml/h":
-                        check_presets(archived, (ci.ROOT / "app/src/main/java/com/android/launcher3"
-                                                 / "ClassicPresets.java").read_text(encoding="utf-8"))
+                        candidate = ci.ROOT / "app/src/main/java/com/android/launcher3/ClassicPresets.java"
+                        check_presets(archived, compiled, candidate.read_text(encoding="utf-8"))
                     print("L1 and L3 XML matched: " + path)
 
     def test_table_identity_and_qualifier(self):
@@ -174,6 +177,22 @@ class ReferenceResources(unittest.TestCase):
                     source + source, source.replace("layout/az", "layout/a")):
             with self.assertRaises(SystemExit):
                 check_table(selected_table(bad, pins), pins)
+
+    def test_default_is_not_the_v19_override(self):
+        official = {"string/a8k": ("id", ('() "兽耳桌面"',))}
+        patched = {"string/a8k": ("id", ('() "123456789"',))}
+        check_default_names((official, patched))
+        for wrong in (patched, {"string/a8k": ("id", ('() "1234"',))}):
+            with self.assertRaises(SystemExit):
+                check_default_names((wrong, patched))
+
+    def test_attribute_identity_not_namespace_spelling(self):
+        source = 'E: View\n  A: app:label(0x7f010001)=@0x7f020002\n'
+        archived = ET.fromstring("<View/>")
+        check_structure(source, source.replace("app:", "other:"), archived)
+        for bad in (source.replace("0001", "0002"), source.replace("0002", "0001")):
+            with self.assertRaises(SystemExit):
+                check_structure(source, bad, archived)
 
     def test_guide_order_size_and_state(self):
         source = ('E: View (line=2)\n  E: A\n    A: checked=true\n  E: B\n    A: width=129dp\n')

@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.view.WindowManager;
@@ -35,6 +37,13 @@ public final class PlannerActivity extends Activity {
     private LinearLayout list;
     private boolean roster;
     private Planner planner;
+    private RosterView rosterView;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable refresh = () -> guard(this::render);
+    private final Runnable journalChanged = () -> {
+        main.removeCallbacks(refresh);
+        main.post(refresh);
+    };
 
     public static void open(Context context) {
         context.startActivity(new Intent(context, PlannerActivity.class));
@@ -61,16 +70,28 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        planner.observe(journalChanged);
         guard(() -> {
             planner.reconcile();
             render();
         });
     }
 
+    @Override protected void onPause() {
+        // Removal serializes with worker enqueues. No queued render can retain a paused host.
+        planner.unobserve(journalChanged);
+        main.removeCallbacks(refresh);
+        super.onPause();
+    }
+
     private void render() {
+        main.removeCallbacks(refresh);
         list.removeAllViews();
         if (roster) {
-            new RosterView(this, list, planner.entries(), this::newTask, this::options, this::toggle);
+            if (rosterView == null) {
+                rosterView = new RosterView(this, this::newTask, this::options, this::toggle);
+            }
+            rosterView.render(list, planner.entries());
             notificationControls();
             return;
         }
@@ -224,6 +245,11 @@ public final class PlannerActivity extends Activity {
     private void guard(Runnable action) {
         try {
             action.run();
+        } catch (Planner.StaleEdit stale) {
+            // The pending editor or disable dialog belongs to an older generation. Never
+            // replay its choice against a newer occurrence; let the user decide again.
+            refresh.run();
+            Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
         } catch (RuntimeException failure) {
             Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
         }

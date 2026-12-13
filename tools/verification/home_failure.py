@@ -6,8 +6,19 @@ import sys
 
 
 PREPARE = re.compile(r"\bprepare_home\.py\b")
+FETCH_REASON_LABELS = {
+    "timeout": "timeout",
+    "dns": "name resolution",
+    "http-retryable": "retry-eligible HTTP status",
+    "http-other": "other HTTP status",
+    "tls": "TLS failure",
+    "incomplete-response": "incomplete response",
+    "connection": "connection failure",
+    "unclassified": "unclassified retrieval failure",
+}
 INPUT_FETCH = re.compile(r"^(?:[a-zA-Z_]\w*\.)*PinnedInputFetchError: "
-                         r"(Gradle wrapper JAR|nano compiler|Launcher3 source archive)\s*$")
+                         r"(Gradle wrapper JAR|nano compiler|Launcher3 source archive)"
+                         rf"(?:; reason=({'|'.join(FETCH_REASON_LABELS)}))?\s*$")
 INPUT_FETCH_CATEGORIES = {
     "Gradle wrapper JAR": "pinned Gradle wrapper JAR retrieval",
     "nano compiler": "pinned nano compiler retrieval",
@@ -47,6 +58,9 @@ def classify(lines, stage):
         fetch = INPUT_FETCH.match(line)
         if fetch:
             fetch_category = INPUT_FETCH_CATEGORIES[fetch.group(1)]
+            reason = FETCH_REASON_LABELS.get(fetch.group(2))
+            if reason:
+                fetch_category += f" (terminal reason: {reason})"
         task = TASK.match(line)
         if task:
             task_category = TASK_CATEGORIES.get(task.group(1), "Android app task")

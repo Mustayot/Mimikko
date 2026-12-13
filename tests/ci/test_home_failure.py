@@ -30,6 +30,42 @@ class HomeFailureTests(unittest.TestCase):
         self.assertNotIn("synthetic-private-token", unknown)
         self.assertIn("no recognized", self.summarize("PinnedInputFetchError: nano compiler\n"))
 
+    def test_fixed_fetch_reason_is_optional_and_allowlisted(self):
+        choices = {
+            "timeout": "timeout",
+            "dns": "name resolution",
+            "http-retryable": "retry-eligible HTTP status",
+            "http-other": "other HTTP status",
+            "tls": "TLS failure",
+            "incomplete-response": "incomplete response",
+            "connection": "connection failure",
+            "unclassified": "unclassified retrieval failure",
+        }
+        for reason, label in choices.items():
+            with self.subTest(reason=reason):
+                line = self.summarize("prepare_home.py\nPinnedInputFetchError: Launcher3 source archive; "
+                                      f"reason={reason}\n")
+                self.assertTrue(line.endswith(f"category: pinned Launcher3 source archive retrieval"
+                                              f" (terminal reason: {label})."))
+        prefix = "prepare_home.py\nPinnedInputFetchError: Launcher3 source archive; reason="
+        for malformed in ("other-private-token", "timeout extra-private-text", "http-503", "HTTP_ERROR"):
+            line = self.summarize(prefix + malformed + "\n")
+            self.assertIn("category: Launcher3 source/tool preparation.", line)
+            self.assertNotIn(malformed, line)
+        self.assertNotIn("terminal reason", self.summarize(
+            "prepare_home.py\nPinnedInputFetchError: Launcher3 source archive\n"))
+
+    def test_typed_fetch_hint_does_not_change_existing_failure_precedence(self):
+        event = "prepare_home.py\nPinnedInputFetchError: Launcher3 source archive; reason=timeout\n"
+        for earlier, expected in (("Dependency verification failed\n", "strict dependency verification"),
+                                  ("> Task :app:lintDebug FAILED\n", "Android lint")):
+            line = self.summarize(event + earlier)
+            self.assertIn(expected, line)
+            self.assertNotIn("terminal reason", line)
+        line = self.summarize(event, stage="sdk")
+        self.assertIn("category: SDK provisioning failed.", line)
+        self.assertNotIn("terminal reason", line)
+
     def test_early_preparation_has_distinct_fetch_validation_and_patch_hints(self):
         common = 'File "/mock/secret-repo/tools/build/prepare_home.py"\n'
         cases = (

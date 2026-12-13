@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 import platform
 import shutil
 import socket
+import ssl
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
@@ -34,8 +35,22 @@ class InputStage(Enum):
     SOURCE = "Launcher3 source archive"
 
 
+class FetchReason(Enum):
+    TIMEOUT = "timeout"
+    DNS = "dns"
+    HTTP_RETRYABLE = "http-retryable"
+    HTTP_OTHER = "http-other"
+    TLS = "tls"
+    INCOMPLETE = "incomplete-response"
+    CONNECTION = "connection"
+    UNCLASSIFIED = "unclassified"
+
+
 class PinnedInputFetchError(OSError):
-    """A transport failed. The message is a fixed input label, not a raw exception."""
+    """A fixed input label and terminal failure type, never raw exception context."""
+
+    def __init__(self, stage, reason):
+        super().__init__(f"{stage.value}; reason={reason.value}")
 
 
 def is_transient(error):
@@ -49,6 +64,25 @@ def is_transient(error):
                               IncompleteRead))
 
 
+def terminal_fetch_reason(error):
+    # Classify only types, never URLs, response bodies, or exception text.
+    if isinstance(error, HTTPError):
+        return FetchReason.HTTP_RETRYABLE if is_transient(error) else FetchReason.HTTP_OTHER
+    if isinstance(error, URLError):
+        error = error.reason
+    if isinstance(error, (TimeoutError, socket.timeout)):
+        return FetchReason.TIMEOUT
+    if isinstance(error, socket.gaierror):
+        return FetchReason.DNS
+    if isinstance(error, ssl.SSLError):
+        return FetchReason.TLS
+    if isinstance(error, IncompleteRead):
+        return FetchReason.INCOMPLETE
+    if isinstance(error, ConnectionError):
+        return FetchReason.CONNECTION
+    return FetchReason.UNCLASSIFIED
+
+
 def fetch(url, stage):
     # Only retry retrieval, never validation, cache writes, patching or code generation.
     for first_attempt in (True, False):
@@ -59,7 +93,7 @@ def fetch(url, stage):
             if isinstance(error, HTTPError) and error.fp is not None:
                 error.close()
             if not first_attempt or not is_transient(error):
-                raise PinnedInputFetchError(stage.value) from None
+                raise PinnedInputFetchError(stage, terminal_fetch_reason(error)) from None
             sleep(1)
 
 

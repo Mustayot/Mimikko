@@ -3175,3 +3175,34 @@ index 3ffb6c9..5b56eee 100644
 +    public static final boolean QSB_ON_FIRST_SCREEN = false;
 +    public static final boolean QSB_IN_HOTSEAT = false;
 +    public static final boolean NO_ALL_APPS_ICON = false;
+diff --git a/src/com/android/launcher3/InfoDropTarget.java b/src/com/android/launcher3/InfoDropTarget.java
+index f919dd0..e8bff59 100644
+--- a/src/com/android/launcher3/InfoDropTarget.java
++++ b/src/com/android/launcher3/InfoDropTarget.java
+@@ -31,0 +32,2 @@ import com.android.launcher3.util.Themes;
++import org.mimikko.launcher.AppLaunch;
++
+@@ -86,4 +88,14 @@ public class InfoDropTarget extends UninstallDropTarget {
+-                LauncherAppsCompat.getInstance(launcher)
+-                        .showAppDetailsForProfile(componentName, info.user, sourceBounds, opts);
+-                result = true;
+-            } catch (SecurityException | ActivityNotFoundException e) {
++                if (info instanceof AppInfo || (info instanceof ShortcutInfo
++                        && info.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
++                        && !((ShortcutInfo) info).isPromise())) {
++                    result = AppLaunch.showDetails(launcher, componentName, info.user,
++                            sourceBounds, opts);
++                } else {
++                    LauncherAppsCompat.getInstance(launcher)
++                            .showAppDetailsForProfile(componentName, info.user, sourceBounds, opts);
++                    result = true;
++                }
++            } catch (SecurityException | ActivityNotFoundException unavailable) {
++                Log.w(TAG, "Unable to launch settings");
++            }
++            if (!result) {
+@@ -91 +102,0 @@ public class InfoDropTarget extends UninstallDropTarget {
+-                Log.e(TAG, "Unable to launch settings", e);
+@@ -92,0 +104,2 @@ public class InfoDropTarget extends UninstallDropTarget {
++        } else if (info instanceof AppInfo || info instanceof ShortcutInfo) {
++            Toast.makeText(launcher, R.string.activity_not_found, Toast.LENGTH_SHORT).show();

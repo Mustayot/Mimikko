@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover [first-use workspace compaction before System apps](docs/research/workspace-parity.md#first-use-transaction). Preserve existing layouts and defer singleton replacement to folder binding.
 - Restore [short, replaceable feedback for empty guide names](docs/research/first-run-recovery.md#empty-name-feedback) without changing the field or advancing.
 - Separate [first-run file completion and companion loading](docs/research/first-run-recovery.md#preparation-and-home-return). Recheck Home entry, reject stale callbacks and keep the unqualified package unavailable.
 - Recover [guide control placement, selection styling and confirmation rows](docs/research/first-run-recovery.md#guide-layout-recovery) from v19. Keep original artwork, terms and Android visual parity open.

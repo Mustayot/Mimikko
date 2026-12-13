@@ -199,6 +199,61 @@ index d82579b..f2599da 100644
 @@ -663 +664 @@ public class AutoInstallsLayout {
 -                "http://schemas.android.com/apk/res-auto/com.android.launcher3", attribute,
 +                "http://schemas.android.com/apk/res-auto", attribute,
+diff --git a/src/com/android/launcher3/BaseContainerView.java b/src/com/android/launcher3/BaseContainerView.java
+index 82175b7..ddcf32d 100644
+--- a/src/com/android/launcher3/BaseContainerView.java
++++ b/src/com/android/launcher3/BaseContainerView.java
+@@ -22 +21,0 @@ import android.content.res.TypedArray;
+-import android.graphics.PointF;
+@@ -52 +51 @@ public abstract class BaseContainerView extends FrameLayout
+-    private final PointF mLastTouchDownPosPx = new PointF(-1.0f, -1.0f);
++    private final BackgroundTap mBackgroundTap = new BackgroundTap();
+@@ -182,4 +181 @@ public abstract class BaseContainerView extends FrameLayout
+-    /**
+-     * Handles the touch events that shows the workspace when clicking outside the bounds of the
+-     * touch delegate target view.
+-     */
++    /** Dismiss only a true background tap. Child controls may extend beyond the scrollable list. */
+@@ -187 +183 @@ public abstract class BaseContainerView extends FrameLayout
+-        switch (ev.getAction()) {
++        switch (ev.getActionMasked()) {
+@@ -189,7 +185 @@ public abstract class BaseContainerView extends FrameLayout
+-                // Check if the touch is outside touch delegate target view
+-                View touchDelegateTargetView = getTouchDelegateTargetView();
+-                float leftBoundPx = touchDelegateTargetView.getLeft();
+-                if (ev.getX() < leftBoundPx ||
+-                        ev.getX() > (touchDelegateTargetView.getWidth() + leftBoundPx)) {
+-                    mLastTouchDownPosPx.set((int) ev.getX(), (int) ev.getY());
+-                }
++                mBackgroundTap.start(ev.getX(), ev.getY(), containsContentTouch(ev.getX(), ev.getY()));
+@@ -198,10 +188,4 @@ public abstract class BaseContainerView extends FrameLayout
+-                if (mLastTouchDownPosPx.x > -1) {
+-                    ViewConfiguration viewConfig = ViewConfiguration.get(getContext());
+-                    float dx = ev.getX() - mLastTouchDownPosPx.x;
+-                    float dy = ev.getY() - mLastTouchDownPosPx.y;
+-                    float distance = PointF.length(dx, dy);
+-                    if (distance < viewConfig.getScaledTouchSlop()) {
+-                        // The background was clicked, so just go home
+-                        Launcher.getLauncher(getContext()).showWorkspace(true);
+-                        return true;
+-                    }
++                if (mBackgroundTap.finish(ev.getX(), ev.getY(),
++                        ViewConfiguration.get(getContext()).getScaledTouchSlop())) {
++                    Launcher.getLauncher(getContext()).showWorkspace(true);
++                    return true;
+@@ -209 +193,2 @@ public abstract class BaseContainerView extends FrameLayout
+-                // Fall through
++                break;
++            case MotionEvent.ACTION_POINTER_DOWN:
+@@ -211 +196 @@ public abstract class BaseContainerView extends FrameLayout
+-                mLastTouchDownPosPx.set(-1, -1);
++                mBackgroundTap.cancel();
+@@ -216,0 +202,5 @@ public abstract class BaseContainerView extends FrameLayout
++    protected boolean containsContentTouch(float x, float y) {
++        View target = getTouchDelegateTargetView();
++        return x >= target.getLeft() && x <= target.getRight();
++    }
++
 diff --git a/src/com/android/launcher3/BaseRecyclerView.java b/src/com/android/launcher3/BaseRecyclerView.java
 index 3ee6e51..859aeb7 100644
 --- a/src/com/android/launcher3/BaseRecyclerView.java
@@ -1604,7 +1659,7 @@ index 29dd95c..7c271ca 100644
 @@ -56,0 +60 @@ public class OverviewAccessibilityDelegate extends AccessibilityDelegate {
 +        if (action == R.string.home_menu_open) return launcher.openHomeMenu();
 diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/com/android/launcher3/allapps/AllAppsContainerView.java
-index 4eba5c6..d43aa92 100644
+index 4eba5c6..0dec849 100644
 --- a/src/com/android/launcher3/allapps/AllAppsContainerView.java
 +++ b/src/com/android/launcher3/allapps/AllAppsContainerView.java
 @@ -15,0 +16 @@
@@ -1680,7 +1735,25 @@ index 4eba5c6..d43aa92 100644
 +        if (mNumAppsPerRow != DrawerLayoutSettings.columns(getContext())) requestLayout();
 +    }
 +
-@@ -249,7 +311,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -245,0 +308,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
++    @Override
++    protected boolean containsContentTouch(float x, float y) {
++        // Recycler, search and rail are siblings. Use the content-relative bounds for all three.
++        float localX = x - getContentView().getX();
++        float localY = y - getContentView().getY();
++        return super.containsContentTouch(localX, localY)
++                || containsChildTouch(mSearchContainer, localX, localY)
++                || containsChildTouch(mSectionRail, localX, localY);
++    }
++
++    private static boolean containsChildTouch(View child, float x, float y) {
++        if (child == null || !child.isShown()) return false;
++        float left = child.getX();
++        float top = child.getY();
++        return x >= left && x < left + child.getWidth() && y >= top && y < top + child.getHeight();
++    }
++
+@@ -249,7 +328,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        // Update the number of items in the grid before we measure the view
 -        grid.updateAppsViewNumCols();
 -
@@ -1693,7 +1766,7 @@ index 4eba5c6..d43aa92 100644
 +        grid.allAppsNumCols = grid.allAppsNumPredictiveCols = columns;
 +        if (mNumAppsPerRow != columns || mNumPredictedAppsPerRow != columns) {
 +            mNumAppsPerRow = mNumPredictedAppsPerRow = columns;
-@@ -337,0 +398 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -337,0 +415 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSectionRail.setPadding(0, 0, 0, insets.bottom);
 diff --git a/src/com/android/launcher3/allapps/AllAppsTransitionController.java b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
 index 743b16e..1a21c83 100644

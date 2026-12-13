@@ -74,8 +74,8 @@ final class Roster {
 
     /** bgs.a(Long,Long): show seconds only when there is no minute component. */
     static String distance(Reminder item, long now, String[] units) {
-        if (item.state != Reminder.State.REQUESTED || item.due <= now) return "";
-        long seconds = (item.due - now) / 1000;
+        if (item.state != Reminder.State.REQUESTED || item.deliveryTime() <= now) return "";
+        long seconds = (item.deliveryTime() - now) / 1000;
         if (seconds == 0) return "";
         long days = seconds / 86400;
         long hours = seconds / 3600 % 24;

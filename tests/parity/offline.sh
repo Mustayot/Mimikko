@@ -26,9 +26,18 @@ echo "Disabling guest radios"
 # Telephony can come up after sys.boot_completed. Disconnect the virtual
 # modem first, then wait for Android to remove both families of routes.
 adb emu gsm data off > "$work/modem.log"
-for attempt in {1..30}; do
+# Only the disposable AOSP guest is affected. adb uses the emulator
+# transport, independent of the virtual Ethernet link.
+adb root > "$work/guest.log"
+adb wait-for-device
+adb shell settings put global airplane_mode_on 1
+adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true > "$work/airplane.log"
+for attempt in {1..12}; do
     adb shell svc wifi disable
     adb shell svc data disable
+    adb shell 'for nic in eth0 eth1 wlan0 radio0 rmnet0; do
+        if [ -d /sys/class/net/$nic ]; then ip link set dev "$nic" down; fi
+    done'
     sleep 2
     routes=$(adb shell ip -4 route show table all && adb shell ip -6 route show table all)
     if ! grep -q '^default ' <<< "$routes" &&
@@ -39,8 +48,11 @@ for attempt in {1..30}; do
 done
 if grep -q '^default ' <<< "$routes"; then
     echo "BLOCKED guest still has a default route"
+    awk '/^default / {for(i=1;i<NF;i++) if ($i=="dev" && $(i+1) ~ /^[a-z]+[0-9]+$/) print $(i+1)}' <<< "$routes"
     exit 1
 fi
+adb unroot > "$work/guest.log"
+adb wait-for-device
 adb shell wm size 1080x1920
 adb shell wm density 420
 adb shell settings put system font_scale 1.0

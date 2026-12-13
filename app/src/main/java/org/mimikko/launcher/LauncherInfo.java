@@ -28,6 +28,24 @@ final class LauncherInfo {
         this.date = date;
     }
 
+    /** The local editor starts with the guide label. A confirmed selection uses M188's format. */
+    static final class Birthday {
+        final LocalDate date;
+        final String label;
+
+        Birthday(LocalDate date, String label) {
+            this.date = date;
+            this.label = label;
+        }
+
+        Birthday confirm(LocalDate selected, Locale locale) {
+            if (selected == null || selected.equals(date)) return this;
+            // UserInfoPresenter.g(Date) uses bgs.cSX. Keep the civil fields, not an instant.
+            return new Birthday(selected, String.format(locale, "%04d-%02d-%02d",
+                    selected.getYear(), selected.getMonthValue(), selected.getDayOfMonth()));
+        }
+    }
+
     private static boolean valid(String name, LocalDate date, int currentYear) {
         return !name.trim().isEmpty() && date.getYear() >= 1900 && date.getYear() <= currentYear;
     }

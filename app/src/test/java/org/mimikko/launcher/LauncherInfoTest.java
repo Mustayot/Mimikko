@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import java.lang.reflect.Proxy;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.Test;
 
@@ -135,6 +136,23 @@ public final class LauncherInfoTest {
         assertEquals("unrelated", disk.get("key_local_id"));
         assertEquals(99, disk.get("key_servant_pkg_version"));
         assertEquals(true, disk.get("key_inited"));
+    }
+
+    @Test public void pickerLabelIsSeparateFromTheStoredCivilDay() {
+        LauncherInfo original = seed();
+        LauncherInfo.Birthday first = new LauncherInfo.Birthday(original.date, "2000年02月29日");
+        assertSame(first, first.confirm(null, Locale.CHINA));
+        assertSame(first, first.confirm(original.date, Locale.CHINA));
+        LauncherInfo.Birthday chosen = first.confirm(LocalDate.of(1994, 12, 31), Locale.CHINA);
+        assertEquals("1994-12-31", chosen.label);
+        assertEquals("2000年02月29日", first.label);
+        assertEquals(0, commits);
+        LauncherInfo.Birthday restored = chosen.confirm(original.date, Locale.CHINA);
+        assertEquals("2000-02-29", restored.label);
+        assertFalse(original.changed(original.name, original.career, restored.date));
+        assertEquals(LauncherInfo.Result.SAVED, original.save(prefs,
+                original.name, original.career, chosen.date, YEAR));
+        assertEquals("1994年12月31日", disk.get("key_birthday"));
     }
 
     @Test public void rejectsInvalidEditsAndStaleSnapshots() {

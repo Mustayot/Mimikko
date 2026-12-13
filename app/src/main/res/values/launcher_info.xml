@@ -1,6 +1,7 @@
 <resources>
     <string name="launcher_info">Launcher info (local)</string>
     <string name="launcher_info_name_label">Launcher name</string>
+    <string name="launcher_info_clear_name">Clear launcher name</string>
     <string name="launcher_info_role">Role: %1$s</string>
     <string name="launcher_info_day">Birthday: %1$s</string>
     <string name="launcher_info_save">Save</string>

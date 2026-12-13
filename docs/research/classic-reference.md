@@ -26,7 +26,7 @@ The [surface index](classic-surfaces.md) gives stable, individual keys for the p
 | Priority and owner | Evidence keys and first comparison | Reuse, blocker and next action |
 | --- | --- | --- |
 | A · #31 | L1 identity; start; clean first frame; normal and offline paths; L3 separate | Verify signed inputs and inventory L1 directly. No paired trace yet; follow [reference passes](../development/build-and-test.md#isolated-reference-passes) |
-| A · #32 | C pack, skins, motion, speech, coverage and rights | Original renderer and cleared content path missing. Establish material provenance and permitted runtime before #11 integration |
+| A · #32 | [C pack and variant register](character-qualification.md#variant-register), motion, speech and rights | [Runtime routes](character-qualification.md#route-comparison) blocked. Verify original materials and demonstrate an authorized pair on Android before #11 integration |
 | A · #8, #9, #10 | M46, M56, P1, P2; selection, refusal, icon round trip, recovery | #19–#22 underlay and test fixture; #29–#30 qualification tools. Verify on Android. Engineering evidence only |
 | B · #11 | C1–C9 and M122–M128; hit areas, voice and swaps through Home | Keep input boundary where compatible. Replace fixture calls and art; missing language, tier and downloaded variants remain blockers |
 | B · #33, #12 | P1–P9, F, R, U, K; guide, menus, drawer, special pages and settings | #23 allocator and persistence, not its presets. Recover geometry, labels, colors, type, animation, hit regions, input precedence and original grouping |

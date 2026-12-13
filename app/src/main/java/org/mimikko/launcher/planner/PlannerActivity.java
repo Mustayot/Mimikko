@@ -22,6 +22,7 @@ import android.widget.Toast;
 import com.android.launcher3.R;
 
 import java.text.DateFormat;
+import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.Date;
 
@@ -30,23 +31,30 @@ public final class PlannerActivity extends Activity {
             R.string.plan_event, R.string.plan_alarm};
     private static final int[] STATES = {R.string.plan_local, R.string.plan_wait,
             R.string.plan_requested, R.string.plan_blocked, R.string.plan_consumed, R.string.plan_done};
+    private static final String DUTY_ROSTER = "duty_roster";
     private LinearLayout list;
+    private boolean roster;
     private Planner planner;
 
     public static void open(Context context) {
         context.startActivity(new Intent(context, PlannerActivity.class));
     }
 
+    public static void openRoster(Context context) {
+        context.startActivity(new Intent(context, PlannerActivity.class).putExtra(DUTY_ROSTER, true));
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         planner = Planner.get(this);
+        roster = getIntent().getBooleanExtra(DUTY_ROSTER, false);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(20 * getResources().getDisplayMetrics().density);
-        list.setPadding(gap, gap * 2, gap, gap * 2);
+        if (!roster) list.setPadding(gap, gap * 2, gap, gap * 2);
         scroll.addView(list);
         setContentView(scroll);
     }
@@ -61,6 +69,20 @@ public final class PlannerActivity extends Activity {
 
     private void render() {
         list.removeAllViews();
+        if (roster) {
+            new RosterView(this, list, planner.entries(), this::newTask, this::options,
+                    item -> guard(() -> {
+                        if (!item.pending() && item.due <= System.currentTimeMillis()) {
+                            edit(item.kind, item);
+                            return;
+                        }
+                        planner.toggle(item);
+                        render();
+                    }));
+            notificationControls();
+            return;
+        }
+        button(getString(R.string.roster_title), () -> openRoster(this));
         TextView heading = new TextView(this);
         heading.setText(R.string.plan_help);
         heading.setTextSize(17);
@@ -68,6 +90,17 @@ public final class PlannerActivity extends Activity {
         for (Reminder.Kind kind : Reminder.Kind.values()) {
             button("+ " + getString(TYPES[kind.ordinal()]), () -> edit(kind, null));
         }
+        notificationControls();
+        for (Reminder entry : planner.entries()) {
+            String date = entry.due == 0 ? "" : "\n" + DateFormat.getDateTimeInstance(
+                    DateFormat.SHORT, DateFormat.SHORT).format(new Date(entry.due));
+            String label = getString(TYPES[entry.kind.ordinal()]) + " · "
+                    + getString(stateLabel(entry)) + date + "\n" + entry.text;
+            button(label, () -> options(entry));
+        }
+    }
+
+    private void notificationControls() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             button(getString(R.string.plan_ask), () ->
@@ -80,13 +113,13 @@ public final class PlannerActivity extends Activity {
             planner.reconcile();
             render();
         });
-        for (Reminder entry : planner.entries()) {
-            String date = entry.due == 0 ? "" : "\n" + DateFormat.getDateTimeInstance(
-                    DateFormat.SHORT, DateFormat.SHORT).format(new Date(entry.due));
-            String label = getString(TYPES[entry.kind.ordinal()]) + " · "
-                    + getString(STATES[entry.state.ordinal()]) + date + "\n" + entry.text;
-            button(label, () -> options(entry));
+    }
+
+    static int stateLabel(Reminder entry) {
+        if (Reminder.timed(entry.kind) && entry.state == Reminder.State.LOCAL) {
+            return R.string.roster_disabled;
         }
+        return STATES[entry.state.ordinal()];
     }
 
     private void button(String text, Runnable action) {
@@ -112,11 +145,20 @@ public final class PlannerActivity extends Activity {
                         })).setNegativeButton(android.R.string.cancel, null).show()).show();
     }
 
+    private void newTask(Roster.Template type, String label) {
+        edit(Reminder.Kind.EVENT, null, label, type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli());
+    }
+
     private void edit(Reminder.Kind kind, Reminder item) {
+        edit(kind, item, item == null ? "" : item.text,
+                item == null ? System.currentTimeMillis() + 3600000 : item.due);
+    }
+
+    private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested) {
         EditText editor = new EditText(this);
         editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
         editor.setHint(TYPES[kind.ordinal()]);
-        if (item != null) editor.setText(item.text);
+        editor.setText(initial);
         new AlertDialog.Builder(this).setTitle(TYPES[kind.ordinal()]).setView(editor)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (d, i) -> guard(() -> {
@@ -128,7 +170,7 @@ public final class PlannerActivity extends Activity {
                         return;
                     }
                     Calendar date = Calendar.getInstance();
-                    date.setTimeInMillis(item == null ? System.currentTimeMillis() + 3600000 : item.due);
+                    date.setTimeInMillis(suggested);
                     new DatePickerDialog(this, (v, year, month, day) ->
                             new TimePickerDialog(this, (time, hour, minute) -> guard(() -> {
                                 date.clear();

@@ -466,6 +466,18 @@ inventory entries): `select-sample.py`, `compile-rate.py`, `route-a-census.ps1`,
 `route-b-hybrid.ps1`, `resource-id-drift.ps1`, `shipped-ids.py`, `maven-local-mirror.ps1`,
 `apk-helpers.py`.
 
+### Executable guide recovery
+
+Run `python -B tools/analysis/java-recovery.py guide-probe` with JDK 17+ on PATH in a trusted full checkout. [The host harness](../../tests/analysis/GuideProbe.java.in) is intentionally not an app input. The tool follows [source-index.tsv](../../reference/source-index.tsv) and [candidate aliases](../../data/mappings/symbols/launcher.json), checks the actual Smali owner and signature, and pins both declaration-to-end bodies with LF-normalized SHA-256. Inspect both bodies before changing a pin. Only those declarations acquire aliases, never other overloads, references outside the harness, stored names or resource IDs. Probe output is aggregate only. Temporary sources and classes are discarded.
+
+[verified, targeted host, L3] On [341f109](https://github.com/Mustayot/Mimikko/commit/341f1099ac526bfaa8769dded7ca5f1d2d48eefd) inputs, the three reviewed methods with host doubles and OpenJDK 21 (Java 8 source and target) gave these results:
+
+- Raw method control: three diagnostics. `Ldef/awq;->adm()V` lost its drawable receiver. `Ldef/aws;->a(Ldef/yw;)V` makes two impossible String casts on an enum and its class. This is a method batch, not a whole-class compilation rate.
+- Repaired: retain the started receiver, do the signed int multiplication before posting, and call the enum overload. Five frame/duration pairs, including overflow, and the STUDENT default matched [GuidePresenter](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java). The callback double records the delay and invokes immediately, not on an Android looper.
+- Control with no body repair: [GuideActivity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.java) `a(Landroid/view/View;F)V` compared with the presenter's visibility, alpha and lift across 2,049 offsets from −1 to +1. Including +0.5 in the presenter's visible range failed the comparison as expected. The harness checks translation cancellation separately.
+
+This protects the [guide port](first-run-recovery.md) against drift; it does not run Android, authenticate L1 behavior, license integration or generalize to arbitrary decompiler errors. Add further methods only with a reviewed exact descriptor, aliases, Smali decision and executable branch cases.
+
 ## 6. What this changes about the recommendation
 
 `modernization-feasibility.md` §6 recommends against a full decompile-and-fix and gives three

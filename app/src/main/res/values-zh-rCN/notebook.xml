@@ -6,7 +6,7 @@
     <string name="book_back">返回</string>
     <string name="book_search">搜索</string>
     <string name="book_search_title">搜索备忘录</string>
-    <string name="book_search_hint">搜索备忘录和待办标题</string>
+    <string name="book_search_hint">搜索备忘录、待办和文件夹标题</string>
     <string name="book_no_results">没有找到匹配的标题</string>
     <string name="book_empty">这里没有内容</string>
     <string name="book_date">MM月dd日 HH:mm</string>

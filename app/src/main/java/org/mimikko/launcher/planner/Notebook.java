@@ -8,8 +8,10 @@ final class Notebook {
     static final class Entry {
         final Reminder item;
         final long updated;
+        final boolean typed;
 
-        Entry(Reminder item, long updated) {
+        Entry(Reminder item, long updated, boolean typed) {
+            this.typed = typed;
             this.item = item;
             this.updated = updated;
         }
@@ -17,6 +19,8 @@ final class Notebook {
 
     private int parent = ROOT;
     private String query; // null: list; empty: search prompt, not a match-all request.
+    private int searchFrom;
+    private int resultFolder;
     private boolean expanded;
     private int choice;
     private long lastClick;
@@ -33,8 +37,19 @@ final class Notebook {
         return query != null;
     }
 
+    boolean results() {
+        return searching() && resultFolder == 0;
+    }
+
     String query() {
-        return query;
+        return results() ? query : null;
+    }
+
+    void open(FolderIndex.Folder folder) {
+        if (results()) resultFolder = folder.id;
+        else if (folder.parent != parent) throw new IllegalArgumentException();
+        expanded = false;
+        parent = folder.id;
     }
 
     void enter(int category) {
@@ -45,6 +60,7 @@ final class Notebook {
 
     void search() {
         expanded = false;
+        searchFrom = parent;
         query = "";
     }
 
@@ -52,9 +68,28 @@ final class Notebook {
         if (searching()) query = raw.trim();
     }
 
-    boolean back() {
+    /** Reloads must not leave a deleted folder selected or redirect a pending operation. */
+    boolean reconcile(FolderIndex index) {
+        if (searchFrom > 0 && !index.contains(searchFrom)) searchFrom = ROOT;
+        if (results()) {
+            parent = searchFrom;
+            return false; // Keep unsubmitted text and the active IME.
+        }
+        if (parent <= 0 || (index.contains(parent)
+                && (!searching() || index.inside(parent, resultFolder)))) return false;
+        parent = searching() ? searchFrom : ROOT;
+        resultFolder = 0;
         expanded = false;
-        if (searching()) query = null;
+        return true;
+    }
+
+    boolean back(FolderIndex index) {
+        expanded = false;
+        if (results()) query = null;
+        else if (parent == resultFolder) {
+            resultFolder = 0;
+            parent = searchFrom;
+        } else if (parent > 0) parent = index.get(parent).parent;
         else if (parent != ROOT) parent = ROOT;
         else return false;
         return true;

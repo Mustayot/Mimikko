@@ -2,9 +2,13 @@ package org.mimikko.launcher.planner;
 
 import static org.junit.Assert.*;
 
+import java.util.Collections;
+
 import org.junit.Test;
 
 public class NotebookTest {
+    private static final FolderIndex PRESETS = new FolderIndex(Collections.emptyList());
+
     @Test public void rootCategoriesAndNavigationAreSeparateFromEditorChoice() {
         Notebook book = new Notebook(0);
         assertEquals(-200, book.parent());
@@ -12,14 +16,14 @@ public class NotebookTest {
         book.enter(Notebook.CHECKLISTS);
         assertEquals(-101, book.parent());
         assertEquals(Reminder.Kind.NOTE, book.createKind());
-        assertTrue(book.back());
+        assertTrue(book.back(PRESETS));
         book.enter(Notebook.MEMOS);
         assertEquals(-100, book.parent());
-        assertTrue(book.back());
+        assertTrue(book.back(PRESETS));
         book.enter(Notebook.DIARY);
         assertEquals(-102, book.parent());
-        assertTrue(book.back());
-        assertFalse(book.back());
+        assertTrue(book.back(PRESETS));
+        assertFalse(book.back(PRESETS));
     }
 
     @Test public void expandAndDismissDoNotFlipTheDefault() {
@@ -50,11 +54,11 @@ public class NotebookTest {
         assertEquals("", book.query());
         book.submit("   寒假  ");
         assertEquals("寒假", book.query());
-        assertTrue(book.back());
+        assertTrue(book.back(PRESETS));
         assertFalse(book.searching());
         assertEquals(Notebook.MEMOS, book.parent());
-        assertTrue(book.back());
-        assertFalse(book.back());
+        assertTrue(book.back(PRESETS));
+        assertFalse(book.back(PRESETS));
     }
 
     @Test public void listClickGuardUsesLastAcceptedTimestamp() {

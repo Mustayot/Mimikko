@@ -6,7 +6,7 @@
     <string name="book_back">Back</string>
     <string name="book_search">Search</string>
     <string name="book_search_title">Search notebook</string>
-    <string name="book_search_hint">Search note and to-do titles</string>
+    <string name="book_search_hint">Search note, to-do and folder titles</string>
     <string name="book_no_results">No matching titles</string>
     <string name="book_empty">No entries here</string>
     <string name="book_date">MMM d, HH:mm</string>

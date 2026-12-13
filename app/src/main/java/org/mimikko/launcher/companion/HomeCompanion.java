@@ -2,6 +2,7 @@ package org.mimikko.launcher.companion;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
@@ -28,6 +29,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private final CompanionPanel panel;
     private BirdSelection.Look bound;
     private HomeFigure figure;
+    private View classicSurface;
+    private ClassicSession classic;
     private boolean resumed;
     private boolean active;
     private boolean disposed;
@@ -88,7 +91,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void bindFigure(boolean available) {
         if (disposed || available == (figure != null)) return;
         if (!available) {
-            stop();
+            if (classic == null) stop();
             figure.dispose();
             removeView(figure);
             figure = null;
@@ -116,9 +119,49 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (canReact() && page != null) page.performLongClick();
     }
 
+    /** Only for a separately qualified, already prepared surface. No production provider yet. */
+    ClassicSession attachClassic(View surface, ClassicSession.Backend backend) {
+        if (disposed || classic != null || backend == null || surface == null
+                || surface.getParent() != null || surface == this) return null;
+        stop();
+        surface.setVisibility(INVISIBLE);
+        addView(surface, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        classicSurface = surface;
+        classic = new ClassicSession(backend, new ClassicSession.Timer() {
+            @Override public long now() { return SystemClock.elapsedRealtime(); }
+            @Override public boolean schedule(Runnable callback, long delay) {
+                return postDelayed(callback, delay);
+            }
+            @Override public void cancel(Runnable callback) { removeCallbacks(callback); }
+        }, () -> {
+            if (classicSurface != surface) return;
+            surface.setVisibility(INVISIBLE);
+            // A failed resume may occur during pre-draw. Remove outside dispatch.
+            post(() -> {
+                if (classicSurface == surface && classic.closed()) detachClassic();
+            });
+        });
+        return classic;
+    }
+
+    private void detachClassic() {
+        if (classic == null) return;
+        ClassicSession previous = classic;
+        View surface = classicSurface;
+        classic = null;
+        classicSurface = null;
+        active = false;
+        previous.release();
+        removeView(surface);
+    }
+
     boolean canReact() {
-        return !disposed && resumed && !com.android.launcher3.DesktopStore.hideBird(launcher)
-                && bound != null && figure != null && isAttachedToWindow()
+        return classic == null && bound != null && figure != null && canPresent()
+                && !com.android.launcher3.DesktopStore.hideBird(launcher);
+    }
+
+    private boolean canPresent() {
+        return !disposed && resumed && isAttachedToWindow()
                 && hasWindowFocus() && getWindowVisibility() == VISIBLE && isShown()
                 && workspace.isCompanionPageSettled() && !launcher.isWorkspaceLocked()
                 && !launcher.getDragController().isDragging()
@@ -142,8 +185,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void stop() {
         if (!active) return;
         active = false;
-        figure.setActive(false);
-        figure.setVisibility(INVISIBLE);
+        if (classic != null) {
+            classicSurface.setVisibility(INVISIBLE);
+            classic.pause();
+        } else {
+            figure.setActive(false);
+            figure.setVisibility(INVISIBLE);
+        }
     }
 
     @Override
@@ -156,6 +204,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     protected void onDetachedFromWindow() {
         getViewTreeObserver().removeOnPreDrawListener(this);
         stop();
+        detachClassic();
         super.onDetachedFromWindow();
     }
 
@@ -177,7 +226,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public boolean onPreDraw() {
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
         // Never schedule a frame here: idle Home has no playback loop.
-        if (!canReact()) {
+        if (classic != null) {
+            if (!canPresent() || classic.closed()) {
+                stop();
+            } else if (!active) {
+                active = true;
+                classicSurface.setVisibility(VISIBLE);
+                classic.resume();
+            }
+        } else if (!canReact()) {
             stop();
         } else if (!active) {
             active = true;
@@ -191,6 +248,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.dispose();
         stop();
         disposed = true;
+        detachClassic();
         cards.dispose();
         if (figure != null) figure.dispose();
         if (isAttachedToWindow()) getViewTreeObserver().removeOnPreDrawListener(this);

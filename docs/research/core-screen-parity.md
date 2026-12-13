@@ -126,7 +126,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 | P6.overview, L3 order | Resource / handler | PROVISIONAL candidate destination |
 | --- | --- | --- |
-| 1 桌面设置 (desktop settings) | `a5r` / `Launcher$38` → M150 | Desktop tools, including M167 menu options; not the M150 hierarchy |
+| 1 桌面设置 (desktop settings) | `a5r` / `Launcher$38` → M150 | [M150 Launcher settings](launcher-settings-recovery.md), including M167 menu options and local icon packs; Desktop tools is a separate footer destination |
 | 2 隐藏应用 (hide apps) | `b5` / `Launcher$40` → password route | Drawer visibility only, no password protection |
 | 3 小工具 (widgets) | `afm` / `Launcher$39` → add widget | Existing widget picker |
 | 4 公告签到 (announcements and check-in) | `a69` / `Launcher$2` → check-in | Local journal; no announcements or original service |
@@ -136,7 +136,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 ## Settings routes
 
-Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.
+Priority 3: #14 with #12 for desktop effects. [verified] Distinguish package-scoped application preferences (M63), the panel’s `/launcher_settings/main` (M150), and Android system settings. Candidate workspace settings route to private Launcher3 settings with a setup preference. System settings > Backup and restore opens the local snapshot tools; the separate Desktop tools page offers style flags, Planner, Photo studio and application management. The [M150 launcher settings slice](launcher-settings-recovery.md) restores the original section order and supported routes, including [local icon packs](icon-pack-recovery.md) and [M162 drawer layout](drawer-recovery.md), but not every row or the historical skin.
 
 | Key | L3 route or predicate [verified] | Required observation |
 | --- | --- | --- |

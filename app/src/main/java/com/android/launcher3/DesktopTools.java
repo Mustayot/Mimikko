@@ -40,6 +40,7 @@ public final class DesktopTools extends Activity {
     private static final int LOAD = 10;
     private static final String PICKER = "snapshot.request";
     private int pending;
+    private final IconPackSettings iconPacks = new IconPackSettings(this);
     private static final int[] LABELS = {R.string.style_classic, R.string.style_dock,
             R.string.menu_reverse, R.string.style_fast, R.string.style_first,
             R.string.style_hide, R.string.style_warm, R.string.style_float};
@@ -137,6 +138,12 @@ public final class DesktopTools extends Activity {
     private void openSetting(LauncherSettingsMenu.Action action) {
         if (working || isFinishing() || isDestroyed()) return;
         switch (action) {
+            case ICON_PACK:
+                iconPacks.choose();
+                break;
+            case ICON_CACHE:
+                iconPacks.confirmClear();
+                break;
             case ICONS:
                 openPanel(DESKTOP_SIZING);
                 break;

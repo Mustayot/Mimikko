@@ -14,7 +14,7 @@ import static org.junit.Assert.*;
 
 public class LauncherSettingsMenuTest {
     @Test public void supportedHomeRowsKeepTheirRelativeOrderFromM150() {
-        assertEquals(Arrays.asList(ICONS, DRAWER, SCROLL, SHORTCUTS), actionsIn(HOME));
+        assertEquals(Arrays.asList(ICON_PACK, ICON_CACHE, ICONS, DRAWER, SCROLL, SHORTCUTS), actionsIn(HOME));
     }
 
     @Test public void systemAndApplicationAreSeparateFromMaintainedUtilityFooter() {

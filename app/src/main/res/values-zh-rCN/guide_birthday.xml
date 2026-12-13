@@ -1,0 +1,5 @@
+<resources>
+    <string name="guide_year">年</string>
+    <string name="guide_month">月</string>
+    <string name="guide_day">日</string>
+</resources>

@@ -10,7 +10,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
 
-- Connect the [duty roster](app/README.md#desktop-tools-runtime-record) to a timed task list, four-week calendar and twelve one-shot suggestions. Keep notification limits visible.
+- Connect the [duty roster](app/README.md#desktop-tools-runtime-record) to a timed task list, four-week calendar and twelve task types. Recover weekday selection and skip once. Keep existing entries single and notification limits visible.
 - Recover the [service grid and module editor](docs/research/core-screen-parity.md#service-card-grid) from v19, keeping demo preferences and unavailable content separate.
 - Recover [first-use workspace compaction before System apps](docs/research/workspace-parity.md#first-use-transaction). Preserve existing layouts and defer singleton replacement to folder binding. Keep the fallback screen in memory after rollback so the next load can retry.
 - Restore [short, replaceable feedback for empty guide names](docs/research/first-run-recovery.md#empty-name-feedback) without changing the field or advancing.

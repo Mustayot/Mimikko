@@ -1,6 +1,9 @@
 package org.mimikko.launcher;
 
 import java.util.Calendar;
+import java.util.GregorianCalendar;
+import java.util.Locale;
+import java.util.TimeZone;
 import java.util.function.BooleanSupplier;
 
 /** Recovered L3 M143 state and decisions. No view, process-global profile or Android clock. */
@@ -21,7 +24,7 @@ final class GuidePresenter {
 
     private Page page = Page.WELCOME;
     private Career career = Career.STUDENT;
-    private final Calendar birthday;
+    private Calendar birthday;
     private String name;
     private boolean wantsHome = true;
     private boolean choiceAtEntry;
@@ -32,7 +35,8 @@ final class GuidePresenter {
     private long finishAt;
 
     GuidePresenter(Calendar today, String initialName) {
-        birthday = (Calendar) today.clone();
+        setBirthday(today.get(Calendar.YEAR), today.get(Calendar.MONTH),
+                today.get(Calendar.DAY_OF_MONTH));
         name = initialName;
     }
 
@@ -68,7 +72,16 @@ final class GuidePresenter {
 
     void select(Career value) { career = value; }
     void select(boolean value) { wantsHome = value; }
-    void setBirthday(int year, int month, int day) { birthday.set(year, month, day); }
+    void setBirthday(int year, int month, int day) {
+        // Carry fields, not an instant or today's clock. Some local dates skip even midnight
+        // or an entire day. Validate a separate value before replacing the last valid choice.
+        Calendar selected = new GregorianCalendar(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        selected.clear();
+        selected.setLenient(false);
+        selected.set(year, month, day);
+        selected.get(Calendar.DAY_OF_MONTH);
+        birthday = selected;
+    }
 
     private void enterDefault() {
         page = Page.DEFAULT;

@@ -7,7 +7,29 @@
     <string name="roster_new">新建任务</string>
     <string name="roster_disabled">已禁用</string>
     <string name="roster_toggle">%1$s 的提醒</string>
-    <string name="roster_notice">每项任务只申请一次系统通知，可能延迟。暂不支持重复和语音。</string>
+    <string name="roster_notice">系统通知可能延迟，暂不支持语音。</string>
+    <string name="roster_once">单次</string>
+    <string name="roster_daily">每天</string>
+    <string name="roster_weekdays">工作日</string>
+    <string name="roster_weekly">每周重复</string>
+    <string name="roster_need_day">请至少选择一天。</string>
+    <string-array name="roster_modes">
+        <item>@string/roster_once</item>
+        <item>@string/roster_weekly</item>
+    </string-array>
+    <string-array name="roster_stop">
+        <item>关闭一次</item>
+        <item>禁用这个任务</item>
+    </string-array>
+    <string-array name="roster_days">
+        <item>日</item>
+        <item>一</item>
+        <item>二</item>
+        <item>三</item>
+        <item>四</item>
+        <item>五</item>
+        <item>六</item>
+    </string-array>
     <string name="roster_due">距计划时间 %1$s</string>
     <string-array name="roster_units">
         <item>天</item>

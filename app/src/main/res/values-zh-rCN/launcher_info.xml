@@ -1,6 +1,7 @@
 <resources>
     <string name="launcher_info">桌面资料（本机）</string>
     <string name="launcher_info_name_label">桌面名称</string>
+    <string name="launcher_info_clear_name">清空桌面名称</string>
     <string name="launcher_info_role">身份：%1$s</string>
     <string name="launcher_info_day">生日：%1$s</string>
     <string name="launcher_info_save">保存</string>

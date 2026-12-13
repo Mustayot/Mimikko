@@ -11,6 +11,7 @@
         android:paddingHorizontal="10dp">
 
         <LinearLayout
+            android:id="@+id/launcher_info_name_row"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -34,6 +35,16 @@
                 android:minHeight="48dp"
                 android:saveEnabled="false"
                 android:textSize="14sp" />
+
+            <ImageButton
+                android:id="@+id/launcher_info_clear"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/launcher_info_clear_name"
+                android:src="@android:drawable/ic_menu_close_clear_cancel"
+                android:tint="?android:attr/textColorPrimary"
+                android:visibility="gone" />
         </LinearLayout>
 
         <Button

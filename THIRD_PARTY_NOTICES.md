@@ -2,7 +2,7 @@
 
 ## 1. What this repository is, and what it is not
 
-This private project uses interoperability research to support a [non-commercial reconstruction](docs/product/vision.md) of the classic Android launcher (`com.mimikko.mimikkoui`, `兽耳桌面`, "beast-ear desktop"). The modified archive is a reference, not the maintained application.
+This public project uses interoperability research to support a [non-commercial reconstruction](docs/product/vision.md) of the classic Android launcher (`com.mimikko.mimikkoui`, `兽耳桌面`, "beast-ear desktop"). The modified archive is a reference, not the maintained application.
 
 **No ownership is claimed over any third-party software, asset or trademark in
 this repository.** Project-authored work includes:
@@ -17,12 +17,11 @@ data are proprietary third-party material. They are present in
 `archived/decoded/` as a frozen reference to the modified build, so that the archived build stays reproducible and auditable. They
 are covered by their owner's terms, not by this project's terms.
 
-Nothing here is offered for redistribution. Nothing here is claimed to be
-MIT-licensed, public domain, or "open source". Where a licence could not be
+No third-party redistribution licence is granted by this project. Public access does not make proprietary components MIT-licensed, public domain, or "open source". Where a licence could not be
 established from the material itself, the entry below says
 `licence not determined` instead of guessing.
 
-**Tracked** describes storage on the existing private remote, not permission to use or distribute a component. [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) lists the exceptions, including the generated [Java reading aid](reference/README.md). Keep attribution and notices with any permitted reuse. The [Launcher3 study](docs/research/launcher-upstream-identification.md) §8.2 records header evidence, not clearance for the fork or its assets.
+**Tracked** describes storage on the existing public remote, not permission to use or distribute a component. [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) lists the exceptions, including the generated [Java reading aid](reference/README.md). Keep attribution and notices with any permitted reuse. The [Launcher3 study](docs/research/launcher-upstream-identification.md) §8.2 records header evidence, not clearance for the fork or its assets.
 
 ## 2. First-party vendor material (proprietary, no licence granted here)
 
@@ -35,7 +34,7 @@ established from the material itself, the entry below says
 | Modified v19 comparison APK | [Version lineage](docs/research/version-lineage.md) §2 | yes, `baseline/archived.apk` |
 
 Trademarks, character designs and voice recordings belong to their owners. This
-project does not license, sublicense or redistribute them.
+project does not grant licences or sublicences for them.
 
 ## 3. Embedded Android libraries found in the decompiled tree
 

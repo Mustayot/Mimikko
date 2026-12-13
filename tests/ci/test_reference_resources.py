@@ -76,7 +76,21 @@ def xml_projection(report):
             attrs.append([])
         elif line.lstrip().startswith("A:"):
             ci.require(nodes, "Attribute before first element")
-            attrs[-1].append(re.sub(r' \(Raw: .*\)(root, source):
+            attrs[-1].append(re.sub(r" \(Raw: .*\)$", "", line.strip()))
+    ci.require(nodes and any(attrs), "Incomplete XML tree")
+    return [(node, sorted(values)) for node, values in zip(nodes, attrs)]
+
+
+def check_structure(left, right, archived):
+    left, right = xml_projection(left), xml_projection(right)
+    ci.require([node[1] for node, _ in left] == [el.tag for el in archived.iter()],
+               "Element order differs from archived XML")
+    ci.require([node for node, _ in left] == [node for node, _ in right], "L1/L3 hierarchy differs")
+    mismatches = sum(a != b for (_, a), (_, b) in zip(left, right))
+    ci.require(not mismatches, f"L1/L3 typed attributes differ on {mismatches} nodes")
+
+
+def check_presets(root, source):
     groups = []
     for folder in root.findall("folders/folder"):
         group = []

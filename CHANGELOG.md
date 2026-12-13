@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover the [P5 Home Notes drawer](docs/research/notes-drawer-recovery.md). An edge preview never mounts private notes; completing the gesture opens the existing Notebook in a secure window.
+
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.

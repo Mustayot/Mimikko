@@ -13,4 +13,5 @@
     <string name="book_count">Entries: %1$d</string>
     <string name="book_create">+ %1$s</string>
     <string name="book_choice">Editor: %1$s</string>
+    <string name="book_save_failed">Changes were not saved. Check the entry and available storage.</string>
 </resources>

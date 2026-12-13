@@ -1,5 +1,6 @@
 package org.mimikko.launcher.planner;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
@@ -19,9 +20,10 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
-/** Ordinary, unlocked entries only. This stays inside the private Planner activity. */
+/** Ordinary, unlocked entries only. Bound only in a secured window. */
 final class NotebookView {
-    private final PlannerActivity activity;
+    private final NotebookActions actions;
+    private final Activity activity;
     private final Planner planner;
     private final LinearLayout page;
     private final LinearLayout rows;
@@ -32,11 +34,12 @@ final class NotebookView {
     private FolderMove move;
     private TextView heading;
 
-    NotebookView(PlannerActivity activity, Planner planner, LinearLayout page) {
-        this.activity = activity;
-        this.planner = planner;
+    NotebookView(NotebookActions actions, LinearLayout page) {
+        this.actions = actions;
+        this.activity = actions.activity;
+        this.planner = actions.planner;
         this.page = page;
-        dialogs = new FolderDialogs(activity, planner);
+        dialogs = new FolderDialogs(actions);
         rows = column();
         chooser = column();
         settings = activity.getSharedPreferences("mimikko_sp_note", Context.MODE_PRIVATE);
@@ -53,7 +56,7 @@ final class NotebookView {
         Button button = new Button(activity);
         button.setAllCaps(false);
         button.setText(text);
-        button.setOnClickListener(v -> activity.guard(action));
+        button.setOnClickListener(v -> actions.guard(action));
         group.addView(button);
         return button;
     }
@@ -79,13 +82,17 @@ final class NotebookView {
         }
     }
 
+    boolean atRoot() {
+        return book.parent() == Notebook.ROOT && !book.searching() && move == null;
+    }
+
     void back() {
         if (move != null && book.parent() < 0) {
             Toast.makeText(activity, R.string.book_folder_top, Toast.LENGTH_LONG).show();
             return;
         }
         if (book.back(planner.folderIndex())) show();
-        else activity.closeNotebook();
+        else actions.closeNotebook();
     }
 
     void show() {
@@ -116,7 +123,7 @@ final class NotebookView {
             };
             field.setOnEditorActionListener((v, action, event) -> {
                 if (action != EditorInfo.IME_ACTION_SEARCH) return false;
-                activity.guard(submit);
+                actions.guard(submit);
                 return true;
             });
             button(page, activity.getString(R.string.book_search), submit);
@@ -177,11 +184,11 @@ final class NotebookView {
             Button row = button(rows, text, () -> {
                 if (!book.accept(SystemClock.elapsedRealtime())) return;
                 if (!book.searching()) choices();
-                activity.edit(item.kind, item);
+                actions.edit(item.kind, item, null);
             });
             if (!book.searching()) {
                 row.setOnLongClickListener(v -> {
-                    activity.guard(() -> activity.options(item, entry.typed ? () -> startMove(null, item) : null));
+                    actions.guard(() -> actions.options(item, entry.typed ? () -> startMove(null, item) : null));
                     return true;
                 });
             }
@@ -199,7 +206,7 @@ final class NotebookView {
         });
         if (move == null && !book.searching()) {
             row.setOnLongClickListener(v -> {
-                activity.guard(() -> dialogs.options(folder, () -> startMove(folder, null)));
+                actions.guard(() -> dialogs.options(folder, () -> startMove(folder, null)));
                 return true;
             });
         }
@@ -237,7 +244,7 @@ final class NotebookView {
         String current = activity.getString(book.choice() == 0 ? R.string.plan_note : R.string.plan_todo);
         button(chooser, activity.getString(R.string.book_create, current), () -> {
             FolderIndex.Folder folder = book.parent() > 0 ? planner.folderIndex().get(book.parent()) : null;
-            activity.edit(book.createKind(), null, folder);
+            actions.edit(book.createKind(), null, folder);
         });
         button(chooser, activity.getString(R.string.book_choice, current), () -> {
             book.expandOrClose();

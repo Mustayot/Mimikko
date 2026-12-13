@@ -1766,7 +1766,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..7de7c0a 100644
+index 37ee6d7..2483911 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -1785,30 +1785,31 @@ index 37ee6d7..7de7c0a 100644
 +    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
 @@ -230,0 +236 @@ public class Workspace extends PagedView
 +    private final float[] mPageTranslation = new float[2];
-@@ -239,0 +246 @@ public class Workspace extends PagedView
+@@ -239,0 +246,2 @@ public class Workspace extends PagedView
 +    private final WorkspacePageEffects mPageEffects = new WorkspacePageEffects();
-@@ -355 +362 @@ public class Workspace extends PagedView
++    private final WorkspaceOverviewPinch mOverviewPinch = new WorkspaceOverviewPinch();
+@@ -355 +363 @@ public class Workspace extends PagedView
 -        setMotionEventSplittingEnabled(true);
 +        setMotionEventSplittingEnabled(false);
-@@ -527,2 +534,3 @@ public class Workspace extends PagedView
+@@ -527,2 +535,3 @@ public class Workspace extends PagedView
 -    private int getDefaultPage() {
 -        return numCustomPages();
 +    int getDefaultPage() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).defaultIndex(
 +                this::getPageIndexForScreenId, numCustomPages());
-@@ -772 +780 @@ public class Workspace extends PagedView
+@@ -772 +781 @@ public class Workspace extends PagedView
 -            if (indexOfChild(cl) == getChildCount() - 1) {
 +            if (indexOfChild(cl) == getChildCount() - 1 && !HomePages.reserved(getIdForScreen(cl))) {
-@@ -777 +785 @@ public class Workspace extends PagedView
+@@ -777 +786 @@ public class Workspace extends PagedView
 -        // If this is the last item on the final screen
 +        // Only an ordinary final screen can be recycled when its last item moves.
-@@ -803 +811 @@ public class Workspace extends PagedView
+@@ -803 +812 @@ public class Workspace extends PagedView
 -        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
 +        if (HomePages.reserved(finalScreenId)) return;
-@@ -981 +989 @@ public class Workspace extends PagedView
+@@ -981 +990 @@ public class Workspace extends PagedView
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
 +            if (!HomePages.reserved(id)
-@@ -1147,0 +1156,7 @@ public class Workspace extends PagedView
+@@ -1147,0 +1157,7 @@ public class Workspace extends PagedView
 +    public boolean isCompanionPageSettled() {
 +        return mState == State.NORMAL && !mIsSwitchingState && !isPageInTransition()
 +                && !mLauncher.isAllAppsVisible() && !mLauncher.mAllAppsController.isTransitioning()
@@ -1816,23 +1817,136 @@ index 37ee6d7..7de7c0a 100644
 +                && getScreenIdForPageIndex(getCurrentPage()) == HomePages.COMPANION;
 +    }
 +
-@@ -1184 +1199,2 @@ public class Workspace extends PagedView
+@@ -1171,0 +1188,110 @@ public class Workspace extends PagedView
++    @Override
++    public boolean dispatchTouchEvent(MotionEvent event) {
++        final int action = event.getActionMasked();
++        if (action == MotionEvent.ACTION_DOWN) {
++            mOverviewPinch.begin(overviewPinchMode(), getChildAt(getNextPage()),
++                    event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER ? event.getPointerId(0) : -1);
++        }
++        boolean handled = super.dispatchTouchEvent(event);
++        if (mOverviewPinch.takeNewCapture()) {
++            // A newly intercepting MOVE only reaches the old child as CANCEL. Clean up the
++            // pager's own DOWN, then act on that same MOVE after the child's dispatch has ended.
++            cancelCurrentPageLongPress();
++            cancelOverviewPagerTouch(event);
++        }
++        WorkspaceOverviewPinch.Mode request = mOverviewPinch.takeRequest();
++        if (request != WorkspaceOverviewPinch.Mode.UNAVAILABLE
++                && mOverviewPinch.isLive(overviewPinchMode(), getChildAt(getNextPage()))) {
++            if (request == WorkspaceOverviewPinch.Mode.OVERVIEW) {
++                mLauncher.showOverviewMode(true);
++            } else {
++                mLauncher.showWorkspace(true);
++            }
++        }
++        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
++            mOverviewPinch.reset();
++        }
++        return handled;
++    }
++
++    @Override
++    public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
++        if (disallowIntercept && !mOverviewPinch.isCaptured()) mOverviewPinch.stop();
++        super.requestDisallowInterceptTouchEvent(disallowIntercept);
++    }
++
++    @Override
++    public void onWindowFocusChanged(boolean hasWindowFocus) {
++        if (!hasWindowFocus) mOverviewPinch.stop();
++        super.onWindowFocusChanged(hasWindowFocus);
++    }
++
++    @Override
++    public boolean onTouchEvent(MotionEvent event) {
++        if (updateOverviewPinch(event, true)) return true;
++        if (event.getActionMasked() == MotionEvent.ACTION_UP && mOverviewPinch.hadPair()) {
++            // A Workspace-owned two-finger tap is not the pager's unhandled single-finger tap.
++            cancelOverviewPagerTouch(event);
++            return true;
++        }
++        return super.onTouchEvent(event);
++    }
++
++    private void cancelOverviewPagerTouch(MotionEvent event) {
++        MotionEvent cancellation = MotionEvent.obtain(event);
++        cancellation.setAction(MotionEvent.ACTION_CANCEL);
++        super.onTouchEvent(cancellation);
++        cancellation.recycle();
++    }
++
++    private WorkspaceOverviewPinch.Mode overviewPinchMode() {
++        if (!hasWindowFocus() || !isShown() || mLauncher.mState != Launcher.State.WORKSPACE
++                || mLauncher.isWorkspaceLocked() || mIsSwitchingState || isPageInTransition()
++                || isTouchActive() || getCurrentPage() != getNextPage()
++                || getScreenIdForPageIndex(getNextPage()) < 0
++                || mLauncher.mAllAppsController == null || mLauncher.mAllAppsController.isTransitioning()
++                || mDragController == null || mDragController.isDragging()
++                || mLauncher.getAccessibilityDelegate().isInAccessibleDrag()
++                || AbstractFloatingView.getTopOpenView(mLauncher) != null) {
++            return WorkspaceOverviewPinch.Mode.UNAVAILABLE;
++        }
++        AccessibilityManager manager = getContext().getSystemService(AccessibilityManager.class);
++        if (manager == null || manager.isEnabled()) return WorkspaceOverviewPinch.Mode.UNAVAILABLE;
++        if (mState == State.NORMAL) return WorkspaceOverviewPinch.Mode.HOME;
++        return mState == State.OVERVIEW ? WorkspaceOverviewPinch.Mode.OVERVIEW
++                : WorkspaceOverviewPinch.Mode.UNAVAILABLE;
++    }
++
++    private boolean updateOverviewPinch(MotionEvent event, boolean directTouch) {
++        int action = event.getActionMasked();
++        if (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_CANCEL) {
++            mOverviewPinch.stop();
++        } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_MOVE) {
++            if (event.getPointerCount() != 2
++                    || event.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER
++                    || event.getToolType(1) != MotionEvent.TOOL_TYPE_FINGER) {
++                if (action == MotionEvent.ACTION_POINTER_DOWN || mOverviewPinch.hadPair()) {
++                    mOverviewPinch.stop();
++                }
++                return mOverviewPinch.isCaptured();
++            }
++            WorkspaceOverviewPinch.Mode mode = overviewPinchMode();
++            View page = getChildAt(getNextPage());
++            int a = event.getPointerId(0);
++            int b = event.getPointerId(1);
++            float x = event.getX(1) - event.getX(0);
++            float y = event.getY(1) - event.getY(0);
++            float span = (float) Math.sqrt(x * x + y * y);
++            if (action == MotionEvent.ACTION_POINTER_DOWN) {
++                mOverviewPinch.pair(mode, page, a, b, span);
++            } else {
++                // The stock overview pager still handles taps/scrolls; don't take a companion
++                // child's gesture. Direct Workspace touch has its distinct ratio branch.
++                boolean mayIntercept = getScreenIdForPageIndex(getNextPage()) != HomePages.COMPANION;
++                return mOverviewPinch.move(mode, page, a, b, span, mTouchSlop,
++                        mayIntercept, directTouch);
++            }
++        }
++        return mOverviewPinch.isCaptured();
++    }
++
+@@ -1173,0 +1300 @@ public class Workspace extends PagedView
++        if (updateOverviewPinch(ev, false)) return true;
+@@ -1184 +1311,2 @@ public class Workspace extends PagedView
 -                if (currentPage != null) {
 +                // Do not turn a child action into a second wallpaper command.
 +                if (currentPage != null && !HomePages.reserved(getIdForScreen(currentPage))) {
-@@ -1285,0 +1302 @@ public class Workspace extends PagedView
+@@ -1285,0 +1414 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1304 @@ public class Workspace extends PagedView
+@@ -1286,0 +1416 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1469,0 +1488,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +1600,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +1491 @@ public class Workspace extends PagedView
+@@ -1470,0 +1603 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +1565,2 @@ public class Workspace extends PagedView
+@@ -1543,0 +1677,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1610,0 +1634,31 @@ public class Workspace extends PagedView
+@@ -1610,0 +1746,31 @@ public class Workspace extends PagedView
 +    @Override
 +    protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
 +            TimeInterpolator interpolator) {
@@ -1864,25 +1978,26 @@ index 37ee6d7..7de7c0a 100644
 +        super.dispatchDraw(canvas);
 +    }
 +
-@@ -1683,0 +1738 @@ public class Workspace extends PagedView
+@@ -1683,0 +1850 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +1787 @@ public class Workspace extends PagedView
+@@ -1731,0 +1899,2 @@ public class Workspace extends PagedView
++        mOverviewPinch.reset();
 +        mPageEffects.reset();
-@@ -1736,0 +1793 @@ public class Workspace extends PagedView
+@@ -1736,0 +1906 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1741,0 +1799 @@ public class Workspace extends PagedView
+@@ -1741,0 +1912 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1977,0 +2036 @@ public class Workspace extends PagedView
+@@ -1977,0 +2149 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -2194 +2253,4 @@ public class Workspace extends PagedView
+@@ -2194 +2366,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2270 @@ public class Workspace extends PagedView
+@@ -2207,0 +2383 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
-@@ -2260,3 +2323,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +2436,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -1895,7 +2010,7 @@ index 37ee6d7..7de7c0a 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2420,0 +2490,17 @@ public class Workspace extends PagedView
+@@ -2420,0 +2603,17 @@ public class Workspace extends PagedView
 +    /** Only drawer copies, never a move of a shortcut already on Home. */
 +    public boolean alreadyPinned(ItemInfo candidate) {
 +        if (!(candidate instanceof AppInfo)) return false;
@@ -1913,12 +2028,12 @@ index 37ee6d7..7de7c0a 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +2508,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +2621,4 @@ public class Workspace extends PagedView
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -3202,3 +3292,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +3405,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -1933,7 +2048,7 @@ index 37ee6d7..7de7c0a 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3239,4 +3336,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +3449,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
@@ -3293,12 +3408,14 @@ index 40dbd52..de8eb1b 100644
 +            pending.spanY = item.spanY;
 +            setTag(pending);
 diff --git a/src_flags/com/android/launcher3/config/FeatureFlags.java b/src_flags/com/android/launcher3/config/FeatureFlags.java
-index 3ffb6c9..5b56eee 100644
+index 3ffb6c9..c11261c 100644
 --- a/src_flags/com/android/launcher3/config/FeatureFlags.java
 +++ b/src_flags/com/android/launcher3/config/FeatureFlags.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -24,0 +26,3 @@ public final class FeatureFlags extends BaseFlags {
+@@ -24,0 +26,5 @@ public final class FeatureFlags extends BaseFlags {
 +    public static final boolean QSB_ON_FIRST_SCREEN = false;
 +    public static final boolean QSB_IN_HOTSEAT = false;
 +    public static final boolean NO_ALL_APPS_ICON = false;
++    // Workspace owns the classic two-finger Overview gesture in this variant.
++    public static final boolean LAUNCHER3_DISABLE_PINCH_TO_OVERVIEW = true;

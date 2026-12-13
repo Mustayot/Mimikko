@@ -123,7 +123,7 @@ For [fidelity work](https://github.com/Mustayot/Mimikko/issues/11), obtain a sep
 | Icon covering a hit region; long press and drag across bird | Icon launches once or Launcher3 moves it, no reaction | NOT_RUN |
 | Uncovered head, belly, miss, hold | One chirp or wake; silent sleep; empty workspace; overview only, respectively | NOT_RUN |
 | Cancel before release; horizontal swipe from head | No action on cancellation; pager wins swipe, no flick or cue | NOT_RUN |
-| Spread, pinch, third pointer, pinch on empty space | One color change on valid release, none for extra pointer; empty space keeps Launcher3 overview | NOT_RUN |
+| Spread, pinch, third pointer, pinch on empty space | One color change on valid release, none for extra pointer; empty space can use the Workspace overview gesture | NOT_RUN |
 | Swipe up on bird; scroll settings in compact landscape or large text | Drawer takes the first; settings scrolls to lower controls without opening drawer | NOT_RUN |
 | Switch page, drawer or app mid-cue; mute; return | Motion and sound stop on exit, mute silences sound, no replay, stuck pose or duplicate | NOT_RUN |
 | Accessibility activation, sleep/wake, settings and return button | One equivalent action each, no touch gesture required | NOT_RUN |
@@ -178,6 +178,8 @@ For [fidelity work](https://github.com/Mustayot/Mimikko/issues/11), obtain a sep
 - **Quick menu settings** here or in Launcher settings: Old (labeled quick list) or New (four-column shortcut grid), default New. New also exposes Animation speed (1x, 1.5x, 2x) and App names (on by default). Choices are local to the running Home user, reread on opening and not in desktop snapshots. Turning names off keeps accessible names and the same launch targets. [L3 tile timing](../docs/research/quick-menu-settings-recovery.md) applies to New opening and swipe exits, not swipe recognition. System-disabled animations skip the effect. Original preview, multi-span pool entries, drag chrome, dialog appearance and Android/official comparisons remain open.
 - **Edit shortcuts** (New only), or long-press a New tile, to choose, remove, replace in place or rearrange the [recovered unit-span shortcut pool](../docs/research/shortcut-pool-recovery.md). An original default resolves against enabled launcher entries; the picker can pin a specific visible activity/profile. Confirmed changes save immediately, while missing/hidden choices do not show or open alternatives. The editor shows only their count and does not release those slots without confirmation. An intentionally empty pool stays empty; this differs from the original empty-value fallback. Two existing local routes are offered; the original online cards and fine editor layout remain unverified.
 - **Hold empty space → overview** for desktop settings, hide apps, widgets and check-in. These use existing local destinations, not a password lock or original service. Wallpaper and the separate Home settings remain available by holding Apps. The six-entry BottomPage is not wired to either vertical direction.
+
+- On an ordinary workspace page, pinch in to open Overview. In Overview, spread to return without selecting another page. [P6.pinch](../docs/research/core-screen-parity.md#p6-pinch-to-overview) records the exact L3 thresholds, which surfaces keep their own touches, and the paired Android tests still needed.
 
 ### Workspace runtime record
 

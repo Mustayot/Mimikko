@@ -94,6 +94,15 @@
         <item>便捷生活</item>
         <item>系统应用</item>
     </string-array>
+    <string name="home_menu_open">打开快捷应用</string>
+    <string name="home_menu_version">快捷菜单版本</string>
+    <string name="home_menu_old">老版</string>
+    <string name="home_menu_new">新版</string>
+    <string name="home_menu_title">快捷菜单 · %1$s</string>
+    <string name="overview_desktop">桌面设置</string>
+    <string name="overview_hide">隐藏应用</string>
+    <string name="overview_widgets">小工具</string>
+    <string name="overview_check_in">公告签到</string>
     <string name="menu_title">快捷菜单</string>
     <string name="menu_apps">打开应用抽屉</string>
     <string name="menu_hidden">隐藏或恢复抽屉应用</string>

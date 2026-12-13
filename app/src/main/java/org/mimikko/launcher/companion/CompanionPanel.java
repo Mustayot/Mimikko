@@ -145,7 +145,7 @@ final class CompanionPanel {
         });
     }
 
-    private void openJournal(String result) {
+    void openJournal(String result) {
         run(store::journal, board -> dialog = journal.board(board, result));
     }
 

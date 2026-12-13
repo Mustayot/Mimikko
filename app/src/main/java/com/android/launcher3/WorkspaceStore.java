@@ -7,23 +7,18 @@ import static org.mimikko.launcher.companion.HomePages.COMPANION;
 import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Context;
-import android.content.pm.LauncherActivityInfo;
-import android.content.pm.LauncherApps;
 import android.database.Cursor;
 import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteException;
-import android.os.Process;
-import android.os.UserHandle;
-import android.os.UserManager;
 
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.LauncherSettings.WorkspaceScreens;
 import com.android.launcher3.WorkspaceGrid.Item;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /** Runs before the background loader reads favorites. No second store or legacy schema. */
 final class WorkspaceStore {
@@ -41,8 +36,9 @@ final class WorkspaceStore {
     void prepare(boolean firstUse) {
         InvariantDeviceProfile profile = LauncherAppState.getIDP(context);
         long owner = helper.getDefaultUserSerial();
-        List<StarterLayout.Group> defaults = firstUse
-                ? StarterLayout.resolve(owner, this::available) : Collections.emptyList();
+        // Avoid PackageManager calls under the write lock or after a stale first-use flag.
+        StarterLayout defaults = firstUse && isEmpty() ? HomeDefaults.load(context, owner, profile)
+                : null;
 
         db.beginTransaction();
         try {
@@ -57,14 +53,18 @@ final class WorkspaceStore {
             }
             // If the process died after commit but before clearing Launcher3's preference,
             // even a zero-match bootstrap has a durable companion screen.
-            if (firstUse && pages.isEmpty()
-                    && DatabaseUtils.queryNumEntries(db, Favorites.TABLE_NAME) == 0) {
+            if (defaults != null && pages.isEmpty() && isEmpty()) {
                 insertScreen(COMPANION);
                 pages.add(COMPANION);
-                if (!defaults.isEmpty()) {
+                for (Map.Entry<Integer, String> pin : defaults.dock.entrySet()) {
+                    int rank = pin.getKey();
+                    insert(owner, CONTAINER_HOTSEAT, rank, rank, 0, rank, null,
+                            ComponentName.unflattenFromString(pin.getValue()));
+                }
+                if (!defaults.groups.isEmpty()) {
                     long page = addPage();
                     pages.add(page);
-                    seed(defaults, owner, page);
+                    seed(defaults.groups, owner, page, profile.numColumns);
                 }
             }
             List<Item> items = readItems();
@@ -121,43 +121,26 @@ final class WorkspaceStore {
         db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
     }
 
-    private String available(long serial, String pkg) {
-        UserManager users = context.getSystemService(UserManager.class);
-        LauncherApps apps = context.getSystemService(LauncherApps.class);
-        if (users == null || apps == null) return null;
-        try {
-            UserHandle profile = users.getUserForSerialNumber(serial);
-            // Never promote a managed app onto a personal page without a user's drag.
-            if (!Process.myUserHandle().equals(profile) || !users.isUserUnlocked(profile)
-                    || users.isQuietModeEnabled(profile)) return null;
-            String best = null;
-            for (LauncherActivityInfo info : apps.getActivityList(pkg, profile)) {
-                ComponentName component = info.getComponentName();
-                if (!profile.equals(info.getUser()) || !pkg.equals(component.getPackageName())
-                        || !apps.isActivityEnabled(component, profile)) continue;
-                String key = component.flattenToString();
-                if (best == null || key.compareTo(best) < 0) best = key;
-            }
-            return best;
-        } catch (SecurityException | IllegalArgumentException | IllegalStateException unavailable) {
-            return null;
-        }
+    private boolean isEmpty() {
+        return DatabaseUtils.queryNumEntries(db, WorkspaceScreens.TABLE_NAME) == 0
+                && DatabaseUtils.queryNumEntries(db, Favorites.TABLE_NAME) == 0;
     }
 
-    private void seed(List<StarterLayout.Group> groups, long owner, long page) {
+    private void seed(List<StarterLayout.Group> groups, long owner, long page, int columns) {
         String[] titles = context.getResources().getStringArray(R.array.starter_groups);
-        for (StarterLayout.Group group : groups) {
+        for (int index = 0; index < groups.size(); index++) {
+            StarterLayout.Group group = groups.get(index);
             long parent = CONTAINER_DESKTOP;
-            int x = group.position % 4;
-            int y = group.position / 4;
+            int x = group.column(index, columns);
+            int y = group.row(index, columns);
             if (group.members.size() > 1) {
                 parent = insert(owner, parent, page, x, y, 0, titles[group.position], null);
             }
             int rank = 0;
             for (String key : group.members) {
                 boolean child = parent != CONTAINER_DESKTOP;
-                insert(owner, parent, child ? 0 : page, child ? rank : x, child ? 0 : y, rank,
-                        null, ComponentName.unflattenFromString(key));
+                insert(owner, parent, child ? 0 : page, child ? rank % 3 : x,
+                        child ? (rank / 3) % 3 : y, rank, null, ComponentName.unflattenFromString(key));
                 rank++;
             }
         }

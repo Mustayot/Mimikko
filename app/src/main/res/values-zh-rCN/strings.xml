@@ -84,14 +84,15 @@
     <string name="bird_failed">切换失败，已保留原来的装扮。</string>
     <string name="bird_missing_clip">模拟更换装扮时缺少音频</string>
     <string-array name="starter_groups">
-        <item>影音</item>
-        <item>影像</item>
-        <item>通讯</item>
-        <item>日程</item>
+        <item>影音播放</item>
+        <item>摄影美化</item>
+        <item>社交通讯</item>
+        <item>趣味休闲</item>
+        <item>购物</item>
         <item>工具</item>
-        <item>系统</item>
-        <item>上网</item>
-        <item>收件箱</item>
+        <item>新闻阅读</item>
+        <item>便捷生活</item>
+        <item>系统应用</item>
     </string-array>
     <string name="menu_title">快捷菜单</string>
     <string name="menu_apps">打开应用抽屉</string>

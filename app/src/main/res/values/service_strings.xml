@@ -1,0 +1,40 @@
+<resources>
+    <string name="service_grid_custom">Customize</string>
+    <string name="service_grid_edit">Customize modules</string>
+    <string name="service_grid_hint">Choose your Mimikko services</string>
+    <string name="service_grid_added">Added modules</string>
+    <string name="service_grid_available">Available modules</string>
+    <string name="service_grid_user">Mimikko panel</string>
+    <string name="service_grid_daily">Daily share</string>
+    <string name="service_grid_news">News</string>
+    <string name="service_grid_wallpaper">Wallpaper</string>
+    <string name="service_grid_bangumi">Anime</string>
+    <string name="service_grid_schedule">Duty roster</string>
+    <string name="service_grid_games">Games</string>
+    <string name="service_grid_quick">Quick actions - %1$s</string>
+    <string name="service_grid_login">Sign in</string>
+    <string name="service_grid_settings">Desktop settings</string>
+    <string name="service_grid_mine">My assistant</string>
+    <string name="service_grid_store">Mimikko store</string>
+    <string name="service_grid_sign">Notices and check-in</string>
+    <string name="service_grid_skin">Custom skin</string>
+    <string name="service_grid_blocked">%1$s · Unavailable</string>
+    <string name="service_grid_local">%1$s · Local planner</string>
+    <string name="service_grid_fixtures">Development controls and demo cards</string>
+    <string name="service_grid_welcome">Welcome back</string>
+    <string name="service_grid_hello">%1$s, what are your plans for today?</string>
+    <string name="service_grid_date">yyyy-MM-dd</string>
+    <string name="service_grid_day">EEEE</string>
+    <string name="service_grid_plus">+</string>
+    <string name="service_grid_minus">−</string>
+    <string name="service_grid_remove">Remove %1$s</string>
+    <string name="service_grid_move">Reorder %1$s</string>
+    <string-array name="service_grid_greetings">
+        <item>Good morning</item>
+        <item>Good morning</item>
+        <item>Good morning</item>
+        <item>Good afternoon</item>
+        <item>Good afternoon</item>
+        <item>Good evening</item>
+    </string-array>
+</resources>

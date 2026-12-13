@@ -46,14 +46,23 @@ def selected_table(report, names):
 
 
 def check_table(table, public):
+    resolved = {}
     for name, (identity, rows) in table.items():
         ci.require(public.get(name) == identity, "Resource ID mismatch: " + name)
         if name in FILES:
-            kind, stem = name.split("/")
-            paths = [f"res/{kind}{suffix}/{stem}.xml" for suffix in FILES[name]]
-            actual = [path for row in rows for path in row.split() if path.startswith("res/")]
-            ci.require(len(rows) == len(paths) and sorted(actual) == sorted(paths),
-                       f"Resource variants differ: {name} ({len(rows)} configs, {len(actual)} paths)")
+            variants = {}
+            for row in rows:
+                config = re.match(r"^\(([^)]*)\)", row)[1]
+                suffix = "" if config in ("", "default") else "-" + config
+                # AAPT2 can report a shortened path in the original package.
+                paths = re.findall(r'(?<![\w./-])(?:[\w-]+/)+[\w.-]+\.xml\b', row)
+                ci.require(len(paths) == 1 and suffix not in variants,
+                           f"Missing/ambiguous XML path for {name}: {len(paths)} candidates")
+                variants[suffix] = paths[0]
+            ci.require(set(variants) == set(FILES[name]),
+                       f"Resource qualifiers differ: {name} ({len(rows)} configs)")
+            resolved[name] = variants
+    return resolved
 
 
 def shape(node):
@@ -119,28 +128,32 @@ class ReferenceResources(unittest.TestCase):
                        "Unpinned APK; inspection stopped")
             table = selected_table(ci.capture(str(aapt), "dump", "resources", str(apk)),
                                    set(FILES).union(SCALARS))
-            check_table(table, public)
+            paths = check_table(table, public)
+            if track == L1:
+                official_paths = paths
             tables.append(table)
         for name in SCALARS:
-            ci.require(tables[0][name] == tables[1][name], "L1/L3 scalar differs: " + name)
-        print(f"L1/L3: {len(FILES)} file IDs and variants; {len(SCALARS)} scalar entries matched")
+            with self.subTest(scalar=name):
+                ci.require(tables[0][name] == tables[1][name], "L1/L3 scalar differs: " + name)
+        print(f"L1/L3: checked {len(FILES)} file IDs and variants; {len(SCALARS)} scalar entries")
 
         for name, variants in FILES.items():
             kind, stem = name.split("/")
             for suffix in variants:
-                path = f"{kind}{suffix}/{stem}.xml"
-                report = ci.capture(str(analyzer), "resources", "xml", "--file", "res/" + path,
-                                    str(ci.ROOT / L1))
-                root = ET.fromstring(report)
-                archived = ET.parse(RES / path).getroot()
-                if kind == "xml":
-                    check_workspace(name, root, archived)
-                    if name == "xml/h":
-                        check_presets(root, (ci.ROOT / "app/src/main/java/com/android/launcher3"
-                                             / "ClassicPresets.java").read_text(encoding="utf-8"))
-                else:
-                    check_layout(path, root, archived)
-                print("L1 structure and selected literals matched: " + path)
+                with self.subTest(resource=name, qualifier=suffix):
+                    path = f"{kind}{suffix}/{stem}.xml"
+                    report = ci.capture(str(analyzer), "resources", "xml", "--file", official_paths[name][suffix],
+                                        str(ci.ROOT / L1))
+                    root = ET.fromstring(report)
+                    archived = ET.parse(RES / path).getroot()
+                    if kind == "xml":
+                        check_workspace(name, root, archived)
+                        if name == "xml/h":
+                            check_presets(root, (ci.ROOT / "app/src/main/java/com/android/launcher3"
+                                                 / "ClassicPresets.java").read_text(encoding="utf-8"))
+                    else:
+                        check_layout(path, root, archived)
+                    print("L1 structure and selected literals matched: " + path)
 
     def test_table_identity_and_qualifier(self):
         source = ("  resource 0x7f0d003e layout/az\n"
@@ -149,7 +162,7 @@ class ReferenceResources(unittest.TestCase):
                   "  resource 0x7f0d003f layout/az_extra\n")
         pins = {"layout/az": "0x7f0d003e"}
         check_table(selected_table(source, pins), pins)
-        for bad in (source.replace("003e", "003f"), source.replace("layout-v21", "layout-land"),
+        for bad in (source.replace("003e", "003f"), source.replace("(v21)", "(land)"),
                     source + source, source.replace("layout/az", "layout/a")):
             with self.assertRaises(SystemExit):
                 check_table(selected_table(bad, pins), pins)

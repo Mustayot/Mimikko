@@ -3,9 +3,12 @@ package com.android.launcher3;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
+import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Switch;
+
+import java.util.function.Function;
 
 /** M167 controls shared by the runtime menu and Desktop tools. */
 final class HomeMenuSettings {
@@ -16,16 +19,24 @@ final class HomeMenuSettings {
     private final Button speed;
     private final Switch labels;
     private final String[] speedNames;
+    private final HomeMenuPreview preview;
     private AlertDialog picker;
 
     static AlertDialog open(Context context, Runnable changed) {
-        return new HomeMenuSettings(context, changed).show();
+        return open(context, changed, null);
     }
 
-    private HomeMenuSettings(Context context, Runnable changed) {
+    static AlertDialog open(Context context, Runnable changed,
+            Function<HomeMenuVersion, BaseAdapter> previewSource) {
+        return new HomeMenuSettings(context, changed, previewSource).show();
+    }
+
+    private HomeMenuSettings(Context context, Runnable changed,
+            Function<HomeMenuVersion, BaseAdapter> previewSource) {
         this.context = context;
         this.changed = changed;
         prefs = new HomeMenuPreferences(Utilities.getPrefs(context));
+        preview = previewSource == null ? null : new HomeMenuPreview(context, previewSource);
         version = new Button(context);
         speed = new Button(context);
         labels = new Switch(context);
@@ -40,6 +51,12 @@ final class HomeMenuSettings {
         controls.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(16 * context.getResources().getDisplayMetrics().density);
         controls.setPadding(pad, pad, pad, pad);
+        if (preview != null) {
+            android.util.DisplayMetrics display = context.getResources().getDisplayMetrics();
+            int height = Math.min(Math.round(400 * display.density), display.heightPixels / 3);
+            controls.addView(preview, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, height));
+        }
         controls.addView(version);
         controls.addView(speed);
         controls.addView(labels);
@@ -58,7 +75,7 @@ final class HomeMenuSettings {
         labels.setOnCheckedChangeListener((button, checked) -> {
             if (!prefs.hasShortcutOptions() || prefs.showsLabels() == checked) return;
             prefs.setLabels(checked);
-            changed.run();
+            refresh();
         });
         AlertDialog panel = new AlertDialog.Builder(context).setTitle(R.string.home_menu_settings_title)
                 .setView(controls).setPositiveButton(android.R.string.ok, null).create();
@@ -82,6 +99,8 @@ final class HomeMenuSettings {
         int visibility = prefs.hasShortcutOptions() ? View.VISIBLE : View.GONE;
         speed.setVisibility(visibility);
         labels.setVisibility(visibility);
-        labels.setChecked(prefs.showsLabels());
+        boolean showLabels = prefs.showsLabels();
+        labels.setChecked(showLabels);
+        if (preview != null) preview.bind(prefs.version(), showLabels);
     }
 }

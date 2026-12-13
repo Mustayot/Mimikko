@@ -181,10 +181,10 @@
     <string name="plan_due">A local reminder is due. Open Planner for details.</string>
     <string name="plan_error">Check your text, future time, free space or system availability, then refresh.</string>
     <string name="photo_title">Photo studio</string>
-    <string name="photo_hint">One temporary preview · up to 12 MiB, 64 MP. Save a new PNG up to 1024 px on its longest side. Camera returns a thumbnail only. Re-select after leaving or rotating.</string>
+    <string name="photo_hint">One temporary preview · up to 12 MiB, 64 MP. Save a new PNG up to 1024 px on its longest side. Camera output is temporary. Re-select after leaving or rotating.</string>
     <string name="photo_pick">Choose a photo</string>
     <string name="photo_file">Open local image</string>
-    <string name="photo_capture">Take a camera preview</string>
+    <string name="photo_capture">Take a photo</string>
     <string name="photo_gray">Monochrome</string>
     <string name="photo_warm">Warm paper</string>
     <string name="photo_reset">Original preview</string>

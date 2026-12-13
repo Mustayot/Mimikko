@@ -16,6 +16,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -26,6 +28,8 @@ public final class PhotoActivity extends Activity {
     private static final int PICK = 1;
     private static final int CAMERA = 2;
     private static final int COPY = 3;
+    private static final String CAPTURE = "photo.pending.capture";
+    private File pending;
     private ImageView preview;
     private LinearLayout body;
     private Bitmap original, shown;
@@ -35,6 +39,21 @@ public final class PhotoActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (state != null) {
+            String name = state.getString(CAPTURE);
+            if (name != null) {
+                try {
+                    pending = CaptureFile.find(getCacheDir(), name);
+                } catch (IOException | RuntimeException unavailable) {
+                    // Never accept an alternative output supplied by a caller.
+                }
+                if (pending == null) {
+                    CameraProvider.revoke(this, name);
+                    message(R.string.tool_failed);
+                }
+            }
+        }
+        CameraProvider.reap(getApplicationContext(), pending);
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
         body = new LinearLayout(this);
@@ -57,7 +76,7 @@ public final class PhotoActivity extends Activity {
         button(R.string.photo_file, () -> start(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 .setType("image/*"), PICK));
-        button(R.string.photo_capture, () -> start(new Intent(MediaStore.ACTION_IMAGE_CAPTURE), CAMERA));
+        button(R.string.photo_capture, this::capture);
         button(R.string.photo_gray, () -> filter(false));
         button(R.string.photo_warm, () -> filter(true));
         button(R.string.photo_reset, () -> display(original));
@@ -74,10 +93,62 @@ public final class PhotoActivity extends Activity {
         setContentView(scroll);
     }
 
+    @Override protected void onDestroy() {
+        if (isFinishing()) CameraProvider.discard(this, pending);
+        pending = null;
+        super.onDestroy();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        if (pending != null) state.putString(CAPTURE, pending.getName());
+        super.onSaveInstanceState(state);
+    }
+
+    private void capture() {
+        try {
+            pending = CaptureFile.create(getCacheDir());
+            startActivityForResult(CameraProvider.request(this, pending), CAMERA);
+        } catch (IOException | RuntimeException unavailable) {
+            CameraProvider.discard(this, pending);
+            pending = null;
+            message(R.string.tool_unavailable);
+        }
+    }
+
+    private void captured(int result) {
+        File file = pending;
+        pending = null;
+        if (file == null) return;
+        if (result != RESULT_OK || isFinishing() || isDestroyed()) {
+            CameraProvider.discard(this, file);
+            return;
+        }
+        try {
+            if (!CameraProvider.revoke(this, file.getName())) throw new IOException();
+            if (!file.equals(CaptureFile.find(getCacheDir(), file.getName()))) throw new IOException();
+            work(() -> {
+                Bitmap image;
+                try (InputStream input = new FileInputStream(file)) {
+                    image = decode(input);
+                } finally {
+                    file.delete();
+                }
+                runOnUiThread(() -> {
+                    original = image;
+                    selected = null;
+                    display(image);
+                });
+            });
+        } catch (IOException | RuntimeException | OutOfMemoryError failed) {
+            CameraProvider.discard(this, file);
+            message(R.string.tool_failed);
+        }
+    }
+
     private void button(int title, Runnable action) {
         Button button = new Button(this);
         button.setText(title);
-        button.setOnClickListener(v -> { if (!busy) action.run(); });
+        button.setOnClickListener(v -> { if (!busy && pending == null) action.run(); });
         body.addView(button);
     }
 
@@ -91,26 +162,21 @@ public final class PhotoActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent intent) {
         super.onActivityResult(code, result, intent);
-        if (result != RESULT_OK) return;
+        if (code == CAMERA) {
+            captured(result);
+            return;
+        }
+        if (result != RESULT_OK || pending != null) return;
         try {
             if (intent == null) throw new IllegalArgumentException();
-            if (code == CAMERA) {
-                Object data = intent.getParcelableExtra("data");
-                if (!(data instanceof Bitmap)) throw new IllegalArgumentException();
-                Bitmap image = (Bitmap) data;
-                if (PhotoFilter.sample(image.getWidth(), image.getHeight()) != 1) {
-                    throw new IllegalArgumentException();
-                }
-                original = image.copy(Bitmap.Config.ARGB_8888, false);
-                selected = null;
-                display(original);
-                return;
-            }
             Uri uri = intent.getData();
             if (!DesktopTools.external(uri)) throw new IllegalArgumentException();
             if (code == PICK) {
                 work(() -> {
-                    Bitmap image = decode(uri);
+                    Bitmap image;
+                    try (InputStream input = getContentResolver().openInputStream(uri)) {
+                        image = decode(input);
+                    }
                     runOnUiThread(() -> {
                         original = image;
                         selected = uri;
@@ -134,18 +200,16 @@ public final class PhotoActivity extends Activity {
         }
     }
 
-    private Bitmap decode(Uri uri) throws IOException {
+    private Bitmap decode(InputStream in) throws IOException {
         // Bound the encoded bytes and decode the very same bytes checked for dimensions.
         byte[] data = new byte[12 * 1024 * 1024 + 1];
         int size = 0;
-        try (InputStream in = getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException();
-            while (size < data.length) {
-                int n = in.read(data, size, data.length - size);
-                if (n < 0) break;
-                if (n == 0) throw new IOException();
-                size += n;
-            }
+        if (in == null) throw new IOException();
+        while (size < data.length) {
+            int n = in.read(data, size, data.length - size);
+            if (n < 0) break;
+            if (n == 0) throw new IOException();
+            size += n;
         }
         if (size == data.length) throw new IOException();
         BitmapFactory.Options options = new BitmapFactory.Options();

@@ -5,7 +5,7 @@ sdk="$ANDROID_HOME"
 export PATH="$sdk/platform-tools:$sdk/cmdline-tools/latest/bin:$PATH"
 export JAVA_HOME="$JAVA_HOME_21_X64"
 export PATH="$JAVA_HOME/bin:$PATH"
-image='system-images;android-28;google_apis;x86'
+image='system-images;android-28;default;x86'
 work="$RUNNER_TEMP/classic"
 apk=app/build/outputs/apk/debug/app-debug.apk
 
@@ -23,8 +23,9 @@ if [[ "$1" == reference ]]; then
     mkdir -m 700 "$work"
     python3 -m pip install --only-binary=:all: Pillow==12.3.0
     echo "Preparing Android SDK"
-    sdkmanager "$image" | tr '\r' '\n' | tail -12
-    test -d "$sdk/system-images/android-28/google_apis/x86"
+    # Accept the SDK license for this named API 28 test image only.
+    sdkmanager "$image" <<< y | tr '\r' '\n' | tail -12
+    test -d "$sdk/system-images/android-28/default/x86"
     if [[ ! -x "$sdk/emulator/emulator" ]]; then
         sdkmanager "emulator" | tr '\r' '\n' | tail -8
     fi

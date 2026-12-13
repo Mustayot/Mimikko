@@ -2,9 +2,11 @@
 
 **BLOCKED: no qualified original model and runtime pair.** [#32](https://github.com/Mustayot/Mimikko/issues/32) supplies evidence to [#11](https://github.com/Mustayot/Mimikko/issues/11), not a renderer decision. Base `e125c6448468ba67575c5b6dfd4fa6345dfd0b3c`. Use the [reference pins](classic-reference.md#reference-pins): official 2.7.6 (L1) controls every comparison. Patched v19 (L3) supplies leads, never missing L1 defaults. [reported] The [candidate](../../app/README.md#renderer-decision) has test birds and generated calls, not originals.
 
-[unverified] For **every** item below, L1 membership, first-use selection, integrity and coverage are UNKNOWN. Inspection here covers repository text and directory metadata only. No approval established for protected payload access, integration, local playback or distribution. Original-content builds and Android runs on all tracks: NOT_RUN. No exception requested. Unknown is not absent or corrupt.
+[unverified] For **every** item below, L1 membership, first-use selection, integrity and coverage are UNKNOWN. Inspection here covers repository text and directory metadata only. No approval established for protected payload access, integration, local playback or distribution. Original-content integration builds and Android runs on all tracks: NOT_RUN. No exception requested. Unknown is not absent or corrupt.
 
 ## Frozen inputs
+
+[verified] The [upstream](../../upstream) and [baseline](../../baseline) directory records match the ledger sizes for L1 (75,853,825 bytes) and L3 (77,954,996 bytes). Neither APK was opened here. An L3 nested ZIP match to L1 remains [unverified].
 
 [verified] Git directory metadata at the pinned revision for [servants](../../archived/decoded/assets/servants) gives these three entries. Recheck without opening payloads with `git ls-tree -l e125c64:archived/decoded/assets/servants` in a full clone. Git blob IDs identify tracked objects, not inner files or L1 provenance.
 
@@ -14,7 +16,7 @@
 | `servant_model.hitarea.json` | 976 | `02ae7b658e591c4b2b1994af8bd796d5b26df47f` |
 | `servant_model.physics.json` | 5,136 | `8cacdf9f5838dd80a013da0dd683733db7a1f3d2` |
 
-[verified] [Initializer](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/ServantInitUtils.smali) lines 53 and 236 name that ZIP. [Helper](../../archived/decoded/smali_classes3/def/bkw.smali) lines 141–180 points to **one** physics and one hit-area fallback here. [reported] The [asset study](../architecture/character-assets.md) §5 counts two global physics files but names just one. Do not assume an eleventh physics input without another locator. A fallback's presence does not prove selection.
+[verified] [Initializer](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/ServantInitUtils.smali) lines 53 and 236 name that ZIP. [Helper](../../archived/decoded/smali_classes3/def/bkw.smali) lines 141–180 point to **one** physics and one hit-area fallback here. [reported] The [asset study](../architecture/character-assets.md) §5 counts two global physics files but names just one. Do not assume an eleventh physics input without another locator. A fallback's presence does not prove selection.
 
 ## Variant register
 
@@ -40,7 +42,7 @@
 | C9.1 | winter, default | `1b6569af-779f-4365-b8a8-06c04bc8c75c` | `#ff80aa` | P |
 
 - F [reported]: [default list](../architecture/character-assets.md) §3.3 stops after five of eight. The azure setting in §3.2 names the C1 model and **three ordered** atlas UUIDs but does not show a color UUID. Keep it unjoined; do not add a ninth color or assign a slot by translation.
-- P [verified]: [patched presenter](../../archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali) line 1267 gives eight one-color entries. Its skin IDs and preview stems agree with §3.4; line 1254 names the separate formula preview. This checks catalog labels, **not** file presence inside the ZIP. [reported] [Format contract](../../data/contracts/asset-formats.md) §1.4 independently records the C2 pair and only a partial texture name. The [nine preview names](../../archived/decoded/assets/previews) are patch leads, not original store imagery.
+- P [verified]: [patched presenter](../../archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali) line 1267 gives eight one-color entries. Its skin IDs and preview stems agree with §3.4; line 1254 names the separate formula preview. This checks catalog labels, **not** file presence inside the ZIP. [reported] [Format contract](../../data/contracts/asset-formats.md) §1.4 also records the C2 pair and only a partial texture name. The [nine preview names](../../archived/decoded/assets/previews) are patch leads, not original store imagery.
 
 ## Dependency and integrity gaps
 
@@ -63,7 +65,53 @@
 
 [inferred] Cross-check: 779 entries minus 46 directories gives 733 files. Subtract 320 motions, 290 voices, 63 JSON and 9 models: **51 PNGs** by extension. The 63 JSON reconcile as 4 root + 25 indices + 16 settings + 9 physics + 9 hit areas. The study §3.1 instead says **50 PNGs**. Its 48 atlas slots plus one cover account for 49 if unique; two PNG identities remain unexplained against 51. Do not label them textures or discard them. [reported] The historical checker in the character study §4 left all 320 motions outside its payload checks. [unverified] No full per-file manifest, successful playback or clean corruption verdict here.
 
+## Runtime contract
+
+[verified] L3 static evidence at the base revision. These are probes for L1, not implementation instructions to copy the archive.
+
+- [Live2D](../../archived/decoded/smali_classes2/jp/live2d/Live2D.smali) lines 52, 139–141 and 167 distinguish version `2.0.06` from draw method `DEFAULT_2_1`. [Setting keys](../../archived/decoded/smali_classes3/def/auk.smali) lines 112–311 and [loader](../../archived/decoded/smali_classes3/def/aud.smali) lines 558–809 bind model, texture array, physics, hit areas and optional pose. Check each missing binding independently. The [surface](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali) lines 85–114 requests RGBA8888, depth 16, stencil 0 and translucent composition, not on top.
+- [Controller](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali) lines 242–249, 401–408 and 746–784 show random selection, mute and priority/time branches. [Manager](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali) lines 481–580 requests sound before the model null check, conditionally starts lip then body, and passes duration to a separate callback. Invocation order is not speaker or presentation timing.
+- [Order](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_service/ServantOrder.smali) lines 296–332 reads a zero fade as **2,000 ms**. The loader lines 1219–1248 and 1298–1386 pass the two body fades to `bMH`'s motion but set both corresponding lip parameters to **zero** before enqueueing on `bMI`. The lip branch skips paths containing `complete`. [Resolver](../../archived/decoded/smali_classes3/def/aum.smali) lines 44–55 delegates to the [path helper](../../archived/decoded/smali_classes3/def/auc.smali) lines 162–211; [servant helper](../../archived/decoded/smali_classes3/def/bkw.smali) lines 193–199 returns null, allowing `sounds` → `lipsync` and `.ogg` → `.mtn`. Do not apply one fade envelope to all three tracks by assumption.
+
+## Access and next inputs
+
+[verified] [Private tracking](../decisions/0009-track-the-build-inputs-in-the-private-remote.md#decision) preserves evidence only. The [material policy](../development/third-party-material.md) §§1–4 and [notices](../../THIRD_PARTY_NOTICES.md) distinguish vendor content, archived runtime and external viewer. No reuse grant is established by those records.
+
+1. **Reference only.** With inspection permission, use the [isolated passes](../development/build-and-test.md#isolated-reference-passes) for signer checks, outer entry inventory and clean offline L1 observation. No operator requests, personal installation or transfer of private evidence. A working reference APK still does not supply a reusable SDK or content license.
+2. **Content.** Seek a rights-holder-provided L1 manifest and usable export for one confirmed variant first: model, original atlases, setting, physics, hits, action/category rows, paired motion, lip and recording. Confirm artwork, performance, voice and recording rights separately, including controlled local testing, adaptation and embedding. A user-supplied export is a candidate only with verifiable origin and applicable grants. Neither ownership of a copy nor local-only storage is consent. Do not recover protected payloads or stage new copies in Git.
+3. **Per-file reconciliation.** Outside Git, record track, source version, authorized manifest reference, relative entry ID, digest, byte count, parent keys, integrity result, use scope and private evidence locator for each item. Compare expected vs provided paths in both directions; distinguish missing, duplicate, unreferenced, unreadable, checksum mismatch and decode failure. Resolve texture order and action joins, including optional absences. Do not infer completeness from the example or reject unused files by default.
+4. **Runtime and distribution.** Obtain version-specific terms and provenance for the exact runtime and dependencies before local evaluation. Check collaborator and host scope separately. Keep integration and redistribution blocked until each is independently authorized, including notices and any publication conditions. No terms accepted, downloads, outreach or release here.
+
+[verified] As checked 2026-12-13, the [Java download](https://www.live2d.com/en/sdk/download/java/) requires agreement. Current [proprietary terms](https://www.live2d.com/eula/live2d-proprietary-software-license-agreement_en.html) §§1.5–1.6, 2, 5–6 address internal sharing, exemptions, redistribution and restrictions; [open terms](https://www.live2d.com/eula/live2d-open-software-license-agreement_en.html) §2 also condition distribution. [Expandable applications](https://www.live2d.com/en/sdk/license/expandable/) require special review before publication, including for individuals. Fully free projects generally do not qualify, with possible exceptions. [unverified] Applicability to a fixed catalog versus general model import needs clarification before choosing packaging. Do not introduce an unrestricted importer, infer exemptions from non-commercial intent or apply modern terms retroactively to L3.
+
+## Route comparison
+
+**No selection.** [inferred] Evaluate in this order if prerequisites change. No change to [ADR 0008](../decisions/0008-reconstruction-route.md#decision); a conflicting integration needs a superseding decision. All routes lack qualified original inputs and an isolated Android run.
+
+| Path | Reason to test or defer [inferred] | Blocker and next action |
+| --- | --- | --- |
+| Classic Java / GLES1 | Fewest expected content transformations; obsolete API and maintenance risk | No permitted standalone runtime; establish a licensed compatible build and its support owner |
+| Narrow host bridge | Keep Home and its input routing if an authorized classic component needs separate graphics ownership | No approved component or interface; require documented APIs, update path and lifecycle control |
+| WebView + Pixi | Only for a concrete advantage over the Android paths | No cleared legacy Web core; verify adapter terms, offline composition, coordinate scaling, audio and process recovery |
+| Modern Java / Core | Supported authoring migration only; compare re-exported originals | No editable sources or authorized equivalent re-export, qualified Core or validated ID mapping |
+
+- [reported] The [engine study](character-system-recovery.md) §§1–2 identifies Java and GL10, not a native Cubism library. This does not clear the rest of the APK. [verified] [Live2D's legacy FAQ](https://help.live2d.com/en/other/other_20/) says no new 2.1 SDK downloads or updates. This does not decide the availability or rights of any specific earlier license. No archive library or mirror as a substitute.
+- [verified] The [Pixi adapter](https://github.com/guansss/pixi-live2d-display) distinguishes classic and newer cores. It does not establish a license for either. [reported] The [viewer inventory](../../THIRD_PARTY_NOTICES.md) §5 leaves its classic runtime provenance unresolved.
+- [verified] [Editor migration](https://docs.live2d.com/en/cubism-editor-manual/convert-data-cubism-2-to-3/) needs `.cmox` and `.canx`, not deployed `.moc` and `.mtn`. Preserve ID remaps and check expression frame counts, loops, physics, texture slots and hit parts after export. The [Java sample](https://github.com/Live2D/CubismJavaSamples#live2d-cubism-core-for-java) omits Core. Neither its device table nor unrelated newer models qualify this launcher.
+
+## Android handoff
+
+[verified] In the documentation environment `command -v` returned 1 separately for `adb`, `emulator` and `apksigner`; `test -c /dev/kvm` returned 1. No isolated target available. [reported] [ABI inventory](../architecture/rendering-live2d.md) §7.1 shows 32-bit x86 and ARM native payloads on L1 and L3. **Proposed tests, not results:**
+
+1. Follow the isolated passes on the proposed API 28 x86 image with fallback Home. Reset between L1, L3 and each candidate. Pin build, runtime, grants, content digests, display and GPU. Use the same original variant, action and initial state; identify random outcomes rather than comparing different clips. Stop on an unavailable original, unresolved permission or failed isolation.
+2. For #32 first demonstrate original appearance and motion on that target. For #11 keep one Home underlay. Validate data off the UI thread, own GL resources on the rendering thread, discard stale completions, preserve the last good selection on failed swaps and release on surface loss. Compare with the same Home without the renderer for frame times and memory.
+3. At matched timestamps compare silhouette, atlas seams, layering under icons, transparency, scale, gaze, physics, mouth and expression. Transform touch back to model coordinates; probe each hit boundary and miss, drag, cancellation, pinch, flick, shake, sleep, wake and competing desktop gestures. Log input, first displayed frame, audible onset, lip offsets, interruption and idle return on a shared timeline. Check mute, absent lip, focus loss, backgrounding, surface recreation, rapid switches and cold restart offline.
+4. Repeat on current Android, including arm64 with 4 KB and 16 KB pages. Follow [Android's checks](https://developer.android.com/guide/practices/page-sizes) for all bundled native dependencies: inspect ABI coverage and ELF load alignment, run `zipalign -c -P 16 -v 4 candidate.apk` with the actual filename, confirm `adb shell getconf PAGE_SIZE` and run without relying on compatibility mode. A Java API does not prove a native-free APK.
+5. Record each variant, failure and missing original against the [ledger verdicts](classic-reference.md#verdicts). Select only on paired visual, interaction and timing evidence plus maintainability. One demonstrated character cannot close #11; a standalone viewer, substitute or untested path cannot pass the Home checkpoint.
+
 ## Sources
 
 - [Reference ledger](classic-reference.md), [candidate renderer boundary](../../app/README.md#renderer-decision), [material policy](../development/third-party-material.md) §§1–3.
 - [Asset study](../architecture/character-assets.md) §§1–6, [format contract](../../data/contracts/asset-formats.md) §1, [character study](character-system-recovery.md) §§2–4 and linked L3 directories and descriptors above.
+- [ABI inventory](../architecture/rendering-live2d.md) §7.1, [tracking decision](../decisions/0009-track-the-build-inputs-in-the-private-remote.md), [integration route](../decisions/0008-reconstruction-route.md), [third-party notices](../../THIRD_PARTY_NOTICES.md) and [validation matrix](../development/build-and-test.md).
+- Live2D SDK terms, legacy FAQ, conversion manual, Java sample, Pixi adapter and Android page-size guidance linked at the relevant checks.

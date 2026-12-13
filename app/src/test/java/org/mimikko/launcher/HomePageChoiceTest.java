@@ -42,15 +42,17 @@ public class HomePageChoiceTest {
         assertEquals(2, writes);
     }
 
-    @Test public void onlyAnExistingNondefaultColdChoiceOverridesLoaderPriority() {
+    @Test public void oneStableIdDeterminesColdAndWarmBinding() {
         List<Long> bindOrder = Arrays.asList(HomePages.COMPANION, 7L, 19L);
         HomePageChoice choice = open();
-        assertEquals(-1, choice.coldBindIndex(bindOrder));
+        assertEquals(HomePages.COMPANION,
+                choice.bindScreenId(HomePageChoice.NO_RESTORED_SCREEN, bindOrder::contains));
         assertTrue(choice.choose(19, screens::indexOf));
-        assertEquals(2, choice.coldBindIndex(bindOrder));
-        assertEquals(0, choice.coldBindIndex(Arrays.asList(19L, 7L, HomePages.COMPANION)));
-        assertEquals(-1, choice.coldBindIndex(Arrays.asList(HomePages.COMPANION, 7L)));
-        assertEquals(-1, choice.coldBindIndex(new ArrayList<>()));
+        assertEquals(19, choice.bindScreenId(HomePageChoice.NO_RESTORED_SCREEN, bindOrder::contains));
+        assertEquals(7, choice.bindScreenId(7, bindOrder::contains));
+        assertEquals(19, choice.bindScreenId(39, bindOrder::contains));
+        assertEquals(HomePages.COMPANION, choice.bindScreenId(39, id -> false));
+        assertEquals(HomePages.SERVICE, choice.bindScreenId(HomePages.SERVICE, screens::contains));
         assertEquals(1, writes);
     }
 

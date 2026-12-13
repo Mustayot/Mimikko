@@ -4,7 +4,7 @@ import android.content.SharedPreferences;
 
 import org.mimikko.launcher.companion.HomePages;
 
-import java.util.List;
+import java.util.function.LongPredicate;
 import java.util.function.LongToIntFunction;
 
 /** Workspace screen identity, independent of screen order and temporary Activity state. */
@@ -33,12 +33,6 @@ public final class HomePageChoice {
         return true;
     }
 
-    /** Only a valid, nondefault cold choice should change the loader's existing priority. */
-    public int coldBindIndex(List<Long> orderedScreenIds) {
-        long id = preferred();
-        return id == HomePages.COMPANION ? -1 : orderedScreenIds.indexOf(id);
-    }
-
     public int defaultIndex(LongToIntFunction indexOf, int fallback) {
         int preferredIndex = indexOf.applyAsInt(preferred());
         if (preferredIndex >= 0) return preferredIndex;
@@ -46,12 +40,18 @@ public final class HomePageChoice {
         return companionIndex >= 0 ? companionIndex : fallback;
     }
 
-    public int bindIndex(long restoredId, LongToIntFunction indexOf, int fallback) {
-        if (restoredId >= 0 || restoredId == HomePages.SERVICE) {
-            int restoredIndex = indexOf.applyAsInt(restoredId);
-            if (restoredIndex >= 0) return restoredIndex;
+    public long bindScreenId(long restoredId, LongPredicate available) {
+        if ((restoredId >= 0 || restoredId == HomePages.SERVICE) && available.test(restoredId)) {
+            return restoredId;
         }
-        return defaultIndex(indexOf, fallback);
+        long id = preferred();
+        return available.test(id) ? id : HomePages.COMPANION;
+    }
+
+    public int bindIndex(long restoredId, LongToIntFunction indexOf, int fallback) {
+        long id = bindScreenId(restoredId, screenId -> indexOf.applyAsInt(screenId) >= 0);
+        int index = indexOf.applyAsInt(id);
+        return index >= 0 ? index : fallback;
     }
 
     /** Call only against the complete newly bound screen list, not before or during removal. */

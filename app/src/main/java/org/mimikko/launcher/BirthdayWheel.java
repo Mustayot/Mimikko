@@ -1,22 +1,45 @@
 package org.mimikko.launcher;
 
+import java.time.LocalDate;
 import java.util.Calendar;
+import java.util.function.Consumer;
 
-/** M143.3: one-based wheel values; no conversion of a chosen date to an instant. */
+/** One-based civil fields. M143.3 publishes on release; M188 stages a private draft until OK. */
 final class BirthdayWheel {
-    static final int ROWS = 5;
-    private final GuidePresenter guide;
-    private final Calendar date;
+    private final Consumer<LocalDate> onSelection;
     private final int lastYear;
+    private LocalDate date;
+    final boolean modal;
 
     BirthdayWheel(GuidePresenter guide, int lastYear) {
-        this.guide = guide;
-        this.date = guide.birthday();
+        Calendar initial = guide.birthday();
+        date = LocalDate.of(initial.get(Calendar.YEAR), initial.get(Calendar.MONTH) + 1,
+                initial.get(Calendar.DAY_OF_MONTH));
         this.lastYear = lastYear;
+        onSelection = day -> guide.setBirthday(day.getYear(), day.getMonthValue() - 1,
+                day.getDayOfMonth());
+        modal = false;
+    }
+
+    BirthdayWheel(LocalDate initial, int lastYear) {
+        date = initial;
+        this.lastYear = lastYear;
+        onSelection = day -> { };
+        modal = true;
+    }
+
+    LocalDate date() {
+        return date;
+    }
+
+    int rows() {
+        return modal ? 7 : 5;
     }
 
     int value(int field) {
-        return date.get(field) + (field == Calendar.MONTH ? 1 : 0);
+        if (field == Calendar.YEAR) return date.getYear();
+        if (field == Calendar.MONTH) return date.getMonthValue();
+        return date.getDayOfMonth();
     }
 
     int min(int field) {
@@ -26,7 +49,7 @@ final class BirthdayWheel {
     int max(int field) {
         if (field == Calendar.YEAR) return lastYear;
         if (field == Calendar.MONTH) return 12;
-        return date.getActualMaximum(Calendar.DAY_OF_MONTH);
+        return date.lengthOfMonth();
     }
 
     void release(int field, int origin, int target, int step) {
@@ -36,14 +59,16 @@ final class BirthdayWheel {
 
     void select(int field, int number) {
         number = Math.max(min(field), Math.min(max(field), number));
-        int day = field == Calendar.DAY_OF_MONTH ? number : value(Calendar.DAY_OF_MONTH);
-        // Set day one before changing the month: Calendar would roll Jan 31 into March.
-        date.set(Calendar.DAY_OF_MONTH, 1);
-        if (field == Calendar.YEAR) date.set(field, number);
-        if (field == Calendar.MONTH) date.set(field, number - 1);
-        date.set(Calendar.DAY_OF_MONTH, Math.min(day, max(Calendar.DAY_OF_MONTH)));
-        guide.setBirthday(date.get(Calendar.YEAR), date.get(Calendar.MONTH),
-                date.get(Calendar.DAY_OF_MONTH));
+        // withYear/withMonth clamp the day to the last valid civil day without rollover.
+        if (field == Calendar.YEAR) select(date.withYear(number));
+        else if (field == Calendar.MONTH) select(date.withMonth(number));
+        else select(date.withDayOfMonth(number));
+    }
+
+    void select(LocalDate day) {
+        if (day.getYear() < min(Calendar.YEAR) || day.getYear() > lastYear) return;
+        date = day;
+        onSelection.accept(date);
     }
 
     static boolean useEditor(int desired, int available, boolean assisted,
@@ -51,8 +76,8 @@ final class BirthdayWheel {
         return assisted || hardwareKeys || enlarged || desired > available;
     }
 
-    static int height(int fontHeight, int gap, int limit) {
-        int arc = ROWS * fontHeight + (ROWS - 1) * gap;
+    int height(int fontHeight, int gap, int limit) {
+        int arc = rows() * fontHeight + (rows() - 1) * gap;
         return Math.min(limit, (int) (2 * arc / Math.PI));
     }
 

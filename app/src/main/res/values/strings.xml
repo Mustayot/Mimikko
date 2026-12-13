@@ -150,7 +150,8 @@
     <string name="style_first">Desktop tools first in quick menu</string>
     <string name="style_hide">Hide and pause companion</string>
     <string name="style_warm">Tint Home only</string>
-    <string name="style_float">Floating tools button · Home only, hold to change side</string>
+    <string name="style_float">Floating tools on Home · Drag to move, hold to switch sides</string>
+    <string name="floating_tools_short">Tools</string>
     <string name="desktop_save">Save a local snapshot</string>
     <string name="desktop_load">Preview and restore</string>
     <string name="snapshot_notice">Choose a trusted local folder. Home app fingerprints can reveal which apps are pinned. No photos, folder contents, widget data or planner data are included.</string>

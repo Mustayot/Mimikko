@@ -89,7 +89,8 @@ final class TodoEditor {
         }
         try {
             item = planner.saveTodo(item, draft, folder);
-            saved = draft.copy();
+            saved = draft.committed(item.text);
+            if (!item.text.contentEquals(title.getText())) title.setText(item.text);
             return true;
         } catch (Planner.StaleEdit stale) {
             title.setError(activity.getString(R.string.todo_stale));

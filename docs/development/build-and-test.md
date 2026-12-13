@@ -52,7 +52,7 @@ Use the [standalone Home procedure](../../app/README.md) for the root wrapper, S
 
 ## Product runtime evidence
 
-For changes to a user journey, update its [coverage row](../research/recovery-status.md#feature-coverage). Record observations in the PR or an existing test report. Keep a durable summary of the tested configurations and gaps with the row. Do not create a second feature list.
+For changes to a user journey, update its [coverage row](../research/recovery-status.md#feature-coverage). Record observations in the PR or an existing test report. Keep a durable summary of the tested configurations and gaps with the row. Use [reference keys](../research/classic-reference.md) inside the same coverage record. The static index is an evidence lookup, not a second implementation checklist.
 
 | Record | Include |
 | --- | --- |
@@ -72,7 +72,32 @@ For restoration acceptance, run the applicable cases separately:
 
 Use a row per tested configuration, not a promise derived from a manifest. These are release-level comparisons; a prose edit does not require a device run.
 
+### Isolated reference passes
+
+[reported] [ABI evidence](../architecture/rendering-live2d.md) §7.1 records x86 and armeabi-v7a native payloads for official classic 2.7.6 and modified v19. Start with a **proposed**, not qualified, disposable API 28 x86 AVD (AOSP image with 32-bit x86 support, portrait, 1080×1920, 420 dpi, zh-CN, font scale 1, animation scales 1, three-button navigation). Record actual resolved values, image revision, clock, time zone, GPU mode and refresh rate. If incompatible, retain that failure and try another separately authorized compatible image. A modern candidate-only pass cannot substitute for the matched comparison.
+
+1. **Prepare.** Use a clean full checkout and authorized material. Keep raw output private. On a host with the Android build tools and Python on PATH, run these read-only checks from the root in Bash. Require zero exits. Compare each identity and signer digest with the [reference pins](../research/classic-reference.md#reference-pins); stop on a mismatch. Inventory package entries without extracting payloads. An entry list is not a screen map.
+
+```sh
+python -B tools/verification/ci.py repository || exit 1
+for apk in upstream/official-2.7.6.apk baseline/archived.apk; do
+  apksigner verify --print-certs "$apk" || exit 1
+  python -B tools/analysis/apk-inspect.py manifest "$apk" || exit 1
+  python -B tools/analysis/apk-inspect.py entries "$apk" --limit 0 || exit 1
+done
+```
+
+2. **Isolate.** Use one disposable emulator at a time, no physical device or personal data. Block outbound connectivity at the host and disable mobile data and Wi-Fi before startup. Create a clean snapshot with a known recoverable fallback Home and harmless offline test app. Confirm the fallback opens, and no target package or saved state exists. Stop if isolation, authorization or recovery is uncertain.
+3. **Separate.** Restore that snapshot before each track: L1 official, L3 patched and the pinned maintained candidate. Install only that track's verified APK via the emulator's local install UI; never update one over another, import profiles or alter signing. Confirm the installed identity. Start from the icon before assigning Home. Record first frame, onboarding, refusal, chooser, acceptance, Home key and second launch separately. Restore the fallback via system Home settings and verify it after every pass, including failures. Discard the disposable instance if recovery fails.
+4. **Trace.** Follow ordinary visible routes through [the gap map](../research/classic-reference.md#prioritized-gap-map), both special pages, workspace, all menus and subentries, and every accessible service entry. For each source state record control and gesture, destination, intermediate overlay, animation, Back, cancellation, interruption and return. Add new keys for popups, hidden-by-default variants, list items, gated or unavailable content and L1-only discoveries. Test with disposable local data only. No operator contact, account, live payment, update, real sharing or consent bypass. If a service blocks progress, record the last visible state and mark downstream behavior UNKNOWN, not an empty catalog match.
+5. **Pair.** Match the same inputs, configuration and starting state. Record default and changed value, visible text, font, bounds in pixels and dp, insets, icons, colors, stacking and focus. Keep aligned before/during/after frames, touch coordinates, travel and duration, hit/miss, onset, settle, voice and lip timing privately where permitted. Note system-controlled regions explicitly. Repeat timing-sensitive cases, record sample count and spread, and explain every difference. Do not erase unexplained deltas with a blanket similarity threshold.
+6. **Persist.** Compare immediate, background/resume, cold reopen and reboot state. Exercise denial, unavailable material, loss of optional functionality and retries; verify no duplicate events. Run the independent offline checks above and the candidate-only qualification below separately. The Home probe is **not** a reference observer.
+
+Use one sanitized record per key, state and configuration. Include track, revision and APK digest, evidence grade and private record alias, material availability and authority, default, action, expected and observed result, persistence, build, runtime, fidelity, blocker, owner and exception key if applicable. Keep the raw artifacts outside Git. A difference or unavailable observation remains open unless specifically disposed of in the [register](../research/classic-reference.md#exception-register); maintainers review the integrated evidence before acceptance.
+
 ### Integrated Home qualification
+
+**Candidate engineering procedure only.** Existing bird, sticker, scene, weather and utility examples exercise machinery. Even a complete pass does not establish an original character, catalog, visual identity or historical semantics.
 
 Use the [candidate record](../research/recovery-status.md#integrated-candidate) to scope [#18](https://github.com/Mustayot/Mimikko/issues/18). Start from a clean checkout of **one revision**, run the [pinned build and package checks](../../app/README.md#clean-build) and keep that exact debug APK locally. Hosted jobs do not retain it. For dependency review also run `./gradlew --no-daemon --dependency-verification strict :app:dependencies --configuration debugRuntimeClasspath`. Investigate unresolved entries, any new SDK or native code, extra exports, queries, storage access, ads, payments or provider routes before proceeding. A native addition requires a per-library ABI and [16 KB alignment review](https://developer.android.com/guide/practices/page-sizes) plus actual runtime tests.
 
@@ -101,7 +126,7 @@ Work **one step at a time**. The [probe](../../tools/device/adb-probe.py) only o
 
 Exit 0 covers **one snapshot only**. Save its JSON privately; it includes API, advertised ABIs, page bytes, effective display size/density and font setting (null means unknown). Record actual image, navigation, role and permissions manually. Exit 1 means unconfirmed, 2 invalid input. A tool or output-format problem is not a product failure. Keep unsupported, multi-window or ambiguous observations NOT_RUN unless verified independently. Never attach component names, serials, dumps or screenshots.
 
-**Integrated pass.** On the same installation, use the [coverage table](../research/recovery-status.md#feature-coverage) as the checklist. Follow each linked runtime procedure, including tool subentries, cancellation, missing capabilities and persistence. Use a local test widget and local-only share receiver, a synthetic picture and disposable documents. Do not select a real share destination. Combine a changed grid and folder, a placed widget, a selected look, a claimed sticker and a chosen gallery scene; cold-open and check all five together. Changing the layout must not reset the profile or duplicate a reward.
+**Integrated fixture pass.** On the same installation, use the [coverage table](../research/recovery-status.md#feature-coverage) as the checklist. Follow each linked runtime procedure, including tool subentries, cancellation, missing capabilities and persistence. Use a local test widget and local-only share receiver, a synthetic picture and disposable documents. Do not select a real share destination. Combine a changed grid and folder, a placed widget, a selected look, a claimed sticker and a chosen gallery scene; cold-open and check all five together. Changing the layout must not reset the profile or duplicate a reward.
 
 Repeat the [interaction cases](../../app/README.md#integrated-runtime-record) with permission refusal, renderer omission and loss of an isolated network without Internet access, separately. Check keyboard and screen-reader focus, reachability and single activation under enlarged text and system insets. On matched images alternate renderer on/off; compare repeated cold starts, input-to-motion, audio onset and stop, frame times and idle/background work. Use private traces and summarize sample counts and observed regressions; do not infer timing from code. For each run report the configuration, row, source/version, delivery type, expected vs observed result, user impact and retest scope per the record above. Record failures alongside passes.
 
@@ -133,6 +158,7 @@ Do not refresh the [input lock](../../tools/verification/ci.py) to silence a fai
 
 ## Sources
 
+- [Reference ledger](../research/classic-reference.md), [ABI comparison](../architecture/rendering-live2d.md) §7.1, [APK inspector](../../tools/analysis/apk-inspect.py).
 - [Product acceptance](../product/vision.md#acceptance) and [feature coverage](../research/recovery-status.md#feature-coverage).
 - [Existing test mechanics](testing-and-verification.md), [build tests](../../tests/build/README.md), [surface tests](../../tests/behaviour/README.md), [build guide](build-guide.md).
 - [Recovery route](../decisions/0008-reconstruction-route.md), [tracking policy](../decisions/0009-track-the-build-inputs-in-the-private-remote.md).

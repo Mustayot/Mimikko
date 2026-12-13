@@ -1,8 +1,8 @@
 # Mimikko
 
-Mimikko is a private, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The goal is a faithful, broadly compatible, maintainable application that can operate independently of the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
+Mimikko is a private, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The minimum is **1:1 user-visible restoration of official classic 2.7.6**, with non-commercial operation, modern Android support and independence from the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
 
-Start with the [product vision](docs/product/vision.md) for what to restore and the [feature inventory](docs/research/recovery-status.md#feature-coverage) for what remains unproven. The first useful comparison is a [round trip from Home](docs/research/recovery-status.md#first-useful-comparison): interact with the character, open an app, come back and restart, all offline.
+Start with the [product vision](docs/product/vision.md) for what to restore and the [feature inventory](docs/research/recovery-status.md#feature-coverage) for what remains unproven. The [reference ledger](docs/research/classic-reference.md) separates the official target from patched v19 and development fixtures. The first useful comparison is a [round trip from Home](docs/research/recovery-status.md#first-useful-comparison): interact with the character, open an app, come back and restart, all offline.
 
 The archived implementation and research are references for that goal, not the destination. The selected route is [ADR 0008](docs/decisions/0008-reconstruction-route.md): reuse the identified AOSP Launcher3 base, implement the first-party layer as maintainable source, and use hybrid integration during reconstruction where necessary.
 

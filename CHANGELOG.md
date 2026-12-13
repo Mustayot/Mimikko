@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Pin [official classic restoration evidence](docs/research/classic-reference.md) separately from v19 and fixture results; require paired observations and explicit exceptions.
 - Supply an [opt-in offline device fixture](tests/device/README.md) for launch, widget and postcard checks without adding components to Home.
 - Add [read-only emulator checkpoints](docs/development/build-and-test.md#integrated-home-qualification) for standalone Home and record the integrated debug build separately from runtime support.
 - Track restoration by [user journey](docs/research/recovery-status.md#feature-coverage) and [tested configuration](docs/development/build-and-test.md#product-runtime-evidence), separately from historical build results.

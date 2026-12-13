@@ -102,6 +102,23 @@ def check_structure(left, right, archived):
     return left
 
 
+def candidate_groups(source):
+    # Only this literal initializer is supported. Reject escapes (including
+    # pre-tokenization Unicode escapes) and expressions instead of guessing.
+    ci.require("\\" not in source, "Unexpected escape in ClassicPresets")
+    code = re.sub(r'"[^"\r\n]*"|/\*.*?\*/|//[^\r\n]*',
+                  lambda m: m[0] if m[0].startswith('"') else " ", source, flags=re.S)
+    declarations = re.findall(r'(?m)^\s*static final String\[\]\[\] GROUPS\s*=\s*\{([^;]*)\};', code)
+    ci.require(len(declarations) == 1, "Missing or ambiguous GROUPS initializer")
+    body = declarations[0]
+    # Preserve the unusual multiplication sign in one legacy compatibility key.
+    literal = r'"[\w.$×]+/[\w.$×]+"'
+    group = r'\{\s*' + literal + r'(?:\s*,\s*' + literal + r')*\s*,?\s*\}'
+    ci.require(re.fullmatch(r'\s*' + group + r'(?:\s*,\s*' + group + r')*\s*,?\s*', body),
+               "Unexpected GROUPS syntax")
+    return [re.findall(r'"([^"]+)"', row) for row in re.findall(group, body)]
+
+
 def check_presets(root, compiled, source):
     # Tie the decoded F list to every ordered, literal APK component before normalizing.
     attributes = [values for (_, tag), values in compiled if tag == "folderapp"]
@@ -119,8 +136,7 @@ def check_presets(root, compiled, source):
             index += 1
             group.append(package + "/" + (package if activity.startswith(".") else "") + activity)
         groups.append(group)
-    candidate = [re.findall(r'"([^"]+)"', body) for body in re.findall(r'\{([^{}]*)\}', source)
-                 if '"' in body]
+    candidate = candidate_groups(source)
     ci.require(len(groups) == 8 and index == len(attributes) == 119 and candidate == groups,
                "F group, order or component mismatch")
 
@@ -177,6 +193,16 @@ class ReferenceResources(unittest.TestCase):
                     source + source, source.replace("layout/az", "layout/a")):
             with self.assertRaises(SystemExit):
                 check_table(selected_table(bad, pins), pins)
+
+    def test_only_active_groups_members_count(self):
+        source = 'static final String[][] GROUPS = {\n { "a/b",\n "c/d" }\n};'
+        self.assertEqual(candidate_groups(source), [["a/b", "c/d"]])
+        for comment in ('// "a/b",', '/* "a/b", */'):
+            self.assertEqual(candidate_groups(source.replace('"a/b",', comment)), [["c/d"]])
+        for bad in (source.replace("GROUPS", "UNRELATED"), "/* " + source + " */",
+                    source.replace('"a/b"', 'make("a/b")')):
+            with self.assertRaises(SystemExit):
+                candidate_groups(bad)
 
     def test_default_is_not_the_v19_override(self):
         official = {"string/a8k": ("id", ('() "兽耳桌面"',))}

@@ -993,6 +993,11 @@ def indexed_text(root, path):
     return path.read_text(encoding="utf-8")
 
 
+def smali_path(row):
+    # Class-name-map rows carry the repository prefix; path-identical rows do not.
+    return row["smali_path"].removeprefix("archived/decoded/")
+
+
 def guide_bodies(root):
     """Join each alias to its exact DEX signature, index entry and reviewed source body."""
     symbols = json.loads((root / "data/mappings/symbols/launcher.json").read_text(encoding="utf-8"))
@@ -1008,11 +1013,11 @@ def guide_bodies(root):
                 or record["name"] + record["descriptor"] != member):
             raise ValueError("inconsistent mapping: " + alias)
         path = owner[1:-1] + ".smali"
-        pairs = [row for row in rows if row["smali_path"].partition("/")[2] == path]
+        pairs = [row for row in rows if smali_path(row).partition("/")[2] == path]
         if len(pairs) != 1:
             raise ValueError("missing or ambiguous source index entry: " + alias)
         pair = pairs[0]
-        smali = indexed_text(root / "archived/decoded", pair["smali_path"])
+        smali = indexed_text(root / "archived/decoded", smali_path(pair))
         if not re.search(r"^\.class [^\n]* " + re.escape(owner) + "$", smali, re.M):
             raise ValueError("descriptor mismatch: " + alias)
         pinned_method(smali, r"^\.method [^\n]* " + re.escape(member) + r"\n.*?^\.end method$", smali_hash)

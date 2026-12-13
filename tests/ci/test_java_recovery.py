@@ -37,6 +37,11 @@ class GuideRecovery(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recovery.pinned_method(bad, signature, digest)
 
+    def test_both_index_path_forms(self):
+        for prefix in ("", "archived/decoded/"):
+            path = "smali_classes3/def/awq.smali"
+            self.assertEqual(path, recovery.smali_path({"smali_path": prefix + path}))
+
     def test_index_cannot_escape_input_tree(self):
         with self.assertRaises(ValueError):
             recovery.indexed_text(ROOT / "reference/source", "../../AGENTS.md")

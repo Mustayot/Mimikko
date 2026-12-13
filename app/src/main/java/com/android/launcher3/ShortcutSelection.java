@@ -58,9 +58,25 @@ final class ShortcutSelection {
         return true;
     }
 
+    boolean replace(String id, Pin replacement) {
+        int index = find(id);
+        int duplicate = find(replacement.id);
+        if (index < 0 || (duplicate >= 0 && duplicate != index)
+                || ordered.get(index).equals(replacement)) return false;
+        ordered.set(index, replacement);
+        return true;
+    }
+
     boolean remove(String id) {
         int index = find(id);
         if (index < 0) return false;
+        ordered.remove(index);
+        return true;
+    }
+
+    boolean removeIfUnchanged(Pin pin) {
+        int index = find(pin.id);
+        if (index < 0 || !ordered.get(index).equals(pin)) return false;
         ordered.remove(index);
         return true;
     }

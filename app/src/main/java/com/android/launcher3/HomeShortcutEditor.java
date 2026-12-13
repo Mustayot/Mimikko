@@ -52,9 +52,10 @@ final class HomeShortcutEditor {
         List<Item<AppInfo>> items = pool.pinned();
         for (int i = 0; i < items.size(); i++) {
             Item<AppInfo> item = items.get(i);
-            TextView title = new TextView(context);
-            title.setText(pool.title(item));
-            contents.addView(title);
+            Button replace = new Button(context);
+            replace.setText(context.getString(R.string.shortcut_pool_replace_slot, pool.description(item)));
+            replace.setOnClickListener(v -> chooseReplacement(item));
+            contents.addView(replace);
             LinearLayout actions = new LinearLayout(context);
             actions.setOrientation(LinearLayout.HORIZONTAL);
             addButton(actions, R.string.shortcut_pool_up, item, i != 0,
@@ -71,6 +72,21 @@ final class HomeShortcutEditor {
             contents.addView(hint);
         }
         addButton(contents, R.string.shortcut_pool_add, null, !pool.choices().isEmpty(), this::choose);
+        HomeShortcutPool.ReleasePlan unavailable = pool.unavailable();
+        if (unavailable.count() != 0) {
+            TextView status = new TextView(context);
+            status.setText(context.getString(R.string.shortcut_pool_unavailable_count, unavailable.count()));
+            contents.addView(status);
+            addButton(contents, R.string.shortcut_pool_release, null, true, () -> confirmRelease(unavailable));
+        }
+    }
+
+    private void confirmRelease(HomeShortcutPool.ReleasePlan unavailable) {
+        picker = new AlertDialog.Builder(context).setTitle(R.string.shortcut_pool_release)
+                .setMessage(R.string.shortcut_pool_release_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok,
+                        (dialog, which) -> edited(pool.releaseUnavailable(unavailable))).show();
     }
 
     private void addButton(LinearLayout parent, int text, Item<AppInfo> target,
@@ -90,16 +106,32 @@ final class HomeShortcutEditor {
     private void choose() {
         List<Item<AppInfo>> options = pool.choices();
         if (options.isEmpty()) return;
+        List<Item<AppInfo>> pinned = pool.pinned();
         CharSequence[] names = new CharSequence[options.size()];
-        for (int i = 0; i < options.size(); i++) names[i] = pool.choiceLabel(options.get(i));
+        for (int i = 0; i < options.size(); i++) names[i] = pool.choiceLabel(options.get(i), pinned);
         picker = new AlertDialog.Builder(context).setTitle(R.string.shortcut_pool_add)
                 .setItems(names, (dialog, index) -> {
                     if (index < 0 || index >= options.size()) return;
-                    HomeShortcutPool.Change change = pool.pin(options.get(index));
+                    HomeShortcutPool.Change change = pool.choose(options.get(index), pinned);
                     if (change == HomeShortcutPool.Change.FULL) {
                         Toast.makeText(context, R.string.shortcut_pool_full, Toast.LENGTH_SHORT).show();
                     }
                     edited(change == HomeShortcutPool.Change.SAVED);
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void chooseReplacement(Item<AppInfo> item) {
+        List<Item<AppInfo>> options = pool.replacements(item);
+        if (options.isEmpty()) {
+            Toast.makeText(context, R.string.shortcut_pool_no_replacement, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        CharSequence[] names = new CharSequence[options.size()];
+        for (int i = 0; i < options.size(); i++) names[i] = pool.targetLabel(options.get(i));
+        picker = new AlertDialog.Builder(context)
+                .setTitle(context.getString(R.string.shortcut_pool_replace_slot, pool.description(item)))
+                .setItems(names, (dialog, index) -> {
+                    if (index >= 0 && index < options.size()) edited(pool.replace(item, options.get(index)));
                 }).setNegativeButton(android.R.string.cancel, null).show();
     }
 

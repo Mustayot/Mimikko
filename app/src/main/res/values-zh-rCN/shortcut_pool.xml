@@ -9,4 +9,11 @@
     <string name="shortcut_pool_empty">暂无可用快捷项。</string>
     <string name="shortcut_pool_action">%1$s：%2$s</string>
     <string name="shortcut_pool_target">%1$s（%2$s）</string>
+    <string name="shortcut_pool_add_choice">添加%1$s</string>
+    <string name="shortcut_pool_replace_choice">用%2$s替换%1$s</string>
+    <string name="shortcut_pool_unavailable_count">暂不可用的快捷项：%1$d</string>
+    <string name="shortcut_pool_release">清理不可用的快捷项</string>
+    <string name="shortcut_pool_release_confirm">清理后，这些快捷项即使重新可用也不会自动恢复。</string>
+    <string name="shortcut_pool_replace_slot">替换%1$s</string>
+    <string name="shortcut_pool_no_replacement">暂无可用于替换的快捷项。</string>
 </resources>

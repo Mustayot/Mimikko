@@ -10,7 +10,9 @@ import android.view.View;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -22,6 +24,14 @@ final class HomeShortcutPool {
     private static final String KEY = "home.shortcut-order.v1";
 
     enum Change { SAVED, FULL, NO_CHANGE }
+
+    static final class ReleasePlan {
+        private final List<ShortcutSelection.Pin> pins;
+
+        private ReleasePlan(List<ShortcutSelection.Pin> pins) { this.pins = pins; }
+
+        int count() { return pins.size(); }
+    }
 
     private final Launcher home;
     private final SharedPreferences prefs;
@@ -47,14 +57,59 @@ final class HomeShortcutPool {
         ShortcutProjection<AppInfo> projection = projection();
         List<Item<AppInfo>> pinned = projection.pinned(state);
         List<Item<AppInfo>> result = new ArrayList<>();
+        Map<String, Integer> addTargets = new LinkedHashMap<>();
         boolean full = state.size() == ShortcutSelection.CAPACITY;
         for (Item<AppInfo> option : projection.options()) {
-            if (state.find(option.preset.id) < 0 && full) {
+            int configured = state.find(option.preset.id);
+            if ((configured < 0 && full) || containsTarget(pinned, option.target())) continue;
+            if (selectedSlot(pinned, option.preset.id) != null) {
+                // Replacing a visible slot is a distinct edit from adding the same app.
+                result.add(option);
                 continue;
             }
-            if (!containsTarget(pinned, option.target())) result.add(option);
+            Integer existing = addTargets.putIfAbsent(option.target(), result.size());
+            if (existing == null) {
+                result.add(option);
+            } else if (configured >= 0 && state.find(result.get(existing).preset.id) < 0) {
+                // Equivalent adds prefer the already configured slot without showing its old target.
+                result.set(existing, option);
+            }
         }
         return result;
+    }
+
+    List<Item<AppInfo>> replacements(Item<AppInfo> expected) {
+        ShortcutSelection state = state();
+        ShortcutProjection<AppInfo> projection = projection();
+        List<Item<AppInfo>> pinned = projection.pinned(state);
+        Map<String, Item<AppInfo>> options = new LinkedHashMap<>();
+        if (projection.stillPinned(state, expected) != null) {
+            for (Item<AppInfo> option : projection.options()) {
+                if (containsTarget(pinned, option.target())) continue;
+                boolean samePreset = expected.preset.id.equals(option.preset.id);
+                if (!samePreset && state.find(option.preset.id) >= 0) continue;
+                if (samePreset) options.put(option.target(), option);
+                else options.putIfAbsent(option.target(), option);
+            }
+        }
+        return new ArrayList<>(options.values());
+    }
+
+    boolean replace(Item<AppInfo> expected, Item<AppInfo> selection) {
+        ShortcutSelection state = state();
+        ShortcutProjection<AppInfo> projection = projection();
+        Item<AppInfo> replacement = projection.stillAvailable(selection);
+        if (projection.stillPinned(state, expected) == null || replacement == null
+                || containsTarget(projection.pinned(state), replacement.target())
+                || !state.replace(expected.preset.id, replacement.explicitPin())) return false;
+        save(state);
+        return true;
+    }
+
+    Change choose(Item<AppInfo> target, List<Item<AppInfo>> shown) {
+        Item<AppInfo> previous = selectedSlot(shown, target.preset.id);
+        if (previous != null) return replace(previous, target) ? Change.SAVED : Change.NO_CHANGE;
+        return pin(target);
     }
 
     Change pin(Item<AppInfo> selected) {
@@ -97,6 +152,29 @@ final class HomeShortcutPool {
         return false;
     }
 
+    ReleasePlan unavailable() {
+        ShortcutSelection state = state();
+        List<Item<AppInfo>> shown = projection().pinned(state);
+        List<ShortcutSelection.Pin> missing = new ArrayList<>();
+        for (ShortcutSelection.Pin pin : state.pins()) {
+            if (selectedSlot(shown, pin.id) == null) missing.add(pin);
+        }
+        return new ReleasePlan(missing);
+    }
+
+    boolean releaseUnavailable(ReleasePlan offer) {
+        ShortcutSelection state = state();
+        List<Item<AppInfo>> shown = projection().pinned(state);
+        boolean changed = false;
+        for (ShortcutSelection.Pin offered : offer.pins) {
+            if (selectedSlot(shown, offered.id) == null) {
+                changed |= state.removeIfUnchanged(offered);
+            }
+        }
+        if (changed) save(state);
+        return changed;
+    }
+
     boolean launch(View view, Item<AppInfo> expected) {
         Item<AppInfo> item = projection().stillPinned(state(), expected);
         if (item == null) return false;
@@ -135,11 +213,18 @@ final class HomeShortcutPool {
         return title(item);
     }
 
-    CharSequence choiceLabel(Item<AppInfo> item) {
+    CharSequence targetLabel(Item<AppInfo> item) {
         CharSequence name = description(item);
         if (item.activity == null) return name;
-        AppInfo app = item.activity.value;
-        return home.getString(R.string.shortcut_pool_target, name, app.componentName.getShortClassName());
+        return home.getString(R.string.shortcut_pool_target, name,
+                item.activity.value.componentName.getShortClassName());
+    }
+
+    CharSequence choiceLabel(Item<AppInfo> item, List<Item<AppInfo>> pinned) {
+        CharSequence name = targetLabel(item);
+        Item<AppInfo> previous = selectedSlot(pinned, item.preset.id);
+        return previous == null ? home.getString(R.string.shortcut_pool_add_choice, name)
+                : home.getString(R.string.shortcut_pool_replace_choice, description(previous), name);
     }
 
     Drawable icon(Item<AppInfo> item) {
@@ -169,12 +254,18 @@ final class HomeShortcutPool {
     private ShortcutProjection<AppInfo> projection() {
         List<ShortcutProjection.Activity<AppInfo>> activities = new ArrayList<>();
         for (AppInfo app : visible.get()) {
-            if (app.user == null || app.componentName == null || app.isDisabled != 0 || app.intent == null
+            if (app instanceof PromiseAppInfo || app.user == null || app.componentName == null
+                    || app.isDisabled != 0 || app.intent == null
                     || !app.componentName.equals(app.intent.getComponent())) continue;
             activities.add(new ShortcutProjection.Activity<>(exactKey.apply(app),
                     app.componentName.getPackageName(), Process.myUserHandle().equals(app.user), app));
         }
         return new ShortcutProjection<>(activities);
+    }
+
+    private static Item<AppInfo> selectedSlot(List<Item<AppInfo>> items, String id) {
+        for (Item<AppInfo> item : items) if (item.preset.id.equals(id)) return item;
+        return null;
     }
 
     private static boolean containsTarget(List<Item<AppInfo>> items, String target) {

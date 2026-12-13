@@ -39,6 +39,17 @@ public class ShortcutSelectionTest {
         assertTrue(selection.pin(ShortcutSelection.Pin.preset("extra")));
     }
 
+    @Test public void inPlaceReplacementPreservesOrderAndRejectsDuplicateIds() {
+        ShortcutSelection selection = ShortcutSelection.read(null, Arrays.asList(A, B, C));
+        assertFalse(selection.replace(B.id, A));
+        ShortcutSelection.Pin desktop = ShortcutSelection.Pin.preset("shouer_settings");
+        assertTrue(selection.replace(B.id, desktop));
+        assertFalse(selection.replace(B.id, A));
+        assertFalse(selection.replace(desktop.id, desktop));
+        assertEquals(Arrays.asList(A, desktop, C), selection.pins());
+        assertEquals(selection.pins(), ShortcutSelection.read(selection.encode(), null).pins());
+    }
+
     @Test public void boundedCodecRejectsMalformedTokensKeysAndDuplicateIds() {
         String saved = "qq\nqq\nfoo\tbad\nbar\t2:x.pkg/.Main\n" +
                 "one\t2:x.pkg/.Main\tbad\n../legacy\n";

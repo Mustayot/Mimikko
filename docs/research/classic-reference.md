@@ -84,7 +84,9 @@ The [surface index](classic-surfaces.md) gives stable, individual keys for the p
 
 ## Character and state leads
 
-[reported] The [archived pack](../architecture/character-assets.md) §§1–5 describes Mengmengnai, tier 1, zh-CN. Keep C1 formula (eight color slots) separate from C2 sleep, C3 autumn, C4 spring, C5 maid, C6 bride, C7 summer, C8 idol and C9 winter (one each). Use the skin IDs in §3.4, not preview order. Local previews are modifications, not official shop imagery. #32 owns per-file identity, technical feasibility and authorization. Missing L1 character, color, motion, speech, sound, higher-tier and download manifests remain explicit gaps; these nine leads do not define the original catalog.
+[verified, L1/L3 static] [Character outer records](character-qualification.md#official-outer-records): the opaque initializer package and both fallback records are listed in L1. This does **not** confirm any inner variant, attachment, timing, activation or permission.
+
+[reported] The [archived pack](../architecture/character-assets.md) §§1–5 describes Mengmengnai, tier 1, zh-CN. Keep C1 formula (eight color slots) separate from C2 sleep, C3 autumn, C4 spring, C5 maid, C6 bride, C7 summer, C8 idol and C9 winter (one each). Use the skin IDs in §3.4, not preview order. Local previews are modifications, not official shop imagery. #41 owns per-file identity and content grants; #32 owns runtime feasibility. Missing L1 character, color, motion, speech, sound, higher-tier and download manifests remain explicit gaps; these nine leads do not define the original catalog.
 
 [reported] The [interaction study](character-system-recovery.md) §3 and [action catalog](../architecture/character-assets.md) §4 identify additional checks:
 

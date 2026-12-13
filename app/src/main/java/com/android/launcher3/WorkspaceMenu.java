@@ -8,10 +8,8 @@ import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.graphics.drawable.ColorDrawable;
 import android.os.UserHandle;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewTreeObserver;
-import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -29,7 +27,7 @@ import java.util.Map;
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
 public final class WorkspaceMenu {
     private static final String HIDDEN = "drawer.hidden.v1";
-    private Button floating;
+    private HomeFloatingButton floating;
     private final ViewTreeObserver.OnPreDrawListener checkFloating = this::updateFloating;
 
     private final Launcher home;
@@ -72,19 +70,8 @@ public final class WorkspaceMenu {
         if (floating != null) frame.removeView(floating);
         floating = null;
         if ((flags & FLOAT) != 0) {
-            floating = new Button(home);
-            floating.setText(R.string.desktop_tools);
-            floating.setOnClickListener(v -> DesktopTools.open(home));
-            int edge = Math.round(48 * home.getResources().getDisplayMetrics().density);
-            FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
-            size.topMargin = edge;
-            floating.setOnLongClickListener(v -> {
-                size.gravity = Gravity.TOP | ((size.gravity & Gravity.HORIZONTAL_GRAVITY_MASK)
-                        == Gravity.RIGHT ? Gravity.START : Gravity.END);
-                v.setLayoutParams(size);
-                return true;
-            });
-            frame.addView(floating, size);
+            floating = new HomeFloatingButton(home, frame);
+            frame.addView(floating);
             frame.getViewTreeObserver().addOnPreDrawListener(checkFloating);
         }
     }
@@ -94,7 +81,7 @@ public final class WorkspaceMenu {
         boolean visible = page != null && !home.isWorkspaceLocked() && !home.isAllAppsVisible()
                 && !page.isInOverviewMode() && !page.isSwitchingState() && !page.isPageInTransition()
                 && !home.getDragController().isDragging() && AbstractFloatingView.getTopOpenView(home) == null;
-        if (floating != null) floating.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+        if (floating != null) floating.update(visible);
         return true;
     }
 

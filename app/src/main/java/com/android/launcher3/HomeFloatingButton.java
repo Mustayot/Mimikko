@@ -1,0 +1,228 @@
+package com.android.launcher3;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.content.SharedPreferences;
+import android.graphics.Rect;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
+import android.view.animation.PathInterpolator;
+import android.widget.Button;
+import android.widget.FrameLayout;
+
+/** M266 motion inside the existing Home frame, not a system window. */
+final class HomeFloatingButton extends FrameLayout {
+    private static final String RIGHT = "floating.right";
+    private static final String TOP = "floating.top";
+
+    private final FrameLayout frame;
+    private final SharedPreferences prefs;
+    private final Button label;
+    private final int size;
+    private final int edge;
+    private final int slop;
+    private final Rect visible = new Rect();
+    private final int[] origin = new int[2];
+
+    private FloatingBounds bounds;
+    private int left;
+    private int top;
+    private boolean savedRight;
+    private int savedY;
+    private int x;
+    private int y;
+    private boolean tracking;
+    private boolean dragging;
+    private float grabX;
+    private float grabY;
+    private float downX;
+    private float downY;
+    private ValueAnimator snap;
+
+    private final Runnable fade = () -> animate().alpha(.6f).setDuration(200).start();
+    private final Runnable hold = () -> {
+        if (!tracking || dragging) return;
+        release();
+        performLongClick();
+    };
+
+    HomeFloatingButton(Launcher home, FrameLayout frame) {
+        super(home);
+        this.frame = frame;
+        prefs = Utilities.getPrefs(home);
+        float density = getResources().getDisplayMetrics().density;
+        size = (int) (69 * density);
+        edge = (int) (2 * density);
+        int ball = (int) (56 * density);
+        slop = ViewConfiguration.get(home).getScaledTouchSlop();
+        savedRight = prefs.getBoolean(RIGHT, false);
+        savedY = prefs.getInt(TOP, (int) (100 * density));
+        setLayoutParams(new LayoutParams(size, size, Gravity.TOP | Gravity.START));
+        setContentDescription(home.getString(R.string.desktop_tools));
+        setFocusable(true);
+        setVisibility(INVISIBLE);
+        label = new Button(home);
+        label.setText(R.string.floating_tools_short);
+        label.setPadding(0, 0, 0, 0);
+        label.setAllCaps(false);
+        label.setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, TypedValue.COMPLEX_UNIT_SP);
+        label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        label.setFocusable(false);
+        label.setClickable(false);
+        addView(label, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
+
+        // Keep the local tools entry and keyboard-accessible side switch, not unavailable proxies.
+        setOnClickListener(v -> {
+            if (bounds != null && snap == null) DesktopTools.open(home);
+        });
+        setOnLongClickListener(v -> {
+            if (bounds == null || snap != null || tracking) return false;
+            settle(!savedRight);
+            return true;
+        });
+    }
+
+    void update(boolean available) {
+        if (!available) {
+            hide();
+            return;
+        }
+        frame.getLocationOnScreen(origin);
+        frame.getWindowVisibleDisplayFrame(visible);
+        if (!visible.intersect(origin[0], origin[1], origin[0] + frame.getWidth(),
+                origin[1] + frame.getHeight()) || visible.width() < size || visible.height() < size) {
+            hide();
+            return;
+        }
+        int newLeft = visible.left - origin[0];
+        int newTop = visible.top - origin[1];
+        if (bounds != null && left == newLeft && top == newTop
+                && bounds.width == visible.width() && bounds.height == visible.height()) return;
+        stop();
+        bounds = new FloatingBounds(visible.width(), visible.height(), size, edge);
+        left = newLeft;
+        top = newTop;
+        align(savedRight);
+        move(savedRight ? bounds.right : bounds.left, bounds.y(savedY, 0));
+        setVisibility(VISIBLE);
+        idle();
+    }
+
+    private void align(boolean right) {
+        label.setX(right ? size - label.getLayoutParams().width : 0);
+    }
+
+    private void move(int nextX, int nextY) {
+        x = nextX;
+        y = nextY;
+        setX(left + x);
+        setY(top + y);
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent event) {
+        return true; // The button label is decorative; the whole hit box owns its stream.
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent event) {
+        if (bounds == null) return false;
+        if (snap != null) return true;
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            stop();
+            tracking = true;
+            downX = event.getRawX();
+            downY = event.getRawY();
+            grabX = event.getX();
+            grabY = event.getY();
+            setPressed(true);
+            setAlpha(.4f);
+            postDelayed(hold, 300);
+        } else if (tracking && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+            float rawX = event.getRawX();
+            float rawY = event.getRawY();
+            if (!dragging && FloatingBounds.drag(rawX - downX, rawY - downY, slop)) {
+                dragging = true;
+                removeCallbacks(hold);
+            }
+            if (dragging) {
+                move(bounds.x(rawX - visible.left, grabX), bounds.y(rawY - visible.top, grabY));
+            }
+        } else if (tracking && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
+                || event.getPointerCount() > 1)) {
+            boolean moved = dragging;
+            release();
+            if (moved) {
+                // L3's CANCEL jumps to the same drag-release block as UP.
+                settle(bounds.rail(x) != bounds.left);
+            } else {
+                idle();
+                if (action == MotionEvent.ACTION_UP && event.getPointerCount() == 1) performClick();
+            }
+        }
+        return true;
+    }
+
+    private void settle(boolean right) {
+        removeCallbacks(fade);
+        animate().cancel();
+        setAlpha(1f);
+        align(right);
+        int from = x;
+        int to = right ? bounds.right : bounds.left;
+        snap = ValueAnimator.ofFloat(0f, 1f);
+        snap.setDuration(250);
+        snap.setInterpolator(new PathInterpolator(.4f, 0, .2f, 1));
+        snap.addUpdateListener(a -> {
+            if (a == snap) move(FloatingBounds.step(from, to, a.getAnimatedFraction()), y);
+        });
+        snap.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (animation != snap) return;
+                snap = null;
+                savedRight = right;
+                savedY = y;
+                prefs.edit().putBoolean(RIGHT, right).putInt(TOP, savedY).apply();
+                idle();
+            }
+        });
+        snap.start();
+    }
+
+    private void release() {
+        removeCallbacks(hold);
+        tracking = dragging = false;
+        setPressed(false);
+        setAlpha(1f);
+    }
+
+    private void idle() {
+        removeCallbacks(fade);
+        postDelayed(fade, 2000);
+    }
+
+    private void stop() {
+        removeCallbacks(fade);
+        animate().cancel();
+        release();
+        if (snap != null) {
+            ValueAnimator old = snap;
+            snap = null;
+            old.cancel();
+        }
+    }
+
+    private void hide() {
+        if (bounds == null) return;
+        stop();
+        bounds = null;
+        setVisibility(INVISIBLE);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        hide();
+        super.onDetachedFromWindow();
+    }
+}

@@ -6,7 +6,9 @@ import com.android.launcher3.WorkspaceGrid.Item;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.Test;
@@ -16,23 +18,39 @@ public class WorkspaceGridTest {
         return new Item(id, page, x, y, 1, 1, false);
     }
 
+    private static StarterLayout defaults(long serial, Map<String, Boolean> apps) {
+        return StarterLayout.resolve(serial, 5, 2, apps, role -> null, pkg -> null);
+    }
+
     @Test public void emptySingletonDuplicatesAndUnavailableProfiles() {
-        assertTrue(StarterLayout.resolve(4, (s, p) -> null).isEmpty());
-        assertTrue(StarterLayout.resolve(-1, (s, p) -> "bad").isEmpty());
-        List<StarterLayout.Group> one = StarterLayout.resolve(4,
-                (s, p) -> s == 4 && p.endsWith(".music") ? "one" : null);
-        assertEquals(1, one.size());
-        assertEquals(Arrays.asList("one"), one.get(0).members);
-        assertEquals(1, StarterLayout.resolve(0, (s, p) -> "repeated").size());
-        assertTrue(StarterLayout.resolve(1, (s, p) -> s == 0 ? "owner" : null).isEmpty());
+        Map<String, Boolean> apps = new LinkedHashMap<>();
+        assertTrue(defaults(4, apps).groups.isEmpty());
+        String late = "com.baidu.netdisk/com.baidu.netdisk.ui.Navigate";
+        apps.put(late, true);
+        assertTrue(defaults(-1, apps).groups.isEmpty());
+        List<StarterLayout.Group> one = defaults(4, apps).groups;
+        assertEquals(1, one.size()); // No duplicate under System apps.
+        assertEquals(Arrays.asList(late), one.get(0).members);
+        assertEquals(7, one.get(0).position);
+        assertEquals(0, one.get(0).column(0, 4));
+        assertEquals(0, one.get(0).row(0, 4));
+        StarterLayout dock = StarterLayout.resolve(4, 5, 2, apps, role -> late, pkg -> null);
+        assertEquals(1, dock.dock.size());
+        assertTrue(dock.groups.isEmpty());
     }
 
     @Test public void fullPresetReservesAllValidCellsBeforeOverflow() {
         List<Item> items = new ArrayList<>();
-        for (StarterLayout.Group group : StarterLayout.resolve(0, (s, p) -> p + "/.Main")) {
+        Map<String, Boolean> apps = new LinkedHashMap<>();
+        for (String[] group : ClassicPresets.GROUPS) {
+            apps.put(group[1], false);
+            apps.put(group[0], false);
+        }
+        for (StarterLayout.Group group : defaults(0, apps).groups) {
             int i = group.position;
             assertEquals(2, group.members.size());
-            items.add(icon(i, 8, i % 4, i / 4));
+            assertEquals(ClassicPresets.GROUPS[i][0], group.members.get(0));
+            items.add(icon(i, 8, group.column(i, 3), group.row(i, 3)));
         }
         assertEquals(8, items.size());
         new WorkspaceGrid(3, 3, 3, 1, Arrays.asList(0L, 8L), () -> 9).place(items);

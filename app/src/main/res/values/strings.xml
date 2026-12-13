@@ -85,13 +85,14 @@
     <string name="bird_missing_clip">Simulate a missing clip when switching looks</string>
     <string-array name="starter_groups">
         <item>Media</item>
-        <item>Photos</item>
-        <item>Communication</item>
-        <item>Planner</item>
+        <item>Photography and beauty</item>
+        <item>Social</item>
+        <item>Leisure</item>
+        <item>Shopping</item>
         <item>Tools</item>
-        <item>System</item>
-        <item>Web</item>
-        <item>Inbox</item>
+        <item>News and reading</item>
+        <item>Everyday life</item>
+        <item>System apps</item>
     </string-array>
     <string name="menu_title">Quick menu</string>
     <string name="menu_apps">Open app drawer</string>

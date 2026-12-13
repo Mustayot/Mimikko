@@ -86,13 +86,21 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1
-          if ! ./gradlew --no-daemon --dependency-verification strict clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug > "$RUNNER_TEMP/home.log" 2>&1; then
-            grep -Eo '^> Dependency verification failed|^    - [[:alnum:]._-]+\.(pom|module|jar|aar) ' "$RUNNER_TEMP/home.log" || true
-            grep -E '^> Task :app:[[:alnum:]]+ FAILED$|^BUILD FAILED|^[0-9]+ errors?, [0-9]+ warnings?$' "$RUNNER_TEMP/home.log" || true
+          report_home_failure() {
+            python3 -B tools/verification/home_failure.py "$1" "$2" "$3" 2>/dev/null ||
+              echo "Standalone Home failure summary unavailable."
+          }
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1 || {
+            status=$?
+            report_home_failure sdk "$status" "$RUNNER_TEMP/sdk.log"
+            exit "$status"
+          }
+          ./gradlew --no-daemon --dependency-verification strict clean :app:assembleDebug :app:testDebugUnitTest :app:lintDebug > "$RUNNER_TEMP/home.log" 2>&1 || {
+            status=$?
+            report_home_failure gradle "$status" "$RUNNER_TEMP/home.log"
             echo "Standalone build failed. Reproduce with the documented wrapper command."
             exit 1
-          fi
+          }
           python3 -B tools/verification/home.py
           python3 -B experiments/launcher3/check_legacy_ids.py
       - name: Compile the opt-in device fixture and run its host tests

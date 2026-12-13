@@ -208,7 +208,7 @@ final class Planner extends SQLiteOpenHelper {
                 // Receiver re-arms using today's clock, not the skip path. Require progress
                 // even on an exact-minute callback. One conditional row update claims the
                 // old generation and persists the next before requesting it or posting.
-                write(item, Roster.advance(item, Math.max(now, item.due + 1), false));
+                write(item, Roster.afterDelivery(item, now));
             } else if (!set(item, CONSUMED)) return;
             try {
                 if (permitted()) {

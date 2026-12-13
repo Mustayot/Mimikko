@@ -72,6 +72,23 @@ public class RecurrenceTest {
         assertEquals(second, next(november, second, EVERY_DAY, false, NEW_YORK));
     }
 
+    @Test public void claimAndSkipReplaceTheGenerationButOnlySkipStartsAtTheSavedDay() {
+        Reminder item = reminder(Roster.Template.CUSTOM, EVERY_DAY);
+        Reminder skipped = Roster.skip(item, item.due - 2 * 86400000L);
+        assertTrue(skipped.due > item.due);
+        assertEquals(item.version + 1, skipped.version);
+        assertEquals(item.week, skipped.week);
+        assertTrue(skipped.pending());
+        assertThrows(IllegalArgumentException.class, () -> Roster.afterDelivery(item, item.due - 1));
+        Reminder next = Roster.afterDelivery(item, item.due);
+        assertTrue(next.due > item.due);
+        assertEquals(item.id, next.id);
+        assertEquals(item.version + 1, next.version);
+        assertFalse(next.claimable(item.version, next.due));
+        assertTrue(next.claimable(next.version, next.due));
+        assertThrows(IllegalArgumentException.class, () -> Roster.afterDelivery(reminder(null, 0), item.due));
+    }
+
     @Test public void calendarProjectsSelectedWeekdaysEvenWhenDisabledAndAvoidsDuplicates() {
         Reminder item = reminder(Roster.Template.JOB, WORK_DAYS);
         ZoneId zone = CHINA.toZoneId();

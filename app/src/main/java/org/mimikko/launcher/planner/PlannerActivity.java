@@ -70,15 +70,7 @@ public final class PlannerActivity extends Activity {
     private void render() {
         list.removeAllViews();
         if (roster) {
-            new RosterView(this, list, planner.entries(), this::newTask, this::options,
-                    item -> guard(() -> {
-                        if (!item.pending() && item.due <= System.currentTimeMillis()) {
-                            edit(item.kind, item);
-                            return;
-                        }
-                        planner.toggle(item);
-                        render();
-                    }));
+            new RosterView(this, list, planner.entries(), this::newTask, this::options, this::toggle);
             notificationControls();
             return;
         }
@@ -95,7 +87,8 @@ public final class PlannerActivity extends Activity {
             String date = entry.due == 0 ? "" : "\n" + DateFormat.getDateTimeInstance(
                     DateFormat.SHORT, DateFormat.SHORT).format(new Date(entry.due));
             String label = getString(TYPES[entry.kind.ordinal()]) + " · "
-                    + getString(stateLabel(entry)) + date + "\n" + entry.text;
+                    + getString(stateLabel(entry)) + date
+                    + (entry.week == 0 ? "" : " · " + WeekPicker.summary(this, entry.week)) + "\n" + entry.text;
             button(label, () -> options(entry));
         }
     }
@@ -145,16 +138,38 @@ public final class PlannerActivity extends Activity {
                         })).setNegativeButton(android.R.string.cancel, null).show()).show();
     }
 
+    private void toggle(Reminder item) {
+        if (item.pending() && item.week != 0) {
+            // ScheduleListAdapter: skipping once keeps the switch on. Cancel changes nothing.
+            new AlertDialog.Builder(this).setTitle(item.text)
+                    .setItems(R.array.roster_stop, (d, which) -> guard(() -> {
+                        if (which == 0) planner.skip(item);
+                        else planner.toggle(item);
+                        render();
+                    })).setNegativeButton(android.R.string.cancel, null).show();
+        } else if (!item.pending() && item.week == 0 && item.due <= System.currentTimeMillis()) {
+            edit(item.kind, item);
+        } else {
+            guard(() -> {
+                planner.toggle(item);
+                render();
+            });
+        }
+    }
+
     private void newTask(Roster.Template type, String label) {
-        edit(Reminder.Kind.EVENT, null, label, type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli());
+        edit(Reminder.Kind.EVENT, null, label,
+                type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli(), type);
     }
 
     private void edit(Reminder.Kind kind, Reminder item) {
         edit(kind, item, item == null ? "" : item.text,
-                item == null ? System.currentTimeMillis() + 3600000 : item.due);
+                item == null ? System.currentTimeMillis() + 3600000 : item.due,
+                item == null ? null : item.template);
     }
 
-    private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested) {
+    private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested,
+            Roster.Template type) {
         EditText editor = new EditText(this);
         editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
         editor.setHint(TYPES[kind.ordinal()]);
@@ -169,19 +184,41 @@ public final class PlannerActivity extends Activity {
                         render();
                         return;
                     }
-                    Calendar date = Calendar.getInstance();
-                    date.setTimeInMillis(suggested);
-                    new DatePickerDialog(this, (v, year, month, day) ->
-                            new TimePickerDialog(this, (time, hour, minute) -> guard(() -> {
-                                date.clear();
-                                date.setLenient(false);
-                                date.set(year, month, day, hour, minute);
-                                planner.save(item, kind, text, date.getTimeInMillis(), false);
-                                render();
-                            }), date.get(Calendar.HOUR_OF_DAY), date.get(Calendar.MINUTE),
-                                    android.text.format.DateFormat.is24HourFormat(this)).show(),
-                            date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH)).show();
+                    if (type == null) {
+                        dateAndTime(kind, item, text, suggested, null, 0);
+                    } else {
+                        WeekPicker.choose(this, type, item == null ? type.week : item.week,
+                                week -> dateAndTime(kind, item, text, suggested, type, week));
+                    }
                 })).show();
+    }
+
+    private void dateAndTime(Reminder.Kind kind, Reminder item, String text, long suggested,
+            Roster.Template type, int week) {
+        Calendar date = Calendar.getInstance();
+        date.setTimeInMillis(suggested);
+        int initialHour = date.get(Calendar.HOUR_OF_DAY);
+        int initialMinute = date.get(Calendar.MINUTE);
+        Runnable pickTime = () -> new TimePickerDialog(this, (time, hour, minute) -> guard(() -> {
+            date.set(Calendar.HOUR_OF_DAY, hour);
+            date.set(Calendar.MINUTE, minute);
+            date.set(Calendar.SECOND, 0);
+            date.set(Calendar.MILLISECOND, 0);
+            if (type == null) planner.save(item, kind, text, date.getTimeInMillis(), false);
+            else planner.saveTask(item, type, text, date.getTimeInMillis(), week);
+            render();
+        }), initialHour, initialMinute, android.text.format.DateFormat.is24HourFormat(this)).show();
+        if (week != 0) {
+            date.setTimeInMillis(System.currentTimeMillis());
+            pickTime.run();
+        } else {
+            new DatePickerDialog(this, (v, year, month, day) -> {
+                date.clear();
+                date.setLenient(false);
+                date.set(year, month, day);
+                pickTime.run();
+            }, date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH)).show();
+        }
     }
 
     private void guard(Runnable action) {

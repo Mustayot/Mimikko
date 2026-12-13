@@ -68,7 +68,9 @@ final class RosterView {
             TextView label = row.findViewById(R.id.roster_label);
             label.setText(item.text);
             TextView detail = row.findViewById(R.id.roster_detail);
-            String status = date.format(time) + " · " + activity.getString(PlannerActivity.stateLabel(item));
+            String status = date.format(selected == null ? time.toLocalDate() : selected)
+                    + " · " + activity.getString(PlannerActivity.stateLabel(item));
+            if (item.template != null) status += " · " + WeekPicker.summary(activity, item.week);
             Switch enabled = row.findViewById(R.id.roster_switch);
             if (selected == null) {
                 String delay = Roster.distance(item, now, units);

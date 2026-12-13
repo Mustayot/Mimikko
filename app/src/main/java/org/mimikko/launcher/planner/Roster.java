@@ -102,7 +102,13 @@ final class Roster {
         return advance(item, now, true);
     }
 
-    static Reminder advance(Reminder item, long now, boolean skip) {
+    static Reminder afterDelivery(Reminder item, long now) {
+        if (item.week == 0 || !item.claimable(item.version, now)) throw new IllegalArgumentException();
+        // getNextTime accepts equality. A claimed minute must not be its own successor.
+        return advance(item, Math.max(now, item.due + 1), false);
+    }
+
+    private static Reminder advance(Reminder item, long now, boolean skip) {
         long next = Recurrence.next(item.due, now, item.week, skip, TimeZone.getDefault());
         return new Reminder(item.id, item.version + 1, item.kind, item.text, next,
                 Reminder.State.WAITING, item.template, item.week);

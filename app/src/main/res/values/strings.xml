@@ -165,7 +165,7 @@
     <string name="plan_todo">To-do</string>
     <string name="plan_event">Schedule entry</string>
     <string name="plan_alarm">Alarm reminder</string>
-    <string name="plan_help">Your local planner · up to 128 items. Events and alarms use one inexact Android notification, not an alarm clock. Delivery may be late. Changing time zone preserves the instant. Editing reopens an item.</string>
+    <string name="plan_help">Your local planner · up to 128 items. Events and alarms request one inexact notification at a time, not an alarm clock. Weekly roster tasks request the next one when due. Delivery may be late. Changing time zone preserves the pending instant. Editing reopens an item.</string>
     <string name="plan_local">Saved locally</string>
     <string name="plan_wait">Waiting to request</string>
     <string name="plan_requested">Requested · may be late</string>

@@ -74,6 +74,17 @@ public class ServiceGridTest {
         assertEquals("/schedule/alltasks", all(reopened.order()).packed().get(4).route);
     }
 
+    @Test public void swappingEqualCardsPreservesTheRawSelectionUntilAMaterialEdit() {
+        String saved = "0-0,2-0,2-4,2-0";
+        ServiceGrid grid = new ServiceGrid(saved, EnumSet.of(USER, NEWS));
+        assertEquals(Arrays.asList(USER, NEWS, NEWS), grid.added());
+        if (grid.swap(1, 2)) saved = grid.order();
+        assertEquals("0-0,2-0,2-4,2-0", saved);
+        assertEquals(Arrays.asList(USER, NEWS, GAMES, NEWS), all(saved).added());
+        assertTrue(grid.remove(1));
+        assertEquals("0-0,2-0", grid.order());
+    }
+
     @Test public void removingLastUnprotectedCardWritesEmptyThenRefreshesTheCatalog() {
         ServiceGrid grid = all("2-3");
         assertTrue(grid.remove(0));

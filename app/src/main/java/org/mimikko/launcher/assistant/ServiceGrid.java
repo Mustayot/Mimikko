@@ -110,6 +110,8 @@ final class ServiceGrid {
 
     boolean swap(int from, int to) {
         if (from == to || !editable(from) || !editable(to)) return false;
+        // b.bc skips equal lists. Writing here could lose a temporarily unresolved provider.
+        if (selected.get(from) == selected.get(to)) return false;
         Collections.swap(selected, from, to);
         return true;
     }

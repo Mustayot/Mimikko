@@ -92,6 +92,7 @@ public final class DesktopTools extends Activity {
         }
 
         button(R.string.style_title, this::settings);
+        button(R.string.tint_title, () -> HomeTintSettings.open(this));
         button(R.string.desktop_sizing_title, () -> startActivity(
                 new Intent(this, DesktopTools.class).putExtra(DESKTOP_SIZING, true)));
         button(R.string.drawer_layout_title, () -> startActivity(

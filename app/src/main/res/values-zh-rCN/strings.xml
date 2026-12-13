@@ -149,7 +149,7 @@
     <string name="style_fast">加快翻页</string>
     <string name="style_first">快捷菜单优先显示桌面工具</string>
     <string name="style_hide">隐藏并暂停伙伴</string>
-    <string name="style_warm">护眼暖色（仅桌面）</string>
+    <string name="style_warm">启用滤色（仅桌面）</string>
     <string name="style_float">悬浮工具按钮（仅桌面，长按切换左右）</string>
     <string name="desktop_save">保存本地快照</string>
     <string name="desktop_load">预览并恢复</string>

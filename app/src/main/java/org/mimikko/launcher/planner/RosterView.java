@@ -25,11 +25,11 @@ import java.util.function.Consumer;
 
 /** Provisional ScheduleAllTasksActivity / ScheduleListAdapter on the existing private journal. */
 final class RosterView {
-    private static final int ACCENT = 0xfff7657c;
+    static final int ACCENT = 0xfff7657c;
     private final Activity activity;
     private List<Reminder> items;
     private ZoneId zone;
-    private Runnable updateCalendar;
+    private ScheduleCalendar calendar;
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
     private final DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
     private final BiConsumer<Roster.Template, String> create;
@@ -57,7 +57,7 @@ final class RosterView {
         list.addView(text(activity.getString(R.string.roster_notice), 13));
         list.addView(button(activity.getString(R.string.roster_new), this::newTask));
         rows(list, null);
-        if (updateCalendar != null) updateCalendar.run();
+        if (calendar != null) calendar.refresh();
     }
 
     private void rows(LinearLayout container, LocalDate selected) {
@@ -128,39 +128,12 @@ final class RosterView {
     }
 
     private void calendar() {
-        LocalDate today = LocalDate.now(zone);
-        LocalDate start = Roster.firstDay(today);
-        LinearLayout body = column();
-        TextView title = text(date.format(today), 18);
-        LinearLayout result = column();
-        body.addView(title);
-        Consumer<LocalDate> select = day -> {
-            title.setText(date.format(day));
-            updateCalendar = () -> {
-                result.removeAllViews();
-                rows(result, day);
-            };
-            updateCalendar.run();
-        };
-        LinearLayout week = null;
-        for (int i = 0; i < Roster.DAYS; i++) {
-            if (i % 7 == 0) {
-                week = new LinearLayout(activity);
-                body.addView(week);
-            }
-            LocalDate day = start.plusDays(i);
-            Button cell = button(Integer.toString(day.getDayOfMonth()), () -> select.accept(day));
-            cell.setContentDescription(date.format(day));
-            cell.setPadding(0, 0, 0, 0);
-            if (day.equals(today)) cell.setTextColor(ACCENT);
-            week.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
-        }
-        body.addView(button(activity.getString(R.string.roster_today), () -> select.accept(today)));
-        body.addView(result);
-        select.accept(today);
-        AlertDialog window = dialog(R.string.roster_calendar, body);
-        window.setOnDismissListener(d -> updateCalendar = null);
-        window.show();
+        ScheduleCalendar opened = new ScheduleCalendar(activity, LocalDate.now(zone),
+                day -> !Roster.entries(items, day, zone).isEmpty(), this::rows);
+        calendar = opened;
+        opened.show(() -> {
+            if (calendar == opened) calendar = null;
+        });
     }
 
     private AlertDialog dialog(int title, LinearLayout body) {

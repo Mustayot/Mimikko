@@ -1,0 +1,170 @@
+"""Host-only negative controls. No device evidence or connections."""
+
+from contextlib import redirect_stdout
+import copy
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/verification"))
+import classic_parity as parity
+
+
+class Policy(unittest.TestCase):
+    def test_plan(self):
+        raw = (parity.ci.ROOT / parity.PLAN).read_bytes()
+        plan = parity.load_plan(raw)
+        if os.environ.get("GITHUB_EVENT_NAME") == "pull_request":
+            parent = subprocess.check_output(["git", "rev-parse", "HEAD^1"], text=True).strip()
+            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_bytes())
+            # A concurrent merge can advance main between webhook and merge creation.
+            head = subprocess.check_output(["git", "rev-parse", "HEAD^2"], text=True).strip()
+            self.assertEqual(head, event["pull_request"]["head"]["sha"])
+            if subprocess.check_output(["git", "ls-tree", parent, "--", parity.PLAN]):
+                old = subprocess.check_output(["git", "show", parent + ":" + parity.PLAN])
+                parity.unchanged(parity.load_plan(old), plan)
+        if plan["reference"] is None:
+            print("Fixed trace absent. Classic replay compares against fresh L1.")
+
+    def test_individual_control_survives_a_different_screen(self):
+        button = ["app", ["Button", "Save", "", "bounds", "true", "true"], []]
+        changed = copy.deepcopy(button)
+        changed[1][4] = "false"
+        self.assertTrue(parity.lost_controls(button, button, changed))
+        self.assertFalse(parity.lost_controls(button, changed, button))
+
+    def test_pixel_loss_on_partially_matching_screens(self):
+        from PIL import Image
+
+        before = Image.new("L", (128, 256))
+        before.putpixel((0, 64), 255)
+        after = before.copy()
+        after.putpixel((100, 64), 255)
+        self.assertEqual(parity.lost_regions(before, after), 1)
+        self.assertEqual(parity.lost_regions(after, before), 0)
+
+    def test_existing_difference_does_not_authorize_a_third_result(self):
+        from PIL import Image
+
+        old = Image.new("RGB", (64, 256))
+        original = old.copy()
+        original.putpixel((1, 100), (8, 9, 10))
+        other = old.copy()
+        other.putpixel((1, 100), (4, 5, 6))
+        states = [["app", label] for label in ("original", "old", "old")]
+        self.assertIsNone(parity.unexplained_change(states, [original, old, old]))
+        self.assertIsNone(parity.unexplained_change(states, [original, old, original]))
+        self.assertTrue(parity.unexplained_change(states, [original, old, other]))
+        states[2] = ["app", "other"]
+        self.assertTrue(parity.unexplained_change(states, [original, old, old]))
+
+    def test_no_shell_or_out_of_bounds_input(self):
+        for step in (["shell"], ["tap", -1, 4], ["tap", True, 4], ["swipe", 0, 0, 1, 1, 3001]):
+            with self.assertRaises(ValueError):
+                parity.load_plan(json.dumps(dict(version=1, steps=[["icon"], step], reference=None)))
+        with self.assertRaises(ValueError):
+            parity.Emulator("physical")
+
+    def test_reject_substitution(self):
+        with self.assertRaises(ValueError):
+            parity.unchanged({"steps": [], "reference": "locked"}, {"steps": [], "reference": None})
+        with self.assertRaises(ValueError):
+            parity.unchanged({"steps": [["icon"]]}, {"steps": []})
+        with self.assertRaises(ValueError):
+            parity.projection(b"<hierarchy/>", "candidate", "icon")
+
+    def test_check_installed_bytes(self):
+        device = parity.Emulator("emulator-5554")
+        package = parity.PACKAGES["l1"]
+        with patch.object(device, "shell", side_effect=["package:" + package,
+                                                      "package:/data/app/demo/base.apk"]), \
+                patch.object(device, "run", return_value=b"substitute"), self.assertRaises(ValueError):
+            device.installed("l1", parity.L1)
+
+    def test_action_mapping(self):
+        device = parity.Emulator("emulator-5554")
+        with patch.object(device, "shell", return_value="Status: ok") as shell:
+            for step in (["cold"], ["back"], ["tap", 2, 3], ["swipe", 1, 2, 3, 4, 500]):
+                device.act("demo", step)
+            self.assertEqual(shell.call_args_list[0].args, ("am", "force-stop", "demo"))
+            self.assertIn("android.intent.category.LAUNCHER", shell.call_args_list[1].args)
+            self.assertEqual(shell.call_args_list[1].args[-2:], ("-n", "demo/.SetupActivity"))
+            self.assertEqual(shell.call_args_list[2].args, ("input", "keyevent", "KEYCODE_BACK"))
+            self.assertEqual(shell.call_args_list[3].args, ("input", "tap", "2", "3"))
+            self.assertEqual(shell.call_args_list[4].args, ("input", "swipe", "1", "2", "3", "4", "500"))
+
+
+class Synthetic:
+    def __init__(self, changed):
+        self.changed = changed
+        self.actions = []
+
+    def profile(self):
+        return "1" * 64
+
+    def installed(self, track, expected):
+        self.track = track
+
+    def act(self, package, step):
+        self.actions.append(step)
+
+    def snapshot(self, directory, index):
+        from PIL import Image
+
+        image = Image.new("RGB", parity.SIZE)
+        if self.changed and index == 0:
+            image.putpixel((1, 2), (0, 0, 1))
+        image.save(directory / f"{index}.png")
+        enabled = "false" if self.changed and index == 1 else "true"
+        package = parity.PACKAGES[self.track]
+        xml = (f'<hierarchy rotation="0"><node package="{package}" class="Button" '
+               f'text="fixture" enabled="{enabled}" bounds="[0,0][1,1]"/></hierarchy>')
+        (directory / f"{index}.xml").write_text(xml, encoding="utf-8")
+
+
+class Replay(unittest.TestCase):
+    @patch.object(parity, "SIZE", (4, 4))
+    @patch.object(parity.time, "sleep")
+    def test_exact_pixel_state_and_evidence(self, sleep):
+        from PIL import Image
+
+        with TemporaryDirectory() as temp, redirect_stdout(StringIO()):
+            root = Path(temp)
+            apk = root / "debug.apk"
+            apk.write_bytes(b"synthetic")
+            steps = [["icon"], ["back"]]
+            plan = dict(steps=steps, reference=None)
+            reference = Synthetic(False)
+            left = root / "official"
+            parity.capture(reference, "l1", None, left, plan)
+            record = json.loads((left / "record.json").read_bytes())
+            plan["reference"] = record
+            parity.load_plan(json.dumps(dict(version=1, **plan)))
+            for changed in (False, True):
+                right = root / ("candidate" if changed else "base")
+                candidate = Synthetic(changed)
+                self.assertEqual(parity.capture(candidate, "candidate", apk, right, plan), int(changed))
+                self.assertEqual(reference.actions, candidate.actions)
+                out = root / f"diff-{changed}"
+                self.assertEqual(parity.compare(left, right, out, plan), int(changed))
+                with Image.open(out / "0-diff.png") as mask:
+                    self.assertEqual(mask.histogram()[255], int(changed))
+            self.assertEqual(json.loads((out / "differences.json").read_bytes()),
+                             [[0, "pixels"], [1, "ui"]])
+            self.assertEqual(parity.gate(root, plan), 1)
+            actual = json.loads((right / "record.json").read_bytes())
+            for key, value in (("track", "l1"), ("frames", []), ("apk", parity.L1),
+                               ("plan", "3" * 64), ("profile", "2" * 64)):
+                broken = copy.deepcopy(actual)
+                broken[key] = value
+                with self.assertRaises(ValueError):
+                    parity.compare_records(record, broken, steps)
+            (right / "0.png").write_bytes((left / "0.png").read_bytes())
+            with self.assertRaises(ValueError):
+                parity.compare(left, right, root / "tamper", plan)

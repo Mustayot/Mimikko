@@ -45,6 +45,12 @@ final class TodoDocument {
         return doc;
     }
 
+    /** A pause can commit without closing the editor. Reopen would read this exact journal title. */
+    TodoDocument committed(String resolvedTitle) {
+        title = resolvedTitle;
+        return copy();
+    }
+
     boolean sameEdits(TodoDocument other) {
         if (!title.equals(other.title) || rows.size() != other.rows.size()) return false;
         for (int i = 0; i < rows.size(); i++) {

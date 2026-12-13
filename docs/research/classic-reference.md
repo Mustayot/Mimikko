@@ -15,6 +15,10 @@
 
 [unverified] Device runs, direct signer validation and fresh screen captures: NOT_RUN. No Android emulator, adb or KVM device was available in the documentation environment. Historical observations and static evidence do not fill these slots. Only authorized private inspection is in scope; file presence does not establish permission for use in a build, local deployment or distribution.
 
+## Static inventory
+
+The [surface index](classic-surfaces.md) gives stable, individual keys for the patched manifest, settings, menu controls, public and private resources and service declarations. These leads include journeys absent from the candidate matrix. Verify against L1 before treating any as original. A static key can lead to many screens or none; discover unmapped states independently.
+
 ## Verdicts
 
 For each evidence key, keep the following fields separate. Extend [feature coverage](recovery-status.md#feature-coverage) with the key and tested configuration rather than counting families as passes.

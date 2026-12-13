@@ -121,8 +121,13 @@ public final class DesktopStore {
         }
     }
 
-    Preview scan() throws IOException {
+    Preview scan(int sections) throws IOException {
         List<Long> pages = new ArrayList<>();
+        int flags = (sections & DesktopSnapshot.SETTINGS) != 0 ? readFlags() : 0;
+        if (sections == DesktopSnapshot.SETTINGS) {
+            return new Preview(new DesktopSnapshot(flags, false).select(sections), new LinkedHashMap<>(), pages);
+        }
+        if (sections != DesktopSnapshot.HOME && sections != DesktopSnapshot.BOTH) throw new IOException();
         pages.add(0L);
         try (Cursor c = db.rawQuery("SELECT _id FROM workspaceScreens WHERE _id>0 ORDER BY screenRank,_id",
                 null)) {
@@ -162,7 +167,7 @@ public final class DesktopStore {
                 new String[]{String.valueOf(owner), String.valueOf(ITEM_TYPE_APPWIDGET)})) {
             widgets = c.moveToFirst();
         }
-        DesktopSnapshot local = new DesktopSnapshot(readFlags(), widgets);
+        DesktopSnapshot local = new DesktopSnapshot(flags, widgets).select(sections);
         for (Spot spot : spots) local.add(spot);
         return new Preview(local, matches, pages);
     }
@@ -177,43 +182,51 @@ public final class DesktopStore {
     }
 
     void apply(DesktopSnapshot desired, Preview prior) throws IOException {
-        InvariantDeviceProfile profile = LauncherAppState.getIDP(context);
+        InvariantDeviceProfile profile = desired.includes(DesktopSnapshot.HOME)
+                ? LauncherAppState.getIDP(context) : null;
         db.beginTransaction();
         try {
-            Preview now = scan();
+            Preview now = scan(desired.sections);
             if (!Arrays.equals(prior.local.encode(), now.local.encode())
                     || !prior.matches.equals(now.matches) || !prior.pages.equals(now.pages)) {
                 throw new IOException("Reopen preview");
             }
-            WorkspaceStore workspace = new WorkspaceStore(context, helper);
-            List<Item> moves = DesktopLayout.plan(desired, workspace.readItems(), now.matches,
-                    now.pages, profile.numColumns, profile.numRows, profile.numHotseatIcons,
-                    profile.getAllAppsButtonRank(), () -> {
-                        long page = helper.generateNewScreenId();
-                        ContentValues values = new ContentValues();
-                        values.put(WorkspaceScreens._ID, page);
-                        values.put(WorkspaceScreens.SCREEN_RANK, android.database.DatabaseUtils
-                                .longForQuery(db, "SELECT COALESCE(MAX(screenRank),0)+1 FROM workspaceScreens",
-                                        null));
-                        db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
-                        return page;
-                    });
-            for (Item item : moves) {
-                ContentValues values = new ContentValues();
-                values.put(CONTAINER, item.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP);
-                values.put(SCREEN, item.page);
-                values.put(CELLX, item.x);
-                values.put(CELLY, item.y);
-                values.put(MODIFIED, System.currentTimeMillis());
-                if (db.update(TABLE_NAME, values, "_id=?", new String[]{String.valueOf(item.id)}) != 1) {
-                    throw new IOException("Layout changed");
-                }
-            }
-            write(desired.flags);
+            int sections = desired.restorableSections(now.matches.keySet());
+            if (sections == 0) throw new IOException("No matching pins");
+            if ((sections & DesktopSnapshot.HOME) != 0) movePins(desired, now, profile);
+            if (desired.includes(DesktopSnapshot.SETTINGS)) write(desired.flags);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
         }
-        current = desired.flags;
+        if (desired.includes(DesktopSnapshot.SETTINGS)) current = desired.flags;
+    }
+
+    private void movePins(DesktopSnapshot desired, Preview now, InvariantDeviceProfile profile)
+            throws IOException {
+        WorkspaceStore workspace = new WorkspaceStore(context, helper);
+        List<Item> moves = DesktopLayout.plan(desired, workspace.readItems(), now.matches,
+                now.pages, profile.numColumns, profile.numRows, profile.numHotseatIcons,
+                profile.getAllAppsButtonRank(), () -> {
+                    long page = helper.generateNewScreenId();
+                    ContentValues values = new ContentValues();
+                    values.put(WorkspaceScreens._ID, page);
+                    values.put(WorkspaceScreens.SCREEN_RANK, android.database.DatabaseUtils
+                            .longForQuery(db, "SELECT COALESCE(MAX(screenRank),0)+1 FROM workspaceScreens",
+                                    null));
+                    db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
+                    return page;
+                });
+        for (Item item : moves) {
+            ContentValues values = new ContentValues();
+            values.put(CONTAINER, item.dock ? CONTAINER_HOTSEAT : CONTAINER_DESKTOP);
+            values.put(SCREEN, item.page);
+            values.put(CELLX, item.x);
+            values.put(CELLY, item.y);
+            values.put(MODIFIED, System.currentTimeMillis());
+            if (db.update(TABLE_NAME, values, "_id=?", new String[]{String.valueOf(item.id)}) != 1) {
+                throw new IOException("Layout changed");
+            }
+        }
     }
 }

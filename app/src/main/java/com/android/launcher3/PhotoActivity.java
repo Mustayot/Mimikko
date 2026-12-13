@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,6 +19,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -239,7 +242,24 @@ public final class PhotoActivity extends Activity {
         if (image == null || PhotoFilter.sample(image.getWidth(), image.getHeight()) != 1) {
             throw new IOException();
         }
-        return image;
+        return oriented(image, data, size);
+    }
+
+    private static Bitmap oriented(Bitmap image, byte[] data, int size) {
+        // L3 M304 reads JPEG APP1 before the crop view. Do not reopen an external URI.
+        if (size < 2 || data[0] != (byte) 0xff || data[1] != (byte) 0xd8) return image;
+        PhotoOrientation value;
+        try {
+            ExifInterface exif = new ExifInterface(new ByteArrayInputStream(data, 0, size));
+            value = PhotoOrientation.fromExif(exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1));
+        } catch (IOException | RuntimeException unreadable) {
+            return image;
+        }
+        if (value == PhotoOrientation.NORMAL) return image;
+        Matrix matrix = new Matrix();
+        matrix.preRotate(value.degrees);
+        if (value.mirrorX) matrix.postScale(-1, 1);
+        return Bitmap.createBitmap(image, 0, 0, image.getWidth(), image.getHeight(), matrix, true);
     }
 
     private void filter(boolean warm) {

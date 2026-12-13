@@ -27,21 +27,25 @@ import java.util.function.Consumer;
 final class RosterView {
     private static final int ACCENT = 0xfff7657c;
     private final Activity activity;
-    private final List<Reminder> items;
-    private final ZoneId zone = ZoneId.systemDefault();
+    private List<Reminder> items;
+    private ZoneId zone;
+    private Runnable updateCalendar;
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
     private final DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
     private final BiConsumer<Roster.Template, String> create;
     private final Consumer<Reminder> edit, toggle;
 
-    RosterView(Activity activity, LinearLayout list, List<Reminder> items,
-            BiConsumer<Roster.Template, String> create, Consumer<Reminder> edit,
-            Consumer<Reminder> toggle) {
+    RosterView(Activity activity, BiConsumer<Roster.Template, String> create,
+            Consumer<Reminder> edit, Consumer<Reminder> toggle) {
         this.activity = activity;
-        this.items = items;
         this.create = create;
         this.edit = edit;
         this.toggle = toggle;
+    }
+
+    void render(LinearLayout list, List<Reminder> items) {
+        this.items = items;
+        zone = ZoneId.systemDefault();
         LinearLayout bar = new LinearLayout(activity);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(ACCENT);
@@ -53,6 +57,7 @@ final class RosterView {
         list.addView(text(activity.getString(R.string.roster_notice), 13));
         list.addView(button(activity.getString(R.string.roster_new), this::newTask));
         rows(list, null);
+        if (updateCalendar != null) updateCalendar.run();
     }
 
     private void rows(LinearLayout container, LocalDate selected) {
@@ -68,7 +73,9 @@ final class RosterView {
             TextView label = row.findViewById(R.id.roster_label);
             label.setText(item.text);
             TextView detail = row.findViewById(R.id.roster_detail);
-            String status = date.format(time) + " · " + activity.getString(PlannerActivity.stateLabel(item));
+            String status = date.format(selected == null ? time.toLocalDate() : selected)
+                    + " · " + activity.getString(PlannerActivity.stateLabel(item));
+            if (item.template != null) status += " · " + WeekPicker.summary(activity, item.week);
             Switch enabled = row.findViewById(R.id.roster_switch);
             if (selected == null) {
                 String delay = Roster.distance(item, now, units);
@@ -128,8 +135,11 @@ final class RosterView {
         body.addView(title);
         Consumer<LocalDate> select = day -> {
             title.setText(date.format(day));
-            result.removeAllViews();
-            rows(result, day);
+            updateCalendar = () -> {
+                result.removeAllViews();
+                rows(result, day);
+            };
+            updateCalendar.run();
         };
         LinearLayout week = null;
         for (int i = 0; i < Roster.DAYS; i++) {
@@ -147,7 +157,9 @@ final class RosterView {
         body.addView(button(activity.getString(R.string.roster_today), () -> select.accept(today)));
         body.addView(result);
         select.accept(today);
-        dialog(R.string.roster_calendar, body).show();
+        AlertDialog window = dialog(R.string.roster_calendar, body);
+        window.setOnDismissListener(d -> updateCalendar = null);
+        window.show();
     }
 
     private AlertDialog dialog(int title, LinearLayout body) {

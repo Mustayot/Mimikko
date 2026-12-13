@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.view.WindowManager;
@@ -35,6 +37,13 @@ public final class PlannerActivity extends Activity {
     private LinearLayout list;
     private boolean roster;
     private Planner planner;
+    private RosterView rosterView;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable refresh = () -> guard(this::render);
+    private final Runnable journalChanged = () -> {
+        main.removeCallbacks(refresh);
+        main.post(refresh);
+    };
 
     public static void open(Context context) {
         context.startActivity(new Intent(context, PlannerActivity.class));
@@ -61,24 +70,28 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        planner.observe(journalChanged);
         guard(() -> {
             planner.reconcile();
             render();
         });
     }
 
+    @Override protected void onPause() {
+        // Removal serializes with worker enqueues. No queued render can retain a paused host.
+        planner.unobserve(journalChanged);
+        main.removeCallbacks(refresh);
+        super.onPause();
+    }
+
     private void render() {
+        main.removeCallbacks(refresh);
         list.removeAllViews();
         if (roster) {
-            new RosterView(this, list, planner.entries(), this::newTask, this::options,
-                    item -> guard(() -> {
-                        if (!item.pending() && item.due <= System.currentTimeMillis()) {
-                            edit(item.kind, item);
-                            return;
-                        }
-                        planner.toggle(item);
-                        render();
-                    }));
+            if (rosterView == null) {
+                rosterView = new RosterView(this, this::newTask, this::options, this::toggle);
+            }
+            rosterView.render(list, planner.entries());
             notificationControls();
             return;
         }
@@ -95,7 +108,8 @@ public final class PlannerActivity extends Activity {
             String date = entry.due == 0 ? "" : "\n" + DateFormat.getDateTimeInstance(
                     DateFormat.SHORT, DateFormat.SHORT).format(new Date(entry.due));
             String label = getString(TYPES[entry.kind.ordinal()]) + " · "
-                    + getString(stateLabel(entry)) + date + "\n" + entry.text;
+                    + getString(stateLabel(entry)) + date
+                    + (entry.week == 0 ? "" : " · " + WeekPicker.summary(this, entry.week)) + "\n" + entry.text;
             button(label, () -> options(entry));
         }
     }
@@ -145,16 +159,38 @@ public final class PlannerActivity extends Activity {
                         })).setNegativeButton(android.R.string.cancel, null).show()).show();
     }
 
+    private void toggle(Reminder item) {
+        if (item.pending() && item.week != 0) {
+            // ScheduleListAdapter: skipping once keeps the switch on. Cancel changes nothing.
+            new AlertDialog.Builder(this).setTitle(item.text)
+                    .setItems(R.array.roster_stop, (d, which) -> guard(() -> {
+                        if (which == 0) planner.skip(item);
+                        else planner.toggle(item);
+                        render();
+                    })).setNegativeButton(android.R.string.cancel, null).show();
+        } else if (!item.pending() && item.week == 0 && item.due <= System.currentTimeMillis()) {
+            edit(item.kind, item);
+        } else {
+            guard(() -> {
+                planner.toggle(item);
+                render();
+            });
+        }
+    }
+
     private void newTask(Roster.Template type, String label) {
-        edit(Reminder.Kind.EVENT, null, label, type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli());
+        edit(Reminder.Kind.EVENT, null, label,
+                type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli(), type);
     }
 
     private void edit(Reminder.Kind kind, Reminder item) {
         edit(kind, item, item == null ? "" : item.text,
-                item == null ? System.currentTimeMillis() + 3600000 : item.due);
+                item == null ? System.currentTimeMillis() + 3600000 : item.due,
+                item == null ? null : item.template);
     }
 
-    private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested) {
+    private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested,
+            Roster.Template type) {
         EditText editor = new EditText(this);
         editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
         editor.setHint(TYPES[kind.ordinal()]);
@@ -169,24 +205,51 @@ public final class PlannerActivity extends Activity {
                         render();
                         return;
                     }
-                    Calendar date = Calendar.getInstance();
-                    date.setTimeInMillis(suggested);
-                    new DatePickerDialog(this, (v, year, month, day) ->
-                            new TimePickerDialog(this, (time, hour, minute) -> guard(() -> {
-                                date.clear();
-                                date.setLenient(false);
-                                date.set(year, month, day, hour, minute);
-                                planner.save(item, kind, text, date.getTimeInMillis(), false);
-                                render();
-                            }), date.get(Calendar.HOUR_OF_DAY), date.get(Calendar.MINUTE),
-                                    android.text.format.DateFormat.is24HourFormat(this)).show(),
-                            date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH)).show();
+                    if (type == null) {
+                        dateAndTime(kind, item, text, suggested, null, 0);
+                    } else {
+                        WeekPicker.choose(this, type, item == null ? type.week : item.week,
+                                week -> dateAndTime(kind, item, text, suggested, type, week));
+                    }
                 })).show();
+    }
+
+    private void dateAndTime(Reminder.Kind kind, Reminder item, String text, long suggested,
+            Roster.Template type, int week) {
+        Calendar date = Calendar.getInstance();
+        date.setTimeInMillis(suggested);
+        int initialHour = date.get(Calendar.HOUR_OF_DAY);
+        int initialMinute = date.get(Calendar.MINUTE);
+        Runnable pickTime = () -> new TimePickerDialog(this, (time, hour, minute) -> guard(() -> {
+            date.set(Calendar.HOUR_OF_DAY, hour);
+            date.set(Calendar.MINUTE, minute);
+            date.set(Calendar.SECOND, 0);
+            date.set(Calendar.MILLISECOND, 0);
+            if (type == null) planner.save(item, kind, text, date.getTimeInMillis(), false);
+            else planner.saveTask(item, type, text, date.getTimeInMillis(), week);
+            render();
+        }), initialHour, initialMinute, android.text.format.DateFormat.is24HourFormat(this)).show();
+        if (week != 0) {
+            date.setTimeInMillis(System.currentTimeMillis());
+            pickTime.run();
+        } else {
+            new DatePickerDialog(this, (v, year, month, day) -> {
+                date.clear();
+                date.setLenient(false);
+                date.set(year, month, day);
+                pickTime.run();
+            }, date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH)).show();
+        }
     }
 
     private void guard(Runnable action) {
         try {
             action.run();
+        } catch (Planner.StaleEdit stale) {
+            // The pending editor or disable dialog belongs to an older generation. Never
+            // replay its choice against a newer occurrence; let the user decide again.
+            refresh.run();
+            Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
         } catch (RuntimeException failure) {
             Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
         }

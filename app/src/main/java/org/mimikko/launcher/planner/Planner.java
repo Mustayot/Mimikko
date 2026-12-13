@@ -22,12 +22,32 @@ import android.os.Build;
 import com.android.launcher3.R;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.TimeZone;
 
 /** Private journal. The committed generation, not a PendingIntent, authorizes delivery. */
 final class Planner extends SQLiteOpenHelper {
     private static final String CHANNEL = "planner";
     private static Planner instance;
+    private final Set<Runnable> observers = new HashSet<>();
+
+    static final class StaleEdit extends IllegalStateException {}
+
+    synchronized void observe(Runnable enqueue) {
+        observers.add(enqueue);
+    }
+
+    synchronized void unobserve(Runnable enqueue) {
+        observers.remove(enqueue);
+    }
+
+    private void changed() {
+        // While holding the journal lock only enqueue work; never render on a receiver thread.
+        for (Runnable enqueue : observers) enqueue.run();
+    }
+
     private final Application app;
     private final AlarmManager alarms;
     private final NotificationManager notifications;
@@ -38,7 +58,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 1);
+        super(context, "planner.db", null, 2);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
@@ -47,30 +67,52 @@ final class Planner extends SQLiteOpenHelper {
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + "version INTEGER NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL, "
-                + "due INTEGER NOT NULL, state TEXT NOT NULL)");
+                + "due INTEGER NOT NULL, state TEXT NOT NULL, "
+                + "template TEXT, week INTEGER NOT NULL DEFAULT 0)");
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        throw new IllegalStateException("Unknown journal version");
+        if (oldVersion != 1 || newVersion != 2) throw new IllegalStateException("Unknown journal version");
+        // SQLiteOpenHelper wraps the upgrade. Never infer a recurrence from a v1 label.
+        db.execSQL("ALTER TABLE entries ADD COLUMN template TEXT");
+        db.execSQL("ALTER TABLE entries ADD COLUMN week INTEGER NOT NULL DEFAULT 0");
     }
 
     synchronized List<Reminder> entries() {
         List<Reminder> entries = new ArrayList<>();
         try (Cursor rows = getReadableDatabase().rawQuery(
-                "SELECT id,version,kind,body,due,state FROM entries ORDER BY due,id", null)) {
+                "SELECT id,version,kind,body,due,state,template,week FROM entries ORDER BY due,id", null)) {
             while (rows.moveToNext()) {
+                String type = rows.getString(6);
                 entries.add(new Reminder(rows.getLong(0), rows.getLong(1),
                         Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
-                        rows.getLong(4), Reminder.State.valueOf(rows.getString(5))));
+                        rows.getLong(4), Reminder.State.valueOf(rows.getString(5)),
+                        type == null ? null : Roster.Template.valueOf(type), rows.getInt(7)));
             }
         }
         return entries;
     }
 
     synchronized void save(Reminder old, Reminder.Kind kind, String body, long due, boolean done) {
+        if (!done && old != null && old.template != null) {
+            saveTask(old, old.template, body, due, old.week);
+            return;
+        }
         Reminder.State target = done ? DONE : Reminder.timed(kind) ? WAITING : LOCAL;
         write(old, new Reminder(old == null ? 0 : old.id, old == null ? 1 : old.version + 1,
-                kind, body, due, target));
+                kind, body, due, target, old == null ? null : old.template, old == null ? 0 : old.week));
+    }
+
+    synchronized void saveTask(Reminder old, Roster.Template type, String body, long time, int week) {
+        if (type == null || (old != null && old.template != type)) throw new IllegalArgumentException();
+        long due = week == 0 ? time
+                : Recurrence.next(time, System.currentTimeMillis(), week, false, TimeZone.getDefault());
+        write(old, new Reminder(old == null ? 0 : old.id, old == null ? 1 : old.version + 1,
+                Reminder.Kind.EVENT, body, due, WAITING, type, week));
+    }
+
+    synchronized void skip(Reminder item) {
+        write(item, Roster.skip(item, System.currentTimeMillis()));
     }
 
     synchronized void toggle(Reminder item) {
@@ -79,7 +121,7 @@ final class Planner extends SQLiteOpenHelper {
 
     private void write(Reminder old, Reminder next) {
         if (next.text.trim().isEmpty() || next.text.length() > 1024
-                || (next.state == WAITING && next.due <= System.currentTimeMillis())) {
+                || (next.state == WAITING && next.week == 0 && next.due <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
         }
         ContentValues row = new ContentValues();
@@ -88,6 +130,8 @@ final class Planner extends SQLiteOpenHelper {
         row.put("due", Reminder.timed(next.kind) ? next.due : 0);
         row.put("version", next.version);
         row.put("state", next.state.name());
+        row.put("week", next.week);
+        row.put("template", next.template == null ? null : next.template.name());
         SQLiteDatabase db = getWritableDatabase();
         long id;
         if (old == null) {
@@ -95,11 +139,12 @@ final class Planner extends SQLiteOpenHelper {
             id = db.insertOrThrow("entries", null, row);
         } else {
             if (db.update("entries", row, "id=? AND version=?", key(old)) != 1) {
-                throw new IllegalStateException();
+                throw new StaleEdit();
             }
             id = old.id;
             cancel(old);
         }
+        changed();
         if (next.state == WAITING) {
             for (Reminder item : entries()) if (item.id == id) request(item);
         }
@@ -107,9 +152,10 @@ final class Planner extends SQLiteOpenHelper {
 
     synchronized void delete(Reminder item) {
         if (getWritableDatabase().delete("entries", "id=? AND version=?", key(item)) != 1) {
-            throw new IllegalStateException();
+            throw new StaleEdit();
         }
         cancel(item);
+        changed();
     }
 
     private String[] key(Reminder item) {
@@ -149,7 +195,9 @@ final class Planner extends SQLiteOpenHelper {
     private boolean set(Reminder item, Reminder.State state) {
         ContentValues values = new ContentValues();
         values.put("state", state.name());
-        return getWritableDatabase().update("entries", values, "id=? AND version=?", key(item)) == 1;
+        if (getWritableDatabase().update("entries", values, "id=? AND version=?", key(item)) != 1) return false;
+        if (state != item.state) changed();
+        return true;
     }
 
     private void request(Reminder item) {
@@ -173,12 +221,18 @@ final class Planner extends SQLiteOpenHelper {
     synchronized void deliver(long id, long version) {
         for (Reminder item : entries()) {
             if (item.id != id || item.version != version || !item.pending()) continue;
-            if (!item.claimable(version, System.currentTimeMillis())) {
+            long now = System.currentTimeMillis();
+            if (!item.claimable(version, now)) {
                 if (item.state != BLOCKED) request(item);
                 return;
             }
             // Claim before posting: at-most-once, not a guarantee that the user saw it.
-            if (!set(item, CONSUMED)) return;
+            if (item.week != 0) {
+                // Receiver re-arms using today's clock, not the skip path. Require progress
+                // even on an exact-minute callback. One conditional row update claims the
+                // old generation and persists the next before requesting it or posting.
+                write(item, Roster.afterDelivery(item, now));
+            } else if (!set(item, CONSUMED)) return;
             try {
                 if (permitted()) {
                     Intent open = new Intent(app, PlannerActivity.class);
@@ -194,7 +248,7 @@ final class Planner extends SQLiteOpenHelper {
             } catch (RuntimeException denied) {
                 // No notification was confirmed.
             }
-            set(item, BLOCKED);
+            if (item.week == 0) set(item, BLOCKED);
             return;
         }
     }

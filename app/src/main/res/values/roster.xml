@@ -7,7 +7,29 @@
     <string name="roster_new">New task</string>
     <string name="roster_disabled">Disabled</string>
     <string name="roster_toggle">Reminder for %1$s</string>
-    <string name="roster_notice">One notification per task. Delivery may be late. No repeat or voice.</string>
+    <string name="roster_notice">Reminders may arrive late. No voice playback.</string>
+    <string name="roster_once">Once</string>
+    <string name="roster_daily">Every day</string>
+    <string name="roster_weekdays">Workdays</string>
+    <string name="roster_weekly">Repeat weekly</string>
+    <string name="roster_need_day">Select at least one day.</string>
+    <string-array name="roster_modes">
+        <item>@string/roster_once</item>
+        <item>@string/roster_weekly</item>
+    </string-array>
+    <string-array name="roster_stop">
+        <item>Skip once</item>
+        <item>Disable this task</item>
+    </string-array>
+    <string-array name="roster_days">
+        <item>Sun</item>
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+    </string-array>
     <string name="roster_due">Due in %1$s</string>
     <string-array name="roster_units">
         <item>d</item>

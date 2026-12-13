@@ -124,7 +124,7 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 
 | P6.overview, L3 order | Resource / handler | PROVISIONAL candidate destination |
 | --- | --- | --- |
-| 1 桌面设置 (desktop settings) | `a5r` / `Launcher$38` → M150 | Desktop tools, including M167 version; not the M150 hierarchy |
+| 1 桌面设置 (desktop settings) | `a5r` / `Launcher$38` → M150 | Desktop tools, including M167 menu options; not the M150 hierarchy |
 | 2 隐藏应用 (hide apps) | `b5` / `Launcher$40` → password route | Drawer visibility only, no password protection |
 | 3 小工具 (widgets) | `afm` / `Launcher$39` → add widget | Existing widget picker |
 | 4 公告签到 (announcements and check-in) | `a69` / `Launcher$2` → check-in | Local journal; no announcements or original service |

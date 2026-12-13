@@ -45,13 +45,15 @@ final class HomeMenuTileMotion {
         AnimatorSet animation = new AnimatorSet();
         List<Animator> tiles = new ArrayList<>();
         int duration = HomeMenuTiming.duration(opening, speed);
-        int offset = HomeMenuTiming.offset(up, grid.getResources().getDisplayMetrics().density);
+        int offset = HomeMenuTiming.offset(opening, up, grid.getResources().getDisplayMetrics().density);
         firstTile = grid.getFirstVisiblePosition();
         tileCount = visible;
         int columns = grid.getNumColumns();
         PathInterpolator curve = opening ? new PathInterpolator(0, 0, .2f, 1)
                 : new PathInterpolator(.4f, 0, 1, 1);
-        for (int i = 0; i < visible; i++) {
+        HomeMenuTiming.Stagger stagger = new HomeMenuTiming.Stagger(duration, columns, up);
+        for (int step = 0; step < visible; step++) {
+            int i = up ? step : visible - 1 - step;
             View child = grid.getChildAt(i);
             float startAlpha = opening ? 0 : child.getAlpha();
             float startY = opening ? offset : child.getTranslationY();
@@ -61,7 +63,7 @@ final class HomeMenuTileMotion {
             ObjectAnimator tile = ObjectAnimator.ofPropertyValuesHolder(child,
                     PropertyValuesHolder.ofFloat(View.ALPHA, startAlpha, opening ? 1 : 0),
                     PropertyValuesHolder.ofFloat(View.TRANSLATION_Y, startY, opening ? 0 : offset));
-            tile.setStartDelay(HomeMenuTiming.delay(duration, i, firstTile, visible, columns, opening, up));
+            tile.setStartDelay(stagger.next((firstTile + i) % columns, 1));
             tile.setDuration(duration);
             tile.setInterpolator(curve);
             tiles.add(tile);

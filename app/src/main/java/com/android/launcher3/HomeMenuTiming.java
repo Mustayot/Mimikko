@@ -9,19 +9,28 @@ final class HomeMenuTiming {
         return (int) ((opening ? 400 : 300) * factor);
     }
 
-    static int offset(boolean up, float density) {
-        return (up ? 1 : -1) * Math.round(70 * density);
+    static int offset(boolean opening, boolean up, float density) {
+        return (opening == up ? 1 : -1) * Math.round(70 * density);
     }
 
-    static int delay(int duration, int child, int first, int visible, int columns,
-            boolean opening, boolean up) {
-        int index = child + first % columns;
-        int row = index / columns;
-        int column = index % columns;
-        if (opening != up) {
-            row = (first % columns + visible - 1) / columns - row;
-            column = columns - 1 - column;
+    static final class Stagger {
+        private final int duration;
+        private final int columns;
+        private final boolean forward;
+        private int row;
+
+        Stagger(int duration, int columns, boolean up) {
+            this.duration = duration;
+            this.columns = columns;
+            forward = up;
         }
-        return (int) ((row * .1f + column * .1f) * duration);
+
+        int next(int spanIndex, int spanSize) {
+            int column = forward ? spanIndex : columns - spanIndex - spanSize;
+            int delay = (int) ((row * .1f + column * .1f) * duration);
+            // L3 advances at span zero in both directions and at the end of a forward row.
+            if (spanIndex == 0 || (forward && spanIndex + spanSize >= columns)) row++;
+            return delay;
+        }
     }
 }

@@ -6,6 +6,13 @@ import sys
 
 
 PREPARE = re.compile(r"\bprepare_home\.py\b")
+INPUT_FETCH = re.compile(r"^(?:[a-zA-Z_]\w*\.)*PinnedInputFetchError: "
+                         r"(Gradle wrapper JAR|nano compiler|Launcher3 source archive)\s*$")
+INPUT_FETCH_CATEGORIES = {
+    "Gradle wrapper JAR": "pinned Gradle wrapper JAR retrieval",
+    "nano compiler": "pinned nano compiler retrieval",
+    "Launcher3 source archive": "pinned Launcher3 source archive retrieval",
+}
 INPUT_VALIDATION = re.compile(r"Unexpected (?:input|download|Launcher3 archive entry)"
                               r"|Launcher3 input mismatch")
 PATCH = re.compile(r"patch (?:does not apply|failed)|git', 'apply'")
@@ -30,12 +37,16 @@ def classify(lines, stage):
     """Classify markers, not root causes. All returned strings are hard-coded."""
     matches = set()
     task_category = None
+    fetch_category = None
     markers = (
         ("prepare", PREPARE), ("inputs", INPUT_VALIDATION), ("patch", PATCH),
         ("network", NETWORK), ("wrapper", WRAPPER), ("deps", DEPENDENCIES), ("sdk", SDK),
     )
     for line in lines:
         matches.update(label for label, pattern in markers if pattern.search(line))
+        fetch = INPUT_FETCH.match(line)
+        if fetch:
+            fetch_category = INPUT_FETCH_CATEGORIES[fetch.group(1)]
         task = TASK.match(line)
         if task:
             task_category = TASK_CATEGORIES.get(task.group(1), "Android app task")
@@ -48,6 +59,8 @@ def classify(lines, stage):
     if task_category is not None:
         return task_category
     if "prepare" in matches:
+        if fetch_category is not None:
+            return fetch_category
         if "patch" in matches:
             return "Launcher3 patch application"
         if "inputs" in matches:

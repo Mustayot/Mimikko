@@ -12,6 +12,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover [default Home page selection](docs/research/core-screen-parity.md#p3home-default-workspace-page) in overview. Keep temporary Activity restores separate and bind the selected page first on a cold start.
 
+- Reorder [New shortcut tiles](docs/research/shortcut-pool-recovery.md#direct-drag-in-edit-mode) directly in the editor. Save on release and keep unavailable slots in place.
+
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.

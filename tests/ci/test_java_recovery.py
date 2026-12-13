@@ -21,11 +21,12 @@ class GuideRecovery(unittest.TestCase):
     def test_full_checkout(self):
         if not shutil.which("java") and os.environ.get("GITHUB_ACTIONS") != "true":
             self.skipTest("Guide probe NOT_RUN: install a JDK 17+")
-        result = subprocess.run([sys.executable, "-B", str(TOOL), "guide-probe"],
-                                cwd=ROOT, capture_output=True, timeout=150)
+        result = subprocess.run([sys.executable, "-B", str(TOOL), "guide-probe", "--classes"],
+                                cwd=ROOT, capture_output=True, timeout=360)
         self.assertEqual(result.returncode, 0, "Run the guide probe locally to investigate")
         self.assertTrue(b"raw: expected compilation failure" in result.stdout
-                        and b"repaired: 3 methods compiled" in result.stdout)
+                        and b"repaired: 3 methods compiled" in result.stdout
+                        and b"36 descriptors matched; 108 profile cases" in result.stdout)
 
     def test_wrong_overload_body_or_duplicate(self):
         signature = r"^\.method public a\(I\)V\n.*?^\.end method$"
@@ -41,6 +42,23 @@ class GuideRecovery(unittest.TestCase):
         for prefix in ("", "archived/decoded/"):
             path = "smali_classes3/def/awq.smali"
             self.assertEqual(path, recovery.smali_path({"smali_path": prefix + path}))
+
+    def test_type_repair_skips_literals_and_comments(self):
+        source = 'a instance = new a("a"); // a\n /* a */ ab other;'
+        self.assertEqual(recovery.recover_type_names(source, {"a": "Guide"}),
+                         'Guide instance = new Guide("a"); // a\n /* a */ ab other;')
+        for bad in ({"a": "Guide", "b": "Guide"}, {"a": "b", "b": "c"}):
+            with self.assertRaises(ValueError):
+                recovery.recover_type_names(source, bad)
+
+    def test_constructor_return_and_overload_are_not_interchangeable(self):
+        types = {"Guide": "Ldef/a;", "Profile": "Ldef/b;"}
+        profile = "Lorg/mimikko/launcher/WholeGuide$Profile;"
+        raw = ["Guide-><init>()V", "Guide->a(I)V", "Guide->a([" + profile + ")" + profile]
+        expected = {"Ldef/a;-><init>()V", "Ldef/a;->a(I)V", "Ldef/a;->a([Ldef/b;)Ldef/b;"}
+        self.assertEqual(recovery.compiled_members(raw, types), expected)
+        with self.assertRaises(ValueError):
+            recovery.compiled_members(raw + raw, types)
 
     def test_index_cannot_escape_input_tree(self):
         with self.assertRaises(ValueError):

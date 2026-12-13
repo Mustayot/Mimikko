@@ -199,6 +199,32 @@ index 573e8a2..2b0b93d 100644
 @@ -737 +744 @@ public class IconCache {
 -                            mUpdatedPackages, mUserManager.getUserForSerialNumber(mUserSerial));
 +                            mUpdatedPackages, user);
+diff --git a/src/com/android/launcher3/InvariantDeviceProfile.java b/src/com/android/launcher3/InvariantDeviceProfile.java
+index 7a43198..7bcec17 100644
+--- a/src/com/android/launcher3/InvariantDeviceProfile.java
++++ b/src/com/android/launcher3/InvariantDeviceProfile.java
+@@ -16,0 +17 @@
++// Modified for the standalone Home grid and folder page dimensions.
+@@ -146 +147,5 @@ public class InvariantDeviceProfile {
+-        numRows = closestProfile.numRows;
++        // Provisional v19 profile 2 on four-column phones. Never shrink a larger
++        // workspace (in particular a five-column widget) or enlarge a short profile.
++        boolean classicPhone = closestProfile.numHotseatIcons == 5
++                && closestProfile.numColumns == 4 && closestProfile.numRows == 4;
++        numRows = classicPhone ? 5 : closestProfile.numRows;
+@@ -151,2 +156,2 @@ public class InvariantDeviceProfile {
+-        numFolderRows = closestProfile.numFolderRows;
+-        numFolderColumns = closestProfile.numFolderColumns;
++        numFolderRows = Math.min(3, closestProfile.numFolderRows);
++        numFolderColumns = Math.min(3, closestProfile.numFolderColumns);
+@@ -155,2 +160,2 @@ public class InvariantDeviceProfile {
+-        iconSize = interpolatedDeviceProfileOut.iconSize;
+-        landscapeIconSize = interpolatedDeviceProfileOut.landscapeIconSize;
++        iconSize = classicPhone ? 54f : interpolatedDeviceProfileOut.iconSize;
++        landscapeIconSize = classicPhone ? 54f : interpolatedDeviceProfileOut.landscapeIconSize;
+@@ -158 +163 @@ public class InvariantDeviceProfile {
+-        iconTextSize = interpolatedDeviceProfileOut.iconTextSize;
++        iconTextSize = classicPhone ? 13f : interpolatedDeviceProfileOut.iconTextSize;
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
 index 32af059..efbb4c4 100644
 --- a/src/com/android/launcher3/Launcher.java

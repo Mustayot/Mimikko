@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hider_setup">设定隐藏应用密码</string>
+    <string name="hider_pattern_minimum">至少连接三个点。</string>
     <string name="hider_confirm">再次输入隐藏应用密码</string>
     <string name="hider_previous">输入原隐藏应用密码</string>
     <string name="hider_enter_pattern">请绘制您的隐藏应用密码</string>

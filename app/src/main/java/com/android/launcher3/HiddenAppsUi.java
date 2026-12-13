@@ -123,6 +123,7 @@ final class HiddenAppsUi {
             default: label = gesture ? R.string.hider_enter_pattern : R.string.hider_enter_pin;
         }
         info(label);
+        if (state == SETUP && gesture) info(R.string.hider_pattern_minimum);
         if (feedback != 0) info(feedback);
         if (gesture && !buttonsOnly) {
             int shown = surface;
@@ -185,8 +186,9 @@ final class HiddenAppsUi {
                     if (shown != surface || busy) return;
                     if (erase) {
                         if (used > 0) entry[--used] = '\0';
-                    } else if (used < (gesture ? 9 : 4)
-                            && (!gesture || !alreadySelected(digit))) {
+                    } else if (gesture) {
+                        used = HiddenPatternPath.append(entry, used, digit);
+                    } else if (used < 4) {
                         entry[used++] = digit;
                     }
                     status.setText(home.getString(R.string.hider_mask, used));
@@ -202,11 +204,6 @@ final class HiddenAppsUi {
                 renderGate(0);
             });
         }
-    }
-
-    private boolean alreadySelected(char digit) {
-        for (int i = 0; i < used; i++) if (entry[i] == digit) return true;
-        return false;
     }
 
     private void clearInput() {

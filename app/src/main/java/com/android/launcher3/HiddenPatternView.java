@@ -102,8 +102,11 @@ final class HiddenPatternView extends View {
             int bit = 1 << i;
             if ((used & bit) != 0 || Math.abs(x - centerX(i)) >= radius
                     || Math.abs(y - centerY(i)) >= radius) continue;
-            used |= bit;
-            trace[count++] = (char) ('1' + i);
+            int previous = count;
+            count = HiddenPatternPath.append(trace, count, (char) ('1' + i));
+            for (int added = previous; added < count; added++) {
+                used |= 1 << (trace[added] - '1');
+            }
             invalidate();
             break;
         }

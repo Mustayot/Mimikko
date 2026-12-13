@@ -62,16 +62,18 @@ final class HiddenAppSession {
     }
 
     synchronized Outcome submit(char[] input) {
+        char[] normalized = input;
         try {
             if (closed || state == State.UNAVAILABLE) return Outcome.UNAVAILABLE;
-            if (!valid(mode, input)) return Outcome.REJECTED;
+            if (mode == Mode.GESTURE) normalized = HiddenPatternPath.canonical(input);
+            if (!valid(mode, normalized)) return Outcome.REJECTED;
             switch (state) {
                 case SETUP:
-                    proposed = HiddenAppCredential.create(mode, input);
+                    proposed = HiddenAppCredential.create(mode, normalized);
                     state = State.CONFIRM;
                     return Outcome.CONTINUE;
                 case CONFIRM:
-                    if (!proposed.matches(mode, input)) {
+                    if (!proposed.matches(mode, normalized)) {
                         proposed = null;
                         state = State.SETUP;
                         return Outcome.REJECTED;
@@ -94,7 +96,14 @@ final class HiddenAppSession {
                         reload();
                         return Outcome.UNAVAILABLE;
                     }
-                    if (!current.matches(mode, input)) return Outcome.REJECTED;
+                    if (!current.matches(mode, normalized)) {
+                        if (state == State.VERIFY_SWITCH) {
+                            // The old mode again owns the prompt; no automatic change on retry.
+                            mode = current.mode;
+                            state = State.UNLOCK;
+                        }
+                        return Outcome.REJECTED;
+                    }
                     if (closed) return Outcome.UNAVAILABLE;
                     if (state == State.VERIFY_CHANGE || state == State.VERIFY_SWITCH) {
                         if (state == State.VERIFY_SWITCH) mode = other(mode);
@@ -111,6 +120,7 @@ final class HiddenAppSession {
             return Outcome.UNAVAILABLE;
         } finally {
             Arrays.fill(input, '\0');
+            if (normalized != input) Arrays.fill(normalized, '\0');
         }
     }
 

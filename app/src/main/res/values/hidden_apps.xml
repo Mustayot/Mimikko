@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="hider_setup">Set a hidden-app password</string>
+    <string name="hider_pattern_minimum">Use at least three dots.</string>
     <string name="hider_confirm">Enter your hidden-app password again</string>
     <string name="hider_previous">Enter the old hidden-app password</string>
     <string name="hider_enter_pattern">Draw your hidden-app pattern</string>

@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.*;
@@ -69,6 +70,7 @@ public class HiddenAppSessionTest {
         session.change();
         denied();
         assertEquals(REJECTED, enter("159"));
+        assertEquals(VERIFY_CHANGE, session.state());
         denied();
         assertEquals(CONTINUE, enter("125"));
         assertEquals(SETUP, session.state());
@@ -86,7 +88,16 @@ public class HiddenAppSessionTest {
         session.toggleMode();
         assertEquals(VERIFY_SWITCH, session.state());
         assertEquals(REJECTED, enter("152"));
+        assertEquals(UNLOCK, session.state());
+        assertEquals(HiddenAppCredential.Mode.GESTURE, session.mode());
         denied();
+        assertArrayEquals(before, Files.readAllBytes(path));
+        // The next valid attempt opens the original mode, not the abandoned switch.
+        assertEquals(UNLOCKED, enter("125"));
+        assertArrayEquals(before, Files.readAllBytes(path));
+        session.close();
+        session = new HiddenAppSession(store);
+        session.toggleMode();
         assertEquals(CONTINUE, enter("125"));
         assertEquals(HiddenAppCredential.Mode.PIN, session.mode());
         assertEquals(REJECTED, enter("389"));
@@ -94,7 +105,7 @@ public class HiddenAppSessionTest {
         assertArrayEquals(before, Files.readAllBytes(path));
         assertEquals(UPDATED, enter("3891"));
         denied();
-        assertFalse(ArraysEqual(before, Files.readAllBytes(path)));
+        assertFalse(Arrays.equals(before, Files.readAllBytes(path)));
         session = new HiddenAppSession(store);
         assertEquals(UNLOCK, session.state());
         assertEquals(HiddenAppCredential.Mode.PIN, session.mode());
@@ -129,7 +140,12 @@ public class HiddenAppSessionTest {
         assertEquals(UNLOCKED, enter("159"));
     }
 
-    private static boolean ArraysEqual(byte[] a, byte[] b) {
-        return java.util.Arrays.equals(a, b);
+    @Test public void sparseAndDensePatternsEnrollAndUnlockAsTheSameCredential() {
+        assertEquals(CONTINUE, enter("19"));
+        assertEquals(UPDATED, enter("159"));
+        denied();
+        assertEquals(UNLOCKED, enter("19"));
+        assertTrue(session.withUnlocked(() -> {}));
     }
+
 }

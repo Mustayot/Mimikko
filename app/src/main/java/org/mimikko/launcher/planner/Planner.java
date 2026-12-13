@@ -57,7 +57,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 6);
+        super(context, "planner.db", null, 7);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
@@ -69,11 +69,12 @@ final class Planner extends SQLiteOpenHelper {
                 + "due INTEGER NOT NULL, state TEXT NOT NULL, "
                 + "template TEXT, week INTEGER NOT NULL DEFAULT 0, "
                 + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0, todo_document TEXT, "
-                + "note_document TEXT, note_updated INTEGER NOT NULL DEFAULT 0)");
+                + "note_document TEXT, note_updated INTEGER NOT NULL DEFAULT 0,note_parent INTEGER)");
+        FolderStore.create(db);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || oldVersion > 5 || newVersion != 6) {
+        if (oldVersion < 1 || oldVersion > 6 || newVersion != 7) {
             throw new IllegalStateException("Unknown journal version");
         }
         if (oldVersion == 1) {
@@ -89,7 +90,9 @@ final class Planner extends SQLiteOpenHelper {
         if (oldVersion <= 3) db.execSQL("ALTER TABLE entries ADD COLUMN todo_document TEXT");
         if (oldVersion <= 4) db.execSQL("ALTER TABLE entries ADD COLUMN note_document TEXT");
         // Old records have no trustworthy edit time. Do not stamp every entry with the upgrade time.
-        db.execSQL("ALTER TABLE entries ADD COLUMN note_updated INTEGER NOT NULL DEFAULT 0");
+        if (oldVersion <= 5) db.execSQL("ALTER TABLE entries ADD COLUMN note_updated INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("ALTER TABLE entries ADD COLUMN note_parent INTEGER");
+        FolderStore.create(db);
     }
 
     synchronized List<Reminder> entries() {
@@ -109,19 +112,48 @@ final class Planner extends SQLiteOpenHelper {
         return entries;
     }
 
+    synchronized FolderIndex folderIndex() {
+        return new FolderStore(getReadableDatabase()).index();
+    }
+
+    synchronized List<FolderIndex.Folder> folders(int parent, String query) {
+        return new FolderStore(getReadableDatabase()).folders(parent, query);
+    }
+
     synchronized int childCount(int parent) {
         if (parent == Notebook.DIARY) return 0;
-        try (Cursor row = getReadableDatabase().rawQuery("SELECT count(*) FROM entries WHERE kind=?",
-                new String[]{category(parent)})) {
+        if (parent < 1 && parent != Notebook.MEMOS && parent != Notebook.CHECKLISTS) {
+            throw new IllegalArgumentException();
+        }
+        String key = Integer.toString(parent);
+        try (Cursor row = getReadableDatabase().rawQuery("SELECT (SELECT count(*) FROM note_folders WHERE parent=?)"
+                + " + (SELECT count(*) FROM entries WHERE " + FolderStore.FILE_PARENT + "=?)",
+                new String[]{key, key})) {
             if (!row.moveToNext()) throw new IllegalStateException();
             return row.getInt(0);
         }
     }
 
-    private static String category(int parent) {
-        if (parent == Notebook.MEMOS) return Reminder.Kind.NOTE.name();
-        if (parent == Notebook.CHECKLISTS) return Reminder.Kind.TODO.name();
-        throw new IllegalArgumentException();
+    synchronized void createFolder(FolderIndex opened, int parent, String name) {
+        new FolderStore(getWritableDatabase()).createFolder(opened, parent, name);
+        changed();
+    }
+
+    synchronized void changeFolder(FolderIndex opened, FolderIndex.Folder source, int parent, String name) {
+        new FolderStore(getWritableDatabase()).changeFolder(opened, source, parent, name);
+        changed();
+    }
+
+    synchronized void deleteEmptyFolder(FolderIndex opened, FolderIndex.Folder source) {
+        new FolderStore(getWritableDatabase()).deleteEmpty(opened, source);
+        changed();
+    }
+
+    synchronized void moveFile(FolderIndex opened, Reminder file, int parent) {
+        if (file.kind == Reminder.Kind.NOTE) readNote(file);
+        else readTodo(file);
+        new FolderStore(getWritableDatabase()).moveFile(opened, file, parent);
+        changed();
     }
 
     synchronized List<Notebook.Entry> notebook(int parent, String query) {
@@ -130,16 +162,18 @@ final class Planner extends SQLiteOpenHelper {
         if (search ? query.isEmpty() : parent == Notebook.DIARY) return results;
         // NoteDbManager.gP uses LIKE across titles in all sections. Keep wildcard behavior,
         // but bind the entire value. Never match the private document or a scheduled task.
-        String filter = search ? "kind IN ('NOTE','TODO') AND body LIKE ?" : "kind=?";
-        String value = search ? "%" + query + "%" : category(parent);
+        if (!search) folderIndex().root(parent);
+        String filter = search ? "kind IN ('NOTE','TODO') AND body LIKE ?" : FolderStore.FILE_PARENT + "=?";
+        String value = search ? "%" + query + "%" : Integer.toString(parent);
         try (Cursor rows = getReadableDatabase().rawQuery(
-                "SELECT id,version,kind,body,state,note_updated FROM entries WHERE "
+                "SELECT id,version,kind,body,state,note_updated,CASE kind WHEN 'NOTE' THEN note_document IS NOT NULL "
+                        + "WHEN 'TODO' THEN todo_document IS NOT NULL END FROM entries WHERE "
                         + filter + " ORDER BY note_updated DESC,id DESC", new String[]{value})) {
             while (rows.moveToNext()) {
                 Reminder item = new Reminder(rows.getLong(0), rows.getLong(1),
                         Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
                         0, Reminder.State.valueOf(rows.getString(4)));
-                results.add(new Notebook.Entry(item, rows.getLong(5)));
+                results.add(new Notebook.Entry(item, rows.getLong(5), rows.getInt(6) == 1));
             }
         }
         return results;
@@ -156,11 +190,19 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized Reminder saveNote(Reminder old, NoteDocument doc) {
+        return saveNote(old, doc, null);
+    }
+
+    synchronized Reminder saveNote(Reminder old, NoteDocument doc, FolderIndex.Folder folder) {
         if (old != null && old.kind != Reminder.Kind.NOTE) throw new IllegalArgumentException();
-        String title = doc.title();
+        FolderStore store = new FolderStore(getWritableDatabase());
+        int parent = store.editorParent(old, Reminder.Kind.NOTE, folder);
+        // A collision suffix belongs to the list, never to rich text. Keep it on body-only edits.
+        String title = old != null && store.hasNote(old) && doc.title().equals(readNote(old).title())
+                ? old.text : store.fileTitle(parent, doc.title(), old);
         long version = old == null ? 1 : old.version + 1;
         Reminder next = new Reminder(old == null ? 0 : old.id, version, Reminder.Kind.NOTE, title, 0, LOCAL);
-        long id = write(old, next, doc.encode());
+        long id = write(old, next, doc.encode(), parent);
         return new Reminder(id, version, Reminder.Kind.NOTE, title, 0, LOCAL);
     }
 
@@ -175,12 +217,19 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized Reminder saveTodo(Reminder old, TodoDocument doc) {
+        return saveTodo(old, doc, null);
+    }
+
+    synchronized Reminder saveTodo(Reminder old, TodoDocument doc, FolderIndex.Folder folder) {
         if (old != null && old.kind != Reminder.Kind.TODO) throw new IllegalArgumentException();
-        String title = doc.displayTitle();
+        FolderStore store = new FolderStore(getWritableDatabase());
+        int parent = store.editorParent(old, Reminder.Kind.TODO, folder);
+        String title = old != null && old.text.equals(doc.displayTitle())
+                ? old.text : store.fileTitle(parent, doc.displayTitle(), old);
         String document = TodoCodec.encode(doc);
         long version = old == null ? 1 : old.version + 1;
         Reminder next = new Reminder(old == null ? 0 : old.id, version, Reminder.Kind.TODO, title, 0, LOCAL);
-        long id = write(old, next, document);
+        long id = write(old, next, document, parent);
         return new Reminder(id, version, Reminder.Kind.TODO, title, 0, LOCAL);
     }
 
@@ -211,10 +260,10 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private void write(Reminder old, Reminder next) {
-        write(old, next, null);
+        write(old, next, null, 0);
     }
 
-    private long write(Reminder old, Reminder next, String document) {
+    private long write(Reminder old, Reminder next, String document, int parent) {
         if (next.text.trim().isEmpty() || next.text.length() > 1024
                 || (next.state == WAITING && next.week == 0 && next.deliveryTime() <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
@@ -224,6 +273,7 @@ final class Planner extends SQLiteOpenHelper {
         row.put("body", next.text);
         if (!Reminder.timed(next.kind)) row.put("note_updated", System.currentTimeMillis());
         if (document != null) {
+            row.put("note_parent", parent);
             row.put(next.kind == Reminder.Kind.NOTE ? "note_document" : "todo_document", document);
         }
         row.put("due", Reminder.timed(next.kind) ? next.due : 0);

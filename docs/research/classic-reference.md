@@ -47,7 +47,7 @@ The [surface index](classic-surfaces.md) gives stable, individual keys for the p
 
 [reported] P3–P9 follow the [launcher surfaces](../architecture/launcher.md) §§3–5 and [fork study](launcher-upstream-identification.md) §7. Exercise these also inside M56, with a changed layout and after reopening:
 
-- P3: ordinary page, dock, folder creation/rename, drag/drop, delete target, icon overlap and empty workspace.
+- P3: ordinary page, [first-use grid, dock, preset compaction, system folder and folder editing](workspace-parity.md), folder creation/rename, drag/drop, delete target, icon overlap and empty workspace.
 - P4: paged app list, A/B/C selector, alphabet/pinyin index, query, hidden indicators, package changes and empty result.
 - P5: notes left drawer, rich editor, to-do, folder and stationery menu. Do not conflate it with All Apps or the service page.
 - P6: quick menu, shortcut menu, top menu and over-panel pager. Record each open edge, drag threshold, incomplete release, dismiss and Back action.

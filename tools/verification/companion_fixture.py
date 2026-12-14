@@ -65,6 +65,10 @@ def color_visible(png, figure, wanted):
     return histogram.get(wanted, 0) >= MIN_SOLID_PIXELS and histogram.get(other, 0) < MIN_SOLID_PIXELS
 
 
+class FixtureBoundaryError(ValueError):
+    """Environment or foreground proof failed; do not run another case."""
+
+
 class FixtureAVD(Emulator):
     def ui(self):
         remote = "/data/local/tmp/mimikko-fixture-" + str(time.time_ns()) + ".xml"
@@ -73,9 +77,9 @@ class FixtureAVD(Emulator):
             root = ET.fromstring(self.run("exec-out", "cat", remote))
         finally:
             self.shell("rm", "-f", remote)
-        require(root.tag == "hierarchy" and root.get("rotation") == "0"
-                and len(root) == 1 and root[0].get("package") == PACKAGE,
-                "Candidate does not own the foreground")
+        if not (root.tag == "hierarchy" and root.get("rotation") == "0"
+                and len(root) == 1 and root[0].get("package") == PACKAGE):
+            raise FixtureBoundaryError("Candidate does not own the foreground")
         return root
 
     def pause(self):
@@ -151,11 +155,14 @@ class Journey:
         self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
         self.tap(self.wait_for(lambda root: resource(root, "service_fixture_toggle")))
 
-        self.stage = "select-teal"
+        self.stage = "select-teal-locate"
         control = self.scroll_to("bird_teal")
+        self.stage = "select-teal-initial-state"
         require(control.get("checkable") == "true" and control.get("checked") == "false",
                 "Expected default plum fixture selection")
+        self.stage = "select-teal-tap"
         self.tap(control)
+        self.stage = "select-teal-confirm-state"
         self.wait_for(lambda root: self.checked_teal(root))
 
         self.stage = "return-teal"
@@ -195,17 +202,24 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--apk", type=Path, required=True)
+    parser.add_argument("--verify-only", action="store_true")
     args = parser.parse_args()
-    stage = "isolate-and-verify"
-    journey = None
     try:
         device = verified_device(args.serial, args.apk)
-        journey = Journey(device)
-        journey.replay()
     except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError):
-        if journey is not None:
-            stage = journey.stage
-        print("BLOCKED candidate-only companion fixture at " + stage, file=sys.stderr)
+        print("BLOCKED candidate-only companion fixture at isolate-and-verify", file=sys.stderr)
+        return 2
+    if args.verify_only:
+        return 0
+    journey = Journey(device)
+    try:
+        journey.replay()
+    except (OSError, subprocess.SubprocessError, ET.ParseError, FixtureBoundaryError):
+        print("BLOCKED candidate-only companion fixture at " + journey.stage
+              + " (environment or foreground)", file=sys.stderr)
+        return 2
+    except ValueError:
+        print("BLOCKED candidate-only companion fixture at " + journey.stage, file=sys.stderr)
         return 1
     return 0
 

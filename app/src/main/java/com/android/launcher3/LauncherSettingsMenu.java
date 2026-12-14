@@ -27,6 +27,8 @@ final class LauncherSettingsMenu {
     }
 
     enum Action {
+        ICON_PACK(Section.HOME, R.id.launcher_settings_icon_pack, R.string.launcher_icon_pack),
+        ICON_CACHE(Section.HOME, R.id.launcher_settings_icon_cache, R.string.launcher_icon_cache_clear),
         ICONS(Section.HOME, R.id.launcher_settings_icons, R.string.launcher_settings_icons),
         DRAWER(Section.HOME, R.id.launcher_settings_drawer, R.string.launcher_settings_drawer),
         SCROLL(Section.HOME, R.id.launcher_settings_scroll, R.string.launcher_settings_scroll),

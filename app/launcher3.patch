@@ -427,26 +427,119 @@ index fe7acda..410dc1a 100644
 +                boolean isNextPageFullscreen = nextPage.getShortcutsAndWidgets().getChildCount() > 0
 +                        && ((CellLayout.LayoutParams) nextPage
 diff --git a/src/com/android/launcher3/IconCache.java b/src/com/android/launcher3/IconCache.java
-index 573e8a2..2b0b93d 100644
+index 573e8a2..27204dd 100644
 --- a/src/com/android/launcher3/IconCache.java
 +++ b/src/com/android/launcher3/IconCache.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -246,2 +246,0 @@ public class IconCache {
+@@ -54,0 +56 @@ import com.android.launcher3.util.Thunk;
++import java.util.Calendar;
+@@ -60,0 +63 @@ import java.util.Stack;
++import java.util.function.Consumer;
+@@ -93,0 +97 @@ public class IconCache {
++    private final IconPackSession mLocalIconPacks;
+@@ -116,0 +121,2 @@ public class IconCache {
++        mLocalIconPacks = new IconPackSession(mPackageManager, Utilities.getPrefs(context),
++                () -> Calendar.getInstance().get(Calendar.DAY_OF_MONTH));
+@@ -179 +185,80 @@ public class IconCache {
+-        return mIconProvider.getIcon(info, mIconDpi, flattenDrawable);
++        return mLocalIconPacks.render(info.getComponentName().flattenToString(),
++                Process.myUserHandle().equals(info.getUser()), mContext.getResources(),
++                () -> mIconProvider.getIcon(info, mIconDpi, flattenDrawable));
++    }
++
++    private boolean isPersonalAppComponent(ComponentName component, UserHandle user) {
++        return Process.myUserHandle().equals(user) && !EMPTY_CLASS_NAME.equals(component.getClassName());
++    }
++
++    private String iconSystemState(ComponentName component, UserHandle user) {
++        return mLocalIconPacks.stamp(mIconProvider.getIconSystemState(component.getPackageName()),
++                component.flattenToString(), isPersonalAppComponent(component, user));
++    }
++
++    private synchronized void evictPersonalIconPackEntries() {
++        mCache.keySet().removeIf(key -> isPersonalAppComponent(key.componentName, key.user));
++    }
++
++    String localIconPackSelection() {
++        return mLocalIconPacks.selection();
++    }
++
++    boolean loadLocalIconPackChoices(Consumer<List<LocalIconPack.Choice>> done) {
++        return mWorkerHandler.post(() -> {
++            List<LocalIconPack.Choice> choices = LocalIconPack.discover(mPackageManager);
++            mMainThreadExecutor.execute(() -> done.accept(choices));
++        });
++    }
++
++    boolean chooseLocalIconPack(String expected, String packageName,
++            Consumer<IconPackSession.Result> done) {
++        return mWorkerHandler.post(() -> {
++            IconPackSession.Result outcome = mLocalIconPacks.choose(expected, packageName);
++            if (outcome == IconPackSession.Result.APPLIED) evictPersonalIconPackEntries();
++            mMainThreadExecutor.execute(() -> {
++                if (outcome == IconPackSession.Result.APPLIED) reloadLocalIcons();
++                done.accept(outcome);
++            });
++        });
++    }
++
++    boolean clearLocalIconPackCache(Consumer<Boolean> done) {
++        return mWorkerHandler.post(() -> {
++            final boolean cleared;
++            synchronized (this) {
++                cleared = mIconDb.clearRows();
++                if (cleared) mCache.clear();
++            }
++            mMainThreadExecutor.execute(() -> {
++                if (cleared) reloadLocalIcons();
++                done.accept(cleared);
++            });
++        });
++    }
++
++    void onLocalIconPackPackagesChanged(UserHandle user, String... packages) {
++        if (!Process.myUserHandle().equals(user)) return;
++        String selected = localIconPackSelection();
++        if (selected.isEmpty() || !java.util.Arrays.asList(packages).contains(selected)) return;
++        mWorkerHandler.post(() -> {
++            if (mLocalIconPacks.refreshPackages(packages)) {
++                evictPersonalIconPackEntries();
++                mMainThreadExecutor.execute(this::reloadLocalIcons);
++            }
++        });
++    }
++
++    void onLocalIconPackDateChanged() {
++        if (localIconPackSelection().isEmpty()) return;
++        mWorkerHandler.post(() -> {
++            if (mLocalIconPacks.refreshDate()) {
++                evictPersonalIconPackEntries();
++                mMainThreadExecutor.execute(this::reloadLocalIcons);
++            }
++        });
++    }
++
++    private void reloadLocalIcons() {
++        LauncherAppState state = LauncherAppState.getInstanceNoCreate();
++        if (state != null && state.getIconCache() == this) state.getModel().forceReload();
+@@ -241,0 +327 @@ public class IconCache {
++        mLocalIconPacks.ensurePrepared();
+@@ -246,2 +331,0 @@ public class IconCache {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
-@@ -249 +248 @@ public class IconCache {
+@@ -249 +333 @@ public class IconCache {
 -                return;
 +                continue;
-@@ -267 +266 @@ public class IconCache {
+@@ -267 +351 @@ public class IconCache {
 -        PackageManager pm = mContext.getPackageManager();
 +        if (userSerial < 0) return;
-@@ -269,4 +267,0 @@ public class IconCache {
+@@ -269,4 +352,0 @@ public class IconCache {
 -        for (PackageInfo info : pm.getInstalledPackages(PackageManager.GET_UNINSTALLED_PACKAGES)) {
 -            pkgInfoMap.put(info.packageName, info);
 -        }
 -
-@@ -275 +270,11 @@ public class IconCache {
+@@ -275 +355,11 @@ public class IconCache {
 -            componentMap.put(app.getComponentName(), app);
 +            ComponentName component = app.getComponentName();
 +            String pkg = component.getPackageName();
@@ -459,12 +552,102 @@ index 573e8a2..2b0b93d 100644
 +                }
 +            }
 +            if (pkgInfoMap.get(pkg) != null) componentMap.put(component, app);
-@@ -735,0 +741,2 @@ public class IconCache {
+@@ -317 +407 @@ public class IconCache {
+-                                mIconProvider.getIconSystemState(info.packageName))) {
++                                iconSystemState(component, user))) {
+@@ -356,0 +447 @@ public class IconCache {
++        mLocalIconPacks.ensurePrepared();
+@@ -377 +468 @@ public class IconCache {
+-                app.getApplicationInfo().packageName);
++                key.componentName, key.user);
+@@ -426,3 +517,18 @@ public class IconCache {
+-        CacheEntry entry = cacheLocked(application.componentName,
+-                Provider.<LauncherActivityInfo>of(null),
+-                application.user, false, application.usingLowResIcon);
++        ComponentName component = application.componentName;
++        UserHandle user = application.user;
++        if (component == null || user == null) return;
++        Provider<LauncherActivityInfo> source = Provider.of(null);
++        if (!(application instanceof PromiseAppInfo) && isPersonalAppComponent(component, user)) {
++            mLocalIconPacks.ensurePrepared();
++            if (mLocalIconPacks.affects(component.flattenToString())) {
++                // CacheDataUpdatedTask has a known app row, but not its activity object. Confirm
++                // the current exact activity before accepting warm or persisted themed art.
++                Intent intent = application.getIntent();
++                if (intent == null || !component.equals(intent.getComponent())) return;
++                LauncherActivityInfo activity = new ActivityInfoProvider(intent, user).get();
++                if (activity == null || !component.equals(activity.getComponentName())
++                        || !user.equals(activity.getUser())) return;
++                source = Provider.of(activity);
++            }
++        }
++        CacheEntry entry = cacheLocked(component, source, user, false, application.usingLowResIcon);
+@@ -509,0 +616 @@ public class IconCache {
++        mLocalIconPacks.ensurePrepared();
+@@ -511 +618,8 @@ public class IconCache {
+-        CacheEntry entry = mCache.get(cacheKey);
++        boolean affected = isPersonalAppComponent(componentName, user)
++                && mLocalIconPacks.affects(componentName.flattenToString());
++        LauncherActivityInfo info = affected ? infoProvider.get() : null;
++        boolean exact = info != null && user.equals(info.getUser())
++                && componentName.equals(info.getComponentName());
++        // Do not expose earlier themed art through a promise or unresolved/aliased component.
++        boolean canUseCache = !affected || exact;
++        CacheEntry entry = canUseCache ? mCache.get(cacheKey) : null;
+@@ -514 +628 @@ public class IconCache {
+-            mCache.put(cacheKey, entry);
++            if (canUseCache) mCache.put(cacheKey, entry);
+@@ -516,7 +630,6 @@ public class IconCache {
+-            // Check the DB first.
+-            LauncherActivityInfo info = null;
+-            boolean providerFetchedOnce = false;
+-
+-            if (!getEntryFromDB(cacheKey, entry, useLowResIcon) || DEBUG_IGNORE_CACHE) {
+-                info = infoProvider.get();
+-                providerFetchedOnce = true;
++            boolean providerFetchedOnce = affected;
++            if (!canUseCache || !getEntryFromDB(cacheKey, entry, useLowResIcon) || DEBUG_IGNORE_CACHE) {
++                if (!providerFetchedOnce) {
++                    info = infoProvider.get();
++                    providerFetchedOnce = true;
++                }
+@@ -524 +637,3 @@ public class IconCache {
+-                if (info != null) {
++                if (info != null && user.equals(info.getUser())) {
++                    Drawable icon = componentName.equals(info.getComponentName()) ? getFullResIcon(info)
++                            : mIconProvider.getIcon(info, mIconDpi, true);
+@@ -526,2 +641 @@ public class IconCache {
+-                            getFullResIcon(info), info.getUser(), mContext,
+-                            infoProvider.get().getApplicationInfo().targetSdkVersion);
++                            icon, info.getUser(), mContext, info.getApplicationInfo().targetSdkVersion);
+@@ -528,0 +643 @@ public class IconCache {
++                    info = null;
+@@ -553 +668 @@ public class IconCache {
+-                if (info != null) {
++                if (info != null && user.equals(info.getUser())) {
+@@ -640 +755,2 @@ public class IconCache {
+-                            newContentValues(icon, lowResIcon, entry.title.toString(), packageName);
++                            newContentValues(icon, lowResIcon, entry.title.toString(),
++                                    cacheKey.componentName, user);
+@@ -663 +779 @@ public class IconCache {
+-                        IconDB.COLUMN_LABEL},
++                        IconDB.COLUMN_LABEL, IconDB.COLUMN_SYSTEM_STATE},
+@@ -667,0 +784,3 @@ public class IconCache {
++                if (isPersonalAppComponent(cacheKey.componentName, cacheKey.user)
++                        && !TextUtils.equals(c.getString(2),
++                                iconSystemState(cacheKey.componentName, cacheKey.user))) return false;
+@@ -735,0 +855,2 @@ public class IconCache {
 +                    UserHandle user = mUserManager.getUserForSerialNumber(mUserSerial);
 +                    if (user == null) return;
-@@ -737 +744 @@ public class IconCache {
+@@ -737 +858 @@ public class IconCache {
 -                            mUpdatedPackages, mUserManager.getUserForSerialNumber(mUserSerial));
 +                            mUpdatedPackages, user);
+@@ -802 +923 @@ public class IconCache {
+-            String packageName) {
++            ComponentName component, UserHandle user) {
+@@ -808 +929 @@ public class IconCache {
+-        values.put(IconDB.COLUMN_SYSTEM_STATE, mIconProvider.getIconSystemState(packageName));
++        values.put(IconDB.COLUMN_SYSTEM_STATE, iconSystemState(component, user));
 diff --git a/src/com/android/launcher3/InfoDropTarget.java b/src/com/android/launcher3/InfoDropTarget.java
 index f919dd0..e8bff59 100644
 --- a/src/com/android/launcher3/InfoDropTarget.java
@@ -1495,7 +1678,7 @@ index 32af059..6c48716 100644
 +                case KeyEvent.KEYCODE_M:
 +                    return event.getRepeatCount() == 0 && openHomeMenu();
 diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
-index 1ffe41b..7c28ac2 100644
+index 1ffe41b..a3b7d98 100644
 --- a/src/com/android/launcher3/LauncherAppState.java
 +++ b/src/com/android/launcher3/LauncherAppState.java
 @@ -16,0 +17 @@
@@ -1511,15 +1694,19 @@ index 1ffe41b..7c28ac2 100644
 +        mInvariantDeviceProfile = new InvariantDeviceProfile(mContext, desktopGridId);
 @@ -101,0 +106 @@ public class LauncherAppState {
 +        mDesktopGridChange = new DesktopGridChange(this);
-@@ -114,5 +118,0 @@ public class LauncherAppState {
+@@ -107,0 +113,3 @@ public class LauncherAppState {
++        filter.addAction(Intent.ACTION_DATE_CHANGED);
++        filter.addAction(Intent.ACTION_TIME_CHANGED);
++        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+@@ -114,5 +121,0 @@ public class LauncherAppState {
 -        // For extracting colors from the wallpaper
 -        if (Utilities.ATLEAST_NOUGAT) {
 -            // TODO: add a broadcast entry to the manifest for pre-N.
 -            filter.addAction(Intent.ACTION_WALLPAPER_CHANGED);
 -        }
-@@ -124 +123,0 @@ public class LauncherAppState {
+@@ -124 +126,0 @@ public class LauncherAppState {
 -        ExtractionUtils.startColorExtractionServiceIfNecessary(mContext);
-@@ -178,0 +178,8 @@ public class LauncherAppState {
+@@ -178,0 +181,8 @@ public class LauncherAppState {
 +    DesktopGridChange desktopGridChange() {
 +        return mDesktopGridChange;
 +    }
@@ -1601,7 +1788,7 @@ index 6cb703b..e84cb1e 100644
 +        minSpanX = (resizeMode & RESIZE_HORIZONTAL) == 0 ? spanX : Math.min(spanX, minSpanX);
 +        minSpanY = (resizeMode & RESIZE_VERTICAL) == 0 ? spanY : Math.min(spanY, minSpanY);
 diff --git a/src/com/android/launcher3/LauncherModel.java b/src/com/android/launcher3/LauncherModel.java
-index a906b00..438e0ce 100644
+index a906b00..173fdd1 100644
 --- a/src/com/android/launcher3/LauncherModel.java
 +++ b/src/com/android/launcher3/LauncherModel.java
 @@ -16,0 +17 @@
@@ -1631,7 +1818,23 @@ index a906b00..438e0ce 100644
 +        default void bindScreens(ArrayList<Long> orderedScreenIds, long revealScreenId) {
 +            bindScreens(orderedScreenIds);
 +        }
-@@ -394,17 +417,2 @@ public class LauncherModel extends BroadcastReceiver
+@@ -315,0 +339 @@ public class LauncherModel extends BroadcastReceiver
++        mApp.getIconCache().onLocalIconPackPackagesChanged(user, packageName);
+@@ -325,0 +350 @@ public class LauncherModel extends BroadcastReceiver
++        mApp.getIconCache().onLocalIconPackPackagesChanged(user, packages);
+@@ -331,0 +357 @@ public class LauncherModel extends BroadcastReceiver
++        mApp.getIconCache().onLocalIconPackPackagesChanged(user, packageName);
+@@ -338,0 +365 @@ public class LauncherModel extends BroadcastReceiver
++        mApp.getIconCache().onLocalIconPackPackagesChanged(user, packageNames);
+@@ -346,0 +374 @@ public class LauncherModel extends BroadcastReceiver
++            mApp.getIconCache().onLocalIconPackPackagesChanged(user, packageNames);
+@@ -384 +412,4 @@ public class LauncherModel extends BroadcastReceiver
+-        if (Intent.ACTION_LOCALE_CHANGED.equals(action)) {
++        if (Intent.ACTION_DATE_CHANGED.equals(action) || Intent.ACTION_TIME_CHANGED.equals(action)
++                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
++            mApp.getIconCache().onLocalIconPackDateChanged();
++        } else if (Intent.ACTION_LOCALE_CHANGED.equals(action)) {
+@@ -394,17 +425,2 @@ public class LauncherModel extends BroadcastReceiver
 -            UserHandle user = intent.getParcelableExtra(Intent.EXTRA_USER);
 -            if (user != null) {
 -                if (Intent.ACTION_MANAGED_PROFILE_AVAILABLE.equals(action) ||
@@ -1651,7 +1854,7 @@ index a906b00..438e0ce 100644
 -            ExtractionUtils.startColorExtractionServiceIfNecessary(context);
 +            // Rebind placeholders and the drawer from the newly visible profiles.
 +            forceReload();
-@@ -417,0 +426,7 @@ public class LauncherModel extends BroadcastReceiver
+@@ -417,0 +434,7 @@ public class LauncherModel extends BroadcastReceiver
 +    void invalidateForDesktopGrid() {
 +        synchronized (mLock) {
 +            stopLoader();
@@ -1659,10 +1862,10 @@ index a906b00..438e0ce 100644
 +        }
 +    }
 +
-@@ -456,2 +470,0 @@ public class LauncherModel extends BroadcastReceiver
+@@ -456,2 +478,0 @@ public class LauncherModel extends BroadcastReceiver
 -        // Enable queue before starting loader. It will get disabled in Launcher#finishBindingItems
 -        InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_LOADER_RUNNING);
-@@ -458,0 +472,3 @@ public class LauncherModel extends BroadcastReceiver
+@@ -458,0 +480,3 @@ public class LauncherModel extends BroadcastReceiver
 +            if (mApp.desktopGridChange().isPending()) return false;
 +            // It will be disabled in Launcher#finishBindingItems.
 +            InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_LOADER_RUNNING);
@@ -3581,6 +3784,22 @@ index e9d2b50..6258956 100644
 @@ -72 +73 @@ public class ShortcutDragPreviewProvider extends DragPreviewProvider {
 -        canvas.save(Canvas.MATRIX_SAVE_FLAG);
 +        canvas.save();
+diff --git a/src/com/android/launcher3/util/SQLiteCacheHelper.java b/src/com/android/launcher3/util/SQLiteCacheHelper.java
+index 9084bfb..db0c374 100644
+--- a/src/com/android/launcher3/util/SQLiteCacheHelper.java
++++ b/src/com/android/launcher3/util/SQLiteCacheHelper.java
+@@ -89,0 +90,11 @@ public abstract class SQLiteCacheHelper {
++    /** Clears derived rows in one statement without dropping the cache table. */
++    public boolean clearRows() {
++        try {
++            mOpenHelper.getWritableDatabase().delete(mTableName, null, null);
++            mIgnoreWrites = false;
++            return true;
++        } catch (SQLiteException unavailable) {
++            return false;
++        }
++    }
++
 diff --git a/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java b/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java
 index c8203f7..c350efa 100644
 --- a/src/com/android/launcher3/views/DoubleShadowBubbleTextView.java

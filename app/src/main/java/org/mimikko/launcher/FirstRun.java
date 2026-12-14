@@ -1,5 +1,6 @@
 package org.mimikko.launcher;
 
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
@@ -50,6 +51,7 @@ public final class FirstRun {
     private final Activity home;
     private final GuideProfile profile;
     private final GuidePresenter guide;
+    private final GuideWelcome intro = new GuideWelcome();
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
     private FrameLayout pager;
@@ -140,8 +142,9 @@ public final class FirstRun {
     private void advance() {
         if (busy() || attempt != null) return;
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
-        switch (guide.next(name == null ? "" : name.getText().toString(), held,
-                SystemClock.uptimeMillis())) {
+        GuidePresenter.Action action = guide.next(name == null ? "" : name.getText().toString(),
+                held, SystemClock.uptimeMillis());
+        switch (action) {
             case WAIT:
                 return;
             case EMPTY_NAME:
@@ -153,16 +156,12 @@ public final class FirstRun {
                 emptyNameToast = message;
                 return;
             case ASK_HOME:
-                if (held && guide.wantsHome()) {
+            case OPEN_HOME_SETTINGS:
+                next.setEnabled(false);
+                if (!HomeChoice.open(home, action == GuidePresenter.Action.ASK_HOME)) {
                     guide.pickerReturned();
-                    advance();
-                } else {
-                    next.setEnabled(false);
-                    if (!HomeChoice.open(home, guide.wantsHome())) {
-                        guide.pickerReturned();
-                        next.setEnabled(true);
-                        Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
-                    }
+                    next.setEnabled(true);
+                    Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
                 }
                 return;
             case SHOW:
@@ -171,6 +170,8 @@ public final class FirstRun {
     }
 
     private void showPage(int direction) {
+        long now = SystemClock.uptimeMillis();
+        intro.onPage(guide.page(), now);
         Context theme = dialog.getContext();
         LinearLayout body = column(theme);
         if (name != null) {
@@ -183,7 +184,7 @@ public final class FirstRun {
         next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false);
         switch (guide.page()) {
             case WELCOME:
-                welcome(body);
+                welcome(body, now);
                 break;
             case AGREEMENT:
                 agreement(body);
@@ -242,7 +243,13 @@ public final class FirstRun {
             // After the reveal, the logo starts at y=130 px (not dp). Keep Next reachable
             // even in a short landscape window via the page's vertical scroller.
             page.setMinimumHeight(130 + dp(150 + 60 + 48));
-            page.addView(body, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+            FrameLayout.LayoutParams logo = new FrameLayout.LayoutParams(
+                    WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER);
+            if (intro.untilLift(now) <= -GuideWelcome.LIFT_MS) {
+                logo.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                logo.topMargin = 130;
+            }
+            page.addView(body, logo);
             FrameLayout.LayoutParams reveal = new FrameLayout.LayoutParams(
                     WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             reveal.bottomMargin = dp(60) - hitPadding(36);
@@ -271,8 +278,11 @@ public final class FirstRun {
     }
 
     private Button navigation(Context context, boolean back) {
-        Button button = button(context, back ? R.string.guide_back : R.string.guide_next,
-                back ? this::previous : this::advance);
+        GuideClickGate gate = new GuideClickGate();
+        Runnable action = back ? this::previous : this::advance;
+        Button button = button(context, back ? R.string.guide_back : R.string.guide_next, () -> {
+            if (!busy() && gate.accept(SystemClock.uptimeMillis())) action.run();
+        });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
         // on one side only. The original arrow and label images are not included.
         button.setBackground(null);
@@ -423,26 +433,40 @@ public final class FirstRun {
         return outline;
     }
 
-    private void welcome(LinearLayout body) {
+    private void welcome(LinearLayout body, long now) {
         TextView title = new TextView(body.getContext());
         title.setText(R.string.home_name);
         title.setGravity(Gravity.CENTER);
         body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
         title.setHeight(dp(150));
         title.setTextSize(22);
-        revealing = true;
-        next.setVisibility(View.INVISIBLE);
-        callbacks.postDelayed(() -> {
-            float target = 130f - body.getY();
-            body.animate().translationY(target).setInterpolator(new DecelerateInterpolator())
-                    .setDuration(1200).start();
-        }, GuidePresenter.LOGO_MS);
+        long lift = intro.untilLift(now);
+        if (lift > -GuideWelcome.LIFT_MS) {
+            // On a quick Career -> Agreement -> Welcome return the lift may be in flight.
+            // Wait for the newly built page to have bounds before seeking the animation.
+            body.postDelayed(() -> {
+                if (dialog == null || !body.isAttachedToWindow()) return;
+                ObjectAnimator move = ObjectAnimator.ofFloat(body, View.TRANSLATION_Y, 0f,
+                        130f - body.getTop());
+                move.setInterpolator(new DecelerateInterpolator());
+                move.setDuration(GuideWelcome.LIFT_MS);
+                move.setCurrentPlayTime(Math.max(0L, -intro.untilLift(SystemClock.uptimeMillis())));
+                move.start();
+            }, Math.max(0L, lift));
+        }
+        long reveal = intro.untilNext(now);
+        revealing = reveal > 0;
+        if (reveal <= -GuideWelcome.FADE_MS) return;
+        Button control = next;
+        control.setVisibility(View.INVISIBLE);
         callbacks.postDelayed(() -> {
             revealing = false;
-            next.setAlpha(0);
-            next.setVisibility(View.VISIBLE);
-            next.animate().alpha(1f).setDuration(700).start();
-        }, GuidePresenter.LOGO_MS + 1200 + 700);
+            control.setVisibility(View.VISIBLE);
+            ObjectAnimator fade = ObjectAnimator.ofFloat(control, View.ALPHA, 0f, 1f);
+            fade.setDuration(GuideWelcome.FADE_MS);
+            fade.setCurrentPlayTime(Math.max(0L, -intro.untilNext(SystemClock.uptimeMillis())));
+            fade.start();
+        }, Math.max(0L, reveal));
     }
 
     private void agreement(LinearLayout body) {
@@ -528,44 +552,19 @@ public final class FirstRun {
         form(body, label, detail, group, outside);
     }
 
-    private LinearLayout confirmation(Context context) {
-        LinearLayout panel = column(context);
-        panel.setBackground(new GuideSurface(GuideSurface.Kind.SUMMARY));
-        panel.setPaddingRelative(dp(10), dp(17), 0, dp(17));
-        panel.setMinimumWidth(dp(220));
+    private GuideSummary confirmation(Context context) {
+        GuideSummary panel = new GuideSummary(context);
         Calendar date = guide.birthday();
         int career = new int[]{R.string.guide_student, R.string.guide_office,
                 R.string.guide_soho}[guide.career().ordinal()];
-        row(panel, R.string.guide_role_label, home.getString(career));
-        row(panel, R.string.guide_date_label, home.getString(R.string.guide_chosen_date,
+        panel.addRow(R.string.guide_role_label, home.getString(career));
+        panel.addRow(R.string.guide_date_label, home.getString(R.string.guide_chosen_date,
                 date.get(Calendar.YEAR), date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)));
-        row(panel, R.string.guide_name_label, guide.name());
+        panel.addRow(R.string.guide_name_label, guide.name());
         // awl.ZQ: the presenter has already replaced intent with the actual resolved role.
-        row(panel, R.string.guide_home_label, home.getString(
+        panel.addRow(R.string.guide_home_label, home.getString(
                 guide.wantsHome() ? R.string.guide_yes : R.string.guide_no));
         return panel;
-    }
-
-    private void row(LinearLayout panel, int label, String value) {
-        LinearLayout row = new LinearLayout(panel.getContext());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView key = new TextView(row.getContext());
-        key.setText(label);
-        key.setTextSize(14);
-        key.setTextColor(Color.WHITE);
-        key.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
-        keyParams.setMarginEnd(dp(20));
-        row.addView(key, keyParams);
-        TextView result = new TextView(row.getContext());
-        result.setText(value);
-        result.setTextSize(14);
-        result.setTextColor(Color.WHITE);
-        result.setGravity(Gravity.START);
-        row.addView(result, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 2));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-        if (panel.getChildCount() != 0) params.topMargin = dp(10);
-        panel.addView(row, params);
     }
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.

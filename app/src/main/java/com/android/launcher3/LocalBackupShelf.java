@@ -15,10 +15,14 @@ import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 
 /** Only backups explicitly saved to this app's private location are listed here. */
 final class LocalBackupShelf {
     private static final Object LOCK = new Object();
+    // A delayed confirmation must not authorize a later same-name save, even if
+    // the filesystem reuses an inode. All managed writes and removals take LOCK.
+    private static long revision;
     private final Path directory;
 
     LocalBackupShelf(File privateFiles) {
@@ -26,6 +30,12 @@ final class LocalBackupShelf {
     }
 
     List<String> list() throws IOException {
+        List<String> labels = new ArrayList<>();
+        for (Entry entry : entries()) labels.add(entry.name);
+        return labels;
+    }
+
+    List<Entry> entries() throws IOException {
         synchronized (LOCK) {
             List<Entry> records = new ArrayList<>();
             if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
@@ -36,15 +46,13 @@ final class LocalBackupShelf {
                         if (!isSnapshotTitle(name)) continue;
                         BasicFileAttributes attrs = Files.readAttributes(path,
                                 BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-                        if (attrs.isRegularFile()) records.add(new Entry(name, attrs.lastModifiedTime()));
+                        if (attrs.isRegularFile()) records.add(new Entry(directory, name, attrs, revision));
                     }
                 }
             }
             records.sort(Comparator.comparing((Entry entry) -> entry.time).reversed()
                     .thenComparing(entry -> entry.name));
-            List<String> labels = new ArrayList<>();
-            for (Entry record : records) labels.add(record.name);
-            return labels;
+            return records;
         }
     }
 
@@ -58,6 +66,44 @@ final class LocalBackupShelf {
                 return DesktopSnapshot.read(input);
             }
         }
+    }
+
+    boolean isRestorable(Entry record) throws IOException {
+        synchronized (LOCK) {
+            Path path = requireMatching(record);
+            try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    DesktopSnapshot.read(input);
+                    return true;
+                } catch (IOException malformed) {
+                    return false;
+                }
+            }
+        }
+    }
+
+    void remove(Entry record) throws IOException {
+        synchronized (LOCK) {
+            Files.delete(requireMatching(record));
+            revision++;
+        }
+    }
+
+    // Stable private record only, never a path, URI or another shelf supplied by the UI.
+    private Path requireMatching(Entry record) throws IOException {
+        if (!directory.equals(record.directory) || !isSnapshotTitle(record.name)
+                || record.key == null || record.revision != revision) {
+            throw new IOException("Backup list has changed");
+        }
+        requireDirectory();
+        Path path = directory.resolve(record.name);
+        BasicFileAttributes attrs = Files.readAttributes(path, BasicFileAttributes.class,
+                LinkOption.NOFOLLOW_LINKS);
+        if (!attrs.isRegularFile() || !Objects.equals(record.key, attrs.fileKey())
+                || record.size != attrs.size() || !record.time.equals(attrs.lastModifiedTime())) {
+            throw new IOException("Backup record has changed");
+        }
+        return path;
     }
 
     void save(LocalBackupRequest request, DesktopSnapshot snapshot) throws IOException {
@@ -84,6 +130,7 @@ final class LocalBackupShelf {
                 }, () -> Files.newInputStream(temporary));
                 // Only this same-process owner writes the private directory.
                 Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE);
+                revision++;
             } finally {
                 Files.deleteIfExists(temporary);
             }
@@ -102,13 +149,20 @@ final class LocalBackupShelf {
                 || LocalBackupRequest.validName(name.substring(0, name.length() - 4));
     }
 
-    private static final class Entry {
+    static final class Entry {
         final String name;
-        final FileTime time;
+        private final Path directory;
+        private final FileTime time;
+        private final long size, revision;
+        private final Object key;
 
-        Entry(String name, FileTime time) {
+        private Entry(Path directory, String name, BasicFileAttributes attrs, long revision) {
+            this.directory = directory;
             this.name = name;
-            this.time = time;
+            this.time = attrs.lastModifiedTime();
+            this.size = attrs.size();
+            this.revision = revision;
+            this.key = attrs.fileKey();
         }
     }
 }

@@ -10,7 +10,7 @@ import java.util.function.BooleanSupplier;
 final class GuidePresenter {
     enum Page { WELCOME, AGREEMENT, CAREER, BIRTHDAY, NAME, DEFAULT, CONFIRM, LAST }
     enum Career { STUDENT, OFFICE, SOHO }
-    enum Action { SHOW, ASK_HOME, EMPTY_NAME, WAIT }
+    enum Action { SHOW, ASK_HOME, OPEN_HOME_SETTINGS, EMPTY_NAME, WAIT }
     enum Entry { GUIDE, PREPARE, HOME }
 
     interface Profile {
@@ -117,7 +117,9 @@ final class GuidePresenter {
                 boolean ask = visitedConfirmation ? choiceAtEntry != wantsHome : wantsHome;
                 if (ask && !pickerReturned) {
                     pickerPending = true;
-                    return Action.ASK_HOME;
+                    // awp.au returns after dispatch, even if the launcher already holds Home.
+                    // A held role cannot be requested again; use the public Settings route.
+                    return wantsHome && !isHome ? Action.ASK_HOME : Action.OPEN_HOME_SETTINGS;
                 }
                 wantsHome = isHome;
                 visitedConfirmation = true;

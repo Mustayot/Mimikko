@@ -100,19 +100,31 @@ final class HomeFigure extends FigureView {
         home.reacted(motion);
     }
 
+    private boolean canUseFigureAction(int action) {
+        if (!isShown()) return false;
+        if (action == R.id.bird_sleep) return home.canTap();
+        return action == R.id.bird_settings && home.canReact();
+    }
+
+    private void offerFigureAction(AccessibilityNodeInfo info, int action, int label) {
+        if (canUseFigureAction(action)) {
+            info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
+                    action, getContext().getString(label)));
+        }
+    }
+
     @Override
     public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
-        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
-                R.id.bird_sleep, getContext().getString(R.string.bird_sleep)));
-        info.addAction(new AccessibilityNodeInfo.AccessibilityAction(
-                R.id.bird_settings, getContext().getString(R.string.bird_settings)));
+        offerFigureAction(info, R.id.bird_sleep, R.string.bird_sleep);
+        offerFigureAction(info, R.id.bird_settings, R.string.bird_settings);
     }
 
     @Override
     public boolean performAccessibilityAction(int action, Bundle arguments) {
-        if (action == R.id.bird_sleep) return home.canTap() && tap(Hit.BODY);
-        if (action == R.id.bird_settings && home.canReact()) {
+        if (action == R.id.bird_sleep) return canUseFigureAction(action) && tap(Hit.BODY);
+        if (action == R.id.bird_settings) {
+            if (!canUseFigureAction(action)) return false;
             home.showPage(HomePages.SERVICE);
             return true;
         }

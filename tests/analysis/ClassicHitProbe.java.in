@@ -1,0 +1,99 @@
+package org.mimikko.launcher.companion;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+
+/** Run the L3 bbox and gesture branches with synthetic vertices and a known inverse matrix. */
+final class ClassicHitProbe {
+    static final class Context { }
+    static final class Matrix {
+        float aF(float x) { return (x - 2) / 2; }
+        float aG(float y) { return (y + 4) / 4; }
+    }
+    static final class Hit {
+        final int gesture;
+        final String action;
+        final float[] vertices;
+        Hit(int gesture, String action, float... vertices) {
+            this.gesture = gesture;
+            this.action = action;
+            this.vertices = vertices;
+        }
+        int getAction() { return gesture; }
+        String getActionName() { return action; }
+    }
+
+    static final class Model {
+        final List<Hit> hits;
+        Model(List<Hit> hits) { this.hits = hits; }
+        int mK(String part) {
+            int index = Integer.parseInt(part);
+            return hits.get(index) == null ? -1 : index;
+        }
+        float[] qT(int index) { return hits.get(index).vertices; }
+        float getCanvasWidth() { return 10; }
+        float getCanvasHeight() { return 12; }
+    }
+
+    final Model bME;
+    final Matrix bMF = new Matrix();
+    final ClassicHitProbe bQu = this, auc = this;
+    String sent;
+
+    ClassicHitProbe(List<Hit> hits) { bME = new Model(hits); }
+    boolean isTouchable() { return true; }
+    ClassicHitProbe Yt() { return this; }
+    void c(Context ctx, String action, boolean audible) {
+        if (!audible || sent != null) throw new AssertionError();
+        sent = action;
+    }
+
+    /*BOUNDS*/
+
+    // Narrow port of aud.y(FF): the first geometry hit wins before the manager sees gesture.
+    Hit y(float x, float y) {
+        for (int i = 0; i < bME.hits.size(); i++) {
+            if (a(String.valueOf(i), x, y)) return bME.hits.get(i);
+        }
+        return null;
+    }
+
+    /*DISPATCH*/
+
+    static int compare(List<Hit> hits) {
+        ClassicHitProbe oracle = new ClassicHitProbe(hits);
+        List<ClassicHitAreas.Region> actual = new ArrayList<>();
+        for (Hit hit : hits) {
+            actual.add(hit == null ? null : ClassicHitAreas.Region.fromVertices(hit.gesture,
+                    hit.action, oracle.bME.getCanvasWidth(), oracle.bME.getCanvasHeight(),
+                    hit.vertices));
+        }
+        ClassicHitAreas areas = new ClassicHitAreas(actual);
+        Context context = new Context();
+        int comparisons = 0;
+        for (int x = -3; x <= 14; x++)
+        for (int y = -3; y <= 16; y++)
+        for (int gesture : new int[] {1, 2}) {
+            oracle.sent = null;
+            oracle.a(context, gesture, 2 * x + 2, 4 * y - 4);
+            if (!Objects.equals(oracle.sent, areas.actionAt(gesture, x, y))) {
+                throw new AssertionError("gesture " + gesture + " at " + x + "," + y);
+            }
+            comparisons++;
+        }
+        return comparisons;
+    }
+
+    public static void main(String[] args) {
+        Hit tap = new Hit(1, "head", 2, 2, 2, 9, 6, 5);
+        Hit flick = new Hit(2, "body", 3, 3, 6, 10);
+        Hit negative = new Hit(2, "negative", -2, -1, -1, -2);
+        Hit beyond = new Hit(1, "past", 12, 15, 13, 17);
+        int comparisons = compare(Arrays.asList(tap, flick, negative, beyond, null))
+                + compare(Arrays.asList(null, flick, tap, beyond, negative))
+                + compare(Arrays.asList((Hit) null));
+        System.out.println(comparisons + " model-space hits");
+    }
+}

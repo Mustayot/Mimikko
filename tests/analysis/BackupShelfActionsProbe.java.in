@@ -1,0 +1,107 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+
+final class BackupShelfActionsProbe {
+    static void require(boolean ok, String detail) {
+        if (!ok) throw new AssertionError(detail);
+    }
+
+    static Button row(LinearLayout parent, String title) {
+        LinearLayout entries = (LinearLayout) parent.children.get(1);
+        for (Object child : entries.children) {
+            if (child instanceof Button && title.contentEquals(((Button) child).text)) {
+                return (Button) child;
+            }
+        }
+        throw new AssertionError("expected synthetic record not found: " + title);
+    }
+
+    static void save(LocalBackupShelf shelf, String name, int sections) throws Exception {
+        shelf.save(new LocalBackupRequest(name, sections),
+                new DesktopSnapshot(0, false).select(sections));
+    }
+
+    static LocalBackupShelf.Entry entry(LocalBackupShelf shelf, String name) throws Exception {
+        for (LocalBackupShelf.Entry record : shelf.entries()) {
+            if (record.name.equals(name)) return record;
+        }
+        throw new AssertionError("synthetic storage record not found");
+    }
+
+    static AlertDialog options(Activity activity, Button button, int expectedActions) throws Exception {
+        require(button.longClick(), "long-press did not open record actions");
+        activity.deliver();
+        AlertDialog options = activity.dialog;
+        require(options.items.length == expectedActions, "unexpected actions for record");
+        return options;
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Files.createDirectory(Paths.get("synthetic-backups"));
+        Activity activity = new Activity(root.toFile());
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Valid", DesktopSnapshot.HOME);
+        save(shelf, "Keep", DesktopSnapshot.BOTH);
+        Files.write(root.resolve("local_backups/Corrupt.mmd"), new byte[]{1, 3});
+        byte[] keep = shelf.read("Keep.mmd").encode();
+        List<String> restores = new ArrayList<>();
+        LinearLayout parent = new LinearLayout(activity);
+        BackupShelfView view = new BackupShelfView(activity, parent, restores::add);
+        view.refresh();
+        activity.deliver();
+
+        row(parent, "Valid.mmd").click();
+        require(restores.equals(java.util.Arrays.asList("Valid.mmd")), "tap must keep restore route");
+        options(activity, row(parent, "Keep.mmd"), 2).choose(0);
+        require(restores.equals(java.util.Arrays.asList("Valid.mmd", "Keep.mmd")),
+                "row action must keep restore route");
+
+        options(activity, row(parent, "Valid.mmd"), 2).choose(1);
+        AlertDialog canceled = activity.dialog;
+        require(canceled.message.contains("Valid.mmd"), "confirmation must identify exact backup");
+        canceled.cancel();
+        require(shelf.list().contains("Valid.mmd"), "cancel removed the file");
+
+        AlertDialog corrupt = options(activity, row(parent, "Corrupt.mmd"), 1);
+        require(String.valueOf(R.string.snapshot_device_delete).contentEquals(corrupt.items[0]),
+                "corrupt row offers more than Delete");
+        corrupt.choose(0);
+        activity.dialog.confirm();
+        activity.deliver(); // Removal callback refreshes asynchronously.
+        activity.deliver(); // Refreshed rows.
+        require(!shelf.list().contains("Corrupt.mmd"), "confirmed corrupt record not removed");
+        require(java.util.Arrays.equals(keep, shelf.read("Keep.mmd").encode()), "sibling bytes changed");
+        require(shelf.list().contains("Valid.mmd"), "first confirmation removed another file");
+
+        options(activity, row(parent, "Valid.mmd"), 2).choose(1);
+        AlertDialog stale = activity.dialog;
+        shelf.remove(entry(shelf, "Valid.mmd"));
+        save(shelf, "Valid", DesktopSnapshot.SETTINGS);
+        stale.confirm();
+        activity.deliver(); // Failure notice and refresh.
+        activity.deliver(); // Refreshed rows.
+        require(Toast.shown == 1, "missing stale refusal");
+        require(shelf.read("Valid.mmd").sections == DesktopSnapshot.SETTINGS, "replacement removed");
+        require(java.util.Arrays.equals(keep, shelf.read("Keep.mmd").encode()), "neighbor changed");
+        require(restores.size() == 2, "delete/cancel should never invoke Restore");
+
+        options(activity, row(parent, "Valid.mmd"), 2).choose(1);
+        activity.dialog.confirm();
+        activity.deliver();
+        activity.deliver();
+        require(shelf.list().equals(java.util.Arrays.asList("Keep.mmd")),
+                "confirmation did not remove exactly the current selection");
+        System.out.println("tap/long press, cancel, corrupt, stale replacement and exact removal passed");
+    }
+}

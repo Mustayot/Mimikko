@@ -6,4 +6,8 @@
     <string name="snapshot_device_loading">Loading backups…</string>
     <string name="snapshot_device_empty">No backups on this device.</string>
     <string name="snapshot_device_failed">Could not load device backups.</string>
+    <string name="snapshot_device_restore">Restore backup</string>
+    <string name="snapshot_device_delete">Delete backup</string>
+    <string name="snapshot_device_delete_confirm">Delete “%1$s” from backups on this device? This does not change your desktop.</string>
+    <string name="snapshot_device_action_failed">Could not manage this backup. Check the refreshed list.</string>
 </resources>

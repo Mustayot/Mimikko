@@ -1,7 +1,8 @@
-# 0009. The build inputs and one reference Java tree are tracked in the private remote
+# 0009. The build inputs and one reference Java tree are tracked in the working remote
 
 - Status: Accepted
 - Date: 2026-12-12
+- Amendment: 2026-12-13 — maintainer authorizes the existing public repository and publicly obtainable reference inputs for restoration research; historical verification below is unchanged.
 - Supersedes in part: `0003-generated-decompiled-trees-stay-out-of-git.md`,
   `0004-non-distributable-inputs-come-from-a-local-archive.md`,
   `0006-native-libraries-are-excluded-from-version-control.md`
@@ -31,10 +32,7 @@ old policy produced three concrete failures:
    the business layer, and the de-obfuscation result is far more useful next to the
    code it describes than in a mapping file alone.
 
-The question this ADR answers is not "is publishing this material acceptable" — it
-is not, and nothing here changes that. It is: **under which conditions may the
-inputs a rebuild and a comparison need be tracked, given that the only remote is
-private and read by a small set of known readers?**
+This ADR originally addressed private storage. The maintainer now authorizes the existing public remote and the use of publicly obtainable APKs and assets for research, comparison and lawful restoration. Public availability is not a third-party licence or a grant of redistribution rights. The tracking decision is separate from the right to distribute a component.
 
 ## Decision
 
@@ -73,15 +71,10 @@ private and read by a small set of known readers?**
 8. **The following conditions are part of the decision, not commentary.** If any of
    them stops holding, this ADR must be reopened before the next push:
 
-   - The remote stays **private**. Making it public, forking it publicly, or adding
-     a second remote is a violation, not a configuration choice.
-   - No release, no package, no mirror, no CI artefact, no download link is
-     created from this tree.
-   - `THIRD_PARTY_NOTICES.md` continues to state that nothing here is licensed and
-     that possession grants no right to redistribute.
-   - The material is kept for interoperability research: reading, rebuilding and
-     comparing a discontinued application so that its behaviour can be recovered.
-     It is not redistributed to third parties.
+   - The existing public remote is an authorized project configuration; its visibility is not a reason to stop restoration work or reject a PR.
+   - Publicly obtainable original inputs may be examined, compared and used for lawful local recovery and validation without repeated maintainer approval. Prefer exact original material over substitutes. Keep missing rights or unavailable inputs scoped to the affected integration or distribution, not unrelated implementation.
+   - Preserve third-party notices, provenance and applicable terms. Public availability alone does not authorize new redistribution of vendor material. Use lawful source retrieval or local inputs where needed; independently distributable artifacts are not prohibited merely because the project is a reconstruction.
+   - Protect actual credentials, signing secrets and private operator evidence. Keep duplicate payload exclusions and frozen-reference integrity intact.
 
 ## Consequences
 

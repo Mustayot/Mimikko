@@ -62,7 +62,7 @@ These are product acceptance outcomes, not a requirement to complete all feature
 - Requiring AI, a vendor account or the original backend to use the core application.
 - Treating reconstruction success as permission to publish third-party assets, APKs or source.
 
-The intended audience includes the maintainer and people who value the original experience; this does not imply a public release commitment. The private working and distribution policies remain in force. Public distribution, branding, asset rights and upstream obligations require separate decisions under [third-party notices](../../THIRD_PARTY_NOTICES.md) and the [tracking decision](../decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+The intended audience includes the maintainer and people who value the original experience; this does not imply a public release commitment. The public working repository and use of publicly obtainable original reference APKs and assets for lawful restoration are maintainer-authorized. Prefer original content over substitutes; do not block unrelated implementation on distribution questions. Third-party distribution, branding, asset rights and upstream obligations remain distinct under [third-party notices](../../THIRD_PARTY_NOTICES.md) and the [tracking decision](../decisions/0009-track-the-build-inputs-in-the-private-remote.md).
 
 ## Sources
 

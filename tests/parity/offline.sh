@@ -6,23 +6,29 @@ apk=$3
 test "$(ip -o link show | wc -l)" = 1
 export ANDROID_SERIAL=emulator-5554
 export ANDROID_AVD_HOME="$work/avds"
+source "$(dirname "$0")/emulator_lifecycle.sh"
+pid=""
+trap cleanup_replay EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+start_adb
 "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
     -no-boot-anim -gpu swiftshader -skin 1080x1920 \
     > "$work/emulator.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; adb kill-server || true' EXIT
-echo "Waiting for isolated boot"
-for attempt in {1..120}; do
-    if ! kill -0 "$pid" 2>/dev/null; then
-        echo "Emulator exited before boot"
-        grep -iE 'error|panic|fatal' "$work/emulator.log" | cut -c1-160 | head -4
-        exit 1
-    fi
-    if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
-    sleep 2
-done
-test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+wait_for_boot 240
 
+# Bound subsequent guest setup and installation commands as well.
+adb() {
+    local status
+    if timeout --kill-after=2s 60s adb -s "$ANDROID_SERIAL" "$@" 2>> "$work/$name-adb.log"; then
+        return 0
+    else
+        status=$?
+        echo "BLOCKED isolated ADB operation failed (exit $status)" >&2
+        return "$status"
+    fi
+}
 # adbd can drop its transport around a privilege change. Stay on this exact
 # serial in the already isolated namespace; never restart the emulator or adb.
 guest_adb() {
@@ -95,34 +101,48 @@ transition_adbd() {
 }
 
 guest_has_no_default_route() {
-    local bytes family=$3 status
-    local -a stages
-    # Count both streams; keep the pipeline statuses separate without logging
-    # its output. A failed counter may also close the query pipe.
-    if bytes=$(guest_adb shell ip "$1" route show table all exact "$2" 2>&1 |
-               LC_ALL=C wc -c 2>/dev/null
-               stages=("${PIPESTATUS[@]}")
-               if (( stages[1] != 0 )); then exit 2; fi
-               if (( stages[0] != 0 )); then exit 3; fi
-               exit 0); then
-        if [[ "$bytes" == 0 ]]; then return 0; fi
-        if [[ "$bytes" =~ ^[1-9][0-9]*$ ]]; then
-            status=nonempty-output
+    local bytes family=$3 status file="$work/$name-route-query.log"
+    # Retain the exact query's two streams in the private replay directory.
+    # No output is accepted, including whitespace and diagnostic messages.
+    if ! guest_adb shell ip "$1" route show table all exact "$2" > "$file" 2>&1; then
+        offline_failure=$family-query-error
+        return 1
+    fi
+    if ! bytes=$(LC_ALL=C wc -c < "$file" 2>/dev/null); then
+        offline_failure=$family-counter-error
+        return 1
+    fi
+    if [[ "$bytes" == 0 ]]; then return 0; fi
+    if [[ "$bytes" =~ ^[1-9][0-9]*$ ]]; then
+        status=nonempty-output
+        # Classify without exposing the route, interface, address or raw warning.
+        # Presence of a nonforwarding default is diagnostic only, not an exemption.
+        if grep -Eq '^[[:space:]]*(unreachable|blackhole|prohibit|throw)[[:space:]]+(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then
+            offline_detail=nonforwarding-default-present
+        elif grep -Eq '^[[:space:]]*(unicast[[:space:]]+)?(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then
+            offline_detail=default-prefix-present
+        elif grep -q '[^[:space:]]' "$file"; then
+            offline_detail=unclassified-output
         else
-            status=counter-error
+            offline_detail=whitespace-only
         fi
     else
-        case $? in
-            2) status=counter-error ;;
-            *) status=query-error ;;
-        esac
+        status=counter-error
     fi
     offline_failure=$family-$status
     return 1
 }
 
+report_offline_failure() {
+    echo "BLOCKED guest radios or routes before $1 (offline-check=$offline_failure)"
+    if [[ -n "$offline_detail" ]]; then
+        echo "Isolated route query detail: $offline_detail"
+    fi
+}
+
 guest_offline() {
     local airplane mobile wifi
+    offline_detail=
     guest_has_no_default_route -4 0.0.0.0/0 ipv4 || return 1
     guest_has_no_default_route -6 ::/0 ipv6 || return 1
     airplane=$(guest_adb shell settings get global airplane_mode_on 2>/dev/null) ||
@@ -137,6 +157,7 @@ guest_offline() {
 }
 
 echo "Disabling guest radios"
+wait_for_guest "" || { echo "BLOCKED isolated guest identity before modem setup"; exit 1; }
 # Telephony can come up after sys.boot_completed. Disconnect the virtual
 # modem first, then wait for Android to remove both families of routes.
 adb emu gsm data off > "$work/modem.log"
@@ -154,7 +175,7 @@ for attempt in {1..12}; do
     sleep 2
     if guest_offline; then break; fi
 done
-guest_offline || { echo "BLOCKED guest radios or routes before unroot (offline-check=$offline_failure)"; exit 1; }
+guest_offline || { report_offline_failure unroot; exit 1; }
 transition_adbd unroot 2000 || { echo "BLOCKED adb unroot transition"; exit 1; }
 adb shell wm size 1080x1920
 adb shell wm density 420
@@ -167,7 +188,7 @@ adb shell wm dismiss-keyguard
 adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell am get-config | head -1 | grep -o "en-rUS"
-guest_offline || { echo "BLOCKED guest radios or routes before install (offline-check=$offline_failure)"; exit 1; }
+guest_offline || { report_offline_failure install; exit 1; }
 echo "Installing single track"
 track=candidate
 args=(--apk "$apk")

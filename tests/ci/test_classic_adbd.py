@@ -81,6 +81,7 @@ case "$*" in
         if (( unroot )); then
             case "$ADBD_MODE:$3" in
                 route4:-4|route6:-6) finish "default dev eth0" ;;
+                route_nonforwarding6:-6) finish "unreachable default dev lo table unspec" ;;
                 route_error4:-4|route_error6:-6) finish "route query failed" 1 ;;
                 route_output4:-4|route_output6:-6) finish "route format unknown" ;;
                 route_warning6:-6) printf '%s\n' 'route warning' >&2 ;;
@@ -105,7 +106,7 @@ case "$*" in
         finish 0 ;;
     "shell am get-config") finish en-rUS ;;
     install\ *) installed=$((installed + 1)); finish ;;
-    kill-server|wait-for-device|"emu gsm data off"|\
+    start-server|kill-server|wait-for-device|"emu gsm data off"|\
     shell\ settings\ *|shell\ wm\ *|shell\ svc\ *|shell\ am\ *|shell\ input\ *|shell\ for\ nic\ *)
         finish ;;
     *) finish 'unmodeled synthetic adb command' 2 ;;
@@ -129,7 +130,7 @@ class ClassicAdbdTests(unittest.TestCase):
 
             executable(bin_dir / "adb", FAKE_ADB)
             executable(bin_dir / "ip", "#!/bin/sh\nprintf '1: lo\\n'\n")
-            executable(bin_dir / "sleep", "#!/bin/sh\nexit 0\n")
+            executable(bin_dir / "sleep", "#!/bin/sh\nif [ \"$1\" = 1 ]; then /bin/sleep 0.02; fi\n")
             executable(bin_dir / "wc", "#!/bin/sh\n"
                        'case "$ADBD_MODE:$1" in\n'
                        '  count_error:-c) exit 2 ;;\n'
@@ -243,6 +244,20 @@ class ClassicAdbdTests(unittest.TestCase):
                                          f"(offline-check={category})"])
                 for detail in ("synthetic route detail", "synthetic setting detail", "route warning"):
                     self.assertNotIn(detail, run.stdout)
+
+    def test_route_diagnostic_does_not_relax_the_gate(self):
+        for mode, category in (("route6", "default-prefix-present"),
+                               ("route_nonforwarding6", "nonforwarding-default-present"),
+                               ("route_warning6", "unclassified-output"),
+                               ("route_blank4", "whitespace-only")):
+            with self.subTest(mode=mode):
+                run, state = self.exercise(mode)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(state["installed"], 0)
+                self.assertIn(f"Isolated route query detail: {category}", run.stdout)
+                self.assertNotIn("dev lo", run.stdout)
+                self.assertNotIn("dev eth0", run.stdout)
+                self.assertNotIn("route warning", run.stdout)
 
     def test_pass_and_transient_transport_do_not_report_offline_categories(self):
         for mode in ("normal", "closed_root"):

@@ -1,10 +1,10 @@
 # Third-party material
 
-## 1. Private storage is not permission
+## 1. Public reference access and material rights
 
-[ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md) governs what the existing private remote may contain. [Third-party notices](../../THIRD_PARTY_NOTICES.md) identify components and unresolved rights. Keep those questions separate: a tracked file is not automatically available for a new application or public release.
+[ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md) governs what the existing public remote may contain. [Third-party notices](../../THIRD_PARTY_NOTICES.md) identify components and unresolved rights. Keep those questions separate: a tracked file is not automatically available for a new application or public release.
 
-The [restoration goal](../product/vision.md) does not change these rules. Unavailable content remains a visible gap. A permitted replacement can demonstrate a function without claiming the original material was recovered.
+The maintainer authorizes examination, comparison and lawful local use of publicly obtainable original APKs and assets for the [1:1 restoration goal](../product/vision.md). No repeated project-level clearance is needed for that work. Prefer original inputs over substitutes; use local inputs or lawful retrieval when redistribution rights are unresolved. Unavailable content remains a visible gap, not a reason to stop unrelated recovery.
 
 ## 2. Tracking decisions
 
@@ -14,7 +14,7 @@ The [restoration goal](../product/vision.md) does not change these rules. Unavai
 | Reference APK, official samples and framework | Keep only the [baseline](../../baseline/README.md), [two samples](../../upstream/README.md) and [framework input](../../dependencies/README.md) specified in ADR 0009 |
 | Generated Java | Preserve [the renamed view, index and annotated subset](../../reference/README.md) as reading aids, not application source |
 | Raw decompiler trees, historical patches, rebuilt APKs, caches and toolchain archives | Keep outside Git. Do not publish as CI artifacts |
-| Standalone models, textures, voice clips, extracted bundles and viewer dependencies | Do not add these from the research workspace |
+| Standalone models, textures, voice clips, extracted bundles and viewer dependencies | Prefer original inputs for lawful restoration; avoid redundant tracked copies and document provenance |
 | Device evidence, signing material and credentials | Follow the [sensitive data policy](sensitive-data-policy.md). Public certificate entries already in the decode are not private keys |
 | New upstream source or dependencies | Check origin, version, applicable terms and notices before introduction; document changes and obligations with the contribution |
 
@@ -36,7 +36,7 @@ The original portability audit [reported] checked case-folded paths, reserved de
 
 Check the actual outgoing paths and content, including additions under already tracked directories. [Ignore rules](../../.gitignore) and [scanner exceptions](../../tools/verification/repo-hygiene.py) are broader than a grant to add files. Run the [applicable checks](build-and-test.md). Investigate unexpected changes instead of refreshing locks or suppressing findings.
 
-Reopen the tracking decision before changing its conditions. No additional remote, public mirror, release, package, payload download link or CI artifact is authorized.
+Follow ADR 0009 for tracking and applicable third-party terms for distribution. Do not treat public repository visibility or public reference access as an independent blocker.
 
 ## Sources
 

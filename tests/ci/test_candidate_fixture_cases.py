@@ -13,6 +13,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "verification"))
 import companion_fixture as companion
+import first_run_fixture as first_run
 SCRIPT = r"""
 set -euo pipefail
 export ANDROID_SERIAL=emulator-5554
@@ -80,6 +81,7 @@ class CandidateFixtureCasesTest(unittest.TestCase):
     def test_boundary_and_reset_failures_never_enter_first_run(self):
         for kwargs, status, sequence in (
             ({"COMPANION": 2}, 2, ["companion"]),
+            ({"COMPANION": 124}, 124, ["companion"]),
             ({"COMPANION": 1, "OFFLINE": 1}, 1, ["companion", "offline", "offline-failed"]),
             ({"COMPANION": 1, "VERIFY": 2}, 1, ["companion", "offline", "verify"]),
             ({"COMPANION": 1, "RESET_STATUS": 1}, 1, ["companion", "offline", "verify"]),
@@ -90,7 +92,9 @@ class CandidateFixtureCasesTest(unittest.TestCase):
                     status, sequence, **kwargs)[-1])
 
     def test_driver_preserves_functional_boundary_and_preflight_outcomes(self):
-        for error, status in ((ValueError("functional"), 1),
+        for error, status in ((companion.FixtureAssertion("functional"), 1),
+                              (ValueError("unknown value error"), 2),
+                              (TypeError("unexpected fixture state"), 2),
                               (companion.FixtureBoundaryError("foreign"), 2),
                               (OSError("transport"), 2)):
             with self.subTest(error=type(error).__name__), patch.object(companion, "verified_device"), \
@@ -104,6 +108,51 @@ class CandidateFixtureCasesTest(unittest.TestCase):
                 patch.object(companion.Journey, "replay") as replay:
             self.assertEqual(companion.main(), 0)
             replay.assert_not_called()
+
+    def test_real_launch_status_and_snapshot_classification(self):
+        foreign = b'<hierarchy rotation="0"><node package="foreign"/></hierarchy>'
+        own = b'<hierarchy rotation="0"><node package="org.mimikko.launcher"/></hierarchy>'
+        for module in (companion, first_run):
+            for launch, xml, expected, samples in (
+                (b"", b"", 2, 0),
+                (b"\xff", b"", 2, 0),
+                (b"Status: ok", b"not XML", 2, 1),
+                (b"Status: ok", foreign, 2, 1),
+                (b"Status: ok", own, 1, 5),
+            ):
+                with self.subTest(driver=module.__name__, launch=launch, xml=xml):
+                    device = companion.FixtureAVD("emulator-5554")
+                    calls = []
+
+                    def executed(args, **kwargs):
+                        self.assertEqual(args[:3], ["adb", "-s", "emulator-5554"])
+                        tail = args[3:]
+                        calls.append(tail)
+                        if tail[:4] == ["shell", "am", "start", "-W"]:
+                            output = launch
+                        elif tail[:2] == ["exec-out", "cat"]:
+                            output = xml
+                        elif tail[:3] in (["shell", "uiautomator", "dump"], ["shell", "rm", "-f"]):
+                            output = b""
+                        else:
+                            self.fail("Unexpected fixture command")
+                        return subprocess.CompletedProcess(args, 0, output, b"")
+
+                    argv = ["driver", "--serial", "emulator-5554", "--apk", "fixture.apk"]
+                    with patch.object(sys, "argv", argv), patch.object(
+                        module, "verified_device", return_value=device
+                    ), patch.object(subprocess, "run", side_effect=executed), patch.object(
+                        device, "pause"
+                    ), redirect_stderr(StringIO()):
+                        self.assertEqual(module.main(), expected)
+                    self.assertEqual(calls[0][:4], ["shell", "am", "start", "-W"])
+                    self.assertEqual(sum(c[:2] == ["exec-out", "cat"] for c in calls), samples)
+
+    def test_first_run_preflight_failure_is_not_functional(self):
+        argv = ["driver", "--serial", "emulator-5554", "--apk", "fixture.apk"]
+        with patch.object(sys, "argv", argv), patch.object(first_run, "verified_device",
+                side_effect=ValueError("invalid APK")), redirect_stderr(StringIO()):
+            self.assertEqual(first_run.main(), 2)
 
     def test_manual_modes_do_not_run_or_reset_the_other_case(self):
         self.run_cases(1, ["companion"], JOURNEY="companion", COMPANION=1)

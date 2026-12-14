@@ -3,11 +3,11 @@
 import argparse
 from pathlib import Path
 import re
-import subprocess
 import sys
-from xml.etree import ElementTree as ET
 
-from companion_fixture import Journey, PACKAGE, clickable, owned, require, verified_device
+from companion_fixture import (
+    FixtureAssertion, Journey, PACKAGE, clickable, owned, require, require_state, verified_device,
+)
 
 WELCOME = "Mimikko Home"
 AGREEMENT = "License agreement"
@@ -58,7 +58,7 @@ class FirstRun:
 
     def select(self, label):
         node = self.ui.wait_for(lambda root: control(root, label, "RadioButton"))
-        require(node.get("checkable") == "true", "Expected a radio choice")
+        require_state(node.get("checkable") == "true", "Expected a radio choice")
         self.ui.tap(node)
 
         def checked(root):
@@ -150,16 +150,20 @@ def main():
     parser.add_argument("--serial", required=True)
     parser.add_argument("--apk", type=Path, required=True)
     args = parser.parse_args()
-    stage = "isolate-and-verify"
-    journey = None
     try:
         journey = FirstRun(verified_device(args.serial, args.apk))
+    except Exception:
+        print("BLOCKED candidate-only first-run at isolate-and-verify", file=sys.stderr)
+        return 2
+    try:
         journey.replay()
-    except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError):
-        if journey is not None:
-            stage = journey.stage
-        print("BLOCKED candidate-only first-run at " + stage, file=sys.stderr)
+    except FixtureAssertion:
+        print("BLOCKED candidate-only first-run at " + journey.stage, file=sys.stderr)
         return 1
+    except Exception:
+        print("BLOCKED candidate-only first-run at " + journey.stage
+              + " (execution or evidence blocked)", file=sys.stderr)
+        return 2
     return 0
 
 

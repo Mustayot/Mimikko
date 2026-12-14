@@ -65,6 +65,15 @@ def color_visible(png, figure, wanted):
     return histogram.get(wanted, 0) >= MIN_SOLID_PIXELS and histogram.get(other, 0) < MIN_SOLID_PIXELS
 
 
+class FixtureAssertion(ValueError):
+    """A valid observation did not match an expected functional state."""
+
+
+def require_state(ok, message):
+    if not ok:
+        raise FixtureAssertion(message)
+
+
 class FixtureBoundaryError(ValueError):
     """Environment or foreground proof failed; do not run another case."""
 
@@ -97,10 +106,10 @@ class Journey:
             if result is not None:
                 return result
             self.device.pause()
-        raise ValueError("Expected state did not settle")
+        raise FixtureAssertion("Expected state did not settle")
 
     def tap(self, node):
-        require(clickable(node), "Fixture control not actionable")
+        require_state(clickable(node), "Fixture control not actionable")
         left, top, right, bottom = bounds(node)
         self.device.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
@@ -143,7 +152,7 @@ class Journey:
             if attempt != 4:
                 self.device.shell("input", "swipe", "540", "1520", "540", "620", "350")
                 self.device.pause()
-        raise ValueError("Fixture control not visible")
+        raise FixtureAssertion("Fixture control not visible")
 
     def replay(self):
         self.enter(cold=False)
@@ -158,8 +167,8 @@ class Journey:
         self.stage = "select-teal-locate"
         control = self.scroll_to("bird_teal")
         self.stage = "select-teal-initial-state"
-        require(control.get("checkable") == "true" and control.get("checked") == "false",
-                "Expected default plum fixture selection")
+        require_state(control.get("checkable") == "true" and control.get("checked") == "false",
+                      "Expected default plum fixture selection")
         self.stage = "select-teal-tap"
         self.tap(control)
         self.stage = "select-teal-confirm-state"
@@ -206,21 +215,22 @@ def main():
     args = parser.parse_args()
     try:
         device = verified_device(args.serial, args.apk)
-    except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError):
+        if args.verify_only:
+            return 0
+        journey = Journey(device)
+    except Exception:
         print("BLOCKED candidate-only companion fixture at isolate-and-verify", file=sys.stderr)
         return 2
-    if args.verify_only:
-        return 0
-    journey = Journey(device)
     try:
         journey.replay()
-    except (OSError, subprocess.SubprocessError, ET.ParseError, FixtureBoundaryError):
-        print("BLOCKED candidate-only companion fixture at " + journey.stage
-              + " (environment or foreground)", file=sys.stderr)
-        return 2
-    except ValueError:
+    except FixtureAssertion:
         print("BLOCKED candidate-only companion fixture at " + journey.stage, file=sys.stderr)
         return 1
+    except Exception:
+        # Only explicit functional assertions can authorize the aggregate to continue.
+        print("BLOCKED candidate-only companion fixture at " + journey.stage
+              + " (execution or evidence blocked)", file=sys.stderr)
+        return 2
     return 0
 
 

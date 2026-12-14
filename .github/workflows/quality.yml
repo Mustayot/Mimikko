@@ -145,4 +145,6 @@ jobs:
       - name: Provision an x86 emulator and sample official 2.7.6 offline
         run: bash tests/parity/replay.sh reference
       - name: Compare clean base and candidate replays with L1
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
         run: bash tests/parity/replay.sh compare

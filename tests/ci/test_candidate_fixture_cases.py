@@ -154,6 +154,80 @@ class CandidateFixtureCasesTest(unittest.TestCase):
                     self.assertEqual(calls[0][:4], ["shell", "am", "start", "-W"])
                     self.assertEqual(sum(c[:2] == ["exec-out", "cat"] for c in calls), samples)
 
+    def test_candidate_snapshot_and_scroll_diagnostics_keep_boundary_and_redact(self):
+        good_empty = b'<hierarchy rotation="0"><node package="org.mimikko.launcher"/></hierarchy>'
+        other = b'<hierarchy rotation="0"><node package="private.foreground"/></hierarchy>'
+        teal = b'<node package="org.mimikko.launcher" resource-id="org.mimikko.launcher:id/bird_teal"/>'
+        duplicate = good_empty.replace(b"/></hierarchy>", b">" + teal + teal + b"</node></hierarchy>")
+        modes = (
+            ("dump-error", "ui-dump", 2, 1, 0, 0),
+            ("idle", "ui-dump-idle-timeout", 2, 1, 1, 0),
+            ("idle-with-readable-xml", "", 1, 5, 5, 4),
+            ("idle-like-unknown-stderr", "ui-pull", 2, 1, 1, 0),
+            ("null-root", "ui-dump-null-root", 2, 1, 1, 0),
+            ("pull-error", "ui-pull", 2, 1, 1, 0),
+            ("parse-error", "ui-xml", 2, 1, 1, 0),
+            ("cleanup-error", "ui-cleanup", 2, 1, 1, 0),
+            ("foreground", "ui-foreground", 2, 1, 1, 0),
+            ("duplicate", "selector-ambiguous", 2, 1, 1, 0),
+            ("swipe-error", "scroll-input", 2, 1, 1, 1),
+            ("control-absent", "", 1, 5, 5, 4),
+        )
+        for mode, diagnostic, status, dumps, pulls, swipes in modes:
+            with self.subTest(mode=mode):
+                commands = []
+                device = companion.FixtureAVD("emulator-5554")
+
+                def executed(args, **kwargs):
+                    self.assertEqual(args[:3], ["adb", "-s", "emulator-5554"])
+                    self.assertEqual(kwargs, dict(capture_output=True, stdin=subprocess.DEVNULL,
+                                                  timeout=60, check=True))
+                    tail = args[3:]
+                    commands.append(tail[:3])
+                    output = err = b""
+                    fail = False
+                    if tail[:3] == ["shell", "uiautomator", "dump"]:
+                        fail = mode == "dump-error"
+                        err = {"idle": b"ERROR: could not get idle state.\r\n",
+                               "idle-with-readable-xml": b"ERROR: could not get idle state.\n",
+                               "idle-like-unknown-stderr": b"private prefix: ERROR: could not get idle state.\n",
+                               "null-root": b"ERROR: null root node returned by UiTestAutomationBridge.\n"
+                               }.get(mode, b"private diagnostic")
+                    elif tail[:2] == ["exec-out", "cat"]:
+                        fail = mode in ("pull-error", "idle", "idle-like-unknown-stderr", "null-root")
+                        output = {"parse-error": b"private XML", "foreground": other,
+                                  "duplicate": duplicate}.get(mode, good_empty)
+                    elif tail[:3] == ["shell", "rm", "-f"]:
+                        fail = mode == "cleanup-error"
+                    elif tail[:3] == ["shell", "input", "swipe"]:
+                        fail = mode == "swipe-error" and tail[3] == "540"
+                    else:
+                        self.fail("Unexpected fixture operation")
+                    if fail:
+                        raise subprocess.CalledProcessError(1, args, output=output, stderr=b"private diagnostic")
+                    return subprocess.CompletedProcess(args, 0, output, err)
+
+                argv = ["driver", "--serial", "emulator-5554", "--apk", "fixture.apk"]
+                with patch.object(sys, "argv", argv), patch.object(companion, "verified_device",
+                        return_value=device), patch.object(companion.Journey, "enter"), patch.object(
+                        companion.Journey, "verify_color"), patch.object(companion.Journey, "tap"), patch.object(
+                        companion.Journey, "wait_for"), patch.object(device, "pause"), patch.object(
+                        subprocess, "run", side_effect=executed), redirect_stderr(StringIO()) as log:
+                    with patch("sys.stdout", StringIO()):
+                        self.assertEqual(companion.main(), status)
+                self.assertIn("select-teal-locate", log.getvalue())
+                if diagnostic:
+                    self.assertIn(f"(evidence={diagnostic})", log.getvalue())
+                else:
+                    self.assertNotIn("evidence=", log.getvalue())
+                self.assertEqual(log.getvalue().count("\n"), 1)
+                self.assertNotIn("private", log.getvalue())
+                self.assertNotIn("ERROR:", log.getvalue())
+                self.assertEqual(commands.count(["shell", "uiautomator", "dump"]), dumps)
+                self.assertEqual(sum(c[:2] == ["exec-out", "cat"] for c in commands), pulls)
+                self.assertEqual(commands.count(["shell", "rm", "-f"]), dumps)
+                self.assertEqual(commands.count(["shell", "input", "swipe"]), 1 + swipes)
+
     def test_first_run_preflight_failure_is_not_functional(self):
         argv = ["driver", "--serial", "emulator-5554", "--apk", "fixture.apk"]
         with patch.object(sys, "argv", argv), patch.object(first_run, "verified_device",

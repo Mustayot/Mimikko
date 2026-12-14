@@ -30,6 +30,7 @@ final class HiddenAppSwipeRow extends FrameLayout {
     private final Consumer<HiddenAppSwipeRow> claim;
     private boolean open;
     private boolean captured;
+    private boolean rejectedTouch;
     private float offset;
     private VelocityTracker velocity;
     private ValueAnimator settle;
@@ -137,6 +138,46 @@ final class HiddenAppSwipeRow extends FrameLayout {
         settle = null;
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int eventAction = event.getActionMasked();
+        if (eventAction == MotionEvent.ACTION_DOWN) {
+            rejectedTouch = false;
+        } else if (rejectedTouch) {
+            // The Button already got CANCEL; the ancestor can still take later vertical moves.
+            if (eventAction == MotionEvent.ACTION_UP || eventAction == MotionEvent.ACTION_CANCEL) {
+                rejectedTouch = false;
+            }
+            return true;
+        } else if (!captured && velocity != null && event.getPointerCount() == 1) {
+            int slop = configuration.getScaledTouchSlop();
+            float x = event.getX();
+            float y = event.getY();
+            if (eventAction == MotionEvent.ACTION_MOVE) {
+                if (!gesture.move(x, y, slop) && !gesture.waitingForAxis()) {
+                    cancelChildTouch(event);
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+                }
+            } else if (eventAction == MotionEvent.ACTION_UP && !gesture.allowsTap(x, y, slop)) {
+                // There need not be a MOVE before an out-of-slop UP.
+                cancelChildTouch(event);
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    private void cancelChildTouch(MotionEvent source) {
+        rejectedTouch = source.getActionMasked() != MotionEvent.ACTION_UP;
+        MotionEvent cancel = MotionEvent.obtain(source);
+        try {
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
+        }
+    }
+
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
@@ -153,10 +194,7 @@ final class HiddenAppSwipeRow extends FrameLayout {
             case MotionEvent.ACTION_MOVE:
                 if (velocity == null || event.getPointerCount() != 1) return false;
                 velocity.addMovement(event);
-                if (!gesture.move(event.getX(), event.getY(), configuration.getScaledTouchSlop())) {
-                    if (!gesture.waitingForAxis()) getParent().requestDisallowInterceptTouchEvent(false);
-                    return false;
-                }
+                if (!gesture.isDragging()) return false;
                 captured = true;
                 claim.accept(this);
                 getParent().requestDisallowInterceptTouchEvent(true);
@@ -226,6 +264,7 @@ final class HiddenAppSwipeRow extends FrameLayout {
         releaseVelocity();
         gesture.cancel();
         captured = false;
+        rejectedTouch = false;
         super.onDetachedFromWindow();
     }
 }

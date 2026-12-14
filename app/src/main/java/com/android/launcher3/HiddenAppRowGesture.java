@@ -29,6 +29,10 @@ final class HiddenAppRowGesture {
         return isDragging();
     }
 
+    boolean allowsTap(float x, float y, int slop) {
+        return waitingForAxis() && Math.abs(x - downX) <= slop && Math.abs(y - downY) <= slop;
+    }
+
     boolean waitingForAxis() {
         return phase == Phase.PENDING;
     }

@@ -40,6 +40,19 @@ public class HiddenAppRowGestureTest {
         assertFalse(row.waitingForAxis());
     }
 
+    @Test public void tapRequiresPendingAxisAndSlopOnBothCoordinates() {
+        assertTrue(row.allowsTap(96, 55, SLOP));
+        assertTrue(row.allowsTap(94, 56, SLOP));
+        assertFalse(row.allowsTap(100, 58, SLOP));
+        assertFalse(row.allowsTap(110, 50, SLOP));
+        assertFalse(row.move(108, 58, SLOP));
+        assertFalse(row.allowsTap(100, 50, SLOP));
+        row.down(100, 50, true);
+        assertTrue(row.allowsTap(100, 50, SLOP));
+        assertTrue(row.move(90, 50, SLOP));
+        assertFalse(row.allowsTap(100, 50, SLOP));
+    }
+
     @Test public void wrongDirectionDoesNotClaimClosedRow() {
         assertFalse(row.move(109, 51, SLOP));
         assertFalse(row.isDragging());

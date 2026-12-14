@@ -20,6 +20,13 @@ final class HomeFloatingButton extends FrameLayout {
 
     private final FrameLayout frame;
     private final SharedPreferences prefs;
+    private final SharedPreferences appearance;
+    private final SharedPreferences.OnSharedPreferenceChangeListener onAppearanceChanged =
+            (prefs, key) -> {
+                if (isAttachedToWindow() && (key == null || FloatingControlAppearance.TINT.equals(key))) {
+                    applyAppearance();
+                }
+            };
     private final Button label;
     private final int size;
     private final int edge;
@@ -34,6 +41,7 @@ final class HomeFloatingButton extends FrameLayout {
     private int savedY;
     private int x;
     private int y;
+    private int paintedTint;
     private boolean tracking;
     private boolean dragging;
     private float grabX;
@@ -53,6 +61,7 @@ final class HomeFloatingButton extends FrameLayout {
         super(home);
         this.frame = frame;
         prefs = Utilities.getPrefs(home);
+        appearance = FloatingControlAppearance.prefs(home);
         float density = getResources().getDisplayMetrics().density;
         size = (int) (69 * density);
         edge = (int) (2 * density);
@@ -72,6 +81,7 @@ final class HomeFloatingButton extends FrameLayout {
         label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         label.setFocusable(false);
         label.setClickable(false);
+        applyAppearance();
         addView(label, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
 
         // Keep the local tools entry and keyboard-accessible side switch, not unavailable proxies.
@@ -221,7 +231,21 @@ final class HomeFloatingButton extends FrameLayout {
         setVisibility(INVISIBLE);
     }
 
+    private void applyAppearance() {
+        int tint = FloatingControlAppearance.read(appearance);
+        if (tint == paintedTint) return;
+        FloatingControlAppearance.paint(label, tint);
+        paintedTint = tint;
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        appearance.registerOnSharedPreferenceChangeListener(onAppearanceChanged);
+        applyAppearance();
+    }
+
     @Override protected void onDetachedFromWindow() {
+        appearance.unregisterOnSharedPreferenceChangeListener(onAppearanceChanged);
         hide();
         super.onDetachedFromWindow();
     }

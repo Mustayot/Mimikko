@@ -10,7 +10,7 @@ The middle column is L3 static [verified], not an L1 observation. The last colum
 
 | Key and input | L3 branch / unqualified layout | Candidate effect and persisted state |
 | --- | --- | --- |
-| M46, M56: icon vs direct HOME; repeat while open | MimikkoStartActivity.onCreate, launcher3/customization/c.aiL()Z; false or missing initialization takes precedence over version | Icon MAIN/LAUNCHER forwards once to explicit maintained Home. Its resume owns one dialog. Bare settings entry retains setup. No role request on launch. Existing workspaces without the new flag can see the guide; no layout reseed or legacy import. |
+| M46, M56: icon vs direct HOME; repeat while open | MimikkoStartActivity.onCreate, launcher3/customization/c.aiL()Z; false or missing initialization takes precedence over version | Icon MAIN/LAUNCHER tries only Mimikko’s HOME filter, then its explicit launcher once if needed. Its resume owns one dialog. The separate setup entry remains recoverable; no role request on icon launch. Existing workspaces without the new flag can see the guide; no layout reseed or legacy import. |
 | M143.0: swipe, Back, wait, Next | GuideActivity.acZ()V, onBackPressed()V, D awq.adm()V; b0, ez | No page swipe. Back at 0 stays. Reveal Next after 720 + 1200 + 700 ms, fade 700 ms. Other Back steps return one page except at 7. No draft writes. |
 | M143.1: decline or advance | awh, er; local agreement HTML | Back → 0. Text explicitly identifies unavailable terms. Next → 2, no consent recorded. |
 | M143.2–3: choose each occupation; revisit date | awk, awj; et, es | Student initially; OFFICE or SOHO follows radio order. Wheel or editable spinner, today initially, 1900 through current year. Back retains choices only in this presenter. |
@@ -26,6 +26,20 @@ The middle column is L3 static [verified], not an L1 observation. The last colum
 - [verified] `Ldef/aws;->a(Ldef/yw;)V` stores a Career-typed preference; [Java](../../reference/source/def/LauncherInitMaster.java) incorrectly casts STUDENT to String. [Smali](../../archived/decoded/smali_classes3/def/aws.smali) and [Career](../../reference/source/com/mimikko/common/config/enums/Career.java) support the typed default. [GuideProfile](../../app/src/main/java/org/mimikko/launcher/GuideProfile.java) serializes the enum name with the other fields rather than importing the obsolete preference stack. [FirstRun](../../app/src/main/java/org/mimikko/launcher/FirstRun.java) uses lifecycle cancellation instead of removing the launcher task.
 - [verified] [Preparation](../../app/src/main/java/org/mimikko/launcher/Preparation.java) separates indeterminate, numeric, failure, cancellation, missing input and verified completion. Terminal callbacks cannot reopen an attempt. Only the test supplies success. L3 Retry visibility is established, not its activation. Seven carousel images, original loading, progress, playback and destination handoff remain untested and missing. #41 needs a permitted variant and use scope; #32 a permitted matching runtime and isolated comparison; #11 a verified loader. The [qualification record](character-qualification.md) still applies. No legacy service call or fixture counts as package readiness.
 - [verified] No license to copy the vendor application was inferred. These are typed behavioral repairs and ports of the specific decisions, not verbatim source, legacy resources or a recompiled vendor module. Eleven inferred aliases only; no renaming across DEX, serialized fields, reflection or JNI.
+
+### Icon entry and recovery
+
+**PROVISIONAL M46.** L3 [MimikkoStartActivity.onCreate](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/MimikkoStartActivity.smali#L40) normally calls [b.cq → y](../../archived/decoded/smali/com/mimikko/common/utils/b.smali#L897). The helper sends MAIN/HOME limited to its own package; if that fails, it sends MAIN to the exact launcher activity. Both use NEW_TASK and RESET_TASK_IF_NEEDED. The separate historical device branch [detects older OEM restrictions](../../archived/decoded/smali_classes3/def/avq.smali#L1201) and uses a background PendingIntent adapter. The candidate does not revive that adapter, mock a default role, use finishAffinity, or forward the incoming intent or legacy page extra.
+
+[HomeEntry](../../app/src/main/java/org/mimikko/launcher/HomeEntry.java) applies the scoped request and one explicit fallback to the launcher icon and the existing Setup **Enter Home** action. The previous icon used only the explicit activity; the recovery button's unscoped HOME request could open another launcher when Mimikko was not the default. If both local attempts from the icon fail, leave setup visible. If the user presses Enter there and both attempts fail, keep the existing Home settings recovery. The separate role-request path still requires a tap and still reads the actual system result on resume.
+
+| Probe | Candidate contract |
+| --- | --- |
+| Explicit launcher icon, with or without the Home role | One same-package MAIN/HOME request on success. No incoming extras, external Home package or role request. |
+| Android rejects the package-specific filter | One exact Launcher MAIN fallback, with the same task flags. If it also fails, remain in setup. |
+| Open setup directly, refuse the role, or open on API 27 without a role API | No automatic handoff. Refusal does not re-request. A later explicit Enter opens Mimikko instead of resolving to another default Home. |
+
+A synthetic dispatch probe runs the actual SetupActivity and HomeEntry with recording Android doubles. Six of seven cases reproduce failures before the port and all seven pass with it. [The JUnit branch tests](../../app/src/test/java/org/mimikko/launcher/HomeEntryTest.java) cover successful short-circuit, explicit fallback, total failure and an unexpected exception. Java 8 compilation against Android API 35 and 42 related guide, role and entry JVM tests passed. Removing package scope, the explicit fallback or the task-reset flag failed the corresponding dispatch controls. No real task stack, OEM behavior or default Home change is established. The [Classic replay](../development/classic-replay.md) compares fresh M46 icon, Back, re-entry and cold-open snapshots; keep its current reference and expectations unchanged. Replay does not compare injected handler failures or the real Home chooser. Those interactions remain Android NOT_RUN.
 
 ### Initial name
 
@@ -107,7 +121,7 @@ Android pointer focus, IME, taps between adjacent choices, Back vs Next and Retr
 Use the [clean Home build and package checks](../../app/README.md#clean-build). Targeted checks from the repository root:
 
 ```sh
-./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest --tests 'org.mimikko.launcher.Guide*Test' --tests org.mimikko.launcher.HomeChoiceTest
+./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest --tests 'org.mimikko.launcher.Guide*Test' --tests org.mimikko.launcher.HomeChoiceTest --tests org.mimikko.launcher.HomeEntryTest
 python3 -B tools/analysis/symbol-map.py validate data/mappings/symbols/launcher.json
 python3 -B tools/analysis/symbol-map.py merge -i data/mappings/symbols -o data/mappings/symbol-map.json --generated 2026-12-13
 git diff --exit-code -- data/mappings/symbol-map.json

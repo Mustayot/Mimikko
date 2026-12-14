@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_fab_plus" translatable="false">+</string>
+    <string name="book_fab_use">Choose %1$s editor</string>
+    <string name="book_fab_folder_kind">Choose the editor that matches this folder.</string>
+</resources>

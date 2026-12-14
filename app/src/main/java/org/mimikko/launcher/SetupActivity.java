@@ -11,7 +11,6 @@ import android.widget.Button;
 import android.widget.TextView;
 
 import com.android.launcher3.BuildConfig;
-import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.FixtureActivity;
@@ -27,8 +26,7 @@ public final class SetupActivity extends Activity {
         // M46: only the launcher icon hands off. Keep the explicit settings route recoverable.
         if (Intent.ACTION_MAIN.equals(getIntent().getAction())
                 && getIntent().hasCategory(Intent.CATEGORY_LAUNCHER)
-                && open(new Intent(this, Launcher.class).setAction(Intent.ACTION_MAIN)
-                        .addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
+                && HomeEntry.open(this)) {
             finish();
             return;
         }
@@ -75,8 +73,7 @@ public final class SetupActivity extends Activity {
                 return;
             }
         }
-        if (open(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
+        if (HomeEntry.open(this)) {
             finish();
         } else {
             openSettings();

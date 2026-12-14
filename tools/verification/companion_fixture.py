@@ -207,16 +207,43 @@ def verified_device(serial, apk):
     return device
 
 
+def run_missing_renderer(device):
+    try:
+        from companion_missing_renderer import run
+        run(device)
+    except Exception as error:
+        # The adapter hides raw output. Accept only its known synthetic stages as diagnostics.
+        prefix = "Missing-renderer fixture blocked at "
+        known_stages = {
+            "missing-renderer-open-settings", "missing-renderer-omit",
+            "missing-renderer-workspace", "missing-renderer-navigate",
+            "missing-renderer-restore", "missing-renderer-restored-teal",
+        }
+        stage = error.args[0].removeprefix(prefix) if (
+            type(error) is ValueError and len(error.args) == 1
+            and isinstance(error.args[0], str) and error.args[0].startswith(prefix)
+        ) else ""
+        if stage not in known_stages:
+            stage = "execution-or-evidence"
+        print("BLOCKED candidate-only missing-renderer at " + stage, file=sys.stderr)
+        return 2
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--case", choices=("companion", "companion-missing-renderer"),
+                        default="companion")
     args = parser.parse_args()
     try:
         device = verified_device(args.serial, args.apk)
         if args.verify_only:
             return 0
+        if args.case == "companion-missing-renderer":
+            return run_missing_renderer(device)
         journey = Journey(device)
     except Exception:
         print("BLOCKED candidate-only companion fixture at isolate-and-verify", file=sys.stderr)

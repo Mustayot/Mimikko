@@ -278,8 +278,11 @@ public final class FirstRun {
     }
 
     private Button navigation(Context context, boolean back) {
-        Button button = button(context, back ? R.string.guide_back : R.string.guide_next,
-                back ? this::previous : this::advance);
+        GuideClickGate gate = new GuideClickGate();
+        Runnable action = back ? this::previous : this::advance;
+        Button button = button(context, back ? R.string.guide_back : R.string.guide_next, () -> {
+            if (!busy() && gate.accept(SystemClock.uptimeMillis())) action.run();
+        });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
         // on one side only. The original arrow and label images are not included.
         button.setBackground(null);

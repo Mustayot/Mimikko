@@ -27,3 +27,8 @@ interception, renderer preparation, original variant behavior, official timing
 or a working default-Home role transition. The existing original comparison and
 required gates are unchanged. A failed or unrun fixture pass cannot establish
 runtime behavior. See [product runtime evidence](build-and-test.md#product-runtime-evidence).
+
+## Sources
+
+- [Candidate-only verifier](../../tools/verification/companion_fixture.py) and [host rejection controls](../../tests/ci/test_companion_fixture.py).
+- [Candidate-only workflow](../../.github/workflows/companion-fixture.yml) and [classic replay isolation policy](classic-replay.md#automated-comparison).

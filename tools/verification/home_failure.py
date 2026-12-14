@@ -6,8 +6,19 @@ import sys
 
 
 PREPARE = re.compile(r"\bprepare_home\.py\b")
+FETCH_REASON_LABELS = {
+    "timeout": "timeout",
+    "dns": "name resolution",
+    "http-retryable": "retry-eligible HTTP status",
+    "http-other": "other HTTP status",
+    "tls": "TLS failure",
+    "incomplete-response": "incomplete response",
+    "connection": "connection failure",
+    "unclassified": "unclassified retrieval failure",
+}
 INPUT_FETCH = re.compile(r"^(?:[a-zA-Z_]\w*\.)*PinnedInputFetchError: "
-                         r"(Gradle wrapper JAR|nano compiler|Launcher3 source archive)\s*$")
+                         r"(Gradle wrapper JAR|nano compiler|Launcher3 source archive)"
+                         rf"(?:; reason=({'|'.join(FETCH_REASON_LABELS)}))?\s*$")
 INPUT_FETCH_CATEGORIES = {
     "Gradle wrapper JAR": "pinned Gradle wrapper JAR retrieval",
     "nano compiler": "pinned nano compiler retrieval",
@@ -33,6 +44,43 @@ TASK_CATEGORIES = {
 }
 
 
+# These markers only refine the old unknown case. A timeout alone does not
+# identify a Gradle request, and the build duration is never a diagnostic.
+GRADLE_MARKERS = (
+    ("prepared", re.compile(r"^Verified Launcher3 source and generated three nano schemas\.$")),
+    ("http", re.compile(r"Could not (?:GET|HEAD) '")),
+    ("status", re.compile(r"Received status code [0-9]{3} from server:")),
+    ("timeout", re.compile(r"(?:Read|Connect(?:ion)?) timed out|SocketTimeoutException")),
+    ("resolve", re.compile(r"Could not resolve all (?:files|dependencies|artifacts) for ")),
+    ("plugin", re.compile(r"Plugin \[[^\]]*\] was not found in any of the following sources:")),
+    ("daemon", re.compile(r"Gradle build daemon disappeared unexpectedly")),
+    ("memory", re.compile(r"java\.lang\.OutOfMemoryError")),
+    ("storage", re.compile(r"No space left on device")),
+)
+
+
+def gradle_hint(matches):
+    if "storage" in matches:
+        return "storage space error"
+    if "memory" in matches:
+        return "JVM out of memory"
+    if "daemon" in matches:
+        return "Gradle daemon disappeared"
+    if "http" in matches:
+        if "status" in matches:
+            return "Gradle HTTP status failure"
+        if "timeout" in matches:
+            return "Gradle HTTP request failure and timeout markers"
+        return "Gradle HTTP request failure"
+    if "plugin" in matches:
+        return "Gradle plugin resolution"
+    if "resolve" in matches:
+        return "Gradle dependency resolution"
+    if "prepared" in matches:
+        return "input preparation completed; no recognized Gradle failure marker"
+    return "no recognized failure marker; reproduce locally for the full diagnostic"
+
+
 def classify(lines, stage):
     """Classify markers, not root causes. All returned strings are hard-coded."""
     matches = set()
@@ -41,12 +89,16 @@ def classify(lines, stage):
     markers = (
         ("prepare", PREPARE), ("inputs", INPUT_VALIDATION), ("patch", PATCH),
         ("network", NETWORK), ("wrapper", WRAPPER), ("deps", DEPENDENCIES), ("sdk", SDK),
+        *GRADLE_MARKERS,
     )
     for line in lines:
         matches.update(label for label, pattern in markers if pattern.search(line))
         fetch = INPUT_FETCH.match(line)
         if fetch:
             fetch_category = INPUT_FETCH_CATEGORIES[fetch.group(1)]
+            reason = FETCH_REASON_LABELS.get(fetch.group(2))
+            if reason:
+                fetch_category += f" (terminal reason: {reason})"
         task = TASK.match(line)
         if task:
             task_category = TASK_CATEGORIES.get(task.group(1), "Android app task")
@@ -73,7 +125,7 @@ def classify(lines, stage):
                 if "network" in matches else "Gradle wrapper bootstrap")
     if "sdk" in matches:
         return "Android SDK prerequisites"
-    return "no recognized failure marker; reproduce locally for the full diagnostic"
+    return gradle_hint(matches)
 
 
 def main(args):

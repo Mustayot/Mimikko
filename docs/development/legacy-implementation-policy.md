@@ -112,7 +112,7 @@ The [patched lineage](../research/version-lineage.md) ends at v19. Rebuild it fo
 
 ## 7. Companion material and current tracking
 
-ADR 0009 tracks the character bundle, ten native libraries, baseline APK, official samples and framework input in the private working copy. A normal clone does not require staging these inputs. Restore a missing input from the tracked revision first; the optional staging mode is for older or incomplete checkouts. The source reconstruction proceeds separately under ADR 0012. No new numbered legacy patches or public distribution are authorized.
+ADR 0009 tracks the character bundle, ten native libraries, baseline APK, official samples and framework input in the public working repository. A normal clone does not require staging these inputs. Restore a missing input from the tracked revision first; the optional staging mode is for older or incomplete checkouts. The source reconstruction proceeds separately under ADR 0012. No new numbered legacy patches are authorized. Apply ADR 0009 to tracking and third-party distribution separately.
 
 ## Sources
 

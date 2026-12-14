@@ -2,10 +2,12 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.os.SystemClock;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
@@ -25,6 +27,7 @@ final class SquareCropView extends View {
     private SquareCrop crop;
     private AlertDialog adjustments;
     private final SquareCrop.Drag drag = new SquareCrop.Drag();
+    private boolean trackingInput;
 
     static AlertDialog open(Activity owner, Bitmap image, Consumer<Bitmap> apply,
             Consumer<AlertDialog> dismissed) {
@@ -133,9 +136,40 @@ final class SquareCropView extends View {
         canvas.drawRect(l, t, l + size, t + size, overlay);
     }
 
+    @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        if (oldWidth > 0 && oldHeight > 0) cancelInput();
+    }
+
+    @Override protected void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        cancelInput();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        cancelInput();
+        super.onDetachedFromWindow();
+    }
+
+    private void cancelInput() {
+        // The crop lives in source coordinates; only the old viewport's gesture is invalid.
+        trackingInput = false;
+        drag.reset();
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        try {
+            taps.onTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
+        }
+    }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) trackingInput = true;
+        if (!trackingInput) return true;
         taps.onTouchEvent(event);
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) trackingInput = false;
         int count = event.getPointerCount();
         if (action != MotionEvent.ACTION_MOVE) drag.reset();
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL

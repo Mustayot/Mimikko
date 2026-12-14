@@ -79,7 +79,9 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name="com.android.launcher3.PhotoActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize"
             android:exported="false"
+            android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <receiver
             android:name="org.mimikko.launcher.planner.ReminderReceiver"

@@ -106,12 +106,22 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 | Key | L3 branch [verified] | Compare independently |
 | --- | --- | --- |
 | P6.edit | Eligible workspace long press requests overview and haptic feedback; hardware Menu path excludes 1000 and −1001 from its overview request | Ordinary blank area, icon drag, special pages and edit mode |
-| P6.pinch | Extra two-pointer interception with touch slop excludes negative next-page IDs and 1000. Separate touch handler requests overview below 0.7 distance ratio in normal state off service; above 2.5 requests workspace from overview | Threshold equality and either side; do not infer that all pinch events bypass the companion |
+| P6.pinch | Extra two-pointer interception with touch slop excludes negative next-page IDs and 1000. Separate touch handler requests overview below 0.7 distance ratio in normal state off service; above 2.5 requests workspace from overview | [PROVISIONAL candidate path and remaining checks](#p6-pinch-to-overview) |
 | P6.fling | Resize and drag checks precede quick-menu controller in DragLayer; controller rejects service page. Move requires one pointer, vertical travel over 25 dp, absolute vertical speed over density-scaled 400 per second and horizontal travel below half vertical | Slow, diagonal, two-pointer, interrupted stream and open floating view. Test UP and CANCEL separately: same terminal branch |
 | P6.direction | Up maps to callback 0 then slot 2; down to 1 then slot 3. Both slots registered on the same menu manager; an already visible layer can receive dismissal instead | Both directions, opposite direction to dismiss, repeat during opening |
 | P6.type | Type read fallback 1 selects **shortcut**, otherwise **quick menu**; registration rechecked on resume | Switch via M167, return and reopen; do not equate a settings fallback with an observed selection |
 | P6.back | After guide-task check, gesture layer offers Back to the showing manager before dismissal; shortcut modes 2 and 3 handle Back separately | Nested edit, item selection, normal menu, drag and floating view; compare order and single activation |
 | P6.top | Help and system settings actions, Home selection and deletion; vertical slide/fade 200 ms with 56 dp fallback offset on show | Compare actual height, edit visibility, cancel and return to selected page |
+
+### P6 pinch to overview
+
+[verified, source] [MimikkoWorkspace Smali](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.smali) lines 1900–2038 and 2074–2206 are separate paths. Idle interception uses the strict absolute touch-slop boundary and excludes negative IDs and the companion ID 1000. Direct touch uses the Euclidean span captured at the second pointer down, strict ratio **below 0.7** for normal-to-overview off service, and **above 2.5** for overview-to-normal.
+
+[PROVISIONAL] The candidate disables the older Launcher3 interactive scale/velocity animation in the regular variant and uses the existing animated Overview and Home entry points from Workspace on the crossing move. A settled companion's child keeps its own gesture; Workspace itself can use the direct-touch branch. The candidate also rejects transient and service pages, stale or replaced pointers and competing gestures. Like the pinned stock path, it disables pinch whenever Android reports accessibility enabled, not only during touch exploration. Long-press Overview and Back remain available; compare actual accessibility behavior on matched profiles. No layout or preferences are written by the recognizer.
+
+[unverified] Android and paired official 2.7.6 NOT_RUN. Compare the strict boundaries, sub-slop direct touches, companion/blank cells, open floating surfaces, drag, Notes edge/peek, rotation, RTL, interrupted gestures and the transition frames on matched isolated profiles. Exact L1 defaults UNKNOWN. Classic replay M46 covers icon entry, Back, second launch and cold reopen; it does not send a two-finger Home gesture.
+
+### Separate bottom panel
 
 [verified] P6.panel is a different surface. The bottom pager is centered at the bottom, 200 dp high with bottom inset margin; translation resource 24 dp. Child entrance uses 150 ms with index × 30 ms delay; exit uses 60 ms with (count − index) × 15 ms delay. The presenter configures three columns and six items per page. [unverified] Exact opening gesture and visible ordering remain to be captured; neither vertical direction above proves entry to this panel.
 

@@ -37,7 +37,7 @@ def frame(*colors):
 
 
 class AVD:
-    def __init__(self, persist=True, ambiguous=False):
+    def __init__(self, persist=True, ambiguous=False, capitalize=False):
         self.screen = "guide"
         self.checked = False
         self.plum = frame(fixture.PLUM)
@@ -45,6 +45,7 @@ class AVD:
         self.persist = persist
         self.ambiguous = ambiguous
         self.events = []
+        self.guide_label = fixture.SKIP.upper() if capitalize else fixture.SKIP
 
     def act(self, package, action):
         assert package == fixture.PACKAGE
@@ -55,7 +56,8 @@ class AVD:
 
     def ui(self):
         if self.screen == "guide":
-            return xml({"text": fixture.SKIP, "bounds": "[100,1600][900,1700]",
+            return xml({"text": self.guide_label, "class": "android.widget.Button",
+                        "bounds": "[100,1600][900,1700]",
                         "enabled": "true", "clickable": "true"})
         if self.screen == "home":
             return xml(FIGURE)
@@ -100,6 +102,20 @@ class FixtureControls(unittest.TestCase):
         fixture.Journey(avd).replay()
         self.assertEqual(avd.events, ["icon", "offline-home", "services", "toggle", "choose-teal",
                                       "return", "cold", "offline-home"])
+
+    def test_capitalized_android_button_reaches_home_on_both_icon_entries(self):
+        avd = AVD(capitalize=True)
+        fixture.Journey(avd).replay()
+        self.assertEqual(avd.events.count("offline-home"), 2)
+        self.assertEqual(avd.events[-2:], ["cold", "offline-home"])
+
+    def test_offline_label_does_not_match_other_windows_or_non_button_text(self):
+        button = {"class": "android.widget.Button", "text": fixture.SKIP.upper(),
+                  "enabled": "true", "clickable": "true"}
+        for node in [{"class": "android.widget.TextView"}, {"enabled": "false"},
+                     {"package": "org.example.fixture"}, {"text": "GO TO HOME"}]:
+            with self.subTest(node=node):
+                self.assertIsNone(fixture.Journey.offline_button(xml({**button, **node})))
 
     def test_checked_preference_does_not_pass_if_figure_does_not_change(self):
         avd = AVD()

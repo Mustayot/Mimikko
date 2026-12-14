@@ -11,7 +11,8 @@ do not run this procedure on a personal device.
 
 The [verifier](../../tools/verification/companion_fixture.py) invokes the ordinary
 launcher icon intent. If the guide is visible, it uses its explicit
-**Use Home without the assistant** action. It never advances past consent or
+**Use Home without the assistant** action. Identify the candidate-owned Android
+button by the exact label or its Material all-caps presentation. It never advances past consent or
 writes setup readiness. It checks the initial plum figure, swipes to the services
 page, opens fixture settings and selects **Teal feathers**. After returning to the
 character page, it verifies the expected color in a real screenshot. It
@@ -32,3 +33,4 @@ runtime behavior. See [product runtime evidence](build-and-test.md#product-runti
 
 - [Candidate-only verifier](../../tools/verification/companion_fixture.py) and [host rejection controls](../../tests/ci/test_companion_fixture.py).
 - [Candidate-only workflow](../../.github/workflows/companion-fixture.yml) and [classic replay isolation policy](classic-replay.md#automated-comparison).
+- [Android 9 Material button text appearance](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/core/res/res/values/styles_material.xml#L2552-L2561) and [accessibility text transformation](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-9.0.0_r1/core/java/android/widget/TextView.java#L10386-L10392).

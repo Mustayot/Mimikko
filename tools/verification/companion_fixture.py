@@ -47,6 +47,12 @@ def clickable(node):
     return node is not None and node.get("enabled") == "true" and node.get("clickable") == "true"
 
 
+def offline_home_control(node):
+    # Android Material buttons expose displayed text (including all-caps) to UIAutomator.
+    return (clickable(node) and node.get("class") == "android.widget.Button"
+            and node.get("text") in (SKIP, SKIP.upper()))
+
+
 def color_visible(png, figure, wanted):
     left, top, right, bottom = bounds(figure)
     # Restrict evidence to the middle of the figure view, away from launcher chrome.
@@ -100,16 +106,21 @@ class Journey:
 
     @staticmethod
     def offline_button(root):
-        return owned(root, lambda node: node.get("text") == SKIP and clickable(node))
+        return owned(root, offline_home_control)
 
     def enter(self, cold):
         self.device.act(PACKAGE, ["cold" if cold else "icon"])
+        entry_stage = self.stage
+        self.stage = entry_stage + "-guide-or-home"
+
         def reachable(root):
             skip = self.offline_button(root)
             return skip if skip is not None else self.figure(root)
         opened = self.wait_for(reachable)
-        if opened.get("text") == SKIP:
+        if offline_home_control(opened):
+            self.stage = entry_stage + "-offline-button"
             self.tap(opened)
+        self.stage = entry_stage
 
     def verify_color(self, wanted):
         def observed(root):

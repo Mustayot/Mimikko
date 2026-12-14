@@ -57,6 +57,58 @@ public class LocalBackupShelfTest {
         assertThrows(IOException.class, () -> shelf().read("Layout.shed"));
     }
 
+    @Test public void intactAndDamagedRecordsHaveIndependentRemovalPaths() throws IOException {
+        save("Broken", DesktopSnapshot.HOME);
+        save("Retain", DesktopSnapshot.HOME);
+        Path dir = folder.getRoot().toPath().resolve("local_backups");
+        Files.write(dir.resolve("Broken.mmd"), new byte[]{0, 1});
+        LocalBackupShelf.Entry damaged = record("Broken.mmd");
+        LocalBackupShelf.Entry intact = record("Retain.mmd");
+        assertFalse(shelf().isRestorable(damaged));
+        assertTrue(shelf().isRestorable(intact));
+        shelf().remove(damaged);
+        assertEquals(Arrays.asList("Retain.mmd"), shelf().list());
+        assertTrue(shelf().isRestorable(record("Retain.mmd")));
+        assertThrows(IOException.class, () -> shelf().remove(damaged));
+    }
+
+    @Test public void staleSelectionDoesNotRemoveReplacementOrModifiedRecord() throws IOException {
+        save("Layout", DesktopSnapshot.HOME);
+        LocalBackupShelf.Entry old = record("Layout.mmd");
+        shelf().remove(old);
+        save("Layout", DesktopSnapshot.SETTINGS);
+        assertThrows(IOException.class, () -> shelf().remove(old));
+        assertEquals(DesktopSnapshot.SETTINGS, shelf().read("Layout.mmd").sections);
+
+        LocalBackupShelf.Entry beforeModification = record("Layout.mmd");
+        Path path = folder.getRoot().toPath().resolve("local_backups/Layout.mmd");
+        Files.write(path, new byte[]{0});
+        assertThrows(IOException.class, () -> shelf().remove(beforeModification));
+        assertTrue(Files.exists(path));
+    }
+
+    @Test public void recordFromAnotherShelfOrMissingFileCannotBeRemoved() throws IOException {
+        save("Layout", DesktopSnapshot.HOME);
+        LocalBackupShelf.Entry original = record("Layout.mmd");
+        LocalBackupShelf another = new LocalBackupShelf(folder.newFolder());
+        LocalBackupRequest request = new LocalBackupRequest("Layout", DesktopSnapshot.HOME);
+        another.save(request, new DesktopSnapshot(0, false).select(DesktopSnapshot.HOME));
+        assertThrows(IOException.class, () -> another.remove(original));
+        assertEquals(Arrays.asList("Layout.mmd"), another.list());
+        LocalBackupShelf.Entry current = record("Layout.mmd");
+        Files.move(folder.getRoot().toPath().resolve("local_backups/Layout.mmd"),
+                folder.getRoot().toPath().resolve("outside.mmd"));
+        assertThrows(IOException.class, () -> shelf().remove(current));
+        assertTrue(Files.exists(folder.getRoot().toPath().resolve("outside.mmd")));
+    }
+
+    private LocalBackupShelf.Entry record(String name) throws IOException {
+        for (LocalBackupShelf.Entry entry : shelf().entries()) {
+            if (entry.name.equals(name)) return entry;
+        }
+        throw new AssertionError("Missing synthetic backup: " + name);
+    }
+
     @Test public void roleAndShapeMustBeConsistentBeforeWriting() throws IOException {
         LocalBackupRequest request = new LocalBackupRequest("No partial", DesktopSnapshot.HOME);
         DesktopSnapshot bogus = new DesktopSnapshot(0, false);

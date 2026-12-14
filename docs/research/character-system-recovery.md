@@ -307,9 +307,32 @@ records, filters out empty results and finally calls
 The hit test itself is a per-part bounding-box test over the part's vertex array:
 `framework/c.a(String partName, float x, float y)` (line 311) resolves
 `ALive2DModel.mK(partName)` to a part index, fetches its vertex array `qT(index)` and
-compares against the canvas rectangle `[verified]`. `HitArea` carries three values — an
-`int action` (`TAP = 1`, second constant `2`), a `String actionName` and a `String`
-name returned by `XX()` (`framework/a.smali:7-45`) `[verified]`.
+forms an inclusive rectangle around those vertices, seeding minima at the canvas
+dimensions and maxima at zero `[verified]`. This is not a polygon test and not a
+clip to the canvas. `HitArea` carries an `int action` (`TAP = 1`, flick = `2`),
+a `String actionName` and an area ID returned by `XX()`
+(`framework/a.smali:7-45`) `[verified]`. The [descriptor reader](../../reference/source/com/mimikko/live2d/framework/e.java#L17)
+keeps the order of the `hitareas` array. `aud.y` returns the first geometry hit in
+that order. The manager checks the gesture **after** selecting that region;
+an overlapping later region is not a fallback for a gesture mismatch.
+
+[provisional] [ClassicHitAreas](../../app/src/main/java/org/mimikko/launcher/companion/ClassicHitAreas.java)
+recovers that read-only decision for one immutable frame. A qualified backend
+must take its ordered geometry and inverse transform from the same rendered
+frame and convert before querying. This code does not recognize gestures,
+choose a transform, attach to Home or request playback. Invalid geometry
+is unavailable; non-finite points or unknown input gesture codes are ignored.
+A containing region with an unrecognized action discriminator or no action
+still masks later overlaps. No screen-space dimensions or gesture thresholds
+are inferred.
+
+[Host comparison](../../tests/ci/test_classic_hit_recovery.py) pins and runs
+the L3 bounds and manager dispatch methods with synthetic vertices and a known
+inverse transform. The intervening hit-order scan is ported against pinned
+Smali, not executed as original DEX. C1–C9 / M127 hit regions, transform behavior,
+gestures and timing on official L1 and candidate Android are NOT_RUN. The
+paired tap/flick/overlap and workspace interception cases remain open under
+[#11](https://github.com/Mustayot/Mimikko/issues/11).
 
 ### 3.2 Motions
 

@@ -25,22 +25,22 @@ final class FolderDialogs {
         if (!opened.current(source)) throw new Planner.StaleEdit();
         String rename = activity.getString(R.string.book_folder_rename);
         String moveLabel = activity.getString(R.string.book_folder_move);
-        boolean empty = planner.childCount(source.id) == 0;
-        String[] items = empty ? new String[]{rename, moveLabel, activity.getString(R.string.plan_delete)}
-                : new String[]{rename, moveLabel};
+        String[] items = {rename, moveLabel, activity.getString(R.string.plan_delete)};
         actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
                 .setItems(items, (dialog, which) -> actions.guard(() -> {
                     if (which == 0) name(source.parent, source);
                     else if (which == 1) move.run();
-                    else if (which == 2 && empty) confirmDelete(opened, source);
+                    else if (which == 2) confirmDelete(opened, source);
                 })).setNegativeButton(android.R.string.cancel, null).create());
     }
 
     private void confirmDelete(FolderIndex opened, FolderIndex.Folder source) {
+        FolderStore.Deletion deletion = planner.prepareFolderDeletion(opened, source);
         actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
-                .setMessage(R.string.book_folder_confirm)
+                .setMessage(deletion.hasContents()
+                        ? R.string.book_folder_confirm_contents : R.string.book_folder_confirm)
                 .setPositiveButton(R.string.plan_delete,
-                        (d, i) -> actions.guard(() -> planner.deleteEmptyFolder(opened, source)))
+                        (d, i) -> actions.guard(() -> planner.deleteFolder(deletion)))
                 .setNegativeButton(android.R.string.cancel, null).create());
     }
 

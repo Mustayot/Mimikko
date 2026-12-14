@@ -1,6 +1,8 @@
 package org.mimikko.launcher.planner;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -74,6 +76,21 @@ final class FolderIndex {
             if (id == ancestor) return true;
         }
         return false;
+    }
+
+    List<Folder> subtree(int source) {
+        get(source);  // Only actual user folders, never a preset or search result root.
+        List<Folder> result = new ArrayList<>();
+        for (Folder row : folders.values()) {
+            if (inside(row.id, source)) result.add(row);
+        }
+        return result;
+    }
+
+    boolean unchangedSubtree(FolderIndex previous, int source) {
+        List<Folder> expected = previous.subtree(source);
+        return contains(source) && subtree(source).size() == expected.size()
+                && expected.stream().allMatch(this::current);
     }
 
     boolean canMove(int source, int destination) {

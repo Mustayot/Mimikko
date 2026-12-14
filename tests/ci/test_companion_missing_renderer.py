@@ -1,8 +1,10 @@
 """Host contract for the optional missing-renderer journey, not Android evidence."""
 
 from contextlib import redirect_stdout
-from io import StringIO
+from io import BytesIO, StringIO
 import unittest
+
+from PIL import Image
 
 from test_companion_fixture import AVD, FIGURE, control, fixture, frame, xml
 
@@ -15,12 +17,13 @@ class MissingAVD(AVD):
         self.omitted = False
         self.failure = failure
         self.absent = frame()
+        self.workspace_bounds = "[0,0][1080,1920]"
         self.transitions = []
 
     def ui(self):
         if self.screen == "home" and self.omitted:
             workspace = {"resource-id": fixture.PACKAGE + ":id/workspace", "enabled": "true",
-                         "bounds": "[0,0][1080,1920]"}
+                         "bounds": self.workspace_bounds}
             if self.failure == "wrong-owner":
                 workspace["package"] = "org.example.fixture"
             return xml(workspace, FIGURE) if self.failure == "figure-node" else xml(workspace)
@@ -85,6 +88,48 @@ class MissingRendererControls(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, r"blocked at missing-renderer-workspace$"):
                     missing.run(avd)
                 self.assertNotIn("restore", avd.transitions)
+
+    @staticmethod
+    def png(image, **options):
+        output = BytesIO()
+        image.save(output, "PNG", **options)
+        return output.getvalue()
+
+    def test_transparent_or_translucent_sample_cannot_count_as_missing(self):
+        transparent = Image.new("RGBA", fixture.SIZE, (255, 255, 255, 0))
+        partial = Image.new("RGBA", fixture.SIZE, (255, 255, 255, 255))
+        partial.putpixel((540, 960), (255, 255, 255, 254))
+        palette = Image.new("P", fixture.SIZE, 0)
+        palette.putpalette([255] * 768)
+        for name, png in (("RGBA transparent", self.png(transparent)),
+                          ("RGBA translucent pixel", self.png(partial)),
+                          ("indexed transparent", self.png(palette, transparency=0)),
+                          ("indexed translucent", self.png(palette, transparency=bytes([128])))):
+            with self.subTest(mode=name), redirect_stdout(StringIO()):
+                avd = MissingAVD()
+                avd.absent = png
+                with self.assertRaisesRegex(ValueError, r"blocked at missing-renderer-workspace$"):
+                    missing.run(avd)
+                self.assertNotIn("navigate-while-absent", avd.transitions)
+
+    def test_workspace_must_contain_the_entire_prior_sample(self):
+        for area in ("[0,0][1,1]", "[270,480][809,1440]"):
+            with self.subTest(workspace=area), redirect_stdout(StringIO()):
+                avd = MissingAVD()
+                avd.workspace_bounds = area
+                with self.assertRaisesRegex(ValueError, r"blocked at missing-renderer-workspace$"):
+                    missing.run(avd)
+                self.assertNotIn("navigate-while-absent", avd.transitions)
+
+    def test_opaque_sample_exactly_contained_in_workspace_is_valid(self):
+        avd = MissingAVD()
+        avd.workspace_bounds = "[270,480][810,1440]"
+        image = Image.new("RGBA", fixture.SIZE, (255, 255, 255, 0))
+        image.paste((255, 255, 255, 255), (270, 480, 810, 1440))
+        avd.absent = self.png(image)
+        with redirect_stdout(StringIO()):
+            self.assertIsNone(missing.run(avd))
+        self.assertIn("restore", avd.transitions)
 
     def test_absent_figure_alone_does_not_prove_workspace_navigation(self):
         avd = MissingAVD("navigation")

@@ -43,10 +43,16 @@ class MissingRendererJourney(Journey):
             if (workspace is None or workspace.get("enabled") != "true"
                     or resource(root, "bird_return") is not None or self.figure(root) is not None):
                 return None
-            bounds(workspace)
+            wl, wt, wr, wb = bounds(workspace)
+            if not (wl <= crop[0] < crop[2] <= wr and wt <= crop[1] < crop[3] <= wb):
+                return None
             with Image.open(BytesIO(self.device.run("exec-out", "screencap", "-p"))) as image:
                 require(image.size == SIZE, "Unexpected frame size")
-                sample = image.crop(crop).convert("RGB")
+                # Decode palette/channel transparency before sampling. Transparent pixels do
+                # not show that the Workspace replaced the previously visible figure.
+                rgba = image.convert("RGBA").crop(crop)
+                require(rgba.getchannel("A").getextrema() == (255, 255), "Nonopaque Workspace sample")
+                sample = rgba.convert("RGB")
                 histogram = {rgb: count for count, rgb in sample.getcolors(sample.width * sample.height)}
             if any(histogram.get(color, 0) >= MIN_SOLID_PIXELS for color in (PLUM, TEAL)):
                 return None

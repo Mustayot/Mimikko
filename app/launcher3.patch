@@ -2150,7 +2150,7 @@ index b6876f6..7000ddd 100644
 -        return true;
 +        return context.getSystemService(WallpaperManager.class).isSetWallpaperAllowed();
 diff --git a/src/com/android/launcher3/Workspace.java b/src/com/android/launcher3/Workspace.java
-index 37ee6d7..51b71c3 100644
+index 37ee6d7..39fce91 100644
 --- a/src/com/android/launcher3/Workspace.java
 +++ b/src/com/android/launcher3/Workspace.java
 @@ -16,0 +17 @@
@@ -2181,19 +2181,28 @@ index 37ee6d7..51b71c3 100644
 +    int getDefaultPage() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).defaultIndex(
 +                this::getPageIndexForScreenId, numCustomPages());
-@@ -772 +781 @@ public class Workspace extends PagedView
+@@ -759,0 +769,4 @@ public class Workspace extends PagedView
++    private long preferredHomeForPrune() {
++        return new HomePageChoice(mLauncher.getSharedPrefs()).preferred();
++    }
++
+@@ -772 +785,2 @@ public class Workspace extends PagedView
 -            if (indexOfChild(cl) == getChildCount() - 1) {
-+            if (indexOfChild(cl) == getChildCount() - 1 && !HomePages.reserved(getIdForScreen(cl))) {
-@@ -777 +786 @@ public class Workspace extends PagedView
++            if (indexOfChild(cl) == getChildCount() - 1
++                    && !HomePages.keepWhenEmpty(getIdForScreen(cl), preferredHomeForPrune())) {
+@@ -777 +791 @@ public class Workspace extends PagedView
 -        // If this is the last item on the final screen
-+        // Only an ordinary final screen can be recycled when its last item moves.
-@@ -803 +812 @@ public class Workspace extends PagedView
++        // A protected final page cannot be recycled when its last item moves.
+@@ -803 +817 @@ public class Workspace extends PagedView
 -        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
-+        if (HomePages.reserved(finalScreenId)) return;
-@@ -981 +990 @@ public class Workspace extends PagedView
++        if (HomePages.keepWhenEmpty(finalScreenId, preferredHomeForPrune())) return;
+@@ -974,0 +989 @@ public class Workspace extends PagedView
++        long preferredHome = preferredHomeForPrune();
+@@ -980,2 +995 @@ public class Workspace extends PagedView
+-            // FIRST_SCREEN_ID can never be removed.
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
-+            if (!HomePages.reserved(id)
-@@ -1147,0 +1157,7 @@ public class Workspace extends PagedView
++            if (!HomePages.keepWhenEmpty(id, preferredHome)
+@@ -1147,0 +1162,7 @@ public class Workspace extends PagedView
 +    public boolean isCompanionPageSettled() {
 +        return mState == State.NORMAL && !mIsSwitchingState && !isPageInTransition()
 +                && !mLauncher.isAllAppsVisible() && !mLauncher.mAllAppsController.isTransitioning()
@@ -2201,7 +2210,7 @@ index 37ee6d7..51b71c3 100644
 +                && getScreenIdForPageIndex(getCurrentPage()) == HomePages.COMPANION;
 +    }
 +
-@@ -1171,0 +1188,113 @@ public class Workspace extends PagedView
+@@ -1171,0 +1193,113 @@ public class Workspace extends PagedView
 +    @Override
 +    public boolean dispatchTouchEvent(MotionEvent event) {
 +        final int action = event.getActionMasked();
@@ -2315,25 +2324,25 @@ index 37ee6d7..51b71c3 100644
 +        return mOverviewPinch.isCaptured();
 +    }
 +
-@@ -1173,0 +1303 @@ public class Workspace extends PagedView
+@@ -1173,0 +1308 @@ public class Workspace extends PagedView
 +        if (updateOverviewPinch(ev, false)) return true;
-@@ -1184 +1314,2 @@ public class Workspace extends PagedView
+@@ -1184 +1319,2 @@ public class Workspace extends PagedView
 -                if (currentPage != null) {
 +                // Do not turn a child action into a second wallpaper command.
 +                if (currentPage != null && !HomePages.reserved(getIdForScreen(currentPage))) {
-@@ -1285,0 +1417 @@ public class Workspace extends PagedView
+@@ -1285,0 +1422 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1419 @@ public class Workspace extends PagedView
+@@ -1286,0 +1424 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1469,0 +1603,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +1608,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +1606 @@ public class Workspace extends PagedView
+@@ -1470,0 +1611 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +1680,2 @@ public class Workspace extends PagedView
+@@ -1543,0 +1685,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1610,0 +1749,31 @@ public class Workspace extends PagedView
+@@ -1610,0 +1754,31 @@ public class Workspace extends PagedView
 +    @Override
 +    protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
 +            TimeInterpolator interpolator) {
@@ -2365,26 +2374,26 @@ index 37ee6d7..51b71c3 100644
 +        super.dispatchDraw(canvas);
 +    }
 +
-@@ -1683,0 +1853 @@ public class Workspace extends PagedView
+@@ -1683,0 +1858 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +1902,2 @@ public class Workspace extends PagedView
+@@ -1731,0 +1907,2 @@ public class Workspace extends PagedView
 +        mOverviewPinch.reset();
 +        mPageEffects.reset();
-@@ -1736,0 +1909 @@ public class Workspace extends PagedView
+@@ -1736,0 +1914 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1741,0 +1915 @@ public class Workspace extends PagedView
+@@ -1741,0 +1920 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1977,0 +2152 @@ public class Workspace extends PagedView
+@@ -1977,0 +2157 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -2194 +2369,4 @@ public class Workspace extends PagedView
+@@ -2194 +2374,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2386 @@ public class Workspace extends PagedView
+@@ -2207,0 +2391 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
-@@ -2260,3 +2439,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +2444,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -2397,7 +2406,7 @@ index 37ee6d7..51b71c3 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2420,0 +2606,17 @@ public class Workspace extends PagedView
+@@ -2420,0 +2611,17 @@ public class Workspace extends PagedView
 +    /** Only drawer copies, never a move of a shortcut already on Home. */
 +    public boolean alreadyPinned(ItemInfo candidate) {
 +        if (!(candidate instanceof AppInfo)) return false;
@@ -2415,12 +2424,12 @@ index 37ee6d7..51b71c3 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +2624,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +2629,4 @@ public class Workspace extends PagedView
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -3202,3 +3408,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +3413,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -2435,7 +2444,7 @@ index 37ee6d7..51b71c3 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3239,4 +3452,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +3457,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;
@@ -3248,32 +3257,33 @@ index b7a6b68..74147f4 100644
 -                    callbacks.bindScreens(orderedScreenIds);
 +                    callbacks.bindScreens(orderedScreenIds, bindPage.revealScreenId);
 diff --git a/src/com/android/launcher3/model/LoaderTask.java b/src/com/android/launcher3/model/LoaderTask.java
-index 4756edc..1c78914 100644
+index 4756edc..d3f0385 100644
 --- a/src/com/android/launcher3/model/LoaderTask.java
 +++ b/src/com/android/launcher3/model/LoaderTask.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -18,0 +20,2 @@ package com.android.launcher3.model;
+@@ -18,0 +20,3 @@ package com.android.launcher3.model;
++import org.mimikko.launcher.HomePageChoice;
 +import org.mimikko.launcher.companion.HomePages;
 +
-@@ -24 +26,0 @@ import android.content.Intent;
+@@ -24 +27,0 @@ import android.content.Intent;
 -import android.content.IntentFilter;
-@@ -28 +30 @@ import android.graphics.Bitmap;
+@@ -28 +31 @@ import android.graphics.Bitmap;
 -import android.os.Handler;
 +import android.os.Bundle;
-@@ -50 +51,0 @@ import com.android.launcher3.Utilities;
+@@ -50 +52,0 @@ import com.android.launcher3.Utilities;
 -import com.android.launcher3.compat.AppWidgetManagerCompat;
-@@ -59,2 +59,0 @@ import com.android.launcher3.graphics.LauncherIcons;
+@@ -59,2 +60,0 @@ import com.android.launcher3.graphics.LauncherIcons;
 -import com.android.launcher3.logging.FileLog;
 -import com.android.launcher3.provider.ImportDataTask;
-@@ -66,2 +64,0 @@ import com.android.launcher3.util.LooperIdleLock;
+@@ -66,2 +65,0 @@ import com.android.launcher3.util.LooperIdleLock;
 -import com.android.launcher3.util.ManagedProfileHeuristic;
 -import com.android.launcher3.util.MultiHashMap;
-@@ -100 +96,0 @@ public class LoaderTask implements Runnable {
+@@ -100 +97,0 @@ public class LoaderTask implements Runnable {
 -    private final AppWidgetManagerCompat mAppWidgetManager;
-@@ -116 +111,0 @@ public class LoaderTask implements Runnable {
+@@ -116 +112,0 @@ public class LoaderTask implements Runnable {
 -        mAppWidgetManager = AppWidgetManagerCompat.getInstance(mApp.getContext());
-@@ -227,22 +222 @@ public class LoaderTask implements Runnable {
+@@ -227,22 +223 @@ public class LoaderTask implements Runnable {
 -        final boolean isSdCardReady = Utilities.isBootCompleted();
 -        final MultiHashMap<UserHandle, String> pendingPackages = new MultiHashMap<>();
 -
@@ -3297,37 +3307,37 @@ index 4756edc..1c78914 100644
 -                    LauncherSettings.Settings.METHOD_CREATE_EMPTY_DB);
 -        }
 +        mUserManager.enableAndResetCache();
-@@ -251 +225 @@ public class LoaderTask implements Runnable {
+@@ -251 +226 @@ public class LoaderTask implements Runnable {
 -        LauncherSettings.Settings.call(contentResolver,
 +        Bundle result = LauncherSettings.Settings.call(contentResolver,
-@@ -252,0 +227 @@ public class LoaderTask implements Runnable {
+@@ -252,0 +228 @@ public class LoaderTask implements Runnable {
 +        boolean prepared = result != null && result.getBoolean(LauncherSettings.Settings.EXTRA_VALUE);
-@@ -265 +240 @@ public class LoaderTask implements Runnable {
+@@ -265 +241 @@ public class LoaderTask implements Runnable {
 -            HashMap<ComponentKey, AppWidgetProviderInfo> widgetProvidersMap = null;
 +            ProfileRows rows = new ProfileRows();
-@@ -282 +257 @@ public class LoaderTask implements Runnable {
+@@ -282 +258 @@ public class LoaderTask implements Runnable {
 -                final LongSparseArray<Boolean> quietMode = new LongSparseArray<>();
 +                final LongSparseArray<Boolean> canReadApps = new LongSparseArray<>();
-@@ -285,0 +261 @@ public class LoaderTask implements Runnable {
+@@ -285,0 +262 @@ public class LoaderTask implements Runnable {
 +                    if (serialNo < 0) continue;
-@@ -287 +262,0 @@ public class LoaderTask implements Runnable {
+@@ -287 +263,0 @@ public class LoaderTask implements Runnable {
 -                    quietMode.put(serialNo, mUserManager.isQuietModeEnabled(user));
-@@ -289,0 +265,2 @@ public class LoaderTask implements Runnable {
+@@ -289,0 +266,2 @@ public class LoaderTask implements Runnable {
 +                    canReadApps.put(serialNo,
 +                            userUnlocked && !mUserManager.isQuietModeEnabled(user));
-@@ -292 +269 @@ public class LoaderTask implements Runnable {
+@@ -292 +270 @@ public class LoaderTask implements Runnable {
 -                    if (userUnlocked) {
 +                    if (canReadApps.get(serialNo)) {
-@@ -313 +289,0 @@ public class LoaderTask implements Runnable {
+@@ -313 +290,0 @@ public class LoaderTask implements Runnable {
 -                String targetPkg;
-@@ -316,0 +293,6 @@ public class LoaderTask implements Runnable {
+@@ -316,0 +294,6 @@ public class LoaderTask implements Runnable {
 +                // A missing user may be temporarily invisible. Preflight the entire cursor so
 +                // earlier siblings cannot cause a partially bound folder to auto-dissolve.
 +                while (!mStopped && c.moveToNext()) {
 +                    rows.observe(c.id, c.container, c.user != null);
 +                }
 +                c.moveToPosition(-1);
-@@ -319,7 +301 @@ public class LoaderTask implements Runnable {
+@@ -319,7 +302 @@ public class LoaderTask implements Runnable {
 -                        if (c.user == null) {
 -                            // User has been deleted, remove the item.
 -                            c.markDeleted("User has been deleted");
@@ -3336,10 +3346,10 @@ index 4756edc..1c78914 100644
 -
 -                        boolean allowMissingTarget = false;
 +                        if (rows.skip(c.id, c.container)) continue;
-@@ -336,2 +311,0 @@ public class LoaderTask implements Runnable {
+@@ -336,2 +312,0 @@ public class LoaderTask implements Runnable {
 -                            int disabledState = quietMode.get(c.serialNumber) ?
 -                                    ShortcutInfo.FLAG_DISABLED_QUIET_USER : 0;
-@@ -339,11 +313,12 @@ public class LoaderTask implements Runnable {
+@@ -339,11 +314,12 @@ public class LoaderTask implements Runnable {
 -                            targetPkg = cn == null ? intent.getPackage() : cn.getPackageName();
 -
 -                            if (!Process.myUserHandle().equals(c.user)) {
@@ -3363,7 +3373,7 @@ index 4756edc..1c78914 100644
 +                                    || c.restoreFlag != 0))) {
 +                                bindUnavailable(c, intent, rankIndex);
 +                                continue;
-@@ -356,85 +331 @@ public class LoaderTask implements Runnable {
+@@ -356,85 +332 @@ public class LoaderTask implements Runnable {
 -
 -                            // If there is no target package, its an implicit intent
 -                            // (legacy shortcut) which is always valid
@@ -3450,22 +3460,22 @@ index 4756edc..1c78914 100644
 -                                // The shortcut points to a valid target (either no target
 -                                // or something which is ready to be used)
 +                            if ((c.restoreFlag & ShortcutInfo.FLAG_SUPPORTS_WEB_UI) == 0) {
-@@ -453 +344,5 @@ public class LoaderTask implements Runnable {
+@@ -453 +345,5 @@ public class LoaderTask implements Runnable {
 -                                        intent, allowMissingTarget, useLowResIcon);
 +                                        intent, false, useLowResIcon);
 +                                if (info == null) {
 +                                    bindUnavailable(c, intent, rankIndex);
 +                                    continue;
 +                                }
-@@ -463 +358 @@ public class LoaderTask implements Runnable {
+@@ -463 +359 @@ public class LoaderTask implements Runnable {
 -                                        c.markDeleted("Pinned shortcut not found");
 +                                        bindUnavailable(c, intent, rankIndex);
-@@ -495 +390 @@ public class LoaderTask implements Runnable {
+@@ -495 +391 @@ public class LoaderTask implements Runnable {
 -                                    disabledState |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
 +                                    info.isDisabled |= ShortcutInfo.FLAG_DISABLED_SUSPENDED;
-@@ -518 +412,0 @@ public class LoaderTask implements Runnable {
+@@ -518 +413,0 @@ public class LoaderTask implements Runnable {
 -                                info.isDisabled |= disabledState;
-@@ -555,2 +449,7 @@ public class LoaderTask implements Runnable {
+@@ -555,2 +450,7 @@ public class LoaderTask implements Runnable {
 -                            if (FeatureFlags.GO_DISABLE_WIDGETS) {
 -                                c.markDeleted("Only legacy shortcuts can have null package");
 +                            // Recheck the actual host binding at inflation, not a provider list.
@@ -3475,7 +3485,7 @@ index 4756edc..1c78914 100644
 +                                    : ComponentName.unflattenFromString(saved);
 +                            if (provider == null || c.container != LauncherSettings.Favorites.CONTAINER_DESKTOP) {
 +                                c.markDeleted("Invalid hosted widget row");
-@@ -559,116 +458,8 @@ public class LoaderTask implements Runnable {
+@@ -559,116 +459,8 @@ public class LoaderTask implements Runnable {
 -                            // Follow through
 -                        case LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET:
 -                            // Read all Launcher-specific widget details
@@ -3600,13 +3610,13 @@ index 4756edc..1c78914 100644
 +                            appWidgetInfo.spanY = c.getInt(spanYIndex);
 +                            appWidgetInfo.restoreStatus = c.restoreFlag;
 +                            c.checkAndAddItem(appWidgetInfo, mBgDataModel);
-@@ -704,3 +494,0 @@ public class LoaderTask implements Runnable {
+@@ -704,3 +495,0 @@ public class LoaderTask implements Runnable {
 -                // Remove any ghost widgets
 -                LauncherSettings.Settings.call(contentResolver,
 -                        LauncherSettings.Settings.METHOD_REMOVE_GHOST_WIDGETS);
-@@ -711,0 +500 @@ public class LoaderTask implements Runnable {
+@@ -711,0 +501 @@ public class LoaderTask implements Runnable {
 +            if (!rows.complete()) shortcutKeyToPinnedShortcuts.clear();
-@@ -744,8 +532,0 @@ public class LoaderTask implements Runnable {
+@@ -744,8 +533,0 @@ public class LoaderTask implements Runnable {
 -            if (!isSdCardReady && !pendingPackages.isEmpty()) {
 -                context.registerReceiver(
 -                        new SdCardAvailableReceiver(mApp, pendingPackages),
@@ -3615,13 +3625,15 @@ index 4756edc..1c78914 100644
 -                        new Handler(LauncherModel.getWorkerLooper()));
 -            }
 -
-@@ -762,3 +543,2 @@ public class LoaderTask implements Runnable {
+@@ -762,3 +544,4 @@ public class LoaderTask implements Runnable {
 -            // If there are any empty screens remove them, and update.
 -            if (unusedScreens.size() != 0) {
 -                mBgDataModel.workspaceScreens.removeAll(unusedScreens);
 +            if (!rows.complete()) unusedScreens.clear(); // Deferred pages still own their IDs.
-+            if (HomePages.reconcileScreens(mBgDataModel.workspaceScreens, unusedScreens, prepared)) {
-@@ -772,0 +553,14 @@ public class LoaderTask implements Runnable {
++            long preferredHome = new HomePageChoice(Utilities.getPrefs(context)).preferred();
++            if (HomePages.reconcileScreens(mBgDataModel.workspaceScreens, unusedScreens,
++                    prepared, preferredHome)) {
+@@ -772,0 +556,14 @@ public class LoaderTask implements Runnable {
 +    private void bindUnavailable(LoaderCursor c, Intent intent, int rankIndex) {
 +        ShortcutInfo info = new ShortcutInfo();
 +        info.itemType = c.itemType;
@@ -3636,16 +3648,16 @@ index 4756edc..1c78914 100644
 +        c.checkAndAddItem(info, mBgDataModel);
 +    }
 +
-@@ -801,0 +596 @@ public class LoaderTask implements Runnable {
+@@ -801,0 +599 @@ public class LoaderTask implements Runnable {
 +            if (mUserManager.isQuietModeEnabled(user) || !mUserManager.isUserUnlocked(user)) continue;
-@@ -810,2 +605 @@ public class LoaderTask implements Runnable {
+@@ -810,2 +608 @@ public class LoaderTask implements Runnable {
 -            // Fail if we don't have any apps
 -            // TODO: Fix this. Only fail for the current user.
 +            // Another profile may be empty, locked, or removed during loading.
-@@ -813 +607 @@ public class LoaderTask implements Runnable {
+@@ -813 +610 @@ public class LoaderTask implements Runnable {
 -                return;
 +                continue;
-@@ -822,2 +615,0 @@ public class LoaderTask implements Runnable {
+@@ -822,2 +618,0 @@ public class LoaderTask implements Runnable {
 -
 -            ManagedProfileHeuristic.onAllAppsLoaded(mApp.getContext(), apps, user);
 diff --git a/src/com/android/launcher3/model/ModelWriter.java b/src/com/android/launcher3/model/ModelWriter.java

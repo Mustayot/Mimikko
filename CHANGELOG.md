@@ -46,6 +46,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 - Separate legacy reproduction, static comparison, experimental compilation and application runtime validation.
 - Adopt Conventional Commits and a consistent pull request review format.
 
+### Fixed
+
+- Keep the [first owned widget result](docs/research/widget-result-recovery.md) while Home loads, so a different result cannot strand widget placement after Activity recreation.
+
 ### Added
 
 - Recover the [hidden-app password and management route](docs/research/hidden-app-recovery.md), with exact profile selection and local credential replacement.

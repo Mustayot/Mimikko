@@ -104,6 +104,19 @@ final class HostedWidgets {
         advance(args, result == Activity.RESULT_OK, data);
     }
 
+    /** Keep only what the drop validator uses when Launcher saves a deferred widget result. */
+    static Intent snapshotResult(Intent data) {
+        if (data == null) return null;
+        int returned;
+        try {
+            if (!data.hasExtra(EXTRA_APPWIDGET_ID)) return null;
+            returned = data.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
+        } catch (RuntimeException unreadable) {
+            returned = INVALID_APPWIDGET_ID;
+        }
+        return new Intent().putExtra(EXTRA_APPWIDGET_ID, returned);
+    }
+
     private void advance(PendingRequestArgs args, boolean accepted, Intent data) {
         Intent identity = args.getPendingIntent();
         int id = identity.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);

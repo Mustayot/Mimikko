@@ -1,0 +1,73 @@
+package com.android.launcher3;
+
+import android.app.AlertDialog;
+import android.os.Handler;
+import java.util.Collections;
+
+public final class WorkspacePageRemovalUiProbe {
+    private static void require(boolean matches, String label) {
+        if (!matches) throw new AssertionError(label);
+    }
+    private static void reset(Launcher launcher) {
+        AlertDialog.last = null;
+        Handler.queue = null;
+        launcher.events.clear();
+        launcher.workspace.rows.removeAllViews();
+        launcher.screen = 2;
+        launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
+    }
+    public static void main(String[] args) {
+        Launcher home = new Launcher();
+        WorkspacePageRemoval action = new WorkspacePageRemoval(home);
+        reset(home);
+        action.request(2);
+        require(Handler.queue != null && AlertDialog.last == null, "empty page proceeds without a dialog");
+        require(WorkspacePageRemoval.pending() && home.events.isEmpty(), "no mutation before worker");
+        Handler.drain();
+        require(home.events.toString().equals("[store, reveal, widget701, reload]"),
+                "commit before focus, exact widget cleanup and reload");
+        require(!WorkspacePageRemoval.pending(), "unlock after commit");
+
+        reset(home);
+        home.workspace.add(10);
+        action.request(2);
+        require(AlertDialog.last != null && Handler.queue == null, "occupied page asks first");
+        AlertDialog.last.dismiss();
+        require(home.events.isEmpty() && Handler.queue == null, "cancel is no work");
+
+        action.request(2);
+        home.workspace.add(11);
+        AlertDialog.last.confirm();
+        require(Handler.queue == null && home.events.isEmpty(), "selection changed before confirmation");
+
+        reset(home);
+        home.workspace.add(10);
+        action.request(2);
+        AlertDialog.last.confirm();
+        require(Handler.queue != null, "confirmed occupied page reached worker");
+        home.storeResult = null;
+        Handler.drain();
+        require(home.events.toString().equals("[store]"), "failed transaction never reveals or releases");
+        require(!WorkspacePageRemoval.pending(), "unlock after failure");
+
+        reset(home);
+        home.screen = 0;
+        action.request(0);
+        require(Handler.queue == null && AlertDialog.last == null, "reserved or selected page is refused");
+
+        reset(home);
+        home.workspace.add(10);
+        action.request(2);
+        action.cancel();
+        AlertDialog.last.confirm(); // Late callback from the dismissed dialog.
+        require(Handler.queue == null && home.events.isEmpty(), "paused owner cannot confirm later");
+
+        reset(home);
+        home.workspace.add(10);
+        action.request(2);
+        home.screen = 3;
+        AlertDialog.last.confirm();
+        require(Handler.queue == null, "moved Overview page never gets deleted");
+        System.out.println("workspace page UI controls PASS");
+    }
+}

@@ -55,7 +55,7 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 | P1.bind #10/#11 | First-create flag path puts 1000 at list index zero; launcher binds it via `ServantUIService` | ID 0 retained even when empty, fixture underlay; compare actual page order and icon overlap |
 | P2.bind #10/#13 | Custom −1001 via `ServicePageService`, not the loader’s positive 1001 | Custom −301 with controls; compare crossing, settling, visibility and restoration on each side |
 | P3.home #12 | Bind selects index for `sp_key_home_id`, read fallback 1000; top bar may set a nonnegative page | [PROVISIONAL default Home selection](#p3home-default-workspace-page); select an ordinary Home, recreate, return, then cold-start separately |
-| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | Selected Home now survives automatic empty pruning. Explicit drop-to-remove, occupied confirmation and the legacy 1000 branch remain separate |
+| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | [Provisional candidate Overview removal](#p3remove-explicit-overview-removal); protected Home, ordinary empty action, occupied confirmation and atomic page ownership. Original drop gesture and 1000 branch remain open |
 | P1.restore #12/#10 | Edit states include add-servant; callback checks for 1000 before insertion at child count minus one | Candidate retains or reinserts the companion; check reachability, final index and duplicates after restart |
 | P3.open #8/#10 | Visible gesture layer blocks click delegation; normal path reads tag and intent, supplies view bounds and can dispatch with a user handle | Exact profile and component rechecked before launch; try a disposable pin, then unavailable app and quiet profile |
 | P3.react #10/#11 | Successful component launch passes package to presenter; when not silent, a music-stream order can reach the character service | Fixture stops on pause; no equivalent package cue in the checked dispatch. Compare muted, missing cue and repeat launches |
@@ -92,6 +92,37 @@ page, move or uninstall its final app, choose Home, then force-stop and reopen. 
 the default and confirm ordinary empty-page pruning resumes. Actual Android drag,
 uninstall and L1 reference execution are NOT_RUN. No explicit page-drop or special-page
 deletion is introduced.
+
+### P3.remove explicit Overview removal
+
+[verified, L3 static] The [TopMenuBar drop route](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L293-L325)
+rejects the selected Home page, proceeds directly for an empty page, and asks
+before removing an occupied page. The [Workspace branch](../../reference/source/com/android/launcher3/Workspace.java#L3647-L3678)
+removes the page and its owned entries, with separate widget cleanup, then
+focuses the next page or the preceding page if the deleted page was last.
+
+[provisional] In the candidate, **Overview → Remove page** reaches this
+behavior for a settled ordinary page. The selected Home, companion and service
+pages are not removable. An empty page proceeds directly; an occupied page
+requires confirmation, and Cancel writes nothing. Confirmation revalidates
+the same bound page and its entries. The model worker then checks the exact
+persisted page closure, including folder children, before removing it in one
+Launcher3 database transaction. Unbound, stale, shared or unsupported
+ownership does not remove anything. The visible page order, neighbor focus and
+owning widget host update only after commit. Apps are not uninstalled.
+
+[verified, host] The [actual transaction probe](../../tests/ci/test_workspace_page_removal_store.py)
+uses temporary SQLite to check atomicity, scope, rollback and reopen.
+The [Overview controller probe](../../tests/ci/test_workspace_page_removal_ui.py)
+checks the empty action, occupied confirmation, cancellation, stale selection,
+and post-commit notification with Android doubles. The maintained patch
+applies against the pinned Launcher3 source; these are not Android UI results.
+
+[unverified] The candidate uses a visible Overview button, not the original
+drag target or delete animation. The legacy companion-specific branch is not
+implemented. Android and paired L1 are NOT_RUN. On an isolated install, compare
+an empty page, an occupied page with a folder and widget, cancellation, and
+a cold reopen. Verify that the current Home and its neighbors remain intact.
 
 ## Service card grid
 

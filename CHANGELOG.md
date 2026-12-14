@@ -10,7 +10,13 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover the [P5 Home Notes drawer](docs/research/notes-drawer-recovery.md). An edge preview never mounts private notes; completing the gesture opens the existing Notebook in a secure window.
 
+- Recover [default Home page selection](docs/research/core-screen-parity.md#p3home-default-workspace-page) in overview. Keep temporary Activity restores separate and bind the selected page first on a cold start.
+
+- Reorder [New shortcut tiles](docs/research/shortcut-pool-recovery.md#direct-drag-in-edit-mode) directly in the editor. Save on release and keep unavailable slots in place.
+
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
+
+- Find Han app names by [phonetic drawer search](docs/research/drawer-recovery.md#local-phonetic-search) on Android 10 and later, after direct visible title matches.
 
 - Recover the [drawer column chooser and populated section rail](docs/research/drawer-recovery.md) using the current catalog and independent desktop grid.
 

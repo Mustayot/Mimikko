@@ -21,6 +21,7 @@ import com.android.launcher3.ShortcutProjection.Item;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Supplier;
 
 /** Provisional P6 app surfaces. Use the visible, profile-qualified drawer projection only. */
 final class HomeMenuDialog extends AlertDialog {
@@ -97,7 +98,7 @@ final class HomeMenuDialog extends AlertDialog {
             version = selected;
             setTitle(home.getString(R.string.home_menu_title, home.getString(version.label)));
             grid.setNumColumns(version.columns);
-            entries = new Entries(version == HomeMenuVersion.SHORTCUT, labels);
+            entries = new Entries(version == HomeMenuVersion.SHORTCUT, labels, () -> pinned);
             grid.setAdapter(entries);
         } else if (entries.labels != labels) {
             entries.labels = labels;
@@ -147,7 +148,7 @@ final class HomeMenuDialog extends AlertDialog {
         getButton(BUTTON_NEUTRAL).setOnClickListener(v -> {
             stopWaitingForLayout();
             tiles.cancel();
-            settings = HomeMenuSettings.open(home, this::bind);
+            settings = HomeMenuSettings.open(home, this::bind, this::previewRows);
         });
     }
 
@@ -219,17 +220,25 @@ final class HomeMenuDialog extends AlertDialog {
         return super.dispatchTouchEvent(event);
     }
 
+    private BaseAdapter previewRows(HomeMenuVersion selected) {
+        boolean shortcut = selected == HomeMenuVersion.SHORTCUT;
+        List<Item<AppInfo>> snapshot = shortcut ? shortcuts.pinned() : Collections.emptyList();
+        return new Entries(shortcut, prefs.showsLabels(), () -> snapshot);
+    }
+
     private final class Entries extends BaseAdapter {
         private final boolean shortcut;
+        private final Supplier<List<Item<AppInfo>>> rows;
         private boolean labels;
 
-        Entries(boolean shortcut, boolean labels) {
+        Entries(boolean shortcut, boolean labels, Supplier<List<Item<AppInfo>>> rows) {
             this.shortcut = shortcut;
             this.labels = labels;
+            this.rows = rows;
         }
 
-        @Override public int getCount() { return shortcut ? pinned.size() : oldApps.size(); }
-        @Override public Object getItem(int index) { return shortcut ? pinned.get(index) : oldApps.get(index); }
+        @Override public int getCount() { return shortcut ? rows.get().size() : oldApps.size(); }
+        @Override public Object getItem(int index) { return shortcut ? rows.get().get(index) : oldApps.get(index); }
         @Override public long getItemId(int index) { return index; }
 
         @Override public View getView(int index, View recycled, ViewGroup parent) {
@@ -241,7 +250,7 @@ final class HomeMenuDialog extends AlertDialog {
             text.setCompoundDrawablePadding(gap);
             Drawable icon;
             if (shortcut) {
-                Item<AppInfo> item = pinned.get(index);
+                Item<AppInfo> item = rows.get().get(index);
                 text.setText(labels ? shortcuts.title(item) : null);
                 text.setContentDescription(shortcuts.description(item));
                 icon = shortcuts.icon(item);

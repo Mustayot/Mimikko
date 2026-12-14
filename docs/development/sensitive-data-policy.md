@@ -11,7 +11,7 @@ Keep credentials, identifying information and raw operator evidence out of Git, 
 | Private keys, keystores, passwords, API tokens, cookies and session data | Supply secrets outside Git. No embedded defaults, command examples with values or captured transcripts |
 | Device serials, raw model strings, personal paths, account names, contacts and installed apps | Use non-identifying categories, placeholders and synthetic fixtures |
 | Logs, screenshots, UI dumps, notifications, personal conversations and optional AI memory | Keep raw evidence private. Share only necessary, sanitized observations |
-| Proprietary assets, APKs, libraries and generated trees | Do not add new copies. Follow the [material policy](third-party-material.md) for preserved exceptions |
+| Publicly obtainable reference APKs, assets, libraries and generated trees | Not confidential merely because they are proprietary. Follow the [material policy](third-party-material.md) for lawful use, provenance and tracking; do not add redundant copies |
 
 For compatibility evidence, a non-identifying hardware family, API level, ABI and display configuration are more useful than a device serial. A test report should describe the result without identifying the operator.
 
@@ -41,7 +41,7 @@ Use repository-relative paths. Replace external locations and identifiers with d
 - Check new content for private data, identifying metadata, secrets and extra vendor copies. Review the public-facing title and description as well as the files.
 - Run `python tools/verification/repo-hygiene.py` in a checkout. In remote-only work report the focused checks actually run and verify full repository integrity on the PR before claiming it passed. Inspect findings privately, without posting matched text.
 - [verified] The [scanner](../../tools/verification/repo-hygiene.py) distinguishes existing vendored material and tracked inputs from new findings. It scans working files and normally respects Git ignores. It is not a substitute for staged diff review. Do not exclude a new finding to make the gate pass.
-- Confirm the destination remains the existing private remote. Do not publish artifacts or create a mirror.
+- Confirm the destination is the intended public project remote. Apply material-use obligations to distributable artifacts separately from sensitive-data checks.
 
 ## Sources
 

@@ -1,0 +1,22 @@
+package org.mimikko.launcher;
+
+/** The L3 pager keeps the welcome view alive while Agreement is its immediate neighbor. */
+final class GuideWelcome {
+    static final int LIFT_MS = 1200;
+    static final int FADE_MS = 700;
+    private static final int REVEAL_MS = GuidePresenter.LOGO_MS + LIFT_MS + FADE_MS;
+
+    private long createdAt = -1;
+
+    void onPage(GuidePresenter.Page page, long now) {
+        if (page != GuidePresenter.Page.WELCOME && page != GuidePresenter.Page.AGREEMENT) {
+            createdAt = -1;
+        } else if (createdAt == -1) {
+            createdAt = now;
+        }
+    }
+
+    // A positive offset is time to wait; a negative offset seeks an already running stage.
+    long untilLift(long now) { return GuidePresenter.LOGO_MS - (now - createdAt); }
+    long untilNext(long now) { return REVEAL_MS - (now - createdAt); }
+}

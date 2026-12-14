@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "verification"))
 import companion_fixture as companion
 import first_run_fixture as first_run
+import companion_missing_renderer as missing
 SCRIPT = r"""
 set -euo pipefail
 export ANDROID_SERIAL=emulator-5554
@@ -30,6 +31,11 @@ python3() {
         tools/verification/first_run_fixture.py:fixture.apk)
             echo trace:first-run
             return "$FIRST"
+            ;;
+        tools/verification/companion_fixture.py:companion-missing-renderer)
+            test "$*" = "-B tools/verification/companion_fixture.py --serial emulator-5554 --apk fixture.apk --case companion-missing-renderer"
+            echo trace:missing-renderer
+            return "$MISSING"
             ;;
         *) return 97 ;;
     esac
@@ -56,7 +62,7 @@ run_candidate_fixture "$JOURNEY" fixture.apk
 class CandidateFixtureCasesTest(unittest.TestCase):
     def run_cases(self, expected, sequence, **args):
         env = dict(os.environ, JOURNEY="both", OFFLINE="0", COMPANION="0",
-                   FIRST="0", VERIFY="0", RESET_TEXT="Success", RESET_STATUS="0")
+                   FIRST="0", MISSING="0", VERIFY="0", RESET_TEXT="Success", RESET_STATUS="0")
         env.update({k: str(v) for k, v in args.items()})
         result = subprocess.run(["bash", "-c", SCRIPT], cwd=ROOT, env=env,
                                 capture_output=True, text=True, timeout=8)
@@ -64,7 +70,7 @@ class CandidateFixtureCasesTest(unittest.TestCase):
         markers = result.stdout.splitlines()
         self.assertEqual([v[6:] for v in markers if v.startswith("trace:")], sequence)
         self.assertEqual(result.stderr.splitlines().count("trace:reset"),
-                         1 if "verify" in sequence and args.get("VERIFY", 0) == 0 else 0)
+                         sequence.count("verify") if args.get("VERIFY", 0) == 0 else 0)
         return [m for m in markers if m.startswith("Candidate ")]
 
     def test_both_pass_after_one_clean_reset(self):
@@ -154,9 +160,50 @@ class CandidateFixtureCasesTest(unittest.TestCase):
                 side_effect=ValueError("invalid APK")), redirect_stderr(StringIO()):
             self.assertEqual(first_run.main(), 2)
 
+    def test_all_runs_each_case_on_independent_reset_and_keeps_first_failure(self):
+        sequence = ["companion", "offline", "verify", "first-run", "offline", "verify", "missing-renderer"]
+        for companion_status, first_status, missing_status, expected in (
+            (0, 0, 0, 0), (1, 0, 0, 1), (0, 1, 2, 1), (0, 0, 2, 2),
+        ):
+            with self.subTest(companion=companion_status, first=first_status, missing=missing_status):
+                messages = self.run_cases(expected, sequence, JOURNEY="all",
+                                          COMPANION=companion_status, FIRST=first_status,
+                                          MISSING=missing_status)
+                self.assertEqual([m.split()[1] for m in messages],
+                                 ["companion", "first-run", "companion-missing-renderer"])
+
+    def test_all_does_not_start_missing_renderer_after_boundary_failure(self):
+        messages = self.run_cases(2, ["companion", "offline", "verify", "first-run"],
+                                  JOURNEY="all", FIRST=2)
+        self.assertEqual(messages[-1], "Candidate companion-missing-renderer result: BLOCKED "
+                                       "(first-run environment or foreground)")
+        messages = self.run_cases(2, ["companion", "offline", "verify"], JOURNEY="all",
+                                  RESET_TEXT="not-reset")
+        self.assertTrue(all("BLOCKED" in m for m in messages[1:]))
+
+    def test_missing_renderer_uses_the_verified_cli_device_and_sanitizes_failure(self):
+        args = ["driver", "--serial", "emulator-5554", "--apk", "fixture.apk",
+                "--case", "companion-missing-renderer"]
+        with patch.object(sys, "argv", args), patch.object(companion, "verified_device") as lease, \
+                patch.object(missing, "run") as scene:
+            self.assertEqual(companion.main(), 0)
+            scene.assert_called_once_with(lease.return_value)
+        with patch.object(sys, "argv", args), patch.object(companion, "verified_device",
+                side_effect=ValueError("wrong APK")), patch.object(missing, "run") as scene, \
+                redirect_stderr(StringIO()):
+            self.assertEqual(companion.main(), 2)
+            scene.assert_not_called()
+        with patch.object(sys, "argv", args), patch.object(companion, "verified_device"), \
+                patch.object(missing, "run", side_effect=ValueError("raw private error")), \
+                redirect_stderr(StringIO()) as report:
+            self.assertEqual(companion.main(), 2)
+        self.assertIn("execution-or-evidence", report.getvalue())
+        self.assertNotIn("raw private error", report.getvalue())
+
     def test_manual_modes_do_not_run_or_reset_the_other_case(self):
         self.run_cases(1, ["companion"], JOURNEY="companion", COMPANION=1)
         self.run_cases(1, ["first-run"], JOURNEY="first-run", FIRST=1)
+        self.run_cases(0, ["missing-renderer"], JOURNEY="companion-missing-renderer")
 
 
 if __name__ == "__main__":

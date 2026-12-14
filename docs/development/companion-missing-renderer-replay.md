@@ -23,10 +23,7 @@ inventory, paths or device identifiers are published. The caller retains
 responsibility for bounded result reporting and cleaning only its disposable
 candidate guest before a subsequent case.
 
-The case-only module is not run by the existing Android workflow. Wiring it
-into the existing candidate case dispatch, with a clean sandbox between cases,
-and running that exact build on the isolated AVD remain separate steps. No new
-runner, L1 replay change, or change to existing acceptance thresholds is needed.
+Choose `companion-missing-renderer` in the existing [candidate fixture workflow](../../.github/workflows/companion-fixture.yml) to run this case alone. `all` (the fixture pull-request mode) runs companion, first-run, and missing-renderer in order on one build and one AVD. Each new case requires a clean verified synthetic reset; environment or provenance failures block later cases. Every case reports its own outcome, and any required case failure makes the job fail. Manual `companion` remains the default and `both` still selects only companion and first-run. No L1 replay or acceptance threshold changes.
 
 ## Observations
 

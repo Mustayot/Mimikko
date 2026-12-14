@@ -30,6 +30,7 @@ final class LauncherSettingsMenu {
         ICON_PACK(Section.HOME, R.id.launcher_settings_icon_pack, R.string.launcher_icon_pack),
         ICON_CACHE(Section.HOME, R.id.launcher_settings_icon_cache, R.string.launcher_icon_cache_clear),
         ICONS(Section.HOME, R.id.launcher_settings_icons, R.string.launcher_settings_icons),
+        DOCK(Section.HOME, R.id.launcher_settings_dock, R.string.dock_icon_label),
         DRAWER(Section.HOME, R.id.launcher_settings_drawer, R.string.launcher_settings_drawer),
         SCROLL(Section.HOME, R.id.launcher_settings_scroll, R.string.launcher_settings_scroll),
         SHORTCUTS(Section.HOME, R.id.launcher_settings_shortcuts, R.string.launcher_settings_shortcuts),

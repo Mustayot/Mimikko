@@ -8,13 +8,26 @@ The [L3 activity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_lau
 
 | L3 branch | Recovered supported rows, in source order |
 | --- | --- |
-| [Launcher, 414–808](../../archived/decoded/smali_classes3/def/axh.smali#L414-L808) | [Icon pack and Icon cache](icon-pack-recovery.md) → local selection and confirmed derived-cache reset, Icon layout → existing M163, Drawer layout → M162, Screen transitions → M165, Quick menu → M167. These retain their existing screens, Back behavior and applicable preference writes. |
+| [Launcher, 414–808](../../archived/decoded/smali_classes3/def/axh.smali#L414-L808) | [Icon pack and Icon cache](icon-pack-recovery.md) → local selection and confirmed derived-cache reset, Icon layout → existing M163, [Drawer icon](#drawer-icon) → P3, Drawer layout → M162, Screen transitions → M165, Quick menu → M167. These retain their existing screens, Back behavior and applicable preference writes. |
 | [System, 808–991](../../archived/decoded/smali_classes3/def/axh.smali#L808-L991) | Default launcher → Android Home settings on request; Backup and restore → the existing local snapshot picker and preview in its own screen. |
 | [App, 991–1140](../../archived/decoded/smali_classes3/def/axh.smali#L991-L1140) | App information → Android details for this package only, as in [the L3 intent](../../archived/decoded/smali_classes3/def/axh.smali#L1325-L1372); then [About Mimikko](#about-mimikko). |
 
 The [L3 default-launcher action](../../archived/decoded/smali_classes3/def/axh.smali#L2397-L2426) uses its resolver. The candidate opens Android's own choice, never forces the role, and stays put if Android cannot open the action. It does not reproduce the M157 flow. The separate snapshot screen does not restore M159–M161's original list/editor; it reuses the current document and confirmation boundaries without changing any data or format.
 
-Dock choice, float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/developer options and update checks are not represented as settings rows in this slice. The App heading identifies this build, not a claim that it is version 2.7.6. The previous personalization, Planner, Photo studio and generic Android app manager remain reachable in a separate Desktop tools footer destination. Nothing is opened on entry.
+Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/developer options and update checks are not represented as settings rows in this slice. The App heading identifies this build, not a claim that it is version 2.7.6. The previous personalization, Planner, Photo studio and generic Android app manager remain reachable in a separate Desktop tools footer destination. Nothing is opened on entry.
+
+## Drawer icon
+
+[verified, static] Build Tools 35.0.0 `dexdump -d`, `aapt2 dump resources` and `aapt2 dump xmltree` on the [pinned L1 sample](classic-reference.md#reference-pins) corroborate these L3 bindings:
+
+- [M150](../../archived/decoded/smali_classes3/def/axh.smali#L1146-L1261) uses two columns and separate OK and Cancel. The [row](../../archived/decoded/res/layout/ft.xml) has a 67 dp image and 13 dp mark. L1 strings `a4v` and `a4x` label the setting and dialog. [Docks](../../archived/decoded/smali/com/mimikko/common/config/enums/Docks.smali#L35-L113) maps the four choices in order to types 0, 1, 2, **4**, not 3. The corresponding L1 xxhdpi files under `r/e/` are `uw.png`, `ut.png`, `uu.png`, `uv.png`; each matched its L3 counterpart byte for byte.
+- [OK](../../archived/decoded/smali_classes3/def/axh.smali#L2208-L2244) writes through [settings utilities](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/utils/b.smali#L244-L261). The key is `settings_key_dock_bar`, default 0. [Hotseat.iz](../../archived/decoded/smali/com/android/launcher3/Hotseat.smali#L385-L444) applies a square top drawable to the existing All Apps button, not a replacement dock or a grid transaction.
+
+[verified, source] [DockIcons](../../app/src/main/java/com/android/launcher3/DockIcons.java) hashes the complete, length-bounded L1 stream before opening its four contiguous image records (byte interval [72623215, 72637367)). Only their concatenated PNG bytes and the confirmed type are persisted in private preferences. The aggregate digest is checked again on reload. No APK installation, vendor code, legacy resource IDs, user data migration or retained document access. This local provisioning step follows the [material boundary](../development/third-party-material.md); it is not part of the historical dialog.
+
+[verified, host only] [Selection tests](../../app/src/test/java/com/android/launcher3/DockSelectionTest.java) exercise cancellation, late callbacks, confirmation and reopening. With Android doubles and local L1 input, the actual chooser and [button binding](../../app/src/main/java/com/android/launcher3/DockButton.java) delivered each PNG to the top drawable after reopening. Invalid media left the stock button in place. No Android rendering was measured.
+
+[unverified] M46 replay does not cover this branch. On a matched offline Home profile compare fresh and saved selections, rejected input, Back, OK, restart, rotation, focus, icon sizing and both click and long press on a populated dock. Check neighboring items and ranks before and after. The candidate uses platform checkboxes instead of the original 13 dp skin and a separate document step before first confirmation. Device behavior, styling and 1:1 acceptance remain NOT_RUN.
 
 ## About Mimikko
 

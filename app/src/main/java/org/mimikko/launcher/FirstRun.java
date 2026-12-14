@@ -140,8 +140,9 @@ public final class FirstRun {
     private void advance() {
         if (busy() || attempt != null) return;
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
-        switch (guide.next(name == null ? "" : name.getText().toString(), held,
-                SystemClock.uptimeMillis())) {
+        GuidePresenter.Action action = guide.next(name == null ? "" : name.getText().toString(),
+                held, SystemClock.uptimeMillis());
+        switch (action) {
             case WAIT:
                 return;
             case EMPTY_NAME:
@@ -153,16 +154,12 @@ public final class FirstRun {
                 emptyNameToast = message;
                 return;
             case ASK_HOME:
-                if (held && guide.wantsHome()) {
+            case OPEN_HOME_SETTINGS:
+                next.setEnabled(false);
+                if (!HomeChoice.open(home, action == GuidePresenter.Action.ASK_HOME)) {
                     guide.pickerReturned();
-                    advance();
-                } else {
-                    next.setEnabled(false);
-                    if (!HomeChoice.open(home, guide.wantsHome())) {
-                        guide.pickerReturned();
-                        next.setEnabled(true);
-                        Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
-                    }
+                    next.setEnabled(true);
+                    Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
                 }
                 return;
             case SHOW:

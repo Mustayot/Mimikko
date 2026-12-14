@@ -20,7 +20,33 @@
 
 [verified, source] In **Save a local snapshot**, **Save on this device** writes the selected categories and name to the app's private directory. The same serialized export job keeps the validated selection across rotation and does not retry on process loss. It verifies a temporary file using the existing codec before atomic publication, rejects existing names rather than replacing copies, and omits unfinished files from the list. **Backups on this device** refreshes when returning to the panel. An in-place successful restore updates the theme but retains the existing list and scroll state without a second disk read. Choosing a record validates it and enters the same category picker and explicit restore confirmation as an external file. Merely listing or opening a record never applies it. External save or load still uses the picker; no persistent document grants, new manifest permissions, snapshot format changes or original `.shed` imports.
 
-[verified, host] The private shelf tests exercise reopen, ordering, duplicate preservation, interrupted or unrelated entries, damaged snapshots and invalid names and scopes. The changed activities and list compile against API 35 and linked resources with unrelated collaborators replaced by compile-only signatures. A same-Activity host probe drives the category picker and explicit confirmation for a device record and an external document. It asserts that the record rows or empty state stay visible, the theme changes and no second list read is requested. [unverified] This is an app-private adaptation, not the historical shared location or sheet visual. Android and paired verification are NOT_RUN. Original sharing/deletion, device storage semantics, wallpaper and notes remain open. Uninstalling or clearing application data removes these copies; use an external document for retention outside the installation.
+[verified, host] The private shelf tests exercise reopen, ordering, duplicate preservation, interrupted or unrelated entries, damaged snapshots and invalid names and scopes. The changed activities and list compile against API 35 and linked resources with unrelated collaborators replaced by compile-only signatures. A same-Activity host probe drives the category picker and explicit confirmation for a device record and an external document. It asserts that the record rows or empty state stay visible, the theme changes and no second list read is requested. [unverified] This is an app-private adaptation, not the historical shared location or sheet visual. Android and paired verification are NOT_RUN. Original sharing, device storage semantics, wallpaper and notes remain open. Uninstalling or clearing application data removes these copies; use an external document for retention outside the installation.
+
+### Manage backups on this device
+
+[verified, L3 static] A normal [row click](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/adapters/a.java#L269)
+restores; a long press opens [actions](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L366).
+When backup metadata cannot be decoded, the original hides restore and sharing
+but still offers [removal](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L391).
+These branches are evidence for interaction, not approval to remove any external file.
+
+[provisional #14] Long-press a managed record for **Restore backup** and
+**Delete backup**. A corrupt regular record can still be removed; it does not
+gain a restore shortcut. Restore keeps the existing category/apply confirmation.
+Deletion is a separate explicit confirmation identifying the filename. It acts
+only within the same private shelf and only on the listed record's no-follow
+file key, modification time, size and in-process shelf revision. Losing the
+record, replacing it or lacking a stable key fails closed and refreshes the list.
+A different save or removal conservatively invalidates delayed selections.
+This extra confirmation is a candidate safety choice; the original remove action
+did not use this confirmation. No share action, external document grant, backup
+format, restore data or active desktop setting changes.
+
+Android, actual OEM menu/accessibility behavior and paired M159 verification
+are NOT_RUN; current Classic replay does not enter this list. On a disposable
+installation with two synthetic copies, cancel deletion, remove only one copy,
+and verify the other still opens the restore confirmation. Repeat on a corrupt
+managed copy and after stale/changed storage. Never use real backups as test data.
 
 ## Named backup creation
 

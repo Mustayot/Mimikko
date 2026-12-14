@@ -1,0 +1,66 @@
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.view.accessibility.AccessibilityNodeInfo;
+import com.android.launcher3.R;
+
+final class HomeFigureAccessibilityProbe {
+    private static AccessibilityNodeInfo node(HomeFigure figure) {
+        AccessibilityNodeInfo info = new AccessibilityNodeInfo();
+        figure.onInitializeAccessibilityNodeInfo(info);
+        return info;
+    }
+
+    private static void offers(HomeFigure figure, boolean sleep, boolean settings) {
+        AccessibilityNodeInfo info = node(figure);
+        if (info.has(R.id.bird_sleep) != sleep || info.has(R.id.bird_settings) != settings
+                || !info.has(FigureView.NATIVE_ACTION)) throw new AssertionError("incorrect offer");
+    }
+
+    public static void main(String[] args) {
+        HomeCompanion home = new HomeCompanion();
+        HomeFigure figure = new HomeFigure(new Context(), home);
+        int combinations = 0;
+        for (boolean shown : new boolean[] {false, true})
+        for (boolean reacts : new boolean[] {false, true})
+        for (boolean idle : new boolean[] {false, true}) {
+            figure.shown = shown;
+            home.reacts = reacts;
+            home.idle = idle;
+            boolean sleep = shown && reacts && idle;
+            boolean settings = shown && reacts;
+            offers(figure, sleep, settings);
+            int taps = figure.taps;
+            int jumps = home.jumps;
+            if (figure.performAccessibilityAction(R.id.bird_sleep, null) != sleep
+                    || figure.taps - taps != (sleep ? 1 : 0)) throw new AssertionError("sleep route");
+            if (figure.performAccessibilityAction(R.id.bird_settings, null) != settings
+                    || home.jumps - jumps != (settings ? 1 : 0)) throw new AssertionError("settings route");
+            if (!figure.performAccessibilityAction(FigureView.NATIVE_ACTION, null)) {
+                throw new AssertionError("native action lost");
+            }
+            combinations++;
+        }
+
+        // Stale advertised actions cannot run after the acceptance gate changes.
+        AccessibilityNodeInfo before = node(figure);
+        home.reacts = false;
+        if (!before.has(R.id.bird_sleep) || !before.has(R.id.bird_settings)
+                || figure.performAccessibilityAction(R.id.bird_sleep, null)
+                || figure.performAccessibilityAction(R.id.bird_settings, null)) {
+            throw new AssertionError("stale action dispatched");
+        }
+        offers(figure, false, false);
+
+        // A rejected reaction is not successful merely because the action was offered.
+        home.reacts = true;
+        figure.rejectTap = true;
+        if (figure.performAccessibilityAction(R.id.bird_sleep, null)) {
+            throw new AssertionError("rejected tap returned success");
+        }
+        if (figure.nativeDispatches != combinations) {
+            throw new AssertionError("custom actions fell through to native dispatch");
+        }
+        System.out.println(combinations + " offer/dispatch combinations; stale and rejected controls passed");
+    }
+}

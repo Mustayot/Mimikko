@@ -190,6 +190,31 @@ public final class ReactionControllerTest {
         assertEquals(1, starts);
     }
 
+    @Test public void touchVoiceOnlyAffectsFutureTapAudioAndSurvivesMasterToggle() {
+        Command started = controller.react(HEAD, TAP, true);
+        controller.setTouchVoiceEnabled(false);
+        assertEquals(0, stops);
+        finish(started);
+
+        Command silent = controller.react(HEAD, TAP, true);
+        assertEquals(NONE, silent.voice);
+        assertEquals(Lips.TWEET, silent.lips);
+        assertEquals(1, starts);
+        now += 40;
+        assertTrue(controller.frame().mouthOpen);
+        finish(silent);
+
+        controller.setMuted(true);
+        controller.setMuted(false);
+        finish(controller.react(HEAD, TAP, true));
+        assertEquals(1, starts);
+        finish(controller.react(HEAD, FLICK, true));
+        assertEquals(2, starts);
+        controller.setTouchVoiceEnabled(true);
+        finish(controller.react(HEAD, TAP, true));
+        assertEquals(3, starts);
+    }
+
     @Test public void resumeNeverReplaysAndDisposalIsTerminal() {
         Command first = controller.react(HEAD, TAP, true);
         controller.pause();

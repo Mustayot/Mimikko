@@ -120,13 +120,23 @@ guest_has_no_default_route() {
         return 1
     fi
     if [[ "$bytes" == 0 ]]; then return 0; fi
-    # Legacy IPv6 kernels can dump their singleton reject/null entry when no
-    # route exists. It has no next hop and returns ENETUNREACH (-101). Match
-    # the entire single line, never a prefix or a generic unreachable route.
-    if [[ "$family" == ipv6 ]] && IFS= read -r line < "$file" &&
-       [[ "$bytes" == "$(( ${#line} + 1 ))" && "${line%$'\r'}" =~ $sentinel ]]; then
-        echo "Isolated IPv6 kernel reject sentinel verified"
-        return 0
+    # Legacy IPv6 kernels can emit a reject/null entry for each routing table.
+    # Every complete line must describe that exact nonforwarding kernel entry.
+    # Count original bytes too: Bash read can silently discard NUL bytes.
+    if [[ "$family" == ipv6 ]]; then
+        local LC_ALL=C count=0 matched=0 valid=1
+        while IFS= read -r line; do
+            if [[ ! "${line%$'\r'}" =~ $sentinel ]]; then
+                valid=0
+                break
+            fi
+            count=$((count + ${#line} + 1))
+            matched=$((matched + 1))
+        done < "$file"
+        if (( valid && matched > 0 && count == bytes )); then
+            echo "Isolated IPv6 kernel reject sentinel verified (entries=$matched)"
+            return 0
+        fi
     fi
     status=nonempty-output
     if grep -Eq '^[[:space:]]*(unreachable|blackhole|prohibit|throw)[[:space:]]+(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then

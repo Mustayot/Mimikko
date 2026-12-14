@@ -81,6 +81,11 @@ case "$*" in
         sentinel='unreachable default dev lo proto kernel metric 4294967295 error -101'
         case "$ADBD_MODE:$3" in
             route_sentinel6:-6) finish "$sentinel" ;;
+            route_sentinel_multiple6:-6) printf '%s\n' "$sentinel" "$sentinel"; finish "$sentinel" ;;
+            route_sentinel_crlf6:-6) printf '%s\r\n%s\r\n' "$sentinel" "$sentinel"; finish ;;
+            route_sentinel_mixed_middle6:-6) printf '%s\n' "$sentinel" 'default dev eth0'; finish "$sentinel" ;;
+            route_sentinel_partial6:-6) printf '%s\n%s' "$sentinel" "$sentinel"; finish ;;
+            route_sentinel_nul_second6:-6) printf '%s\n%s\000\n' "$sentinel" "$sentinel"; finish ;;
             route_sentinel_table6:-6) finish 'unreachable default dev lo table unspec proto kernel metric 4294967295 error -101 pref medium' ;;
             route_sentinel_mixed6:-6) printf '%s\n' "$sentinel"; finish 'default dev eth0' ;;
             route_sentinel_warning6:-6) printf '%s\n' 'route warning' >&2; finish "$sentinel" ;;
@@ -272,16 +277,18 @@ class ClassicAdbdTests(unittest.TestCase):
                 self.assertNotIn("route warning", run.stdout)
 
     def test_ipv6_kernel_null_entry_is_not_a_forwarding_route(self):
-        for mode in ("route_sentinel6", "route_sentinel_table6"):
+        for mode in ("route_sentinel6", "route_sentinel_table6",
+                     "route_sentinel_multiple6", "route_sentinel_crlf6"):
             with self.subTest(mode=mode):
                 run, state = self.exercise(mode)
                 self.assertEqual((run.returncode, state["installed"]), (0, 1), run.stdout)
                 self.assertIn("Isolated IPv6 kernel reject sentinel verified", run.stdout)
 
-    def test_only_exact_single_ipv6_kernel_null_entry_is_accepted(self):
+    def test_only_complete_ipv6_kernel_null_entries_are_accepted(self):
         for mode in ("route_sentinel_mixed6", "route_sentinel_warning6", "route_sentinel_wrong6",
                      "route_sentinel4", "route_sentinel_extra6", "route_sentinel_no_newline6",
-                     "route_sentinel_nul6"):
+                     "route_sentinel_nul6", "route_sentinel_mixed_middle6",
+                     "route_sentinel_partial6", "route_sentinel_nul_second6"):
             with self.subTest(mode=mode):
                 run, state = self.exercise(mode)
                 self.assertNotEqual(run.returncode, 0)

@@ -4,9 +4,13 @@ Read [AGENTS.md](AGENTS.md) first. The [product vision](docs/product/vision.md) 
 
 ## Branches and reviews
 
-Start from current `main` on a short-lived topic branch such as `docs/engineering-foundation` or `fix/asset-loading`. Record the base revision and preserve unrelated work. Keep commits independently reviewable; documentation and tests may accompany implementation when necessary for a complete change.
+Start from current `main` on your own short-lived topic branch, such as `docs/engineering-foundation` or `fix/asset-loading`. Record the base revision and preserve unrelated work. Do not force-push or overwrite another contributor's branch.
 
-Use one PR for a coherent outcome. Review the combined diff and applicable checks before merging. A draft is appropriate if verification is incomplete; merge only with maintainer authorization. Parallel contributors agree on ownership and validate the integrated tree.
+Commit and push each coherent implementation phase promptly without waiting for all tests or review. During long tasks, push regular checkpoints as clearly labeled work-in-progress commits or draft PRs (normally at least every 30 minutes during active work, subject to the publication safeguards below). Record what was checked, what remains and whether independent review is pending. A checkpoint is not approval to merge.
+
+Before committing or pushing a checkpoint, inspect the staged changes and all outgoing commits, and confirm the authorized destination under the [sensitive data policy](docs/development/sensitive-data-policy.md). Never commit or push credentials, private configuration, material outside the authorized tracking boundary in [AGENTS.md](AGENTS.md#8-tracking-boundary), or other sensitive data. If the content or destination is uncertain, stop publication and preserve the work locally.
+
+Use one PR for a coherent outcome. Before requesting independent review, verify that the exact commit is on GitHub and record its full SHA in the PR or handoff. If the candidate SHA changes, record the replacement and independently review the new candidate; do not carry forward an approval for a different tree. Do not merge untested or unreviewed work into `main`. Merge only with maintainer authorization, independent review of the final candidate and all required CI checks passing for it. Parallel contributors agree on ownership and validate the integrated tree.
 
 ## Commits
 

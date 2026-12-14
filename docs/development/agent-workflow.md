@@ -20,6 +20,12 @@ Read the issue, comments, existing PR and relevant decisions. Establish the revi
 
 Agents have technical autonomy within the issue and repository invariants. Delegation is optional; do not create ceremony for routine work. Preserve unrelated changes and use a single integrator for overlapping work.
 
+## Save and recover progress
+
+Follow the [contributor checkpoint and merge rules](../../CONTRIBUTING.md#branches-and-reviews). These rules apply to the primary executor and every delegated agent; the integrator tracks ownership and checkpoint status. In each handoff, record the topic branch, full remote commit SHA, completed scope, checks actually run, remaining work and any blockers.
+
+After an executor reset, reconnect or interruption, fetch the recorded GitHub topic branch first and compare its tip with the handoff SHA. Before switching or reconciling, inspect any surviving checkout for unpushed commits, staged or unstaged changes and untracked work. Preserve that work locally before resuming from the verified remote checkpoint. If the remote tip has moved, inspect the new commits and reconcile without overwriting them. If the remote is unavailable, keep local work intact and report the blocker.
+
 ## Closeout
 
 Review the actual combined diff. Run the applicable [matrix](build-and-test.md). Report completed scope, commands and exits, skipped checks, evidence and remaining limitations. Update canonical documentation and open or update the coherent PR. Do not invent validation, reviewer involvement or device observations.

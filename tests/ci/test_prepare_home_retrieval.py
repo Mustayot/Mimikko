@@ -1,3 +1,4 @@
+from email.message import Message
 import errno
 import hashlib
 from http.client import IncompleteRead
@@ -8,6 +9,7 @@ import socket
 import ssl
 import tarfile
 import tempfile
+import traceback
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -60,11 +62,11 @@ class PrepareHomeRetrievalTests(unittest.TestCase):
 
     def test_permanent_failures_do_not_retry_or_publish_raw_exception_messages(self):
         failures = [
-            URLError(socket.gaierror(socket.EAI_NONAME, "synthetic-private-token")),
-            URLError(ssl.SSLCertVerificationError(1, "synthetic-private-token")),
-        ] + [HTTPError(URI, status, "synthetic-private-token", None, None)
+            (URLError(socket.gaierror(socket.EAI_NONAME, "synthetic-private-token")), "dns"),
+            (URLError(ssl.SSLCertVerificationError(1, "synthetic-private-token")), "tls"),
+        ] + [(HTTPError(URI, status, "synthetic-private-token", None, None), "http-other")
              for status in (400, 401, 403, 404, 501)]
-        for failure in failures:
+        for failure, reason in failures:
             with self.subTest(failure=type(failure).__name__):
                 with patch.object(prepare, "urlopen", side_effect=failure) as open_url, \
                         patch.object(prepare, "sleep") as pause:
@@ -72,18 +74,61 @@ class PrepareHomeRetrievalTests(unittest.TestCase):
                         self.verify()
                 open_url.assert_called_once_with(URI, timeout=120)
                 pause.assert_not_called()
-                self.assertEqual(str(result.exception), "Gradle wrapper JAR")
+                self.assertEqual(str(result.exception), f"Gradle wrapper JAR; reason={reason}")
                 self.assertTrue(result.exception.__suppress_context__)
                 self.assertFalse(self.target.exists())
 
     def test_second_transient_failure_is_terminal_and_has_fixed_stage(self):
         with patch.object(prepare, "urlopen", side_effect=URLError(TimeoutError("synthetic"))) as open_url, \
                 patch.object(prepare, "sleep") as pause:
-            with self.assertRaisesRegex(prepare.PinnedInputFetchError, "^Launcher3 source archive$"):
+            with self.assertRaisesRegex(prepare.PinnedInputFetchError, "^Launcher3 source archive; reason=timeout$"):
                 prepare.fetch(URI, prepare.InputStage.SOURCE)
         self.assertEqual(open_url.call_count, 2)
         pause.assert_called_once()
         self.assertFalse(self.target.exists())
+
+    def test_terminal_reason_is_allowlisted_without_changing_attempts(self):
+        private = "synthetic-private-cause"
+        cases = (
+            (URLError(TimeoutError(private)), "timeout", 2),
+            (URLError(socket.gaierror(socket.EAI_AGAIN, private)), "dns", 2),
+            (socket.gaierror(socket.EAI_NONAME, private), "dns", 1),
+            (HTTPError(URI, 503, private, None, None), "http-retryable", 2),
+            (HTTPError(URI, 403, private, None, None), "http-other", 1),
+            (URLError(ssl.SSLCertVerificationError(1, private)), "tls", 1),
+            (IncompleteRead(private.encode()), "incomplete-response", 2),
+            (ConnectionResetError(errno.ECONNRESET, private), "connection", 2),
+            (ConnectionRefusedError(errno.ECONNREFUSED, private), "connection", 1),
+            (URLError("TimeoutError HTTP Error 504 " + private), "unclassified", 1),
+        )
+        for failure, reason, attempts in cases:
+            with self.subTest(reason=reason, attempts=attempts):
+                with patch.object(prepare, "urlopen", side_effect=[failure] * attempts) as open_url, \
+                        patch.object(prepare, "sleep") as pause:
+                    with self.assertRaises(prepare.PinnedInputFetchError) as result:
+                        prepare.fetch(URI, prepare.InputStage.SOURCE)
+                self.assertEqual(str(result.exception), f"Launcher3 source archive; reason={reason}")
+                self.assertTrue(result.exception.__suppress_context__)
+                printable = "".join(traceback.format_exception(
+                    type(result.exception), result.exception, result.exception.__traceback__))
+                self.assertNotIn(private, printable)
+                self.assertNotIn(URI, printable)
+                self.assertEqual(open_url.call_count, attempts)
+                self.assertTrue(all(call.args == (URI,) and call.kwargs == {"timeout": 120}
+                                    for call in open_url.call_args_list))
+                self.assertEqual(pause.call_count, attempts - 1)
+                self.assertFalse(self.target.exists())
+
+    def test_reason_describes_the_terminal_attempt_not_a_previous_failure(self):
+        failures = [URLError(TimeoutError("previous private message")),
+                    HTTPError(URI, 403, "terminal private message", None, None)]
+        with patch.object(prepare, "urlopen", side_effect=failures) as open_url, \
+                patch.object(prepare, "sleep") as pause:
+            with self.assertRaisesRegex(prepare.PinnedInputFetchError,
+                                         r"^nano compiler; reason=http-other$"):
+                prepare.fetch(URI, prepare.InputStage.COMPILER)
+        self.assertEqual(open_url.call_count, 2)
+        pause.assert_called_once_with(1)
 
     def test_fresh_checksum_mismatch_never_retries_or_writes_cache(self):
         with patch.object(prepare, "urlopen", return_value=io.BytesIO(b"mismatch")) as open_url, \
@@ -178,6 +223,56 @@ class PrepareHomeRetrievalTests(unittest.TestCase):
         open_url.assert_called_once()
         pause.assert_not_called()
         self.assertEqual(list(self.target.parent.iterdir()), [])
+
+    def test_archive_retry_waits_once_for_http_advice_or_jitter(self):
+        # 1994-11-06 08:49:27 UTC, ten seconds before the example HTTP dates.
+        for value, expected in ((None, 3), ("bad-private-value", 3), ("-2", 3), ("0", 3),
+                                (" 00009 ", 9), ("30", 30), ("31", None), ("9" * 5000, None),
+                                ("Sun, 06 Nov 1994 08:49:37 GMT", 10),
+                                ("Sunday, 06-Nov-94 08:49:37 GMT", 10),
+                                ("Sun Nov  6 08:49:37 1994", 10),
+                                ("Sun, 06 Nov 1994 08:48:37 GMT", 3),
+                                ("Sun, 06 Nov 1994 08:50:00 GMT", None),
+                                ("Sun, 99 Nov 1994 08:49:37 GMT", 3)):
+            with self.subTest(expected=expected):
+                headers = Message()
+                if value is not None:
+                    headers["Retry-After"] = value
+                first = HTTPError(URI, 503, "private", headers, io.BytesIO())
+                attempts = [first, io.BytesIO(PAYLOAD)]
+                with patch.object(prepare, "urlopen", side_effect=attempts) as fetch, \
+                        patch.object(prepare, "time", return_value=784111767), \
+                        patch.object(prepare, "uniform", return_value=3) as jitter, \
+                        patch.object(prepare, "sleep") as pause:
+                    if expected is None:
+                        with self.assertRaises(prepare.PinnedInputFetchError) as failure:
+                            prepare.fetch(URI, prepare.InputStage.SOURCE)
+                        self.assertEqual(str(failure.exception),
+                                         "Launcher3 source archive; reason=http-retryable")
+                        fetch.assert_called_once_with(URI, timeout=120)
+                        pause.assert_not_called()
+                    else:
+                        self.assertEqual(prepare.fetch(URI, prepare.InputStage.SOURCE), PAYLOAD)
+                        pause.assert_called_once_with(expected)
+                        self.assertEqual(fetch.call_count, 2)
+                        self.assertEqual(fetch.call_args_list[0], fetch.call_args_list[1])
+                self.assertTrue(first.closed)
+                jitter.assert_called_once_with(2, 5)
+
+    def test_only_eligible_archive_statuses_consult_retry_advice(self):
+        for status in (408, 429, 500, 502, 503, 504, 403):
+            headers = Message()
+            headers["Retry-After"] = "4"
+            headers["Retry-After"] = "120"
+            error = HTTPError(URI, status, "private", headers, None)
+            with patch.object(prepare, "urlopen", side_effect=error) as fetch, \
+                    patch.object(prepare, "uniform", return_value=2) as jitter, \
+                    patch.object(prepare, "sleep") as pause:
+                with self.assertRaises(prepare.PinnedInputFetchError):
+                    prepare.fetch(URI, prepare.InputStage.SOURCE)
+                fetch.assert_called_once_with(URI, timeout=120)
+                self.assertEqual(jitter.call_count, int(status != 403))
+                pause.assert_not_called()
 
 
 if __name__ == "__main__":

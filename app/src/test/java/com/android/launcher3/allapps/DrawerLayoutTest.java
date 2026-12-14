@@ -49,17 +49,34 @@ public class DrawerLayoutTest {
                 Arrays.asList("中", "#", "A"), false));
     }
 
-    @Test public void scrubChoosesTheBandsOfTheCurrentIndexOnly() {
-        int h = 200;
-        assertEquals(-1, DrawerSections.band(-.1f, h, 3));
-        assertEquals(0, DrawerSections.band(0, h, 3));
-        assertEquals(0, DrawerSections.band(66, h, 3));
-        assertEquals(1, DrawerSections.band(67, h, 3));
-        assertEquals(2, DrawerSections.band(199, h, 3));
-        assertEquals(-1, DrawerSections.band(200, h, 3));
-        assertEquals(-1, DrawerSections.band(Float.NaN, h, 3));
-        assertEquals(-1, DrawerSections.band(2, h, 0));
-        assertEquals(-1, DrawerSections.band(0, 0, 3));
-        assertEquals(0, DrawerSections.band(14, h, 1));
+    @Test public void railWrapsSmallCatalogsAndClampsToTheUsableHeight() {
+        assertEquals(54, DrawerSections.height(3, 10, 8, 420));
+        assertEquals(100, DrawerSections.height(26, 10, 8, 100));
+        assertEquals(0, DrawerSections.height(0, 10, 8, 420));
+        assertEquals(0, DrawerSections.height(3, 10, 8, -1));
+        assertEquals(200, DrawerSections.height(30, 21, 16, 200));
+    }
+
+    @Test public void scrubMatchesEveryLaidOutGlyphCenterEvenWithRemainders() {
+        int[] edges = {0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39,
+                42, 45, 49, 53, 57, 61, 65, 69, 73, 77, 81, 85, 89};
+        for (int i = 0; i < edges.length - 1; i++) {
+            assertEquals(i, DrawerSections.band((edges[i] + edges[i + 1]) / 2f,
+                    edges.length - 1, j -> edges[j], j -> edges[j + 1]));
+        }
+    }
+
+    @Test public void scrubRespectsExactEdgesAndSkipsUnlaidOrEmptyChildren() {
+        int[] tops = {183, 201, 201, 230, 234};
+        int[] ends = {201, 201, 219, 234, 237};
+        assertEquals(-1, DrawerSections.band(182.9f, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(0, DrawerSections.band(183, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(2, DrawerSections.band(201, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(-1, DrawerSections.band(224, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(4, DrawerSections.band(236.9f, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(-1, DrawerSections.band(237, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(-1, DrawerSections.band(Float.NaN, 5, i -> tops[i], i -> ends[i]));
+        assertEquals(-1, DrawerSections.band(20, 0, i -> tops[i], i -> ends[i]));
+        assertEquals(-1, DrawerSections.band(0, 5, i -> 0, i -> 0));
     }
 }

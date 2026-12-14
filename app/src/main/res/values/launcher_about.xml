@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_about_title">About Mimikko</string>
+    <string name="launcher_about_back">Back</string>
+    <string name="launcher_about_creator">Creator’s Weibo:</string>
+    <string name="launcher_about_weibo">Official Weibo:</string>
+    <string name="launcher_about_wechat">Official WeChat:</string>
+    <string name="launcher_about_tieba">Official Tieba:</string>
+    <string name="launcher_about_site">Official website:</string>
+    <string name="launcher_about_no_browser">Couldn’t open the website.</string>
+    <string name="launcher_about_creator_value" translatable="false">\@凉宫御夏</string>
+    <string name="launcher_about_weibo_value" translatable="false">\@兽耳科技</string>
+    <string name="launcher_about_wechat_value" translatable="false">公众号兽耳科技</string>
+    <string name="launcher_about_tieba_value" translatable="false">百度(现)兽耳科技(原)梦梦奈吧</string>
+    <string name="launcher_about_site_value" translatable="false">https://www.mimikko.cn/</string>
+    <item type="id" name="launcher_settings_about" />
+
+    <style name="LauncherAboutLabel">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">end</item>
+        <item name="android:textColor">#666666</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="LauncherAboutValue">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1.5</item>
+        <item name="android:gravity">start</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:textColor">#666666</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

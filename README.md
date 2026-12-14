@@ -1,6 +1,6 @@
 # Mimikko
 
-Mimikko is a private, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The minimum is **1:1 user-visible restoration of official classic 2.7.6**, with non-commercial operation, modern Android support and independence from the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
+Mimikko is a public, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The minimum is **1:1 user-visible restoration of official classic 2.7.6**, with non-commercial operation, modern Android support and independence from the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
 
 Start with the [product vision](docs/product/vision.md) for what to restore and the [feature inventory](docs/research/recovery-status.md#feature-coverage) for what remains unproven. The [reference ledger](docs/research/classic-reference.md) separates the official target from patched v19 and development fixtures. The first useful comparison is a [round trip from Home](docs/research/recovery-status.md#first-useful-comparison): interact with the character, open an app, come back and restart, all offline.
 
@@ -45,7 +45,7 @@ Read [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the [develop
 
 ## Material and distribution
 
-This is a private working repository containing third-party material. Repository access grants no redistribution rights. Preserve upstream notices, do not publish vendor material or APK artifacts, and keep credentials and private device evidence outside Git. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [SECURITY.md](SECURITY.md) and [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+This is a public working repository containing third-party reference material. The maintainer authorizes research, comparison and lawful local restoration using publicly obtainable original APKs and assets. Public availability does not grant third-party redistribution rights. Preserve upstream notices and keep credentials and private device evidence outside Git. Use original inputs rather than substitutes wherever lawful; separate material-distribution decisions from development and fidelity acceptance. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [SECURITY.md](SECURITY.md) and [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
 
 ## Sources
 

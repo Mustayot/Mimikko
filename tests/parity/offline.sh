@@ -101,33 +101,42 @@ transition_adbd() {
 }
 
 guest_has_no_default_route() {
-    local bytes family=$3 status file="$work/$name-route-query.log"
-    # Retain the exact query's two streams in the private replay directory.
-    # No output is accepted, including whitespace and diagnostic messages.
-    if ! guest_adb shell ip "$1" route show table all exact "$2" > "$file" 2>&1; then
+    local bytes errors line family=$3 status file="$work/$name-route-query.log"
+    local sentinel='^unreachable[[:blank:]]+(default|::/0)[[:blank:]]+dev[[:blank:]]+lo([[:blank:]]+table[[:blank:]]+(unspec|0))?[[:blank:]]+proto[[:blank:]]+kernel[[:blank:]]+metric[[:blank:]]+4294967295[[:blank:]]+error[[:blank:]]+-101([[:blank:]]+pref[[:blank:]]+medium)?[[:blank:]]*$'
+    # Check both streams independently. No warning or extra output is accepted.
+    if ! guest_adb shell ip "$1" route show table all exact "$2" > "$file" 2> "$file.err"; then
         offline_failure=$family-query-error
         return 1
     fi
-    if ! bytes=$(LC_ALL=C wc -c < "$file" 2>/dev/null); then
+    if ! bytes=$(LC_ALL=C wc -c < "$file" 2>/dev/null) ||
+       ! errors=$(LC_ALL=C wc -c < "$file.err" 2>/dev/null) ||
+       [[ ! "$bytes" =~ ^(0|[1-9][0-9]*)$ || ! "$errors" =~ ^(0|[1-9][0-9]*)$ ]]; then
         offline_failure=$family-counter-error
         return 1
     fi
+    if [[ "$errors" != 0 ]]; then
+        offline_failure=$family-nonempty-output
+        offline_detail=unclassified-output
+        return 1
+    fi
     if [[ "$bytes" == 0 ]]; then return 0; fi
-    if [[ "$bytes" =~ ^[1-9][0-9]*$ ]]; then
-        status=nonempty-output
-        # Classify without exposing the route, interface, address or raw warning.
-        # Presence of a nonforwarding default is diagnostic only, not an exemption.
-        if grep -Eq '^[[:space:]]*(unreachable|blackhole|prohibit|throw)[[:space:]]+(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then
-            offline_detail=nonforwarding-default-present
-        elif grep -Eq '^[[:space:]]*(unicast[[:space:]]+)?(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then
-            offline_detail=default-prefix-present
-        elif grep -q '[^[:space:]]' "$file"; then
-            offline_detail=unclassified-output
-        else
-            offline_detail=whitespace-only
-        fi
+    # Legacy IPv6 kernels can dump their singleton reject/null entry when no
+    # route exists. It has no next hop and returns ENETUNREACH (-101). Match
+    # the entire single line, never a prefix or a generic unreachable route.
+    if [[ "$family" == ipv6 ]] && IFS= read -r line < "$file" &&
+       [[ "$bytes" == "$(( ${#line} + 1 ))" && "${line%$'\r'}" =~ $sentinel ]]; then
+        echo "Isolated IPv6 kernel reject sentinel verified"
+        return 0
+    fi
+    status=nonempty-output
+    if grep -Eq '^[[:space:]]*(unreachable|blackhole|prohibit|throw)[[:space:]]+(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then
+        offline_detail=nonforwarding-default-present
+    elif grep -Eq '^[[:space:]]*(unicast[[:space:]]+)?(default|::/0|0\.0\.0\.0/0)([[:space:]]|$)' "$file"; then
+        offline_detail=default-prefix-present
+    elif grep -q '[^[:space:]]' "$file"; then
+        offline_detail=unclassified-output
     else
-        status=counter-error
+        offline_detail=whitespace-only
     fi
     offline_failure=$family-$status
     return 1

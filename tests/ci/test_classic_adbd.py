@@ -78,6 +78,18 @@ case "$*" in
         if [[ "$ADBD_MODE:$3" == route_before4:-4 ]]; then
             finish 'synthetic route detail' 1
         fi
+        sentinel='unreachable default dev lo proto kernel metric 4294967295 error -101'
+        case "$ADBD_MODE:$3" in
+            route_sentinel6:-6) finish "$sentinel" ;;
+            route_sentinel_table6:-6) finish 'unreachable default dev lo table unspec proto kernel metric 4294967295 error -101 pref medium' ;;
+            route_sentinel_mixed6:-6) printf '%s\n' "$sentinel"; finish 'default dev eth0' ;;
+            route_sentinel_warning6:-6) printf '%s\n' 'route warning' >&2; finish "$sentinel" ;;
+            route_sentinel_wrong6:-6) finish 'unreachable default dev lo proto static metric 4294967295 error -101' ;;
+            route_sentinel4:-4) finish "$sentinel" ;;
+            route_sentinel_extra6:-6) printf '%s\n\n' "$sentinel"; finish ;;
+            route_sentinel_no_newline6:-6) printf '%s' "$sentinel"; finish ;;
+            route_sentinel_nul6:-6) printf '%s\000\n' "$sentinel"; finish ;;
+        esac
         if (( unroot )); then
             case "$ADBD_MODE:$3" in
                 route4:-4|route6:-6) finish "default dev eth0" ;;
@@ -258,6 +270,23 @@ class ClassicAdbdTests(unittest.TestCase):
                 self.assertNotIn("dev lo", run.stdout)
                 self.assertNotIn("dev eth0", run.stdout)
                 self.assertNotIn("route warning", run.stdout)
+
+    def test_ipv6_kernel_null_entry_is_not_a_forwarding_route(self):
+        for mode in ("route_sentinel6", "route_sentinel_table6"):
+            with self.subTest(mode=mode):
+                run, state = self.exercise(mode)
+                self.assertEqual((run.returncode, state["installed"]), (0, 1), run.stdout)
+                self.assertIn("Isolated IPv6 kernel reject sentinel verified", run.stdout)
+
+    def test_only_exact_single_ipv6_kernel_null_entry_is_accepted(self):
+        for mode in ("route_sentinel_mixed6", "route_sentinel_warning6", "route_sentinel_wrong6",
+                     "route_sentinel4", "route_sentinel_extra6", "route_sentinel_no_newline6",
+                     "route_sentinel_nul6"):
+            with self.subTest(mode=mode):
+                run, state = self.exercise(mode)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertEqual(state["installed"], 0)
+                self.assertNotIn("Isolated IPv6 kernel reject sentinel verified", run.stdout)
 
     def test_pass_and_transient_transport_do_not_report_offline_categories(self):
         for mode in ("normal", "closed_root"):

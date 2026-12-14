@@ -57,6 +57,20 @@ A synthetic dispatch probe runs the actual SetupActivity and HomeEntry with reco
 
 Android [requires a for-result launch](https://developer.android.com/reference/android/app/role/RoleManager#createRequestRoleIntent(java.lang.String)); [PermissionController](https://android.googlesource.com/platform/packages/modules/Permission/+/5e9f18aad4fd5167abadffd9d67fb90f90d45b3c/PermissionController/src/com/android/permissioncontroller/role/ui/RequestRoleActivity.java#72) uses the calling package. The guide waits for request 46, which Launcher3 consumes before touching widget or shortcut results. Success, refusal and Settings return release the pending state without assuming a grant. The next explicit Next reads the actual role. This corrects the earlier provisional launch, which did not request a result.
 
+### First-run request with Home already held
+
+**PROVISIONAL M143.5–6, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/d88915145bcf2f4e30b56b9e91c25fbb5d61937d) on [237a443](https://github.com/Mustayot/Mimikko/commit/237a44378e83a0343be9b0fedc50805a0bf5b117). [verified] L3: [awp.au(Object)](../../archived/decoded/smali_classes3/def/awp.smali#L80) dispatches and returns before page 6, with no held-role condition; [cZ(Z)](../../archived/decoded/smali_classes3/def/awp.smali#L227) marks the callback regardless of its value. [The resolver manager](../../archived/decoded/smali/com/mimikko/mimikkoui/desktopresolver/b.smali#L88) passes through to [avq.a(Context,c)](../../archived/decoded/smali_classes3/def/avq.smali#L109), whose OEM checks and [generic resolver route](../../archived/decoded/smali_classes3/def/avq.smali#L556) attempt system UI without a held-role shortcut. The callback follows dispatch, not a grant. Only [awl.ZQ()](../../archived/decoded/smali_classes3/def/awl.smali#L37) samples actual Home for confirmation.
+
+[verified] [FirstRun](../../app/src/main/java/org/mimikko/launcher/FirstRun.java) no longer calls Next recursively when Mimikko already holds Home and Set is selected. [GuidePresenter](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) selects public Home Settings rather than re-requesting an already held role. Return (or inability to open Settings) leaves the guide on the same page; the next explicit tap samples actual Home. Use the existing for-result code and unsupported-handler notice. Do not invoke private resolver components or OEM workarounds.
+
+| Replay inputs on a disposable device with known fallback Home | Expected from candidate source |
+| --- | --- |
+| Hold Mimikko Home; fresh guide → Set → Next; Back from Settings without changes → Next | One settings launch, stay on the Set page after return, then confirmation shows Yes. |
+| Same start; change Home to the fallback in Settings, return to the guide → Next | Confirmation shows No if the owning guide instance survives; otherwise compare the restarted guide. No role or guide draft writes from this step. |
+| No Settings handler; otherwise same start | Stay on the Set page, show unavailable, then sample the role on explicit Next. No fabricated role grant. |
+
+[verified] 39 JUnit host checks passed after Java 8 compile against Android API 35 stubs (local R double). Restoring the recursive shortcut in the guide model caused the held-role test to receive SHOW instead of OPEN_HOME_SETTINGS. Eleven Classic replay host controls passed. [unverified] Real Settings return, task survival, OS-specific routes and L1 behavior NOT_RUN. Public Settings versus OEM/private resolver is an intentional provisional compatibility difference under P40a. Classic M46 does not cover this setting.
+
 ## Guide layout recovery
 
 [Code](https://github.com/Mustayot/Mimikko/commit/3e7e82bce5746bbbd44acd7df35136b1a1081b43) on [#44 main and L3 inputs](https://github.com/Mustayot/Mimikko/commit/b6c7f7e21766abe8627430bb46a38722fa07c406). #40 implements, #31 and #33 compare. **Every row below is L3 static → PROVISIONAL, L1 UNKNOWN, Android NOT_RUN** for all three tracks. Replay with the inputs above; no change to role requests, interrupted writes or cold entry. No screenshot, pixel tolerance or permission to use artwork inferred.

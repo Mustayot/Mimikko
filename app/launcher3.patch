@@ -426,6 +426,14 @@ index fe7acda..410dc1a 100644
 -                boolean isNextPageFullscreen = ((CellLayout.LayoutParams) nextPage
 +                boolean isNextPageFullscreen = nextPage.getShortcutsAndWidgets().getChildCount() > 0
 +                        && ((CellLayout.LayoutParams) nextPage
+diff --git a/src/com/android/launcher3/Hotseat.java b/src/com/android/launcher3/Hotseat.java
+index a6d80e3..a773a2b 100644
+--- a/src/com/android/launcher3/Hotseat.java
++++ b/src/com/android/launcher3/Hotseat.java
+@@ -16,0 +17 @@
++// Modified to bind the verified local drawer image to the existing All Apps button.
+@@ -146,0 +148 @@ public class Hotseat extends FrameLayout
++            DockButton.bind(allAppsButton, grid.iconSizePx);
 diff --git a/src/com/android/launcher3/IconCache.java b/src/com/android/launcher3/IconCache.java
 index 573e8a2..27204dd 100644
 --- a/src/com/android/launcher3/IconCache.java

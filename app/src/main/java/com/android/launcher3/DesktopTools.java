@@ -35,6 +35,8 @@ public final class DesktopTools extends Activity {
     private static final String ABOUT = "launcher_about";
     // Save request codes are the selected section mask. The open request is disjoint.
     private static final int LOAD = 10;
+    private static final int DOCK_ART = 11;
+    private DockChooser dockChooser;
     private static final String PICKER = "snapshot.request";
     private int pending;
     private final IconPackSettings iconPacks = new IconPackSettings(this);
@@ -61,7 +63,7 @@ public final class DesktopTools extends Activity {
         if (saved != null) pending = saved.getInt(PICKER);
         ScrollView scroll = new ScrollView(this);
         // Old save picker states contained section masks. NewBackupForm owns creation now.
-        if (pending != LOAD) pending = 0;
+        if (pending != LOAD && pending != DOCK_ART) pending = 0;
         if (getIntent().getBooleanExtra(NEW_BACKUP, false)) {
             Object retained = getLastNonConfigurationInstance();
             newBackup = new NewBackupForm(this, saved, retained instanceof NewBackupForm.ExportJob
@@ -77,6 +79,11 @@ public final class DesktopTools extends Activity {
         scroll.addView(body);
         setContentView(scroll);
         render();
+    }
+
+    @Override protected void onDestroy() {
+        if (dockChooser != null) dockChooser.close();
+        super.onDestroy();
     }
 
     @Override protected void onStart() {
@@ -145,13 +152,14 @@ public final class DesktopTools extends Activity {
         }
 
         if (!localTools && !snapshotPanel) {
+            dockChooser = new DockChooser(this);
             LauncherSettingsMenu.bind(this, body, this::openSetting);
             return;
         }
 
         if (snapshotPanel) {
             button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
-            button(R.string.desktop_load, this::pickBackupToRestore);
+            button(R.string.desktop_load, () -> pickLocalDocument(LOAD));
             backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
         } else {
             button(R.string.style_title, this::settings);
@@ -171,7 +179,7 @@ public final class DesktopTools extends Activity {
     }
 
     private void openSetting(LauncherSettingsMenu.Action action) {
-        if (working || isFinishing() || isDestroyed()) return;
+        if (working || pending != 0 || isFinishing() || isDestroyed()) return;
         switch (action) {
             case ICON_PACK:
                 iconPacks.choose();
@@ -181,6 +189,9 @@ public final class DesktopTools extends Activity {
                 break;
             case ICONS:
                 openPanel(DESKTOP_SIZING);
+                break;
+            case DOCK:
+                dockChooser.open(() -> pickLocalDocument(DOCK_ART));
                 break;
             case DRAWER:
                 openPanel(DRAWER_LAYOUT);
@@ -300,12 +311,12 @@ public final class DesktopTools extends Activity {
         return option;
     }
 
-    private void pickBackupToRestore() {
+    private void pickLocalDocument(int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("*/*");
         try {
-            pending = LOAD;
-            startActivityForResult(intent, LOAD);
+            pending = request;
+            startActivityForResult(intent, request);
         } catch (RuntimeException unavailable) {
             pending = 0;
             message(R.string.tool_unavailable);
@@ -318,12 +329,16 @@ public final class DesktopTools extends Activity {
             newBackup.onResult(code, result, intent);
             return;
         }
-        if (code != LOAD || code != pending) return;
+        if (code != pending || (code != LOAD && code != DOCK_ART)) return;
         pending = 0;
         if (result != RESULT_OK || isFinishing() || isDestroyed()) return;
         Uri uri = intent == null ? null : intent.getData();
         if (!external(uri)) {
             message(R.string.tool_failed);
+            return;
+        }
+        if (code == DOCK_ART) {
+            if (dockChooser != null) readDockIcons(uri);
             return;
         }
         inspectBackup(() -> read(uri));
@@ -339,6 +354,24 @@ public final class DesktopTools extends Activity {
         io(() -> {
             DesktopSnapshot desired = source.open();
             runOnUiThread(() -> choose(desired));
+        });
+    }
+
+    private void readDockIcons(Uri uri) {
+        working = true;
+        io(() -> {
+            DockIcons images;
+            try (InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IOException();
+                images = DockIcons.read(input);
+            } catch (IOException | SecurityException failure) {
+                runOnUiThread(() -> message(R.string.dock_icon_invalid));
+                return;
+            }
+            runOnUiThread(() -> {
+                working = false;
+                dockChooser.show(images);
+            });
         });
     }
 

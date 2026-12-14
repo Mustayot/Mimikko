@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dock_icon_label">抽屉图标</string>
+    <string name="dock_icon_title">选择抽屉键图标</string>
+    <string name="dock_icon_option">抽屉图标，第 %1$d 个，共 4 个</string>
+    <string name="dock_icon_input">选择本地的原版 2.7.6 APK，预览四个抽屉图标。不会安装应用。确认后只保存图标和你的选择。</string>
+    <string name="dock_icon_invalid">无法读取原版图标。请选择未修改的 2.7.6 APK。</string>
+</resources>

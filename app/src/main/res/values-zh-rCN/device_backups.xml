@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="snapshot_save_device">保存到设备</string>
+    <string name="snapshot_device_duplicate">已有同名备份。</string>
+    <string name="snapshot_device_list">设备备份</string>
+    <string name="snapshot_device_loading">正在加载备份…</string>
+    <string name="snapshot_device_empty">设备上没有备份。</string>
+    <string name="snapshot_device_failed">无法读取设备备份。</string>
+</resources>

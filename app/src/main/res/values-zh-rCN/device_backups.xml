@@ -6,4 +6,8 @@
     <string name="snapshot_device_loading">正在加载备份…</string>
     <string name="snapshot_device_empty">设备上没有备份。</string>
     <string name="snapshot_device_failed">无法读取设备备份。</string>
+    <string name="snapshot_device_restore">恢复备份</string>
+    <string name="snapshot_device_delete">删除备份</string>
+    <string name="snapshot_device_delete_confirm">要删除本机备份“%1$s”吗？这不会更改当前桌面。</string>
+    <string name="snapshot_device_action_failed">无法处理此备份，请查看刷新后的列表。</string>
 </resources>

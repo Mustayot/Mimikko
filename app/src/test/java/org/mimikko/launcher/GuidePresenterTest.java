@@ -100,7 +100,22 @@ public final class GuidePresenterTest {
         assertTrue(guide.wantsHome());
         guide.back();
         guide.select(false);
-        assertEquals(ASK_HOME, guide.next("", true, 0));
+        assertEquals(OPEN_HOME_SETTINGS, guide.next("", true, 0));
+    }
+
+    @Test public void alreadyHeldRoleStillDispatchesAndWaitsForNext() {
+        toName();
+        guide.next("fox", true, 0);
+        assertEquals(OPEN_HOME_SETTINGS, guide.next("", true, 0));
+        assertEquals(DEFAULT, guide.page());
+        assertTrue(guide.pickerPending());
+        assertEquals(WAIT, guide.next("", true, 0));
+        guide.pickerReturned();
+        assertEquals(DEFAULT, guide.page());
+        // A change made in system Settings is reflected only on the next explicit tap.
+        assertEquals(SHOW, guide.next("", false, 0));
+        assertEquals(CONFIRM, guide.page());
+        assertFalse(guide.wantsHome());
     }
 
     private void last() {

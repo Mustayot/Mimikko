@@ -42,6 +42,13 @@ This extra confirmation is a candidate safety choice; the original remove action
 did not use this confirmation. No share action, external document grant, backup
 format, restore data or active desktop setting changes.
 
+[verified, host] The [private shelf test](../../app/src/test/java/com/android/launcher3/LocalBackupShelfTest.java)
+uses synthetic root directories for valid/damaged records, stale replacement,
+modification, disappearance and cross-shelf refusal. The [row action probe](../../tests/ci/test_backup_shelf_actions.py)
+compiles the actual view and shelf and checks tap vs long press, cancel, corrupt
+row options, stale confirmation and successful exact removal. It uses disposable
+files and recording Android API doubles and does not observe an Android dialog.
+
 Android, actual OEM menu/accessibility behavior and paired M159 verification
 are NOT_RUN; current Classic replay does not enter this list. On a disposable
 installation with two synthetic copies, cancel deletion, remove only one copy,

@@ -5,6 +5,7 @@ import static org.junit.Assert.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 import org.junit.Test;
 
@@ -50,6 +51,80 @@ public final class ClassicSessionTest {
 
     private static ClassicSession.Order order(int priority) {
         return new ClassicSession.Order(priority, 120, "s", "l", "b", 0, 45);
+    }
+
+    private static ClassicActions.Row row(String category, int priority, String name, int level,
+            String key) {
+        return new ClassicActions.Row(category, "a", "zh", level, name,
+                new ClassicSession.Order(priority, 100, key, key + "L", key + "B", 90, 0));
+    }
+
+    @Test public void namedActionsRespectProfileFallbackAndKeepSelectedTracksTogether() {
+        List<ClassicActions.Row> rows = new ArrayList<>(Arrays.asList(
+                row("tap", 3, "默认称呼", 2, "wrong"),
+                row("tap", 3, "other", 1, "level"),
+                row("tap", 3, "custom", 2, "nickname"),
+                new ClassicActions.Row("tap", "b", "zh", 1, "默认称呼", order(3)),
+                new ClassicActions.Row("tap", "a", "en", 1, "默认称呼", order(3))));
+        ClassicActions defaults = new ClassicActions(rows, "a", "zh", 1, "默认称呼", new Random(1));
+        ClassicActions custom = new ClassicActions(rows, "a", "zh", 1, "custom", new Random(1));
+        rows.clear();
+        session.resume();
+        assertTrue(session.submitAction(1, defaults, "tap", false, null, false));
+        probe.expect("resume", "idle", "lip:levelL:0:0", "body:levelB:90:2000");
+        assertTrue(session.submitAction(2, custom, "tap", false, "", true));
+        probe.expect("voice:nickname", "lip:nicknameL:0:0", "body:nicknameB:90:2000");
+        assertEquals(110, probe.delay);
+    }
+
+    @Test public void categoryAdmissionPrecedesOneRandomDrawAndMissesLeaveIdleAlone() {
+        List<Integer> draws = new ArrayList<>();
+        Random last = new Random() {
+            @Override public int nextInt(int bound) {
+                draws.add(bound);
+                return bound - 1;
+            }
+        };
+        ClassicActions actions = new ClassicActions(Arrays.asList(
+                row("tap_day", 1, "n", 1, "day"),
+                row("tap", 4, "n", 1, "one"),
+                row("tap", 4, "other", 1, "excluded"),
+                row("tap", 4, "n", 1, "two")), "a", "zh", 1, "n", last);
+        assertFalse(session.submitAction(1, actions, "tap", false, "day", true));
+        session.resume();
+        assertTrue(session.submit(1, order(1), true));
+        probe.calls.clear();
+        assertTrue(session.submitAction(1, actions, "tap", false, "day", true));
+        probe.expect("voice:two", "lip:twoL:0:0", "body:twoB:90:2000");
+        Runnable idle = probe.pending;
+        assertFalse(session.submitAction(1, actions, "tap", false, "day", true));
+        assertFalse(session.submitAction(1, actions, "absent", false, "day", true));
+        assertSame(idle, probe.pending);
+        probe.now += 100;
+        assertTrue(session.submitAction(1, actions, "tap", false, "day", true));
+        session.pause();
+        assertFalse(session.submitAction(1, actions, "tap", false, "day", true));
+        probe.expect("voice:day", "lip:dayL:0:0", "body:dayB:90:2000", "pause");
+        assertEquals(Arrays.asList(2, 1), draws);
+    }
+
+    @Test public void sleepRedirectIsExclusiveAndExplicitSleepStillUsesTimeCode() {
+        ClassicActions actions = new ClassicActions(Arrays.asList(
+                row("awake", 1, "n", 1, "wake"),
+                row("sleep_idle", 2, "n", 1, "quiet"),
+                row("sleep_idle_pm", 3, "n", 1, "pm")), "a", "zh", 1, "n", new Random(1));
+        session.resume();
+        assertTrue(session.submitAction(1, actions, "face_tap_head", true, "pm", false));
+        assertTrue(session.submitAction(1, actions, "idle", true, "pm", false));
+        assertTrue(session.submitAction(1, actions, "sleep_idle", true, "pm", false));
+        probe.expect("resume", "idle", "lip:wakeL:0:0", "body:wakeB:90:2000",
+                "lip:quietL:0:0", "body:quietB:90:2000", "lip:pmL:0:0", "body:pmB:90:2000");
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void conflictingPrioritiesCannotEnterOneCategory() {
+        new ClassicActions(Arrays.asList(row("tap", 1, "n", 1, "x"),
+                row("tap", 2, "n", 1, "y")), "a", "zh", 1, "n", new Random(1));
     }
 
     @Test public void priorityIsStrictButTheDurationDeadlineIsInclusive() {

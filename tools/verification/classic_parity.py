@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import time
 from xml.etree import ElementTree as ET
 
@@ -101,6 +102,10 @@ def pixels(png):
         return image.convert("RGB")
 
 
+class EmptyColdWindow(ValueError):
+    """A cold app window was present, but no controls could be observed."""
+
+
 def projection(xml, track, op):
     root = ET.fromstring(xml)
     require(root.tag == "hierarchy" and root.get("rotation") == "0" and len(root) == 1,
@@ -112,8 +117,11 @@ def projection(xml, track, op):
             "Unexpected foreground")
     if foreground in system:
         print("System dialog visible. Underlying application state BLOCKED.")
-    require(any(node.get("text") or node.get("content-desc") or node.get("clickable") == "true"
-                for node in root.iter("node")), "No observable controls")
+    if not any(node.get("text") or node.get("content-desc") or node.get("clickable") == "true"
+               for node in root.iter("node")):
+        if foreground == package and op == "cold":
+            raise EmptyColdWindow("No observable controls")
+        raise ValueError("No observable controls")
 
     def node_state(node):
         owner = node.get("package")
@@ -257,6 +265,22 @@ class Emulator:
         (out / f"{index}.png").write_bytes(png)
 
 
+def diagnose_empty_cold_window(device, out, index):
+    """Observe once after rejection. Never return evidence to the replay."""
+    try:
+        with TemporaryDirectory(dir=out) as scratch:
+            directory = Path(scratch)
+            device.snapshot(directory, index)
+            ui = projection((directory / f"{index}.xml").read_bytes(), "l1", "cold")
+            if json.loads(ui)[0] != "app":
+                return "foreground changed"
+            return "controls appeared"
+    except EmptyColdWindow:
+        return "still empty"
+    except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError):
+        return "unavailable"
+
+
 def capture(device, track, apk, out, plan):
     require((track == "candidate") == bool(apk), "Only candidate requires --apk")
     expected = L1 if track == "l1" else digest(apk.read_bytes())
@@ -270,7 +294,12 @@ def capture(device, track, apk, out, plan):
         device.act(PACKAGES[track], step)
         time.sleep(SETTLE_MS / 1000)
         device.snapshot(out, index)
-        frame, _ = inspect_frame(out, index, track, step[0])
+        try:
+            frame, _ = inspect_frame(out, index, track, step[0])
+        except EmptyColdWindow:
+            if track == "l1":
+                print("Cold observation:", diagnose_empty_cold_window(device, out, index))
+            raise
         frames.append(frame)
     require(device.profile() == profile, "Profile changed during replay")
     record = dict(track=track, apk=expected, profile=profile, plan=plan_hash(steps), frames=frames)

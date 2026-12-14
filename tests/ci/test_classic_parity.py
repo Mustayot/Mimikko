@@ -131,6 +131,71 @@ class Synthetic:
 class Replay(unittest.TestCase):
     @patch.object(parity, "SIZE", (4, 4))
     @patch.object(parity.time, "sleep")
+    def test_cold_observation_never_replaces_rejected_evidence(self, sleep):
+        for result in ("controls appeared", "still empty", "unavailable", "foreground changed"):
+            with self.subTest(result=result), TemporaryDirectory() as temp:
+                out = Path(temp) / "official"
+                device = Synthetic(False)
+                original = device.snapshot
+                calls = []
+
+                def snapshot(where, index):
+                    calls.append((where, index))
+                    if where != out and result == "unavailable":
+                        raise OSError("private transport details")
+                    original(where, index)
+                    if where != out and result == "foreground changed":
+                        path = where / f"{index}.xml"
+                        path.write_bytes(path.read_bytes().replace(parity.PACKAGES["l1"].encode(), b"android"))
+                    if (where == out and index == 1) or (where != out and result == "still empty"):
+                        path = where / f"{index}.xml"
+                        path.write_bytes(path.read_bytes().replace(b'text="fixture"', b'text=""'))
+
+                plan = dict(steps=[["icon"], ["cold"]], reference=None)
+                with patch.object(device, "snapshot", snapshot), redirect_stdout(StringIO()) as log:
+                    with self.assertRaisesRegex(ValueError, "^No observable controls$"):
+                        parity.capture(device, "l1", None, out, plan)
+                self.assertIn("Cold observation: " + result, log.getvalue())
+                self.assertNotIn("private", log.getvalue())
+                self.assertEqual(len(calls), 3)
+                self.assertFalse(calls[-1][0].exists())
+                self.assertEqual(device.actions, plan["steps"])
+                self.assertIn(b'text=""', (out / "1.xml").read_bytes())
+                self.assertFalse((out / "record.json").exists())
+
+    @patch.object(parity, "SIZE", (4, 4))
+    @patch.object(parity.time, "sleep")
+    def test_cold_diagnostic_is_not_a_general_resample(self, sleep):
+        for track, op, expected in (("l1", "cold", "pass"), ("candidate", "cold", "empty"),
+                                    ("l1", "icon", "empty"), ("l1", "cold", "dialog")):
+            with self.subTest(track=track, op=op, expected=expected), TemporaryDirectory() as temp:
+                device = Synthetic(False)
+                original = device.snapshot
+                root = Path(temp)
+                apk = root / "debug.apk" if track == "candidate" else None
+                if apk:
+                    apk.write_bytes(b"fixture")
+
+                def snapshot(where, index):
+                    original(where, index)
+                    if expected != "pass" and index == 1:
+                        path = where / f"{index}.xml"
+                        xml = path.read_bytes().replace(b'text="fixture"', b'text=""')
+                        if expected == "dialog":
+                            xml = xml.replace(parity.PACKAGES["l1"].encode(), b"android")
+                        path.write_bytes(xml)
+
+                plan = dict(steps=[["icon"], [op]], reference=None)
+                with patch.object(device, "snapshot", side_effect=snapshot) as sample, redirect_stdout(StringIO()):
+                    if expected == "pass":
+                        self.assertEqual(parity.capture(device, track, apk, root / "track", plan), 0)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "^No observable controls$"):
+                            parity.capture(device, track, apk, root / "track", plan)
+                    self.assertEqual(sample.call_count, 2)
+
+    @patch.object(parity, "SIZE", (4, 4))
+    @patch.object(parity.time, "sleep")
     def test_exact_pixel_state_and_evidence(self, sleep):
         from PIL import Image
 

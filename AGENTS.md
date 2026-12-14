@@ -48,6 +48,8 @@ Do not commit credentials, signing material, raw device identifiers, personal pa
 
 Follow [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) and existing narrow tracking exceptions. Do not add new copies of vendor payload, build outputs or generated trees. The existing public remote and publicly obtainable reference APKs and assets are maintainer-authorized for restoration research, comparison and lawful local build/test work. Do not treat public reference material as confidential or require repeated project-level approval for its use. Preserve provenance and applicable third-party rights; use local inputs or lawful source retrieval where redistribution rights are unresolved. Inspect the actual outgoing diff.
 
+All agents, including delegated agents, must checkpoint coherent phases promptly on their own topic branches under the [contributor rules](CONTRIBUTING.md#branches-and-reviews). Use the [agent workflow](docs/development/agent-workflow.md#save-and-recover-progress) to hand off the exact remote commit and resume after interruption.
+
 ## 9. Maintenance rules
 
 Prefer the smallest sufficient change, not the smallest diff. Fix root causes and necessary refactoring without unrelated churn. Do not preserve an obsolete abstraction merely because it exists. Keep active names semantic; preserve compatibility identifiers until their consumers are understood. Use the existing tools before introducing another entry point.

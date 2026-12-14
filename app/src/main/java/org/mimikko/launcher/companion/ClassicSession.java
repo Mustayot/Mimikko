@@ -74,12 +74,22 @@ final class ClassicSession {
         }
     }
 
+    boolean submitAction(int client, ClassicActions actions, String name, boolean sleeping,
+            String timeCode, boolean soundAllowed) {
+        if (!active || closed || client < 0) return false;
+        Order order = actions.choose(name, sleeping, timeCode, value -> admits(client, value));
+        return order != null && submit(client, order, soundAllowed);
+    }
+
     // L3 ServantControllerService.ak: a different live client can preempt a silent order.
+    private boolean admits(int client, int value) {
+        return pending == null || value > priority || timer.now() >= deadline
+                || (client != lastClient && !audible);
+    }
+
     boolean submit(int client, Order order, boolean soundAllowed) {
         if (!active || closed || client < 0 || order.duration < 0) return false;
-        long now = timer.now();
-        if (pending != null && order.priority <= priority && now < deadline
-                && (client == lastClient || audible)) return false;
+        if (!admits(client, order.priority)) return false;
         cancelIdle();
         priority = order.priority;
         lastClient = client;

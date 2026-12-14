@@ -50,6 +50,7 @@ class GuideRecovery(unittest.TestCase):
         inputs = {
             "ServantOrder.java": original,
             "ClassicSession.java": app.read_text(encoding="utf-8"),
+            "ClassicActions.java": app.with_name("ClassicActions.java").read_text(encoding="utf-8"),
             "ClassicOrderProbe.java": template.replace("/*DISPATCH*/", dispatch).replace(
                 "/*ADMISSION*/", admission + " return true; }"),
             # Link Android signatures only: no parcel serialization in this comparison.

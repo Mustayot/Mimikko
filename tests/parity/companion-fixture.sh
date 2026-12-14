@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Candidate-only disposable AVD. Do not sample or install the L1 APK here.
 set -euo pipefail
+journey=${1:-companion}
+case "$journey" in
+    companion|first-run|both) ;;
+    *) echo "Unsupported candidate journey" >&2; exit 2 ;;
+esac
 sdk="$ANDROID_HOME"
 export PATH="$sdk/platform-tools:$sdk/cmdline-tools/latest/bin:$PATH"
 export JAVA_HOME="$JAVA_HOME_21_X64"
@@ -29,5 +34,5 @@ test -s "$ANDROID_AVD_HOME/companion-fixture.ini"
 sudo unshare --net bash -eu -c '
     ip link set lo up
     test "$(ip -o link show | wc -l)" = 1
-    exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" companion-fixture "$5"
-' -- "$(id -un)" "$sdk" "$PATH" "$work" "$apk"
+    exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" companion-fixture "$5" "$6"
+' -- "$(id -un)" "$sdk" "$PATH" "$work" "$apk" "$journey"

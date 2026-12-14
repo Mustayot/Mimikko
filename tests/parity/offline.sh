@@ -231,7 +231,8 @@ if [[ "$name" == official ]]; then
 fi
 adb install "$apk" > "$work/install.log" 2>&1
 if [[ "$name" == companion-fixture ]]; then
-    python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk"
+    source "$(dirname "$0")/candidate_fixture_cases.sh"
+    run_candidate_fixture "${4:-companion}" "$apk"
     exit
 fi
 python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \

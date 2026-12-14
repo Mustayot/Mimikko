@@ -1,0 +1,147 @@
+"""Controls for candidate first-run replay. All screens and input events are synthetic."""
+
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+import sys
+import unittest
+from xml.etree import ElementTree as ET
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "verification"))
+import first_run_fixture as f
+
+
+ORDER = (f.WELCOME, f.AGREEMENT, f.CAREER, f.DATE, f.NAME, f.HOME_CHOICE, f.CONFIRM, f.UNAVAILABLE)
+
+
+class Fixture:
+    def __init__(self, wrong=None):
+        self.wrong = wrong
+        self.page = f.WELCOME
+        self.entered = f.INITIAL
+        self.saved = False
+        self.selected = False
+        self.keyboard = False
+        self.actions = []
+        self.cold = 0
+
+    def act(self, package, step):
+        assert package == f.PACKAGE
+        if step == ["back"]:
+            assert self.keyboard
+            self.keyboard = False
+            return
+        assert step in (["icon"], ["cold"])
+        if step == ["cold"]:
+            self.cold += 1
+        if self.cold == 1 and self.wrong == "persist-draft":
+            self.saved = True
+        if self.cold == 2 and self.wrong == "forget-completion":
+            self.saved = False
+        self.page = f.UNAVAILABLE if self.saved else f.WELCOME
+        self.selected = False
+        self.entered = f.INITIAL
+
+    def pause(self):
+        pass
+
+    def ui(self):
+        root = ET.Element("hierarchy")
+        self.targets = {}
+
+        def node(text, kind="TextView", target=None, **attrs):
+            x = 20 + len(self.targets) * 50
+            if target is not None:
+                self.targets[x + 10] = target
+            ET.SubElement(root, "node", package=f.PACKAGE, text=text,
+                          bounds=f"[{x},0][{x+20},50]",
+                          attrib={"class": "android.widget." + kind, "enabled": "true",
+                                  "clickable": str(target is not None).lower(), **attrs})
+
+        node(self.page)
+        if self.page in (f.CAREER, f.HOME_CHOICE):
+            label, action = ("Employed", "employed") if self.page == f.CAREER else ("Do not set", "decline")
+            node(label, "RadioButton", action, checkable="true", checked=str(self.selected).lower())
+        if self.page == f.NAME:
+            node(self.entered, "EditText", "edit", **{"content-desc": f.NAME})
+        if self.page == f.CONFIRM:
+            for label in ("Name", self.entered, "Role", "Employed", "Default Home",
+                          "Yes" if self.wrong == "granted-role" else "No"):
+                node(label)
+        if self.page == f.UNAVAILABLE:
+            node("RETRY", "Button", "retry")
+        else:
+            node("NEXT", "Button", "next")
+        return root
+
+    def shell(self, *args):
+        if args[:2] == ("input", "tap"):
+            target = self.targets[int(args[2])]
+            self.actions.append(target)
+            if target == "edit":
+                self.keyboard = True
+            elif target in ("employed", "decline"):
+                self.selected = True
+            elif target == "next":
+                if self.page == f.NAME and not self.entered and self.wrong != "accept-empty":
+                    return
+                if self.page in (f.CAREER, f.HOME_CHOICE):
+                    assert self.selected
+                self.page = ORDER[ORDER.index(self.page) + 1]
+                if self.page == f.UNAVAILABLE:
+                    self.saved = True
+                self.selected = False
+            else:
+                raise AssertionError("Unexpected action")
+        elif args[:2] == ("input", "keyevent"):
+            assert self.keyboard
+            if args[2] != "KEYCODE_MOVE_END":
+                assert set(args[2:]) == {"KEYCODE_DEL"}
+                self.entered = self.entered[:max(0, len(self.entered) - len(args[2:]))]
+        elif args[:2] == ("input", "text"):
+            assert self.keyboard and args[2] in (f.DRAFT, f.PROFILE)
+            self.entered += args[2]
+        elif args == ("dumpsys", "input_method"):
+            return "mInputShown=" + str(self.keyboard).lower()
+        else:
+            raise AssertionError("Unexpected shell input")
+
+
+class FirstRunFixtureTest(unittest.TestCase):
+    def test_candidate_uses_real_checkpoint_order_and_only_decline(self):
+        device = Fixture()
+        with redirect_stdout(StringIO()) as report:
+            f.FirstRun(device).replay()
+        self.assertEqual(report.getvalue().count("First-run checkpoint:"), 5)
+        self.assertEqual(device.actions.count("decline"), 1)
+        self.assertEqual(device.cold, 2)
+        self.assertTrue(device.saved)
+
+    def test_reject_wrong_transitions(self):
+        for wrong, stage in (("accept-empty", "blank-name"),
+                             ("persist-draft", "discard-unconfirmed-name"),
+                             ("granted-role", "confirm-without-home-role"),
+                             ("forget-completion", "cold-preparation")):
+            with self.subTest(wrong=wrong):
+                journey = f.FirstRun(Fixture(wrong))
+                with redirect_stdout(StringIO()), self.assertRaises(ValueError):
+                    journey.replay()
+                self.assertEqual(journey.stage, stage)
+
+    def test_reject_foreign_duplicate_or_disabled_controls(self):
+        root = Fixture().ui()
+        button = f.control(root, "Next")
+        self.assertIsNotNone(button)
+        button.set("enabled", "false")
+        self.assertIsNone(f.control(root, "Next"))
+        button.set("enabled", "true")
+        button.set("package", "foreign")
+        self.assertIsNone(f.control(root, "Next"))
+        button.set("package", f.PACKAGE)
+        ET.SubElement(root, "node", attrib=button.attrib)
+        with self.assertRaises(ValueError):
+            f.control(root, "Next")
+
+
+if __name__ == "__main__":
+    unittest.main()

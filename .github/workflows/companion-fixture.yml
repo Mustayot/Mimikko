@@ -5,9 +5,19 @@ on:
     paths:
       - .github/workflows/companion-fixture.yml
       - tests/parity/companion-fixture.sh
+      - tests/parity/candidate_fixture_cases.sh
       - tools/verification/companion_fixture.py
       - tests/ci/test_companion_fixture.py
+      - tools/verification/first_run_fixture.py
+      - tests/ci/test_first_run_fixture.py
+      - tests/ci/test_candidate_fixture_cases.py
   workflow_dispatch:
+    inputs:
+      journey:
+        description: Candidate-only journey
+        type: choice
+        options: [companion, first-run, both]
+        default: companion
 
 permissions:
   contents: read
@@ -34,5 +44,7 @@ jobs:
             experiments/gradle-recovery/scripts
       - name: Prepare the verified nano compiler
         run: python3 -B tools/build/ci_compiler.py
-      - name: Exercise the existing fixture through Home
-        run: bash tests/parity/companion-fixture.sh
+      - name: Exercise selected candidate-only journeys
+        env:
+          MIMIKKO_FIXTURE_JOURNEY: ${{ inputs.journey || 'both' }}
+        run: bash tests/parity/companion-fixture.sh "$MIMIKKO_FIXTURE_JOURNEY"

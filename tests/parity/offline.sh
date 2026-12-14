@@ -6,22 +6,29 @@ apk=$3
 test "$(ip -o link show | wc -l)" = 1
 export ANDROID_SERIAL=emulator-5554
 export ANDROID_AVD_HOME="$work/avds"
+source "$(dirname "$0")/emulator_lifecycle.sh"
+pid=""
+trap cleanup_replay EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+start_adb
 "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
     -no-boot-anim -gpu swiftshader -skin 1080x1920 \
     > "$work/emulator.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true; adb kill-server || true' EXIT
-echo "Waiting for isolated boot"
-for attempt in {1..120}; do
-    if ! kill -0 "$pid" 2>/dev/null; then
-        echo "Emulator exited before boot"
-        grep -iE 'error|panic|fatal' "$work/emulator.log" | cut -c1-160 | head -4
-        exit 1
+wait_for_boot 240
+
+# Bound subsequent guest setup and installation commands as well.
+adb() {
+    local status
+    if timeout --kill-after=2s 60s adb "$@" 2>> "$work/$name-adb.log"; then
+        return 0
+    else
+        status=$?
+        echo "BLOCKED isolated ADB operation failed (exit $status)" >&2
+        return "$status"
     fi
-    if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
-    sleep 2
-done
-test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+}
 echo "Disabling guest radios"
 # Telephony can come up after sys.boot_completed. Disconnect the virtual
 # modem first, then wait for Android to remove both families of routes.

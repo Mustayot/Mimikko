@@ -36,6 +36,7 @@ final class NewBackupForm {
     private final CheckBox home;
     private final CheckBox settings;
     private final Button choose;
+    private final Button local;
     private final Button cancel;
     private final TextView status;
     private boolean started;
@@ -101,6 +102,7 @@ final class NewBackupForm {
         status = text(body, R.string.snapshot_new_writing);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setVisibility(View.GONE);
+        local = button(body, R.string.snapshot_save_device, this::saveLocal);
         choose = button(body, R.string.snapshot_new_destination, this::openDestination);
         cancel = button(body, android.R.string.cancel, () -> {
             if (!busy()) activity.finish();
@@ -146,24 +148,35 @@ final class NewBackupForm {
                 | (settings.isChecked() ? DesktopSnapshot.SETTINGS : 0);
     }
 
-    private void openDestination() {
-        if (busy() || activity.isFinishing() || activity.isDestroyed()) return;
+    private LocalBackupRequest confirmedRequest() {
+        if (busy() || activity.isFinishing() || activity.isDestroyed()) return null;
         String draft = name.getText().toString();
         if (!LocalBackupRequest.validName(draft)) {
             name.setError(activity.getString(R.string.snapshot_new_invalid_name));
             name.requestFocus();
-            return;
+            return null;
         }
         int sections = mask();
         if (!LocalBackupRequest.validSections(sections)) {
             showStatus(R.string.snapshot_new_empty);
-            return;
+            return null;
         }
+        return new LocalBackupRequest(draft, sections);
+    }
+
+    private void saveLocal() {
+        LocalBackupRequest request = confirmedRequest();
+        if (request != null) write(new ExportJob(0, request), null);
+    }
+
+    private void openDestination() {
+        LocalBackupRequest request = confirmedRequest();
+        if (request == null) return;
         if (nextCode > LAST_CREATE) {
             showStatus(R.string.tool_unavailable);
             return;
         }
-        awaiting = new LocalBackupRequest(draft, sections);
+        awaiting = request;
         awaitingCode = nextCode++;
         refreshControls();
         status.setVisibility(View.GONE);
@@ -191,7 +204,10 @@ final class NewBackupForm {
             showStatus(R.string.tool_failed);
             return;
         }
-        ExportJob job = new ExportJob(code, captured);
+        write(new ExportJob(code, captured), destination);
+    }
+
+    private void write(ExportJob job, Uri destination) {
         copying = job;
         refreshControls();
         showStatus(R.string.snapshot_new_writing);
@@ -214,6 +230,7 @@ final class NewBackupForm {
         home.setEnabled(editing);
         settings.setEnabled(editing);
         choose.setEnabled(editing);
+        local.setEnabled(editing);
         cancel.setEnabled(editing);
     }
 
@@ -248,17 +265,17 @@ final class NewBackupForm {
         return copying;
     }
 
-    private void completed(ExportJob job, boolean saved) {
+    private void completed(ExportJob job, int result) {
         if (copying != job || !started || activity.isFinishing() || activity.isDestroyed()) return;
         job.unbind(this);
         copying = null;
         clearAwaiting();
         refreshControls();
-        if (saved) {
+        if (result == R.string.tool_saved) {
             Toast.makeText(activity.getApplicationContext(), R.string.tool_saved, Toast.LENGTH_LONG).show();
             activity.finish();
         } else {
-            showStatus(R.string.tool_failed);
+            showStatus(result);
         }
     }
 
@@ -267,7 +284,7 @@ final class NewBackupForm {
         private final int requestCode;
         private final LocalBackupRequest request;
         private NewBackupForm owner;
-        private Boolean outcome;
+        private Integer outcome;
 
         private ExportJob(int requestCode, LocalBackupRequest request) {
             this.requestCode = requestCode;
@@ -291,31 +308,39 @@ final class NewBackupForm {
                     try {
                         DesktopSnapshot snapshot = new DesktopStore(app).scan(request.sections).local;
                         ForkJoinPool.commonPool().execute(() -> {
-                            boolean valid;
+                            int result;
                             try {
-                                LocalBackupRequest.export(snapshot,
-                                        () -> app.getContentResolver().openOutputStream(destination, "wt"),
-                                        () -> app.getContentResolver().openInputStream(destination));
-                                valid = true;
+                                if (destination == null) {
+                                    new LocalBackupShelf(app.getFilesDir()).save(request, snapshot);
+                                } else {
+                                    LocalBackupRequest.export(snapshot,
+                                            () -> app.getContentResolver()
+                                                    .openOutputStream(destination, "wt"),
+                                            () -> app.getContentResolver()
+                                                    .openInputStream(destination));
+                                }
+                                result = R.string.tool_saved;
+                            } catch (java.nio.file.FileAlreadyExistsException duplicate) {
+                                result = R.string.snapshot_device_duplicate;
                             } catch (Exception unavailable) {
-                                valid = false;
+                                result = R.string.tool_failed;
                             }
-                            final boolean saved = valid;
-                            main.post(() -> finish(saved));
+                            final int report = result;
+                            main.post(() -> finish(report));
                         });
                     } catch (Exception unavailable) {
-                        main.post(() -> finish(false));
+                        main.post(() -> finish(R.string.tool_failed));
                     }
-                })) finish(false);
+                })) finish(R.string.tool_failed);
             } catch (RuntimeException unavailable) {
-                finish(false);
+                finish(R.string.tool_failed);
             }
         }
 
-        private void finish(boolean saved) {
+        private void finish(int report) {
             if (outcome != null) return;
-            outcome = saved;
-            if (owner != null) owner.completed(this, saved);
+            outcome = report;
+            if (owner != null) owner.completed(this, report);
         }
     }
 }

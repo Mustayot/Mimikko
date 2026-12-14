@@ -45,6 +45,7 @@ public final class DesktopTools extends Activity {
             R.string.style_hide, R.string.style_warm, R.string.style_float};
 
     private LinearLayout body;
+    private BackupShelfView backupShelf;
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
     private boolean working;
@@ -88,6 +89,7 @@ public final class DesktopTools extends Activity {
     @Override protected void onStart() {
         super.onStart();
         if (newBackup != null) newBackup.start();
+        if (backupShelf != null) backupShelf.refresh();
     }
 
     @Override protected void onStop() {
@@ -108,11 +110,14 @@ public final class DesktopTools extends Activity {
         super.onPause();
     }
 
+    private void applyBackground() {
+        boolean rose = (DesktopStore.flags(this) & CLASSIC) != 0;
+        body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
+    }
+
     private void render() {
         body.removeAllViews();
-        int flags = DesktopStore.flags(this);
-        boolean rose = (flags & CLASSIC) != 0;
-        body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
+        applyBackground();
         TextView heading = new TextView(this);
         boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);
         boolean effects = getIntent().getBooleanExtra(SCROLL_EFFECTS, false);
@@ -155,6 +160,7 @@ public final class DesktopTools extends Activity {
         if (snapshotPanel) {
             button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
             button(R.string.desktop_load, () -> pickLocalDocument(LOAD));
+            backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
         } else {
             button(R.string.style_title, this::settings);
             button(R.string.tint_title, () -> HomeTintSettings.open(this));
@@ -335,9 +341,18 @@ public final class DesktopTools extends Activity {
             if (dockChooser != null) readDockIcons(uri);
             return;
         }
+        inspectBackup(() -> read(uri));
+    }
+
+    private void openDeviceBackup(String title) {
+        if (working || pending != 0 || isFinishing() || isDestroyed()) return;
+        inspectBackup(() -> new LocalBackupShelf(getFilesDir()).read(title));
+    }
+
+    private void inspectBackup(LocalBackupRequest.Stream<DesktopSnapshot> source) {
         working = true;
         io(() -> {
-            DesktopSnapshot desired = read(uri);
+            DesktopSnapshot desired = source.open();
             runOnUiThread(() -> choose(desired));
         });
     }
@@ -429,7 +444,10 @@ public final class DesktopTools extends Activity {
     private void reload(boolean widgets) {
         LauncherAppState.getInstance(this).getModel().forceReload();
         if (isFinishing() || isDestroyed()) return;
-        render();
+        // Restore changes Home/settings, not the saved backup records. Keep the mounted
+        // list and its scroll state in this Activity; its normal onStart refresh remains.
+        if (backupShelf == null) render();
+        else applyBackground();
         message(widgets ? R.string.widget_rebind : R.string.tool_saved);
     }
 

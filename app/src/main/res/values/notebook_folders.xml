@@ -9,5 +9,6 @@
     <string name="book_folder_cancel">Cancel move</string>
     <string name="book_folder_row">Folder: %1$s</string>
     <string name="book_folder_confirm">Delete this empty folder?</string>
+    <string name="book_folder_confirm_contents">Permanently delete this folder and all its notes, checklists and subfolders from this device?</string>
     <string name="book_folder_top">You are already at the top of this category.</string>
 </resources>

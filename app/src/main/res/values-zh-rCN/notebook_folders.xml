@@ -9,5 +9,6 @@
     <string name="book_folder_cancel">取消移动</string>
     <string name="book_folder_row">文件夹：%1$s</string>
     <string name="book_folder_confirm">确定删除此空文件夹吗？</string>
+    <string name="book_folder_confirm_contents">要永久删除此设备上的该文件夹及其中的所有笔记、清单和子文件夹吗？</string>
     <string name="book_folder_top">已经到达当前分类的最顶层。</string>
 </resources>

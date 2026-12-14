@@ -127,6 +127,30 @@ public class FolderIndexTest {
         assertFalse(now.unchangedPath(opened, 2));
     }
 
+    @Test public void deletionScopeIncludesNestedUserFoldersButNotPresetsOrSiblings() {
+        FolderIndex index = new FolderIndex(Arrays.asList(folder(1, Notebook.MEMOS), folder(2, 1),
+                folder(3, 2), folder(4, Notebook.MEMOS), folder(5, Notebook.CHECKLISTS)));
+        assertEquals(Arrays.asList(index.get(1), index.get(2), index.get(3)), index.subtree(1));
+        assertEquals(Collections.singletonList(index.get(4)), index.subtree(4));
+        for (int unavailable : new int[]{Notebook.ROOT, Notebook.MEMOS, Notebook.CHECKLISTS, Notebook.DIARY, 99}) {
+            assertThrows(IllegalArgumentException.class, () -> index.subtree(unavailable));
+        }
+    }
+
+    @Test public void deletionScopeRejectsChangedMembershipEvenAtTheSameSize() {
+        FolderIndex opened = new FolderIndex(Arrays.asList(folder(1, Notebook.MEMOS), folder(2, 1),
+                folder(3, 2), folder(4, Notebook.MEMOS)));
+        FolderIndex outsideRenamed = new FolderIndex(Arrays.asList(folder(1, Notebook.MEMOS), folder(2, 1),
+                folder(3, 2), new FolderIndex.Folder(4, Notebook.MEMOS, 2, "Outside edit")));
+        FolderIndex childReplaced = new FolderIndex(Arrays.asList(folder(1, Notebook.MEMOS), folder(2, 1),
+                folder(3, Notebook.MEMOS), folder(4, 2)));
+        FolderIndex childRenamed = new FolderIndex(Arrays.asList(folder(1, Notebook.MEMOS), folder(2, 1),
+                new FolderIndex.Folder(3, 2, 2, "Changed"), folder(4, Notebook.MEMOS)));
+        assertTrue(outsideRenamed.unchangedSubtree(opened, 1));
+        assertFalse(childReplaced.unchangedSubtree(opened, 1));
+        assertFalse(childRenamed.unchangedSubtree(opened, 1));
+    }
+
     @Test public void movingOrRenamingAnAncestorInvalidatesAnOldConfirmation() {
         FolderIndex opened = new FolderIndex(Arrays.asList(folder(1, Notebook.MEMOS), folder(2, 1)));
         FolderIndex changed = new FolderIndex(Arrays.asList(

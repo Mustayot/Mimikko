@@ -1,31 +1,96 @@
 package com.android.launcher3;
 
-import android.content.Context;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.util.List;
 import java.util.function.IntConsumer;
 
-/** M163's two visual ranges. The grid row is informative; it is not a resize action. */
+/** M163 workspace shape and independent size and label ranges. */
 final class DesktopSizingSettings {
-    private final Context context;
+    private final Activity context;
+    private final LauncherAppState app;
+    private final Button layout;
     private DesktopIconSizing saved;
     private int icon;
     private int label;
 
-    DesktopSizingSettings(Context context, LinearLayout body) {
+    DesktopSizingSettings(Activity context, LinearLayout body) {
         this.context = context;
+        app = LauncherAppState.getInstance(context);
         saved = DesktopIconPreferences.read(context);
         icon = saved.iconPercent;
         label = saved.labelPercent;
 
-        InvariantDeviceProfile grid = LauncherAppState.getIDP(context);
-        TextView layout = new TextView(context);
-        layout.setText(context.getString(R.string.desktop_sizing_grid, grid.numRows, grid.numColumns));
+        layout = new Button(context);
+        layout.setAllCaps(false);
+        layout.setOnClickListener(view -> chooseGrid());
+        Runnable gridStatus = this::updateGridRow;
+        layout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {
+                app.desktopGridChange().observe(gridStatus);
+                gridStatus.run();
+            }
+
+            @Override public void onViewDetachedFromWindow(View view) {
+                app.desktopGridChange().unobserve(gridStatus);
+            }
+        });
+        updateGridRow();
         body.addView(layout);
         addSlider(body, R.string.desktop_sizing_icon, icon, value -> icon = value);
         addSlider(body, R.string.desktop_sizing_labels, label, value -> label = value);
+    }
+
+    private void updateGridRow() {
+        InvariantDeviceProfile grid = app.getInvariantDeviceProfile();
+        layout.setText(context.getString(R.string.desktop_sizing_grid, grid.numRows, grid.numColumns));
+        layout.setEnabled(app.desktopGridChange().canChoose());
+    }
+
+    private void chooseGrid() {
+        if (!app.desktopGridChange().canChoose() || context.isFinishing() || context.isDestroyed()) return;
+        InvariantDeviceProfile current = app.getInvariantDeviceProfile();
+        List<ClassicGridProfile> profiles = app.desktopGridChange().options();
+        if (profiles.isEmpty()) return;
+        CharSequence[] labels = new CharSequence[profiles.size()];
+        int checked = -1;
+        for (int i = 0; i < profiles.size(); i++) {
+            ClassicGridProfile profile = profiles.get(i);
+            labels[i] = context.getString(R.string.desktop_grid_dimensions, profile.rows, profile.columns);
+            if (current.numRows == profile.rows && current.numColumns == profile.columns) checked = i;
+        }
+        int selected = checked;
+        new AlertDialog.Builder(context).setTitle(R.string.desktop_grid_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    if (which < 0 || which == selected) return;
+                    dialog.dismiss();
+                    confirmGrid(profiles.get(which));
+                }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void confirmGrid(ClassicGridProfile target) {
+        new AlertDialog.Builder(context)
+                .setTitle(context.getString(R.string.desktop_sizing_grid, target.rows, target.columns))
+                .setMessage(R.string.desktop_grid_confirmation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    layout.setEnabled(false);
+                    app.desktopGridChange().apply(target, result -> {
+                        if (context.isFinishing() || context.isDestroyed()) return;
+                        updateGridRow();
+                        if (result == DesktopGridStore.Result.BLOCKED
+                                || result == DesktopGridStore.Result.STALE) {
+                            Toast.makeText(context, R.string.desktop_grid_unchanged, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }).show();
     }
 
     private void addSlider(LinearLayout body, int labelId, int value, IntConsumer changed) {

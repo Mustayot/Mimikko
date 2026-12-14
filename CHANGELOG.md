@@ -18,6 +18,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Recover [pinch in to open Overview and spread to return](docs/research/core-screen-parity.md#p6-pinch-to-overview) without replacing companion, Notes, paging or accessibility actions.
 
+- Recover the [desktop grid choices](docs/research/desktop-grid-recovery.md) on supported Home profiles. Persist the chosen grid and intact placements together, or leave both unchanged.
+
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
 
 - Find Han app names by [phonetic drawer search](docs/research/drawer-recovery.md#local-phonetic-search) on Android 10 and later, after direct visible title matches.

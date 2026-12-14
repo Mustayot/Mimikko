@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="desktop_sizing_title">桌面图标大小</string>
+    <string name="desktop_sizing_title">图标布局</string>
     <string name="desktop_sizing_icon">应用图标大小</string>
     <string name="desktop_sizing_labels">应用名称大小</string>
     <string name="desktop_sizing_summary">%1$s：%2$d%%</string>
     <string name="desktop_sizing_grid">当前桌面网格：%1$d × %2$d（行 × 列）</string>
+    <string name="desktop_grid_title">桌面网格</string>
+    <string name="desktop_grid_dimensions">%1$dx%2$d</string>
+    <string name="desktop_grid_confirmation">应用和小部件可能移动到其他桌面页，小部件占用的行列格数不变。</string>
+    <string name="desktop_grid_unchanged">无法在保留已保存布局的情况下更改网格。</string>
 </resources>

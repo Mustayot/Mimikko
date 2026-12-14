@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="desktop_sizing_title">Desktop icon size</string>
+    <string name="desktop_sizing_title">Icon layout</string>
     <string name="desktop_sizing_icon">App icon size</string>
     <string name="desktop_sizing_labels">App name size</string>
     <string name="desktop_sizing_summary">%1$s: %2$d%%</string>
     <string name="desktop_sizing_grid">Current desktop grid: %1$d × %2$d (rows × columns)</string>
+    <string name="desktop_grid_title">Grid size</string>
+    <string name="desktop_grid_dimensions">%1$dx%2$d</string>
+    <string name="desktop_grid_confirmation">Apps and widgets may move to another Home page. Widgets keep their current grid spans.</string>
+    <string name="desktop_grid_unchanged">Could not change the grid without disturbing the saved layout.</string>
 </resources>

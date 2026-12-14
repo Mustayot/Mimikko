@@ -1,5 +1,6 @@
 package org.mimikko.launcher;
 
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
@@ -50,6 +51,7 @@ public final class FirstRun {
     private final Activity home;
     private final GuideProfile profile;
     private final GuidePresenter guide;
+    private final GuideWelcome intro = new GuideWelcome();
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
     private FrameLayout pager;
@@ -171,6 +173,8 @@ public final class FirstRun {
     }
 
     private void showPage(int direction) {
+        long now = SystemClock.uptimeMillis();
+        intro.onPage(guide.page(), now);
         Context theme = dialog.getContext();
         LinearLayout body = column(theme);
         if (name != null) {
@@ -183,7 +187,7 @@ public final class FirstRun {
         next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false);
         switch (guide.page()) {
             case WELCOME:
-                welcome(body);
+                welcome(body, now);
                 break;
             case AGREEMENT:
                 agreement(body);
@@ -242,7 +246,13 @@ public final class FirstRun {
             // After the reveal, the logo starts at y=130 px (not dp). Keep Next reachable
             // even in a short landscape window via the page's vertical scroller.
             page.setMinimumHeight(130 + dp(150 + 60 + 48));
-            page.addView(body, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+            FrameLayout.LayoutParams logo = new FrameLayout.LayoutParams(
+                    WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER);
+            if (intro.untilLift(now) <= -GuideWelcome.LIFT_MS) {
+                logo.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+                logo.topMargin = 130;
+            }
+            page.addView(body, logo);
             FrameLayout.LayoutParams reveal = new FrameLayout.LayoutParams(
                     WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             reveal.bottomMargin = dp(60) - hitPadding(36);
@@ -423,26 +433,40 @@ public final class FirstRun {
         return outline;
     }
 
-    private void welcome(LinearLayout body) {
+    private void welcome(LinearLayout body, long now) {
         TextView title = new TextView(body.getContext());
         title.setText(R.string.home_name);
         title.setGravity(Gravity.CENTER);
         body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
         title.setHeight(dp(150));
         title.setTextSize(22);
-        revealing = true;
-        next.setVisibility(View.INVISIBLE);
-        callbacks.postDelayed(() -> {
-            float target = 130f - body.getY();
-            body.animate().translationY(target).setInterpolator(new DecelerateInterpolator())
-                    .setDuration(1200).start();
-        }, GuidePresenter.LOGO_MS);
+        long lift = intro.untilLift(now);
+        if (lift > -GuideWelcome.LIFT_MS) {
+            // On a quick Career -> Agreement -> Welcome return the lift may be in flight.
+            // Wait for the newly built page to have bounds before seeking the animation.
+            body.postDelayed(() -> {
+                if (dialog == null || !body.isAttachedToWindow()) return;
+                ObjectAnimator move = ObjectAnimator.ofFloat(body, View.TRANSLATION_Y, 0f,
+                        130f - body.getTop());
+                move.setInterpolator(new DecelerateInterpolator());
+                move.setDuration(GuideWelcome.LIFT_MS);
+                move.setCurrentPlayTime(Math.max(0L, -intro.untilLift(SystemClock.uptimeMillis())));
+                move.start();
+            }, Math.max(0L, lift));
+        }
+        long reveal = intro.untilNext(now);
+        revealing = reveal > 0;
+        if (reveal <= -GuideWelcome.FADE_MS) return;
+        Button control = next;
+        control.setVisibility(View.INVISIBLE);
         callbacks.postDelayed(() -> {
             revealing = false;
-            next.setAlpha(0);
-            next.setVisibility(View.VISIBLE);
-            next.animate().alpha(1f).setDuration(700).start();
-        }, GuidePresenter.LOGO_MS + 1200 + 700);
+            control.setVisibility(View.VISIBLE);
+            ObjectAnimator fade = ObjectAnimator.ofFloat(control, View.ALPHA, 0f, 1f);
+            fade.setDuration(GuideWelcome.FADE_MS);
+            fade.setCurrentPlayTime(Math.max(0L, -intro.untilNext(SystemClock.uptimeMillis())));
+            fade.start();
+        }, Math.max(0L, reveal));
     }
 
     private void agreement(LinearLayout body) {

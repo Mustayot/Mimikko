@@ -43,6 +43,7 @@ public final class DesktopTools extends Activity {
             R.string.style_hide, R.string.style_warm, R.string.style_float};
 
     private LinearLayout body;
+    private BackupShelfView backupShelf;
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
     private boolean working;
@@ -81,6 +82,7 @@ public final class DesktopTools extends Activity {
     @Override protected void onStart() {
         super.onStart();
         if (newBackup != null) newBackup.start();
+        if (backupShelf != null) backupShelf.refresh();
     }
 
     @Override protected void onStop() {
@@ -147,6 +149,7 @@ public final class DesktopTools extends Activity {
         if (snapshotPanel) {
             button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
             button(R.string.desktop_load, this::pickBackupToRestore);
+            backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
         } else {
             button(R.string.style_title, this::settings);
             button(R.string.tint_title, () -> HomeTintSettings.open(this));
@@ -320,9 +323,18 @@ public final class DesktopTools extends Activity {
             message(R.string.tool_failed);
             return;
         }
+        inspectBackup(() -> read(uri));
+    }
+
+    private void openDeviceBackup(String title) {
+        if (working || pending != 0 || isFinishing() || isDestroyed()) return;
+        inspectBackup(() -> new LocalBackupShelf(getFilesDir()).read(title));
+    }
+
+    private void inspectBackup(LocalBackupRequest.Stream<DesktopSnapshot> source) {
         working = true;
         io(() -> {
-            DesktopSnapshot desired = read(uri);
+            DesktopSnapshot desired = source.open();
             runOnUiThread(() -> choose(desired));
         });
     }

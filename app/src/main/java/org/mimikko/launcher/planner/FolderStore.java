@@ -5,9 +5,11 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
-/** Called under the Planner journal lock. Every user operation commits in a single statement. */
+/** Called under the Planner journal lock. User operations commit atomically. */
 final class FolderStore {
     static final String FILE_PARENT = "CAST(CASE kind WHEN 'NOTE' THEN COALESCE(note_parent,-100) "
             + "WHEN 'TODO' THEN COALESCE(note_parent,-101) END AS INTEGER)";
@@ -116,16 +118,70 @@ final class FolderStore {
                 Integer.toString(source.id), Long.toString(source.version)}) != 1) throw new Planner.StaleEdit();
     }
 
-    void deleteEmpty(FolderIndex opened, FolderIndex.Folder source) {
+    static final class Deletion {
+        private final FolderIndex index;
+        private final FolderIndex.Folder source;
+        private final String kind;
+        private final String[] folderIds;
+        private final List<String> files;
+
+        private Deletion(FolderIndex index, FolderIndex.Folder source, String kind,
+                String[] folderIds, List<String> files) {
+            this.index = index;
+            this.source = source;
+            this.kind = kind;
+            this.folderIds = folderIds;
+            this.files = files;
+        }
+
+        boolean hasContents() {
+            return folderIds.length > 1 || !files.isEmpty();
+        }
+    }
+
+    private static String in(String[] ids) {
+        return " IN (" + String.join(",", Collections.nCopies(ids.length, "?")) + ")";
+    }
+
+    Deletion prepareDelete(FolderIndex opened, FolderIndex.Folder source) {
         FolderIndex current = index();
-        if (!opened.current(source) || !current.unchangedPath(opened, source.id)) throw new Planner.StaleEdit();
-        // Never cascade. Recheck both kinds of references in the versioned delete itself.
-        String id = Integer.toString(source.id);
-        String where = "id=? AND version=? AND parent=? AND title=?"
-                + " AND NOT EXISTS (SELECT 1 FROM note_folders WHERE parent=?)"
-                + " AND NOT EXISTS (SELECT 1 FROM entries WHERE note_parent=?)";
-        if (db.delete("note_folders", where, new String[]{id, Long.toString(source.version),
-                Integer.toString(source.parent), source.title, id, id}) != 1) throw new Planner.StaleEdit();
+        if (!opened.current(source) || !current.current(source)
+                || !current.unchangedPath(opened, source.id)) throw new Planner.StaleEdit();
+        String kind = current.root(source.id) == Notebook.MEMOS
+                ? Reminder.Kind.NOTE.name() : Reminder.Kind.TODO.name();
+        String[] ids = current.subtree(source.id).stream().map(folder -> Integer.toString(folder.id))
+                .toArray(String[]::new);
+
+        // Read only identity and version, never note bodies or document contents.
+        List<String> files = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("SELECT id,version,note_parent,kind FROM entries"
+                + " WHERE note_parent" + in(ids) + " ORDER BY id", ids)) {
+            while (rows.moveToNext()) {
+                if (!kind.equals(rows.getString(3))) throw new Planner.StaleEdit();
+                files.add(rows.getLong(0) + ":" + rows.getLong(1) + ":" + rows.getLong(2));
+            }
+        }
+        return new Deletion(current, source, kind, ids, files);
+    }
+
+    void delete(Deletion expected) {
+        db.beginTransaction();
+        try {
+            Deletion actual = prepareDelete(expected.index, expected.source);
+            if (!actual.index.unchangedSubtree(expected.index, expected.source.id)
+                    || !actual.files.equals(expected.files)) throw new Planner.StaleEdit();
+
+            String filter = in(actual.folderIds);
+            String[] args = Arrays.copyOf(actual.folderIds, actual.folderIds.length + 1);
+            args[actual.folderIds.length] = actual.kind;
+            if (db.delete("entries", "note_parent" + filter + " AND kind=?", args) != actual.files.size()
+                    || db.delete("note_folders", "id" + filter, actual.folderIds) != actual.folderIds.length) {
+                throw new Planner.StaleEdit();
+            }
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     void moveFile(FolderIndex opened, Reminder file, int destination) {

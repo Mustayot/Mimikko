@@ -144,8 +144,12 @@ final class Planner extends SQLiteOpenHelper {
         changed();
     }
 
-    synchronized void deleteEmptyFolder(FolderIndex opened, FolderIndex.Folder source) {
-        new FolderStore(getWritableDatabase()).deleteEmpty(opened, source);
+    synchronized FolderStore.Deletion prepareFolderDeletion(FolderIndex opened, FolderIndex.Folder source) {
+        return new FolderStore(getReadableDatabase()).prepareDelete(opened, source);
+    }
+
+    synchronized void deleteFolder(FolderStore.Deletion deletion) {
+        new FolderStore(getWritableDatabase()).delete(deletion);
         changed();
     }
 

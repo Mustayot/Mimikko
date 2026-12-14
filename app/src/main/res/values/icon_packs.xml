@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_icon_pack">Icon pack</string>
+    <string name="launcher_icon_pack_missing">Icon pack (previous pack unavailable)</string>
+    <string name="launcher_icon_pack_default">Default</string>
+    <string name="launcher_icon_pack_unavailable">That icon pack is unavailable.</string>
+    <string name="launcher_icon_cache_clear">Icon cache</string>
+    <string name="launcher_icon_cache_confirm">Clear cached icons? Your layout and selected icon pack will not change.</string>
+    <string name="launcher_icon_cache_cleared">Icon cache cleared.</string>
+    <string name="launcher_icon_cache_failed">Could not clear the icon cache.</string>
+
+    <item name="launcher_settings_icon_pack" type="id" />
+    <item name="launcher_settings_icon_cache" type="id" />
+</resources>

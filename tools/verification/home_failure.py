@@ -45,6 +45,28 @@ TASK_CATEGORIES = {
 }
 
 
+# The renderer never uses a matched log substring as output. These names are the
+# fixed AGP stages of this standalone debug build; other modules/tasks stay hidden.
+DETAIL_APP_TASK_CATEGORIES = {task: f"Android app task ({task})" for task in (
+    "checkDebugAarMetadata",
+    "processDebugMainManifest",
+    "processDebugManifest",
+    "processDebugManifestForPackage",
+    "compileDebugUnitTestJavaWithJavac",
+    "checkDebugDuplicateClasses",
+    "desugarDebugFileDependencies",
+    "dexBuilderDebug",
+    "mergeExtDexDebug",
+    "mergeLibDexDebug",
+    "mergeProjectDexDebug",
+    "lintAnalyzeDebug",
+    "lintAnalyzeDebugAndroidTest",
+    "lintAnalyzeDebugUnitTest",
+    "lintReportDebug",
+    "packageDebug",
+    "validateSigningDebug",
+)}
+
 # These markers only refine the old unknown case. A timeout alone does not
 # identify a Gradle request, and the build duration is never a diagnostic.
 GRADLE_MARKERS = (
@@ -119,6 +141,8 @@ def classify(lines, stage):
     matches = set()
     http_details = set()
     task_category = None
+    task_name = None
+    conflicting_task_names = False
     fetch_category = None
     markers = (
         ("prepare", PREPARE), ("inputs", INPUT_VALIDATION), ("patch", PATCH),
@@ -138,7 +162,11 @@ def classify(lines, stage):
                 fetch_category += f" (terminal reason: {reason})"
         task = TASK.match(line)
         if task:
-            task_category = TASK_CATEGORIES.get(task.group(1), "Android app task")
+            name = task.group(1)
+            if task_name is not None and name != task_name:
+                conflicting_task_names = True
+            task_name = name
+            task_category = TASK_CATEGORIES.get(name, "Android app task")
 
     if stage == "sdk":
         return ("SDK provisioning reported a retrieval or connectivity error"
@@ -146,6 +174,8 @@ def classify(lines, stage):
     if "deps" in matches:
         return "strict dependency verification rejected an input"
     if task_category is not None:
+        if task_category == "Android app task" and not conflicting_task_names:
+            return DETAIL_APP_TASK_CATEGORIES.get(task_name, task_category)
         return task_category
     if "prepare" in matches:
         if fetch_category is not None:

@@ -91,6 +91,65 @@ class HomeFailureTests(unittest.TestCase):
         self.assertIn("Android app task", unknown_task)
         self.assertNotIn("PRIVATE_TOKEN", unknown_task)
 
+    def test_fixed_extra_gradle_tasks_identify_the_failing_stage(self):
+        for name in (
+            "checkDebugAarMetadata",
+            "processDebugMainManifest",
+            "processDebugManifest",
+            "processDebugManifestForPackage",
+            "compileDebugUnitTestJavaWithJavac",
+            "checkDebugDuplicateClasses",
+            "desugarDebugFileDependencies",
+            "dexBuilderDebug",
+            "mergeExtDexDebug",
+            "mergeLibDexDebug",
+            "mergeProjectDexDebug",
+            "lintAnalyzeDebug",
+            "lintAnalyzeDebugAndroidTest",
+            "lintAnalyzeDebugUnitTest",
+            "lintReportDebug",
+            "packageDebug",
+            "validateSigningDebug",
+        ):
+            with self.subTest(name=name):
+                result = self.summarize(f"> Task :app:{name} FAILED\n"
+                                        "private /runner/project/cache token")
+                self.assertIn(f"Android app task ({name})", result)
+                self.assertNotIn("/runner", result)
+                self.assertNotIn("token", result)
+
+    def test_task_tokens_are_exact_allowlisted_names_from_the_app_module(self):
+        for line in (
+            "> Task :app:lintAnalyzeDebug_private_token FAILED",
+            "> Task :app:lintAnalyzeDebug FAILED private_token",
+            " /secret > Task :app:lintAnalyzeDebug FAILED",
+            "> Task :some_secret:lintAnalyzeDebug FAILED",
+            "> Task :app:lintAnalyzeDebug_private_token DID_WORK",
+        ):
+            with self.subTest(input=line):
+                result = self.summarize(line)
+                for private in ("lintAnalyzeDebug", "private_token", "/secret", "some_secret"):
+                    self.assertNotIn(private, result)
+
+    def test_new_tasks_do_not_override_existing_classifier_precedence(self):
+        fixture = "> Task :app:lintReportDebug FAILED\n"
+        self.assertIn("strict dependency verification", self.summarize(
+            fixture + "Dependency verification failed detail unknown secret"))
+        self.assertIn("Android lint", self.summarize(fixture + "> Task :app:lintDebug FAILED"))
+        self.assertIn("SDK provisioning failed", self.summarize(fixture, stage="sdk"))
+
+    def test_conflicting_task_markers_do_not_select_an_optional_detail(self):
+        known = "> Task :app:lintReportDebug FAILED\n"
+        for other in ("> Task :app:packageDebug FAILED\n",
+                      "> Task :app:fallible_private_task FAILED\n"):
+            for fixture in (known + other, other + known):
+                with self.subTest(input=fixture):
+                    result = self.summarize(fixture)
+                    self.assertTrue(result.endswith("category: Android app task."), result)
+                    self.assertNotIn("fallible_private_task", result)
+        repeated = self.summarize(known + known)
+        self.assertTrue(repeated.endswith("category: Android app task (lintReportDebug)."))
+
     def test_raw_messages_paths_tokens_and_workflow_commands_never_echo(self):
         injection = "URL=https://example.invalid/?token=secret\n::error::capture this\n"
         line = self.summarize(injection + "injected private cause", status="77")

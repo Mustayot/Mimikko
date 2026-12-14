@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_settings_title">Floating control</string>
+    <string name="floating_settings_enable">Enable floating control</string>
+    <string name="floating_settings_scope">Appears on Mimikko Home only, not over other apps.</string>
+    <string name="floating_settings_color">Color</string>
+    <string name="floating_settings_swatch">Color %1$d of %2$d: %3$s</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_fab_use">选择%1$s编辑器</string>
+    <string name="book_fab_folder_kind">请选择与此文件夹类型匹配的编辑器。</string>
+</resources>

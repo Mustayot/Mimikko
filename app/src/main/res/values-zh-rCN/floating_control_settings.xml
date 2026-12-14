@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="floating_settings_title">悬浮球</string>
+    <string name="floating_settings_enable">开启悬浮球</string>
+    <string name="floating_settings_scope">仅显示在兽耳桌面，不会悬浮在其他应用上方。</string>
+    <string name="floating_settings_color">颜色</string>
+    <string name="floating_settings_swatch">第 %1$d 种颜色，共 %2$d 种：%3$s</string>
+</resources>

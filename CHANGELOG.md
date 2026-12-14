@@ -10,11 +10,17 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Add [classic first-run replay](docs/development/classic-replay.md) and compare the candidate Chinese guide default with the pinned official resource.
 
+- Recover [local icon packs and icon cache controls](docs/research/icon-pack-recovery.md) in Launcher settings. Keep default art when a supported pack is unavailable, and clear only derived icons on confirmation.
+
 - Recover the [P5 Home Notes drawer](docs/research/notes-drawer-recovery.md). An edge preview never mounts private notes; completing the gesture opens the existing Notebook in a secure window.
 
 - Recover [default Home page selection](docs/research/core-screen-parity.md#p3home-default-workspace-page) in overview. Keep temporary Activity restores separate and bind the selected page first on a cold start.
 
 - Reorder [New shortcut tiles](docs/research/shortcut-pool-recovery.md#direct-drag-in-edit-mode) directly in the editor. Save on release and keep unavailable slots in place.
+
+- Recover [pinch in to open Overview and spread to return](docs/research/core-screen-parity.md#p6-pinch-to-overview) without replacing companion, Notes, paging or accessibility actions.
+
+- Recover the [desktop grid choices](docs/research/desktop-grid-recovery.md) on supported Home profiles. Persist the chosen grid and intact placements together, or leave both unchanged.
 
 - Recover the [workspace scroll effects](docs/research/workspace-scroll-recovery.md), with a separate companion-page toggle and transient render state.
 
@@ -45,6 +51,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 - Align active engineering guidance with the existing source reconstruction route and private-remote tracking decision.
 - Separate legacy reproduction, static comparison, experimental compilation and application runtime validation.
 - Adopt Conventional Commits and a consistent pull request review format.
+
+### Fixed
+
+- Keep the [first owned widget result](docs/research/widget-result-recovery.md) while Home loads, so a different result cannot strand widget placement after Activity recreation.
 
 ### Added
 

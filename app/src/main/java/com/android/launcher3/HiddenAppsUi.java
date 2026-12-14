@@ -47,6 +47,7 @@ final class HiddenAppsUi {
 
     private AlertDialog dialog;
     private LinearLayout body;
+    private HiddenAppSwipeRow currentRow;
     private HiddenAppSession session;
     private boolean busy;
     private boolean buttonsOnly;
@@ -79,8 +80,15 @@ final class HiddenAppsUi {
         int pad = dp(16);
         body.setPadding(pad, pad, pad, pad);
         scroll.addView(body);
-        AlertDialog opened = new AlertDialog.Builder(home)
-                .setTitle(R.string.menu_hidden).setView(scroll).create();
+        AlertDialog opened = new AlertDialog(home) {
+            @Override @SuppressWarnings("deprecation")
+            public void onBackPressed() {
+                if (currentRow != null && currentRow.hasAction()) closeRow();
+                else super.onBackPressed();
+            }
+        };
+        opened.setTitle(R.string.menu_hidden);
+        opened.setView(scroll);
         dialog = opened;
         opened.setOnDismissListener(d -> {
             if (dialog == opened) dismiss();
@@ -95,6 +103,7 @@ final class HiddenAppsUi {
     void dismiss() {
         AlertDialog closing = dialog;
         dialog = null;
+        currentRow = null;
         surface++;
         if (session != null) session.close();
         session = null;
@@ -249,28 +258,32 @@ final class HiddenAppsUi {
             if (apps.isEmpty()) info(R.string.hider_empty);
             for (AppInfo app : apps) {
                 String key = exactKey.apply(app);
-                LinearLayout row = new LinearLayout(home);
+                HiddenAppSwipeRow row = new HiddenAppSwipeRow(home, title(app),
+                        next -> {
+                            if (shown != surface || currentRow == next) return;
+                            closeRow();
+                            currentRow = next;
+                        }, () -> {
+                            if (shown != surface) return;
+                            if (currentRow != null && currentRow.hasAction()) closeRow();
+                            else launch(key);
+                        }, () -> {
+                            if (shown != surface) return;
+                            guarded(() -> {
+                                apply(java.util.Collections.singleton(key), false);
+                                manage();
+                            });
+                        });
                 body.addView(row);
-                Button target = new Button(home);
-                target.setText(title(app));
-                target.setOnClickListener(v -> {
-                    if (shown == surface) launch(key);
-                });
-                row.addView(target, new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-                Button restore = new Button(home);
-                restore.setText(R.string.hider_restore);
-                restore.setOnClickListener(v -> {
-                    if (shown != surface) return;
-                    guarded(() -> {
-                        apply(java.util.Collections.singleton(key), false);
-                        manage();
-                    });
-                });
-                row.addView(restore);
             }
             button(R.string.hider_close, this::dismiss);
         });
+    }
+
+    private void closeRow() {
+        HiddenAppSwipeRow row = currentRow;
+        currentRow = null;
+        if (row != null) row.close();
     }
 
     private void addApps() {
@@ -365,6 +378,7 @@ final class HiddenAppsUi {
     }
 
     private void newSurface() {
+        currentRow = null;
         surface++;
         body.removeAllViews();
     }

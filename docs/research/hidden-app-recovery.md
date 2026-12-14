@@ -9,9 +9,33 @@
 | `Lcom/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderPasswordActivity;->onCreate(Landroid/os/Bundle;)V`, presenter `a;-><init>(Landroid/app/Activity;)V` | First entry sets up a pattern by default. Later entry requires the saved mode. The gate treats pattern and four-digit numeric input separately | The L3 activity uses a full-screen 3:4 input layout. The candidate uses a dialog with locally drawn gesture controls or accessible buttons and count labels. No archived skin or keyboard dependency. Credential is private to this candidate |
 | Presenter `a;->gv(Ljava/lang/String;)Z`, `gw(Ljava/lang/String;)V`; `UltimatePatternView;->O(FF)Lcom/uchia/patternview/Cell;` | Gesture input fills unused intermediate cells in straight row, column or diagonal moves. Numeric entry submits at four digits. First entry collects and matches a second entry. A mismatch returns to setup; successful enrollment returns to the unlock prompt | No logs or input saved in Activity state. Both modes erase submitted local input. The candidate requires at least three dots as a local safety policy, not a recovered historical minimum. Screen closure revokes the grant |
 | Presenter `a;->ajX()V`, `ajW()V`, `gv(Ljava/lang/String;)Z` | An unchanged password mode can reset only after matching the old value. Switching modes also asks for the prior value. A wrong old input during mode switching goes back to the ordinary unlock prompt without changing the credential; a failed same-mode reset stays on old-password verification. A matched normal entry opens `/apphider/main`; wrong input does not route | Keep the previous verifier until a complete replacement is written. Closing, abandoning, an unreadable record or a stale confirmation must not remove it. No new reset or migration route |
-| `AppHiderActivity;->az(Ljava/util/List;)V`, `bn(Landroid/view/View;)V`, `a(Ljava/util/List;Lcom/yanzhenjie/recyclerview/swipe/SwipeMenuBridge;)V`, `b(Lcom/mimikko/mimikkoui/launcher3/customization/apphider/b;)V` | Bind hidden list, open app selection, restore from the row's delete action, and launch the selected entry | Use the maintained app catalog, Add confirmation and a visible Restore button; original swipe animation, icons and exact layouts are not restored. The launch adapter resolves an exact component and Android profile; never use the archived package-name fallback |
+| `AppHiderActivity;->az(Ljava/util/List;)V`, `bn(Landroid/view/View;)V`, `a(Ljava/util/List;Lcom/yanzhenjie/recyclerview/swipe/SwipeMenuBridge;)V`, `b(Lcom/mimikko/mimikkoui/launcher3/customization/apphider/b;)V` | Bind hidden list, open app selection, restore from the row's delete action, and launch the selected entry | Use the maintained app catalog, Add confirmation and an M76 physical-right row action; the original list skin, icons and exact layout are not restored. The launch adapter resolves an exact component and Android profile; never use the archived package-name fallback |
 
 Enter through **Overview → Hidden apps** or the equivalent existing quick-menu action. Add from currently available apps and confirm; cancel makes no changes. Restore returns an entry to the drawer. The list and changes use the existing saved component/profile choices, including preservation across an unavailable profile. Selecting a hidden row launches only a currently valid exact activity. A pending selection is rechecked against the platform's launchable list before committing; one stale target rejects the batch.
+
+### M76 row action
+
+[AppHiderActivity](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java#L105-L154)
+supplies only the second menu and commits removal only from its explicit action. The
+[wrapper](../../reference/source/com/yanzhenjie/recyclerview/swipe/SwipeAdapterWrapper.java#L104-L119)
+maps that menu to the physical right, including the default Chinese UI. Leftward horizontal
+movement exposes the action; it does not restore the app. The L3 `ajQ` branch and
+`ck` resource specify a 60 dp, red, white-text 13 sp action; `dc` identifies the Chinese
+label (删除). The [reference row](../../reference/source/com/yanzhenjie/recyclerview/swipe/SwipeMenuLayout.java#L48-L67)
+uses platform touch slop, a half-width snap default and a 200 ms settle cap.
+
+The [candidate row](../../app/src/main/java/com/android/launcher3/HiddenAppSwipeRow.java)
+keeps those states and appearance inputs provisional. An opposite swipe or Back closes the
+open action, and a cancelled or multi-pointer drag restores the preceding reveal state.
+An accessibility action and physical left key also expose the action without restoring.
+The action ultimately rechecks the existing unlocked surface and exact component/profile
+through the same catalog write as before; no launcher uninstall or credential change.
+The fixed settle time approximates L3's velocity-dependent settling.
+
+The [host tests](../../app/src/test/java/com/android/launcher3/HiddenAppRowGestureTest.java)
+exercise the actual gesture rules. Android touch dispatch, TalkBack and paired
+L1 screenshots, timings and gesture playback remain NOT_RUN. Compare them on an isolated
+installation with two synthetic profiles before claiming L1 fidelity.
 
 ## Local lock boundary
 
@@ -23,7 +47,7 @@ The [credential record](../../app/src/main/java/com/android/launcher3/HiddenAppC
 
 - [State tests](../../app/src/test/java/com/android/launcher3/HiddenAppSessionTest.java) use file storage and synthetic codes; assert replay, mismatch, malformed records, exact reset type and no protected action before unlock. Wrong old mode-switch input must return to ordinary unlock; the earlier implementation fails that control. No official credential was read.
 - A JDK 21 host test compiled the actual panel, credential, session and catalog against Android UI doubles. Six cases exercise enrollment, mandatory unlock, exact same-package profile dispatch via the existing launcher seam, stale views and profile loss, hide/restore and canceled, failed and stale writes, the wrong-old-PIN return, and sparse-to-dense button traces. Three more probe the drawn sequence, midpoint fill and cancel/multi-pointer/detach handling. This is not the Android UI, rendering, OS credentials, picker or IPC.
-- On a disposable offline API 27 and current image, verify hidden entry from each actual menu, configured local minimum and reference length acceptance separately, four digits, wrong and canceled confirmation, change and switch after matching the old input, and cold reopen. Hidden app labels should not appear on the gate. Try app uninstall or a paused profile between selecting and confirming, then resume/reinstall. Distinguish the exact profile when both contain the same activity. Verify Android keyboard/accessibility, navigation Back, drawer and search suppression, visible Restore, screenshots and launcher-role return. Run separate L1 and L3 passes when authorized; visual and password behavior remain unqualified.
+- On a disposable offline API 27 and current image, verify hidden entry from each actual menu, configured local minimum and reference length acceptance separately, four digits, wrong and canceled confirmation, change and switch after matching the old input, and cold reopen. Hidden app labels should not appear on the gate. Try app uninstall or a paused profile between selecting and confirming, then resume/reinstall. Distinguish the exact profile when both contain the same activity. Verify Android keyboard/accessibility, navigation Back, drawer and search suppression, swipe-revealed Restore, screenshots and launcher-role return. Run separate L1 and L3 passes when authorized; visual and password behavior remain unqualified.
 
 ## Sources
 

@@ -10,6 +10,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 - Add [classic first-run replay](docs/development/classic-replay.md) and compare the candidate Chinese guide default with the pinned official resource.
 
+- Recover the [classic drawer icon chooser](docs/research/launcher-settings-recovery.md#drawer-icon) using locally verified images. Keep the All Apps button, actions and dock ranks intact.
+
 - Recover [local icon packs and icon cache controls](docs/research/icon-pack-recovery.md) in Launcher settings. Keep default art when a supported pack is unavailable, and clear only derived icons on confirmation.
 
 - Recover the [P5 Home Notes drawer](docs/research/notes-drawer-recovery.md). An edge preview never mounts private notes; completing the gesture opens the existing Notebook in a secure window.

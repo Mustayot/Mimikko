@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="launcher_settings_dock" />
+    <string name="dock_icon_label">Drawer icon</string>
+    <string name="dock_icon_title">Choose drawer button icon</string>
+    <string name="dock_icon_option">Drawer icon %1$d of 4</string>
+    <string name="dock_icon_input">Choose a local copy of the original 2.7.6 APK to preview the four drawer icons. Nothing is installed. Only the icons and your choice are saved when you confirm.</string>
+    <string name="dock_icon_invalid">Could not read the original icons. Choose the unmodified 2.7.6 APK.</string>
+</resources>

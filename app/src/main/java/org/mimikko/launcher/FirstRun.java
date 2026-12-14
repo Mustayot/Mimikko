@@ -142,8 +142,9 @@ public final class FirstRun {
     private void advance() {
         if (busy() || attempt != null) return;
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
-        switch (guide.next(name == null ? "" : name.getText().toString(), held,
-                SystemClock.uptimeMillis())) {
+        GuidePresenter.Action action = guide.next(name == null ? "" : name.getText().toString(),
+                held, SystemClock.uptimeMillis());
+        switch (action) {
             case WAIT:
                 return;
             case EMPTY_NAME:
@@ -155,16 +156,12 @@ public final class FirstRun {
                 emptyNameToast = message;
                 return;
             case ASK_HOME:
-                if (held && guide.wantsHome()) {
+            case OPEN_HOME_SETTINGS:
+                next.setEnabled(false);
+                if (!HomeChoice.open(home, action == GuidePresenter.Action.ASK_HOME)) {
                     guide.pickerReturned();
-                    advance();
-                } else {
-                    next.setEnabled(false);
-                    if (!HomeChoice.open(home, guide.wantsHome())) {
-                        guide.pickerReturned();
-                        next.setEnabled(true);
-                        Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
-                    }
+                    next.setEnabled(true);
+                    Toast.makeText(home, R.string.home_unavailable, Toast.LENGTH_LONG).show();
                 }
                 return;
             case SHOW:
@@ -281,8 +278,11 @@ public final class FirstRun {
     }
 
     private Button navigation(Context context, boolean back) {
-        Button button = button(context, back ? R.string.guide_back : R.string.guide_next,
-                back ? this::previous : this::advance);
+        GuideClickGate gate = new GuideClickGate();
+        Runnable action = back ? this::previous : this::advance;
+        Button button = button(context, back ? R.string.guide_back : R.string.guide_next, () -> {
+            if (!busy() && gate.accept(SystemClock.uptimeMillis())) action.run();
+        });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
         // on one side only. The original arrow and label images are not included.
         button.setBackground(null);
@@ -552,44 +552,19 @@ public final class FirstRun {
         form(body, label, detail, group, outside);
     }
 
-    private LinearLayout confirmation(Context context) {
-        LinearLayout panel = column(context);
-        panel.setBackground(new GuideSurface(GuideSurface.Kind.SUMMARY));
-        panel.setPaddingRelative(dp(10), dp(17), 0, dp(17));
-        panel.setMinimumWidth(dp(220));
+    private GuideSummary confirmation(Context context) {
+        GuideSummary panel = new GuideSummary(context);
         Calendar date = guide.birthday();
         int career = new int[]{R.string.guide_student, R.string.guide_office,
                 R.string.guide_soho}[guide.career().ordinal()];
-        row(panel, R.string.guide_role_label, home.getString(career));
-        row(panel, R.string.guide_date_label, home.getString(R.string.guide_chosen_date,
+        panel.addRow(R.string.guide_role_label, home.getString(career));
+        panel.addRow(R.string.guide_date_label, home.getString(R.string.guide_chosen_date,
                 date.get(Calendar.YEAR), date.get(Calendar.MONTH) + 1, date.get(Calendar.DAY_OF_MONTH)));
-        row(panel, R.string.guide_name_label, guide.name());
+        panel.addRow(R.string.guide_name_label, guide.name());
         // awl.ZQ: the presenter has already replaced intent with the actual resolved role.
-        row(panel, R.string.guide_home_label, home.getString(
+        panel.addRow(R.string.guide_home_label, home.getString(
                 guide.wantsHome() ? R.string.guide_yes : R.string.guide_no));
         return panel;
-    }
-
-    private void row(LinearLayout panel, int label, String value) {
-        LinearLayout row = new LinearLayout(panel.getContext());
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        TextView key = new TextView(row.getContext());
-        key.setText(label);
-        key.setTextSize(14);
-        key.setTextColor(Color.WHITE);
-        key.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams keyParams = new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1);
-        keyParams.setMarginEnd(dp(20));
-        row.addView(key, keyParams);
-        TextView result = new TextView(row.getContext());
-        result.setText(value);
-        result.setTextSize(14);
-        result.setTextColor(Color.WHITE);
-        result.setGravity(Gravity.START);
-        row.addView(result, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 2));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-        if (panel.getChildCount() != 0) params.topMargin = dp(10);
-        panel.addView(row, params);
     }
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.

@@ -271,9 +271,17 @@ def diagnose_empty_cold_window(device, out, index):
         with TemporaryDirectory(dir=out) as scratch:
             directory = Path(scratch)
             device.snapshot(directory, index)
-            ui = projection((directory / f"{index}.xml").read_bytes(), "l1", "cold")
-            if json.loads(ui)[0] != "app":
+            xml = (directory / f"{index}.xml").read_bytes()
+            root = ET.fromstring(xml)
+            if root.tag != "hierarchy" or root.get("rotation") != "0" or len(root) != 1:
+                return "unavailable"
+            window = root[0]
+            owner = window.get("package")
+            if window.tag != "node" or not all((owner, window.get("class"), window.get("bounds"))):
+                return "unavailable"
+            if owner != PACKAGES["l1"]:
                 return "foreground changed"
+            projection(xml, "l1", "cold")
             return "controls appeared"
     except EmptyColdWindow:
         return "still empty"

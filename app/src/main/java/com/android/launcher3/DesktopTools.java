@@ -103,11 +103,14 @@ public final class DesktopTools extends Activity {
         super.onPause();
     }
 
+    private void applyBackground() {
+        boolean rose = (DesktopStore.flags(this) & CLASSIC) != 0;
+        body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
+    }
+
     private void render() {
         body.removeAllViews();
-        int flags = DesktopStore.flags(this);
-        boolean rose = (flags & CLASSIC) != 0;
-        body.setBackgroundColor(rose ? 0xffffedf1 : 0xfffff8ec);
+        applyBackground();
         TextView heading = new TextView(this);
         boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);
         boolean effects = getIntent().getBooleanExtra(SCROLL_EFFECTS, false);
@@ -408,7 +411,10 @@ public final class DesktopTools extends Activity {
     private void reload(boolean widgets) {
         LauncherAppState.getInstance(this).getModel().forceReload();
         if (isFinishing() || isDestroyed()) return;
-        render();
+        // Restore changes Home/settings, not the saved backup records. Keep the mounted
+        // list and its scroll state in this Activity; its normal onStart refresh remains.
+        if (backupShelf == null) render();
+        else applyBackground();
         message(widgets ? R.string.widget_rebind : R.string.tool_saved);
     }
 

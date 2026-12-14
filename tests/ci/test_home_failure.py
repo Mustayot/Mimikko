@@ -142,6 +142,39 @@ class HomeFailureTests(unittest.TestCase):
         self.assertIn("no recognized failure marker", self.summarize("BUILD FAILED in 5m 9s"))
         self.assertIn("no recognized failure marker", self.summarize("Read timed out"))
 
+    def test_http_details_only_use_allowlisted_provider_and_status_families(self):
+        cases = (
+            ("repo.maven.apache.org", "429", "Maven Central; HTTP 429"),
+            ("maven-central.storage-download.googleapis.com", "503", "Maven Central; HTTP 5xx"),
+            ("dl.google.com", "404", "Google Maven; HTTP 4xx"),
+            ("plugins.gradle.org", "502", "Gradle Plugin Portal; HTTP 5xx"),
+            ("services.gradle.org", "403", "Gradle distributions; HTTP 4xx"),
+        )
+        for host, status, hint in cases:
+            with self.subTest(hint=hint):
+                log = (f"  > Could not HEAD 'https://{host}/private-path?token=private-token'. "
+                       f"Received status code {status} from server: private-message")
+                line = self.summarize(log)
+                self.assertIn(f"Gradle HTTP status failure ({hint}).", line)
+                self.assertNotIn("private", line)
+                self.assertNotIn(host, line)
+
+    def test_unrecognized_unpaired_or_conflicting_http_status_is_not_attributed(self):
+        cases = (
+            "Could not GET 'https://repo.maven.apache.org.other.invalid'. Received status code 503 from server:",
+            "Could not GET 'https://token@repo.maven.apache.org'. Received status code 503 from server:",
+            "Could not GET 'https://repo.maven.apache.org:123'. Received status code 503 from server:",
+            "Could not GET 'http://repo.maven.apache.org'. Received status code 503 from server:",
+            "Could not GET 'https://repo.maven.apache.org'.\nReceived status code 503 from server:",
+            ("Could not GET 'https://repo.maven.apache.org'. Received status code 503 from server:\n"
+             "Could not GET 'https://dl.google.com'. Received status code 429 from server:"),
+        )
+        for log in cases:
+            with self.subTest(log=log):
+                line = self.summarize(log)
+                self.assertTrue(line.endswith("category: Gradle HTTP status failure."))
+                self.assertNotIn("token", line)
+
     def test_gradle_fallback_never_displaces_existing_hints(self):
         marker = "\nCould not GET 'https://private.invalid'."
         for existing, hint in (("Dependency verification failed", "strict dependency verification"),

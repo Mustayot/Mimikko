@@ -36,6 +36,7 @@ public final class DesktopTools extends Activity {
     private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final String SCROLL_EFFECTS = "scroll_effects";
     private static final String DESKTOP_SIZING = "desktop_sizing";
+    private static final String ABOUT = "launcher_about";
     // Save request codes are the selected section mask. The open request is disjoint.
     private static final int LOAD = 10;
     private static final String PICKER = "snapshot.request";
@@ -54,6 +55,10 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        if (getIntent().getBooleanExtra(ABOUT, false)) {
+            LauncherAbout.bind(this);
+            return;
+        }
         if (saved != null) pending = saved.getInt(PICKER);
         ScrollView scroll = new ScrollView(this);
         scroll.setId(R.id.launcher_settings_scroll_area);
@@ -159,6 +164,9 @@ public final class DesktopTools extends Activity {
             case APP_INFO:
                 openSystem(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
                         .setData(Uri.fromParts("package", getPackageName(), null)));
+                break;
+            case ABOUT:
+                openPanel(ABOUT);
                 break;
             case TOOLS:
                 openPanel(LOCAL_TOOLS);

@@ -2,7 +2,7 @@
 
 ## 1. Two kinds of external input
 
-The [legacy rebuild](build-and-test.md#legacy-reproduction) uses **provisioned tools** and **preserved inputs**. The latter are tracked on the existing private remote under [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md). The optional local archive holds historical and excluded material. Do not add a second copy or treat these as product dependencies.
+The [legacy rebuild](build-and-test.md#legacy-reproduction) uses **provisioned tools** and **preserved inputs**. The latter are tracked on the existing public remote under [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md). The optional local archive holds historical and excluded material. Do not add a second copy or treat these as product dependencies.
 
 ## 2. Toolchain requirements
 

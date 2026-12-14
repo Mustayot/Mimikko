@@ -2,8 +2,10 @@ package com.android.launcher3;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -92,6 +94,25 @@ final class ShortcutSelection {
         int a = find(firstId), b = find(secondId);
         if (a < 0 || b < 0 || a == b) return false;
         Collections.swap(ordered, a, b);
+        return true;
+    }
+
+    /** Permute only the exact visible slots, retaining every unavailable slot at its old index. */
+    boolean reorderVisible(List<String> expected, List<String> desired) {
+        if (expected.size() != desired.size() || expected.equals(desired)) return false;
+        Set<String> ids = new HashSet<>(expected);
+        if (ids.size() != expected.size() || !ids.equals(new HashSet<>(desired))) return false;
+        List<Integer> positions = new ArrayList<>();
+        List<String> current = new ArrayList<>();
+        for (int i = 0; i < ordered.size(); i++) {
+            if (!ids.contains(ordered.get(i).id)) continue;
+            positions.add(i);
+            current.add(ordered.get(i).id);
+        }
+        if (!current.equals(expected)) return false;
+        List<Pin> replacement = new ArrayList<>();
+        for (String id : desired) replacement.add(byId(id));
+        for (int i = 0; i < positions.size(); i++) ordered.set(positions.get(i), replacement.get(i));
         return true;
     }
 

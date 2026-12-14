@@ -231,7 +231,22 @@ if [[ "$name" == official ]]; then
 fi
 adb install "$apk" > "$work/install.log" 2>&1
 if [[ "$name" == companion-fixture ]]; then
-    python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk"
+    journey=${4:-companion}
+    case "$journey" in
+        companion|first-run|both) ;;
+        *) echo "Unsupported candidate journey" >&2; exit 2 ;;
+    esac
+    if [[ "$journey" == companion || "$journey" == both ]]; then
+        python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk"
+    fi
+    if [[ "$journey" == both ]]; then
+        # Reset only the synthetic debug candidate in this disposable guest.
+        guest_offline || { report_offline_failure fixture-reset; exit 1; }
+        test "$(adb shell pm clear org.mimikko.launcher | tr -d '\r')" = Success
+    fi
+    if [[ "$journey" == first-run || "$journey" == both ]]; then
+        python3 -B tools/verification/first_run_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk"
+    fi
     exit
 fi
 python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \

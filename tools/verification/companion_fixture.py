@@ -177,6 +177,20 @@ class Journey:
         return None
 
 
+def verified_device(serial, apk):
+    """Verify the one candidate APK on the existing isolated device profile."""
+    links = subprocess.run(["ip", "-o", "link", "show"], capture_output=True, check=True,
+                           timeout=4).stdout.splitlines()
+    require(len(links) == 1 and re.match(rb"^\d+: lo:", links[0]),
+            "Isolated loopback-only namespace required")
+    device = FixtureAVD(serial)
+    device.profile()
+    require(device.shell("settings", "get", "global", "airplane_mode_on") == "1",
+            "Guest airplane mode required")
+    device.installed("candidate", digest(apk.read_bytes()))
+    return device
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
@@ -185,15 +199,7 @@ def main():
     stage = "isolate-and-verify"
     journey = None
     try:
-        links = subprocess.run(["ip", "-o", "link", "show"], capture_output=True, check=True,
-                               timeout=4).stdout.splitlines()
-        require(len(links) == 1 and re.match(rb"^\d+: lo:", links[0]),
-                "Isolated loopback-only namespace required")
-        device = FixtureAVD(args.serial)
-        device.profile()
-        require(device.shell("settings", "get", "global", "airplane_mode_on") == "1",
-                "Guest airplane mode required")
-        device.installed("candidate", digest(args.apk.read_bytes()))
+        device = verified_device(args.serial, args.apk)
         journey = Journey(device)
         journey.replay()
     except (OSError, subprocess.SubprocessError, ET.ParseError, ValueError):

@@ -3,7 +3,14 @@ package org.mimikko.launcher.companion;
 import com.mimikko.mimikkoui.servant_service.ServantOrder;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
+import java.util.Random;
+import java.util.function.Predicate;
+
+import org.mimikko.launcher.companion.ClassicActions.Row;
 
 /** Compile real L3 manager dispatch and category admission against a single prepared model. */
 final class ClassicOrderProbe implements ClassicSession.Timer, ClassicSession.Backend {
@@ -27,9 +34,137 @@ final class ClassicOrderProbe implements ClassicSession.Timer, ClassicSession.Ba
 
     /*DISPATCH*/
 
+    // Link the original controller's two selection methods to in-memory query doubles.
+    final String TAG = "";
+    final ClassicOrderProbe d = this, diP = this, g = this;
+    final List<String> diO = new ArrayList<>();
+    final List<Row> rows = new ArrayList<>();
+    final String dkU = "默认称呼";
+    String name, code;
+    int level;
+    boolean sleeping;
+    long diI;
+    Random mRandom;
+
+    /*SELECTION*/
+
+    ClassicOrderProbe axF() { return this; }
+    ClassicOrderProbe azc() { return this; }
+    String azd() { return name; }
+    String azr() { return "character"; }
+    String getTag() { return "zh"; }
+    int getServantLevel() { return level; }
+    boolean asF() { return sleeping; }
+    String fE(Object context) { return code; }
+
+    static final class TextUtils {
+        static boolean equals(String a, String b) { return Objects.equals(a, b); }
+        static boolean isEmpty(String s) { return s == null || s.isEmpty(); }
+    }
+    static final class beo {
+        static final String cMi = "awake", cMZ = "sleep_idle";
+        static boolean hO(String action) { return false; } // No weather event bus.
+    }
+    static final class ActionCategory {
+        final Row row;
+        ActionCategory(Row row) { this.row = row; }
+        String getName() { return row.categoryName; }
+        String getId() { return row.categoryName; } // Synthetic one-to-one join.
+        int getPriority() { return row.order.priority; }
+    }
+    ActionCategory category(String key) {
+        for (Row row : rows) if (row.categoryName.equals(key)) return new ActionCategory(row);
+        return null;
+    }
+
+    static final class n { }
+    enum ServantActionEntity {
+        CATEGORY_ID, SERVANT_ID, LANGUAGE, LEVEL, NICKNAME;
+        Predicate<Row> bY(Object value) {
+            switch (this) {
+                case CATEGORY_ID: return r -> value.equals(r.categoryName);
+                case SERVANT_ID: return r -> value.equals(r.servant);
+                case LANGUAGE: return r -> value.equals(r.language);
+                case LEVEL: return r -> value.equals(r.level);
+                case NICKNAME: return r -> value.equals(r.nickname);
+                default: throw new AssertionError();
+            }
+        }
+    }
+    final class brc {
+        final List<Row> result = new ArrayList<>(rows);
+        brc g(Predicate<Row> match) { return a(match); }
+        brc a(Predicate<Row> match) { result.removeIf(match.negate()); return this; }
+        brc get() { return this; }
+        List<Row> ve() { return result; }
+    }
+    brc a(Class<?> type, n[] columns) { return new brc(); }
+
+    ServantOrder a(Row row, int priority, int stream, String action) {
+        ClassicSession.Order o = row.order;
+        return new ServantOrder(o.voice, o.body, o.fadeIn, o.fadeOut, o.duration, priority,
+                stream, action, "", row.servant);
+    }
+
+    void add(String action, int priority, String nick, int tier, String servant, String language) {
+        String key = "track" + rows.size();
+        rows.add(new Row(action, servant, language, tier, nick,
+                new ClassicSession.Order(priority, 50, key, null, key, 1, 2)));
+    }
+
+    int selection() throws Exception {
+        for (String key : new String[] {"tap_head", "tap_head_am", "idle", "awake", "sleep_idle",
+                "sleep_idle_am"}) {
+            int priority = key.endsWith("_am") ? 2 : 4;
+            add(key, priority, dkU, 1, "other", "zh");
+            add(key, priority, dkU, 1, "character", "en");
+            add(key, priority, dkU, 1, "character", "zh");
+            add(key, priority, "custom", 2, "character", "zh");
+            add(key, priority, "custom", 1, "character", "zh");
+        }
+        // A present timed category with no matching rows should not mask the base name.
+        add("idle_am", 3, dkU, 1, "other", "zh");
+        int cases = 0;
+        for (String action : new String[] {"tap_head", "idle", "awake", "sleep_idle", "absent"})
+        for (String nick : new String[] {dkU, "custom", "missing"})
+        for (int tier = 1; tier <= 3; tier++)
+        for (String time : new String[] {"", "am"})
+        for (boolean night : new boolean[] {false, true})
+        for (int prior : new int[] {1, 2, 4})
+        for (int seed : new int[] {0, 4096}) {
+            name = nick;
+            level = tier;
+            code = time;
+            sleeping = night;
+            diK = diZ = 1;
+            diJ = prior;
+            diL = 50;
+            now = 0;
+            mRandom = new Random(seed);
+            List matches = ak(null, action);
+            ServantOrder expected = matches.isEmpty() ? null : a(0, action, matches);
+            Random random = new Random(seed);
+            ClassicActions catalog = new ClassicActions(rows, azr(), getTag(), tier, nick, random);
+            ClassicSession session = open();
+            if (!session.submit(1, new ClassicSession.Order(prior, 50, null, null, null, 1, 1),
+                    false)) throw new AssertionError();
+            events.clear();
+            boolean sent = session.submitAction(1, catalog, action, night, time, true);
+            if (sent != (expected != null) || mRandom.nextInt() != random.nextInt()
+                    || (sent && !events.get(0).equals("voice:" + expected.getSoundPath()))
+                    || (!sent && !events.isEmpty())) throw new AssertionError("selection " + cases);
+            session.release();
+            cases++;
+        }
+        return cases;
+    }
+
     // Only the manager call order is under comparison. These stand in for GL and the service.
     static final class auh { static boolean eT(String key) { return key != null; } }
-    static final class bgl { static void d(String tag, String message) { } }
+    static final class bgl {
+        static void d(String tag, String message) { }
+        static void w(String tag, String message) { }
+    }
     void aC(float value) { }
     void playSound(ServantOrder order) {
         if (order.isNeedPlaySound()) voice(order.getSoundPath());
@@ -109,8 +244,9 @@ final class ClassicOrderProbe implements ClassicSession.Timer, ClassicSession.Ba
         return cases;
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         ClassicOrderProbe probe = new ClassicOrderProbe();
-        System.out.println(probe.dispatch() + " dispatch; " + probe.admission() + " admission");
+        System.out.println(probe.dispatch() + " dispatch; " + probe.admission() + " admission"
+                + "; " + probe.selection() + " selection");
     }
 }

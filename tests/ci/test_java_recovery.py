@@ -41,10 +41,23 @@ class GuideRecovery(unittest.TestCase):
             recovery.indexed_text(root, "live2d/view/a.java"),
             r"^    public void a\(ServantOrder servantOrder, boolean z\) \{.*?^    \}$",
             "729ee045119d11cff5204c4519f9c2abd74f9c564da97eb2ccf17669f72f5694")
+        controller = recovery.indexed_text(root, "servant/service/ServantControllerService.java")
         admission = recovery.pinned_method(
-            recovery.indexed_text(root, "servant/service/ServantControllerService.java"),
+            controller,
             r"^ +if \(jO != null && [^\n]+\{$",
             "072268acd1c3d44588c43e0b145ab49bf3e72922d956c8ed8ebdc06ad316f49e")
+        selection = recovery.pinned_method(
+            controller,
+            r"^    public /\* synthetic \*/ List ak\(String str, String str2\) throws Exception \{.*?^    \}$",
+            "e7708c8e6a06c3ed5f925247660589d9ca9b761595b3eeecc6fd1993291b19e0")
+        draw = recovery.pinned_method(
+            controller,
+            r"^    public /\* synthetic \*/ ServantOrder a\(int i, String str, List list\) throws Exception \{.*?^    \}$",
+            "465ad3b83733e9de9cfd883c3772342764f950b23ba1fb3c0cf110fd42926f15")
+        # Link package-qualified lookups and the entity cast to the probe's in-memory doubles.
+        selection = selection.replace("com.mimikko.servant.utils.a.jO", "category").replace(
+            "com.mimikko.common.utils.eventbus.a.XT().h(atf.bIw, str);", "throw new AssertionError();")
+        selection += "\n" + draw.replace("(ServantAction)", "(Row)")
         template = (ROOT / "tests/analysis/ClassicOrderProbe.java.in").read_text(encoding="utf-8")
         app = ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicSession.java"
         inputs = {
@@ -52,7 +65,7 @@ class GuideRecovery(unittest.TestCase):
             "ClassicSession.java": app.read_text(encoding="utf-8"),
             "ClassicActions.java": app.with_name("ClassicActions.java").read_text(encoding="utf-8"),
             "ClassicOrderProbe.java": template.replace("/*DISPATCH*/", dispatch).replace(
-                "/*ADMISSION*/", admission + " return true; }"),
+                "/*ADMISSION*/", admission + " return true; }").replace("/*SELECTION*/", selection),
             # Link Android signatures only: no parcel serialization in this comparison.
             "Parcelable.java": """package android.os; public interface Parcelable {
                 int describeContents(); void writeToParcel(Parcel p, int flags);
@@ -71,7 +84,7 @@ class GuideRecovery(unittest.TestCase):
             result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.companion.ClassicOrderProbe"],
                                     cwd=directory, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, "Classic order replay diverged")
-        self.assertEqual(result.stdout.strip(), b"72 dispatch; 108 admission")
+        self.assertEqual(result.stdout.strip(), b"72 dispatch; 108 admission; 1080 selection")
 
     def test_profile_checkout(self):
         if not shutil.which("java") and os.environ.get("GITHUB_ACTIONS") != "true":

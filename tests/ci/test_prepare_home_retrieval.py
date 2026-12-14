@@ -205,6 +205,118 @@ class PrepareHomeRetrievalTests(unittest.TestCase):
             open_url.assert_not_called()
             self.assertEqual((root / "second-stage/NOTICE").read_bytes(), PAYLOAD)
 
+    def test_launcher_source_retry_uses_official_git_and_revalidates_cached_bytes(self):
+        root = self.target.parent
+        cache = root / "cache"
+        cache.mkdir()
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode="w:gz") as tar:
+            entry = tarfile.TarInfo("NOTICE")
+            entry.size = len(PAYLOAD)
+            tar.addfile(entry, io.BytesIO(PAYLOAD))
+        archive = data.getvalue()
+        digest = hashlib.sha256(b"NOTICE\0" + hashlib.sha256(PAYLOAD).digest()).hexdigest()
+        first = HTTPError(URI, 503, "synthetic-private-detail", {}, io.BytesIO())
+        with patch.multiple(prepare, CACHE=cache, TREE=digest), \
+                patch.object(prepare, "urlopen", side_effect=first) as open_url, \
+                patch.object(prepare, "archive_source_via_git", return_value=archive) as git, \
+                patch.object(prepare, "uniform", return_value=3), \
+                patch.object(prepare, "sleep") as pause:
+            prepare.materialize_source(root / "stage")
+            self.assertEqual((cache / "launcher3.tar.gz").read_bytes(), archive)
+            self.assertEqual((root / "stage/NOTICE").read_bytes(), PAYLOAD)
+            prepare.materialize_source(root / "second-stage")
+            self.assertEqual((root / "second-stage/NOTICE").read_bytes(), PAYLOAD)
+            open_url.assert_called_once_with(prepare.SOURCE + prepare.REV + ".tar.gz", timeout=120)
+            pause.assert_called_once_with(3)
+            git.assert_called_once_with()
+        self.assertTrue(first.closed)
+
+    def test_launcher_git_retry_is_not_a_digest_or_retry_advice_bypass(self):
+        cache = self.target.parent / "cache"
+        cache.mkdir()
+        path = cache / "launcher3.tar.gz"
+        wrong = io.BytesIO()
+        with tarfile.open(fileobj=wrong, mode="w:gz") as tar:
+            entry = tarfile.TarInfo("NOTICE")
+            entry.size = len(PAYLOAD)
+            tar.addfile(entry, io.BytesIO(PAYLOAD))
+        archive = wrong.getvalue()
+        stage = self.target.parent / "stage"
+        cases = (
+            (HTTPError(URI, 403, "private", {}, None), 0, prepare.PinnedInputFetchError),
+            (HTTPError(URI, 429, "private", {"Retry-After": "31"}, None),
+             0, prepare.PinnedInputFetchError),
+            (io.BytesIO(archive), 0, ValueError),
+            (HTTPError(URI, 503, "private", {}, None), 1, ValueError),
+        )
+        for first, git_count, error in cases:
+            with self.subTest(first=type(first), git_count=git_count):
+                response = [first]
+                with patch.object(prepare, "CACHE", cache), \
+                        patch.object(prepare, "urlopen", side_effect=response) as open_url, \
+                        patch.object(prepare, "archive_source_via_git", return_value=archive) as git, \
+                        patch.object(prepare, "sleep") as pause:
+                    with self.assertRaises(error):
+                        prepare.materialize_source(stage)
+                    open_url.assert_called_once()
+                    self.assertEqual(git.call_count, git_count)
+                    self.assertEqual(pause.call_count, git_count)
+                    self.assertFalse(path.exists())
+                    self.assertFalse(stage.exists())
+
+    def test_invalid_cached_launcher_tree_does_not_trigger_network(self):
+        cache = self.target.parent
+        path = cache / "launcher3.tar.gz"
+        with tarfile.open(path, "w:gz") as tar:
+            entry = tarfile.TarInfo("NOTICE")
+            entry.size = len(PAYLOAD)
+            tar.addfile(entry, io.BytesIO(PAYLOAD))
+        original = path.read_bytes()
+        stage = cache / "stage"
+        with patch.object(prepare, "CACHE", cache), \
+                patch.object(prepare, "urlopen") as open_url, \
+                patch.object(prepare, "archive_source_via_git") as git:
+            with self.assertRaisesRegex(ValueError, "^Launcher3 input mismatch"):
+                prepare.materialize_source(stage)
+            open_url.assert_not_called()
+            git.assert_not_called()
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(stage.exists())
+
+    def test_git_fetch_verifies_revision_before_archiving(self):
+        completed = prepare.subprocess.CompletedProcess
+        with patch.object(prepare.subprocess, "run", side_effect=[
+            completed([], 0, stdout=b""),
+            completed([], 0, stdout=b""),
+            completed([], 0, stdout=b"0" * 40 + b"\n"),
+        ]) as cmd:
+            with self.assertRaisesRegex(ValueError, "^Launcher3 input mismatch"):
+                prepare.archive_source_via_git()
+            self.assertEqual(cmd.call_count, 3)
+            self.assertEqual(cmd.call_args_list[1].args[0][-2:],
+                             [prepare.SOURCE_REPOSITORY, prepare.REV])
+            for call in cmd.call_args_list:
+                self.assertLessEqual(call.kwargs["timeout"], 120)
+                self.assertEqual(call.kwargs["env"]["GIT_TERMINAL_PROMPT"], "0")
+                self.assertEqual(call.kwargs["env"]["GIT_CONFIG_GLOBAL"], prepare.os.devnull)
+
+    def test_launcher_git_archive_never_relays_process_diagnostics(self):
+        private = "synthetic-private-process-output"
+        cases = ((prepare.subprocess.TimeoutExpired([private], 120), "timeout"),
+                 (prepare.subprocess.CalledProcessError(128, [private], stderr=private),
+                  "unclassified"))
+        for failure, reason in cases:
+            with self.subTest(reason=reason), \
+                    patch.object(prepare.subprocess, "run", side_effect=failure) as cmd:
+                with self.assertRaisesRegex(prepare.PinnedInputFetchError, "reason=" + reason) as error:
+                    prepare.archive_source_via_git()
+                self.assertTrue(error.exception.__suppress_context__)
+                self.assertNotIn(private, "".join(traceback.format_exception(
+                    type(error.exception), error.exception, error.exception.__traceback__)))
+                self.assertEqual(cmd.call_count, 1)
+                self.assertEqual(cmd.call_args.kwargs["stderr"], prepare.subprocess.DEVNULL)
+
     def test_local_write_error_is_not_a_retrieval_retry(self):
         with patch.object(prepare, "urlopen", return_value=io.BytesIO(PAYLOAD)) as open_url, \
                 patch.object(prepare, "sleep") as pause, \

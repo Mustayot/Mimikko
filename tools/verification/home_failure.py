@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import sys
+from urllib.parse import urlsplit
 
 
 PREPARE = re.compile(r"\bprepare_home\.py\b")
@@ -59,7 +60,34 @@ GRADLE_MARKERS = (
 )
 
 
-def gradle_hint(matches):
+# Classify one paired Gradle diagnostic; never relay a URL, path, reason or response.
+HTTP_REPLY = re.compile(r"^\s*(?:>\s*)?Could not (?:GET|HEAD) '([^'\r\n]+)'\. "
+                        r"Received status code ([45][0-9]{2}) from server:")
+HTTP_PROVIDERS = {
+    "repo.maven.apache.org": "Maven Central",
+    "repo1.maven.org": "Maven Central",
+    "maven-central.storage-download.googleapis.com": "Maven Central",
+    "maven.google.com": "Google Maven",
+    "dl.google.com": "Google Maven",
+    "plugins.gradle.org": "Gradle Plugin Portal",
+    "services.gradle.org": "Gradle distributions",
+    "downloads.gradle.org": "Gradle distributions",
+}
+
+
+def http_detail(url, status):
+    try:
+        origin = urlsplit(url)
+    except ValueError:
+        return None
+    provider = HTTP_PROVIDERS.get(origin.netloc.lower().removesuffix(":443"))
+    if origin.scheme != "https" or not provider:
+        return None
+    family = "429" if status == "429" else ("4xx" if status.startswith("4") else "5xx")
+    return f"{provider}; HTTP {family}"
+
+
+def gradle_hint(matches, http_details):
     if "storage" in matches:
         return "storage space error"
     if "memory" in matches:
@@ -68,7 +96,12 @@ def gradle_hint(matches):
         return "Gradle daemon disappeared"
     if "http" in matches:
         if "status" in matches:
-            return "Gradle HTTP status failure"
+            hint = "Gradle HTTP status failure"
+            if len(http_details) == 1:
+                detail, = http_details
+                if detail:
+                    hint += f" ({detail})"
+            return hint
         if "timeout" in matches:
             return "Gradle HTTP request failure and timeout markers"
         return "Gradle HTTP request failure"
@@ -84,6 +117,7 @@ def gradle_hint(matches):
 def classify(lines, stage):
     """Classify markers, not root causes. All returned strings are hard-coded."""
     matches = set()
+    http_details = set()
     task_category = None
     fetch_category = None
     markers = (
@@ -93,6 +127,9 @@ def classify(lines, stage):
     )
     for line in lines:
         matches.update(label for label, pattern in markers if pattern.search(line))
+        http = HTTP_REPLY.match(line)
+        if http:
+            http_details.add(http_detail(*http.groups()))
         fetch = INPUT_FETCH.match(line)
         if fetch:
             fetch_category = INPUT_FETCH_CATEGORIES[fetch.group(1)]
@@ -125,7 +162,7 @@ def classify(lines, stage):
                 if "network" in matches else "Gradle wrapper bootstrap")
     if "sdk" in matches:
         return "Android SDK prerequisites"
-    return gradle_hint(matches)
+    return gradle_hint(matches, http_details)
 
 
 def main(args):

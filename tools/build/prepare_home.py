@@ -5,6 +5,7 @@ from email.utils import parsedate_to_datetime
 from enum import Enum
 import hashlib
 from http.client import HTTPException, IncompleteRead
+import os
 from pathlib import Path, PurePosixPath
 import platform
 from random import uniform
@@ -15,7 +16,7 @@ import ssl
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
-from time import sleep, time
+from time import monotonic, sleep, time
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
@@ -23,7 +24,8 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app"
 CACHE = ROOT / ".gradle" / "home-inputs"
 REV = "51722a312d590cd591ae53a87dcf13c113e8407d"
-SOURCE = "https://android.googlesource.com/platform/packages/apps/Launcher3/+archive/"
+SOURCE_REPOSITORY = "https://android.googlesource.com/platform/packages/apps/Launcher3"
+SOURCE = SOURCE_REPOSITORY + "/+archive/"
 TREE = "146ac17e5ac9ccb965e76586bff69d6f0ca74e692e26b290438d667adf968009"
 WRAPPER = "2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
 COMPILERS = {
@@ -87,7 +89,7 @@ def terminal_fetch_reason(error):
     return FetchReason.UNCLASSIFIED
 
 
-def fetch(url, stage):
+def fetch(url, stage, retry=None):
     # Only retry retrieval, never validation, cache writes, patching or code generation.
     for first_attempt in (True, False):
         try:
@@ -100,6 +102,8 @@ def fetch(url, stage):
             if delay is None:
                 raise PinnedInputFetchError(stage, terminal_fetch_reason(error)) from None
             sleep(delay)
+            if retry is not None:
+                return retry()
 
 
 MAX_SOURCE_WAIT = 30
@@ -187,12 +191,46 @@ def unpack(archive, target):
             path.write_bytes(data)
 
 
+def archive_source_via_git():
+    """Fetch the same public revision through smart Git, not the Gitiles tar service."""
+    with TemporaryDirectory() as repo:
+        # No inherited repository, Git URL rewrites, credential helper or user prompt.
+        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
+                   GIT_TERMINAL_PROMPT="0")
+        deadline = monotonic() + 120
+
+        def git(*args):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired("Launcher3 Git transport", 120)
+            return subprocess.run(
+                ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+                 "-c", "http.followRedirects=false", *args],
+                cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL, check=True, timeout=remaining,
+            ).stdout
+
+        print("Retrying pinned Launcher3 source through the official Git transport", flush=True)
+        try:
+            git("init", "--quiet", "--bare", "--template=")
+            git("fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules",
+                SOURCE_REPOSITORY, REV)
+            if git("rev-parse", "--verify", "FETCH_HEAD").strip() != REV.encode("ascii"):
+                raise ValueError("Launcher3 input mismatch; review source before rebuilding")
+            return git("archive", "--format=tar.gz", "FETCH_HEAD")
+        except subprocess.TimeoutExpired:
+            raise PinnedInputFetchError(InputStage.SOURCE, FetchReason.TIMEOUT) from None
+        except (subprocess.CalledProcessError, OSError):
+            raise PinnedInputFetchError(InputStage.SOURCE, FetchReason.UNCLASSIFIED) from None
+
+
 def materialize_source(stage):
     archive = CACHE / "launcher3.tar.gz"
     if archive.is_file():
         unpack(archive, stage)
     else:
-        data = fetch(SOURCE + REV + ".tar.gz", InputStage.SOURCE)
+        data = fetch(SOURCE + REV + ".tar.gz", InputStage.SOURCE, retry=archive_source_via_git)
         cache_atomic(archive, data, lambda pending: unpack(pending, stage))
 
 

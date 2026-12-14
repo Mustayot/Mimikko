@@ -55,7 +55,7 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 | P1.bind #10/#11 | First-create flag path puts 1000 at list index zero; launcher binds it via `ServantUIService` | ID 0 retained even when empty, fixture underlay; compare actual page order and icon overlap |
 | P2.bind #10/#13 | Custom −1001 via `ServicePageService`, not the loader’s positive 1001 | Custom −301 with controls; compare crossing, settling, visibility and restoration on each side |
 | P3.home #12 | Bind selects index for `sp_key_home_id`, read fallback 1000; top bar may set a nonnegative page | [PROVISIONAL default Home selection](#p3home-default-workspace-page); select an ordinary Home, recreate, return, then cold-start separately |
-| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | Companion reserved; compare cancel, confirm, and whether 1000 can be removed **after** changing Home |
+| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | Selected Home now survives automatic empty pruning. Explicit drop-to-remove, occupied confirmation and the legacy 1000 branch remain separate |
 | P1.restore #12/#10 | Edit states include add-servant; callback checks for 1000 before insertion at child count minus one | Candidate retains or reinserts the companion; check reachability, final index and duplicates after restart |
 | P3.open #8/#10 | Visible gesture layer blocks click delegation; normal path reads tag and intent, supplies view bounds and can dispatch with a user handle | Exact profile and component rechecked before launch; try a disposable pin, then unavailable app and quiet profile |
 | P3.react #10/#11 | Successful component launch passes package to presenter; when not silent, a music-stream order can reach the character service | Fixture stops on pause; no equivalent package cue in the checked dispatch. Compare muted, missing cue and repeat launches |
@@ -70,6 +70,28 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 [inferred, candidate] On a settled overview page, **Set as Home** writes a stable ID to private launcher preferences and changes to **Home screen** without leaving the page. This button uses the maintained overview row rather than copying the original top bar. Service and temporary pages cannot write; the candidate disables the action rather than showing the L3 negative-page toast. Warm saved or rebound page state remains separate; a valid saved service page can still be restored. Each load uses one reveal ID and resolves matching desktop-item priority in the same screen order. An existing warm page wins by ID even after reordering; a vanished warm page uses the chosen Home or companion. The target icons and widgets bind before the first-page reveal, while other pages keep the normal next-draw queue. Warm service restore is separate: that synthetic page has no desktop-item priority. An in-flight snap publishes its target by ID before the next load; changing pages while a scheduled bind waits cannot split the reveal from its queued items. Explicit Home navigation uses the same selected ID under the existing active-touch and return guards. A missing choice falls back to the companion (candidate ID 0); a full bind drops a stale choice before that numerical ID can be reused. This writes no workspace rows and does not change page deletion, layout, or the reserved companion.
 
 [verified, host] API 35/JUnit preference controls and a synthetic host using the actual patched overview, Workspace Home, and `LoaderResults` methods cover cold priority, warm and explicit Home, stale IDs, reduced availability and input guards. The Classic M46 plan does not select a Home page or check this persistence. [unverified] Android overview placement, touch, keyboard, accessibility, system Home and paired L1 behavior NOT_RUN. L1 defaults UNKNOWN; retain P3.remove and P1.restore as separate comparisons.
+
+### P3.remove automatic empty-page pruning
+
+[verified, L3 static] [Workspace.mU](../../reference/source/com/android/launcher3/Workspace.java#L765-L807)
+excludes the selected Home ID from bulk empty-page pruning; [Workspace.y](../../reference/source/com/android/launcher3/Workspace.java#L3687-L3712)
+also rejects that ID when pruning just one page. This is separate from the
+[Overview drop target](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L291-L361)
+and its occupied-page confirmation.
+
+[provisional] The maintained Workspace protects the selected stable ID in both live
+bulk cleanup and final-page recycling, including after dragging its last item away.
+That drag still offers an extra destination rather than treating the selected page as
+reusable. The loader applies the same rule to an already persisted blank page: the
+selection does not synthesize an absent screen, suppress unrelated cleanup or alter
+the rollback fallback. A warm last-viewed page is not a selected Home.
+
+Host tests exercise selected, formerly selected, still occupied, reserved, missing and
+extra-placeholder IDs. Retest on an isolated Android install: select an ordinary last
+page, move or uninstall its final app, choose Home, then force-stop and reopen. Change
+the default and confirm ordinary empty-page pruning resumes. Actual Android drag,
+uninstall and L1 reference execution are NOT_RUN. No explicit page-drop or special-page
+deletion is introduced.
 
 ## Service card grid
 

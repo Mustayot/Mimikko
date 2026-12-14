@@ -13,14 +13,20 @@ public final class HomePages {
         return screenId == COMPANION || screenId == SERVICE;
     }
 
+    /** Automatic pruning cannot undo a selected Home or recycle a reserved surface. */
+    public static boolean keepWhenEmpty(long screenId, long preferredHome) {
+        return reserved(screenId) || (screenId >= 0 && screenId == preferredHome);
+    }
+
     /** Keep the user's order and return whether the loader should persist the resulting screens. */
-    public static boolean reconcileScreens(List<Long> desktop, List<Long> unused, boolean prepared) {
+    public static boolean reconcileScreens(List<Long> desktop, List<Long> unused, boolean prepared,
+            long preferredHome) {
         boolean added = !desktop.contains(COMPANION);
         if (added) desktop.add(0, COMPANION);
         // Bind a usable page after rollback, but do not turn it into a durable first-use marker.
         if (!prepared) return false;
 
-        unused.remove(Long.valueOf(COMPANION));
+        unused.removeIf(id -> keepWhenEmpty(id, preferredHome));
         boolean removed = desktop.removeAll(unused);
         return added || removed;
     }

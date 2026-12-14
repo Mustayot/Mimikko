@@ -85,6 +85,7 @@ public final class ReactionController {
     private boolean owl, hoot;
     private CompanionState.Progress progress;
     private boolean muted;
+    private boolean touchVoiceEnabled = true;
     private boolean audible;
     private boolean paused;
     private boolean disposed;
@@ -122,7 +123,9 @@ public final class ReactionController {
         stop();
         sleeping = next == Motion.SLEEP;
         Lips lips = sleeping ? Lips.CLOSED : (hoot ? Lips.HOOT : Lips.TWEET);
-        Voice voice = muted || !hasTrack || sleeping ? Voice.NONE : (hoot ? Voice.HOOT : Voice.CHIRP);
+        boolean voiceAllowed = !muted && (gesture != Gesture.TAP || touchVoiceEnabled);
+        Voice voice = !voiceAllowed || !hasTrack || sleeping
+                ? Voice.NONE : (hoot ? Voice.HOOT : Voice.CHIRP);
         audible = voice != Voice.NONE && audio.play(voice);
         // Anchor motion at the attempted start, not before output setup or focus acquisition.
         current = new Command(next, voice, lips, ++generation, clock.getAsLong());
@@ -159,6 +162,11 @@ public final class ReactionController {
     /** For a renderer's body-completion callback, never for a shorter sound or lip track. */
     public void complete(long token) {
         if (current != null && token == current.generation) stop();
+    }
+
+    void setTouchVoiceEnabled(boolean enabled) {
+        // M123 gates future tap orders; the master mute owns active output.
+        touchVoiceEnabled = enabled;
     }
 
     public void setMuted(boolean muted) {

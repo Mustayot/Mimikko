@@ -80,7 +80,8 @@
         <item>Spoken nickname</item>
         <item>Classic character pack</item>
     </string-array>
-    <string name="bird_mute">Mute bird calls</string>
+    <string name="bird_voice">Companion voice reminders</string>
+    <string name="bird_touch_voice">Touch interaction voice</string>
     <string name="bird_failed">Could not switch birds. Previous look kept.</string>
     <string name="bird_missing_clip">Simulate a missing clip when switching looks</string>
     <string-array name="starter_groups">

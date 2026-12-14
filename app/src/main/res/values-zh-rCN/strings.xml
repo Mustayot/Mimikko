@@ -80,7 +80,8 @@
         <item>昵称语音</item>
         <item>经典角色包</item>
     </string-array>
-    <string name="bird_mute">关闭鸟鸣</string>
+    <string name="bird_voice">助手语音提醒</string>
+    <string name="bird_touch_voice">互动语音提醒</string>
     <string name="bird_failed">切换失败，已保留原来的装扮。</string>
     <string name="bird_missing_clip">模拟更换装扮时缺少音频</string>
     <string-array name="starter_groups">

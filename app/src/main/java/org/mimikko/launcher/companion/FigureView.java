@@ -84,6 +84,10 @@ public class FigureView extends View {
         controller.setMuted(value);
     }
 
+    final void setTouchVoiceEnabled(boolean value) {
+        controller.setTouchVoiceEnabled(value);
+    }
+
     public void setMissing(boolean value) {
         missing = value;
     }

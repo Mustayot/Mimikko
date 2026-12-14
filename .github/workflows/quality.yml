@@ -88,6 +88,8 @@ jobs:
       - name: Prepare the verified nano compiler
         run: python3 -B tools/build/ci_compiler.py
       - name: Build, unit-test and lint the standalone debug target
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
@@ -109,6 +111,8 @@ jobs:
           python3 -B tools/verification/home.py
           python3 -B experiments/launcher3/check_legacy_ids.py
       - name: Compile the opt-in device fixture and run its host tests
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"

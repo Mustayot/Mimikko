@@ -1,13 +1,21 @@
 pluginManagement {
     repositories {
         google { content { includeGroupByRegex 'com[.]android.*|androidx.*|com[.]google[.]testing.*' } }
-        mavenCentral()
+        mavenCentral {
+            if (providers.environmentVariable('MIMIKKO_USE_MAVEN_CENTRAL_MIRROR').orNull == 'true') {
+                url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+            }
+        }
     }
 }
 dependencyResolutionManagement {
     repositories {
         google { content { includeGroupByRegex 'com[.]android.*|androidx.*|android[.]arch.*' } }
-        mavenCentral()
+        mavenCentral {
+            if (providers.environmentVariable('MIMIKKO_USE_MAVEN_CENTRAL_MIRROR').orNull == 'true') {
+                url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+            }
+        }
     }
 }
 rootProject.name = 'Mimikko'

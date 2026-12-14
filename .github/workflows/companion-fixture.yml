@@ -1,0 +1,38 @@
+name: Candidate companion fixture
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/companion-fixture.yml
+      - tests/parity/companion-fixture.sh
+      - tools/verification/companion_fixture.py
+      - tests/ci/test_companion_fixture.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  home:
+    name: Candidate-only companion journey
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout: |
+            app
+            gradle
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Prepare the verified nano compiler
+        run: python3 -B tools/build/ci_compiler.py
+      - name: Exercise the existing fixture through Home
+        run: bash tests/parity/companion-fixture.sh

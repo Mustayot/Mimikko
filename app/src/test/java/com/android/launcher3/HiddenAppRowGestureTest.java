@@ -29,6 +29,17 @@ public class HiddenAppRowGestureTest {
         assertFalse(row.isDragging());
     }
 
+    @Test public void parentScrollWaitsOnlyUntilAxisIsDecided() {
+        assertTrue(row.waitingForAxis());
+        assertFalse(row.move(95, 45, SLOP));
+        assertTrue(row.waitingForAxis());
+        assertFalse(row.move(93, 40, SLOP));
+        assertFalse(row.waitingForAxis());
+        row.down(100, 50, false);
+        assertTrue(row.move(85, 40, SLOP));
+        assertFalse(row.waitingForAxis());
+    }
+
     @Test public void wrongDirectionDoesNotClaimClosedRow() {
         assertFalse(row.move(109, 51, SLOP));
         assertFalse(row.isDragging());

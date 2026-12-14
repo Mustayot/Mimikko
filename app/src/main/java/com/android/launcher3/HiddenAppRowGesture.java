@@ -29,6 +29,10 @@ final class HiddenAppRowGesture {
         return isDragging();
     }
 
+    boolean waitingForAxis() {
+        return phase == Phase.PENDING;
+    }
+
     boolean isDragging() {
         return phase == Phase.HORIZONTAL;
     }

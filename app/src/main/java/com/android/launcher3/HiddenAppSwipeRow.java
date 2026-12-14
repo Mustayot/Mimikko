@@ -147,11 +147,14 @@ final class HiddenAppSwipeRow extends FrameLayout {
                 releaseVelocity();
                 velocity = VelocityTracker.obtain();
                 velocity.addMovement(event);
+                // ScrollView otherwise sees dy before this row can compare both axes.
+                getParent().requestDisallowInterceptTouchEvent(true);
                 return false;
             case MotionEvent.ACTION_MOVE:
                 if (velocity == null || event.getPointerCount() != 1) return false;
                 velocity.addMovement(event);
                 if (!gesture.move(event.getX(), event.getY(), configuration.getScaledTouchSlop())) {
+                    if (!gesture.waitingForAxis()) getParent().requestDisallowInterceptTouchEvent(false);
                     return false;
                 }
                 captured = true;

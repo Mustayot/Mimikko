@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overview_remove_page">删除页面</string>
+    <string name="overview_remove_page_title">删除此桌面页面？</string>
+    <string name="overview_remove_page_confirm">此页面上的快捷方式、文件夹和小组件将被移除。应用不会被卸载。</string>
+    <string name="overview_remove_page_failed">无法删除此页面。</string>
+</resources>

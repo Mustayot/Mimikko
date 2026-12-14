@@ -1,0 +1,65 @@
+package com.android.launcher3;
+
+import android.database.sqlite.SQLiteDatabase;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class WorkspacePageRemovalStoreProbe {
+    static void require(boolean matches, String label) {
+        if (!matches) throw new AssertionError(label);
+    }
+
+    static Map<Long, WorkspacePageRemovalStore.Row> complete() {
+        Map<Long, WorkspacePageRemovalStore.Row> selection = new LinkedHashMap<>();
+        add(selection, 10, -100, 2, -1);
+        add(selection, 11, 10, 0, -1);
+        add(selection, 12, -100, 4, 701);
+        return selection;
+    }
+
+    static void add(Map<Long, WorkspacePageRemovalStore.Row> selection, long id,
+            long container, int type, int widget) {
+        selection.put(id, new WorkspacePageRemovalStore.Row(id, container, type, widget));
+    }
+
+    public static void main(String[] args) {
+        // Applies to a new synthetic database per scenario. Reopening is checked separately.
+        SQLiteDatabase db = new SQLiteDatabase();
+        WorkspacePageRemovalStore store = new WorkspacePageRemovalStore(db);
+        String name = args[0];
+        switch (name) {
+            case "occupied":
+                WorkspacePageRemovalStore.Outcome occupied = store.remove(2, 1, complete());
+                require(occupied != null && occupied.revealScreen == 3, "occupied removal and next page");
+                require(occupied.widgets.equals(Arrays.asList(701)), "published only owned widget");
+                break;
+            case "empty":
+                WorkspacePageRemovalStore.Outcome empty = store.remove(4, 1, Collections.emptyMap());
+                require(empty != null && empty.revealScreen == 3, "empty removal and previous page");
+                require(empty.widgets.isEmpty(), "no widget for empty page");
+                break;
+            case "selected":
+                require(store.remove(2, 2, complete()) == null, "default Home protected");
+                require(store.remove(0, 1, Collections.emptyMap()) == null, "companion protected");
+                require(store.remove(-301, 1, Collections.emptyMap()) == null, "service protected");
+                break;
+            case "stale":
+                require(store.remove(2, 1, complete()) == null, "an unlisted child blocks the whole action");
+                break;
+            case "descendant":
+                require(store.remove(2, 1, complete()) == null, "unbound nested descendant blocks removal");
+                break;
+            case "shared":
+                require(store.remove(2, 1, complete()) == null, "also referenced widget remains live");
+                break;
+            case "rollback":
+                require(store.remove(2, 1, complete()) == null, "failed page delete blocks publication");
+                break;
+            default:
+                throw new AssertionError("unknown scenario");
+        }
+        db.close();
+    }
+}

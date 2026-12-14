@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overview_remove_page">Remove page</string>
+    <string name="overview_remove_page_title">Remove this Home page?</string>
+    <string name="overview_remove_page_confirm">Shortcuts, folders and widgets on this page will be removed. Your apps will stay installed.</string>
+    <string name="overview_remove_page_failed">The page couldn’t be removed.</string>
+</resources>

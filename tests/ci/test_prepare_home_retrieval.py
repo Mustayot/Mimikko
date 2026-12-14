@@ -284,6 +284,74 @@ class PrepareHomeRetrievalTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), original)
         self.assertFalse(stage.exists())
 
+    def test_rejected_git_revision_does_not_chain_the_primary_http_failure(self):
+        primary = HTTPError(URI, 503, "synthetic-private-http-reason", {}, io.BytesIO())
+        completed = prepare.subprocess.CompletedProcess
+        with patch.object(prepare, "CACHE", self.target.parent), \
+                patch.object(prepare, "urlopen", side_effect=primary), \
+                patch.object(prepare, "sleep"), \
+                patch.object(prepare.subprocess, "run", side_effect=[
+                    completed([], 0, stdout=b""),
+                    completed([], 0, stdout=b""),
+                    completed([], 0, stdout=b"0" * 40 + b"\n"),
+                ]):
+            try:
+                prepare.materialize_source(self.target.parent / "stage")
+            except ValueError as error:
+                self.assertIn("Launcher3 input mismatch", str(error))
+                report = traceback.format_exc()
+                self.assertNotIn("synthetic-private-http-reason", report)
+                self.assertNotIn(URI, report)
+                self.assertIsNone(error.__context__)
+            else:
+                self.fail("Git revision mismatch must fail")
+        self.assertTrue(primary.closed)
+        self.assertFalse((self.target.parent / "launcher3.tar.gz").exists())
+
+    def test_public_git_uses_empty_profile_and_only_required_host_settings(self):
+        completed = prepare.subprocess.CompletedProcess
+        seen = []
+        inherited = {
+            "PATH": "/synthetic/tools", "SYSTEMROOT": "/synthetic/windows",
+            "HTTPS_PROXY": "http://proxy.invalid:8080", "NO_PROXY": "example.invalid",
+            "all_proxy": "http://synthetic-proxy-user:synthetic-proxy-password@proxy.invalid",
+            "GIT_SSL_CAINFO": "/synthetic/trust.pem", "SSL_CERT_DIR": "/synthetic/certificates",
+            "HOME": "/operator/home", "USERPROFILE": "/operator/profile",
+            "XDG_CONFIG_HOME": "/operator/config", "APPDATA": "/operator/appdata",
+            "CURL_HOME": "/operator/curl", "NETRC": "/operator/netrc",
+            "SSLKEYLOGFILE": "/operator/keylog", "SSH_AUTH_SOCK": "/operator/ssh",
+            "GIT_CONFIG_GLOBAL": "/operator/gitconfig", "GIT_ASKPASS": "/operator/askpass",
+            "GIT_SSL_NO_VERIFY": "true", "GH_TOKEN": "synthetic-private-token",
+        }
+
+        def run(argv, **options):
+            env = options["env"]
+            home = Path(env["HOME"])
+            seen.append(home)
+            self.assertTrue(home.is_dir())
+            self.assertEqual(list(home.iterdir()), [])
+            self.assertNotEqual(home, Path(options["cwd"]))
+            for key in ("USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "CURL_HOME"):
+                self.assertEqual(env[key], str(home))
+            for key in ("NETRC", "SSLKEYLOGFILE", "SSH_AUTH_SOCK", "GIT_ASKPASS",
+                        "GIT_SSL_NO_VERIFY", "GH_TOKEN", "all_proxy"):
+                self.assertNotIn(key, env)
+            for key in ("PATH", "SYSTEMROOT", "HTTPS_PROXY", "NO_PROXY", "GIT_SSL_CAINFO", "SSL_CERT_DIR"):
+                self.assertEqual(env[key], inherited[key])
+            self.assertEqual(env["GIT_CONFIG_GLOBAL"], prepare.os.devnull)
+            self.assertEqual(env["GIT_CONFIG_NOSYSTEM"], "1")
+            self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+            self.assertIn("credential.helper=", argv)
+            self.assertIn("http.sslVerify=true", argv)
+            response = [b"", b"", prepare.REV.encode() + b"\n", b"archive"]
+            return completed(argv, 0, stdout=response[len(seen) - 1])
+
+        with patch.dict(prepare.os.environ, inherited, clear=True), \
+                patch.object(prepare.subprocess, "run", side_effect=run):
+            self.assertEqual(prepare.archive_source_via_git(), b"archive")
+        self.assertEqual(len(seen), 4)
+        self.assertTrue(all(path == seen[0] and not path.exists() for path in seen))
+
     def test_git_fetch_verifies_revision_before_archiving(self):
         completed = prepare.subprocess.CompletedProcess
         with patch.object(prepare.subprocess, "run", side_effect=[
@@ -305,7 +373,8 @@ class PrepareHomeRetrievalTests(unittest.TestCase):
         private = "synthetic-private-process-output"
         cases = ((prepare.subprocess.TimeoutExpired([private], 120), "timeout"),
                  (prepare.subprocess.CalledProcessError(128, [private], stderr=private),
-                  "unclassified"))
+                  "unclassified"),
+                 (OSError(private), "unclassified"))
         for failure, reason in cases:
             with self.subTest(reason=reason), \
                     patch.object(prepare.subprocess, "run", side_effect=failure) as cmd:

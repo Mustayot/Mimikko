@@ -101,9 +101,10 @@ def fetch(url, stage, retry=None):
             delay = retry_delay(stage, error) if first_attempt and is_transient(error) else None
             if delay is None:
                 raise PinnedInputFetchError(stage, terminal_fetch_reason(error)) from None
-            sleep(delay)
-            if retry is not None:
-                return retry()
+        # Keep filesystem and Git validation exceptions out of the raw HTTP error context.
+        sleep(delay)
+        if retry is not None:
+            return retry()
 
 
 MAX_SOURCE_WAIT = 30
@@ -191,38 +192,60 @@ def unpack(archive, target):
             path.write_bytes(data)
 
 
+# Keep only executable discovery, Windows runtime paths, public CA trust and routing.
+GIT_HOST_SETTINGS = {
+    "PATH", "PATHEXT", "SYSTEMROOT", "WINDIR",
+    "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "GIT_SSL_CAINFO", "GIT_SSL_CAPATH",
+    "no_proxy", "NO_PROXY",
+}
+GIT_PROXY_SETTINGS = {"http_proxy", "HTTP_PROXY", "https_proxy", "HTTPS_PROXY",
+                      "all_proxy", "ALL_PROXY"}
+
+
 def archive_source_via_git():
     """Fetch the same public revision through smart Git, not the Gitiles tar service."""
-    with TemporaryDirectory() as repo:
-        # No inherited repository, Git URL rewrites, credential helper or user prompt.
-        env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-        env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1",
-                   GIT_TERMINAL_PROMPT="0")
-        deadline = monotonic() + 120
+    print("Retrying pinned Launcher3 source through the official Git transport", flush=True)
+    try:
+        with TemporaryDirectory() as scratch:
+            repo = Path(scratch) / "repo"
+            home = Path(scratch) / "home"
+            repo.mkdir()
+            home.mkdir()
+            # An empty profile prevents even implicit curl/libgit credential lookup.
+            # Do not pass credentialized proxies, netrc overrides or TLS key logging.
+            env = {key: os.environ[key] for key in os.environ if key in GIT_HOST_SETTINGS}
+            for key in GIT_PROXY_SETTINGS.intersection(os.environ):
+                proxy = os.environ[key]
+                if "@" not in proxy:
+                    env[key] = proxy
+            env.update({key: str(home) for key in ("HOME", "USERPROFILE", "XDG_CONFIG_HOME",
+                                                  "APPDATA", "LOCALAPPDATA", "CURL_HOME")})
+            env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0",
+                       TMPDIR=scratch, TEMP=scratch, TMP=scratch)
+            deadline = monotonic() + 120
 
-        def git(*args):
-            remaining = deadline - monotonic()
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired("Launcher3 Git transport", 120)
-            return subprocess.run(
-                ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
-                 "-c", "http.followRedirects=false", *args],
-                cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL, check=True, timeout=remaining,
-            ).stdout
+            def git(*args):
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired("Launcher3 Git transport", 120)
+                return subprocess.run(
+                    ["git", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+                     "-c", "http.followRedirects=false", "-c", "http.sslVerify=true",
+                     "-c", "credential.helper=", *args],
+                    cwd=repo, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL, check=True, timeout=remaining,
+                ).stdout
 
-        print("Retrying pinned Launcher3 source through the official Git transport", flush=True)
-        try:
             git("init", "--quiet", "--bare", "--template=")
             git("fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules",
                 SOURCE_REPOSITORY, REV)
             if git("rev-parse", "--verify", "FETCH_HEAD").strip() != REV.encode("ascii"):
                 raise ValueError("Launcher3 input mismatch; review source before rebuilding")
             return git("archive", "--format=tar.gz", "FETCH_HEAD")
-        except subprocess.TimeoutExpired:
-            raise PinnedInputFetchError(InputStage.SOURCE, FetchReason.TIMEOUT) from None
-        except (subprocess.CalledProcessError, OSError):
-            raise PinnedInputFetchError(InputStage.SOURCE, FetchReason.UNCLASSIFIED) from None
+    except subprocess.TimeoutExpired:
+        raise PinnedInputFetchError(InputStage.SOURCE, FetchReason.TIMEOUT) from None
+    except (subprocess.CalledProcessError, OSError):
+        raise PinnedInputFetchError(InputStage.SOURCE, FetchReason.UNCLASSIFIED) from None
 
 
 def materialize_source(stage):

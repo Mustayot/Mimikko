@@ -19,12 +19,16 @@ pid=$!
 wait_for_boot 240
 
 # Bound subsequent guest setup and installation commands as well.
+profile_phase=
 adb() {
     local status
     if timeout --kill-after=2s 60s adb -s "$ANDROID_SERIAL" "$@" 2>> "$work/$name-adb.log"; then
         return 0
     else
         status=$?
+        if [[ -n "$profile_phase" ]]; then
+            echo "Isolated ADB profile phase: $profile_phase" >&2
+        fi
         echo "BLOCKED isolated ADB operation failed (exit $status)" >&2
         return "$status"
     fi
@@ -196,17 +200,26 @@ for attempt in {1..12}; do
 done
 guest_offline || { report_offline_failure unroot; exit 1; }
 transition_adbd unroot 2000 || { echo "BLOCKED adb unroot transition"; exit 1; }
+profile_phase=display-size
 adb shell wm size 1080x1920
+profile_phase=display-density
 adb shell wm density 420
+profile_phase=font-scale
 adb shell settings put system font_scale 1.0
 for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
+    profile_phase="$setting"
     adb shell settings put global "$setting" 1.0
 done
+profile_phase=wake
 adb shell input keyevent KEYCODE_WAKEUP
+profile_phase=dismiss-keyguard
 adb shell wm dismiss-keyguard
+profile_phase=home
 adb shell input keyevent KEYCODE_HOME
 sleep 3
+profile_phase=locale
 adb shell am get-config | head -1 | grep -o "en-rUS"
+profile_phase=
 guest_offline || { report_offline_failure install; exit 1; }
 echo "Installing single track"
 track=candidate

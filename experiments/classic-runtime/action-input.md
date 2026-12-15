@@ -62,5 +62,7 @@ qualified, readable original variant export with a matching model settings,
 ordered atlases, hit/physics definitions and the per-profile idle, tap and
 flick action/body/lip/Ogg files. See [binding checklist](README.md#what-unlocks-one-real-variant).
 No protected payload was opened. No new settings or service routes were
-registered. Host traces use synthetic action rows; Android gesture timing,
+registered. The four ported literals match the tracked XML exactly. The 59
+focused JVM cases passed with synthetic action rows and signature-only host
+stand-ins; Android gesture timing,
 original playback and official L1 parity are **NOT_RUN**.

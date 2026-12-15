@@ -71,7 +71,7 @@ final class ClassicGesture {
         if (ended) return null;
         ended = true;
         if (source != current || !window.getAsBoolean()) return null;
-        double distance = distance(upX, upY);
+        float distance = distance(upX, upY);
         if (!Float.isFinite(distance)) return null;
         // L3 decides flick at MOVE from the down point. Emit at uncancelled UP so Launcher3
         // can still intercept a page swipe or drag without a companion action.

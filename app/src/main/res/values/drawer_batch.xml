@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="drawer_batch_action" />
+    <string name="drawer_batch_add">Add apps</string>
+    <string name="drawer_batch_capacity">Add apps (%1$d free spaces)</string>
+    <string name="drawer_batch_entry">%1$s\n%2$s</string>
+    <string name="drawer_batch_unavailable">Apps could not be added to this page. Check available space.</string>
+</resources>

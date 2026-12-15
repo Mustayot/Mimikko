@@ -1,0 +1,21 @@
+#!/bin/sh
+# Source-only validation, with the official API jar and no device or build-tool requirement.
+set -eu
+
+api=${1:?Usage: sh compile.sh ANDROID_API_35_JAR CLASSES_DIRECTORY}
+classes=${2:?Expected an empty output directory}
+[ -f "$api" ] && [ ! -e "$classes" ] || {
+    echo 'Expected an Android platform jar and a fresh output directory.' >&2
+    exit 2
+}
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH= cd -- "$here/../../.." && pwd)
+prod="$root/app/src/main/java/org/mimikko/launcher/companion"
+mkdir "$classes"
+java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options -encoding UTF-8 -cp "$api" -d "$classes" \
+    "$here/ClassicHomePlayback.java" "$here/SmokeActivity.java" "$here/SmokeRunner.java" \
+    "$prod/ClassicActions.java" "$prod/ClassicActionTiming.java" "$prod/ClassicFrame.java" \
+    "$prod/ClassicGlWindow.java" "$prod/ClassicHitAreas.java" "$prod/ClassicMotionState.java" \
+    "$prod/ClassicPack.java" "$prod/ClassicPerformer.java" "$prod/ClassicRenderLoop.java" \
+    "$prod/ClassicSession.java" "$prod/ClassicSurface.java" "$prod/ClassicVariant.java" \
+    "$prod/ClassicVoice.java" "$prod/CompanionVoiceControls.java"

@@ -87,6 +87,26 @@ Disposition: keep the repaired source local to experiments until the model,
 textures and actions can be validated together. Original Android draw, sound,
 return from another app, cold start and paired 2.7.6 replay are **NOT_RUN**.
 
+## What unlocks one real variant
+
+The next usable input is an **ordinary, unpacked, already readable export** with
+a variant-level manifest for one matched release/character/skin/color. No
+protected archive contents, unpublished source from another workspace or
+guessed joins are part of this input. The C1.1 identifiers above are a lead
+only. Supply this set in a disposable directory outside Git:
+
+| Part | Required readable input |
+| --- | --- |
+| Identity and profile | A manifest tying release, servant ID, skin ID, color ID, language, level and salutation to this exact set. L1 provenance is required for an official 2.7.6 claim. |
+| Geometry and rendering | Parent skin `.moc` (compatible Cubism 2), matching physics and hit-area JSON; color-local `.model.json` whose `model`, `physics` and `hit_areas` reference that parent and whose `textures` array names every readable atlas in slot order. Preserve atlas dimensions and alpha. |
+| View and hits | The eligible variant's original view × model placement or equivalent validated transform, zoom/placement defaults and an expected idle frame and hit/miss from the same release, not values inferred from a patched preview. |
+| Idle and one voiced tap | `meta.json`, `action_categories.json` and `actions.json`, with matching IDs/priority, profile, duration and fade values and real hit-to-tap mapping. Resolve idle and tap `motionPath` to readable `motions/*.mimikko.mtn`; tap `soundPath` to readable `sounds/<name>.mimikko.ogg` and its matching `lipsync/<name>.mimikko.mtn`. Record any intentional optional absence separately. |
+| Independent proof | Reconcile paths and integrity outside Git; parse both settings and tracks; load/draw through the same EGL adapter and hear the selected tap; check body and lips, return to idle, return from another app, and cold reopen at the same persisted selection. |
+
+A synthetic Android fixture is separately documented in
+[device-smoke](device-smoke/README.md). It is not an eligible input to this
+table and cannot set readiness.
+
 ## Optional Android bridge
 
 The integration profile may apply [classic-runtime.gradle](../../app/classic-runtime.gradle)

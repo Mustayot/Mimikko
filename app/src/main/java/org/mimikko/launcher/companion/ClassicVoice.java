@@ -12,6 +12,7 @@ import android.os.SystemClock;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Local speech only. All player and focus state belongs to one media looper. */
 final class ClassicVoice implements ClassicPerformer.Speaker,
@@ -21,6 +22,9 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private final AudioManager manager;
     private final HandlerThread thread = new HandlerThread("ClassicVoice");
     private final Handler worker;
+    private final Consumer<Event> observer;
+
+    enum Event { STARTED, COMPLETED }
     private volatile Request current;
 
     private static final class Request {
@@ -36,6 +40,13 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private AudioFocusRequest focus;
 
     ClassicVoice(ClassicPack pack, AudioManager manager, SharedPreferences settings) {
+        this(pack, manager, settings, null);
+    }
+
+    // Optional observation of the real player; the ordinary Home registers no listener.
+    ClassicVoice(ClassicPack pack, AudioManager manager, SharedPreferences settings,
+            Consumer<Event> observer) {
+        this.observer = observer;
         this.settings = settings;
         this.pack = pack;
         this.manager = manager;
@@ -71,7 +82,14 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             MediaPlayer candidate = new MediaPlayer();
             player = candidate;
             candidate.setAudioAttributes(attributes);
-            candidate.setOnCompletionListener(this::finish);
+            candidate.setOnCompletionListener(done -> {
+                if (done != player) return;
+                try {
+                    if (allowed(request)) report(Event.COMPLETED);
+                } finally {
+                    finish(done);
+                }
+            });
             candidate.setOnErrorListener((failed, what, extra) -> {
                 finish(failed);
                 return true;
@@ -122,6 +140,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                     focus = attempted;
                     if (allowed(request) && SystemClock.elapsedRealtime() < end) {
                         ready.start();
+                        report(Event.STARTED);
                         return;
                     }
                 }
@@ -142,6 +161,10 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         current = null;
         worker.post(this::dispose);
         thread.quitSafely();
+    }
+
+    private void report(Event event) {
+        if (observer != null) observer.accept(event);
     }
 
     private void finish(MediaPlayer source) {

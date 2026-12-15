@@ -153,6 +153,19 @@ The middle column is L3 static [verified], not an L1 observation. The last colum
 | M143.7: interrupt at 4999 ms vs wait at least 5000 ms | awn.adl()V, awr.x(Runnable), ads()V, aws; ew | Back stays; destruction or explicit offline exit cancels pending work. Background alone does not cancel. One private preference edit applies name, career, birthday and initialized flag in order. No role, package or draft stored here. Inspect process loss before and after asynchronous disk flush separately. |
 | M144: retry, interrupt, offline exit, launch an app, return, cold reopen | NewFeaturesActivity$1 callbacks, cY(Z)V; az; servant_library/utils/b.fA,fB | Missing pair → unavailable with Retry and offline exit, never fake progress or success. Retry rechecks the same absent capability. Exit dismisses for this Launcher instance, not permanently. Same instance stays usable. New instance checks guide then preparation again. No package version written. |
 
+### Why cold return can check again
+
+[verified, L3 static] [M56 c.aiL](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L198)
+starts the guide first if uninitialized; otherwise a failed version preparation
+check routes to M144 again. [M144](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java)
+consumes Back, binds Enter to the completion branch, and exposes Retry on
+failure without a demonstrated retry subscription. The explicit local
+offline exit remains a candidate compatibility action on the same launcher
+instance in both ordinary and isolated Classic builds. A cold owner still
+checks readiness; no persisted offline skip, success flag or package
+version is inferred from the available source. Installed cold return and
+L1 pairing remain NOT_RUN.
+
 ## Guide navigation click timing
 
 **PROVISIONAL M143, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/42646a2953b241bfb8a735455c8924b79f8f4eb3) on [01429b0](https://github.com/Mustayot/Mimikko/commit/01429b0543dd433afabdc61332947924f07dfc10). [verified] L3 [awi.kg(I)](../../archived/decoded/smali_classes3/def/awi.smali#L329) dispatches into [l(Integer)](../../archived/decoded/smali_classes3/def/awi.smali#L105) and [awi.aX(View)](../../archived/decoded/smali_classes3/def/awi.smali#L222) into [aY(View)](../../archived/decoded/smali_classes3/def/awi.smali#L59). Each wraps one view's click source with throttleFirst(1000 ms). The [name](../../archived/decoded/smali_classes3/def/awo.smali#L168), [agreement](../../archived/decoded/smali_classes3/def/awh.smali#L34) and [role](../../archived/decoded/smali_classes3/def/awp.smali#L52) bindings use these routes. This does not impose one window across the page or on hardware/system Back.

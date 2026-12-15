@@ -59,8 +59,18 @@ final class NotebookActions {
                 .setNegativeButton(R.string.plan_delete, (d, i) -> guard(() -> confirmDelete(item))).create());
     }
 
+    void confirmRosterDelete(Reminder item) {
+        if (Reminder.timed(item.kind)) confirmDelete(item, true);
+    }
+
     private void confirmDelete(Reminder item) {
-        privateDialog(new AlertDialog.Builder(activity).setMessage(R.string.plan_confirm)
+        confirmDelete(item, false);
+    }
+
+    private void confirmDelete(Reminder item, boolean showTask) {
+        AlertDialog.Builder dialog = new AlertDialog.Builder(activity).setMessage(R.string.plan_confirm);
+        if (showTask) dialog.setTitle(item.text);
+        privateDialog(dialog
                 .setPositiveButton(R.string.plan_delete, (dialog, j) -> guard(() -> {
                     planner.delete(item);
                     refresh.run();

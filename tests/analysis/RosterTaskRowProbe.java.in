@@ -1,0 +1,232 @@
+package org.mimikko.launcher.planner;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@interface SuppressLint { String value(); }
+final class R {
+    static final class id { static final int roster_content = 1; }
+    static final class string {
+        static final int plan_delete=3, roster_delete_task=4, roster_show_actions=5, roster_hide_actions=6;
+    }
+}
+final class Context {
+    String getText(int label) { return String.valueOf(label); }
+    String getString(int label, Object... args) { return label + ":" + args[0]; }
+}
+final class Color { static final int WHITE = 0xffffffff; }
+final class Gravity { static final int RIGHT=5; }
+final class Bundle {}
+final class KeyEvent {
+    static final int KEYCODE_DPAD_LEFT=21, ACTION_DOWN=0;
+    int getAction() { return ACTION_DOWN; }
+    int getRepeatCount() { return 0; }
+}
+final class ViewConfiguration {
+    static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
+    int getScaledTouchSlop() { return 8; }
+}
+final class ViewParent {
+    boolean blocked;
+    void requestDisallowInterceptTouchEvent(boolean block) { blocked = block; }
+}
+final class MotionEvent {
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5;
+    final float x, y;
+    final int count;
+    int action;
+    MotionEvent(int action, float x, float y, int count) {
+        this.action=action; this.x=x; this.y=y; this.count=count;
+    }
+    static MotionEvent obtain(MotionEvent event) {
+        return new MotionEvent(event.action,event.x,event.y,event.count);
+    }
+    void setAction(int value) { action=value; }
+    void recycle() {}
+    int getActionMasked() { return action; }
+    int getPointerCount() { return count; }
+    float getX() { return x; }
+    float getY() { return y; }
+}
+final class AccessibilityNodeInfo {
+    static final int ACTION_EXPAND=1, ACTION_COLLAPSE=2;
+    static final class AccessibilityAction {
+        AccessibilityAction(int id, CharSequence label) {}
+    }
+    void setClassName(CharSequence name) {}
+    void addAction(AccessibilityAction action) {}
+}
+class View {
+    static final int VISIBLE=0, INVISIBLE=4, IMPORTANT_FOR_ACCESSIBILITY_YES=1, IMPORTANT_FOR_ACCESSIBILITY_NO=2;
+    interface Click { void tap(View view); }
+    interface LongClick { boolean tap(View view); }
+    interface Key { boolean key(View view, int code, KeyEvent event); }
+    static class AccessibilityDelegate {
+        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {}
+        public boolean performAccessibilityAction(View host, int id, Bundle args) { return false; }
+    }
+    final Map<Integer,View> found = new HashMap<>();
+    final ViewParent parent = new ViewParent();
+    Click click;
+    LongClick longClick;
+    Key key;
+    AccessibilityDelegate accessibility;
+    float translation;
+    int visibility=VISIBLE, right=200, width=200;
+    boolean enabled=true, attached=true, down, focused;
+    void setVisibility(int mode) { visibility=mode; }
+    void setImportantForAccessibility(int mode) {}
+    void setTranslationX(float value) { translation=value; }
+    float getTranslationX() { return translation; }
+    @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) found.get(id); }
+    boolean isAttachedToWindow() { return attached; }
+    int getLeft() { return 0; }
+    int getRight() { return right; }
+    int getTop() { return 0; }
+    int getBottom() { return 70; }
+    int getWidth() { return width; }
+    boolean hasFocus() { return focused; }
+    boolean requestFocus() { return focused=true; }
+    void setOnClickListener(Click listener) { click=listener; }
+    void setOnLongClickListener(LongClick listener) { longClick=listener; }
+    void setOnKeyListener(Key listener) { key=listener; }
+    void setAccessibilityDelegate(AccessibilityDelegate delegate) { accessibility=delegate; }
+    void setEnabled(boolean value) { enabled=value; }
+    ViewParent getParent() { return parent; }
+    void performClick() { if (enabled && visibility==VISIBLE && click != null) click.tap(this); }
+    boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.action==MotionEvent.ACTION_DOWN) down=true;
+        if (event.action==MotionEvent.ACTION_CANCEL) down=false;
+        if (event.action==MotionEvent.ACTION_UP && down) {
+            down=false;
+            performClick();
+        }
+        return true;
+    }
+}
+class Button extends View {
+    Button(Context context) { width=60; }
+    void setText(int label) {}
+    void setContentDescription(CharSequence label) {}
+    void setTextColor(int color) {}
+    void setAllCaps(boolean caps) {}
+    void setPadding(int a, int b, int c, int d) {}
+    void setMinWidth(int size) {}
+    void setBackgroundColor(int color) {}
+}
+class FrameLayout extends View {
+    static final class LayoutParams {
+        static final int WRAP_CONTENT=-2, MATCH_PARENT=-1;
+        LayoutParams(int width, int height) {}
+        LayoutParams(int width, int height, int gravity) {}
+    }
+    static final class DisplayMetrics { final float density=1f; }
+    static final class Resources { DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); } }
+    final List<View> children = new ArrayList<>();
+    View pointerTarget;
+    FrameLayout(Context context) {}
+    void addView(View child, LayoutParams layout) { children.add(child); }
+    Resources getResources() { return new Resources(); }
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {}
+    protected void onDetachedFromWindow() { attached=false; }
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.action==MotionEvent.ACTION_DOWN) {
+            View front=children.get(1);
+            View content=front.findViewById(R.id.roster_content);
+            if (event.x >= front.getRight()+front.translation) pointerTarget=children.get(0);
+            else if (event.x-front.translation >= content.getRight()) pointerTarget=front.found.get(2);
+            else pointerTarget=content;
+        }
+        if (pointerTarget==null) return false;
+        View owner=pointerTarget;
+        if (event.action==MotionEvent.ACTION_UP || event.action==MotionEvent.ACTION_CANCEL) pointerTarget=null;
+        return owner.dispatchTouchEvent(event);
+    }
+}
+
+final class RosterTaskRowProbe {
+    static int checks;
+    static void check(boolean good, String reason) { checks++; if (!good) throw new AssertionError(reason); }
+
+    static final class Session {
+        RosterTaskRow shown;
+        void claim(RosterTaskRow next) {
+            if (shown != null && shown != next) shown.close();
+            shown=next;
+        }
+    }
+    static final class Case {
+        final View front=new View(), content=new View(), toggle=new View();
+        boolean owned=true;
+        int edits, confirms, changes;
+        final RosterTaskRow row;
+        Case(Session session) {
+            content.right=145;
+            front.found.put(R.id.roster_content, content);
+            front.found.put(2, toggle);
+            toggle.setOnClickListener(ignored -> changes++);
+            row=new RosterTaskRow(new Context(),front,"Example",() -> owned,
+                    session::claim,() -> edits++, () -> confirms++);
+        }
+        View delete() { return row.children.get(0); }
+        boolean hasDelete() { return delete().visibility==View.VISIBLE&&delete().enabled; }
+        void at(int action, float x, float y) { row.dispatchTouchEvent(new MotionEvent(action,x,y,1)); }
+        void tap(float x) { at(MotionEvent.ACTION_DOWN,x,30); at(MotionEvent.ACTION_UP,x,30); }
+        void reveal() {
+            at(MotionEvent.ACTION_DOWN,120,30);
+            at(MotionEvent.ACTION_MOVE,66,32);
+            at(MotionEvent.ACTION_UP,60,33);
+        }
+    }
+    public static void main(String[] args) {
+        Session session=new Session();
+        Case a=new Case(session), b=new Case(session);
+        a.tap(25);
+        check(a.edits==1 && a.confirms==0&&!a.hasDelete(), "normal row did not directly edit");
+        a.tap(175);
+        check(a.changes==1&&a.edits==1, "swipe ownership covered the native switch");
+        a.reveal();
+        check(a.hasDelete()&&a.edits==1&&a.confirms==0, "swipe wrote or edited instead of revealing");
+        a.tap(28);
+        check(!a.hasDelete()&&a.edits==1, "tap on revealed front opened Edit instead of just closing");
+
+        a.reveal();
+        b.reveal();
+        check(!a.hasDelete()&&b.hasDelete(), "two rows owned a reveal");
+        b.tap(178);
+        check(b.confirms==1&&!b.hasDelete(), "Delete did not hand off one explicit confirmation");
+        b.delete().performClick();
+        check(b.confirms==1, "hidden Delete repeated the callback");
+
+        a.at(MotionEvent.ACTION_DOWN,110,22);
+        a.at(MotionEvent.ACTION_MOVE,108,56);
+        a.at(MotionEvent.ACTION_UP,95,60);
+        check(!a.hasDelete()&&a.edits==1&&!a.row.parent.blocked, "vertical scroll leaked into a row action");
+        a.at(MotionEvent.ACTION_DOWN,98,21);
+        a.at(MotionEvent.ACTION_UP,30,24);
+        check(a.edits==1&&!a.hasDelete(), "out-of-slop up was treated as a click");
+        a.at(MotionEvent.ACTION_DOWN,114,32);
+        a.at(MotionEvent.ACTION_MOVE,52,33);
+        check(!a.hasDelete()&&a.row.parent.blocked, "drag made Delete clickable before release");
+        a.row.dispatchTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN,52,33,2));
+        a.at(MotionEvent.ACTION_UP,52,33);
+        check(!a.hasDelete()&&a.edits==1&&!a.row.parent.blocked, "second pointer finished the original drag");
+        a.reveal();
+        a.owned=false;
+        a.delete().performClick();
+        a.tap(35);
+        check(a.confirms==0&&a.edits==1, "retired row owned an edit or Delete");
+        b.content.accessibility.performAccessibilityAction(b.content,AccessibilityNodeInfo.ACTION_EXPAND,new Bundle());
+        check(b.hasDelete(), "no accessibility alternative to physical swipe");
+        b.content.accessibility.performAccessibilityAction(b.content,AccessibilityNodeInfo.ACTION_COLLAPSE,new Bundle());
+        check(!b.hasDelete(), "accessibility could not close the revealed action");
+        check(b.content.key.key(b.content,KeyEvent.KEYCODE_DPAD_LEFT,new KeyEvent()) && b.hasDelete(),
+                "keyboard focus could not reveal Delete");
+        b.row.onDetachedFromWindow();
+        b.delete().performClick();
+        check(!b.hasDelete() && b.confirms==1, "detached task retained an actionable button");
+        System.out.println("Roster row dispatch: "+checks+" controls passed");
+    }
+}

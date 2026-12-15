@@ -115,6 +115,7 @@ public final class PlannerActivity extends Activity {
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
         if (alarmScreen != null) alarmScreen.pause();
+        if (rosterView != null) rosterView.suspendRows();
         actions.save();
         super.onPause();
     }
@@ -126,6 +127,7 @@ public final class PlannerActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (rosterView != null && rosterView.closeOpenRow()) return;
         if (notebook == null) super.onBackPressed();
         else guard(notebook::back);
     }
@@ -149,7 +151,8 @@ public final class PlannerActivity extends Activity {
         list.removeAllViews();
         if (roster) {
             if (rosterView == null) {
-                rosterView = new RosterView(this, this::newTask, this::options, this::toggle, this::openAlert);
+                rosterView = new RosterView(this, this::newTask, this::editRosterTask,
+                        actions::confirmRosterDelete, this::toggle, this::openAlert);
             }
             rosterView.render(list, planner.entries());
             notificationControls();
@@ -256,6 +259,10 @@ public final class PlannerActivity extends Activity {
                 render();
             });
         }
+    }
+
+    private void editRosterTask(Reminder item) {
+        if (Reminder.timed(item.kind)) edit(item.kind, item);
     }
 
     private void newTask(Roster.Template type, String label) {

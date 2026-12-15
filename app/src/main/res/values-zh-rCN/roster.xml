@@ -52,4 +52,7 @@
         <item>生日</item>
     </string-array>
     <string name="roster_marked_day">%1$s，有日程</string>
+    <string name="roster_delete_task">删除任务 %1$s</string>
+    <string name="roster_show_actions">显示任务操作</string>
+    <string name="roster_hide_actions">隐藏任务操作</string>
 </resources>

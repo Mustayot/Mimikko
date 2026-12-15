@@ -26,6 +26,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -42,7 +45,12 @@ public final class SmokeRunner extends Instrumentation {
     private static final int SMALL = 96;
 
     private final AtomicInteger opened = new AtomicInteger();
-    private final AtomicInteger closed = new AtomicInteger();
+    private final AtomicInteger modelsReleased = new AtomicInteger();
+    private final AtomicInteger speechAttempts = new AtomicInteger();
+    private final AtomicBoolean holdArmed = new AtomicBoolean(true);
+    private final CountDownLatch firstDrawHeld = new CountDownLatch(1);
+    private final CountDownLatch allowFirstSwap = new CountDownLatch(1);
+    private final AtomicReference<Draw> initialTap = new AtomicReference<>();
     private final AtomicInteger starts = new AtomicInteger();
     private final AtomicInteger completions = new AtomicInteger();
     private final Map<Integer, Draw> firstFrame = new ConcurrentHashMap<>();
@@ -69,6 +77,7 @@ public final class SmokeRunner extends Instrumentation {
             report.putString("stream", "\nCLASSIC_TEXTURE_EGL_MEDIA=FAIL: "
                     + error.getClass().getSimpleName() + ": " + error.getMessage() + "\n");
         } finally {
+            allowFirstSwap.countDown();
             if (activity != null) {
                 try {
                     ui(() -> {
@@ -92,11 +101,17 @@ public final class SmokeRunner extends Instrumentation {
         ui(() -> attach(pack));
         awaitUi("foreground TextureView before GL start",
                 () -> activity.hasWindowFocus() && surface.isAvailable());
-        ui(() -> {
-            check(!performer.canDispatch() && !performer.request("tap_probe")
-                    && opened.get() == 0 && starts.get() == 0, "Window gate before first swap");
-            session.resume();
-        });
+        ui(session::resume);
+        try {
+            // The GL owner has loaded/drawn, but the probe does not return to eglSwapBuffers yet.
+            await("first draw held before EGL swap after resume", () -> firstDrawHeld.getCount() == 0);
+            ui(() -> check(opened.get() > 0 && surface.isAvailable() && activity.hasWindowFocus()
+                            && !performer.canDispatch() && !performer.request("tap_probe")
+                            && speechAttempts.get() == 0 && starts.get() == 0,
+                    "Resumed session admitted commands before its first swap"));
+        } finally {
+            allowFirstSwap.countDown();
+        }
         awaitUi("first EGL swap and red TextureView readback",
                 () -> performer.canDispatch() && pixel(Color.RED));
         firstAfter(0, FULL, null, null);
@@ -104,6 +119,9 @@ public final class SmokeRunner extends Instrumentation {
         await("first MediaPlayer start and Vorbis completion",
                 () -> starts.get() == 1 && completions.get() == 1);
         awaitUi("blue body frame", () -> pixel(Color.BLUE));
+        Draw admitted = initialTap.get();
+        check(admitted != null && admitted.bodyStart > 0 && admitted.bodyStart == admitted.lipStart,
+                "Initially admitted tap did not share one body/lip clock");
 
         int beforeResize = opened.get();
         ui(() -> {
@@ -116,7 +134,8 @@ public final class SmokeRunner extends Instrumentation {
                 () -> performer.canDispatch() && surface.getWidth() == SMALL
                         && foundAfter(beforeResize, SMALL) != null && pixel(Color.BLUE));
         Draw resized = firstAfter(beforeResize, SMALL, BODY, LIP);
-        check(resized.bodyStart == resized.lipStart && resized.bodyStart > 0, "Shared action clock");
+        check(resized.bodyStart == admitted.bodyStart && resized.lipStart == admitted.lipStart,
+                "Resize did not preserve the initially admitted tap clock");
 
         int beforeDetach = opened.get();
         AtomicReference<SurfaceTexture> previous = new AtomicReference<>();
@@ -133,8 +152,8 @@ public final class SmokeRunner extends Instrumentation {
                         && performer.canDispatch() && foundAfter(beforeDetach, FULL) != null
                         && pixel(Color.BLUE));
         Draw reattached = firstAfter(beforeDetach, FULL, BODY, LIP);
-        check(reattached.bodyStart == resized.bodyStart && reattached.lipStart == resized.lipStart,
-                "Recreation reset the admitted order clock");
+        check(reattached.bodyStart == admitted.bodyStart && reattached.lipStart == admitted.lipStart,
+                "Recreation did not preserve the initially admitted tap clock");
 
         int beforePause = opened.get();
         ui(() -> {
@@ -150,8 +169,9 @@ public final class SmokeRunner extends Instrumentation {
         // Keep the muted window live longer than the generated clip to catch a delayed start.
         SystemClock.sleep(600);
         ui(() -> session.release());
-        await("all EGL scene releases", () -> closed.get() == opened.get());
-        check(opened.get() >= 4 && starts.get() == 1 && completions.get() == 1,
+        await("all synthetic model release callbacks", () -> modelsReleased.get() == opened.get());
+        check(opened.get() >= 4 && speechAttempts.get() == 1
+                        && starts.get() == 1 && completions.get() == 1,
                 "Unexpected context or voice count");
     }
 
@@ -160,10 +180,10 @@ public final class SmokeRunner extends Instrumentation {
         prefs.edit().clear().apply(); // This isolated instrumentation app only.
         AudioManager audio = activity.getSystemService(AudioManager.class);
         check(audio != null, "Android audio service unavailable");
-        ClassicVoice voice = new ClassicVoice(pack, audio, prefs, event -> {
-            if (event == ClassicVoice.Event.STARTED) starts.incrementAndGet();
-            if (event == ClassicVoice.Event.COMPLETED) completions.incrementAndGet();
-        });
+        ProbeSpeech voice = new ProbeSpeech(pack, audio,
+                () -> activity.hasWindowFocus() && !CompanionVoiceControls.muted(prefs),
+                speechAttempts::incrementAndGet, starts::incrementAndGet, completions::incrementAndGet,
+                () -> failure.compareAndSet(null, "Generated tone was not playable"));
         surface = new ClassicSurface(activity, pack, ProbeModel::new, current -> {
             if (current.getAsBoolean()) failure.compareAndSet(null, "EGL render loop failed");
         });
@@ -256,12 +276,25 @@ public final class SmokeRunner extends Instrumentation {
         }
 
         @Override public ClassicFrame draw(int width, int height) {
-            firstFrame.putIfAbsent(id, new Draw(width, height, body, lip, bodyStart, lipStart));
+            Draw sample = new Draw(width, height, body, lip, bodyStart, lipStart);
+            firstFrame.putIfAbsent(id, sample);
             gl.glViewport(0, 0, width, height);
             boolean tap = BODY.equals(body) && LIP.equals(lip);
             gl.glClearColor(tap ? 0 : 1, 0, tap ? 1 : 0, 1);
             gl.glClear(GL10.GL_COLOR_BUFFER_BIT);
             if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IllegalStateException("GLES draw failed");
+            if (tap) initialTap.compareAndSet(null, sample);
+            if (holdArmed.compareAndSet(true, false)) {
+                firstDrawHeld.countDown();
+                try {
+                    if (!allowFirstSwap.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("First EGL swap latch timed out");
+                    }
+                } catch (InterruptedException stopped) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("First EGL swap latch interrupted", stopped);
+                }
+            }
             ClassicHitAreas areas = new ClassicHitAreas(Collections.singletonList(
                     ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_probe",
                             2, 2, new float[] {0, 0, 2, 2})));
@@ -269,7 +302,7 @@ public final class SmokeRunner extends Instrumentation {
                     1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, width, height);
         }
 
-        @Override public void release() { closed.incrementAndGet(); }
+        @Override public void release() { modelsReleased.incrementAndGet(); }
     }
 
     private static final class Draw {

@@ -3,9 +3,12 @@
 This is a standalone instrumentation APK, not a Mimikko build flavor. It has
 no network permission, cannot publish Classic readiness, and does not contain
 the recovered Cubism code, the original files, or a launcher screen.
-It uses the production `ClassicSurface` / EGL10 / render loop / session and
-`ClassicVoice`. Its only substitutions are a solid-color GL10 probe model
-and the small test bridge that replaces Launcher3's Home UI owner.
+It uses the production `ClassicSurface` / EGL10 / render loop / session.
+The substitutes are a solid-color GL10 probe model, a test bridge instead of
+Launcher3's Home UI owner, and a test-only MediaPlayer speaker with callbacks.
+The speaker verifies generated media and performer dispatch, not production
+`ClassicVoice` seeking, focus handling or player teardown. No production
+observer or runtime registration is introduced.
 
 ## Local build
 
@@ -38,39 +41,44 @@ ffmpeg -v error -xerror -i "$out/probe.ogg" -f null -
 
 ## Deliberate device run
 
-Run only on a maintainer-approved, disposable Android 28+ emulator or test
-device, awake and unlocked, with working EGL and local audio focus. Do not run
-on a personal or shared launcher session. With SDK tools on PATH:
+Run only on a maintainer-approved, disposable single-user Android 28+ instance,
+awake and unlocked, with working EGL, local audio focus, and a platform package
+manager that supports fresh-only installation with `-R`. Never run on a
+personal or shared launcher session. Explicitly set the already selected
+serial; the script does not discover devices:
 
 ```sh
-adb -s "$SMOKE_DEVICE_SERIAL" install "$SMOKE_APK"
-adb -s "$SMOKE_DEVICE_SERIAL" shell am instrument -w -r \
-    org.mimikko.classic.smoke/org.mimikko.launcher.companion.SmokeRunner
-adb -s "$SMOKE_DEVICE_SERIAL" uninstall org.mimikko.classic.smoke
+SMOKE_CONFIRM_DISPOSABLE_ANDROID=1 SMOKE_DEVICE_SERIAL=YOUR_SELECTED_SERIAL \
+    sh experiments/classic-runtime/device-smoke/run-on-disposable-device.sh
 ```
 
-Do not use ADB exit status alone. Require
-`CLASSIC_TEXTURE_EGL_MEDIA=PASS` and successful instrumentation completion.
-An error line or timeout is not a pass. The runner asserts:
+The script builds its own APK, refuses any package lookup result or ambiguity,
+requests a no-replacement install, and runs instrumentation **only** after that
+fresh install explicitly succeeds. It never replaces, retries without the
+guard, uninstalls or resets anything. Discard the dedicated device snapshot
+after saving results. The script requires `CLASSIC_TEXTURE_EGL_MEDIA=PASS` and
+successful instrumentation completion, not just the ADB exit code. It asserts:
 
-1. Before the first swap, the foreground TextureView is available but action
-   dispatch is closed. A successful swap produces a red in-view pixel and hit
+1. The foreground session is resumed and its GL thread has drawn, but a
+   test-only latch keeps the first swap paused. During this interval action
+   dispatch and speech are still closed. Releasing the latch lets the first
+   swap produce a red in-view pixel and hit
    data. A delivered tap starts the synthetic body/lip command and turns the
    pixel blue. Both a real MediaPlayer start after audio focus and its Vorbis
    completion callback must occur for the generated tone.
-2. A resize restores body and lip with the original elapsed timestamp before
-   the new EGL window's first draw. Removing/re-adding the same view requires a
-   distinct `SurfaceTexture`; commands are rejected while it has no window.
-   The replacement must also restore active tracks before its first draw.
+2. A resize restores body and lip before the new EGL window's first draw.
+   Both timestamps must equal the first rendered body/lip commands of the
+   initially admitted tap. Removing/re-adding the same view requires a distinct
+   `SurfaceTexture`; commands are rejected while it has no window, and the
+   replacement first draw must preserve the same initial timestamps.
 3. A real session pause/resume deliberately discards the preceding order. The
    first new frame is red, and a new muted tap still produces blue without
-   another voice start. EGL scene disposal is checked independently.
+   another speech request or voice start. The fixture counts every synthetic
+   model release callback; it does not independently inspect EGL context or
+   window destruction after the callback.
 
-**Evidence:** the standalone fixture sources compiled against the Android 35
-jar targeting Java 8. The host generated and decoded mono 44.1 kHz Vorbis of
-0.400 s; attempts to overwrite the tone or reuse a compilation output were
-rejected. The SDK 35.0.0 tools built and verified the standalone APK with a v3
-signature, min SDK 28, target SDK 35, no permissions and only its instrumentation
-classes and generated tone. Device installation and execution are **NOT_RUN**.
-MediaPlayer callbacks on a later run would establish decoder/playback progression,
-not an acoustic recording, an original voice match or official 2.7.6 parity.
+**Evidence boundary:** an earlier revision compiled against the Android 35 jar
+and packaged with the SDK 35.0.0 tools. It generated and decoded mono 44.1 kHz
+Vorbis of 0.400 s on the host. Device installation and execution are
+**NOT_RUN**. A later MediaPlayer callback would establish decoder/playback
+progression, not acoustic recording, an original voice match or 2.7.6 parity.

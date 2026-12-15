@@ -6,7 +6,7 @@ import java.util.function.LongSupplier;
 final class ClassicWardrobeStatus {
     static final long PREPARATION_TIMEOUT_MS = 10_000;
 
-    enum Status { DISABLED, PREPARING, UNAVAILABLE, ERROR, APPLYING, READY }
+    enum Status { DISABLED, NO_SOURCE, PREPARING, UNAVAILABLE, ERROR, APPLYING, READY }
 
     static final class Attempt {
         private final Object dialog;
@@ -76,8 +76,9 @@ final class ClassicWardrobeStatus {
         error = false;
     }
 
-    Status status(boolean eligible, boolean available, boolean applying) {
+    Status status(boolean eligible, boolean configured, boolean available, boolean applying) {
         if (!eligible) return Status.DISABLED;
+        if (!configured) return Status.NO_SOURCE;
         if (applying) return Status.APPLYING;
         if (available) return Status.READY;
         if (pending != null) return Status.PREPARING;

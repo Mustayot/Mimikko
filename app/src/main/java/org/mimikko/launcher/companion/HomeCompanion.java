@@ -2,6 +2,7 @@ package org.mimikko.launcher.companion;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -26,7 +27,7 @@ import com.android.launcher3.R;
 import com.android.launcher3.Workspace;
 
 /** One underlay for one bound desktop. The service page contains controls, not a second renderer. */
-public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener {
+public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener, ClassicWardrobeEntry {
     private static final String OMIT = "debug_omit_figure";
 
     private final Launcher launcher;
@@ -48,7 +49,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private Object wardrobeOwner;
     private AlertDialog wardrobeDialog;
     private AlertDialog wardrobeStatusDialog;
-    private View wardrobeOrigin;
+    private Owner wardrobeOrigin;
+    private Owner wardrobeApplyOrigin;
     private int wardrobeOriginPage;
     private long wardrobeDialogRevision;
     private boolean resumed;
@@ -90,7 +92,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             bindFigure(!checked);
             if (!checked) prepareClassic();
         });
-        cards = new ServiceCards(launcher, controls);
+        cards = new ServiceCards(launcher, controls, this);
         controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
         launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.service_title));
         bindFigure(!omit.isChecked());
@@ -236,9 +238,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void prepareClassic() { prepareClassic(null); }
 
     private void prepareClassic(AlertDialog explicitOwner) {
-        if (classic != null || preparation != null) return;
-        if (explicitOwner != null && (wardrobeDialog != explicitOwner
-                || wardrobeStatusDialog != explicitOwner || !explicitOwner.isShowing())) return;
+        if (classic != null || preparation != null || !ClassicReadiness.hasOriginalSource()) return;
+        if (explicitOwner != null && (wardrobeStatusDialog != explicitOwner
+                || !ownsWardrobeDialog(explicitOwner))) return;
         ClassicWardrobeStatus.Attempt attempt = wardrobeStatus.start(canPrepareClassic(), explicitOwner,
                 ClassicReadiness.current().ready);
         if (attempt == null) return;
@@ -281,7 +283,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private boolean acceptsPreparation(ClassicWardrobeStatus.Attempt attempt) {
         AlertDialog dialog = wardrobeStatusDialog;
         return wardrobeStatus.accepts(attempt, dialog,
-                dialog != null && dialog == wardrobeDialog && dialog.isShowing());
+                ownsWardrobeDialog(dialog));
     }
 
     private void preparationTimedOut(ClassicWardrobeStatus.Attempt attempt) {
@@ -305,15 +307,23 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public boolean openClassicWardrobe() {
         if (!hasClassicWardrobe() || wardrobeRequest != null) return false;
         if (wardrobeDialog != null) return true;
-        return showClassicWardrobeChoices();
+        return showClassicWardrobeChoices(null);
     }
 
-    private boolean showClassicWardrobeChoices() {
+    private boolean showClassicWardrobeChoices(Row row) {
         if (!hasClassicWardrobe() || wardrobeRequest != null) return false;
         ClassicReadiness.Snapshot base = classic.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
         ClassicWardrobe.Choice selected = binding.catalog.option(binding.appearance());
         if (selected == null) return false;
+        if (row == Row.OUTFIT) {
+            openOutfits(base, binding);
+            return true;
+        }
+        if (row == Row.COLOR) {
+            openColors(base, binding, binding.catalog.colors(selected.look));
+            return true;
+        }
         String[] rows = {
                 getContext().getString(R.string.classic_wardrobe_outfit_row, selected.outfit),
                 getContext().getString(R.string.classic_wardrobe_color_row, selected.color)
@@ -321,7 +331,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         showWardrobeDialog(new AlertDialog.Builder(getContext())
                 .setTitle(R.string.classic_wardrobe_title)
                 .setItems(rows, (shown, index) -> {
-                    if (!hasClassicWardrobe() || base != classic.snapshot) return;
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot) return;
                     if (index == 0) openOutfits(base, binding);
                     else openColors(base, binding, binding.catalog.colors(selected.look));
                 })
@@ -329,18 +339,14 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return true;
     }
 
-    /**
-     * Optional My Assistant route. Status/retry is local only and never replaces a missing
-     * original with the fixture. The caller still owns the page and the entry view.
-     */
-    public boolean openClassicWardrobeFromSettings(View returnFocus) {
-        if (disposed || !resumed || !isAttachedToWindow() || !hasWindowFocus()
-                || returnFocus == null || !returnFocus.isAttachedToWindow()
-                || returnFocus.getWindowToken() != getWindowToken()) return false;
-        if (wardrobeDialog != null) return true;
-        wardrobeOrigin = returnFocus;
+    @Override public boolean openAppearance(Row row, Owner origin) {
+        if (row == null || origin == null || !origin.current() || disposed || !resumed
+                || !isAttachedToWindow() || !origin.source().hasWindowFocus()
+                || wardrobeRequest != null || wardrobeDialog != null) return false;
+        // My Assistant is the foreground Dialog, not the Home Activity window.
+        wardrobeOrigin = origin;
         wardrobeOriginPage = workspace.getCurrentPage();
-        if (openClassicWardrobe()) return true;
+        if (showClassicWardrobeChoices(row)) return true;
         AlertDialog dialog = new AlertDialog.Builder(getContext())
                 .setTitle(R.string.classic_wardrobe_title)
                 .setMessage(R.string.classic_wardrobe_unavailable)
@@ -351,10 +357,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         View message = dialog.findViewById(android.R.id.message);
         if (message != null) message.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (wardrobeDialog != dialog || wardrobeStatusDialog != dialog || !dialog.isShowing()) return;
+            if (wardrobeStatusDialog != dialog || !ownsWardrobeDialog(dialog)) return;
             switch (currentWardrobeStatus()) {
                 case READY:
-                    showClassicWardrobeChoices();
+                    showClassicWardrobeChoices(row);
                     break;
                 case ERROR:
                 case UNAVAILABLE:
@@ -368,13 +374,33 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return true;
     }
 
+    @Override public void closeAppearance(Owner origin) {
+        if (origin == null) return;
+        if (wardrobeOrigin == origin) {
+            wardrobeOrigin = null;
+            AlertDialog previous = wardrobeDialog;
+            wardrobeDialog = null;
+            wardrobeStatusDialog = null;
+            if (manualPreparation != null) cancelPreparation(manualPreparation, false);
+            if (previous != null) previous.dismiss();
+        }
+        if (wardrobeApplyOrigin == origin) cancelWardrobe();
+    }
+
+    private boolean ownsWardrobeDialog(DialogInterface dialog) {
+        return !disposed && resumed && isAttachedToWindow()
+                && dialog != null && dialog == wardrobeDialog && wardrobeDialog.isShowing()
+                && (wardrobeOrigin == null || wardrobeOrigin.current());
+    }
+
     private ClassicWardrobeStatus.Status currentWardrobeStatus() {
-        return wardrobeStatus.status(canPrepareClassic(), hasClassicWardrobe(), wardrobeRequest != null);
+        return wardrobeStatus.status(canPrepareClassic(), ClassicReadiness.hasOriginalSource(),
+                hasClassicWardrobe(), wardrobeRequest != null);
     }
 
     private void refreshWardrobeStatus() {
         AlertDialog dialog = wardrobeStatusDialog;
-        if (dialog == null || !dialog.isShowing()) return;
+        if (!ownsWardrobeDialog(dialog)) return;
         int message;
         int action = 0;
         switch (currentWardrobeStatus()) {
@@ -395,9 +421,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 message = R.string.classic_wardrobe_ready;
                 action = R.string.classic_wardrobe_open;
                 break;
-            default:
+            case UNAVAILABLE:
                 message = R.string.classic_wardrobe_unavailable;
                 action = R.string.classic_wardrobe_retry;
+                break;
+            default: // No provider is registered. Nothing local can change by retrying.
+                message = R.string.classic_wardrobe_unavailable;
                 break;
         }
         dialog.setMessage(getContext().getText(message));
@@ -414,7 +443,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         showWardrobeDialog(new AlertDialog.Builder(getContext())
                 .setTitle(R.string.classic_wardrobe_outfit)
                 .setSingleChoiceItems(labels, outfits.indexOf(current), (shown, index) -> {
-                    if (!hasClassicWardrobe() || base != classic.snapshot) return;
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot) return;
                     openColors(base, binding, outfits.get(index));
                 })
                 .setNegativeButton(android.R.string.cancel, null).create());
@@ -434,15 +463,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         AlertDialog dialog = new AlertDialog.Builder(getContext())
                 .setTitle(R.string.classic_wardrobe_color)
                 .setSingleChoiceItems(labels, selected[0], (shown, index) -> {
+                    if (!ownsWardrobeDialog(shown)) return;
                     selected[0] = index;
                     ((AlertDialog) shown).getButton(AlertDialog.BUTTON_POSITIVE)
                             .setEnabled(index != current);
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.classic_wardrobe_apply, (shown, action) -> {
-                    if (selected[0] >= 0 && selected[0] != current
-                            && selectClassic(base, colors.get(selected[0]))) {
-                        wardrobeOrigin = null; // Applying moves Home; don't refocus the old page.
+                    if (ownsWardrobeDialog(shown) && selected[0] >= 0 && selected[0] != current) {
+                        selectClassic(base, colors.get(selected[0]));
                     }
                 }).create();
         showWardrobeDialog(dialog);
@@ -463,14 +492,14 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 wardrobeStatusDialog = null;
                 if (manualPreparation != null) cancelPreparation(manualPreparation, false);
             }
-            View origin = wardrobeOrigin;
+            Owner origin = wardrobeOrigin;
             int page = wardrobeOriginPage;
             wardrobeOrigin = null;
-            if (origin != null) origin.post(() -> {
+            if (origin != null && origin != wardrobeApplyOrigin) origin.source().post(() -> {
                 if (wardrobeDialogRevision == revision && wardrobeDialog == null && !disposed
-                        && resumed && hasWindowFocus() && workspace.getCurrentPage() == page && origin.isAttachedToWindow()
-                        && origin.isShown() && origin.getWindowToken() == getWindowToken()) {
-                    origin.requestFocus();
+                        && resumed && workspace.getCurrentPage() == page && origin.current()
+                        && origin.source().isShown()) {
+                    origin.source().requestFocus();
                 }
             });
         });
@@ -481,9 +510,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return false;
         Object owner = new Object();
         wardrobeOwner = owner;
+        Owner origin = wardrobeOrigin;
+        wardrobeApplyOrigin = origin;
         wardrobeRequest = ClassicReadiness.select(base, option, trial -> {
             if (wardrobeOwner != owner) return;
-            if (!hasClassicWardrobe() || classic.snapshot != base) {
+            if ((origin != null && !origin.current()) || !hasClassicWardrobe() || classic.snapshot != base) {
                 cancelWardrobe();
                 return;
             }
@@ -494,6 +525,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             }
             try {
                 candidate = attachClassic(trial.prepared(), null, trial);
+                // A native modal above Home prevents the candidate's first-frame admission.
+                // Only an admitted staged result can close its exact My Assistant parent.
+                wardrobeApplyOrigin = null;
+                if (origin != null) origin.leaveForApply();
+                if (wardrobeOwner != owner) return;
                 showPage(HomePages.COMPANION);
                 invalidate();
             } catch (RuntimeException | LinkageError unavailable) {
@@ -601,6 +637,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private void cancelWardrobe() {
         wardrobeOwner = null;
+        wardrobeApplyOrigin = null;
         if (wardrobeRequest != null) wardrobeRequest.cancel();
         wardrobeRequest = null;
         if (wardrobeDialog != null) wardrobeDialog.dismiss();

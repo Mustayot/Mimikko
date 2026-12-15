@@ -8,6 +8,24 @@
     android:paddingTop="8dp">
 
     <Button
+        android:id="@+id/my_assistant_outfit"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="start|center_vertical"
+        android:minHeight="48dp"
+        android:text="@string/classic_wardrobe_outfit" />
+
+    <Button
+        android:id="@+id/my_assistant_color"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="start|center_vertical"
+        android:minHeight="48dp"
+        android:text="@string/classic_wardrobe_color" />
+
+    <Button
         android:id="@+id/my_assistant_settings"
         style="?android:attr/borderlessButtonStyle"
         android:layout_width="match_parent"

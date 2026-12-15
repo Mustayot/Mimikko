@@ -15,6 +15,7 @@ import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.planner.PlannerActivity;
 
@@ -33,11 +34,11 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private ServiceEditor editor;
     private final MyAssistantRoute myAssistant;
 
-    ServicePage(Launcher launcher, View controls, SharedPreferences prefs) {
+    ServicePage(Launcher launcher, View controls, SharedPreferences prefs, ClassicWardrobeEntry wardrobe) {
         this.launcher = launcher;
         this.controls = controls;
         this.prefs = prefs;
-        myAssistant = new MyAssistantRoute(launcher, controls);
+        myAssistant = new MyAssistantRoute(launcher, controls, wardrobe);
         // ath.bJu starts false. Do not infer a later operator switch or import legacy preferences.
         grid = new ServiceGrid(prefs.getString(ServiceGrid.KEY, null),
                 EnumSet.complementOf(EnumSet.of(Card.GAMES)));

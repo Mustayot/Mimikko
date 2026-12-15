@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -42,6 +43,7 @@ public final class DesktopTools extends Activity {
     private static final String ABOUT = "launcher_about";
     private static final String DEFAULT_HELP = "default_home_help";
     private static final String FLOAT_CONTROLS = "float_controls";
+    private static final String SETTINGS_THEME = "settings_theme";
     private static final String PROFILE_DRAFT = "local_profile_draft";
     // Save request codes are the selected section mask. The open request is disjoint.
     private static final int LOAD = 10;
@@ -56,6 +58,8 @@ public final class DesktopTools extends Activity {
 
     private LinearLayout body;
     private BackupShelfView backupShelf;
+    private SettingsThemeSurface themeSurface;
+    private SettingsThemePanel themePanel;
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
     private boolean working;
@@ -88,8 +92,13 @@ public final class DesktopTools extends Activity {
         if (getResources().getBoolean(R.bool.launcher_settings_original_art)) {
             back.setImageResource(R.drawable.launcher_settings_up);
         }
-        back.setOnClickListener(view -> finish());
+        back.setOnClickListener(view -> {
+            if (themePanel != null) onBackPressed();
+            else finish();
+        });
         body = findViewById(R.id.launcher_settings_content);
+        themeSurface = new SettingsThemeSurface(this, findViewById(R.id.launcher_settings_scroll_area),
+                (View) findViewById(R.id.launcher_settings_heading).getParent());
         render();
         if (saved != null && getIntent().getBooleanExtra(LOCAL_TOOLS, false)) {
             Bundle draft = saved.getBundle(PROFILE_DRAFT);
@@ -98,6 +107,8 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (themePanel != null) themePanel.close();
+        if (themeSurface != null) themeSurface.invalidate();
         if (profile != null) profile.dismiss();
         if (dockChooser != null) dockChooser.close();
         super.onDestroy();
@@ -137,15 +148,18 @@ public final class DesktopTools extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (themePanel != null && themePanel.back()) return;
         if (newBackup == null || !newBackup.busy()) super.onBackPressed();
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (backupShelf != null) backupShelf.resume();
+        if (themeSurface != null) themeSurface.refresh();
     }
 
     @Override protected void onPause() {
+        if (themeSurface != null) themeSurface.invalidate();
         if (backupShelf != null) backupShelf.pause();
         if (desktopSizing != null) desktopSizing.saveChanges();
         super.onPause();
@@ -167,8 +181,10 @@ public final class DesktopTools extends Activity {
         boolean quick = getIntent().getBooleanExtra(QUICK_MENU, false);
         boolean defaultHelp = getIntent().getBooleanExtra(DEFAULT_HELP, false);
         boolean floating = getIntent().getBooleanExtra(FLOAT_CONTROLS, false);
+        boolean theme = getIntent().getBooleanExtra(SETTINGS_THEME, false);
         TextView heading = findViewById(R.id.launcher_settings_heading);
-        heading.setText(quick ? R.string.home_menu_settings_title
+        heading.setText(theme ? R.string.settings_theme_title
+                : quick ? R.string.home_menu_settings_title
                 : drawer ? R.string.drawer_layout_title
                 : effects ? R.string.scroll_settings
                 : sizing ? R.string.desktop_sizing_title
@@ -177,6 +193,11 @@ public final class DesktopTools extends Activity {
                 : floating ? R.string.floating_settings_title
                 : localTools ? R.string.desktop_tools : R.string.launcher_settings_title);
         LauncherSettingsMenu.markHeading(heading);
+        if (theme) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            themePanel = new SettingsThemePanel(this, body, themeSurface::refresh);
+            return;
+        }
         if (quick) return; // Rebind the live preview on each start.
         if (drawer) {
             DrawerLayoutSettings.addRow(this, body);
@@ -228,6 +249,7 @@ public final class DesktopTools extends Activity {
         group(R.string.launcher_settings_home);
         tool(R.string.launcher_info, () -> editProfile(null));
         tool(R.string.style_title, this::settings);
+        tool(R.string.settings_theme_title, () -> openPanel(SETTINGS_THEME));
         tool(R.string.tint_title, () -> HomeTintSettings.open(this));
         tool(R.string.floating_settings_title, () -> openPanel(FLOAT_CONTROLS));
         group(R.string.plan_title);
@@ -448,6 +470,10 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onActivityResult(int code, int result, Intent intent) {
         super.onActivityResult(code, result, intent);
+        if (code == SettingsThemePanel.PHOTO && themePanel != null) {
+            themePanel.onPhotoResult(result, intent);
+            return;
+        }
         if (newBackup != null) {
             newBackup.onResult(code, result, intent);
             return;

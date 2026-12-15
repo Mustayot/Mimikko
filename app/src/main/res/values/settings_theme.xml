@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_theme_title">Settings theme</string>
+    <string name="settings_theme_default">Default theme</string>
+    <string name="settings_theme_custom">Custom theme</string>
+    <string name="settings_theme_default_active">Default theme is applied</string>
+    <string name="settings_theme_custom_active">Custom theme is applied</string>
+    <string name="settings_theme_default_confirm">Restore the default Settings theme? This clears the saved custom theme.</string>
+    <string name="settings_theme_image">Choose a background image</string>
+    <string name="settings_theme_empty">No background image selected</string>
+    <string name="settings_theme_preview">Theme preview</string>
+    <string name="settings_theme_color">Theme color</string>
+    <string name="settings_theme_color_name">Theme color %1$s</string>
+    <string name="settings_theme_opacity">Background opacity</string>
+    <string name="settings_theme_blur">Background blur</string>
+    <string name="settings_theme_percent">%1$s: %2$d%%</string>
+    <string name="settings_theme_apply">Apply theme</string>
+    <string name="settings_theme_loading">Loading theme…</string>
+    <string name="settings_theme_saving">Applying theme…</string>
+    <string name="settings_theme_load_failed">Could not load the saved Settings theme.</string>
+    <string name="settings_theme_image_failed">Could not use this image. The current theme is unchanged.</string>
+    <string name="settings_theme_apply_failed">Could not apply the theme. Reopen Settings theme to check the current theme.</string>
+</resources>

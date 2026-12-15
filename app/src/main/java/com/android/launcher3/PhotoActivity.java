@@ -269,7 +269,7 @@ public final class PhotoActivity extends Activity {
         }
     }
 
-    private Bitmap decode(InputStream in) throws IOException {
+    static Bitmap decode(InputStream in) throws IOException {
         // Bound the encoded bytes and decode the very same bytes checked for dimensions.
         byte[] data = new byte[12 * 1024 * 1024 + 1];
         int size = 0;

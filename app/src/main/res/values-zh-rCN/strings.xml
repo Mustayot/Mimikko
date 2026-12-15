@@ -48,6 +48,11 @@
     <string name="journal_older">更早记录</string>
     <string name="journal_empty">还没有印章或贴纸。</string>
     <string name="journal_today">%1$s · 今日签到</string>
+    <string name="journal_makeup_title">补签日历</string>
+    <string name="journal_month">%1$d年%2$02d月</string>
+    <string name="journal_previous_month">上个月</string>
+    <string name="journal_next_month">下个月</string>
+    <string name="journal_confirm_makeup">确认补签 %1$02d月%2$02d日 吗？</string>
     <string name="journal_makeup">%1$s · 补签</string>
     <string name="journal_done">%1$s · 已签到</string>
     <string name="journal_plays">桌面互动 · %1$d / %2$d</string>

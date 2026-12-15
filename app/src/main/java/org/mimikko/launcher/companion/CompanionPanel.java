@@ -147,7 +147,14 @@ final class CompanionPanel {
     }
 
     void openJournal(String result) {
-        run(store::journal, board -> dialog = journal.board(board, result));
+        run(store::journal, board -> dialog = journal.board(board, result,
+                () -> openMakeup(null)));
+    }
+
+    private void openMakeup(String result) {
+        run(store::journal, board -> dialog = new MakeupDialog(context, board, result,
+                () -> openJournal(null), entry -> run(() -> store.submit(entry),
+                        receipt -> openMakeup(journal.describe(receipt)))).show());
     }
 
     private void stampOrClaim(Journal.Entry entry) {

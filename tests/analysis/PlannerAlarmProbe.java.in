@@ -14,9 +14,14 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.android.launcher3.R;
 
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 import java.util.concurrent.Executor;
 
 import static org.mimikko.launcher.planner.Reminder.State.*;
@@ -29,6 +34,7 @@ $RESULT
     static final String CHANNEL = "planner";
     final List<Reminder> rows = new ArrayList<>();
     int writes, clears;
+    long scheduleClock;
     boolean deny, failClose;
 
     List<Reminder> entries() { return new ArrayList<>(rows); }
@@ -52,13 +58,18 @@ $RESULT
         return 0;
     }
     void write(Reminder prior, Reminder next) {
-        rows.set(rows.indexOf(prior), new Reminder(next.id, next.version, next.kind, next.text,
-                next.due, next.state == WAITING ? (deny ? BLOCKED : REQUESTED) : next.state,
-                next.template, next.week, next.snoozeUntil, next.alertOpen));
+        Reminder saved = new Reminder(prior == null ? rows.size() + 1 : next.id,
+                next.version, next.kind, next.text, next.due,
+                next.state == WAITING ? (deny ? BLOCKED : REQUESTED) : next.state,
+                next.template, next.week, next.snoozeUntil, next.alertOpen);
+        if (prior == null) rows.add(saved);
+        else rows.set(rows.indexOf(prior), saved);
         writes++;
     }
 
 $PLANNER
+
+$SAVE_TASK
 }
 
 final class PlannerActivity extends Activity {
@@ -272,12 +283,47 @@ public final class PlannerAlarmProbe {
         }
     }
 
+    private static void submittedScheduleDue(String now, int mask, String expectedUtc) {
+        ZoneId paris = ZoneId.of("Europe/Paris");
+        ZonedDateTime opened = ZonedDateTime.parse(now).withZoneSameInstant(paris);
+        ScheduleDraft draft = new ScheduleDraft(Roster.Template.CUSTOM, "", opened, Recurrence.EVERY_DAY);
+        draft.setTime(LocalTime.of(2, 30));
+        ScheduleDraft.Submit selection = draft.submit("Synthetic", mask, opened);
+        check(Instant.ofEpochMilli(selection.time).atZone(paris).toLocalTime().equals(LocalTime.of(2, 30)),
+                "form changed requested 02:30 before save");
+        Planner planner = new Planner();
+        planner.scheduleClock = opened.toInstant().toEpochMilli();
+        planner.saveTask(null, Roster.Template.CUSTOM, selection.label, selection.time, selection.weekdays);
+        check(planner.writes == 1 && planner.rows.size() == 1 && planner.rows.get(0).week == mask,
+                "saveTask did not persist one selected recurrence");
+        Instant written = Instant.ofEpochMilli(planner.rows.get(0).due);
+        check(written.equals(Instant.parse(expectedUtc)), "persisted due " + written + " != " + expectedUtc);
+    }
+
+    private static void scheduleWallClockSurvivesMissedGap() {
+        TimeZone prior = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"));
+        try {
+            // Normal same-day and weekdays after Friday's slot retain their established selection.
+            submittedScheduleDue("2026-03-28T01:00+01:00", Recurrence.EVERY_DAY, "2026-03-28T01:30:00Z");
+            submittedScheduleDue("2026-04-03T10:00+02:00", Recurrence.WORK_DAYS, "2026-04-06T00:30:00Z");
+            // An eligible gap-day projection retains the legacy Calendar policy.
+            submittedScheduleDue("2026-03-29T01:00+01:00", Recurrence.EVERY_DAY, "2026-03-29T01:30:00Z");
+            // Once today is missed, tomorrow must recover 02:30, not inherit today's 03:30.
+            submittedScheduleDue("2026-03-29T10:00+02:00", Recurrence.EVERY_DAY, "2026-03-30T00:30:00Z");
+            submittedScheduleDue("2026-03-29T10:00+02:00", Recurrence.bit(0), "2026-04-05T00:30:00Z");
+        } finally {
+            TimeZone.setDefault(prior);
+        }
+    }
+
     public static void main(String[] args) {
         notices();
         clearAndBack();
         snooze();
         stale();
         pausedCompletion();
+        scheduleWallClockSurvivesMissedGap();
         System.out.println("Active reminder journey: " + assertions + " controls passed");
     }
 }

@@ -23,15 +23,19 @@ their date mode. Custom keeps an editable title and the existing Sunday-first
 swipe/tap strip while switching between date and repeat. Generic Planner
 reminders keep editable labels and once-only behavior. A previously stored
 fixed-type label is preserved; a new custom input is bounded to 10 UTF-16
-units without truncating permitted longer labels from earlier local builds.
+units. An older saved custom label can be kept or edited up to its stored
+width (never above the journal's 1,024-unit limit).
 The nonempty journal label requirement remains. Back and Cancel discard the
 uncommitted form; a destroyed owner does not restore or resubmit the draft.
 
 [provisional] Validate the future instant for a one-off reminder. A nonexistent
 local clock time is rejected instead of silently shifted. If editing an
 ambiguous time, retain the stored offset when still valid. The weekly draft
-passes an unshifted wall-clock anchor to the existing recurrence code and
-requires at least one weekday. A zone change between the Save tap and commit
+passes an unshifted wall-clock anchor to the recurrence code and
+requires at least one weekday. If a DST transition day is skipped, a later
+valid date uses the requested wall clock rather than inheriting the calendar's
+shifted hour; the existing candidate selection on the gap day and ordinary
+weekday/overlap policy are unchanged. A zone change between the Save tap and commit
 returns the same draft for review. A stale row or an unconfirmed write can't
 be retried from the old form. An acknowledged save returns to the same list,
 which continues to distinguish Android's accepted request from blocked or
@@ -48,6 +52,14 @@ a save under a changed zone and retrying a terminal commit. Scoped Planner
 Java compiled against the pinned API 35 platform and 24 verified support/test
 inputs with app resource-ID stand-ins; the isolated EN/ZH schedule strings
 and alarm resources linked, and 28 focused JVM cases passed.
+
+[verified, host follow-up] [Schedule draft through journal write](../../tests/ci/test_planner_alarm_journey.py)
+fixes the planner clock and asserts the due instant written by the production
+`saveTask` method. On a Paris spring-forward Sunday after the gap, Daily 02:30
+previously saved 03:30 Monday; it now saves Monday 02:30. Sunday-only retains
+02:30 the following week. Normal same-day, weekday-only and the already
+supported transition-day scheduling policy also pass. The write boundary is
+a journal double; no Android alarm was requested.
 
 [unverified] Compare creation from P9 and Planner, custom mode switching, a
 fixed weekday template, title limit/IME, Back, editing with a pending alert,

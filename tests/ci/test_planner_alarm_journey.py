@@ -208,9 +208,13 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
         self.assertIsNotNone(result)
         probe = HARNESS.read_text(encoding="utf-8").replace("$RESULT", result.group())
         probe = probe.replace("$PLANNER", "\n\n".join(method(planner, n) for n in ("act", "closeAlert")))
+        # Freeze only the clock read in the production saveTask method; no device alarm or DB.
+        probe = probe.replace("$SAVE_TASK", method(planner, "saveTask").replace(
+            "System.currentTimeMillis()", "scheduleClock"))
         probe = probe.replace("$INTENT", method(activity, "alertIntent"))
         actual = [JAVA / f"{name}.java" for name in
-                  ("AlarmScreen", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster", "Recurrence")]
+                  ("AlarmScreen", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
+                   "Recurrence", "ScheduleDraft")]
         sources = probe + "\n".join(path.read_text(encoding="utf-8") for path in actual)
         resource = "package com.android.launcher3; public class R {"
         for kind in ("array", "id", "layout", "string"):

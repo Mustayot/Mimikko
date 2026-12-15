@@ -2,6 +2,7 @@ package org.mimikko.launcher.assistant;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.CheckBox;
@@ -9,6 +10,7 @@ import android.widget.CheckBox;
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
+import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 /** P9 My assistant reaches the M123 settings without a server or a second playback owner. */
@@ -18,8 +20,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final ClassicWardrobeEntry wardrobe;
     private ClassicWardrobeEntry.Owner appearance;
     private AlertDialog menu;
-    private AlertDialog settings;
-    private CompanionVoiceControls voiceControls;
+    private SettingsBinding settings;
     private boolean disposed;
 
     MyAssistantRoute(Context context, View servicePage, ClassicWardrobeEntry wardrobe) {
@@ -69,36 +70,69 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         }
     }
 
+    private final class SettingsBinding {
+        final AlertDialog parent;
+        final AlertDialog dialog;
+        final CompanionVoiceControls voice;
+        final CompanionDisplayControls display;
+
+        SettingsBinding(AlertDialog parent, AlertDialog dialog, View body) {
+            this.parent = parent;
+            this.dialog = dialog;
+            SharedPreferences prefs = CompanionVoiceControls.preferences(context);
+            CheckBox master = body.findViewById(R.id.my_assistant_voice_master);
+            CheckBox touchVoice = body.findViewById(R.id.my_assistant_touch_voice);
+            CheckBox show = body.findViewById(R.id.my_assistant_show_character);
+            CheckBox touch = body.findViewById(R.id.my_assistant_touch_character);
+            voice = new CompanionVoiceControls(prefs, master, touch, () -> isCurrent(this), () -> { });
+            display = new CompanionDisplayControls(prefs, show, touch, () -> isCurrent(this));
+        }
+    }
+
+    private boolean ownsParent(AlertDialog parent) {
+        return !disposed && menu == parent && parent.isShowing() && servicePage.isAttachedToWindow();
+    }
+
     private void openSettings(AlertDialog parent) {
-        if (menu != parent || !parent.isShowing() || settings != null
-                || !servicePage.isAttachedToWindow()) return;
-        closeAppearance();
+        if (!ownsParent(parent) || settings != null) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
-        CheckBox master = content.findViewById(R.id.my_assistant_voice_master);
-        CheckBox touch = content.findViewById(R.id.my_assistant_touch_voice);
         AlertDialog prompt = new AlertDialog.Builder(context)
                 .setTitle(R.string.my_assistant_settings).setView(content)
                 .setNegativeButton(R.string.my_assistant_back, null).create();
-        settings = prompt;
-        voiceControls = new CompanionVoiceControls(CompanionVoiceControls.preferences(context),
-                master, touch, () -> isCurrent(parent, prompt), () -> { });
-        prompt.setOnDismissListener(v -> {
-            if (settings == prompt) clearSettings();
-        });
-        prompt.show();
-        voiceControls.attach();
+        SettingsBinding binding = new SettingsBinding(parent, prompt, content);
+        settings = binding;
+        prompt.setOnDismissListener(v -> clearSettings(binding));
+        boolean mounted = false;
+        try {
+            // Revoke an apparel attempt only after reserving this exact settings owner.
+            closeAppearance();
+            if (settings != binding || !ownsParent(parent)) return;
+            prompt.show();
+            if (!isCurrent(binding)) return;
+            binding.voice.attach();
+            if (!isCurrent(binding)) return;
+            binding.display.attach();
+            mounted = isCurrent(binding);
+        } finally {
+            if (!mounted) {
+                clearSettings(binding);
+                prompt.dismiss();
+            }
+        }
     }
 
-    private boolean isCurrent(AlertDialog parent, AlertDialog prompt) {
-        return !disposed && menu == parent && parent.isShowing()
-                && settings == prompt && prompt.isShowing()
-                && servicePage.isAttachedToWindow();
+    private boolean isCurrent(SettingsBinding binding) {
+        return settings == binding && ownsParent(binding.parent) && binding.dialog.isShowing();
     }
 
-    private void clearSettings() {
+    private void clearSettings(SettingsBinding binding) {
+        if (binding == null || settings != binding) return;
         settings = null;
-        if (voiceControls != null) voiceControls.detach();
-        voiceControls = null;
+        try {
+            binding.voice.detach();
+        } finally {
+            binding.display.detach();
+        }
     }
 
     private void closeAppearance() {
@@ -108,11 +142,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void close() {
-        AlertDialog child = settings, parent = menu;
-        clearSettings();
+        SettingsBinding child = settings;
+        AlertDialog parent = menu;
         menu = null;
+        clearSettings(child);
         closeAppearance();
-        if (child != null) child.dismiss();
+        if (child != null) child.dialog.dismiss();
         if (parent != null && parent.isShowing()) parent.dismiss();
     }
 

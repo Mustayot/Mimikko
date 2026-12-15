@@ -104,7 +104,7 @@ final class HostedWidgets {
         advance(args, result == Activity.RESULT_OK, data);
     }
 
-    /** Keep only what the drop validator uses when Launcher saves a deferred widget result. */
+    /** For both warm and deferred returns, only an absent ID may reuse our allocation. */
     static Intent snapshotResult(Intent data) {
         if (data == null) return null;
         int returned;

@@ -7,9 +7,17 @@ import java.util.function.Supplier;
 
 /** UI-thread owner for one prepared variant. No control of the launcher's visibility gates. */
 final class ClassicPerformer implements ClassicSession.Backend {
+    /** One resume interval. Only the graphics owner publishes, in display order. */
+    static final class Presentation {
+        private volatile ClassicFrame frame;
+
+        // Publish null immediately on loss, resize or when the model is not touchable.
+        void present(ClassicFrame current) { frame = current; }
+    }
+
     /** A prepared surface consumes these commands on its own graphics thread. */
     interface Surface {
-        void resume();
+        void resume(Presentation presentation);
         void pause();
         void release();
         void idle();
@@ -32,7 +40,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private final Surface surface;
     private final Speaker speaker;
     private ClassicSession session;
-    private boolean active;
+    private Presentation presentation;
     private Runnable nextIdle;
     private long start;
     private int duration;
@@ -55,14 +63,14 @@ final class ClassicPerformer implements ClassicSession.Backend {
         this.session = Objects.requireNonNull(session);
     }
 
-    // The provider must resolve the inverse transform and regions from the same displayed frame.
-    boolean hit(ClassicHitAreas frame, int gesture, float modelX, float modelY) {
-        if (!active || frame == null) return false;
-        return request(frame.actionAt(gesture, modelX, modelY));
+    boolean hit(Presentation source, int gesture, float x, float y) {
+        if (source == null || source != presentation) return false;
+        ClassicFrame frame = source.frame;
+        return frame != null && request(frame.actionAt(gesture, x, y));
     }
 
     boolean request(String action) {
-        if (!active || action == null || action.isEmpty()) return false;
+        if (presentation == null || action == null || action.isEmpty()) return false;
         LocalTime now = localTime.get();
         boolean sleeping = ClassicActionTiming.sleeping(now);
         boolean tap = action.contains("tap_");
@@ -77,8 +85,8 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     @Override public void resume() {
-        surface.resume();
-        active = true;
+        presentation = new Presentation();
+        surface.resume(presentation);
     }
 
     // Session callbacks are not reentrant. A successful intervening order invalidates this request.
@@ -86,12 +94,12 @@ final class ClassicPerformer implements ClassicSession.Backend {
         cancelIdle();
         nextIdle = new Runnable() {
             @Override public void run() {
-                if (nextIdle != this || !active) return;
+                if (nextIdle != this || presentation == null) return;
                 nextIdle = null;
                 try {
                     LocalTime now = localTime.get();
                     String name = timing.idleAction(now, clock.now());
-                    if (!submit(name, now, false, !muted.getAsBoolean()) && active) {
+                    if (!submit(name, now, false, !muted.getAsBoolean()) && presentation != null) {
                         speaker.stop();
                         surface.idle();
                     }
@@ -124,14 +132,14 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     @Override public void pause() {
-        active = false;
+        presentation = null;
         cancelIdle();
         speaker.stop();
         surface.pause();
     }
 
     @Override public void release() {
-        active = false;
+        presentation = null;
         cancelIdle();
         try {
             speaker.release();

@@ -60,8 +60,9 @@ final class ClassicHomePlayback {
         this.performer = performer;
     }
 
-    boolean hit(ClassicHitAreas frame, int gesture, float x, float y) {
-        return performer.hit(frame, gesture, x, y);
+    // Pass the presentation that received the original gesture, never a replacement.
+    boolean hit(ClassicPerformer.Presentation source, int gesture, float x, float y) {
+        return performer.hit(source, gesture, x, y);
     }
 
     void close() { session.release(); }

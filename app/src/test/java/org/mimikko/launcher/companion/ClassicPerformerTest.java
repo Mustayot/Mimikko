@@ -18,6 +18,9 @@ public final class ClassicPerformerTest {
     private final ClassicHitAreas frame = new ClassicHitAreas(Collections.singletonList(
             ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
                     20, 20, new float[] {1, 2, 3, 4})));
+    private final ClassicFrame displayed = new ClassicFrame(frame, new float[] {
+            0.125f, 0, 0, 0, 0, -0.125f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 16, 16);
+    private ClassicPerformer.Presentation screen;
     private boolean muted;
     private boolean touch = true;
     private boolean failBody;
@@ -40,14 +43,14 @@ public final class ClassicPerformerTest {
     }
 
     @Test public void oneClockAcrossQueuesAndOnlyAcceptedHitSupersedesIdle() {
-        assertFalse(performer.hit(frame, ClassicHitAreas.TAP, 1, 2));
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
         session.resume();
         Runnable initial = clock.task;
-        assertFalse(performer.hit(frame, ClassicHitAreas.TAP, 19, 19));
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 19, 19));
         assertSame(initial, clock.task);
-        assertTrue(performer.hit(frame, ClassicHitAreas.TAP, 1, 2));
+        assertTrue(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
         initial.run();
-        assertFalse(performer.hit(frame, ClassicHitAreas.TAP, 1, 2));
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
         expect("resume", "stop", "tap_face_day:10:100", "l-tap_face_day:10",
                 "b-tap_face_day:2000:70:10");
         clock.advance();
@@ -87,6 +90,19 @@ public final class ClassicPerformerTest {
         clock.advance();
         clock.advance();
         assertTrue(calls.contains("idle:20349:100"));
+    }
+
+    @Test public void delayedFramesAndOldGesturesCannotCrossPresentations() {
+        session.resume();
+        ClassicPerformer.Presentation old = screen;
+        session.pause();
+        session.resume();
+        screen.present(null);
+        old.present(displayed);
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        screen.present(displayed);
+        assertFalse(performer.hit(old, ClassicHitAreas.TAP, 1, 2));
+        assertTrue(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
     }
 
     @Test public void pausedOrReleasedPresentationCannotReviveQueuedMedia() {
@@ -135,7 +151,11 @@ public final class ClassicPerformerTest {
     }
 
     private final class Scene implements ClassicPerformer.Surface {
-        @Override public void resume() { calls.add("resume"); }
+        @Override public void resume(ClassicPerformer.Presentation target) {
+            screen = target;
+            screen.present(displayed);
+            calls.add("resume");
+        }
         @Override public void pause() { calls.add("pause"); }
         @Override public void release() { calls.add("release surface"); }
         @Override public void idle() { calls.add("rest"); }

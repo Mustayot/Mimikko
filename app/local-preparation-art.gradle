@@ -30,15 +30,23 @@ def drawables = new File(resources, 'drawable')
 def images = new File(resources, 'drawable-xxhdpi')
 def values = new File(resources, 'values')
 [drawables, images, values].each { it.mkdir() }
+def aliases = new StringBuilder('<resources><bool name="guide_original_features">true</bool>')
 cards.eachWithIndex { card, index ->
-    new File(images, 'preparation_card_' + (index + 1) + '.png').bytes =
+    // Override the unqualified public alias, not its density. A transparent
+    // unqualified fallback must never compete with a same-name xxhdpi drawable.
+    def number = index + 1
+    def imageName = 'preparation_original_card_' + number
+    new File(images, imageName + '.png').bytes =
             frozen('drawable-xxhdpi/' + card[0] + '.png', card[1])
+    aliases.append('<item name="preparation_card_').append(number)
+            .append('" type="drawable">@drawable/').append(imageName).append('</item>')
 }
+aliases.append('</resources>')
 
 // pw is ui_panel_aero_light. Scope ak to its checked-in unqualified color.
 def panel = new String(frozen('drawable/pw.xml',
         '130da001e991be8d58d34c2958a31b70a97f77e5f6ac12b3a1b94306a1818c49'), 'UTF-8').replace('@color/ak', '#44ffffff')
 new File(drawables, 'preparation_card_panel.xml').setText(panel, 'UTF-8')
 new File(values, 'preparation_cards.xml').setText(
-        '<resources><bool name="guide_original_features">true</bool></resources>', 'UTF-8')
+        aliases.toString(), 'UTF-8')
 android.sourceSets.debug.res.srcDir(resources)

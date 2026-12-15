@@ -11,4 +11,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xl
     -encoding UTF-8 -cp "$api:$out/classes" -d "$out/classes" \
     "$runtime/android/org/mimikko/launcher/companion/ClassicPlaybackTrial.java" \
     "$runtime/../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java" \
-    "$here/PlaybackTrialHost.java"
+    "$runtime/android/org/mimikko/launcher/companion/PlaybackTrialOwner.java" \
+    "$here/PlaybackTrialHost.java" "$here/PlaybackTrialOwnerHost.java"

@@ -17,6 +17,9 @@ trial=experiments/classic-runtime/playback-trial
 sh "$trial/compile.sh" "$sdk" "$new_classes_output"
 java -cp "$new_classes_output/classes:$sdk" \
     org.mimikko.launcher.companion.PlaybackTrialHost "$new_synthetic_app_files"
+java -cp "$new_classes_output/classes:$sdk" \
+    org.mimikko.launcher.companion.PlaybackTrialOwnerHost
+python3 -B "$trial/voice-construction-host.py" "$sdk" "$new_classes_output/classes"
 ```
 
 The host uses the real pinned-file reader, persistence reader, typed
@@ -36,6 +39,13 @@ selection or lip pin, a replaced lip digest and a stale window/work item.
 A voice key suppressed by the existing legacy `complete` exception is not
 a voiced-with-lip trial even if it names a lip file. No rejected choice
 retries, rerolls or downgrades to untimed selection.
+
+The teardown controls fail the staged factory before the voice can return,
+inject listener-registration failure into the actual speech owner and check
+both surface rollback and worker shutdown. They also exercise passive and
+throwing failure observers, stale or reentrant render replacement, cross-thread
+use and repeated close against a real session with host doubles. These do not
+execute Android's listener or looper implementations.
 
 ## Next authorized disposable Android trial
 
@@ -60,8 +70,11 @@ auto-lookup or external path, or expose either record. Preflight off UI.
 The optional owner can bind once on the Android UI thread. It builds the
 real `ClassicSurface` and `ClassicVoice` from the same immutable
 `ClassicPack`, using the same elapsed clock as their normal runtime.
-Attach that surface only to a private test activity; wait for the exact
-presented window before exercising the coordinate probe. It asks that
+Attach the returned view only to a private test activity and drive
+resume, pause, tap, and close on the binding UI thread. Wait for the exact
+presented window before exercising the coordinate probe. A current render
+failure closes its own session even if a report observer does not act or
+throws; an obsolete failure does not close a replacement run. It asks that
 frame to resolve a face tap, not a synthetic role flag or forced action
 name. Drive elapsed clock, local time and the schedule as distinct
 inputs: in an awake, non-timecoded run, the normal selector must choose

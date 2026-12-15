@@ -38,9 +38,28 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         this.settings = settings;
         this.pack = pack;
         this.manager = manager;
-        thread.start();
-        worker = new Handler(thread.getLooper());
-        settings.registerOnSharedPreferenceChangeListener(this);
+        boolean registering = false;
+        try {
+            thread.start();
+            worker = new Handler(thread.getLooper());
+            registering = true;
+            settings.registerOnSharedPreferenceChangeListener(this);
+        } catch (RuntimeException | Error failure) {
+            // Registration can fail after adding the listener. Unwind even a partial voice.
+            if (registering) {
+                try {
+                    settings.unregisterOnSharedPreferenceChangeListener(this);
+                } catch (RuntimeException | Error cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+            }
+            try {
+                thread.quitSafely();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
@@ -154,10 +173,16 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     }
 
     @Override public void release() {
-        settings.unregisterOnSharedPreferenceChangeListener(this);
         current = null;
-        worker.post(this::dispose);
-        thread.quitSafely();
+        try {
+            settings.unregisterOnSharedPreferenceChangeListener(this);
+        } finally {
+            try {
+                worker.post(this::dispose);
+            } finally {
+                thread.quitSafely();
+            }
+        }
     }
 
     private void finish(MediaPlayer source) {

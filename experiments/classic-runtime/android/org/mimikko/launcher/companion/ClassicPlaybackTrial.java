@@ -6,6 +6,7 @@ import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.View;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -90,6 +91,7 @@ final class ClassicPlaybackTrial {
     private final ClassicPack pack;
     private final ClassicActions actions;
     private boolean claimed;
+    private boolean binding;
 
     private ClassicPlaybackTrial(Expected expected, ClassicPack pack, ClassicActions actions) {
         this.expected = expected;
@@ -105,55 +107,73 @@ final class ClassicPlaybackTrial {
     }
 
     static final class Playback {
-        final ClassicSurface surface;
-        final ClassicSession session;
+        private final ClassicSurface surface;
+        private final ClassicSession session;
         private final ClassicPerformer performer;
+        private final PlaybackTrialOwner owner;
 
-        private Playback(ClassicSurface surface, ClassicSession session, ClassicPerformer performer) {
+        private Playback(ClassicSurface surface, ClassicSession session,
+                ClassicPerformer performer, PlaybackTrialOwner owner) {
             this.surface = surface;
             this.session = session;
             this.performer = performer;
+            this.owner = owner;
         }
 
+        View view() { owner.assertThread(); return surface; }
+        void resume() { owner.assertThread(); session.resume(); }
+        void pause() { owner.assertThread(); session.pause(); }
+        void close() { owner.close(); }
+
         /** Coordinate probe of the actual current frame, not a synthetic MotionEvent or a Home edit. */
-        boolean tap(float x, float y) { return surface.rehearsalTap(performer, x, y); }
+        boolean tap(float x, float y) {
+            owner.assertThread();
+            return !session.closed() && surface.rehearsalTap(performer, x, y);
+        }
     }
 
     Playback bind(Context context, SharedPreferences testOnlySettings, ClassicActionTiming timing,
             Supplier<LocalTime> localTime, BooleanSupplier mayPresent,
             Consumer<BooleanSupplier> presented, Consumer<BooleanSupplier> failed, Runnable onReleased) {
-        if (claimed || Looper.myLooper() != Looper.getMainLooper()) {
+        if (Looper.myLooper() != Looper.getMainLooper() || claimed || binding) {
             throw new IllegalStateException("Unavailable trial owner");
         }
-        ClassicSurface surface = ClassicGles.trialSurface(context, pack, expected.placement,
-                expected.view, expected.tapName, failed);
-        Handler ui = new Handler(Looper.getMainLooper());
-        ClassicSession.Timer clock = new ClassicSession.Timer() {
-            @Override public long now() { return SystemClock.elapsedRealtime(); }
-            @Override public boolean schedule(Runnable work, long delay) { return ui.postDelayed(work, delay); }
-            @Override public void cancel(Runnable work) { ui.removeCallbacks(work); }
-        };
-        // Rendering, metadata and MediaDataSource retain the very same verified bytes.
-        ClassicVoice voice = new ClassicVoice(pack, context.getSystemService(AudioManager.class),
-                Objects.requireNonNull(testOnlySettings));
-        boolean bound = false;
+        Objects.requireNonNull(context);
+        Objects.requireNonNull(testOnlySettings);
+        Objects.requireNonNull(timing);
+        Objects.requireNonNull(localTime);
+        Objects.requireNonNull(mayPresent);
+        Objects.requireNonNull(presented);
+        Objects.requireNonNull(onReleased);
+        PlaybackTrialOwner owner = new PlaybackTrialOwner(failed);
+        binding = true;
         try {
-            ClassicPerformer performer = new ClassicPerformer(actions, timing, clock, localTime,
-                    mayPresent, source -> ClassicVoice.allows(testOnlySettings, source), surface, voice);
-            ClassicSession session = new ClassicSession(performer, clock, Objects.requireNonNull(onReleased));
-            performer.bind(session);
-            performer.onWindowPresented(Objects.requireNonNull(presented));
-            claimed = true;
-            bound = true;
-            return new Playback(surface, session, performer);
+            return owner.setup(() -> {
+                AudioManager audio = Objects.requireNonNull(context.getSystemService(AudioManager.class));
+                Handler ui = new Handler(Looper.getMainLooper());
+                ClassicSession.Timer clock = new ClassicSession.Timer() {
+                    @Override public long now() { return SystemClock.elapsedRealtime(); }
+                    @Override public boolean schedule(Runnable work, long delay) { return ui.postDelayed(work, delay); }
+                    @Override public void cancel(Runnable work) { ui.removeCallbacks(work); }
+                };
+                ClassicSurface surface = ClassicGles.trialSurface(context, pack, expected.placement,
+                        expected.view, expected.tapName, owner::failed);
+                owner.ownSurface(surface::release);
+                // Rendering, metadata and MediaDataSource retain the very same verified bytes.
+                ClassicVoice voice = new ClassicVoice(pack, audio, testOnlySettings);
+                owner.ownVoice(voice::release);
+                ClassicPerformer performer = new ClassicPerformer(actions, timing, clock, localTime,
+                        mayPresent, source -> ClassicVoice.allows(testOnlySettings, source), surface, voice);
+                ClassicSession session = new ClassicSession(performer, clock, () -> owner.sessionReleased(onReleased));
+                performer.bind(session);
+                performer.onWindowPresented(presented);
+                Playback playback = new Playback(surface, session, performer, owner);
+                owner.transfer(session);
+                claimed = true;
+                return playback;
+            });
         } finally {
-            if (!bound) {
-                try {
-                    voice.release();
-                } finally {
-                    surface.release();
-                }
-            }
+            binding = false;
         }
     }
 }

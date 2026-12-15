@@ -1,8 +1,10 @@
 """Test the real offline M234 day, rotation and bounded state record without Android."""
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,3 +39,48 @@ class WallpaperSlotsTest(unittest.TestCase):
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperSlotStoreProbe", tmp],
                                     check=True, text=True, capture_output=True, timeout=30)
             self.assertIn("23 controls passed", result.stdout)
+
+    def test_activity_receipt_and_explicit_android_transport(self):
+        manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
+        ns = "{http://schemas.android.com/apk/res/android}"
+        permissions = {node.get(ns + "name") for node in manifest.findall("./uses-permission")}
+        self.assertIn("android.permission.SET_WALLPAPER", permissions)
+        for permission in ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "READ_MEDIA_IMAGES"):
+            self.assertNotIn("android.permission." + permission, permissions)
+        activity = manifest.find("./application/activity[@%sname='com.android.launcher3.WallpaperSlotsActivity']" % ns)
+        self.assertIsNotNone(activity)
+        self.assertEqual(activity.get(ns + "exported"), "false")
+        self.assertEqual(len(activity), 0)
+
+        source = (APP / "WallpaperSlotsActivity.java").read_text(encoding="utf-8")
+        self.assertNotIn("takePersistableUriPermission", source)
+        self.assertEqual(source.count("WallpaperSlotsPlatform.applyHome("), 1)
+        service = (ROOT / "app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java")
+        self.assertRegex(service.read_text(encoding="utf-8"),
+                         r"else if \(card == Card\.WALLPAPER\)[\s\S]+hasWindowFocus\(\)[\s\S]+WallpaperSlotsActivity\.open")
+
+        def extract(signature):
+            first = source.index(signature)
+            return source[first:source.index("\n    }", first) + len("\n    }")]
+
+        route = "\n".join(extract(signature) for signature in ("    private static final class Pick",
+                          "    @Override protected void onActivityResult(", "    private static final class Imported"))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exact = root / "WallpaperSlotsPlatform.java"
+            platform = (APP / exact.name).read_text(encoding="utf-8")
+            exact.write_text(re.sub(r"(?m)^import android\.[^;]+;\n", "", platform), encoding="utf-8")
+            platform_probe = root / "WallpaperPlatformProbe.java"
+            platform_probe.write_bytes((ROOT / "tests/analysis/WallpaperPlatformProbe.java.in").read_bytes())
+            owner_probe = root / "WallpaperOwnerRouteProbe.java"
+            template = (ROOT / "tests/analysis/WallpaperOwnerRouteProbe.java.in").read_text(encoding="utf-8")
+            owner_probe.write_text(template.replace("$ACTIVITY", route), encoding="utf-8")
+            javac = [shutil.which("javac")] if shutil.which("javac") else [
+                "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java")]
+            subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
+                                    "-d", tmp, *sources, exact, platform_probe, owner_probe], check=True, timeout=30)
+            for harness, count in (("WallpaperPlatformProbe", 20), ("WallpaperOwnerRouteProbe", 7)):
+                result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3." + harness],
+                                        check=True, text=True, capture_output=True, timeout=30)
+                self.assertIn(f"{count} host controls passed", result.stdout)

@@ -1,0 +1,94 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.util.function.Consumer;
+
+final class WallpaperOwnerRouteProbe {
+    static int controls;
+    static void check(boolean value) {
+        if (!value) throw new AssertionError("M234 receipt " + (controls + 1));
+        controls++;
+    }
+
+    public static void main(String[] args) {
+        Owner activity = new Owner();
+        Uri selected = new Uri("content://local.photos/doc/a");
+        Intent result = new Intent(selected, null, 1);
+        activity.onActivityResult(22, -1, result);
+        check(activity.io == 0 && activity.previews == 0);
+        activity.pending = new Owner.Pick(22, 3, WallpaperSlots.Mode.WEEKLY, 6);
+        activity.onActivityResult(23, -1, result);
+        check(activity.io == 0 && activity.pending.request == 22);
+        activity.onActivityResult(22, 0, result);
+        activity.onActivityResult(22, -1, result);
+        check(activity.io == 0 && activity.previews == 0 && activity.pending == null);
+        activity.pending = new Owner.Pick(23, 3, WallpaperSlots.Mode.WEEKLY, 6);
+        activity.onActivityResult(23, -1, new Intent(selected, null, 0));
+        check(activity.io == 0 && activity.message == R.string.local_wallpaper_picker_error);
+        activity.pending = new Owner.Pick(24, 3, WallpaperSlots.Mode.WEEKLY, 6);
+        activity.onActivityResult(24, -1, result);
+        activity.onActivityResult(24, -1, result);
+        check(activity.io == 1 && activity.previews == 1 && activity.files.saved == 0
+                && activity.resolver.received == selected && activity.resolver.fd.closed);
+        activity.confirmation.run();
+        check(activity.files.saved == 1 && activity.files.revision == 3 && activity.files.slot == 6
+                && activity.files.deck == WallpaperSlots.Mode.WEEKLY);
+        activity.pending = new Owner.Pick(25, 3, WallpaperSlots.Mode.ROTATING, 1);
+        activity.alive = false;
+        activity.onActivityResult(25, -1, result);
+        check(activity.io == 2 && activity.previews == 1 && activity.files.saved == 1);
+        System.out.println("Wallpaper picker activity ownership: " + controls + " host controls passed");
+    }
+
+    static final class Store {
+        long revision;
+        int slot, saved;
+        WallpaperSlots.Mode deck;
+        WallpaperSlots save(long generation, WallpaperSlots.Mode deck, int slot, byte[] image) {
+            this.revision = generation;
+            this.deck = deck;
+            this.slot = slot;
+            saved++;
+            return WallpaperSlots.empty();
+        }
+    }
+    static class Base {
+        protected void onActivityResult(int request, int result, Intent receipt) { }
+    }
+    static final class Owner extends Base {
+        static final int RESULT_OK = -1;
+        final ContentResolver resolver = new ContentResolver();
+        final Store files = new Store();
+        int message, io, previews;
+        boolean alive = true;
+        Runnable confirmation;
+        Pick pending;
+        ContentResolver getContentResolver() { return resolver; }
+        String getPackageName() { return "org.fixture"; }
+        boolean owns() { return alive; }
+        void render() { }
+        void updated(WallpaperSlots state, int message) { }
+        void preview(Bitmap image, int accept, Runnable action) {
+            if (accept != R.string.local_wallpaper_save) throw new AssertionError();
+            previews++;
+            confirmation = action;
+        }
+        static final class Ticket {
+            final CancellationSignal cancel = new CancellationSignal();
+            void check() { }
+        }
+        interface Action<T> { T run(Ticket ticket) throws IOException; }
+        <T> void perform(Action<T> job, Consumer<T> accepted, int failure) {
+            io++;
+            try { accepted.accept(job.run(new Ticket())); }
+            catch (IOException invalid) { message=failure; }
+        }
+$ACTIVITY
+    }
+    static final class R {
+        static final class string {
+            static final int local_wallpaper_picker_error=1, local_wallpaper_save=2,
+                    local_wallpaper_saved=3, local_wallpaper_state_error=4;
+        }
+    }
+}

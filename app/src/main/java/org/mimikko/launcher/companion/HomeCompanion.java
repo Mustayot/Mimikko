@@ -19,20 +19,14 @@ import com.android.launcher3.Workspace;
 
 /** One underlay for one bound desktop. The service page contains controls, not a second renderer. */
 public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener {
-    private static final String TOUCH_VOICE = "touch_voice";
     private static final String OMIT = "debug_omit_figure";
 
     private final Launcher launcher;
     private final Workspace workspace;
     private final ServiceCards cards;
     private final SharedPreferences settings;
-    private final CheckBox voice;
-    private final CheckBox touchVoice;
-    private final SharedPreferences.OnSharedPreferenceChangeListener onMasterVoiceChanged =
-            (prefs, key) -> {
-                if (CompanionVoicePreference.affectsMaster(key)) syncMasterVoice();
-            };
     private final CompanionPanel panel;
+    private final CompanionVoiceControls voiceControls;
     private BirdSelection.Look bound;
     private HomeFigure figure;
     private View classicSurface;
@@ -45,22 +39,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         super(context);
         launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
-        settings = CompanionVoicePreference.open(launcher);
+        settings = CompanionVoiceControls.preferences(launcher);
         View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
         controls.setSaveFromParentEnabled(false); // Preferences, not stale hierarchy snapshots.
         panel = new CompanionPanel(this, controls);
         controls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
-        voice = controls.findViewById(R.id.bird_mute);
-        touchVoice = controls.findViewById(R.id.bird_touch_voice);
-        touchVoice.setChecked(settings.getBoolean(TOUCH_VOICE, true));
-        syncMasterVoice();
-        // The original switch is positive; the preference consumed by playback is a mute bit.
-        voice.setOnCheckedChangeListener((button, checked) ->
-                CompanionVoicePreference.setMuted(settings, !checked));
-        touchVoice.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(TOUCH_VOICE, checked).apply();
-            if (figure != null) figure.setTouchVoiceEnabled(checked);
-        });
+        CheckBox voice = controls.findViewById(R.id.bird_mute);
+        CheckBox touchVoice = controls.findViewById(R.id.bird_touch_voice);
+        voiceControls = new CompanionVoiceControls(settings, voice, touchVoice,
+                () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
         CheckBox omit = controls.findViewById(R.id.bird_omit);
         omit.setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
         omit.setChecked(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
@@ -75,14 +62,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.start();
     }
 
-    boolean isMuted() { return CompanionVoicePreference.isMuted(settings); }
+    boolean isMuted() { return CompanionVoiceControls.muted(settings); }
 
-    private void syncMasterVoice() {
-        if (disposed) return;
-        boolean muted = isMuted();
-        voice.setChecked(!muted);
-        touchVoice.setEnabled(!muted);
-        if (figure != null) figure.setMuted(muted);
+    private void refreshFigureVoice() {
+        if (figure == null) return;
+        figure.setMuted(isMuted());
+        figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));
     }
 
     boolean hasFigure() { return figure != null; }
@@ -117,8 +102,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             bound = null;
         } else {
             figure = new HomeFigure(getContext(), this);
-            figure.setMuted(isMuted());
-            figure.setTouchVoiceEnabled(settings.getBoolean(TOUCH_VOICE, true));
+            refreshFigureVoice();
             figure.setVisibility(INVISIBLE);
             addView(figure, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         }
@@ -217,16 +201,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (!disposed) {
-            settings.registerOnSharedPreferenceChangeListener(onMasterVoiceChanged);
-            syncMasterVoice();
-        }
+        if (!disposed) voiceControls.attach();
         getViewTreeObserver().addOnPreDrawListener(this);
     }
 
     @Override
     protected void onDetachedFromWindow() {
-        settings.unregisterOnSharedPreferenceChangeListener(onMasterVoiceChanged);
+        voiceControls.detach();
         getViewTreeObserver().removeOnPreDrawListener(this);
         stop();
         detachClassic();
@@ -270,10 +251,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void dispose() {
-        settings.unregisterOnSharedPreferenceChangeListener(onMasterVoiceChanged);
         panel.dispose();
         stop();
         disposed = true;
+        voiceControls.detach();
         detachClassic();
         cards.dispose();
         if (figure != null) figure.dispose();

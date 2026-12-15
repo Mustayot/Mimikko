@@ -26,27 +26,38 @@ final class HomeFigure extends FigureView {
         setContentDescription(context.getString(R.string.fixture_label));
     }
 
+    void setTouchEnabled(boolean enabled) {
+        setClickable(enabled);
+        if (!enabled) cancelInput();
+    }
+
+    private void cancelInput() {
+        removeCallbacks(hold);
+        gesture.cancel();
+    }
+
     private void onHold() {
         if (gesture.hold() == HomeTouch.Result.EDIT) home.editPage();
     }
 
     @Override
     public void setActive(boolean value) {
-        if (!value) {
-            removeCallbacks(hold);
-            gesture.cancel();
-        }
+        if (!value) cancelInput();
         super.setActive(value);
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent event) {
+        if (!home.canReact()) {
+            cancelInput();
+            return false;
+        }
         float x = event.getX();
         float y = event.getY();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 removeCallbacks(hold);
-                if (!home.canReact() || !gesture.down(hit(x, y), x, y, event.getEventTime())) {
+                if (!gesture.down(hit(x, y), x, y, event.getEventTime())) {
                     return false;
                 }
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
@@ -69,7 +80,6 @@ final class HomeFigure extends FigureView {
                 break;
             case MotionEvent.ACTION_UP:
                 removeCallbacks(hold);
-                if (!home.canReact()) gesture.cancel();
                 switch (gesture.up(x, y, event.getEventTime())) {
                     case HEAD: performClick(); break;
                     case BODY: if (home.canTap()) tap(Hit.BODY); break;
@@ -103,7 +113,7 @@ final class HomeFigure extends FigureView {
     private boolean canUseFigureAction(int action) {
         if (!isShown()) return false;
         if (action == R.id.bird_sleep) return home.canTap();
-        return action == R.id.bird_settings && home.canReact();
+        return action == R.id.bird_settings && home.canPresentFixture();
     }
 
     private void offerFigureAction(AccessibilityNodeInfo info, int action, int label) {

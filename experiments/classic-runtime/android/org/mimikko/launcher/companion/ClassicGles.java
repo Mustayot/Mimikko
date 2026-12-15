@@ -38,6 +38,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private final d lip = new d();
     private final List<PhysicsHair> hair = new ArrayList<>();
     private final float[] transform;
+    private final ClassicGaze gaze;
     private final String witnessedTap;
     private final List<Hit> hits = new ArrayList<>();
     private GL10 gl;
@@ -46,15 +47,16 @@ final class ClassicGles implements ClassicSurface.Model {
     private long opened;
     private long atlasPixels;
 
-    private ClassicGles(float[] matrix, String witnessedTap) {
+    private ClassicGles(float[] matrix, String witnessedTap, ClassicGaze.View view) {
         transform = matrix.clone();
+        gaze = new ClassicGaze(view);
         this.witnessedTap = witnessedTap;
     }
 
     /** The pinned owner takes this path after qualifying the exact export and transform. */
     static ClassicExport.Backend exportBackend(List<ClassicActionTiming.Band> bands, boolean l3Activities) {
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
-        return (pack, witnessedTap, matrix) -> binding(pack, matrix, timing, l3Activities, witnessedTap);
+        return (pack, witnessedTap, matrix, view) -> binding(pack, matrix, timing, l3Activities, witnessedTap, view);
     }
 
     private static float[] checkedTransform(float[] viewTimesModel) {
@@ -67,7 +69,7 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
-            List<ClassicActionTiming.Band> bands, boolean l3Activities, String witnessedTap) {
+            List<ClassicActionTiming.Band> bands, boolean l3Activities, String witnessedTap, ClassicGaze.View view) {
         float[] matrix = checkedTransform(viewTimesModel);
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
         return new ClassicReadiness.Prepared() {
@@ -77,7 +79,7 @@ final class ClassicGles implements ClassicSurface.Model {
 
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {
-                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap), failed);
+                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view), failed);
             }
             @Override public List<ClassicActionTiming.Band> schedule() { return timing; }
         };
@@ -242,6 +244,11 @@ final class ClassicGles implements ClassicSurface.Model {
         }
     }
 
+    @Override public void look(boolean tracking, float px, float py, int width, int height) {
+        if (tracking) gaze.point(px, py, width, height);
+        else gaze.center();
+    }
+
     @Override public ClassicFrame draw(int width, int height) {
         long now = SystemClock.elapsedRealtime();
         bvl.di(now);
@@ -250,6 +257,14 @@ final class ClassicGles implements ClassicSurface.Model {
             body.b(model);
             lip.b(model);
             model.aLf();
+            gaze.update(now);
+            float lookX = gaze.x(), lookY = gaze.y();
+            model.d("PARAM_ANGLE_X", 30 * lookX, 1);
+            model.d("PARAM_ANGLE_Y", 30 * lookY, 1);
+            model.d("PARAM_ANGLE_Z", -30 * lookX * lookY, 1);
+            model.d("PARAM_BODY_ANGLE_X", 10 * lookX, 1);
+            model.d("PARAM_EYE_BALL_X", lookX, 1);
+            model.d("PARAM_EYE_BALL_Y", lookY, 1);
             double phase = (now - opened) * (2 * Math.PI / 1000);
             model.d("PARAM_ANGLE_X", (float) (15 * Math.sin(phase / 6.5345)), .5f);
             model.d("PARAM_ANGLE_Y", (float) (8 * Math.sin(phase / 3.5345)), .5f);

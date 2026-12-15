@@ -145,4 +145,19 @@ public final class ClassicGestureTest {
                 1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 400, 400);
     }
 
+
+    @Test public void gazeCannotTrackAnEndedOrRecreatedWindowStroke() {
+        ClassicGesture cancelled = ClassicGesture.begin(view, 190, 20, SLOP);
+        assertTrue(cancelled.canTrackPose(view));
+        cancelled.cancel();
+        assertFalse(cancelled.canTrackPose(view));
+        ClassicGesture released = ClassicGesture.begin(view, 190, 20, SLOP);
+        released.up(view);
+        assertFalse(released.canTrackPose(view));
+        ClassicGesture old = ClassicGesture.begin(view, 190, 20, SLOP);
+        view.lost();
+        view.present(frame(), () -> true);
+        assertFalse(old.canTrackPose(view));
+        assertTrue(ClassicGesture.begin(view, 190, 20, SLOP).canTrackPose(view));
+    }
 }

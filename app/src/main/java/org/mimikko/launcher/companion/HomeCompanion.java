@@ -92,6 +92,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         touch.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(TOUCH_CHARACTER, checked).apply();
             if (figure != null) figure.setTouchEnabled(checked);
+            if (!checked && classic != null) classic.playback.cancelWorkspaceTouch();
         });
         CheckBox omit = controls.findViewById(R.id.bird_omit);
         omit.setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);

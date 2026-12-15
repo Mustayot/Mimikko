@@ -27,6 +27,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void idle();
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
+        default void look(boolean tracking, float px, float py, int width, int height) {}
         ClassicFrame draw(int width, int height);
         void release();
     }
@@ -56,6 +57,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private ClassicHomePlayback playback;
     private ClassicPerformer.Presentation target;
     private SurfaceTexture texture;
+    private Scene trackingScene;
     private int width, height;
     private boolean released;
     private boolean workspaceTouchObserved;
@@ -70,6 +72,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final Runnable hold = () -> {
         if (stroke != null && stroke.mayHold() && playback != null && playback.touchable()) {
             stroke.cancel();
+            clearLook();
             playback.hold();
         }
     };
@@ -115,12 +118,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
-        Graphics.LOOP.start(target, new Scene(texture, width, height),
+        trackingScene = new Scene(texture, width, height);
+        Graphics.LOOP.start(target, trackingScene,
                 motion.restore(SystemClock::elapsedRealtime), failed, holdPresentation);
     }
 
     private void stop() {
         cancelGesture();
+        trackingScene = null;
         if (playback != null) playback.stopActivities();
         if (target != null) Graphics.LOOP.stop(target);
     }
@@ -183,10 +188,21 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
-        if (surface == texture && target != null && playback != null) playback.activityFrame(target.lease());
+        if (surface != texture || target == null || playback == null) return;
+        if (trackingScene != null && trackingScene.point != null && !playback.touchable()) clearLook();
+        playback.activityFrame(target.lease());
+    }
+
+    private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
+
+    private void look(float x, float y) {
+        if (trackingScene == null) return;
+        trackingScene.point = stroke != null && stroke.canTrackPose(target)
+                && Float.isFinite(x) && Float.isFinite(y) ? new LookPoint(x, y) : null;
     }
 
     private void cancelGesture() {
+        clearLook();
         removeCallbacks(hold);
         if (stroke != null) stroke.cancel();
         stroke = null;
@@ -254,6 +270,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
             pointer = event.getPointerId(0);
             strokeDownTime = event.getDownTime();
+            look(event.getX(), event.getY());
             // The Workspace owns its normal blank-cell long press when it supplies passive input.
             if (!workspaceTouchObserved && stroke.mayHold()) {
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
@@ -266,10 +283,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         } else if (action == MotionEvent.ACTION_MOVE) {
             // Original Live2dView evaluates the current MOVE position once, not coalesced history.
             stroke.move(event.getX(), event.getY());
+            look(event.getX(), event.getY());
             if (!stroke.mayHold()) removeCallbacks(hold);
         } else if (action == MotionEvent.ACTION_UP) {
             ClassicGesture.Hit hit = stroke.up(target);
             stroke = null;
+            clearLook();
             removeCallbacks(hold);
             if (hit != null && hit.kind == ClassicHitAreas.FLICK) {
                 cancelGesture(); // It cannot be followed by a pending tap from this stream.
@@ -288,12 +307,19 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean performClick() { return super.performClick(); }
 
+    private static final class LookPoint {
+        final float x, y;
+
+        LookPoint(float x, float y) { this.x = x; this.y = y; }
+    }
+
     private final class Scene implements ClassicRenderLoop.Scene {
         private final SurfaceTexture surface;
         private final int w, h;
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
+        volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
         Scene(SurfaceTexture surface, int w, int h) {
             this.surface = surface;
@@ -309,6 +335,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
 
         @Override public ClassicFrame draw() {
+            LookPoint sample = point;
+            if (sample == null) model.look(false, 0, 0, w, h);
+            else model.look(true, sample.x, sample.y, w, h);
             ClassicFrame result = model.draw(w, h);
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.

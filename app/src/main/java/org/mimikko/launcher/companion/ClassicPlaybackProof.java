@@ -31,18 +31,18 @@ final class ClassicPlaybackProof {
     }
 
     void verify(String release, ClassicAppearance look, ClassicVoiceProfile profile,
-            Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement) throws IOException {
+            Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view) throws IOException {
         if (!pinned(pins, idle) || !pinned(pins, tap)
-                || !fingerprint.equals(fingerprint(release, look, profile, pins, placement,
+                || !fingerprint.equals(fingerprint(release, look, profile, pins, placement, view,
                         idle, tapName, tap))) {
             throw new IOException("Independent playback proof does not match the approved input");
         }
     }
 
-    // Canonical length-prefixed V1 digest for offline qualification/review. Do not mint a
+    // Canonical length-prefixed V2 digest for offline qualification/review. Do not mint a
     // receipt in the provider from this function's output; pin the independently tested digest.
     static String fingerprint(String release, ClassicAppearance look, ClassicVoiceProfile profile,
-            Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicSession.Order idle,
+            Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view, ClassicSession.Order idle,
             String tapName, ClassicSession.Order tap) throws IOException {
         MessageDigest sha = ClassicVerifiedFiles.sha256();
         OutputStream discard = new OutputStream() {
@@ -50,7 +50,7 @@ final class ClassicPlaybackProof {
             @Override public void write(byte[] bytes, int offset, int length) {}
         };
         try (DataOutputStream out = new DataOutputStream(new DigestOutputStream(discard, sha))) {
-            out.writeUTF("Mimikko Classic playback proof v1");
+            out.writeUTF("Mimikko Classic playback proof v2");
             out.writeUTF(release);
             out.writeUTF(look.key());
             out.writeUTF(profile.language);
@@ -61,6 +61,10 @@ final class ClassicPlaybackProof {
             writeOrder(out, tap);
             out.writeInt(placement.length);
             for (float value : placement) out.writeInt(Float.floatToIntBits(value));
+            out.writeInt(Float.floatToIntBits(view.scaleX));
+            out.writeInt(Float.floatToIntBits(view.scaleY));
+            out.writeInt(Float.floatToIntBits(view.offsetX));
+            out.writeInt(Float.floatToIntBits(view.offsetY));
             out.writeInt(pins.size());
             for (Map.Entry<String, ClassicVerifiedFiles.Pin> entry : new TreeMap<>(pins).entrySet()) {
                 out.writeUTF(entry.getKey());

@@ -11,7 +11,7 @@ import java.util.Random;
 /** A pinned local catalog handoff. Not an importer, proof issuer or source of defaults. */
 final class ClassicExport {
     interface Backend {
-        ClassicReadiness.Prepared bind(ClassicPack pack, String witnessedTap, float[] placement);
+        ClassicReadiness.Prepared bind(ClassicPack pack, String witnessedTap, float[] placement, ClassicGaze.View view);
     }
 
     static final class Variant {
@@ -20,11 +20,12 @@ final class ClassicExport {
         final String color;
         private final Map<String, ClassicVerifiedFiles.Pin> pins;
         private final float[] placement;
+        private final ClassicGaze.View view;
         private final ClassicPlaybackProof proof;
         private final Backend backend;
 
         Variant(ClassicAppearance look, String outfit, String color,
-                Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement,
+                Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view,
                 ClassicPlaybackProof proof, Backend backend) {
             this.look = Objects.requireNonNull(look);
             this.outfit = outfit;
@@ -35,6 +36,7 @@ final class ClassicExport {
             for (float value : this.placement) {
                 if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid transform");
             }
+            this.view = Objects.requireNonNull(view);
             this.proof = Objects.requireNonNull(proof);
             this.backend = Objects.requireNonNull(backend);
         }
@@ -60,7 +62,7 @@ final class ClassicExport {
         ClassicAppearance.checkedId(release);
         List<ClassicWardrobe.Choice> choices = new ArrayList<>();
         for (Variant variant : variants) {
-            variant.proof.verify(release, variant.look, profile, variant.pins, variant.placement);
+            variant.proof.verify(release, variant.look, profile, variant.pins, variant.placement, variant.view);
             choices.add(new ClassicWardrobe.Choice(variant.look, variant.outfit, variant.color, () -> {
                 ClassicVerifiedFiles files = ClassicVerifiedFiles.read(appFiles, release, variant.pins);
                 ClassicPack pack = new ClassicPack(files, variant.look.skin, variant.look.color,
@@ -72,7 +74,7 @@ final class ClassicExport {
                     throw new IOException("Original export does not match the tested appearance and rows");
                 }
                 ClassicReadiness.Prepared prepared = variant.backend.bind(pack, variant.proof.tapName,
-                        variant.placement.clone());
+                        variant.placement.clone(), variant.view);
                 if (prepared == null || !profile.equals(prepared.voiceProfile())) {
                     throw new IOException("Runtime did not bind the original profile");
                 }

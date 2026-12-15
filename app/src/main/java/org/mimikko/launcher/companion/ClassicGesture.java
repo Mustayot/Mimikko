@@ -79,6 +79,10 @@ final class ClassicGesture {
         }
     }
 
+    boolean canTrackPose(ClassicPerformer.Presentation current) {
+        return !ended && source == current && window.getAsBoolean();
+    }
+
     boolean mayHold() { return !ended && holdRegion && tapCandidate && window.getAsBoolean(); }
 
     void cancel() { ended = true; }

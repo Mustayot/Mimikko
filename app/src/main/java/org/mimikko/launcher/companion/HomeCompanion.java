@@ -42,6 +42,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private HomeFigure figure;
     private ClassicAttachment classic;
     private ClassicAttachment candidate;
+    private ClassicAttachment startup;
     private final ClassicWardrobeStatus wardrobeStatus = new ClassicWardrobeStatus(SystemClock::elapsedRealtime);
     private ClassicReadiness.Request preparation;
     private Runnable preparationDeadline;
@@ -85,6 +86,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         omit.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(OMIT, checked).apply();
             if (checked) {
+                cancelStartup();
                 cancelPreparation();
                 wardrobeStatus.reset();
                 cancelWardrobe();
@@ -125,6 +127,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private void displayPolicyChanged(boolean show, boolean touch, boolean displayChanged, boolean touchChanged) {
         if (displayChanged && !show) {
+            cancelStartup();
             cancelPreparation();
             wardrobeStatus.reset();
             cancelWardrobe();
@@ -203,6 +206,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicReadiness.Trial trial;
         ClassicHomePlayback playback;
         boolean resumed;
+        Runnable startupTimeout;
+        long startupBy;
 
         ClassicAttachment(ClassicReadiness.Snapshot snapshot, ClassicReadiness.Trial trial) {
             this.snapshot = snapshot;
@@ -239,7 +244,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void prepareClassic() { prepareClassic(null); }
 
     private void prepareClassic(AlertDialog explicitOwner) {
-        if (classic != null || preparation != null || !ClassicReadiness.hasOriginalSource()) return;
+        if (classic != null || startup != null || preparation != null
+                || !ClassicReadiness.hasOriginalSource()) return;
         if (explicitOwner != null && (wardrobeStatusDialog != explicitOwner
                 || !ownsWardrobeDialog(explicitOwner))) return;
         ClassicWardrobeStatus.Attempt attempt = wardrobeStatus.start(canPrepareClassic(), explicitOwner,
@@ -258,13 +264,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 return;
             }
             clearPreparation(attempt, false);
-            if (canPrepareClassic() && classic == null && snapshot.ready
+            if (canPrepareClassic() && classic == null && startup == null && snapshot.ready
                     && snapshot == ClassicReadiness.current()) {
                 try {
-                    ClassicAttachment opened = attachClassic(snapshot.prepared, snapshot, null);
-                    if (active) stop();
-                    classic = opened;
-                    voiceControls.refresh();
+                    // Preparation proves the files, not the first window. Keep the fallback owner
+                    // until a held original scene has drawn and swapped its exact covered buffer.
+                    startup = attachClassic(snapshot.prepared, snapshot, null);
                     invalidate();
                 } catch (RuntimeException | LinkageError unavailable) {
                     ClassicReadiness.failed(snapshot);
@@ -567,11 +572,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             owner.playback.setWorkspaceTouchObserved(workspaceTouchObserved);
             View view = owner.view();
             view.setVisibility(INVISIBLE);
-            if (trial != null) {
-                // The previous view remains in place while a single new EGL owner tests the pairing.
-                owner.playback.holdPresentation();
-                view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            }
+            // Both initial admission and a wardrobe replacement use one non-blank test swap
+            // while the previous view remains in place. This is not a TextureView latch receipt.
+            owner.playback.holdPresentation();
+            view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             addView(view, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
             return owner;
         } catch (RuntimeException | LinkageError failure) {
@@ -581,9 +585,80 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
     }
 
-    private boolean owns(ClassicAttachment owner) { return owner == classic || owner == candidate; }
+    private boolean owns(ClassicAttachment owner) {
+        return owner == classic || owner == candidate || owner == startup;
+    }
+
+    private void resumeStartup() {
+        ClassicAttachment pending = startup;
+        if (pending == null || !canPresentCharacter()) return;
+        if (pending.snapshot != ClassicReadiness.current()) {
+            cancelStartup();
+            return;
+        }
+        if (pending.resumed) return;
+        pending.startupBy = SystemClock.elapsedRealtime() + ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+        pending.startupTimeout = new Runnable() {
+            @Override public void run() {
+                if (startup != pending || pending.startupTimeout != this) return;
+                if (pending.snapshot != ClassicReadiness.current()) cancelStartup();
+                else if (!canPresentCharacter()) suspendStartup();
+                else failAttachment(pending);
+            }
+        };
+        if (!postDelayed(pending.startupTimeout, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
+            failAttachment(pending);
+            return;
+        }
+        pending.resume();
+    }
+
+    private void suspendStartup() {
+        ClassicAttachment pending = startup;
+        if (pending == null || (!pending.resumed && pending.startupTimeout == null)) return;
+        if (pending.startupTimeout != null) removeCallbacks(pending.startupTimeout);
+        pending.startupTimeout = null;
+        pending.pause(true);
+    }
+
+    private void cancelStartup() {
+        ClassicAttachment pending = startup;
+        if (pending == null) return;
+        startup = null; // Revoke ownership before either session or native callbacks can run.
+        if (pending.startupTimeout != null) removeCallbacks(pending.startupTimeout);
+        pending.startupTimeout = null;
+        pending.release();
+    }
+
+    private void presentStartup(ClassicAttachment owner, BooleanSupplier live) {
+        if (owner.snapshot != ClassicReadiness.current()) {
+            cancelStartup();
+            return;
+        }
+        if (owner.startupTimeout == null || !canPresentCharacter() || !live.getAsBoolean()) return;
+        if (SystemClock.elapsedRealtime() >= owner.startupBy) {
+            failAttachment(owner);
+            return;
+        }
+        removeCallbacks(owner.startupTimeout);
+        owner.startupTimeout = null;
+        startup = null;
+        classic = owner; // Retain exact failure/release ownership before exposing it to View work.
+        owner.playback.acceptPresentation(live);
+        stopFixture();
+        if (classic != owner || !owner.resumed || owner.playback.session.closed()) return;
+        active = true;
+        voiceControls.refresh();
+        owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        refreshWardrobeStatus();
+        invalidate();
+    }
 
     private void presented(ClassicAttachment owner, BooleanSupplier live) {
+        if (startup == owner) {
+            presentStartup(owner, live);
+            return;
+        }
         if (candidate != owner) return;
         if (!canPresentCharacter() || owner.trial.base != ClassicReadiness.current()) {
             // This window is no longer eligible for selection; the old attachment still owns Home.
@@ -615,7 +690,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private void failAttachment(ClassicAttachment owner) {
         if (disposed || !owns(owner)) return;
-        if (owner == candidate) {
+        if (owner == startup) {
+            cancelStartup();
+            if (owner.snapshot == ClassicReadiness.current()) {
+                ClassicReadiness.failed(owner.snapshot);
+                wardrobeStatus.markError();
+            }
+            refreshWardrobeStatus();
+            invalidate();
+        } else if (owner == candidate) {
             cancelWardrobe();
             invalidate();
             wardrobeFailed();
@@ -729,6 +812,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (!value) {
             wardrobeDialogRevision++;
             wardrobeOrigin = null;
+            cancelStartup();
             cancelPreparation();
             cancelWardrobe();
             stop();
@@ -739,11 +823,18 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void stop() {
+        suspendStartup();
         if (candidate != null) candidate.pause(true);
         if (classic != null) {
             active = false;
             classic.pause(true);
-        } else if (active && figure != null) {
+        } else {
+            stopFixture();
+        }
+    }
+
+    private void stopFixture() {
+        if (active && figure != null) {
             active = false;
             figure.setActive(false);
             figure.setVisibility(INVISIBLE);
@@ -765,6 +856,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     protected void onDetachedFromWindow() {
         wardrobeDialogRevision++;
         wardrobeOrigin = null;
+        cancelStartup();
         cancelPreparation();
         cancelWardrobe();
         displayControls.detach();
@@ -793,7 +885,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     @Override
     public boolean onPreDraw() {
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
-        // Never schedule a frame here: idle Home has no playback loop.
+        // Only an already prepared original can begin a bounded first-window test here.
+        // Preserve the existing fallback render path until that exact test is admitted.
+        if (startup != null) {
+            if (canPresentCharacter()) resumeStartup();
+            else suspendStartup();
+        }
         if (classic != null) {
             ClassicAttachment previous = classic;
             if (previous.snapshot != ClassicReadiness.current()) {
@@ -816,7 +913,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 previous.playback.refreshPresentation();
             }
         } else if (!canPresentFixture()) {
-            stop();
+            stopFixture();
         } else if (!active) {
             active = true;
             figure.setVisibility(VISIBLE);
@@ -829,6 +926,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.dispose();
         stop();
         disposed = true;
+        cancelStartup();
         cancelPreparation();
         cancelWardrobe();
         displayControls.detach();

@@ -1,26 +1,32 @@
 package com.android.launcher3;
 
-import android.app.AlertDialog;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.view.View;
-import android.widget.ListView;
 import android.widget.Toast;
 
 import com.android.launcher3.LauncherSettings.Favorites;
+import com.android.launcher3.allapps.DrawerBatchEntry;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** Select catalog entries and pin them only to the settled page behind the drawer. */
+/** Select the existing drawer's cells and pin them only to its settled workspace page. */
 final class DrawerBatchAdd {
     private final Launcher home;
     private final Supplier<Map<String, AppInfo>> liveApps;
     private final Predicate<AppInfo> exactLaunchable;
     private final Runnable closeDrawer;
-    private AlertDialog chooser;
+    private final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
+    private final Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private DrawerBatchEntry header;
+    private DrawerBatchSelection selection;
+    private long screen;
+    private CellLayout page;
 
     DrawerBatchAdd(Launcher home, Supplier<Map<String, AppInfo>> liveApps,
             Predicate<AppInfo> exactLaunchable, Runnable closeDrawer) {
@@ -30,70 +36,98 @@ final class DrawerBatchAdd {
         this.closeDrawer = closeDrawer;
     }
 
-    void open() {
-        if (chooser != null) return;
-        long screen = home.drawerBatchScreen();
-        if (screen <= 0) {
-            unavailable();
-            return;
-        }
-        CellLayout page = home.getWorkspace().getScreenWithId(screen);
-        if (page == null) {
-            unavailable();
-            return;
-        }
-        int capacity = cells(page).size();
-        Map<String, AppInfo> visible = new LinkedHashMap<>(liveApps.get());
+    void bind(View container) {
+        DrawerBatchEntry next = DrawerBatchEntry.bind(container, this::open, this::confirm, this::dismiss);
+        if (header != next) dismiss();
+        header = next;
+    }
+
+    private void open() {
+        if (header == null || selection != null) return;
+        long target = home.drawerBatchScreen();
+        CellLayout current = target > 0 ? home.getWorkspace().getScreenWithId(target) : null;
+        int capacity = current == null ? 0 : cells(current).size();
+        Map<String, AppInfo> visible = liveApps.get();
         if (capacity == 0 || visible.isEmpty()) {
             unavailable();
             return;
         }
 
-        List<String> keys = new ArrayList<>(visible.keySet());
-        CharSequence[] labels = new CharSequence[keys.size()];
-        for (int i = 0; i < keys.size(); i++) {
-            AppInfo app = visible.get(keys.get(i));
-            CharSequence label = app.contentDescription == null ? app.title : app.contentDescription;
-            labels[i] = home.getString(R.string.drawer_batch_entry, label,
-                    app.componentName.flattenToShortString());
+        screen = target;
+        page = current;
+        visible.forEach((key, app) -> entryKeys.put(app, key));
+        selection = new DrawerBatchSelection(capacity);
+        header.enter(capacity);
+        refreshRows();
+    }
+
+    boolean active() {
+        return selection != null;
+    }
+
+    boolean selectable(AppInfo app) {
+        return active() && entryKeys.containsKey(app);
+    }
+
+    boolean checked(AppInfo app) {
+        return active() && selection.checked(entryKeys.get(app));
+    }
+
+    void toggle(AppInfo app) {
+        if (!active()) return;
+        if (home.drawerBatchScreen() != screen
+                || home.getWorkspace().getScreenWithId(screen) != page) {
+            dismiss();
+            return;
         }
-        boolean[] checked = new boolean[keys.size()];
-        chooser = new AlertDialog.Builder(home)
-                .setTitle(home.getString(R.string.drawer_batch_capacity, capacity))
-                .setMultiChoiceItems(labels, checked.clone(), (dialog, which, selected) -> {
-                    if (chooser != dialog) return;
-                    if (selected && count(checked) >= capacity) {
-                        checked[which] = false;
-                        ((AlertDialog) dialog).getListView().setItemChecked(which, false);
-                    } else {
-                        checked[which] = selected;
-                    }
-                    ((AlertDialog) dialog).getButton(AlertDialog.BUTTON_POSITIVE)
-                            .setEnabled(count(checked) > 0);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.drawer_batch_add, (dialog, which) -> {
-                    if (chooser != dialog) return;
-                    List<String> selected = new ArrayList<>();
-                    for (int i = 0; i < keys.size(); i++) {
-                        if (checked[i]) selected.add(keys.get(i));
-                    }
-                    if (!submit(screen, page, selected)) unavailable();
-                }).create();
-        chooser.setOnDismissListener(dialog -> {
-            if (chooser == dialog) chooser = null;
-        });
-        chooser.show();
-        chooser.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        // The choice state belongs to this dialog, not to the drawer query or an orientation.
-        ListView rows = chooser.getListView();
-        rows.setSaveEnabled(false);
+        if (selection.toggle(entryKeys.get(app))) {
+            header.showRemaining(selection.remaining(), selection.hasSelection());
+            refreshRows();
+        }
+    }
+
+    void drawBadge(Canvas canvas, BubbleTextView icon, AppInfo app, int iconSize) {
+        if (!selectable(app) || iconSize <= 0) return;
+        float density = icon.getResources().getDisplayMetrics().density;
+        float radius = Math.min(6f * density, iconSize / 5f);
+        int contentWidth = icon.getWidth() - icon.getPaddingLeft() - icon.getPaddingRight();
+        if (contentWidth < iconSize) return;
+        float center = icon.getPaddingLeft() + contentWidth / 2f;
+        float end = iconSize / 2f - radius;
+        float x = icon.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                ? center - end : center + end;
+        float y = icon.getPaddingTop() + radius;
+        badge.setColor(icon.getCurrentTextColor());
+        badge.setStrokeWidth(Math.min(radius / 2f, 1.5f * density));
+        badge.setStyle(Paint.Style.STROKE);
+        canvas.drawCircle(x, y, radius, badge);
+        if (checked(app)) {
+            badge.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(x, y, radius * .6f, badge);
+        }
+    }
+
+    private void confirm() {
+        if (!active() || !selection.hasSelection()) return;
+        long target = screen;
+        CellLayout current = page;
+        List<String> chosen = selection.ordered();
+        dismiss();
+        if (!submit(target, current, chosen)) unavailable();
     }
 
     void dismiss() {
-        AlertDialog previous = chooser;
-        chooser = null;
-        if (previous != null) previous.dismiss();
+        if (!active()) return;
+        selection = null;
+        screen = 0;
+        page = null;
+        entryKeys.clear();
+        header.leave();
+        refreshRows();
+    }
+
+    private void refreshRows() {
+        home.getAppsView().refreshDrawerBatchRows();
     }
 
     private boolean submit(long screen, CellLayout page, List<String> selected) {
@@ -133,12 +167,6 @@ final class DrawerBatchAdd {
     private static List<DrawerBatchPlan.Cell> cells(CellLayout page) {
         return DrawerBatchPlan.available(page.getCountX(), page.getCountY(),
                 (x, y) -> page.getChildAt(x, y) == null);
-    }
-
-    private static int count(boolean[] values) {
-        int count = 0;
-        for (boolean value : values) if (value) count++;
-        return count;
     }
 
     private void unavailable() {

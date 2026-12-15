@@ -13,6 +13,8 @@ import android.view.TextureView;
 import android.widget.FrameLayout;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.function.Consumer;
 
 /** Dedicated test activity. Never linked from Home or from the regular application manifest. */
@@ -34,7 +36,7 @@ public final class VisualProbeActivity extends Activity {
 
     void start(VisualTrialPair<VisualProbeSpec> accepted, VisualProbePhase phase, Consumer<Outcome> done) {
         if (disposed || (pair != null && pair != accepted) || (active != null && !active.delivered)) {
-            done.accept(new Outcome(null, 0, null, new IOException("Visual trial owner unavailable")));
+            done.accept(new Outcome(null, 0, null, null, new IOException("Visual trial owner unavailable")));
             return;
         }
         pair = accepted;
@@ -57,14 +59,25 @@ public final class VisualProbeActivity extends Activity {
         final ClassicAndroidVisualProbe.Result rendered;
         final int displayedPixels;
         final Bitmap image;
+        final int[] bitmapStorageWords;
         final Throwable error;
 
         Outcome(ClassicAndroidVisualProbe.Result rendered, int displayedPixels, Bitmap image,
-                Throwable error) {
+                int[] bitmapStorageWords, Throwable error) {
             this.rendered = rendered;
             this.displayedPixels = displayedPixels;
             this.image = image;
+            this.bitmapStorageWords = bitmapStorageWords;
             this.error = error;
+        }
+    }
+
+    private static final class Copy {
+        final int[] displayed, storage;
+
+        Copy(int[] displayed, int[] storage) {
+            this.displayed = displayed;
+            this.storage = storage;
         }
     }
 
@@ -160,19 +173,22 @@ public final class VisualProbeActivity extends Activity {
             Bitmap image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
             boolean successful = false;
             try {
-                int[] first = copyPixels(image, VisualSurfaceLease.COPY_START_A);
-                int[] second = copyPixels(image, VisualSurfaceLease.COPY_START_B);
+                Copy first = copyPixels(image, VisualSurfaceLease.COPY_START_A);
+                Copy second = copyPixels(image, VisualSurfaceLease.COPY_START_B);
                 if (!isCurrent(surface) || surface.getTimestamp() != timestamp) {
                     throw new IOException("TextureView changed during capture");
                 }
-                int visible = VisualSurfaceLease.copiedVisible(first, second);
-                if (phase.clear ? visible != 0 : visible == 0 || visible == first.length) {
+                int visible = VisualSurfaceLease.copiedVisible(first.displayed, second.displayed);
+                if (phase.physics && !Arrays.equals(first.storage, second.storage)) {
+                    throw new IOException("Software Bitmap stored pixels changed between sentinel copies");
+                }
+                if (phase.clear ? visible != 0 : visible == 0 || visible == first.displayed.length) {
                     throw new IOException(phase.clear ? "Cleared atlases visibly rendered"
                             : "No transparent figure in updated TextureView");
                 }
                 successful = true;
                 delivered = true;
-                done.accept(new Outcome(result, visible, image, null));
+                done.accept(new Outcome(result, visible, image, second.storage, null));
             } catch (IOException | RuntimeException error) {
                 fail(error);
             } finally {
@@ -180,18 +196,30 @@ public final class VisualProbeActivity extends Activity {
             }
         }
 
-        private int[] copyPixels(Bitmap image, int sentinel) throws IOException {
+        private Copy copyPixels(Bitmap image, int sentinel) throws IOException {
             image.eraseColor(sentinel);
             if (view.getBitmap(image) != image) throw new IOException("TextureView copy not available");
+            int[] storage = phase.physics ? readBitmapStorage(image) : null;
             int[] pixels = new int[WIDTH * HEIGHT];
             image.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
-            return pixels;
+            return new Copy(pixels, storage);
+        }
+
+        private int[] readBitmapStorage(Bitmap image) throws IOException {
+            int width = image.getWidth(), height = image.getHeight();
+            if (width != WIDTH || height != HEIGHT) throw new IOException("Unexpected software Bitmap dimensions");
+            boolean supported = image.getConfig() == Bitmap.Config.ARGB_8888 && image.isMutable()
+                    && image.hasAlpha() && image.isPremultiplied();
+            int stride = image.getRowBytes(), bytes = image.getByteCount();
+            ByteBuffer copy = ByteBuffer.allocate(VisualBitmapWords.copySize(supported, width, height, stride, bytes));
+            image.copyPixelsToBuffer(copy);
+            return VisualBitmapWords.activeWords(supported, width, height, stride, bytes, copy);
         }
 
         private void fail(Throwable failure) {
             if (active != this || disposed || delivered) return;
             delivered = true;
-            done.accept(new Outcome(null, 0, null, failure));
+            done.accept(new Outcome(null, 0, null, null, failure));
         }
     }
 }

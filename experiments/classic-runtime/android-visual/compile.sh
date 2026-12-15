@@ -29,4 +29,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xl
     "$runtime/android/org/mimikko/launcher/companion/ClassicGles.java" \
     "$runtime/android/org/mimikko/launcher/companion/VisualPhysicsPulse.java" \
     "$dir/ClassicAndroidVisualProbe.java" "$dir/VisualProbeSpec.java" "$dir/VisualProbePhase.java" \
+    "$dir/VisualBitmapWords.java" \
     "$dir/VisualSurfaceLease.java" "$dir/VisualTrialPair.java" "$dir/VisualProbeActivity.java" "$dir/VisualProbeRunner.java"

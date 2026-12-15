@@ -86,12 +86,12 @@ public final class VisualProbeRunner extends Instrumentation {
             compareWindows(control.rendered, blank.rendered);
             int eglChanged = VisualProbePhase.changed(control.rendered.physicsReadback,
                     pulse.rendered.physicsReadback, blank.rendered.physicsReadback);
-            int textureChanged = VisualProbePhase.changed(pixels(control.image),
-                    pixels(pulse.image), pixels(blank.image));
+            int storageChanged = VisualProbePhase.changed(control.bitmapStorageWords,
+                    pulse.bitmapStorageWords, blank.bitmapStorageWords);
             Path image = saveReadback(activity, pulse.image);
             return "\nCLASSIC_ANDROID_PHYSICS=PASS\n"
-                    + "EGL/TextureView changed pixels after diagnostic input ended: "
-                    + eglChanged + "/" + textureChanged + "\n"
+                    + "EGL/destination Bitmap storage changed pixels after diagnostic input ended: "
+                    + eglChanged + "/" + storageChanged + "\n"
                     + "Private TextureView pulse evidence: " + image.getFileName() + "\n";
         } finally {
             if (control != null) control.image.recycle();
@@ -106,13 +106,6 @@ public final class VisualProbeRunner extends Instrumentation {
                 || before.renderer == null || !before.renderer.equals(after.renderer)) {
             throw new IOException("Physics comparison requires the same EGL dimensions and renderer");
         }
-    }
-
-    private static int[] pixels(Bitmap image) {
-        int width = image.getWidth(), height = image.getHeight();
-        int[] data = new int[width * height];
-        image.getPixels(data, 0, width, 0, 0, width, height);
-        return data;
     }
 
     private VisualProbeActivity.Outcome trial(VisualProbeActivity activity,

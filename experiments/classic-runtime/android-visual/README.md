@@ -122,8 +122,13 @@ disabled, the authored solver enabled, and the enabled solver with clear
 atlases. All use the same deterministic input and checked transform. The
 solver must still displace a real target after the pulse, and the two
 textured finals must differ on both EGL readback and the actual newly
-latched TextureView. The known-zero atlas phase must have fully zero RGBA
-in both readbacks. Require `CLASSIC_ANDROID_PHYSICS=PASS` and successful
+latched TextureView. The clear-atlas phase must have zero RGBA in EGL and
+zero active stored bytes in the caller's software `ARGB_8888` Bitmap filled by
+`TextureView.getBitmap`. For the Bitmap, both distinct sentinel copies must
+agree on active storage copied with [`copyPixelsToBuffer`](https://developer.android.com/reference/android/graphics/Bitmap#copyPixelsToBuffer(java.nio.Buffer)),
+with checked byte count and row padding excluded. `getPixels` is still used for visible coverage,
+not for a raw-byte zero assertion. The stored Bitmap channels are not raw
+`SurfaceTexture` producer bytes. Require `CLASSIC_ANDROID_PHYSICS=PASS` and successful
 instrumentation completion, and visually review the final private image.
 The marker would establish one pulse response, not continuous display
 animation, device/official parity, original idle/tap MTN, audio or lips.
@@ -136,10 +141,13 @@ the source compile (replace the output with the directory used above):
 javac -cp "$new_output/classes" -d "$new_output/classes" \
   experiments/classic-runtime/android-visual/VisualPhysicsHost.java
 java -cp "$new_output/classes" org.mimikko.launcher.companion.VisualPhysicsHost
+javac -cp "$new_output/classes" -d "$new_output/classes" \
+  experiments/classic-runtime/android-visual/VisualBitmapWordsHost.java
+java -cp "$new_output/classes" org.mimikko.launcher.companion.VisualBitmapWordsHost
 ```
 
-API 35 source-only compile with the existing staged closure and the 11 pulse,
-mode and comparison controls passed. Actual EGL/TextureView pulse, APK and
+The Bitmap layout host controls cover padded rows, zero-alpha nonzero bytes
+and invalid or incomplete buffer layouts without calling Android. Actual EGL/TextureView pulse, APK and
 installed Android are **NOT_RUN** for this checkpoint. The separate
 [host authoring result](../physics-timeline.md) supplies real desktop evidence
 for the same bounded diagnostic; it is not a substitute for the optional

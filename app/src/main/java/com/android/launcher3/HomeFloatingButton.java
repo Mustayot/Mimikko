@@ -3,8 +3,15 @@ package com.android.launcher3;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.ImageDecoder;
+import android.graphics.drawable.Animatable;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.graphics.Rect;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -12,6 +19,10 @@ import android.view.ViewConfiguration;
 import android.view.animation.PathInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+
+import java.io.IOException;
+import java.util.Arrays;
 
 /** M266 motion inside the existing Home frame, not a system window. */
 final class HomeFloatingButton extends FrameLayout {
@@ -28,6 +39,9 @@ final class HomeFloatingButton extends FrameLayout {
                 }
             };
     private final Button label;
+    private final ImageView servant;
+    private final Animatable servantPlayback;
+    private boolean aggregatedVisible;
     private final int size;
     private final int edge;
     private final int slop;
@@ -84,15 +98,89 @@ final class HomeFloatingButton extends FrameLayout {
         applyAppearance();
         addView(label, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
 
-        // Keep the local tools entry and keyboard-accessible side switch, not unavailable proxies.
+        // The ordinary Home never includes this asset or the local-only Activity.
+        Drawable mini = localServant(home);
+        if (mini instanceof Animatable) {
+            servant = new ImageView(home);
+            servant.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            servant.setImageDrawable(mini);
+            servant.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            servant.setFocusable(false);
+            servant.setClickable(false);
+            label.setText("");
+            addView(servant, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
+            servantPlayback = (Animatable) mini;
+            setContentDescription(home.getString(R.string.floating_servant_page));
+        } else {
+            servant = null;
+            servantPlayback = null;
+        }
+        // Keep the installed default tools entry, and route the original-art mode separately.
         setOnClickListener(v -> {
-            if (bounds != null && snap == null) DesktopTools.open(home);
+            if (bounds == null || snap != null) return;
+            if (servant != null) {
+                try {
+                    home.startActivity(new Intent().setClassName(home,
+                            "org.mimikko.launcher.proxy.ServantProxyActivity"));
+                    return;
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    Log.w("HomeFloatingButton", "Local servant preview route unavailable");
+                }
+            }
+            DesktopTools.open(home);
         });
         setOnLongClickListener(v -> {
             if (bounds == null || snap != null || tracking) return false;
             settle(!savedRight);
             return true;
         });
+    }
+
+    private static Drawable localServant(Launcher home) {
+        if (Build.VERSION.SDK_INT < 28 || !BuildConfig.DEBUG) return null;
+        final String asset = "local-m266/idle.webp";
+        try {
+            String[] names = home.getAssets().list("local-m266");
+            if (names == null || !Arrays.asList(names).contains("idle.webp")) {
+                return null;
+            }
+            return ImageDecoder.decodeDrawable(ImageDecoder.createSource(home.getAssets(), asset));
+        } catch (IOException failure) {
+            Log.w("HomeFloatingButton", "Local servant preview unavailable");
+            return null;
+        }
+    }
+
+    private void stopServantPlayback() {
+        if (servantPlayback != null && servantPlayback.isRunning()) servantPlayback.stop();
+    }
+
+    private void updateServantPlayback() {
+        if (servantPlayback == null) return;
+        if (aggregatedVisible && bounds != null && isShown() && getWindowVisibility() == VISIBLE
+                && isAttachedToWindow() && hasWindowFocus()) {
+            if (!servantPlayback.isRunning()) servantPlayback.start();
+        } else {
+            stopServantPlayback();
+        }
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        aggregatedVisible = visible;
+        updateServantPlayback();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) updateServantPlayback();
+        else stopServantPlayback();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE) updateServantPlayback();
+        else stopServantPlayback();
     }
 
     void update(boolean available) {
@@ -118,11 +206,14 @@ final class HomeFloatingButton extends FrameLayout {
         align(savedRight);
         move(savedRight ? bounds.right : bounds.left, bounds.y(savedY, 0));
         setVisibility(VISIBLE);
+        updateServantPlayback();
         idle();
     }
 
     private void align(boolean right) {
-        label.setX(right ? size - label.getLayoutParams().width : 0);
+        int start = right ? size - label.getLayoutParams().width : 0;
+        label.setX(start);
+        if (servant != null) servant.setX(start);
     }
 
     private void move(int nextX, int nextY) {
@@ -229,6 +320,7 @@ final class HomeFloatingButton extends FrameLayout {
         stop();
         bounds = null;
         setVisibility(INVISIBLE);
+        updateServantPlayback();
     }
 
     private void applyAppearance() {
@@ -242,9 +334,12 @@ final class HomeFloatingButton extends FrameLayout {
         super.onAttachedToWindow();
         appearance.registerOnSharedPreferenceChangeListener(onAppearanceChanged);
         applyAppearance();
+        updateServantPlayback();
     }
 
     @Override protected void onDetachedFromWindow() {
+        aggregatedVisible = false;
+        stopServantPlayback();
         appearance.unregisterOnSharedPreferenceChangeListener(onAppearanceChanged);
         hide();
         super.onDetachedFromWindow();

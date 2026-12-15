@@ -1,0 +1,6 @@
+<resources>
+    <string name="floating_servant_missing_renderer">此版本尚无法显示完整原版角色。</string>
+    <string name="floating_servant_my_unavailable">我的助手（未恢复）</string>
+    <string name="floating_servant_bangumi_unavailable">番剧（未恢复）</string>
+    <string name="floating_servant_exit">退出</string>
+</resources>

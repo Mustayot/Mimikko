@@ -30,9 +30,19 @@ android {
     }
 }
 
-if (gradle.startParameter.projectProperties.containsKey('localSettingsArt')) {
+def previewProperties = gradle.startParameter.projectProperties
+if (previewProperties.containsKey('localServantProxy')
+        && ['localSettingsArt', 'deviceFixture'].any { previewProperties.containsKey(it) }) {
+    throw new GradleException('Local servant proxy must be built separately from other local variants.')
+}
+
+if (previewProperties.containsKey('localSettingsArt')) {
     apply from: 'local-settings-art.gradle'
     apply from: 'local-layout-art.gradle'
+}
+
+if (previewProperties.containsKey('localServantProxy')) {
+    apply from: 'local-servant-proxy.gradle'
 }
 
 dependencies {

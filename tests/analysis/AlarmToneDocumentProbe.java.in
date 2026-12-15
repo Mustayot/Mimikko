@@ -1,0 +1,71 @@
+package org.mimikko.launcher.planner;
+
+public final class AlarmToneDocumentProbe {
+    static final String SOURCE = "content://media.documents/document/audio%3A19";
+    static int count;
+    static void check(boolean pass) { count++; if (!pass) throw new AssertionError("case " + count); }
+    static final class Activity { static final int RESULT_OK = -1; String getPackageName() { return "fixture"; } }
+    static final class Uri {
+        final String value;
+        Uri(String value) { this.value = value; }
+        @Override public String toString() { return value; }
+    }
+    static final class ClipData {
+        final Uri[] items;
+        ClipData(Uri... items) { this.items = items; }
+        int getItemCount() { return items.length; }
+        ClipData getItemAt(int index) { return new ClipData(items[index]); }
+        Uri getUri() { return items[0]; }
+    }
+    static final class Intent {
+        final int flags;
+        final Uri uri;
+        final ClipData clip;
+        Intent(int flags, Uri uri, ClipData clip) { this.flags = flags; this.uri = uri; this.clip = clip; }
+        int getFlags() { return flags; }
+        Uri getData() { return uri; }
+        ClipData getClipData() { return clip; }
+    }
+    static final class R { static final class string { static final int schedule_tone_unavailable = 1; } }
+    static final class Editor {
+        static final int READ_AND_PERSIST = 3;
+        final Activity owner = new Activity();
+        final AlarmTone.Draft draft = new AlarmTone.Draft(AlarmTone.restore(1, null, "fixture"));
+        boolean visible = true;
+        int code, updated, errors;
+        String incomingGrant;
+        AlarmTone.Request request;
+        final java.util.function.BooleanSupplier showsForm = () -> visible;
+        final Runnable refresh = () -> updated++;
+        final java.util.function.IntConsumer failed = resource -> errors++;
+        void begin(int code) { this.code = code; request = draft.request(); }
+$BINDINGS
+    }
+
+    public static void main(String[] ignored) {
+        Uri uri = new Uri(SOURCE);
+        Intent right = new Intent(3, uri, null);
+        Editor editor = new Editor();
+        editor.begin(10);
+        editor.result(9, -1, right);
+        check(editor.request != null && editor.incomingGrant == null);
+        editor.result(10, 0, right);
+        check(editor.updated == 0 && editor.draft.current().mode == AlarmTone.Mode.SYSTEM);
+        editor.result(10, -1, right);
+        check(editor.incomingGrant == null);
+        editor.begin(11);
+        editor.result(11, -1, new Intent(1, uri, null));
+        check(editor.errors == 1 && editor.incomingGrant == null);
+        editor.begin(12);
+        editor.result(12, -1, new Intent(3, uri, new ClipData(uri, uri)));
+        check(editor.errors == 2 && editor.updated == 0);
+        editor.begin(13);
+        editor.result(13, -1, right);
+        check(editor.updated == 1 && SOURCE.equals(editor.incomingGrant));
+        editor.begin(14);
+        editor.visible = false;
+        editor.result(14, -1, new Intent(3, new Uri("content://elsewhere/document/2"), null));
+        check(editor.updated == 1 && SOURCE.equals(editor.draft.current().source));
+        System.out.println("M218 platform result: " + count + " controls passed");
+    }
+}

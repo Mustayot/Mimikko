@@ -25,6 +25,8 @@ class ScheduleFormTest(unittest.TestCase):
 
         methods = "\n\n".join(method(name) for name in
             ("refresh", "datePicker", "timePicker", "showPicker", "save", "setControls", "completed", "fail"))
+        live = source[source.index("    private boolean liveForm()"):].split("\n    }", 1)[0] + "\n    }"
+        methods += "\n\n" + live
         template = HARNESS.read_text(encoding="utf-8")
         names = sorted(set(re.findall(r"R\.string\.(\w+)", methods + template)))
         values = " ".join(f"static final int {name}={i};" for i, name in enumerate(names, 1))
@@ -35,7 +37,7 @@ class ScheduleFormTest(unittest.TestCase):
             probe.write_text(code, encoding="utf-8")
             compiler = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            actual = [JAVA / f"{name}.java" for name in ("ScheduleDraft", "Roster", "Recurrence", "Reminder")]
+            actual = [JAVA / f"{name}.java" for name in ("ScheduleDraft", "Roster", "Recurrence", "Reminder", "AlarmTone")]
             compiled = subprocess.run(compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
                                       "-d", d, probe] + actual, capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)

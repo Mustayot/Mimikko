@@ -33,6 +33,9 @@ final class AlarmScreen {
     private boolean resolved;
     private long reads;
     private Reminder entry;
+    private AlarmTone tone;
+    private boolean windowFocused;
+    private final AlarmTonePlayback signal;
     private Runnable pendingCompletion;
 
     AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
@@ -44,6 +47,7 @@ final class AlarmScreen {
         this.journal = journal;
         this.target = target;
         this.worker = worker;
+        signal = new AlarmTonePlayback(owner);
         View surface = owner.getLayoutInflater().inflate(R.layout.planner_alarm_alert, host, false);
         type = surface.findViewById(R.id.alarm_alert_type);
         label = surface.findViewById(R.id.alarm_alert_label);
@@ -74,6 +78,8 @@ final class AlarmScreen {
     void pause() {
         visible = false;
         entry = null;
+        tone = null;
+        signal.stop();
         reads++;
         hideDetails();
     }
@@ -87,20 +93,55 @@ final class AlarmScreen {
         final long generation = ++reads;
         worker.execute(() -> {
             Reminder found = null;
+            AlarmTone selected = null;
             boolean failed = false;
             try {
                 found = target.find(journal.entries());
+                if (found != null) selected = journal.alertTone(target);
             } catch (RuntimeException unavailable) {
                 failed = true;
             }
             Reminder current = found;
+            AlarmTone setting = selected;
             boolean error = failed;
             main.post(() -> {
                 if (!visible || busy || resolved || generation != reads || owner.isFinishing()) return;
                 if (current == null) showStatus(error ? R.string.plan_error : R.string.alarm_alert_unavailable);
-                else show(current);
+                else {
+                    tone = setting;
+                    if (tone == null) signal.stop();
+                    show(current);
+                    offerSignal();
+                }
             });
         });
+    }
+
+    void focusChanged(boolean focused) {
+        windowFocused = focused;
+        if (!focused) signal.stop();
+        else offerSignal();
+    }
+
+    private void offerSignal() {
+        AlarmTone expected = tone;
+        if (expected == null || (expected.mode != AlarmTone.Mode.CUSTOM && expected.mode != AlarmTone.Mode.SYSTEM)
+                || !signalOwner(expected)) return;
+        signal.play(expected, () -> currentSignal(expected), () -> signalOwner(expected), () ->
+                Toast.makeText(owner, R.string.schedule_tone_play_unavailable, Toast.LENGTH_SHORT).show());
+    }
+
+    private boolean signalOwner(AlarmTone expected) {
+        return windowFocused && visible && !busy && !resolved && entry != null && expected.equals(tone)
+                && !owner.isFinishing() && !owner.isDestroyed() && currentSignal(expected);
+    }
+
+    private boolean currentSignal(AlarmTone expected) {
+        try {
+            return expected.equals(journal.alertTone(target));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private void show(Reminder current) {
@@ -131,6 +172,8 @@ final class AlarmScreen {
 
     private void showStatus(int text) {
         entry = null;
+        tone = null;
+        signal.stop();
         type.setText(R.string.plan_title);
         hideDetails();
         status.setText(text);
@@ -140,6 +183,7 @@ final class AlarmScreen {
     private void submit(AlarmAction action) {
         if (!visible || entry == null || busy || resolved) return;
         busy = true;
+        signal.stop();
         snooze.setEnabled(false);
         clear.setEnabled(false);
         worker.execute(() -> {

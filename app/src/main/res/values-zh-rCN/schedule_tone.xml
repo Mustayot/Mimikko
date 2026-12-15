@@ -1,0 +1,13 @@
+<resources>
+    <string name="schedule_tone_heading">提醒</string>
+    <string name="schedule_tone_row">提醒：%1$s</string>
+    <string name="schedule_tone_scope">仅在提醒页面打开时播放，不会更改 Android 通知声音。</string>
+    <string name="schedule_tone_companion_unavailable">助手语音（不可用）</string>
+    <string name="schedule_tone_system">默认铃声</string>
+    <string name="schedule_tone_custom">本地音乐</string>
+    <string name="schedule_tone_vibrate_unavailable">仅震动（不可用）</string>
+    <string name="schedule_tone_unchanged">不播放额外铃声</string>
+    <string name="schedule_tone_choose">去选择</string>
+    <string name="schedule_tone_unavailable">音频不可用，请选择可读取的本地音频文件。</string>
+    <string name="schedule_tone_play_unavailable">无法播放所选铃声。</string>
+</resources>

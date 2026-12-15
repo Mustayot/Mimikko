@@ -110,14 +110,25 @@ $RESOURCES
         void post(Runnable result) { MAIN.add(result); }
     }
     static class Planner { static class StaleEdit extends IllegalStateException { } }
-    interface Commit { void write(ScheduleDraft.Submit submitted); }
+    static class AlarmToneGrants { static class Unavailable extends RuntimeException { } }
+    static class AlarmToneEditor {
+        AlarmTone chosen = AlarmTone.restore(-1, null, "test.package");
+        String grant;
+        boolean pending;
+        AlarmTone current() { return chosen; }
+        String incomingGrant() { return grant; }
+        boolean waiting() { return pending; }
+        static int label(AlarmTone.Mode mode) { return mode.code; }
+    }
+    interface Commit { void write(ScheduleDraft.Submit submitted, AlarmTone tone, String grant); }
 
     static class Form extends AlertDialog {
-        enum Result { SAVED, STALE, ZONE_CHANGED, UNCONFIRMED }
+        enum Result { SAVED, STALE, ZONE_CHANGED, TONE_UNAVAILABLE, UNCONFIRMED }
         final Activity owner = new Activity();
         final ScheduleDraft draft = new ScheduleDraft(Roster.Template.CUSTOM, "", ZonedDateTime.now(), Recurrence.EVERY_DAY);
         final EditText title = new EditText();
-        final Button time = new Button(), date = new Button();
+        final Button time = new Button(), date = new Button(), tone = new Button();
+        final AlarmToneEditor toneEditor = new AlarmToneEditor();
         final RadioButton once = new RadioButton(), recurring = new RadioButton();
         final WeekStrip week = new WeekStrip();
         final TextView error = new TextView();
@@ -128,10 +139,15 @@ $RESOURCES
         int writes;
         Result rejected;
         ScheduleDraft.Submit stored;
-        final Commit commit = selected -> {
+        AlarmTone storedTone;
+        String storedGrant;
+        final Commit commit = (selected, choice, grant) -> {
             writes++;
             if (rejected == Result.STALE) throw new Planner.StaleEdit();
             if (rejected == Result.UNCONFIRMED) throw new IllegalStateException("unknown");
+            if (rejected == Result.TONE_UNAVAILABLE) throw new AlarmToneGrants.Unavailable();
+            storedTone = choice;
+            storedGrant = grant;
             stored = selected;
         };
         Form() { showing = true; }
@@ -201,6 +217,27 @@ $HANDLERS
             check(error.terminal && error.cancel.enabled && error.queue.isEmpty() && error.writes == 1,
                     "failed or unconfirmed commit could be retried against old form");
         }
+        Form audio = new Form();
+        String document = "content://media.documents/document/audio%3A7";
+        audio.title.label = "Audio";
+        audio.toneEditor.pending = true;
+        audio.save();
+        check(audio.queue.isEmpty() && audio.writes == 0, "pending picker cannot save");
+        audio.toneEditor.pending = false;
+        audio.toneEditor.chosen = AlarmTone.custom(document, "test.package");
+        audio.toneEditor.grant = document;
+        audio.rejected = Form.Result.TONE_UNAVAILABLE;
+        audio.save();
+        audio.drain();
+        check(audio.showing && audio.accept.enabled && audio.storedTone == null
+                && audio.error.text.equals(R.string.schedule_tone_unavailable), "grant failure must preserve the form");
+        audio.rejected = null;
+        audio.save();
+        audio.toneEditor.chosen = AlarmTone.restore(1, null, "test.package");
+        audio.toneEditor.grant = null;
+        audio.drain();
+        check(audio.storedTone.mode == AlarmTone.Mode.CUSTOM && document.equals(audio.storedGrant),
+                "worker did not receive the exact signal and grant snapshot from Save");
         System.out.println("Schedule editor: " + assertions + " host controls passed");
     }
 }

@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
@@ -31,24 +32,25 @@ import java.util.concurrent.Executors;
 /** M221 title, time and recurrence in one private form, with one explicit save. */
 final class ScheduleEditor extends AlertDialog {
     interface Commit {
-        void write(ScheduleDraft.Submit selected);
+        void write(ScheduleDraft.Submit selected, AlarmTone tone, String incomingGrant);
     }
 
-    private enum Result { SAVED, STALE, ZONE_CHANGED, UNCONFIRMED }
+    private enum Result { SAVED, STALE, ZONE_CHANGED, TONE_UNAVAILABLE, UNCONFIRMED }
 
     private static final Executor STORAGE = Executors.newSingleThreadExecutor();
     private final Activity owner;
     private final ScheduleDraft draft;
     private final Commit commit;
     private final EditText title;
-    private final Button date, time;
+    private final Button date, time, tone;
+    private final AlarmToneEditor toneEditor;
     private final RadioButton once, recurring;
     private final WeekStrip week;
     private final TextView error;
     private AlertDialog picker;
     private boolean saving, terminal;
 
-    ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, Commit commit) {
+    ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone, Commit commit) {
         super(owner);
         this.owner = owner;
         this.draft = draft;
@@ -94,6 +96,12 @@ final class ScheduleEditor extends AlertDialog {
         body.addView(date);
         week = new WeekStrip(owner, draft.defaultWeek);
         body.addView(week);
+        toneEditor = new AlarmToneEditor(owner, initialTone, this::liveForm, this::refresh, this::fail);
+        tone = field(() -> toneEditor.open(this::showPicker));
+        body.addView(tone);
+        TextView signalNote = new TextView(owner);
+        signalNote.setText(R.string.schedule_tone_scope);
+        body.addView(signalNote);
         error = new TextView(owner);
         error.setVisibility(View.GONE);
         error.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -139,7 +147,17 @@ final class ScheduleEditor extends AlertDialog {
         date.setText(owner.getString(R.string.schedule_form_date, draft.date().toString()));
         time.setText(owner.getString(R.string.schedule_form_time,
                 draft.time().format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))));
+        tone.setText(owner.getString(R.string.schedule_tone_row,
+                owner.getString(AlarmToneEditor.label(toneEditor.current().mode))));
         error.setVisibility(View.GONE);
+    }
+
+    private boolean liveForm() {
+        return !saving && !terminal && isShowing() && !owner.isFinishing() && !owner.isDestroyed();
+    }
+
+    void toneResult(int request, int result, Intent data) {
+        toneEditor.result(request, result, data);
     }
 
     private void timePicker() {
@@ -178,11 +196,12 @@ final class ScheduleEditor extends AlertDialog {
 
     @Override protected void onStop() {
         if (picker != null) picker.dismiss();
+        toneEditor.retire();
         super.onStop();
     }
 
     private void save() {
-        if (!isShowing() || saving || terminal || picker != null || owner.isFinishing() || owner.isDestroyed()) return;
+        if (!liveForm() || picker != null || toneEditor.waiting()) return;
         ZonedDateTime now = ZonedDateTime.now();
         ScheduleDraft.Submit selected;
         try {
@@ -205,6 +224,8 @@ final class ScheduleEditor extends AlertDialog {
             }
             return;
         }
+        AlarmTone chosenTone = toneEditor.current();
+        String incomingGrant = toneEditor.incomingGrant();
         saving = true;
         setCancelable(false);
         setControls(false);
@@ -216,9 +237,11 @@ final class ScheduleEditor extends AlertDialog {
                 if (!now.getZone().equals(ZoneId.systemDefault())) {
                     result = Result.ZONE_CHANGED;
                 } else {
-                    commit.write(selected);
+                    commit.write(selected, chosenTone, incomingGrant);
                     result = Result.SAVED;
                 }
+            } catch (AlarmToneGrants.Unavailable cannotRead) {
+                result = Result.TONE_UNAVAILABLE;
             } catch (Planner.StaleEdit changed) {
                 result = Result.STALE;
             } catch (RuntimeException unavailable) {
@@ -235,6 +258,7 @@ final class ScheduleEditor extends AlertDialog {
         recurring.setEnabled(enabled);
         date.setEnabled(enabled);
         time.setEnabled(enabled);
+        tone.setEnabled(enabled);
         for (int i = 0; i < week.getChildCount(); i++) week.getChildAt(i).setEnabled(enabled);
         getButton(BUTTON_POSITIVE).setEnabled(enabled);
     }
@@ -248,9 +272,10 @@ final class ScheduleEditor extends AlertDialog {
         saving = false;
         setCancelable(true);
         getButton(BUTTON_NEGATIVE).setEnabled(true);
-        if (result == Result.ZONE_CHANGED) {
+        if (result == Result.ZONE_CHANGED || result == Result.TONE_UNAVAILABLE) {
             setControls(true);
-            fail(R.string.schedule_form_zone_changed);
+            fail(result == Result.ZONE_CHANGED
+                    ? R.string.schedule_form_zone_changed : R.string.schedule_tone_unavailable);
         } else {
             // A failed acknowledgement is not permission to retry a possibly saved new row.
             terminal = true;

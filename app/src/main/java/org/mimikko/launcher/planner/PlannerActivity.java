@@ -120,6 +120,17 @@ public final class PlannerActivity extends Activity {
         super.onPause();
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (alarmScreen != null) alarmScreen.focusChanged(hasFocus);
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        ScheduleEditor current = scheduleEditor;
+        if (current != null) current.toneResult(request, result, data);
+    }
+
     @Override protected void onDestroy() {
         if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
@@ -286,10 +297,16 @@ public final class PlannerActivity extends Activity {
         int week = item == null ? type == null ? 0 : type.week : item.week;
         ZonedDateTime time = Instant.ofEpochMilli(suggested).atZone(ZoneId.systemDefault());
         ScheduleDraft draft = new ScheduleDraft(type, initial, time, week);
-        ScheduleEditor editor = new ScheduleEditor(this, TYPES[kind.ordinal()], draft, selected -> {
-            if (type == null) planner.save(item, kind, selected.label, selected.time, false);
-            else planner.saveTask(item, type, selected.label, selected.time, selected.weekdays);
-        });
+        AlarmTone initialTone;
+        try {
+            initialTone = planner.tone(item);
+        } catch (RuntimeException staleOrUnavailable) {
+            Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        ScheduleEditor editor = new ScheduleEditor(this, TYPES[kind.ordinal()], draft, initialTone,
+                (selected, tone, incomingGrant) -> planner.saveWithTone(item, kind, type, selected.label,
+                        selected.time, selected.weekdays, tone, incomingGrant));
         scheduleEditor = editor;
         editor.setOnDismissListener(closed -> {
             if (scheduleEditor == closed) scheduleEditor = null;

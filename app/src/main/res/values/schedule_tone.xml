@@ -1,0 +1,13 @@
+<resources>
+    <string name="schedule_tone_heading">Reminder sound</string>
+    <string name="schedule_tone_row">Reminder sound: %1$s</string>
+    <string name="schedule_tone_scope">Only plays in the open reminder screen. Android notification sound is unchanged.</string>
+    <string name="schedule_tone_companion_unavailable">Assistant voice (unavailable)</string>
+    <string name="schedule_tone_system">Default alarm sound</string>
+    <string name="schedule_tone_custom">Local music</string>
+    <string name="schedule_tone_vibrate_unavailable">Vibrate only (unavailable)</string>
+    <string name="schedule_tone_unchanged">No additional sound</string>
+    <string name="schedule_tone_choose">Choose</string>
+    <string name="schedule_tone_unavailable">Audio unavailable. Choose a readable local audio file.</string>
+    <string name="schedule_tone_play_unavailable">The selected sound could not play.</string>
+</resources>

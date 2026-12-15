@@ -213,7 +213,7 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
             "System.currentTimeMillis()", "scheduleClock"))
         probe = probe.replace("$INTENT", method(activity, "alertIntent"))
         actual = [JAVA / f"{name}.java" for name in
-                  ("AlarmScreen", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
+                  ("AlarmScreen", "AlarmTone", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
                    "Recurrence", "ScheduleDraft")]
         sources = probe + "\n".join(path.read_text(encoding="utf-8") for path in actual)
         resource = "package com.android.launcher3; public class R {"

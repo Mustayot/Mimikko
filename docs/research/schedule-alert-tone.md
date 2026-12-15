@@ -27,18 +27,65 @@ change when Android schedules or delivers a notification.
   notification channel, lock-screen behavior and companion assets remain
   outside this batch.
 
-## Checkpoint: private mode and picker ownership
+## Candidate journey
 
-[AlarmTone](../../app/src/main/java/org/mimikko/launcher/planner/AlarmTone.java)
-retains the four source identities without guessing a signal for records
-that did not choose one. A missing or invalid custom source is unavailable,
-never permission to choose a different sound. Single data/clip results must
-agree, use a bounded external content URI, and cannot select an own-app or
-another Android user's authority. An editor must own the one consumable
-selection request before a choice can stage. Closing or replacing the owner
-retires its request. Nothing in this checkpoint requests a permission,
-writes a reminder, mounts a new UI, or plays audio.
+**PROVISIONAL #14/#33.** Planner and Duty Roster share the sound row in
+their M220/M221 form. The four original modes stay in source order.
+Unavailable companion voice and vibration-only are explicit. **No
+additional sound** preserves the existing notification behavior. The
+ordinary accessible dialog is not the original wheel.
 
-`python3 -B tests/analysis/run-alarm-tone-probe.py` exercises the pure
-production mode and result contracts on a JVM. Android, actual audio and
-paired official 2.7.6 remain **NOT_RUN**.
+Default alarm sound stages Android's configured alarm tone. **Local
+music** opens a single system audio document picker with a local-only
+request; its provider owns the actual document surface. Only a
+single consistent explicit external content URI with a read and
+persistable grant can stage. Back, cancel, wrong request codes,
+duplicates and retired owners cannot overwrite a selection. Picking
+does not commit. An Activity recreation may abandon an in-flight
+picker result; it cannot move it to another draft.
+
+Save writes the time, recurrence and chosen mode in a single SQLite
+row for the exact generation. The v8 migration leaves old rows
+unchanged. A custom document read grant is acquired only on Save,
+and failure leaves the editor open. A private Planner-only ownership
+journal retires unused grants after replacement/deletion or a stopped
+process between acquisition and Save. Two tasks can share a source.
+The app stores no document bytes, filenames or write permission.
+
+An explicitly opened and focused M222 screen can use the selected
+foreground signal once, with a 30-second cap. The exact alert
+generation and current custom read grant are checked before loading;
+a stale, no-longer-focused or paused screen cannot begin a sound.
+Clear and Delay stop the screen signal. A lost source is unavailable,
+never replaced with another audio file. Only bounded work prepares
+audio and cancellation is cooperative. Android notification sound,
+posting, scheduling, and the existing exact-generation action
+transactions are unchanged. This is not background ringing, native
+lock-screen wake, companion voice or vibration restoration.
+
+## Evidence and next comparison
+
+The pinned [official 2.7.6 APK](classic-reference.md#reference-pins)
+matches SHA-256 `3f556a60d6298db063e6fab71b661fd58ae9f96e6a94be515ed6771a0ab64f1e`.
+Its classes2 DEX contains all four original route/type descriptors.
+AAPT2 identifies layouts `a6` (audio picker), `be` (schedule edit),
+`a3` (alarm screen) and `lu` (wheel) at the same IDs as L3. The
+official `yb`, `yd`, `zr` and `zz` strings match L3. The [L3 wheel
+initialization](../../archived/decoded/smali_classes3/def/bkr.smali#L43-L53)
+establishes the four Chinese labels. This is static evidence.
+
+The [ownership/result probes](../../tests/analysis/run-alarm-tone-probe.py),
+[SQLite controls](../../tests/ci/test_alarm_tone_storage.py), and existing
+[M221](../../tests/ci/test_schedule_form.py) and [M222](../../tests/ci/test_planner_alarm_journey.py)
+host regressions cover local round trip, cancel, stale/double results,
+Save snapshot, shared permissions and exact-generation foreground
+ownership. Scoped API 35 and AAPT2 checks are not an installed run.
+Android documents, audible playback, vibration, lock-screen and paired
+official behavior remain **NOT_RUN**.
+
+On a disposable offline device, choose a short synthetic audio document,
+Back once from the picker and once from the form, then choose and Save.
+Cold-reopen the task. When a current synthetic reminder becomes due,
+open M222 and verify that losing focus, Clear and Delay stop the added
+signal. Repeat for a shared/revoked source. Check the Android notice
+independently and do not use real personal audio.

@@ -33,6 +33,8 @@ $RESULT
     final NotificationManager notifications = new NotificationManager();
     static final String CHANNEL = "planner";
     final List<Reminder> rows = new ArrayList<>();
+    AlarmTone setting;
+    AlarmTone alertTone(AlarmTarget target) { return target.find(rows) == null ? null : setting; }
     int writes, clears;
     long scheduleClock;
     boolean deny, failClose;
@@ -70,6 +72,26 @@ $RESULT
 $PLANNER
 
 $SAVE_TASK
+}
+
+// The actual AlarmScreen owns eligibility; only playback is synthetic.
+final class AlarmTonePlayback {
+    static int starts;
+    static java.util.function.BooleanSupplier prepared;
+    static boolean playing;
+    private boolean attempted;
+    AlarmTonePlayback(Activity owner) { }
+    void play(AlarmTone tone, java.util.function.BooleanSupplier generation,
+            java.util.function.BooleanSupplier ownership, Runnable failed) {
+        if (attempted) return;
+        attempted = true;
+        prepared = () -> generation.getAsBoolean() && ownership.getAsBoolean();
+    }
+    static void ready() {
+        if (prepared != null && prepared.getAsBoolean()) { starts++; playing = true; }
+        prepared = null;
+    }
+    void stop() { playing = false; }
 }
 
 final class PlannerActivity extends Activity {
@@ -317,10 +339,36 @@ public final class PlannerAlarmProbe {
         }
     }
 
+    private static void signalOwner() {
+        Reminder item = alert(13, 4, false);
+        Stage stage = new Stage(item);
+        stage.planner.setting = AlarmTone.restore(1, null, "test.package");
+        stage.screen.resume();
+        stage.drain();
+        check(AlarmTonePlayback.prepared == null, "unfocused alert requested a sound");
+        stage.screen.focusChanged(true);
+        check(AlarmTonePlayback.prepared != null, "focused exact alert did not request its sound");
+        AlarmTonePlayback.ready();
+        check(AlarmTonePlayback.starts == 1 && AlarmTonePlayback.playing, "focused exact alert could not start");
+        stage.screen.pause();
+        check(!AlarmTonePlayback.playing, "paused alert retained its sound");
+        Stage lost = new Stage(item);
+        lost.planner.setting = AlarmTone.restore(1, null, "test.package");
+        lost.screen.focusChanged(true);
+        lost.screen.resume();
+        lost.drain();
+        check(AlarmTonePlayback.prepared != null, "owned sound was not staged");
+        lost.planner.rows.clear();
+        AlarmTonePlayback.ready();
+        check(AlarmTonePlayback.starts == 1, "a replaced alert generation started a late sound");
+        lost.screen.pause();
+    }
+
     public static void main(String[] args) {
         notices();
         clearAndBack();
         snooze();
+        signalOwner();
         stale();
         pausedCompletion();
         scheduleWallClockSurvivesMissedGap();

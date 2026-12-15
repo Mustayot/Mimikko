@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="desktop_service_art">false</bool>
+    <item type="id" name="desktop_profile" />
+    <item type="drawable" name="desktop_service_mine">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_store">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_sign">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_skin">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_news">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_wallpaper">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_bangumi">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_schedule">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_games">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_avatar">@android:color/transparent</item>
+</resources>

@@ -4,7 +4,8 @@ import java.security.MessageDigest
 
 def frozen = { String path, String digest ->
     def input = rootProject.file('archived/decoded/res/' + path)
-    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 4096) {
+    def maxBytes = path == 'drawable-xxhdpi/to.png' ? 4154 : 4096
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > maxBytes) {
         throw new GradleException('Original layout control resource unavailable: ' + path)
     }
     byte[] data = input.bytes
@@ -58,18 +59,33 @@ new File(drawables, 'layout_source_next.xml').bytes = arrow
 if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
     def search = frozen('drawable/gr.xml', 'e14b1f60f55657216512cf856967f8187b5138a426e7280b3f035ac61910853e')
     new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
-    [
+    // d3 panel actions, h1 quick menu and j9 drawer controls.
+    def icons = [
+        desktop_service_mine: ['es', '919728e676154d344d707613c19885c1d3c676de838e173dacf3ef99fecd8035'],
+        desktop_service_store: ['et', '104ba8a36867cfceaa203134a200db3e9caaeab98c9ec5bc0f968463f32ecf52'],
+        desktop_service_sign: ['eu', 'ff1da894aaf5ec5ace176ef17d8153cd46bfe4b2fca241e031615e7f7078d744'],
+        desktop_service_skin: ['el', '8db309dbea25990ae7a5cbcaa65d6ca70db99ac7f3739fa06c6605eda9c9e070'],
+        desktop_service_news: ['eo', '6bbcd8bcd97c4db38bc00ab44beff2432bd9ee1592850d40f210e2c9e70f3f8a'],
+        desktop_service_wallpaper: ['eq', 'b4dd08155d946b66ee0fe2a99a18a5e14aea5e526b55e8a08b3d42a9bc66a774'],
+        desktop_service_bangumi: ['em', '7aa7219e21f39ec3ac2646193a9ed2a0b26a94cc47ddff1b52a7693a92a62635'],
+        desktop_service_schedule: ['ep', 'b1676808bad83d1880560359c3ac9879f479215dfd1ce907f8421b85b385c4b0'],
+        desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
         desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],
         desktop_batch_folder: ['l3', '509509508c4ebb8583262cd705f853ed5fc4334ea1930be7ae3696021a41a5f5'],
         desktop_batch_confirm: ['go', '173a888debfb51cfb9e29019992afb401f5f702871c18694e2070f19adba68f2'],
         desktop_folder_mark: ['gp', '0499842ed976189a2bf6aec0a99d8b9153db58b20e47f6ca87bc819b26b23031']
-    ].each { name, spec ->
+    ]
+    icons.each { name, spec ->
         new File(drawables, name + '.xml').bytes = frozen('drawable/' + spec[0] + '.xml', spec[1])
     }
+    def images = new File(res, 'drawable-xxhdpi')
+    images.mkdir()
+    new File(images, 'desktop_service_avatar.png').bytes = frozen('drawable-xxhdpi/to.png',
+            'f031730f106534201335a8ddd4fc3193f1af3ac1ee641392aae84791a31c2580')
     def values = new File(res, 'values')
     values.mkdir()
     new File(values, 'drawer-search.xml').text =
             '<resources><bool name="local_drawer_search_art">true</bool>' +
-            '<bool name="desktop_drawer_art">true</bool></resources>'
+            '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool></resources>'
 }
 android.sourceSets.debug.res.srcDir(res)

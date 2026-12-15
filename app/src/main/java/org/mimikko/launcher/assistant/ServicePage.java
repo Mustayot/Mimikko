@@ -1,13 +1,16 @@
 package org.mimikko.launcher.assistant;
 
-import android.content.Context;
+import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.support.v7.widget.GridLayoutManager;
 import android.support.v7.widget.RecyclerView;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -15,14 +18,18 @@ import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.LauncherInfoEditor;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 /** L3 servicepage/a and ServicePageImpl. Provider views are private to this Home binding. */
 final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
+    private static final Executor PROFILE_WRITES = Executors.newSingleThreadExecutor();
     private static final int CUSTOM = -2;
     private final Launcher launcher;
     private final View controls;
@@ -31,11 +38,15 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private final ServiceGrid grid;
     private List<Card> display;
     private ServiceEditor editor;
+    private AlertDialog profile;
+    private boolean disposed;
+    private final boolean originalArt;
     private final MyAssistantRoute myAssistant;
 
     ServicePage(Launcher launcher, View controls, SharedPreferences prefs) {
         this.launcher = launcher;
         this.controls = controls;
+        originalArt = controls.getResources().getBoolean(R.bool.desktop_service_art);
         this.prefs = prefs;
         myAssistant = new MyAssistantRoute(launcher, controls);
         // ath.bJu starts false. Do not infer a later operator switch or import legacy preferences.
@@ -83,15 +94,19 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         if (type == Card.USER.type) {
-            View panel = inflater.inflate(R.layout.service_user, parent, false);
+            FrameLayout panel = (FrameLayout) inflater.inflate(R.layout.service_user, parent, false);
+            // Local identity only; no legacy login, public profile or fabricated account state.
+            TextView identity = panel.findViewById(R.id.service_login);
+            identity.setText(R.string.launcher_info);
+            identity.setOnClickListener(v -> openProfile());
+            if (originalArt) applyPanelArt(panel);
             new ServiceHeading(panel.findViewById(R.id.service_heading));
             panel.findViewById(R.id.service_settings).setOnClickListener(v -> DesktopTools.open(launcher));
             panel.findViewById(R.id.service_sign).setOnClickListener(v -> {
-                View journal = controls.findViewById(R.id.local_calendar);
-                if (journal.isEnabled()) journal.performClick();
+                if (!launcher.openServiceCheckIn()) unavailable(launcher.getText(R.string.service_grid_sign));
             });
             panel.findViewById(R.id.service_mine).setOnClickListener(v -> myAssistant.open());
-            for (int id : new int[]{R.id.service_login, R.id.service_store, R.id.service_skin}) {
+            for (int id : new int[]{R.id.service_store, R.id.service_skin}) {
                 TextView action = panel.findViewById(id);
                 action.setOnClickListener(v -> unavailable(action.getText()));
             }
@@ -118,11 +133,64 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         return new Holder(tile);
     }
 
+    private void openProfile() {
+        if (disposed || profile != null || !controls.isAttachedToWindow()
+                || !controls.hasWindowFocus() || launcher.isDestroyed() || launcher.isFinishing()) return;
+        AlertDialog current = LauncherInfoEditor.open(launcher, PROFILE_WRITES);
+        if (current == null) {
+            unavailable(launcher.getText(R.string.launcher_info));
+            return;
+        }
+        profile = current;
+        current.setOnDismissListener(dialog -> {
+            if (profile == current) profile = null;
+        });
+    }
+
+    /** d3: a 73dp avatar straddles the top edge of the user panel. */
+    private void applyPanelArt(FrameLayout panel) {
+        ImageView avatar = new ImageView(panel.getContext());
+        avatar.setId(R.id.desktop_profile);
+        avatar.setImageResource(R.drawable.desktop_service_avatar);
+        avatar.setContentDescription(launcher.getText(R.string.launcher_info));
+        avatar.setFocusable(true);
+        avatar.setOnClickListener(v -> openProfile());
+        int size = dp(panel, 73);
+        FrameLayout.LayoutParams frame = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START);
+        frame.topMargin = dp(panel, 79);
+        frame.setMarginStart(dp(panel, 29));
+        panel.addView(avatar, frame);
+        decorate(panel.findViewById(R.id.service_mine), R.drawable.desktop_service_mine);
+        decorate(panel.findViewById(R.id.service_store), R.drawable.desktop_service_store);
+        decorate(panel.findViewById(R.id.service_sign), R.drawable.desktop_service_sign);
+        decorate(panel.findViewById(R.id.service_skin), R.drawable.desktop_service_skin);
+    }
+
+    private static void decorate(TextView action, int icon) {
+        action.setCompoundDrawablePadding(dp(action, 4));
+        action.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0);
+    }
+
+    private static int quickIcon(Card card) {
+        switch (card) {
+            case NEWS: return R.drawable.desktop_service_news;
+            case WALLPAPER: return R.drawable.desktop_service_wallpaper;
+            case BANGUMI: return R.drawable.desktop_service_bangumi;
+            case SCHEDULE: return R.drawable.desktop_service_schedule;
+            case GAMES: return R.drawable.desktop_service_games;
+            default: return 0;
+        }
+    }
+
     @Override public void onBindViewHolder(Holder holder, int position) {
         Card card = cardAt(position);
         if (card == null || card == Card.USER) return;
         TextView tile = (TextView) holder.itemView;
         String title = launcher.getString(label(card));
+        if (originalArt) {
+            // Same row type is reused across subtypes; always replace the previous mark.
+            tile.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
+        }
         // Only the all-tasks route has a local task-list destination. Do not reinterpret
         // wallpaper, bangumi or news as a desktop picker, planner or sample feed.
         if ("/schedule/alltasks".equals(card.route)) {
@@ -151,6 +219,9 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     void dispose() {
+        disposed = true;
+        if (profile != null) profile.dismiss();
+        profile = null;
         myAssistant.dispose();
         if (editor != null) editor.dismiss();
         list.setAdapter(null);

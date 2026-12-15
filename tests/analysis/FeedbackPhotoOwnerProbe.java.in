@@ -1,0 +1,99 @@
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+final class FeedbackPhotoOwnerProbe {
+    static class Uri {
+        final String scheme, authority;
+        Uri(String scheme, String authority) { this.scheme = scheme; this.authority = authority; }
+        String getScheme() { return scheme; }
+        String getAuthority() { return authority; }
+    }
+    static class Intent {
+        final Uri data;
+        final ClipData clip;
+        Intent(Uri data, ClipData clip) { this.data = data; this.clip = clip; }
+        Uri getData() { return data; }
+        ClipData getClipData() { return clip; }
+    }
+    static class ClipData {
+        final int count;
+        final Uri uri;
+        ClipData(int count, Uri uri) { this.count = count; this.uri = uri; }
+        int getItemCount() { return count; }
+        ClipData getItemAt(int ignored) { return this; }
+        Uri getUri() { return uri; }
+    }
+    static class CancellationSignal {
+        boolean canceled;
+        void cancel() { canceled = true; }
+    }
+    static class Bitmap {}
+    static class R {
+        static class string { static int feedback_pick_failed; }
+    }
+    static class Parent {
+        void onActivityResult(int request, int result, Intent data) {}
+    }
+    static class PhotoSession {
+        $SINGLE
+    }
+    static class Screen extends Parent {
+        static final int PICK = 207, PHOTO_LIMIT = 5, RESULT_OK = -1;
+        boolean resumed = true, picking, destroyed, finishing;
+        final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
+        Uri pendingPhoto;
+        CancellationSignal read;
+        int failures, attempts;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        String getPackageName() { return "org.mimikko.launcher"; }
+        void displayPhotos() {}
+        void message(int t) { failures++; }
+        void preparePhoto() { if (alive() && pendingPhoto != null) attempts++; }
+        $ROUTES
+    }
+    static void check(boolean good) { if (!good) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        Screen screen = new Screen();
+        Uri local = new Uri("content", "offline.fixture");
+        screen.onActivityResult(207, -1, new Intent(local, null));
+        check(screen.pendingPhoto == null && screen.attempts == 0);
+        screen.picking = true;
+        screen.onActivityResult(207, 0, null);
+        check(!screen.picking && screen.pendingPhoto == null && screen.attempts == 0);
+        for (Intent bad : new Intent[]{null, new Intent(new Uri("file", "local"), null),
+                new Intent(new Uri("content", "org.mimikko.launcher.capture"), null),
+                new Intent(new Uri("content", "10@provider"), null),
+                new Intent(new Uri("content", null), null),
+                new Intent(local, new ClipData(2, local)),
+                new Intent(local, new ClipData(1, new Uri("content", "another.fixture")))}) {
+            screen.picking = true;
+            screen.onActivityResult(207, -1, bad);
+            check(screen.pendingPhoto == null && screen.attempts == 0);
+        }
+        check(screen.failures == 7);
+        screen.resumed = false;
+        screen.picking = true;
+        screen.onActivityResult(207, -1, new Intent(null, new ClipData(1, local)));
+        check(screen.pendingPhoto == local && screen.attempts == 0);
+        screen.resumed = true;
+        screen.preparePhoto();
+        check(screen.attempts == 1);
+        CancellationSignal previous = screen.read = new CancellationSignal();
+        screen.stopRead();
+        check(previous.canceled);
+        screen.acceptPhoto(local, previous, new Bitmap());
+        check(screen.photos.isEmpty());
+        CancellationSignal current = screen.read = new CancellationSignal();
+        screen.resumed = false;
+        screen.acceptPhoto(local, current, new Bitmap());
+        check(screen.photos.isEmpty());
+        screen.resumed = true;
+        screen.acceptPhoto(local, current, new Bitmap());
+        check(screen.photos.size() == 1 && screen.photos.containsKey(local) && screen.read == null);
+        screen.acceptPhoto(local, current, new Bitmap());
+        check(screen.photos.size() == 1);
+    }
+}

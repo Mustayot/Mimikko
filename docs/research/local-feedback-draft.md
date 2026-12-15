@@ -1,0 +1,71 @@
+# Offline feedback draft
+
+**PROVISIONAL #17/#33, M213 → M207 and a local M211-style preview.**
+The original endpoint and history are not used. No login, submission, camera,
+video, contacts, device model, shared cache, photo export or network calls. Only
+text, a type and a module are retained locally when the user keeps the draft.
+
+## Source and verification
+
+- [Original Mine](../../reference/source/com/mimikko/user/function/main/a.java#L120-L133)
+  includes Feedback in its card order and routes to /user/feedback. The [Help
+  toolbar](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpActivity.java#L150-L163)
+  also routes there. M154–M157 depends on original data and web content; this
+  slice connects the real local Mine entry and does not invent a Help corpus.
+- [M207 FeedbackActivity](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L123-L145)
+  initializes Bug, then chooses among Bug, Suggestion and Thoughts. Thoughts
+  hides the module area. [The text watcher](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L427-L435)
+  counts UTF-16 units up to 500.
+  [The presenter](../../reference/source/com/mimikko/user/function/feedback/edit/d.java#L51-L90)
+  defines the ordered 18-module list. Its [attachment branch](../../reference/source/com/mimikko/user/function/feedback/edit/d.java#L94-L153)
+  budgets six cells including the add footer; this offline version accepts at
+  most five stills, in separate single-selection requests. Actual original
+  picker capacities, retries, upload and video behavior are not inferred.
+  [On destruction](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L355-L369)
+  M207 records the draft; the maintained path keeps text on Back or explicit
+  Keep. Discard explicitly deletes the local text draft.
+- [M211 PhotoBrowserActivity](../../reference/source/com/mimikko/user/function/feedback/PhotoBrowserActivity.java)
+  displays a photo in a separate viewer with gesture handling. The local
+  preview is deliberately only a read-only dialog presenting the selected
+  image. It is not a reconstruction of the original remote browser gestures,
+  navigation or access rules, and local M207 preview is an offline adaptation.
+- AAPT2 2.19-12782657 checked both [pinned package
+  digests](classic-reference.md#reference-pins). Ordered typed XML matched
+  across L1 and L3 for aj (draft), b4 (browser), fv/fw (attachment/delete and add
+  footer). The seven selected Chinese entries (si/a88/a89/a8_/a8a/a8b/a8d)
+  matched. This does not establish original reachability without an account.
+  The original contact/order prompts aren't reused.
+
+## Local path and boundary
+
+Open **Mine → Feedback**. The activity is private and screen-secure. The native
+form retains the original type order, count and module choices; Feedback has
+no session dependency. A changed module stages until confirmation. Keeping
+the draft or leaving via Back compares the original text snapshot and performs
+a private commit. Stale drafts cannot replace newer ones. A failed commit
+attempts rollback and reports failure or uncertainty; leaving without writing
+is available after an error. A supplementary character uses two units without
+being split at the limit.
+
+An explicit **Add photo** requests one local document. A mismatched, multiple,
+non-content, same-app or cross-user receipt does not open a file. The actual
+read runs only for the current resumed draft with a cancellation signal; leaving
+the foreground aborts old callbacks. Reuse the
+[bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java)
+and a 768 px preview cap. Thumbnail and photo preview exist only in memory.
+Tap to preview; close keeps it in-session, removal affects only the selected
+preview, and picker cancellation leaves all prior rows unchanged. The original
+photo, URI, permissions and file paths are not retained or changed. A recreated
+screen may restore the text draft but clears photos; no personal identifiers,
+media or provider details are logged.
+
+[Host source and receipt replay](../../tests/ci/test_feedback_draft.py) and
+[draft tests](../../app/src/test/java/com/android/launcher3/FeedbackDraftTest.java)
+cover labels/ownership, limit boundaries, canceled and rejected picker results,
+late reads, cold text, stale draft, rollback and discard. Focused API 35
+compilation and bilingual resource link are separate from installed behavior.
+On a disposable target use throwaway text and generated stills only: walk from
+P9 to Mine, exercise all three types and module cancellation, 499 units plus a
+supplementary character, picker cancel/preview/remove, Back and cold reopen,
+recreate during picker/decode, and confirm discard. The app must never send a
+request or display a server result. Android and paired 2.7.6 are **NOT_RUN**.

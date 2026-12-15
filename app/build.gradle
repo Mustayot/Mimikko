@@ -32,6 +32,11 @@ android {
 
 if (gradle.startParameter.projectProperties.containsKey('localSettingsArt')) {
     apply from: 'local-settings-art.gradle'
+    apply from: 'local-layout-art.gradle'
+}
+
+if (gradle.startParameter.projectProperties.containsKey('localServantProxy')) {
+    apply from: 'local-servant-proxy.gradle'
 }
 
 dependencies {

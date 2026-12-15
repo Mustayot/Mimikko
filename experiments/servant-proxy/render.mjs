@@ -11,8 +11,11 @@ const allowed = {
     talk: '3b41b7aacf3f047699d9c6311b908343aabead331e87659e671ffa769c3e1ca7',
 };
 const args = process.argv.slice(2);
-if (args.length !== 2) throw Error('Usage: node render.mjs <verified-dotlottie-package> <new-scratch-output-directory>');
-const [sdk, output] = args.map(value => path.resolve(value));
+const exportIdle = args[2] === '--idle-sequence';
+if (args.length !== (exportIdle ? 3 : 2)) {
+    throw Error('Usage: node render.mjs <verified-dotlottie-package> <new-output> [--idle-sequence]');
+}
+const [sdk, output] = args.slice(0, 2).map(value => path.resolve(value));
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const target = path.join(fs.realpathSync(path.dirname(output)), path.basename(output));
 if (path.relative(repo, target).split(path.sep)[0] !== '..') throw Error('Use an output outside the repository');
@@ -50,6 +53,7 @@ for (const [name, fingerprint] of Object.entries(allowed)) {
         const frames = Math.floor(player.totalFrames);
         if (frames !== op - ip || frames < 1 || frames > 120) throw Error('Unexpected frame count: ' + name);
         const unique = new Set();
+        const idle = exportIdle && name === "idle" ? [] : null;
         let minimumCoverage = width * height;
         let maximumCoverage = 0;
         for (let index = 0; index < frames; index++) {
@@ -61,6 +65,7 @@ for (const [name, fingerprint] of Object.entries(allowed)) {
             minimumCoverage = Math.min(minimumCoverage, drawn);
             maximumCoverage = Math.max(maximumCoverage, drawn);
             unique.add(hash(pixels));
+            if (idle !== null) idle.push(pixels);
             if (index === 0 || index === Math.floor(frames / 2) || index === frames - 1) {
                 fs.writeFileSync(path.join(target, name + '-' + index + '.rgba'), pixels, { flag: 'wx' });
             }
@@ -68,6 +73,8 @@ for (const [name, fingerprint] of Object.entries(allowed)) {
         if (minimumCoverage === 0 || maximumCoverage === width * height || unique.size < 2) {
             throw Error('Empty, opaque or static animation: ' + name);
         }
+        if (idle !== null) fs.writeFileSync(path.join(target, "idle-sequence.rgba"),
+            Buffer.concat(idle), { flag: "wx" });
         metadata.push({ name, width, height, frames, fps, distinctFrames: unique.size,
             coverage: [minimumCoverage, maximumCoverage], inputSha256: fingerprint });
     } finally {

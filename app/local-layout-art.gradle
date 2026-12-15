@@ -93,6 +93,7 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
         desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],
         desktop_batch_folder: ['l3', '509509508c4ebb8583262cd705f853ed5fc4334ea1930be7ae3696021a41a5f5'],
         desktop_batch_confirm: ['go', '173a888debfb51cfb9e29019992afb401f5f702871c18694e2070f19adba68f2'],
+        desktop_wallpaper_lab_mark: ['ic_launcher_setting_test_28dp', '675132839c50e31a9c83c86a666d514c10c12ce9c8256c71bb47cf24439c9a46'],
         desktop_batch_mode: ['gn', '16abb06a08e8ddf245d4464fba2481450e0253c839db2378f6887fa7771abac2'],
         desktop_folder_mark: ['gp', '0499842ed976189a2bf6aec0a99d8b9153db58b20e47f6ca87bc819b26b23031']
     ]

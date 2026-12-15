@@ -24,6 +24,7 @@ final class WorkspaceOverviewHeader extends FrameLayout {
     private final ViewTreeObserver.OnPreDrawListener refresh = this::update;
     private final LinearLayout normal;
     private final Button home;
+    private final ImageButton help, settings;
     private final ImageView remove;
     private final int[] position = new int[2];
     private ViewTreeObserver observed;
@@ -39,7 +40,7 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         normal = new LinearLayout(context);
         normal.setGravity(Gravity.CENTER_VERTICAL);
 
-        ImageButton help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help_unavailable);
+        help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help_unavailable);
         help.setEnabled(false);
         help.setAlpha(0.55f);
         normal.addView(help, buttonParams());
@@ -55,16 +56,12 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         home.setPadding(dp(10), dp(4), dp(10), dp(4));
         home.setCompoundDrawablesRelativeWithIntrinsicBounds(
                 null, context.getDrawable(R.drawable.desktop_overview_home_mark), null, null);
-        home.setTextColor(new ColorStateList(new int[][]{
-                new int[]{-android.R.attr.state_enabled, -android.R.attr.state_selected},
-                new int[]{android.R.attr.state_selected},
-                new int[0]}, new int[]{0x80ffffff, 0xffffcee3, Color.WHITE}));
         center.addView(home, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER));
         normal.addView(center, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
 
-        ImageButton settings = icon(R.drawable.desktop_bottom_system_mark, R.string.desktop_bottom_system);
+        settings = icon(R.drawable.desktop_bottom_system_mark, R.string.desktop_bottom_system);
         settings.setOnClickListener(view -> openSystemSettings.run());
         normal.addView(settings, buttonParams());
         addView(normal, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -76,6 +73,27 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         remove.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         remove.setVisibility(GONE);
         addView(remove, new LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        setWallpaperDarkMarks(false);
+    }
+
+    void setWallpaperDarkMarks(boolean dark) {
+        // L3 TopMenuBar.dV uses the original light-mode color (#444) over light wallpaper.
+        int foreground = dark ? 0xff444444 : Color.WHITE;
+        ColorStateList text = new ColorStateList(new int[][]{
+                new int[]{-android.R.attr.state_enabled, -android.R.attr.state_selected},
+                new int[]{android.R.attr.state_selected},
+                new int[0]}, new int[]{dark ? 0x80444444 : 0x80ffffff,
+                dark ? foreground : 0xffffcee3, foreground});
+        home.setTextColor(text);
+        home.setCompoundDrawableTintList(dark ? text : null);
+        remove.setImageTintList(dark ? text : null);
+        if (dark) {
+            help.setColorFilter(foreground);
+            settings.setColorFilter(foreground);
+        } else {
+            help.clearColorFilter();
+            settings.clearColorFilter();
+        }
     }
 
     Button homeButton() {

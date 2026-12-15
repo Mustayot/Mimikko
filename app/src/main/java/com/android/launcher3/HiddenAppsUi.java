@@ -9,7 +9,12 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,11 +22,13 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageButton;
+import android.widget.Space;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.allapps.AppInfoComparator;
+import com.android.launcher3.allapps.DrawerColumns;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -281,10 +288,12 @@ final class HiddenAppsUi {
             if (!add.isInTouchMode()) add.requestFocus();
             int shown = surface;
             List<AppInfo> apps = listing(true);
+            HiddenAppPresentation labels = labels();
             if (apps.isEmpty()) info(R.string.hider_empty);
             for (AppInfo app : apps) {
                 String key = exactKey.apply(app);
-                HiddenAppSwipeRow row = new HiddenAppSwipeRow(home, app.title, title(app), icon(app),
+                HiddenAppSwipeRow row = new HiddenAppSwipeRow(home, display(label(app, labels)),
+                        description(app, labels), icon(app),
                         next -> {
                             if (shown != surface || currentRow == next) return;
                             closeRow();
@@ -313,6 +322,14 @@ final class HiddenAppsUi {
 
     private void addApps() {
         guarded(() -> {
+            // Use the manager's measured width. No extra drawer instance or private-app data
+            // enters Launcher3's normal recycler. Narrow or magnified panels keep list rows.
+            float density = home.getResources().getDisplayMetrics().density;
+            int widthDp = (int) (body.getWidth() / density);
+            boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
+            int preferred = DrawerColumns.normalize(prefs.getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
+            int columns = originalArt ? HiddenAppPresentation.pickerColumns(preferred, widthDp,
+                    home.getResources().getConfiguration().fontScale) : 1;
             newSurface();
             int shown = surface;
             Map<String, AppInfo> offered = new LinkedHashMap<>();
@@ -329,29 +346,82 @@ final class HiddenAppsUi {
                     }));
             updateConfirm(confirm, selection);
             if (offered.isEmpty()) info(R.string.menu_empty);
-            offered.forEach((key, app) -> {
-                CheckBox check = new CheckBox(home);
-                check.setText(app.title);
-                check.setContentDescription(title(app));
-                check.setTextColor(0xff666666);
-                check.setTextSize(14);
-                check.setMinHeight(dp(72));
-                check.setPaddingRelative(dp(12), dp(13), dp(12), dp(13));
-                Drawable icon = icon(app);
-                if (icon != null) {
-                    icon.setBounds(0, 0, dp(46), dp(46));
-                    check.setCompoundDrawablesRelative(icon, null, null, null);
-                    check.setCompoundDrawablePadding(dp(16));
-                }
-                check.setOnCheckedChangeListener((v, checked) -> {
+            HiddenAppPresentation labels = labels();
+            LinearLayout row = null;
+            int used = 0;
+            for (Map.Entry<String, AppInfo> option : offered.entrySet()) {
+                String key = option.getKey();
+                AppInfo app = option.getValue();
+                boolean compact = columns > 1 && !labels.needsDetail(app.title);
+                CheckBox check = pickerCell(app, labels, compact);
+                check.setOnCheckedChangeListener((view, checked) -> {
                     if (shown != surface || picker != selection) return;
                     selection.choose(key, checked);
                     updateConfirm(confirm, selection);
                 });
-                body.addView(check);
-                divider();
-            });
+
+                // Same count as the normal drawer where it fits. An ambiguous card spans
+                // one row to keep its exact detail readable instead of truncating a badge.
+                if (!compact) {
+                    finishPickerRow(row, used, columns);
+                    row = null;
+                    used = 0;
+                    body.addView(check);
+                    divider();
+                } else {
+                    if (row == null) {
+                        row = new LinearLayout(home);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        body.addView(row);
+                    }
+                    row.addView(check, new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    if (++used == columns) {
+                        row = null;
+                        used = 0;
+                    }
+                }
+            }
+            finishPickerRow(row, used, columns);
         });
+    }
+
+    private void finishPickerRow(LinearLayout row, int used, int columns) {
+        if (row == null || used == columns) return;
+        Space remainder = new Space(home);
+        row.addView(remainder, new LinearLayout.LayoutParams(0, 0, columns - used));
+    }
+
+    private CheckBox pickerCell(AppInfo app, HiddenAppPresentation labels, boolean compact) {
+        CheckBox check = new CheckBox(home);
+        check.setText(display(label(app, labels)));
+        check.setContentDescription(description(app, labels));
+        check.setTextColor(0xff666666);
+        check.setTextSize(compact ? 12 : 14);
+        check.setMinHeight(dp(compact ? 88 : 72));
+        int inset = dp(compact ? 8 : 12);
+        check.setPaddingRelative(inset, dp(compact ? 8 : 13), inset, dp(compact ? 6 : 13));
+        Drawable icon = icon(app);
+        if (icon != null) {
+            int size = dp(compact ? 40 : 46);
+            icon.setBounds(0, 0, size, size);
+            if (compact) check.setCompoundDrawablesRelative(null, icon, null, null);
+            else check.setCompoundDrawablesRelative(icon, null, null, null);
+            check.setCompoundDrawablePadding(dp(compact ? 5 : 16));
+        }
+        if (compact) {
+            // j8/RadioContainer checks the icon via a separate 16dp marker. Keep CheckBox
+            // as the accessible item and change only its artwork for this isolated build.
+            StateListDrawable marks = new StateListDrawable();
+            marks.addState(new int[]{android.R.attr.state_checked},
+                    home.getDrawable(R.drawable.desktop_hidden_checked));
+            marks.addState(new int[0], home.getDrawable(R.drawable.desktop_hidden_unchecked));
+            check.setButtonDrawable((Drawable) null);
+            check.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+            check.setForeground(new InsetDrawable(marks, dp(4)));
+            check.setForegroundGravity(Gravity.TOP | Gravity.END);
+        }
+        return check;
     }
 
     private static void updateConfirm(View confirm, HiddenAppPicker selection) {
@@ -493,9 +563,43 @@ final class HiddenAppsUi {
         });
     }
 
-    private CharSequence title(AppInfo app) {
-        CharSequence label = app.contentDescription == null ? app.title : app.contentDescription;
-        return label + "\n" + app.componentName.flattenToShortString();
+    private HiddenAppPresentation labels() {
+        HiddenAppPresentation labels = new HiddenAppPresentation();
+        for (AppInfo app : catalog.editable()) {
+            if (available.test(app) && exactKey.apply(app) != null) {
+                labels.add(app.title, app.componentName.flattenToShortString());
+            }
+        }
+        return labels;
+    }
+
+    private CharSequence label(AppInfo app, HiddenAppPresentation labels) {
+        if (app.title == null || app.title.toString().trim().isEmpty()) return detail(app, labels);
+        if (!labels.needsDetail(app.title)) return app.title;
+        return app.title + "\n" + detail(app, labels);
+    }
+
+    private CharSequence display(CharSequence label) {
+        int line = label.toString().indexOf('\n');
+        if (line < 0) return label;
+        SpannableString value = new SpannableString(label);
+        value.setSpan(new RelativeSizeSpan(0.84f), line + 1, value.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return value;
+    }
+
+    private CharSequence description(AppInfo app, HiddenAppPresentation labels) {
+        CharSequence name = app.contentDescription == null ? app.title : app.contentDescription;
+        return name == null || name.length() == 0 ? detail(app, labels)
+                : name + "\n" + detail(app, labels);
+    }
+
+    private String detail(AppInfo app, HiddenAppPresentation labels) {
+        String component = app.componentName.flattenToShortString();
+        return labels.needsProfile(component)
+                ? home.getString(R.string.desktop_hidden_profile, component,
+                        HiddenAppPresentation.profile(exactKey.apply(app)))
+                : component;
     }
 
     private void info(int resource) {

@@ -84,6 +84,11 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
     images.mkdir()
     new File(images, 'desktop_service_avatar.png').bytes = frozen('drawable-xxhdpi/to.png',
             'f031730f106534201335a8ddd4fc3193f1af3ac1ee641392aae84791a31c2580')
+    // j8: the actual selected and unselected marks of the drawer's RadioContainer.
+    new File(images, 'desktop_hidden_checked.png').bytes = frozen('drawable-xxhdpi/wj.png',
+            '086b992125f3863ee8c3209b0223e0d2bdd4332e002536a1cee76a76b83980cc')
+    new File(images, 'desktop_hidden_unchecked.png').bytes = frozen('drawable-xxhdpi/wk.png',
+            'dc0bf7e447cddd9fec7562ebb30624bc8ad8d62628540f37c76fecc65803db48')
     def values = new File(res, 'values')
     values.mkdir()
     new File(values, 'drawer-search.xml').text =

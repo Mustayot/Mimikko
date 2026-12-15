@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="desktop_hidden_profile">%1$s · profile %2$s</string>
     <item type="id" name="desktop_clear_search" />
     <string name="desktop_clear_search">Clear app search</string>
     <item type="id" name="desktop_create_folder" />
     <item type="id" name="desktop_folder_name" />
     <bool name="desktop_drawer_art">false</bool>
+    <item type="drawable" name="desktop_hidden_checked">@android:color/transparent</item>
+    <item type="drawable" name="desktop_hidden_unchecked">@android:color/transparent</item>
     <item type="drawable" name="desktop_hidden_mode">@android:color/transparent</item>
     <item type="drawable" name="desktop_hidden_add">@android:color/transparent</item>
     <item type="drawable" name="desktop_batch_apps">@android:color/transparent</item>

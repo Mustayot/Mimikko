@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -36,14 +37,32 @@ final class HiddenAppSwipeRow extends FrameLayout {
     private ValueAnimator settle;
 
     @SuppressLint("RtlHardcoded") // The L3 wrapper attaches this action on the physical right.
-    HiddenAppSwipeRow(Context context, CharSequence title, Consumer<HiddenAppSwipeRow> claim,
-            Runnable activate, Runnable restore) {
+    HiddenAppSwipeRow(Context context, CharSequence title, CharSequence description, Drawable icon,
+            Consumer<HiddenAppSwipeRow> claim, Runnable activate, Runnable restore) {
         super(context);
         this.claim = claim;
         configuration = ViewConfiguration.get(context);
         actionWidth = getResources().getDimensionPixelSize(R.dimen.hidden_app_action_width);
-        target = new Button(context);
+        target = new Button(context, null, android.R.attr.borderlessButtonStyle);
         target.setText(title);
+        target.setContentDescription(description);
+        target.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        target.setAllCaps(false);
+        target.setTextColor(0xff666666);
+        target.setTextSize(14);
+        float density = getResources().getDisplayMetrics().density;
+        int inset = Math.round(12 * density);
+        int vertical = Math.round(13 * density);
+        target.setPaddingRelative(inset, vertical, inset, vertical);
+        target.setMinHeight(Math.round(72 * density));
+        if (icon != null) {
+            int size = Math.round(46 * density);
+            icon.setBounds(0, 0, size, size);
+            target.setCompoundDrawablesRelative(icon, null, null, null);
+            target.setCompoundDrawablePadding(Math.round(16 * density));
+        }
+        target.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000),
+                new ColorDrawable(Color.WHITE), null));
         target.setOnClickListener(v -> {
             if (open) close();
             else activate.run();

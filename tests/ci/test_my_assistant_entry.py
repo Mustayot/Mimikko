@@ -207,7 +207,11 @@ class MyAssistantEntryTest(unittest.TestCase):
             return source[start.start():end].replace("@Override ", "").replace("    @Override\n", "")
 
         service_methods = "\n\n".join(method(service, name) for name in
-            ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyPanelArt", "quickIcon", "dispose"))
+            ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyPanelArt", "quickIcon",
+             "stopEditor", "clearReturnFocus", "removeFocusObserver", "dispose"))
+        editor_owner = re.search(
+            r"(?ms)^    private final View\.OnAttachStateChangeListener editorOwner = .*?^    };", service)
+        self.assertIsNotNone(editor_owner)
         home_methods = "\n\n".join(method(home, name) for name in
             ("isMuted", "refreshFigureVoice", "onAttachedToWindow", "onDetachedFromWindow", "dispose"))
         assignment = re.search(r"(?m)^        voiceControls = new CompanionVoiceControls\([^;]+;", home)
@@ -219,6 +223,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             fields = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(names))
             resource_classes.append(f"static final class {kind} {{ {fields} }}")
         code = template.replace("$SERVICE", service_methods).replace("$HOME", home_methods)
+        code = code.replace("$EDITOR_OWNER", editor_owner.group())
         code = code.replace("$VOICE_ASSIGNMENT", assignment.group())
         code = code.replace("$RESOURCES", "static final class R { " + " ".join(resource_classes) + " }")
         with tempfile.TemporaryDirectory() as workspace:

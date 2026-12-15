@@ -1,8 +1,6 @@
 package com.android.launcher3;
 
 import android.app.AlertDialog;
-import android.content.Intent;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -12,11 +10,17 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.GridView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Toast;
 import android.widget.TextView;
 
 import com.android.launcher3.HomeMenuGesture.Decision;
+import com.android.launcher3.OldQuickMenu.Picker;
+import com.android.launcher3.OldQuickMenu.Row;
 import com.android.launcher3.ShortcutProjection.Item;
 
 import java.util.Collections;
@@ -26,9 +30,11 @@ import java.util.function.Supplier;
 /** Provisional P6 app surfaces. Use the visible, profile-qualified drawer projection only. */
 final class HomeMenuDialog extends AlertDialog {
     private final Launcher home;
-    private final List<AppInfo> oldApps;
+    private final HomeOldQuickMenu oldMenu;
     private final HomeShortcutPool shortcuts;
     private final GridView grid;
+    private final ScrollView oldScroll;
+    private final LinearLayout oldRows;
     private final TextView empty;
     private final HomeMenuMotion motion;
     private final HomeMenuPreferences prefs;
@@ -38,17 +44,19 @@ final class HomeMenuDialog extends AlertDialog {
     private ViewTreeObserver awaitingLayout;
     private AlertDialog settings;
     private AlertDialog editor;
+    private AlertDialog exchange;
+    private final Button[] exchangeButtons = new Button[OldQuickMenuCatalog.DEFAULTS.size()];
     private HomeMenuVersion version;
     private List<Item<AppInfo>> pinned = Collections.emptyList();
     private Entries entries;
     private boolean closing;
     private boolean captured;
 
-    HomeMenuDialog(Launcher home, List<AppInfo> oldApps, HomeShortcutPool shortcuts,
+    HomeMenuDialog(Launcher home, HomeOldQuickMenu oldMenu, HomeShortcutPool shortcuts,
             Decision direction) {
         super(home);
         this.home = home;
-        this.oldApps = oldApps;
+        this.oldMenu = oldMenu;
         this.shortcuts = shortcuts;
         openedUp = direction == Decision.UP;
         prefs = new HomeMenuPreferences(Utilities.getPrefs(home));
@@ -75,6 +83,11 @@ final class HomeMenuDialog extends AlertDialog {
         empty.setMinHeight(Math.round(56 * home.getResources().getDisplayMetrics().density));
         content.addView(grid, new FrameLayout.LayoutParams(-1, -1));
         content.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        oldScroll = new ScrollView(getContext());
+        oldRows = new LinearLayout(getContext());
+        oldRows.setOrientation(LinearLayout.VERTICAL);
+        oldScroll.addView(oldRows, new ScrollView.LayoutParams(-1, -2));
+        content.addView(oldScroll, new FrameLayout.LayoutParams(-1, -1));
         grid.setEmptyView(empty);
         setView(content);
         bind();
@@ -94,16 +107,28 @@ final class HomeMenuDialog extends AlertDialog {
         boolean sameItems = sameTargets(pinned, newItems);
         pinned = newItems;
         empty.setText(selected == HomeMenuVersion.SHORTCUT ? R.string.shortcut_pool_empty : R.string.menu_empty);
-        if (version != selected || !sameItems) {
-            version = selected;
+        HomeMenuVersion previous = version;
+        version = selected;
+        if (previous != version) {
             setTitle(home.getString(R.string.home_menu_title, home.getString(version.label)));
-            grid.setNumColumns(version.columns);
-            entries = new Entries(oldApps, shortcuts, version == HomeMenuVersion.SHORTCUT,
-                    labels, () -> pinned);
-            grid.setAdapter(entries);
-        } else if (entries.labels != labels) {
-            entries.labels = labels;
-            entries.notifyDataSetChanged();
+        }
+        if (version == HomeMenuVersion.SHORTCUT) {
+            oldScroll.setVisibility(View.GONE);
+            if (previous != version || !sameItems) {
+                grid.setNumColumns(version.columns);
+                entries = new Entries(shortcuts, labels, () -> pinned);
+                grid.setAdapter(entries);
+            } else if (entries.labels != labels) {
+                entries.labels = labels;
+                entries.notifyDataSetChanged();
+            }
+            grid.setVisibility(pinned.isEmpty() ? View.GONE : View.VISIBLE);
+            empty.setVisibility(pinned.isEmpty() ? View.VISIBLE : View.GONE);
+        } else {
+            grid.setVisibility(View.GONE);
+            empty.setVisibility(View.GONE);
+            oldScroll.setVisibility(View.VISIBLE);
+            bindOldRows();
         }
         if (getButton(BUTTON_POSITIVE) != null) {
             getButton(BUTTON_POSITIVE).setVisibility(
@@ -122,13 +147,85 @@ final class HomeMenuDialog extends AlertDialog {
 
     private void openItem(View view, int index) {
         if (index < 0 || closing) return;
-        if (version == HomeMenuVersion.SHORTCUT) {
-            if (index < pinned.size() && shortcuts.launch(view, pinned.get(index))) dismiss();
-        } else if (index < oldApps.size()) {
-            AppInfo item = oldApps.get(index);
-            // Do not modify the intent shared with the drawer.
-            if (home.startActivitySafely(view, new Intent(item.intent), item)) dismiss();
+        if (version == HomeMenuVersion.SHORTCUT
+                && index < pinned.size() && shortcuts.launch(view, pinned.get(index))) dismiss();
+    }
+
+    private void bindOldRows() {
+        oldRows.removeAllViews();
+        for (Row<AppInfo> slot : oldMenu.rows()) {
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            TextView content = new TextView(getContext());
+            oldMenu.bindLabel(content, slot, false);
+            if (slot.available()) {
+                content.setFocusable(true);
+                content.setOnClickListener(view -> {
+                    if (!oldMenuOwns(view) || exchange != null) return;
+                    if (oldMenu.launch(view, slot)) dismiss();
+                    else showOldUnavailable();
+                });
+            }
+            row.addView(content, new LinearLayout.LayoutParams(0, -2, 1));
+            Button replace = new Button(getContext());
+            replace.setText(R.string.desktop_old_menu_exchange);
+            replace.setContentDescription(home.getString(R.string.desktop_old_menu_exchange_slot,
+                    slot.index + 1));
+            replace.setOnClickListener(view -> openOldExchange(slot, view));
+            row.addView(replace, -2, -2);
+            exchangeButtons[slot.index] = replace;
+            oldRows.addView(row, -1, -2);
         }
+    }
+
+    private boolean oldMenuOwns(View child) {
+        return !closing && isShowing() && version == HomeMenuVersion.QUICK
+                && child.isAttachedToWindow() && oldScroll.isShown();
+    }
+
+    private void openOldExchange(Row<AppInfo> slot, View anchor) {
+        if (!oldMenuOwns(anchor) || exchange != null) return;
+        Picker<AppInfo> offer = oldMenu.offer(slot);
+        if (offer == null) {
+            showOldUnavailable();
+            return;
+        }
+        motion.cancel();
+        boolean returnFocus = anchor.hasFocus() && !oldScroll.isInTouchMode();
+        AlertDialog.Builder options = new AlertDialog.Builder(getContext())
+                .setTitle(home.getString(R.string.desktop_old_menu_exchange_title, oldMenu.title(slot)))
+                .setNegativeButton(android.R.string.cancel, null);
+        if (offer.options.isEmpty()) {
+            options.setMessage(R.string.desktop_old_menu_no_choices);
+        } else {
+            CharSequence[] titles = new CharSequence[offer.options.size()];
+            for (int i = 0; i < titles.length; i++) titles[i] = oldMenu.title(offer.options.get(i));
+            options.setItems(titles, (dialog, index) -> {
+                if (dialog != exchange || !oldMenuOwns(anchor)) return;
+                if (oldMenu.exchange(offer, offer.options.get(index))) bindOldRows();
+                else showOldUnavailable();
+            });
+        }
+        AlertDialog picker = options.create();
+        exchange = picker;
+        picker.setOnDismissListener(dialog -> {
+            if (exchange != picker) return;
+            exchange = null;
+            if (!returnFocus || closing || version != HomeMenuVersion.QUICK) return;
+            Button target = exchangeButtons[slot.index];
+            target.post(() -> {
+                View focused = getCurrentFocus();
+                if (exchange == null && oldMenuOwns(target) && exchangeButtons[slot.index] == target
+                        && (focused == null || focused == oldScroll || focused == anchor)) {
+                    target.requestFocus();
+                }
+            });
+        });
+        picker.show();
+    }
+
+    private void showOldUnavailable() {
+        Toast.makeText(home, R.string.desktop_old_menu_unavailable, Toast.LENGTH_SHORT).show();
     }
 
     private boolean openEditor() {
@@ -150,7 +247,7 @@ final class HomeMenuDialog extends AlertDialog {
             stopWaitingForLayout();
             tiles.cancel();
             settings = HomeMenuSettings.open(home, this::bind,
-                    selected -> previewRows(selected, prefs.showsLabels(), oldApps, shortcuts));
+                    selected -> previewRows(selected, prefs.showsLabels(), oldMenu, shortcuts));
         });
     }
 
@@ -181,6 +278,9 @@ final class HomeMenuDialog extends AlertDialog {
         tiles.cancel();
         if (settings != null) settings.dismiss();
         if (editor != null) editor.dismiss();
+        AlertDialog oldExchange = exchange;
+        exchange = null;
+        if (oldExchange != null) oldExchange.dismiss();
         motion.cancel();
         super.onStop();
     }
@@ -201,10 +301,11 @@ final class HomeMenuDialog extends AlertDialog {
             motion.cancel();
             // Never take a scrolling app list's stream. The title remains a dismissal surface.
             int[] location = new int[2];
-            grid.getLocationOnScreen(location);
+            View active = version == HomeMenuVersion.QUICK ? oldScroll : grid;
+            active.getLocationOnScreen(location);
             float y = event.getRawY() - location[1];
-            if (y < 0 || y >= grid.getHeight()
-                    || (!grid.canScrollVertically(-1) && !grid.canScrollVertically(1))) {
+            if (y < 0 || y >= active.getHeight()
+                    || (!active.canScrollVertically(-1) && !active.canScrollVertically(1))) {
                 motion.start(event);
             }
         } else {
@@ -223,54 +324,40 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     static BaseAdapter previewRows(HomeMenuVersion selected, boolean labels,
-            List<AppInfo> oldApps, HomeShortcutPool shortcuts) {
-        boolean shortcut = selected == HomeMenuVersion.SHORTCUT;
-        List<Item<AppInfo>> snapshot = shortcut ? shortcuts.pinned() : Collections.emptyList();
-        return new Entries(oldApps, shortcuts, shortcut, labels, () -> snapshot);
+            HomeOldQuickMenu oldMenu, HomeShortcutPool shortcuts) {
+        if (selected == HomeMenuVersion.QUICK) return oldMenu.previewRows();
+        List<Item<AppInfo>> snapshot = shortcuts.pinned();
+        return new Entries(shortcuts, labels, () -> snapshot);
     }
 
     private static final class Entries extends BaseAdapter {
-        private final List<AppInfo> oldApps;
         private final HomeShortcutPool shortcuts;
-        private final boolean shortcut;
         private final Supplier<List<Item<AppInfo>>> rows;
         private boolean labels;
 
-        Entries(List<AppInfo> oldApps, HomeShortcutPool shortcuts, boolean shortcut,
-                boolean labels, Supplier<List<Item<AppInfo>>> rows) {
-            this.oldApps = oldApps;
+        Entries(HomeShortcutPool shortcuts, boolean labels, Supplier<List<Item<AppInfo>>> rows) {
             this.shortcuts = shortcuts;
-            this.shortcut = shortcut;
             this.labels = labels;
             this.rows = rows;
         }
 
-        @Override public int getCount() { return shortcut ? rows.get().size() : oldApps.size(); }
-        @Override public Object getItem(int index) { return shortcut ? rows.get().get(index) : oldApps.get(index); }
+        @Override public int getCount() { return rows.get().size(); }
+        @Override public Object getItem(int index) { return rows.get().get(index); }
         @Override public long getItemId(int index) { return index; }
 
         @Override public View getView(int index, View recycled, ViewGroup parent) {
             TextView text = recycled == null ? new TextView(parent.getContext()) : (TextView) recycled;
             int gap = Math.round(8 * text.getResources().getDisplayMetrics().density);
-            text.setGravity(shortcut ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+            text.setGravity(Gravity.CENTER);
             text.setPadding(gap, gap, gap, gap);
             text.setMinHeight(6 * gap);
             text.setCompoundDrawablePadding(gap);
-            Drawable icon;
-            if (shortcut) {
-                Item<AppInfo> item = rows.get().get(index);
-                text.setText(labels ? shortcuts.title(item) : null);
-                text.setContentDescription(shortcuts.description(item));
-                icon = shortcuts.icon(item);
-            } else {
-                AppInfo app = oldApps.get(index);
-                text.setText(labels ? app.title : null);
-                text.setContentDescription(app.contentDescription == null ? app.title : app.contentDescription);
-                icon = app.iconBitmap != null ? new BitmapDrawable(text.getResources(), app.iconBitmap)
-                        : text.getContext().getDrawable(android.R.drawable.sym_def_app_icon);
-            }
+            Item<AppInfo> item = rows.get().get(index);
+            text.setText(labels ? shortcuts.title(item) : null);
+            text.setContentDescription(shortcuts.description(item));
+            Drawable icon = shortcuts.icon(item);
             if (icon != null) icon.setBounds(0, 0, gap * 5, gap * 5);
-            text.setCompoundDrawablesRelative(shortcut ? null : icon, shortcut ? icon : null, null, null);
+            text.setCompoundDrawablesRelative(null, icon, null, null);
             return text;
         }
     }

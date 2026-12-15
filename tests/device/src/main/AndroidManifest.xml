@@ -7,6 +7,18 @@
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <activity android:name=".FolderAlpha" android:exported="true" android:label="AA Fixture Alpha">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <activity android:name=".FolderBeta" android:exported="true" android:label="AB Fixture Beta">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
     <activity android:name=".Postcard" android:label="Offline fixture: check once"
         android:enabled="false" android:exported="true" android:noHistory="true"
         android:excludeFromRecents="true" android:stateNotNeeded="true">

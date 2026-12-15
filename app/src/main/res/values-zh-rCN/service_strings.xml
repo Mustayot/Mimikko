@@ -29,6 +29,9 @@
     <string name="service_grid_minus">−</string>
     <string name="service_grid_remove">移除%1$s</string>
     <string name="service_grid_move">调整%1$s的顺序</string>
+    <string name="service_grid_desc_user">兽耳桌面核心设置快捷面板</string>
+    <string name="service_grid_desc_schedule">打开本地执勤表</string>
+    <string name="service_grid_desc_offline">此版本暂不可用</string>
     <string-array name="service_grid_greetings">
         <item>凌晨好</item>
         <item>早上好</item>

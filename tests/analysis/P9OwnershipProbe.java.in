@@ -18,6 +18,19 @@ $RESOURCES
         final Map<Integer, View> children = new HashMap<>();
         final ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(0, 0);
         boolean attached = true, focus = true;
+        final List<OnAttachStateChangeListener> owners = new ArrayList<>();
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { owners.add(listener); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { owners.remove(listener); }
+        void detach() {
+            attached = false;
+            for (OnAttachStateChangeListener owner : new ArrayList<>(owners)) {
+                owner.onViewDetachedFromWindow(this);
+            }
+        }
         int id;
         Consumer<View> click;
         boolean isAttachedToWindow() { return attached; }
@@ -108,6 +121,18 @@ $RESOURCES
         }
     }
     static class ServiceHeading { ServiceHeading(View title) { } }
+    static final class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
+        boolean isAlive() { return true; }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener listener) { listeners.remove(listener); }
+    }
+    static final class ServiceEditor {
+        int dismisses;
+        final Runnable dismissListener;
+        ServiceEditor(Runnable dismissListener) { this.dismissListener = dismissListener; }
+        void dismiss() { dismisses++; dismissListener.run(); }
+    }
     static class Holder {
         final View itemView;
         Holder(View view) { itemView = view; }
@@ -138,14 +163,22 @@ $RESOURCES
         static final int CUSTOM = 0;
         static final Object PROFILE_WRITES = new Object();
         Card card;
-        boolean disposed;
-        AlertDialog editor, profile;
-        Service(boolean originalArt) { this.originalArt = originalArt; }
+        boolean disposed, returnEditorFocus;
+        int returnEditorFocusVersion;
+        ServiceEditor editor;
+        AlertDialog profile;
+        ViewTreeObserver restoreFocusObserver;
+        final ViewTreeObserver.OnWindowFocusChangeListener restoreFocus = ignored -> {};
+$EDITOR_OWNER
+        Service(boolean originalArt) {
+            this.originalArt = originalArt;
+            controls.addOnAttachStateChangeListener(editorOwner);
+        }
         int dp(View v, int n) { return n; }
         void decorate(TextView view, int icon) { }
         Card cardAt(int position) { return card; }
         int label(Card c) { return c.ordinal(); }
-        void customize() { throw new AssertionError("wrong route"); }
+        void customize(View anchor) { throw new AssertionError("wrong route"); }
         void unavailable(CharSequence title) { unavailable.add(title); }
 
 $SERVICE
@@ -286,6 +319,44 @@ $HOME
         }
     }
 
+    private static ServiceEditor mountEditor(Service service, ViewTreeObserver observer) {
+        service.returnEditorFocus = true;
+        service.restoreFocusObserver = observer;
+        observer.listeners.add(service.restoreFocus);
+        ServiceEditor active = new ServiceEditor(() ->
+                check(service.editor == null, "dismiss reached a still-owned editor"));
+        service.editor = active;
+        return active;
+    }
+
+    private static void editorTeardown() {
+        Service service = new Service(false);
+        ViewTreeObserver detachedObserver = new ViewTreeObserver();
+        ServiceEditor detached = mountEditor(service, detachedObserver);
+        int version = service.returnEditorFocusVersion;
+        service.controls.detach();
+        check(!service.disposed && service.editor == null && detached.dismisses == 1,
+                "detaching controls must close only the service editor");
+        check(!service.returnEditorFocus && service.restoreFocusObserver == null
+                && detachedObserver.listeners.isEmpty() && service.returnEditorFocusVersion == version + 1,
+                "detachment retained editor focus restoration");
+
+        service.controls.attached = true;
+        ViewTreeObserver disposedObserver = new ViewTreeObserver();
+        ServiceEditor disposed = mountEditor(service, disposedObserver);
+        service.dispose();
+        check(service.disposed && service.editor == null && disposed.dismisses == 1
+                && detached.dismisses == 1 && service.list.adapter == null,
+                "disposal did not close the exact active editor");
+        check(!service.returnEditorFocus && service.restoreFocusObserver == null
+                && disposedObserver.listeners.isEmpty() && service.controls.owners.isEmpty(),
+                "disposed service retained editor observers");
+        version = service.returnEditorFocusVersion;
+        service.controls.detach();
+        check(service.returnEditorFocusVersion == version && disposed.dismisses == 1,
+                "retired editor owner handled a second detach");
+    }
+
     private static void home() {
         Home home = new Home();
         home.onAttachedToWindow();
@@ -306,7 +377,8 @@ $HOME
         home.voiceControls.changed();
         check(home.figure.touch && home.prepares == 2, "live reattach lost latest voice policy");
         home.dispose();
-        check(!home.observer.installed, "dispose did not remove the owned predraw callback");
+        check(!home.observer.installed && !home.voiceControls.connected,
+                "dispose did not remove predraw and disconnect voice before detach");
         home.onDetachedFromWindow();
         home.onAttachedToWindow();
         home.voiceControls.changed();
@@ -316,6 +388,7 @@ $HOME
 
     public static void main(String[] args) {
         service();
+        editorTeardown();
         home();
         System.out.println("P9 ownership: " + checks + " host controls passed");
     }

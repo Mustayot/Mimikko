@@ -9,6 +9,7 @@ import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -40,6 +41,17 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private ServiceEditor editor;
     private AlertDialog profile;
     private boolean disposed;
+    private boolean returnEditorFocus;
+    private int returnEditorFocusVersion;
+    private ViewTreeObserver restoreFocusObserver;
+    private final ViewTreeObserver.OnWindowFocusChangeListener restoreFocus =
+            focused -> { if (focused) requestCustomizeFocus(); };
+    private final View.OnAttachStateChangeListener editorOwner = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View view) {}
+        @Override public void onViewDetachedFromWindow(View view) {
+            stopEditor();
+        }
+    };
     private final boolean originalArt;
     private final MyAssistantRoute myAssistant;
 
@@ -63,6 +75,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         list.setLayoutManager(layout);
         list.addItemDecoration(new Spacing());
         list.setAdapter(this);
+        controls.addOnAttachStateChangeListener(editorOwner);
     }
 
     private Card cardAt(int position) {
@@ -119,7 +132,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             tile.setMinHeight(dp(tile, 48));
             tile.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
             tile.setText(R.string.service_grid_custom);
-            tile.setOnClickListener(v -> customize());
+            tile.setFocusable(true);
+            tile.setOnClickListener(this::customize);
         } else if (type == Card.DAILY.type) {
             // hz.xml front image: StaticRatioRoundImageView truncates width * 0.48.
             tile.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
@@ -171,7 +185,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         action.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0);
     }
 
-    private static int quickIcon(Card card) {
+    static int quickIcon(Card card) {
         switch (card) {
             case NEWS: return R.drawable.desktop_service_news;
             case WALLPAPER: return R.drawable.desktop_service_wallpaper;
@@ -207,23 +221,99 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                 Toast.LENGTH_SHORT).show();
     }
 
-    private void customize() {
-        if (editor != null && editor.isShowing()) return;
-        editor = new ServiceEditor(launcher, grid, () -> {
-            prefs.edit().putString(ServiceGrid.KEY, grid.order()).apply();
-            grid.refreshIfEmpty();
-            display = grid.packed();
-            notifyDataSetChanged();
+    private void customize(View anchor) {
+        if (!editorOwnerReady() || !controls.hasWindowFocus() || editor != null) return;
+        clearReturnFocus();
+        boolean focusAnchor = anchor.hasFocus();
+        ServiceEditor current = new ServiceEditor(launcher, grid, this::publishEdit);
+        editor = current;
+        current.setOnDismissListener(ignored -> {
+            if (editor != current) return;
+            editor = null;
+            if (!focusAnchor || !editorOwnerReady()) return;
+            returnEditorFocus = true;
+            if (controls.hasWindowFocus()) {
+                requestCustomizeFocus();
+            } else {
+                restoreFocusObserver = controls.getViewTreeObserver();
+                restoreFocusObserver.addOnWindowFocusChangeListener(restoreFocus);
+            }
         });
-        editor.show();
+        current.show();
+    }
+
+    private void publishEdit(String encodedOrder) {
+        if (disposed || editor == null || !editor.isShowing() || !controls.isAttachedToWindow()) return;
+        prefs.edit().putString(ServiceGrid.KEY, encodedOrder).apply();
+        display = grid.packed();
+        notifyDataSetChanged();
+    }
+
+    private boolean editorOwnerReady() {
+        return !disposed && controls.isAttachedToWindow() && controls.isShown()
+                && launcher.isOnCustomContent() && !launcher.isDestroyed() && !launcher.isFinishing()
+                && launcher.getWorkspace().getCurrentPage() == launcher.getWorkspace().getNextPage();
+    }
+
+    private void requestCustomizeFocus() {
+        removeFocusObserver();
+        int version = returnEditorFocusVersion;
+        list.post(() -> {
+            if (version != returnEditorFocusVersion) return;
+            if (!returnEditorFocus || !editorOwnerReady() || editor != null || !controls.hasWindowFocus()) {
+                clearReturnFocus();
+                return;
+            }
+            int custom = display.size();
+            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(custom);
+            if (holder != null && holder.getItemViewType() == CUSTOM) {
+                if (holder.itemView.requestFocus()) clearReturnFocus();
+            } else {
+                list.scrollToPosition(custom);
+            }
+        });
+    }
+
+    @Override public void onViewAttachedToWindow(Holder holder) {
+        super.onViewAttachedToWindow(holder);
+        if (returnEditorFocus && holder.getItemViewType() == CUSTOM) {
+            int version = returnEditorFocusVersion;
+            list.post(() -> {
+                if (version == returnEditorFocusVersion && returnEditorFocus && editorOwnerReady() && editor == null && controls.hasWindowFocus()
+                        && holder.itemView.isAttachedToWindow()
+                        && holder.getAdapterPosition() == display.size()
+                        && holder.itemView.requestFocus()) clearReturnFocus();
+            });
+        }
+    }
+
+    private void removeFocusObserver() {
+        if (restoreFocusObserver != null && restoreFocusObserver.isAlive()) {
+            restoreFocusObserver.removeOnWindowFocusChangeListener(restoreFocus);
+        }
+        restoreFocusObserver = null;
+    }
+
+    private void clearReturnFocus() {
+        returnEditorFocus = false;
+        returnEditorFocusVersion++;
+        removeFocusObserver();
+    }
+
+    private void stopEditor() {
+        clearReturnFocus();
+        ServiceEditor previous = editor;
+        editor = null;
+        if (previous != null) previous.dismiss();
     }
 
     void dispose() {
         disposed = true;
+        controls.removeOnAttachStateChangeListener(editorOwner);
+        stopEditor();
         if (profile != null) profile.dismiss();
         profile = null;
         myAssistant.dispose();
-        if (editor != null) editor.dismiss();
         list.setAdapter(null);
     }
 

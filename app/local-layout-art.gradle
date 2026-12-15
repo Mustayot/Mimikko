@@ -63,6 +63,13 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
     new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
     // d3 panel actions, h1 quick menu and j9 drawer controls.
     def icons = [
+        // M147 gy content rows and bo confirmation use these L3 controls.
+        desktop_service_edit_add: ['ed', '5bc132f8caa19c2c0eb4a6549373696b13c727f78b2d4ddad7fb505bf15f323f'],
+        desktop_service_edit_remove: ['ee', 'ffcf84b9020915e4c5d7b08043d8ad90f0e91d4f84fe85919ec5a43e763bca64'],
+        desktop_service_edit_handle: ['ef', '68aa783719968e998938c35aea87a6ba2507bae7516922f16c5a21c20c772e82'],
+        desktop_service_edit_done: ['ek', '1fdc656484c42e51b76671046b154fc3584d4b475fc0f3167ed5a983382c304f'],
+        desktop_service_edit_daily: ['lc', 'f871be90c30455f8eeab0220203903522bcc479a8cffae47acde6fd58598d544'],
+        desktop_service_edit_panel: ['ld', 'd294daa25ec40700f6eaba3d002abe690027e96ec002bd5543d03ac6f71d3ae8'],
         desktop_service_mine: ['es', '919728e676154d344d707613c19885c1d3c676de838e173dacf3ef99fecd8035'],
         desktop_service_store: ['et', '104ba8a36867cfceaa203134a200db3e9caaeab98c9ec5bc0f968463f32ecf52'],
         desktop_service_sign: ['eu', 'ff1da894aaf5ec5ace176ef17d8153cd46bfe4b2fca241e031615e7f7078d744'],
@@ -72,6 +79,18 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
         desktop_service_bangumi: ['em', '7aa7219e21f39ec3ac2646193a9ed2a0b26a94cc47ddff1b52a7693a92a62635'],
         desktop_service_schedule: ['ep', 'b1676808bad83d1880560359c3ac9879f479215dfd1ce907f8421b85b385c4b0'],
         desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
+        // P6 k5/d0, through the original BottomPanelPresenter catalog.
+        // P3 iw uses the original home and page-delete markings.
+        desktop_overview_home_mark: ['gd', '648628bde3a73f222090f9b4ccd7c3cc04d295c0553be27f115d4f33c43a9b8f'],
+        desktop_overview_delete_mark: ['ma', 'c7d3a59b795527c6bf0437fdd6ddc6b4d8c6675680b92e5eaa7324bd181ffe10'],
+        desktop_bottom_widgets_mark: ['fj', 'e8bb0e3631d8c7cfe5988a31de4758c10beae7d4594b9e0c58970af58160d45b'],
+        desktop_bottom_settings_mark: ['ff', 'fc1e4efab3f297e59ef32071e80b8d0a5d75eff006792678edfc43c6aad74475'],
+        desktop_bottom_check_in_mark: ['fi', '25278def087d0d6cc0b11b8b6160cafaa2d3bcf356f811ff955fe82df62901ab'],
+        desktop_bottom_hidden_mark: ['e1', 'a512674b83dbfca110c5cbdc554fd974724ec9323ecf6128a4e74694c5c0f0b9'],
+        desktop_bottom_system_mark: ['lx', 'ca2b6796143fa7370cfa5473635f56268e2b9389e654d15b7751a510cc7a2631'],
+        desktop_bottom_help_mark: ['mb', '3772c42d83e28f609ff4dd9fa464d42ecc996ef1c2d1ea3cb47f96bb48b99919'],
+        desktop_hidden_mode: ['gq', '8c548f31dfa4b86548cd7664a81422dc25ffe642021689cc56916bbb35ae51fc'],
+        desktop_hidden_add: ['d4', '44b053f45a8a17ce63f5ebe8c9d4eefdbeb4a68f452a2c4b40b912a3f816093a'],
         desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],
         desktop_batch_folder: ['l3', '509509508c4ebb8583262cd705f853ed5fc4334ea1930be7ae3696021a41a5f5'],
         desktop_batch_confirm: ['go', '173a888debfb51cfb9e29019992afb401f5f702871c18694e2070f19adba68f2'],
@@ -84,10 +103,15 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
     images.mkdir()
     new File(images, 'desktop_service_avatar.png').bytes = frozen('drawable-xxhdpi/to.png',
             'f031730f106534201335a8ddd4fc3193f1af3ac1ee641392aae84791a31c2580')
+    // j8: the actual selected and unselected marks of the drawer's RadioContainer.
+    new File(images, 'desktop_hidden_checked.png').bytes = frozen('drawable-xxhdpi/wj.png',
+            '086b992125f3863ee8c3209b0223e0d2bdd4332e002536a1cee76a76b83980cc')
+    new File(images, 'desktop_hidden_unchecked.png').bytes = frozen('drawable-xxhdpi/wk.png',
+            'dc0bf7e447cddd9fec7562ebb30624bc8ad8d62628540f37c76fecc65803db48')
     def values = new File(res, 'values')
     values.mkdir()
     new File(values, 'drawer-search.xml').text =
             '<resources><bool name="local_drawer_search_art">true</bool>' +
-            '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool></resources>'
+            '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
 android.sourceSets.debug.res.srcDir(res)

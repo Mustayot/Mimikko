@@ -111,8 +111,12 @@ public final class WorkspaceMenu {
         return visible;
     }
 
-    void showDrawerBatchAdd() {
-        batchAdd.open();
+    void bindDrawerBatch(View container) {
+        batchAdd.bind(container);
+    }
+
+    DrawerBatchAdd drawerBatchAdd() {
+        return batchAdd;
     }
 
     private boolean profileAvailable(UserHandle user) {
@@ -168,7 +172,7 @@ public final class WorkspaceMenu {
     }
 
     void update(List<AppInfo> apps, boolean reset, boolean removed) {
-        dismiss(); // Do not keep stale profile labels or a stale multi-choice snapshot on screen.
+        dismiss(); // Do not keep stale profile labels or a stale inline selection on screen.
         if (reset) {
             catalog.clear();
             bound = true;

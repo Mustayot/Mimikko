@@ -29,9 +29,34 @@ def target = new File(output, 'local-m266/idle.webp')
 if (localBuild.canonicalFile != localBuild || target.canonicalFile != target) {
     throw new GradleException('Local servant preview output cannot use a redirected directory.')
 }
+// Stage only the two exact original voice-proxy status vectors in this same private build.
+def originalVectors = [
+        floating_proxy_voice_off: ['fv', '4d08c8191ff34184e5d0d38fc34751f697c377b2c57a72d35743d7980b8480d8'],
+        floating_proxy_voice_on: ['fw', '5a34a8ebbc29beb0b2177e6c6ccdfddb84d115feed9fbbde7cc669e41886696b'],
+]
+def proxyResources = new File(localBuild, 'generated/local-m266/res')
+def verifiedVectors = [:]
+originalVectors.each { name, spec ->
+    def source = new File(repo, 'archived/decoded/res/drawable/' + spec[0] + '.xml')
+    def destination = new File(proxyResources, 'drawable/' + name + '.xml')
+    if (!source.isFile() || source.absoluteFile != source.canonicalFile || source.length() > 2048
+            || destination.canonicalFile != destination) {
+        throw new GradleException('Missing or redirected local servant voice proxy vector.')
+    }
+    byte[] vector = source.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(vector).encodeHex().toString() != spec[1]) {
+        throw new GradleException('Unexpected local servant voice proxy vector.')
+    }
+    verifiedVectors[destination] = vector
+}
 layout.buildDirectory.set(localBuild)
 target.parentFile.mkdirs()
 target.bytes = webp
+verifiedVectors.each { destination, vector ->
+    destination.parentFile.mkdirs()
+    destination.bytes = vector
+}
+android.sourceSets.debug.res.srcDir(proxyResources)
 def harness = rootProject.file('experiments/servant-proxy/android')
 android.sourceSets.debug.assets.srcDir(output)
 android.sourceSets.debug.java.srcDir(new File(harness, 'java'))

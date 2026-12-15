@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_assistant_settings">Assistant settings</string>
+    <string name="my_assistant_done">Done</string>
+    <string name="my_assistant_back">Back</string>
+</resources>

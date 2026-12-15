@@ -1,6 +1,7 @@
 """Verify existing synthetic Home figure via the ordinary launcher icon on a disposable AVD."""
 
 import argparse
+from enum import Enum
 from io import BytesIO
 from pathlib import Path
 import re
@@ -35,7 +36,8 @@ def bounds(node):
 def owned(root, predicate):
     matches = [node for node in root.iter("node")
                if node.get("package") == PACKAGE and predicate(node)]
-    require(len(matches) <= 1, "Ambiguous fixture control")
+    if len(matches) > 1:
+        raise FixtureEvidenceError(Evidence.SELECTOR, "Ambiguous fixture control")
     return matches[0] if matches else None
 
 
@@ -78,17 +80,68 @@ class FixtureBoundaryError(ValueError):
     """Environment or foreground proof failed; do not run another case."""
 
 
+class Evidence(Enum):
+    DUMP = "ui-dump"
+    IDLE_TIMEOUT = "ui-dump-idle-timeout"
+    NULL_ROOT = "ui-dump-null-root"
+    PULL = "ui-pull"
+    XML = "ui-xml"
+    CLEANUP = "ui-cleanup"
+    FOREGROUND = "ui-foreground"
+    SELECTOR = "selector-ambiguous"
+    SWIPE = "scroll-input"
+
+
+class FixtureEvidenceError(FixtureBoundaryError):
+    def __init__(self, evidence, message=None):
+        super().__init__(message or evidence.value)
+        self.evidence = evidence
+
+
+ADB_ERRORS = (OSError, subprocess.SubprocessError, UnicodeError)
+
+
+def observe(evidence, command, *args):
+    try:
+        return command(*args)
+    except ADB_ERRORS:
+        raise FixtureEvidenceError(evidence) from None
+
+
+def dump_diagnostic(stderr):
+    # Android 9's dump may return without writing XML after either of these exact errors.
+    return {
+        b"ERROR: could not get idle state.": Evidence.IDLE_TIMEOUT,
+        b"ERROR: null root node returned by UiTestAutomationBridge.": Evidence.NULL_ROOT,
+    }.get(stderr.strip()) if isinstance(stderr, bytes) else None
+
+
 class FixtureAVD(Emulator):
+    def dump(self, remote):
+        # Same serial, command, stream capture and deadline as Emulator.run; retain stderr here only.
+        try:
+            result = subprocess.run(["adb", "-s", self.serial, "shell", "uiautomator", "dump", remote],
+                                    capture_output=True, stdin=subprocess.DEVNULL, timeout=60, check=True)
+            result.stdout.decode()
+            return dump_diagnostic(result.stderr)
+        except ADB_ERRORS as error:
+            raise FixtureEvidenceError(dump_diagnostic(getattr(error, "stderr", None))
+                                       or Evidence.DUMP) from None
+
     def ui(self):
         remote = "/data/local/tmp/mimikko-fixture-" + str(time.time_ns()) + ".xml"
         try:
-            self.shell("uiautomator", "dump", remote)
-            root = ET.fromstring(self.run("exec-out", "cat", remote))
+            dump_issue = self.dump(remote)
+            xml = observe(dump_issue or Evidence.PULL, self.run, "exec-out", "cat", remote)
+            try:
+                root = ET.fromstring(xml)
+            except (ET.ParseError, LookupError, ValueError):
+                raise FixtureEvidenceError(dump_issue or Evidence.XML) from None
         finally:
-            self.shell("rm", "-f", remote)
+            observe(Evidence.CLEANUP, self.shell, "rm", "-f", remote)
         if not (root.tag == "hierarchy" and root.get("rotation") == "0"
                 and len(root) == 1 and root[0].get("package") == PACKAGE):
-            raise FixtureBoundaryError("Candidate does not own the foreground")
+            raise FixtureEvidenceError(Evidence.FOREGROUND, "Candidate does not own the foreground")
         return root
 
     def pause(self):
@@ -150,7 +203,8 @@ class Journey:
             if clickable(node):
                 return node
             if attempt != 4:
-                self.device.shell("input", "swipe", "540", "1520", "540", "620", "350")
+                observe(Evidence.SWIPE, self.device.shell,
+                        "input", "swipe", "540", "1520", "540", "620", "350")
                 self.device.pause()
         raise FixtureAssertion("Fixture control not visible")
 
@@ -207,16 +261,43 @@ def verified_device(serial, apk):
     return device
 
 
+def run_missing_renderer(device):
+    try:
+        from companion_missing_renderer import run
+        run(device)
+    except Exception as error:
+        # The adapter hides raw output. Accept only its known synthetic stages as diagnostics.
+        prefix = "Missing-renderer fixture blocked at "
+        known_stages = {
+            "missing-renderer-open-settings", "missing-renderer-omit",
+            "missing-renderer-workspace", "missing-renderer-navigate",
+            "missing-renderer-restore", "missing-renderer-restored-teal",
+        }
+        stage = error.args[0].removeprefix(prefix) if (
+            type(error) is ValueError and len(error.args) == 1
+            and isinstance(error.args[0], str) and error.args[0].startswith(prefix)
+        ) else ""
+        if stage not in known_stages:
+            stage = "execution-or-evidence"
+        print("BLOCKED candidate-only missing-renderer at " + stage, file=sys.stderr)
+        return 2
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", required=True)
     parser.add_argument("--apk", type=Path, required=True)
     parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--case", choices=("companion", "companion-missing-renderer"),
+                        default="companion")
     args = parser.parse_args()
     try:
         device = verified_device(args.serial, args.apk)
         if args.verify_only:
             return 0
+        if args.case == "companion-missing-renderer":
+            return run_missing_renderer(device)
         journey = Journey(device)
     except Exception:
         print("BLOCKED candidate-only companion fixture at isolate-and-verify", file=sys.stderr)
@@ -226,6 +307,10 @@ def main():
     except FixtureAssertion:
         print("BLOCKED candidate-only companion fixture at " + journey.stage, file=sys.stderr)
         return 1
+    except FixtureEvidenceError as error:
+        print("BLOCKED candidate-only companion fixture at " + journey.stage
+              + " (evidence=" + error.evidence.value + ")", file=sys.stderr)
+        return 2
     except Exception:
         # Only explicit functional assertions can authorize the aggregate to continue.
         print("BLOCKED candidate-only companion fixture at " + journey.stage

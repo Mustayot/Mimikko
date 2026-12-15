@@ -87,6 +87,12 @@ Disposition: keep the repaired source local to experiments until the model,
 textures and actions can be validated together. Original Android draw, sound,
 return from another app, cold start and paired 2.7.6 replay are **NOT_RUN**.
 
+## Historical Java geometry result
+
+The [nine-outfit Java check](java-geometry.md) exercises the same staged
+core on actual historical MOCs, all 29 atlas slots and model-space hits.
+It runs on desktop compatibility GL only, not the Android playback path.
+
 ## What unlocks one real variant
 
 See the [first-frame handoff](first-original-frame.md) for the precise

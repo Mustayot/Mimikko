@@ -64,9 +64,10 @@ does not establish a displayed artifact: mesh coverage, GPU sampling and
 composition are separate. Preserve the files as supplied and check alpha
 against the official reference, rather than silently normalizing the
 export. A legacy header and fully decoded atlas are not a successful
-Cubism model update or a real frame. CPU model update and Android were
-**NOT_RUN** for C2.1 and C4.1; see the separate
-[actual desktop C1.2 result](desktop-qualification/README.md).
+Cubism model update or a real frame. The subsequent
+[Java core run](java-geometry.md) updated and drew all nine pairs on a
+desktop host, including C2.1 and C4.1. Android remains **NOT_RUN**.
+The [earlier C1.2 result](desktop-qualification/README.md) used JavaScript.
 
 ## Qualification still open
 
@@ -75,8 +76,7 @@ nor the shared `tap_face` hit proves a selected action row, sleep-state
 transition, authored body/lip timing or a matching recording. The
 [playback handoff](first-original-action.md) still needs the exact eligible
 idle and voiced tap rows with their readable MTN/Ogg/lip bindings and an
-approved disposable Android run. If testing a second visual-only outfit,
-C2.1 is a directly joined choice; C4.1 separately tests the four-atlas
-path. Do not change the default based on either.
+approved disposable Android run. For Android visual-only checks, C2.1 is a
+directly joined choice; C4.1 separately tests the four-atlas path. Do not change the default based on either.
 
 No private asset, digest, access link or operator capture is committed.

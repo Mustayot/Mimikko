@@ -1,0 +1,114 @@
+package com.android.launcher3;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.database.sqlite.SQLiteException;
+
+final class FirstUseDesktopStoreProbe {
+    public static void main(String[] args) {
+        String scenario = args[0];
+        String phase = args[1];
+        boolean cold = "cold".equals(phase) || "stale".equals(phase);
+        boolean fault = "rollback".equals(scenario) && "prepare".equals(phase);
+        Utilities.emptyFlag = !"nonclassic".equals(scenario)
+                && (!"cold".equals(phase) || "rollback".equals(scenario));
+        Context context = new Context();
+        LauncherProvider.provider = new LauncherProvider();
+        try {
+            boolean genuine = "full".equals(scenario) || "zero".equals(scenario)
+                    || "partner".equals(scenario) || "rollback".equals(scenario);
+            if (genuine && "prepare".equals(phase)) {
+                // The separate pinned-provider probe exercises the native creation hook.
+                DesktopGridStore.markFirstCreation(LauncherProvider.provider.mOpenHelper.db);
+            }
+            int requested = DesktopGridStore.startupProfile(context);
+            int expected = 0;
+            if ("explicit".equals(scenario)) expected = 3;
+            if ("rollback".equals(scenario)) expected = ClassicGridProfile.FIRST_USE;
+            if ("full".equals(scenario) || "zero".equals(scenario)) {
+                expected = cold ? 2 : ClassicGridProfile.FIRST_USE;
+            }
+            if ("partner".equals(scenario) && !cold) expected = ClassicGridProfile.FIRST_USE;
+            require(requested == expected, "startup returned " + requested + ", expected " + expected);
+            InvariantDeviceProfile.partner = "partner".equals(scenario);
+            LauncherAppState.profile = new InvariantDeviceProfile(requested);
+            HomeDefaults.zeroMatches = "zero".equals(scenario);
+            if (!cold || "full".equals(scenario)) {
+                try {
+                    new WorkspaceStore(context, LauncherProvider.provider.mOpenHelper)
+                            .prepare(Utilities.emptyFlag);
+                    require(!fault, "profile fault was swallowed");
+                } catch (SQLiteException failure) {
+                    require(fault, "unexpected SQLite failure: " + failure);
+                }
+            }
+            if ((expected == 0 && !"recovery".equals(scenario)) || expected == 3 || cold) {
+                require(HomeDefaults.calls == 0, "established workspace was reseeded");
+            }
+            System.out.println(args[1] + " PASS");
+        } finally {
+            LauncherProvider.provider.mOpenHelper.db.close();
+        }
+    }
+
+    static void require(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+}
+
+// Resource, profile and PackageManager doubles. Allocation, store transactions and SQL are real.
+final class R {
+    static final class array { static final int starter_groups = 1; }
+}
+
+final class LauncherAppState {
+    static InvariantDeviceProfile profile;
+    static InvariantDeviceProfile getIDP(Context ignored) { return profile; }
+}
+
+final class InvariantDeviceProfile {
+    static boolean partner;
+    final int numColumns, numRows, numHotseatIcons, desktopGridId;
+    final boolean persistDesktopGridOnBootstrap;
+    InvariantDeviceProfile(int requested) {
+        ClassicGridProfile selected = ClassicGridProfile.resolveStartupProfile(requested, partner);
+        numColumns = selected == null ? 3 : selected.columns;
+        numRows = selected == null ? 2 : selected.rows;
+        numHotseatIcons = selected == null ? 3 : 5;
+        desktopGridId = selected == null ? 0 : selected.id;
+        persistDesktopGridOnBootstrap = requested == ClassicGridProfile.FIRST_USE && selected != null;
+    }
+    int getAllAppsButtonRank() { return numHotseatIcons / 2; }
+}
+
+final class Utilities {
+    static boolean emptyFlag;
+    static Utilities getPrefs(Context ignored) { return new Utilities(); }
+    boolean getBoolean(String key, boolean fallback) {
+        return LauncherProvider.EMPTY_DATABASE_CREATED.equals(key) ? emptyFlag : fallback;
+    }
+}
+
+final class AppInfo {
+    private final ComponentName component;
+    private AppInfo(ComponentName component) { this.component = component; }
+    static AppInfo makeLaunchIntent(ComponentName component) { return new AppInfo(component); }
+    String toUri(int flags) { return component.flat; }
+}
+
+final class HomeDefaults {
+    static int calls;
+    static boolean zeroMatches;
+    static StarterLayout load(Context ignored, long owner, InvariantDeviceProfile grid) {
+        calls++;
+        java.util.Map<String, Boolean> visible = new java.util.LinkedHashMap<>();
+        if (!zeroMatches) {
+            for (StarterLayout.Role role : StarterLayout.Role.values()) {
+                visible.put("fixture/" + role.name(), true);
+            }
+            for (String[] group : ClassicPresets.GROUPS) visible.put(group[0], false);
+        }
+        return StarterLayout.resolve(owner, grid.numHotseatIcons, grid.getAllAppsButtonRank(),
+                visible, role -> "fixture/" + role.name(), pkg -> null);
+    }
+}

@@ -17,33 +17,110 @@ P4_MARKER = ("// The original P4 table is projected from already frozen Smali on
              "// the explicit local Classic profile. Ordinary builds do not read it.\n")
 
 
+RES_REGISTRATION = "android.sourceSets.debug.res.srcDir(res)"
+P4_INPUT_PREFIX = (
+    "    def source = rootProject.file('archived/decoded/smali/def')\n"
+    "    def inputs = ['zc.smali', 'zd.smali', 'ze.smali', 'zf.smali'].collect { new File(source, it) }\n"
+)
+P4_INPUT_TEST = "    if (inputs.every { it.isFile() && it.canonicalFile == it.absoluteFile }) {"
+
+
+def executable_layout_code(text):
+    # The layout script uses ordinary single/double quoted strings and comments.
+    # Keep offsets so a brace in quoted XML, a comment or an interpolated label
+    # cannot masquerade as the end of a Gradle control block.
+    return re.sub(r'''/\*.*?\*/|//[^\n]*|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"''',
+                  lambda match: re.sub(r"[^\n]", " ", match.group()), text, flags=re.S)
+
+
+def enclosing_braces(code, stop):
+    result = []
+    for match in re.finditer(r"[{}]", code):
+        if match.start() >= stop:
+            break
+        if match.group() == "{":
+            result.append(match.start())
+        else:
+            assert result, "Unbalanced layout block"
+            result.pop()
+    return result
+
+
 def check_pinyin_profile(build, ordinary_values):
     # M309 and P9 use separate Classic-only assets. Neither must be able to
     # satisfy this P4 check, and ordinary must never get a staged asset dir.
     start = P4_MARKER + "if (classic) {\n"
     assert build.count(start) == 1
-    guard, stop, _ = build.split(start, 1)[1].partition("\n}\n")
+    source_start = build.index(start) + len(start)
+    classic_open = source_start - 2
+    assert build.startswith(P4_INPUT_PREFIX + P4_INPUT_TEST, source_start), "P4 must depend only on its inputs"
+    inputs_open = source_start + len(P4_INPUT_PREFIX + P4_INPUT_TEST) - 1
+
+    code = executable_layout_code(build)
+    assert not enclosing_braces(code, classic_open), "P4 optional gate must be top-level"
+    assert code.count(RES_REGISTRATION) == 1
+    assert not enclosing_braces(code, code.index(RES_REGISTRATION)), "Layout resources must be top-level"
+    assert not enclosing_braces(code, len(code)), "Unbalanced layout block"
+
+    guard, stop, _ = build[source_start:].partition("\n}\n")
     assert stop and "def classic = gradle.startParameter.projectProperties['localClassic'] == 'true'" in build
     for token in ("PrepareDrawerPinyin.java", "'p4_original'", "'pinyin.mpy'",
                   '<bool name="drawer_classic_pinyin_source">true</bool>'):
         assert guard.count(token) == 1 and build.count(token) == 1
-    assert "android.sourceSets.debug.assets.srcDir(assets)" in guard
+    asset_registration = "android.sourceSets.debug.assets.srcDir(assets)"
+    assert guard.count(asset_registration) == 1
+    at = source_start + guard.index(asset_registration)
+    assert enclosing_braces(code, at) == [classic_open, inputs_open], "P4 asset staging is nested"
+    assert not any(path in guard for path in (
+        "china_cities.db", "m309_original", "archived/decoded/res/raw/d.json", "p9_original"
+    )), "P4 must not require M309 or P9 assets"
     outside = re.sub(r"(?ms)^if \(classic\) \{\n.*?^}\n", "", build)
     assert "sourceSets.debug.assets" not in outside
     assert '<bool name="drawer_classic_pinyin_source">false</bool>' in ordinary_values
+
+
+
+def check_profile_negative_controls(build, ordinary_values):
+    check_pinyin_profile(build, ordinary_values)
+    mutations = [
+        ("resources inside an optional block",
+         build.replace(RES_REGISTRATION, "if (classic) {\n    " + RES_REGISTRATION + "\n}")),
+    ]
+    for feature, uri in (("M309", "archived/decoded/assets/china_cities.db"),
+                         ("P9", "archived/decoded/res/raw/d.json")):
+        dependency = "rootProject.file('" + uri + "').exists() && "
+        mutations.append((feature + " dependency", build.replace(
+            P4_INPUT_TEST, P4_INPUT_TEST.replace("inputs.every", dependency + "inputs.every"))))
+        # Also guard against moving just asset registration into a second owner.
+        registration = "        android.sourceSets.debug.assets.srcDir(assets)"
+        p4 = build.index(P4_MARKER)
+        left, right = build[:p4], build[p4:]
+        nested = "        if (rootProject.file('" + uri + "').exists()) {\n    " + registration + "\n        }"
+        mutations.append((feature + " nested staging", left + right.replace(registration, nested, 1)))
+    for case, changed in mutations:
+        assert changed != build, "Scope mutation did not run: " + case
+        try:
+            check_pinyin_profile(changed, ordinary_values)
+        except AssertionError:
+            continue
+        raise AssertionError("Scope violation accepted: " + case)
+    print("P4 packaging scope and five negative controls passed")
 
 
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=ROOT / "archived/decoded/smali/def",
                         help="the same exact tracked original Smali files")
+    parser.add_argument("--profile-only", action="store_true", help="check Gradle packaging scopes only")
     args = parser.parse_args()
+    check_profile_negative_controls((ROOT / "app/local-layout-art.gradle").read_text(),
+                                    (ROOT / "app/src/main/res/values/desktop_drawer.xml").read_text())
+    if args.profile_only:
+        return
     reference = args.source.resolve()
     menu = (APP / "WorkspaceMenu.java").read_text()
     assert "ClassicDrawerPinyin.configure(home);" in menu
     assert "home.getAppsView().setApps(catalog.visible());" in menu
-    check_pinyin_profile((ROOT / "app/local-layout-art.gradle").read_text(),
-                         (ROOT / "app/src/main/res/values/desktop_drawer.xml").read_text())
     with tempfile.TemporaryDirectory(prefix="mimikko-p4-source-") as directory:
         work = Path(directory)
         generated = work / "pinyin.mpy"

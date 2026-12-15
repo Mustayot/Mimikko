@@ -22,6 +22,7 @@ final class DesktopGridStore {
     enum Result { APPLIED, UNCHANGED, STALE, BLOCKED }
 
     static final String TABLE = "desktop_grid_v1";
+    private static final String FIRST_CREATION = "desktop_first_creation_v1";
 
     private final WorkspaceStore workspace;
     private final LauncherProvider.DatabaseHelper helper;
@@ -38,6 +39,14 @@ final class DesktopGridStore {
         }
     }
 
+    static int startupProfile(Context context) {
+        DesktopGridStore store = open(context);
+        boolean firstUse = Utilities.getPrefs(context).getBoolean(
+                LauncherProvider.EMPTY_DATABASE_CREATED, false);
+        return ClassicGridProfile.startupId(store.selected(), firstUse,
+                () -> tableExists(store.db, FIRST_CREATION) && store.workspace.isEmpty());
+    }
+
     DesktopGridStore(Context context, LauncherProvider.DatabaseHelper helper) {
         this.helper = helper;
         this.db = helper.getWritableDatabase();
@@ -45,10 +54,11 @@ final class DesktopGridStore {
     }
 
     int selected() {
-        try (Cursor cursor = db.rawQuery(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{TABLE})) {
-            if (!cursor.moveToNext()) return 0;
-        }
+        return selected(db);
+    }
+
+    private static int selected(SQLiteDatabase db) {
+        if (!tableExists(db, TABLE)) return 0;
         try (Cursor cursor = db.rawQuery("SELECT profile FROM " + TABLE + " WHERE id=1", null)) {
             if (!cursor.moveToNext()) return 0;
             int result = cursor.getInt(0);
@@ -85,9 +95,7 @@ final class DesktopGridStore {
                 if (item.dock || item.page <= 0) throw new SQLiteException("Invalid desktop move");
                 move(item);
             }
-            db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE
-                    + " (id INTEGER PRIMARY KEY CHECK(id=1),"
-                    + " profile INTEGER NOT NULL CHECK(profile BETWEEN 1 AND 6))");
+            createProfileTable(db);
             db.execSQL("INSERT OR REPLACE INTO " + TABLE + " (id,profile) VALUES (1,?)",
                     new Object[]{chosen.id});
             if (selected() != chosen.id) throw new SQLiteException("Desktop grid did not persist");
@@ -96,6 +104,36 @@ final class DesktopGridStore {
         } finally {
             db.endTransaction();
         }
+    }
+
+    private static boolean tableExists(SQLiteDatabase db, String table) {
+        try (Cursor cursor = db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{table})) {
+            return cursor.moveToNext();
+        }
+    }
+
+    /** SQLiteOpenHelper calls this only as part of its genuine new-database transaction. */
+    static void markFirstCreation(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE " + FIRST_CREATION + " (marker INTEGER)");
+    }
+
+    static void clearFirstCreation(SQLiteDatabase db) {
+        db.execSQL("DROP TABLE IF EXISTS " + FIRST_CREATION);
+    }
+
+    /** Called only inside the empty-workspace bootstrap transaction. */
+    static void rememberFirstUse(SQLiteDatabase db, int id) {
+        createProfileTable(db);
+        // Do not replace a profile selected by another owner before the bootstrap.
+        db.execSQL("INSERT INTO " + TABLE + " (id,profile) VALUES (1,?)", new Object[]{id});
+        if (selected(db) != id) throw new SQLiteException("First-use desktop grid did not persist");
+    }
+
+    private static void createProfileTable(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS " + TABLE
+                + " (id INTEGER PRIMARY KEY CHECK(id=1),"
+                + " profile INTEGER NOT NULL CHECK(profile BETWEEN 1 AND 6))");
     }
 
     private boolean hasMissingGeometry() {

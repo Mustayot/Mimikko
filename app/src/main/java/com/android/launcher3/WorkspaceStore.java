@@ -94,6 +94,12 @@ final class WorkspaceStore {
                 if (vacancy == null) vacancy = new WorkspaceGrid.Vacancy(addPage(), 0, 0);
                 seed(defaults.system, owner, vacancy.page, vacancy.x, vacancy.y);
             }
+            if (bootstrap && profile.persistDesktopGridOnBootstrap) {
+                DesktopGridStore.rememberFirstUse(db, profile.desktopGridId);
+            }
+            // Consume the native provenance with the successful rows, before the provider
+            // clears its separate preference. A failed seed keeps it for a cold retry.
+            if (firstUse) DesktopGridStore.clearFirstCreation(db);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();
@@ -131,7 +137,7 @@ final class WorkspaceStore {
         db.insertOrThrow(WorkspaceScreens.TABLE_NAME, null, values);
     }
 
-    private boolean isEmpty() {
+    boolean isEmpty() {
         return DatabaseUtils.queryNumEntries(db, WorkspaceScreens.TABLE_NAME) == 0
                 && DatabaseUtils.queryNumEntries(db, Favorites.TABLE_NAME) == 0;
     }

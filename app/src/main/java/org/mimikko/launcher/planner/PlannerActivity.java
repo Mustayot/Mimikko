@@ -3,16 +3,14 @@ package org.mimikko.launcher.planner;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.DatePickerDialog;
-import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.text.InputFilter;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -24,8 +22,9 @@ import android.widget.Toast;
 import com.android.launcher3.R;
 
 import java.text.DateFormat;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
-import java.util.Calendar;
 import java.util.Date;
 
 public final class PlannerActivity extends Activity {
@@ -41,6 +40,8 @@ public final class PlannerActivity extends Activity {
     private RosterView rosterView;
     private NotebookActions actions;
     private NotebookView notebook;
+    private AlarmScreen alarmScreen;
+    private ScheduleEditor scheduleEditor;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
     private final Runnable journalChanged = () -> {
@@ -61,6 +62,16 @@ public final class PlannerActivity extends Activity {
         context.startActivity(new Intent(context, PlannerActivity.class).putExtra(DUTY_ROSTER, true));
     }
 
+    static Intent alertIntent(Context context, Reminder item) {
+        AlarmTarget target = new AlarmTarget(item.id, item.version);
+        return new Intent(context, PlannerActivity.class).setAction(AlarmTarget.ACTION)
+                .setData(Uri.parse(target.uri()));
+    }
+
+    private void openAlert(Reminder item) {
+        startActivity(alertIntent(this, item));
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -73,7 +84,14 @@ public final class PlannerActivity extends Activity {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(20 * getResources().getDisplayMetrics().density);
-        if (!roster) list.setPadding(gap, gap * 2, gap, gap * 2);
+        boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
+        if (!roster && !alert) list.setPadding(gap, gap * 2, gap, gap * 2);
+        if (alert) {
+            scroll.setBackgroundColor(0xff181619);
+            scroll.setFillViewport(true);
+            alarmScreen = new AlarmScreen(this, list, planner,
+                    AlarmTarget.parse(getIntent().getDataString()));
+        }
         scroll.addView(list);
         setContentView(scroll);
     }
@@ -81,6 +99,11 @@ public final class PlannerActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         planner.observe(journalChanged);
+        if (alarmScreen != null) {
+            // Opening or inspecting a live alert is not a scheduler reconciliation.
+            alarmScreen.resume();
+            return;
+        }
         guard(() -> {
             planner.reconcile();
             render();
@@ -91,11 +114,13 @@ public final class PlannerActivity extends Activity {
         // Removal serializes with worker enqueues. No queued render can retain a paused host.
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
+        if (alarmScreen != null) alarmScreen.pause();
         actions.save();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
         super.onDestroy();
     }
@@ -113,6 +138,10 @@ public final class PlannerActivity extends Activity {
 
     private void render() {
         main.removeCallbacks(refresh);
+        if (alarmScreen != null) {
+            alarmScreen.refresh();
+            return;
+        }
         if (notebook != null) {
             notebook.refresh();
             return;
@@ -120,7 +149,7 @@ public final class PlannerActivity extends Activity {
         list.removeAllViews();
         if (roster) {
             if (rosterView == null) {
-                rosterView = new RosterView(this, this::newTask, this::options, this::toggle);
+                rosterView = new RosterView(this, this::newTask, this::options, this::toggle, this::openAlert);
             }
             rosterView.render(list, planner.entries());
             notificationControls();
@@ -148,6 +177,7 @@ public final class PlannerActivity extends Activity {
                     + (entry.week == 0 ? "" : " · " + WeekPicker.summary(this, entry.week)) + "\n" + entry.text;
             if (entry.snoozeUntil != 0) label += "\n" + delayLabel(this, entry);
             button(label, () -> options(entry));
+            if (entry.alertOpen) button(getString(R.string.alarm_alert_open, entry.text), () -> openAlert(entry));
             if (entry.snoozeUntil != 0) {
                 button(getString(R.string.alarm_cancel), () -> cancelDelay(entry));
             }
@@ -245,49 +275,24 @@ public final class PlannerActivity extends Activity {
 
     private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested,
             Roster.Template type) {
-        EditText editor = new EditText(this);
-        editor.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
-        editor.setHint(TYPES[kind.ordinal()]);
-        editor.setText(initial);
-        new AlertDialog.Builder(this).setTitle(TYPES[kind.ordinal()]).setView(editor)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, i) -> guard(() -> {
-                    String text = editor.getText().toString().trim();
-                    if (text.isEmpty()) throw new IllegalArgumentException();
-                    if (type == null) {
-                        dateAndTime(kind, item, text, suggested, null, 0);
-                    } else {
-                        WeekPicker.choose(this, type, item == null ? type.week : item.week,
-                                week -> dateAndTime(kind, item, text, suggested, type, week));
-                    }
-                })).show();
-    }
-
-    private void dateAndTime(Reminder.Kind kind, Reminder item, String text, long suggested,
-            Roster.Template type, int week) {
-        Calendar date = Calendar.getInstance();
-        date.setTimeInMillis(suggested);
-        int initialHour = date.get(Calendar.HOUR_OF_DAY);
-        int initialMinute = date.get(Calendar.MINUTE);
-        Runnable pickTime = () -> new TimePickerDialog(this, (time, hour, minute) -> guard(() -> {
-            date.set(Calendar.HOUR_OF_DAY, hour);
-            date.set(Calendar.MINUTE, minute);
-            date.set(Calendar.SECOND, 0);
-            date.set(Calendar.MILLISECOND, 0);
-            if (type == null) planner.save(item, kind, text, date.getTimeInMillis(), false);
-            else planner.saveTask(item, type, text, date.getTimeInMillis(), week);
-            render();
-        }), initialHour, initialMinute, android.text.format.DateFormat.is24HourFormat(this)).show();
-        if (week != 0) {
-            date.setTimeInMillis(System.currentTimeMillis());
-            pickTime.run();
-        } else {
-            new DatePickerDialog(this, (v, year, month, day) -> {
-                date.clear();
-                date.setLenient(false);
-                date.set(year, month, day);
-                pickTime.run();
-            }, date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH)).show();
+        if (scheduleEditor != null || isFinishing() || isDestroyed()) return;
+        int week = item == null ? type == null ? 0 : type.week : item.week;
+        ZonedDateTime time = Instant.ofEpochMilli(suggested).atZone(ZoneId.systemDefault());
+        ScheduleDraft draft = new ScheduleDraft(type, initial, time, week);
+        ScheduleEditor editor = new ScheduleEditor(this, TYPES[kind.ordinal()], draft, selected -> {
+            if (type == null) planner.save(item, kind, selected.label, selected.time, false);
+            else planner.saveTask(item, type, selected.label, selected.time, selected.weekdays);
+        });
+        scheduleEditor = editor;
+        editor.setOnDismissListener(closed -> {
+            if (scheduleEditor == closed) scheduleEditor = null;
+        });
+        try {
+            editor.open();
+        } catch (RuntimeException unavailable) {
+            scheduleEditor = null;
+            editor.dismiss();
+            Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
         }
     }
 

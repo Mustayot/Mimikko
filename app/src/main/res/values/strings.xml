@@ -240,4 +240,6 @@
     <string name="guide_enter">Enter the new world</string>
     <string name="guide_interrupted">Preparation did not finish. Retry or use Home offline.</string>
     <string name="guide_retry">Retry</string>
+    <string name="photo_review_title">Preview photo</string>
+    <string name="photo_review_use">Use this photo</string>
 </resources>

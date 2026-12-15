@@ -21,7 +21,9 @@ final class Recurrence {
         cursor.setTimeInMillis(saved);
         cursor.set(Calendar.SECOND, 0);
         cursor.set(Calendar.MILLISECOND, 0);
-        cursor.getTimeInMillis(); // Resolve the saved wall clock before replacing date fields.
+        // Remember the requested clock before asking Calendar to project it onto other dates.
+        int hour = cursor.get(Calendar.HOUR_OF_DAY);
+        int minute = cursor.get(Calendar.MINUTE);
         if (skip) {
             // Start one day after the stored occurrence, not one day after opening the dialog.
             cursor.add(Calendar.DAY_OF_YEAR, 1);
@@ -32,6 +34,21 @@ final class Recurrence {
         // Keep Calendar.add through DST changes. Bound a stale skip rather than walking years
         // on the UI thread; after an old missed year use the ordinary current-week path.
         for (int days = 0; days <= (skip ? 374 : 8); days++) {
+            if (cursor.get(Calendar.HOUR_OF_DAY) != hour || cursor.get(Calendar.MINUTE) != minute) {
+                // Calendar can shift through a gap. Keep its result on the transition day, but
+                // don't carry that shifted hour into the next day where the saved clock exists.
+                Calendar wall = (Calendar) cursor.clone();
+                wall.setLenient(false);
+                wall.set(Calendar.HOUR_OF_DAY, hour);
+                wall.set(Calendar.MINUTE, minute);
+                try {
+                    wall.getTimeInMillis();
+                    wall.setLenient(true);
+                    cursor = wall;
+                } catch (IllegalArgumentException gap) {
+                    // The requested wall clock doesn't exist on this date; keep Calendar's rule.
+                }
+            }
             int day = cursor.get(Calendar.DAY_OF_WEEK) - Calendar.SUNDAY;
             if ((week & bit(day)) != 0 && !cursor.before(today)) return cursor.getTimeInMillis();
             cursor.add(Calendar.DAY_OF_YEAR, 1);

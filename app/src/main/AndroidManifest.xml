@@ -106,5 +106,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/photo_capture_paths" />
         </provider>
+        <provider
+            android:name="com.android.launcher3.BackupShareProvider"
+            android:authorities="${applicationId}.backup_share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/backup_share_paths" />
+        </provider>
     </application>
 </manifest>

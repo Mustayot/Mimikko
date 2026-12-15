@@ -20,7 +20,7 @@
 
 [verified, source] In **Save a local snapshot**, **Save on this device** writes the selected categories and name to the app's private directory. The same serialized export job keeps the validated selection across rotation and does not retry on process loss. It verifies a temporary file using the existing codec before atomic publication, rejects existing names rather than replacing copies, and omits unfinished files from the list. **Backups on this device** refreshes when returning to the panel. An in-place successful restore updates the theme but retains the existing list and scroll state without a second disk read. Choosing a record validates it and enters the same category picker and explicit restore confirmation as an external file. Merely listing or opening a record never applies it. External save or load still uses the picker; no persistent document grants, new manifest permissions, snapshot format changes or original `.shed` imports.
 
-[verified, host] The private shelf tests exercise reopen, ordering, duplicate preservation, interrupted or unrelated entries, damaged snapshots and invalid names and scopes. The changed activities and list compile against API 35 and linked resources with unrelated collaborators replaced by compile-only signatures. A same-Activity host probe drives the category picker and explicit confirmation for a device record and an external document. It asserts that the record rows or empty state stay visible, the theme changes and no second list read is requested. [unverified] This is an app-private adaptation, not the historical shared location or sheet visual. Android and paired verification are NOT_RUN. Original sharing, device storage semantics, wallpaper and notes remain open. Uninstalling or clearing application data removes these copies; use an external document for retention outside the installation.
+[verified, host] The private shelf tests exercise reopen, ordering, duplicate preservation, interrupted or unrelated entries, damaged snapshots and invalid names and scopes. The changed activities and list compile against API 35 and linked resources with unrelated collaborators replaced by compile-only signatures. A same-Activity host probe drives the category picker and explicit confirmation for a device record and an external document. It asserts that the record rows or empty state stay visible, the theme changes and no second list read is requested. [unverified] This is an app-private adaptation, not the historical shared location or sheet visual. Android and paired verification are NOT_RUN. Original storage semantics, wallpaper and notes remain open. See the managed sharing follow-up below. Uninstalling or clearing application data removes these copies; use an external document for retention outside the installation.
 
 ### Manage backups on this device
 
@@ -39,8 +39,11 @@ file key, modification time, size and in-process shelf revision. Losing the
 record, replacing it or lacking a stable key fails closed and refreshes the list.
 A different save or removal conservatively invalidates delayed selections.
 This extra confirmation is a candidate safety choice; the original remove action
-did not use this confirmation. No share action, external document grant, backup
-format, restore data or active desktop setting changes.
+did not use this confirmation. Removal does not change the backup format,
+restore data, active settings or external grants. If a confirmed deletion
+finishes while the same shelf is paused, the visible shelf refreshes once on
+return. A replacement owner loads the current list without replaying the
+action.
 
 [verified, host] The [private shelf test](../../app/src/test/java/com/android/launcher3/LocalBackupShelfTest.java)
 uses synthetic root directories for valid/damaged records, stale replacement,
@@ -54,6 +57,46 @@ are NOT_RUN; current Classic replay does not enter this list. On a disposable
 installation with two synthetic copies, cancel deletion, remove only one copy,
 and verify the other still opens the restore confirmation. Repeat on a corrupt
 managed copy and after stale/changed storage. Never use real backups as test data.
+
+### Share a managed backup
+
+[verified, L3 static] [M159 actions](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L366)
+hide both Restore and Share for unreadable metadata. Its [share handler](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/BackupListActivity.java#L405)
+sends the current record's stream through the Android chooser. A normal tap
+still goes to Restore.
+
+[provisional #14] Long-press a valid managed row, choose **Share backup**, and
+confirm the filename. The selected file's existing identity and decoded
+snapshot must still match. Prepare one verified copy off the UI thread; a stale
+record fails and returns a refreshed list. Share only the copy, using the
+chooser's temporary read grant for that URI. The separate non-exported provider
+has a root for staged copies only, not the managed shelf, photo cache or other
+app data. No extra recipient, write, prefix or persistable grant. The copy is
+the existing Home/settings selection, not a live export or original `.shed`;
+it may reveal pinned apps. Restore and Delete keep their separate confirmations.
+
+[provisional] Cancel before confirmation does not stage a copy. Back,
+replacement and a paused owner cannot launch a queued chooser. A failed launch
+reports failure and removes the unoffered copy. Once Android opens the chooser,
+Mimikko cannot tell if the user canceled, selected an app or sent anything.
+Return to the same list without claiming success or clearing the source. Do
+not immediately remove a potentially in-use copy after opening the chooser:
+at the next explicit share, remove staged cache copies older than 24 hours.
+At most 16 recent copies can be staged. Android can also reclaim the cache.
+
+[verified, host] The [row-action probe](../../tests/ci/test_backup_shelf_actions.py)
+uses the actual list, shelf, codec, staging and chooser code with Android doubles
+and disposable synthetic files. It covers consent, the selected stream and
+read grant, corrupt and stale records, double confirmation, pause and failure,
+retention and the exact non-exported manifest root. The standalone Home audit
+requires exactly the existing workspace and camera providers plus the dedicated
+backup-share provider. It rejects unexpected or exported providers, changed path
+metadata, and extra or widened cache roots. Scoped API 35 compilation, isolated
+EN/ZH resource link and 18 shelf/snapshot JVM cases passed.
+[NOT_RUN] Full APK or Android grant delivery and recipient behavior, chooser cancellation on device and paired
+official M159. No real backup or third-party app was read or sent. On an authorized
+disposable installation, use a synthetic file and a local test receiver to
+verify the stream and read grant, cancellation and unmodified source records.
 
 ## Named backup creation
 

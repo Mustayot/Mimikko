@@ -190,4 +190,22 @@ public final class LauncherInfoTest {
         assertEquals(2, commits);
         assertEquals("Demo", memory.get("key_launcher_name"));
     }
+    @Test public void restoredDraftNeverWritesAndRejectsAChangedSnapshot() {
+        LauncherInfo original = seed();
+        LocalDate date = LocalDate.of(2024, 2, 29);
+        String rev = original.revision();
+        LauncherInfo.Draft draft = original.restoreDraft(rev, "", 2, date.toEpochDay(), YEAR);
+        assertNotNull(draft);
+        assertEquals("", draft.name);
+        assertEquals(GuidePresenter.Career.SOHO, draft.career);
+        assertEquals(date, draft.date);
+        assertNull(original.restoreDraft(rev, "name", -1, date.toEpochDay(), YEAR));
+        assertNull(original.restoreDraft(rev, "name", 2, Long.MAX_VALUE, YEAR));
+        assertNull(original.restoreDraft(rev, "name", 2, LocalDate.of(2026, 1, 1).toEpochDay(), YEAR));
+        memory.put("key_launcher_name", " Demo ");
+        LauncherInfo current = LauncherInfo.read(prefs, YEAR);
+        assertNull(current.restoreDraft(rev, "name", 2, date.toEpochDay(), YEAR));
+        assertEquals(0, commits);
+    }
+
 }

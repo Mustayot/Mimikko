@@ -1,0 +1,217 @@
+package com.android.launcher3;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.function.Consumer;
+
+import static com.android.launcher3.PhotoSession.Request.*;
+
+public final class PhotoJourneyProbe {
+    private static int checks;
+    private static void check(boolean pass, String note) {
+        checks++;
+        if (!pass) throw new AssertionError(note);
+    }
+
+$RESOURCES
+
+    static final class android {
+        static final class R {
+            static final class string { static final int cancel = 1000; }
+        }
+    }
+    static final class Uri {
+        final String id;
+        Uri(String id) { this.id = id; }
+        @Override public boolean equals(Object other) { return other instanceof Uri && id.equals(((Uri) other).id); }
+        @Override public int hashCode() { return id.hashCode(); }
+        String getScheme() { return "content"; }
+        String getAuthority() { return "synthetic.media"; }
+    }
+    static final class ClipData {
+        final Uri[] values;
+        ClipData(Uri... values) { this.values = values; }
+        int getItemCount() { return values.length; }
+        ClipData getItemAt(int index) { return new ClipData(values[index]); }
+        Uri getUri() { return values[0]; }
+    }
+    static final class Intent {
+        final Uri data;
+        final ClipData clip;
+        Intent(Uri data, ClipData clip) { this.data = data; this.clip = clip; }
+        Uri getData() { return data; }
+        ClipData getClipData() { return clip; }
+    }
+    static final class LauncherProvider { static final String AUTHORITY = "org.mimikko.launcher.settings"; }
+    static final class CameraProvider { static final String AUTHORITY = "org.mimikko.launcher.capture"; }
+    static final class DesktopTools {
+$EXTERNAL
+    }
+    static class Activity {
+        static final int RESULT_OK = -1;
+        boolean destroyed, finishing, missing;
+        int starts;
+        protected void onActivityResult(int code, int result, Intent intent) { }
+        void startActivityForResult(Intent intent, int code) {
+            if (missing) throw new IllegalStateException("Missing handler");
+            starts++;
+        }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        Resources getResources() { return new Resources(); }
+        String getString(int id) { return "" + id; }
+        void runOnUiThread(Runnable userVisible) { userVisible.run(); }
+    }
+    static class WindowManager {
+        static class LayoutParams { static final int FLAG_SECURE = 1; }
+    }
+    static class Window {
+        boolean secure;
+        void addFlags(int flags) { secure = flags == WindowManager.LayoutParams.FLAG_SECURE; }
+    }
+    static class Resources {
+        static class Metrics { float density = 1f; }
+        Metrics getDisplayMetrics() { return new Metrics(); }
+    }
+    static class ImageView {
+        Bitmap bitmap;
+        ImageView(Activity owner) { }
+        void setAdjustViewBounds(boolean value) { }
+        void setMaxHeight(int height) { }
+        void setContentDescription(String text) { }
+        void setImageBitmap(Bitmap image) { bitmap = image; }
+    }
+    static final class Bitmap {
+        enum CompressFormat { PNG }
+        final int pixel;
+        Bitmap(int pixel) { this.pixel = pixel; }
+        boolean compress(CompressFormat format, int quality, OutputStream out) {
+            try { out.write(pixel); return true; }
+            catch (IOException problem) { return false; }
+        }
+    }
+    interface Choose { void click(AlertDialog owner, int which); }
+    static final class AlertDialog {
+        final Window window = new Window();
+        boolean open;
+        Choose positive;
+        Consumer<AlertDialog> dismissed;
+        Window getWindow() { return window; }
+        void setOnDismissListener(Consumer<AlertDialog> action) { dismissed = action; }
+        static boolean unavailable;
+        void show() {
+            check(window.secure, "gallery pixels mounted without a secure window");
+            if (unavailable) throw new IllegalStateException("Unable to show preview");
+            open = true;
+        }
+        void ok() { if (open) { positive.click(this, 1); cancel(); } }
+        void cancel() { if (open) { open = false; dismissed.accept(this); } }
+        static final class Builder {
+            final AlertDialog dialog = new AlertDialog();
+            Builder(Activity owner) { }
+            Builder setTitle(int id) { return this; }
+            Builder setView(ImageView image) { return this; }
+            Builder setNegativeButton(int id, Choose listener) { return this; }
+            Builder setPositiveButton(int id, Choose listener) { dialog.positive = listener; return this; }
+            AlertDialog create() { return dialog; }
+        }
+    }
+    static final class Resolver {
+        int reads, writes;
+        ByteArrayOutputStream lastCopy;
+        InputStream openInputStream(Uri uri) throws IOException {
+            reads++;
+            if ("revoked".equals(uri.id)) throw new IOException("Missing read grant");
+            return new ByteArrayInputStream(new byte[]{(byte) uri.id.charAt(0)});
+        }
+        OutputStream openOutputStream(Uri uri, String mode) {
+            writes++;
+            lastCopy = new ByteArrayOutputStream();
+            return lastCopy;
+        }
+    }
+
+    static final class Studio extends Activity {
+        final PhotoSession<Bitmap,Uri> session = new PhotoSession<>();
+        final Resolver resolver = new Resolver();
+        final ImageView preview = new ImageView(this);
+        AlertDialog gallery;
+        int messages, cameras;
+        boolean busy;
+        void message(int label) { messages++; busy = false; }
+        void captured(int result) { cameras++; }
+        Resolver getContentResolver() { return resolver; }
+        Bitmap decode(InputStream stream) throws IOException { return new Bitmap(stream.read()); }
+        interface Job { void run() throws IOException; }
+        void work(Job job) {
+            busy = true;
+            try { job.run(); } catch (IOException e) { message(R.string.tool_failed); }
+        }
+        void choose(Intent intent) { start(intent, PICK); }
+        void export(Intent intent) { start(intent, COPY); }
+        void result(PhotoSession.Request request, Intent intent) { onActivityResult(request.code, RESULT_OK, intent); }
+
+$STUDIO
+    }
+
+    public static void main(String[] args) {
+        Studio studio = new Studio();
+        Uri first = new Uri("Alpha"), second = new Uri("Bravo"), out = new Uri("Output");
+        Intent one = new Intent(first, null);
+        studio.choose(one);
+        studio.result(CAMERA, one);
+        check(studio.cameras == 0 && studio.resolver.reads == 0, "unowned callback consumed crop input");
+        studio.result(PICK, one);
+        check(studio.gallery != null && studio.session.shown() == null, "picker committed without preview");
+        AlertDialog abandoned = studio.gallery;
+        studio.gallery.cancel();
+        check(studio.gallery == null && studio.session.shown() == null, "cancel committed gallery candidate");
+        studio.choose(new Intent(null, new ClipData(first)));
+        studio.result(PICK, new Intent(null, new ClipData(first)));
+        abandoned.positive.click(abandoned, 1);
+        check(studio.session.shown() == null, "old confirmation replaced current gallery");
+        studio.gallery.ok();
+        Bitmap saved = studio.session.shown();
+        check(saved != null && saved.pixel == 'A' && studio.preview.bitmap == saved,
+                "confirmed image did not bind the editor");
+        studio.choose(new Intent(second, null));
+        studio.result(PICK, new Intent(second, null));
+        check(studio.session.shown() == saved, "opening preview replaced existing edits");
+        studio.gallery.cancel();
+        check(studio.session.shown() == saved, "cancel did not return to prior image");
+
+        studio.choose(one);
+        studio.result(PICK, new Intent(first, new ClipData(second)));
+        check(studio.gallery == null && studio.session.shown() == saved && studio.resolver.reads == 3,
+                "conflicting result selected a scope unexpectedly");
+        studio.choose(one);
+        studio.result(PICK, new Intent(new Uri("revoked"), null));
+        check(studio.gallery == null && studio.session.shown() == saved, "revoked document cleared prior edit");
+        studio.export(new Intent(out, null));
+        studio.result(COPY, one);
+        check(studio.resolver.writes == 0, "copy overwrote its input");
+        studio.export(new Intent(out, null));
+        studio.result(COPY, new Intent(out, null));
+        studio.result(COPY, new Intent(out, null));
+        check(studio.resolver.writes == 1 && studio.resolver.lastCopy.toByteArray()[0] == 'A',
+                "copy lost confirmed image or repeated a write");
+        Studio recreated = new Studio();
+        recreated.session.restorePending(COPY.code);
+        recreated.result(COPY, new Intent(out, null));
+        check(recreated.resolver.writes == 0 && recreated.gallery == null,
+                "recreated copy resumed without its authorized bitmap");
+        AlertDialog.unavailable = true;
+        studio.choose(one);
+        studio.result(PICK, one);
+        AlertDialog.unavailable = false;
+        check(studio.gallery == null && studio.session.available() && studio.session.shown() == saved,
+                "unavailable preview consumed the prior edit or locked the chooser");
+        studio.missing = true;
+        studio.choose(one);
+        check(studio.session.available() && studio.session.shown() == saved, "failed launcher left picker stuck");
+        System.out.println("Photo selection: " + checks + " host controls passed");
+    }
+}

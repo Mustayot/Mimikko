@@ -56,12 +56,13 @@ final class ReminderNotices {
     static Notification due(Application app, String channel, Reminder item) {
         PendingIntent clear = action(app, item, AlarmAction.CLEAR);
         PendingIntent snooze = action(app, item, AlarmAction.SNOOZE);
-        Intent open = new Intent(app, PlannerActivity.class);
+        Intent open = PlannerActivity.alertIntent(app, item);
         return builder(app, channel)
                 .setContentText(app.getString(R.string.plan_due))
                 .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE))
                 .setDeleteIntent(clear)
-                .setAutoCancel(true)
+                // Back from the private detail must not consume the alert.
+                .setAutoCancel(false)
                 .addAction(new Notification.Action.Builder(null, app.getString(R.string.alarm_clear), clear).build())
                 .addAction(new Notification.Action.Builder(null, app.getString(R.string.alarm_snooze), snooze).build())
                 .build();

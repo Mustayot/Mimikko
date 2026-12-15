@@ -34,6 +34,8 @@ final class Planner extends SQLiteOpenHelper {
 
     static final class StaleEdit extends IllegalStateException {}
 
+    enum ActionResult { CLEARED, DELAY_REQUESTED, DELAY_BLOCKED, CANCELLED_DELAY, STALE }
+
     synchronized void observe(Runnable enqueue) {
         observers.add(enqueue);
     }
@@ -418,25 +420,38 @@ final class Planner extends SQLiteOpenHelper {
         }
     }
 
-    synchronized void act(long id, long version, AlarmAction action) {
+    synchronized ActionResult act(long id, long version, AlarmAction action) {
         for (Reminder item : entries()) {
             if (item.id != id || item.version != version || !action.allowed(item)) continue;
-            if (action == AlarmAction.CLEAR) closeAlert(item, false);
-            else write(item, action.replacement(item, System.currentTimeMillis()));
-            return;
+            if (action == AlarmAction.CLEAR) {
+                return closeAlert(item, false) ? ActionResult.CLEARED : ActionResult.STALE;
+            }
+            Reminder next = action.replacement(item, System.currentTimeMillis());
+            write(item, next);
+            if (action == AlarmAction.CANCEL_DELAY) return ActionResult.CANCELLED_DELAY;
+            // write() persists the intent first and then asks Android to schedule it.
+            // A requested alarm is explicitly not evidence of delivery or exact timing.
+            for (Reminder scheduled : entries()) {
+                if (scheduled.id == id && scheduled.version == next.version
+                        && scheduled.state == REQUESTED) return ActionResult.DELAY_REQUESTED;
+            }
+            return ActionResult.DELAY_BLOCKED;
         }
         // Tapping an orphaned notice after process death must clear only stale tags.
         ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
+        return ActionResult.STALE;
     }
 
-    private void closeAlert(Reminder item, boolean failed) {
+    private boolean closeAlert(Reminder item, boolean failed) {
         // Clearing the current notice must not cancel or rewrite a future weekly request.
         ContentValues values = new ContentValues();
         values.put("alert_open", 0);
         if (failed && item.week == 0) values.put("state", BLOCKED.name());
-        if (getWritableDatabase().update("entries", values, "id=? AND version=? AND alert_open=1", key(item)) == 1) {
-            changed();
-            removeNotice(item);
+        if (getWritableDatabase().update("entries", values, "id=? AND version=? AND alert_open=1", key(item)) != 1) {
+            return false;
         }
+        changed();
+        removeNotice(item);
+        return true;
     }
 }

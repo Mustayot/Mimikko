@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -59,12 +60,41 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     /** Caller owns dismissal. Missing or invalid profiles are not created by opening the editor. */
     public static AlertDialog open(Context context, Executor worker) {
+        return open(context, worker, null);
+    }
+
+    /** Reopen only an uncommitted, still-current draft supplied by the owning Activity. */
+    public static LauncherInfoEditor open(Context context, Executor worker, Bundle saved) {
         SharedPreferences preferences = context.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE);
-        LauncherInfo snapshot = LauncherInfo.read(preferences, Year.now().getValue());
+        int year = Year.now().getValue();
+        LauncherInfo snapshot = LauncherInfo.read(preferences, year);
         if (snapshot == null) return null;
+        LauncherInfo.Draft draft = saved == null ? null : snapshot.restoreDraft(saved.getString("revision"),
+                saved.getString("name"), saved.getInt("career", -1), saved.getLong("day", Long.MIN_VALUE), year);
+        if (saved != null && draft == null) return null;
         LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
+        if (draft != null) {
+            editor.name.setText(draft.name);
+            editor.name.setSelection(editor.name.length());
+            editor.role = draft.career;
+            editor.selectedDay = editor.selectedDay.confirm(draft.date,
+                    context.getResources().getConfiguration().getLocales().get(0));
+            editor.render();
+        }
         editor.open();
         return editor;
+    }
+
+    public Bundle saveDraft() {
+        String revision = initial.revision();
+        if (saving || !isShowing() || name.length() > LauncherInfo.MAX_DRAFT_NAME
+                || revision.length() > LauncherInfo.MAX_DRAFT_NAME + 32) return null;
+        Bundle draft = new Bundle();
+        draft.putString("revision", revision);
+        draft.putString("name", name.getText().toString());
+        draft.putInt("career", role.ordinal());
+        draft.putLong("day", selectedDay.date.toEpochDay());
+        return draft;
     }
 
     private LauncherInfoEditor(Context context, SharedPreferences preferences, Executor worker,

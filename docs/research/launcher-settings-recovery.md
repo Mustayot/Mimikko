@@ -53,6 +53,50 @@ Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/deve
 - [AboutActivity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/AboutActivity.smali#L28-L61) sends `ACTION_VIEW` to the fixed HTTPS address. Its `aX` binding uses [the 500 ms leading-edge window](../../archived/decoded/smali/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.smali#L63-L86). The candidate scopes the same window to one screen instance, limits the implicit handoff to browsable handlers and shows a local error rather than silently logging a missing or denied handler. No retries without a new tap, Intent extras, URI grants, inbound result, WebView or automatic request.
 - The original tinted logo is not bundled. The maintained screen uses its own Back control, accessible website touch target, higher-contrast link and English labels. Recheck actual Back order, handler chooser, font scale, RTL, historical bar, skin, and original logo treatment on a matched Android profile. L3 XML confirms layout attributes and click target, not geometry after measurement or browser behavior. [Runtime record](../../app/README.md#about-mimikko-m151). M151 native information is distinct from the unavailable web route W7.
 
+## Connected offline settings journeys
+
+[provisional] The M150 Default launcher row still tries Android's exact Home
+Settings action first. A missing or denied handler opens a private M157-style
+fallback in the shared toolbar. The original
+[activity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/SetDefaultGuideActivity.java)
+loaded remote instructions; the fallback instead keeps the local settings path
+visible, with an explicit action for OS Default apps and one general Settings
+fallback. No embedded web content, role inference, permission grant, automatic
+retry or account prompt. Back returns to M150.
+
+[verified, L3 static] The [M150 gate](../../archived/decoded/smali_classes3/def/axh.smali#L620-L673)
+uses `IFloatBallProvider.isEnable()`, and the frozen
+[provider](../../reference/source/com/mimikko/mimikkoui/float_ball/FloatBallProviderImpl.java)
+returns false. Do not add an always-visible M150 row. The separate Desktop
+tools footer reaches the existing local M164 adaptation as a shared-toolbar
+pane, with its opt-in toggle, 17 colors and inert preview. It cannot display
+an overlay over other apps and does not request that permission.
+
+[provisional] Backup and restore now use the same fixed toolbar, body and
+Back route as the settings shell. The backup scope, picker, ordering, private
+records and replacement confirmation are unchanged. A return to the mounted
+backup list does not rebuild it. The local M188 editor restores unfinished
+text, accepted date and occupation when its settings owner is recreated
+against the same raw initial profile. No write, retry, pending picker or
+confirmation is restored. A stale or malformed draft is rejected and cannot
+replace a concurrent edit. The separate Services owner is unchanged.
+
+[verified, host] Strict offline incremental API 35 compilation with
+`:app:compileDebugJavaWithJavac` and the filtered `:app:testDebugUnitTest`
+passed 38 settings, role, backup, profile and float tests with no skips.
+The [system routing probe](../../tests/ci/test_settings_system_route.py)
+passed the missing and denied handlers, explicit secondary actions and
+double rejection against exact Java methods and Intent doubles. It rejects
+automatically opening Default apps instead of showing the fallback pane.
+No APK was assembled for this checkpoint.
+
+[unverified] Observe missing and denied platform handlers, the actual Android
+Default apps picker and return, cold settings entry, float state and tint on
+Home, configuration change during profile editing, and the new-backup/picker
+return through the real Android toolbar. Official M157 web content and
+cross-app M164, M188 account semantics and paired runtime remain out of scope
+for this checkpoint, not accepted.
+
 ## Verification and limits
 
 The original host exercise below covered the earlier native-button adaptation. The current two-line rows retain the stable IDs and focus order. The three section headings use Android's heading semantics where available (API 28+). The host entry test compiles and invokes the actual private settings Activity and menu with Android test doubles: the seven navigation and focus cases fail on the old flat page and pass here, and stale root rows cannot dispatch after finish. It covers pane entry and return, local picker-only snapshots, both safe Android Settings intents and rejection, intact maintained tools and native row semantics. The maintained JVM tests check section and row order, utility separation, and unique row identities. No radio, login, file contents or device were used.

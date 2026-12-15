@@ -1,0 +1,73 @@
+"""Compose the maintained Settings theme transitions with disposable host results and images."""
+
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[2]
+JAVA = ROOT / "app/src/main/java/com/android/launcher3"
+RES = ROOT / "app/src/main/res"
+
+
+@unittest.skipUnless(shutil.which("java"), "JDK required")
+class SettingsThemeTest(unittest.TestCase):
+    def test_exact_picker_apply_and_shell_transitions(self):
+        panel = (JAVA / "SettingsThemePanel.java").read_text(encoding="utf-8")
+        surface = (JAVA / "SettingsThemeSurface.java").read_text(encoding="utf-8")
+
+        def method(source, name):
+            start = re.search(rf"^    (?:@Override )?(?:private |protected )?\w+ {name}\(", source, re.M)
+            self.assertIsNotNone(start, name)
+            end = source.index("\n    }", start.end()) + len("\n    }")
+            return source[start.start():end]
+
+        code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
+        code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
+            "owns", "back", "close", "pick", "onPhotoResult", "applyCustom", "commit", "requestBlur", "canApply", "work")))
+        code = code.replace("$SURFACE", "\n\n".join(method(surface, n) for n in ("display", "refresh", "owns", "showRetainedTheme")))
+        for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
+            found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
+            self.assertIsNotNone(found, declaration)
+            code = code.replace(key, found.group())
+        names = sorted(set(re.findall(r"(?<!android\.)R\.string\.(\w+)", code)))
+        values = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
+        code = code.replace("$RESOURCES", "static class R { static class string {" + values + "} }")
+        tools = (JAVA / "DesktopTools.java").read_text(encoding="utf-8")
+        routed = method(tools, "onActivityResult")
+        self.assertIn("if (code == SettingsThemePanel.PHOTO && themePanel != null)", routed)
+        self.assertIn("themePanel.onPhotoResult(result, intent);", routed)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            probe = root / "SettingsThemeProbe.java"
+            probe.write_text(code, encoding="utf-8")
+            javac = [shutil.which("javac")] if shutil.which("javac") else [
+                "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+            build = subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
+                                   "-d", root, probe, JAVA / "SettingsTheme.java"],
+                                   capture_output=True, text=True, timeout=30)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            for mode in ("ordinary", "import", "blur", "shell"):
+                with self.subTest(mode=mode):
+                    exercised = subprocess.run(
+                        ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],
+                        cwd=root, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(exercised.returncode, 0, exercised.stderr)
+                    self.assertIn("Settings theme:", exercised.stdout)
+
+    def test_reference_palette_and_bilingual_resources(self):
+        source = (JAVA / "SettingsTheme.java").read_text(encoding="utf-8")
+        colors = re.search(r"COLORS = \{([^}]+)}", source)
+        self.assertIsNotNone(colors)
+        actual = re.findall(r"0xff([0-9a-f]{6})", colors.group(1))
+        arrays = ET.parse(ROOT / "archived/decoded/res/values/arrays.xml")
+        expected = [node.text.removeprefix(r"\#") for node in arrays.findall("string-array[@name='d']/item")]
+        self.assertEqual(len(expected), 17)
+        self.assertEqual(actual, expected)
+        en, zh = [{node.get("name") for node in ET.parse(RES / locale / "settings_theme.xml").getroot()}
+                  for locale in ("values", "values-zh-rCN")]
+        self.assertEqual(en, zh)

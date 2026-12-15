@@ -33,14 +33,15 @@ final class RosterView {
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
     private final DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
     private final BiConsumer<Roster.Template, String> create;
-    private final Consumer<Reminder> edit, toggle;
+    private final Consumer<Reminder> edit, toggle, alert;
 
     RosterView(Activity activity, BiConsumer<Roster.Template, String> create,
-            Consumer<Reminder> edit, Consumer<Reminder> toggle) {
+            Consumer<Reminder> edit, Consumer<Reminder> toggle, Consumer<Reminder> alert) {
         this.activity = activity;
         this.create = create;
         this.edit = edit;
         this.toggle = toggle;
+        this.alert = alert;
     }
 
     void render(LinearLayout list, List<Reminder> items) {
@@ -103,6 +104,10 @@ final class RosterView {
             }
             detail.setText(status);
             container.addView(row);
+            if (selected == null && item.alertOpen) {
+                container.addView(button(activity.getString(R.string.alarm_alert_open, item.text),
+                        () -> alert.accept(item)));
+            }
         }
     }
 

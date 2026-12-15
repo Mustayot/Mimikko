@@ -10,4 +10,7 @@
     <string name="snapshot_device_delete">删除备份</string>
     <string name="snapshot_device_delete_confirm">要删除本机备份“%1$s”吗？这不会更改当前桌面。</string>
     <string name="snapshot_device_action_failed">无法处理此备份，请查看刷新后的列表。</string>
+    <string name="snapshot_device_share">分享备份</string>
+    <string name="snapshot_device_share_confirm">请在 Android 中选择 %1$s 的接收方。备份中的桌面布局可能透露已固定的应用。</string>
+    <string name="snapshot_device_share_failed">无法打开此备份的分享界面，请查看刷新后的列表。</string>
 </resources>

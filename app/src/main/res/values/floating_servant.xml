@@ -1,0 +1,8 @@
+<resources>
+    <string name="floating_servant_page">Assistant page</string>
+    <string name="floating_proxy_assistant">Assistant</string>
+    <string name="floating_proxy_mute">Mute assistant</string>
+    <string name="floating_proxy_unmute">Unmute assistant</string>
+    <item type="drawable" name="floating_proxy_voice_on">@null</item>
+    <item type="drawable" name="floating_proxy_voice_off">@null</item>
+</resources>

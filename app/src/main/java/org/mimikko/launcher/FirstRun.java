@@ -7,6 +7,7 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.AnimationDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
@@ -16,6 +17,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -26,6 +28,7 @@ import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
@@ -61,6 +64,7 @@ public final class FirstRun {
     private ValueAnimator transition;
     private final Preparation.Source source = Preparation.MISSING;
     private Preparation attempt;
+    private int preparationImageIndex;
     private boolean started;
     private boolean revealing;
 
@@ -280,11 +284,22 @@ public final class FirstRun {
     private Button navigation(Context context, boolean back) {
         GuideClickGate gate = new GuideClickGate();
         Runnable action = back ? this::previous : this::advance;
-        Button button = button(context, back ? R.string.guide_back : R.string.guide_next, () -> {
+        Runnable gated = () -> {
             if (!busy() && gate.accept(SystemClock.uptimeMillis())) action.run();
-        });
+        };
+        int text = back ? R.string.guide_back : R.string.guide_next;
+        GuideNavArtwork.Label art = context.getResources().getBoolean(R.bool.guide_original_welcome)
+                ? GuideNavArtwork.label(guide.page(), back) : null;
+        Button button;
+        if (art == null) {
+            button = button(context, text, gated);
+        } else {
+            button = new GuideNavButton(context, art, back);
+            button.setText(text);
+            button.setOnClickListener(view -> gated.run());
+        }
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
-        // on one side only. The original arrow and label images are not included.
+        // on one side only. The ordinary build retains the existing text button.
         button.setBackground(null);
         focusFeedback(button);
         button.setStateListAnimator(null);
@@ -368,7 +383,15 @@ public final class FirstRun {
         LinearLayout page = column(context);
         page.setBackgroundColor(0x99000000);
         LinearLayout body = column(context);
-        page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        if (context.getResources().getBoolean(R.bool.guide_original_features)) {
+            // The packaged preview is independent of the primary action and package readiness.
+            PreparationCarousel carousel = new PreparationCarousel(context, preparationImageIndex,
+                    position -> preparationImageIndex = position);
+            page.addView(carousel, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+            page.addView(body, MATCH_PARENT, WRAP_CONTENT);
+        } else {
+            page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        }
         FrameLayout actions = new FrameLayout(context);
         actions.setMinimumHeight(dp(48));
         LinearLayout.LayoutParams edge = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
@@ -433,13 +456,49 @@ public final class FirstRun {
         return outline;
     }
 
+    private void welcomeArt(View group, long now) {
+        ImageView logo = group.findViewById(android.R.id.icon);
+        ImageView version = group.findViewById(android.R.id.icon2);
+        AnimationDrawable frames = (AnimationDrawable) logo.getDrawable();
+        // Seek against the same uptime as the lift, including after a quick Back.
+        logo.post(new Runnable() {
+            @Override public void run() {
+                if (dialog == null || !logo.isAttachedToWindow()) return;
+                long time = SystemClock.uptimeMillis();
+                logo.setImageDrawable(frames.getFrame(intro.frame(time)));
+                long delay = intro.untilNextFrame(time);
+                if (delay > 0) callbacks.postDelayed(this, delay);
+            }
+        });
+        if (intro.untilNext(now) <= 0) {
+            version.setVisibility(View.VISIBLE);
+            return;
+        }
+        callbacks.postDelayed(() -> {
+            if (dialog == null || !version.isAttachedToWindow()) return;
+            version.setVisibility(View.VISIBLE);
+            long elapsed = -intro.untilVersion(SystemClock.uptimeMillis());
+            if (elapsed >= GuideWelcome.FADE_MS) return;
+            ObjectAnimator fade = ObjectAnimator.ofFloat(version, View.ALPHA, 0f, 1f);
+            fade.setDuration(GuideWelcome.FADE_MS);
+            fade.setCurrentPlayTime(Math.max(0L, elapsed));
+            fade.start();
+        }, Math.max(0L, intro.untilVersion(now)));
+    }
+
     private void welcome(LinearLayout body, long now) {
-        TextView title = new TextView(body.getContext());
-        title.setText(R.string.home_name);
-        title.setGravity(Gravity.CENTER);
-        body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
-        title.setHeight(dp(150));
-        title.setTextSize(22);
+        if (body.getResources().getBoolean(R.bool.guide_original_welcome)) {
+            View title = LayoutInflater.from(body.getContext()).inflate(R.layout.guide_welcome, body, false);
+            body.addView(title);
+            welcomeArt(title, now);
+        } else {
+            TextView title = new TextView(body.getContext());
+            title.setText(R.string.home_name);
+            title.setGravity(Gravity.CENTER);
+            body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
+            title.setHeight(dp(150));
+            title.setTextSize(22);
+        }
         long lift = intro.untilLift(now);
         if (lift > -GuideWelcome.LIFT_MS) {
             // On a quick Career -> Agreement -> Welcome return the lift may be in flight.

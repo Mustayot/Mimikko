@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- au / bq + db: fixed toolbar above the settings content. No dormant tip stubs. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@android:color/white"
+        android:minHeight="?android:attr/actionBarSize">
+
+        <ImageButton
+            android:id="@+id/launcher_settings_back"
+            android:layout_width="?android:attr/actionBarSize"
+            android:layout_height="?android:attr/actionBarSize"
+            android:layout_gravity="start|center_vertical"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/launcher_about_back"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="16dp"
+            android:src="?android:attr/homeAsUpIndicator"
+            android:tint="#333333" />
+
+        <TextView
+            android:id="@+id/launcher_settings_heading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginHorizontal="?android:attr/actionBarSize"
+            android:gravity="center"
+            android:paddingHorizontal="16dp"
+            android:textColor="#333333"
+            android:textSize="16sp" />
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@id/launcher_settings_scroll_area"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingVertical="8dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/launcher_settings_content"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+</LinearLayout>

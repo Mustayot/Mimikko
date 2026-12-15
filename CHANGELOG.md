@@ -6,8 +6,11 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Restore the [make-up calendar and date confirmation](app/README.md#journal-and-collection-runtime-record) over existing local check-ins, provisionally following the v19 client.
+
 - Restore the [device backup list and save destination](docs/research/selective-snapshot.md#device-backup-list) for private copies using the existing local snapshot format.
 
+- Use the [official initial guide name](docs/research/first-run-recovery.md#initial-name) in every locale without changing translated labels, user-entered names or existing profiles.
 - Recover the [M46 icon and recovery Home handoff](docs/research/first-run-recovery.md#icon-entry-and-recovery). Target this app first and keep setup reachable if both local attempts fail.
 
 - Add [classic first-run replay](docs/development/classic-replay.md) and compare the candidate Chinese guide default with the pinned official resource.

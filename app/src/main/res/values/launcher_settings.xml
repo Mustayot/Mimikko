@@ -19,4 +19,29 @@
     <item type="id" name="launcher_settings_backups" />
     <item type="id" name="launcher_settings_app_info" />
     <item type="id" name="launcher_settings_tools" />
+    <string name="launcher_summary_icon_pack">Apply icons from an installed icon pack.</string>
+    <string name="launcher_summary_icon_cache">Refresh app icons after changing a pack.</string>
+    <string name="launcher_summary_icon_layout">Adjust icon size and the rows and columns on Home.</string>
+    <string name="launcher_summary_drawer_icon">Change the Apps button in the dock.</string>
+    <string name="launcher_summary_drawer_layout">Choose how many columns appear in the drawer.</string>
+    <string name="launcher_summary_slide_effect">Change the effect when moving between pages.</string>
+    <string name="launcher_summary_quick_menu">Switch between quick menu versions.</string>
+    <string name="launcher_summary_default_desktop">Choose your Home app in Android settings.</string>
+    <string name="launcher_summary_backup">Save and restore selected desktop settings.</string>
+    <string name="launcher_summary_application_info">View this app’s details in Android settings.</string>
+    <string name="launcher_summary_about">Learn more about Mimikko.</string>
+    <!-- Original art is opt-in only. No empty icon slot is shown in ordinary builds. -->
+    <bool name="launcher_settings_original_art">false</bool>
+    <item type="drawable" name="ic_launcher_setting_icon_pack_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_icon_cache_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_icon_layout_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_drawer_icon_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_drawer_layout_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_slide_effect_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_quick_menu_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_default_desktop_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_backup_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_application_info_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_setting_about_28dp">@android:color/transparent</item>
+    <item type="drawable" name="launcher_settings_up">@android:color/transparent</item>
 </resources>

@@ -3,10 +3,13 @@
 import argparse
 from pathlib import Path
 import re
+import subprocess
 import sys
+from xml.etree import ElementTree as ET
 
 from companion_fixture import (
-    FixtureAssertion, Journey, PACKAGE, clickable, owned, require, require_state, verified_device,
+    FixtureAssertion, FixtureBoundaryError, Journey, PACKAGE, clickable, owned, require,
+    require_state, resource, verified_device,
 )
 
 WELCOME = "Mimikko Home"
@@ -17,7 +20,7 @@ NAME = "Name your Home"
 HOME_CHOICE = "Set as your default Home?"
 CONFIRM = "Confirm your details"
 UNAVAILABLE = "The original assistant and its runtime are unavailable in this build. You can still use Home offline."
-INITIAL = "Mimikko"
+INITIAL = "兽耳桌面"  # M143.4, values/strings.xml; independent checkpoint expectation.
 DRAFT = "Draft"
 PROFILE = "Hearth"
 
@@ -39,6 +42,30 @@ def editor(root, expected):
     if clickable(node) and node.get("text", "") == expected:
         return node
     return None
+
+
+def evidence_failure(error):
+    """Never surface raw device output or arbitrary exception text in hosted logs."""
+    if isinstance(error, FixtureBoundaryError):
+        return "foreground"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "adb-timeout"
+    if isinstance(error, subprocess.CalledProcessError):
+        return "adb-operation"
+    if isinstance(error, ET.ParseError):
+        return "ui-xml"
+    if isinstance(error, UnicodeError):
+        return "decode"
+    if type(error) is ValueError:
+        return {
+            "Ambiguous fixture control": "ambiguous-control",
+            "UI bounds invalid": "bounds",
+            "UI control outside viewport": "viewport",
+            "Cannot establish software keyboard visibility": "keyboard",
+            "Cannot resolve Home": "home-resolution",
+            "Launch failed": "launch",
+        }.get(str(error), "invalid-evidence")
+    return "execution"
 
 
 class FirstRun:
@@ -95,6 +122,18 @@ class FirstRun:
             self.device.act(PACKAGE, ["back"])
         self.ui.wait_for(lambda root: editor(root, value))
 
+    def resolved_home(self):
+        # On API 28 a chooser may itself resolve HOME. Compare the component, not
+        # just a label or the app's opinion; do not launch it or log its identity.
+        lines = self.device.shell("cmd", "package", "resolve-activity", "--brief",
+                                  "-a", "android.intent.action.MAIN",
+                                  "-c", "android.intent.category.HOME").strip().splitlines()
+        component = lines[-1].strip() if lines else ""
+        require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]*/[A-Za-z0-9_.$]+", component),
+                "Cannot resolve Home")
+        require_state(not component.startswith(PACKAGE + "/"), "Unexpected candidate default")
+        return component
+
     def verify_confirmed(self):
         def confirmed(root):
             if all(appears(root, text) is not None
@@ -110,6 +149,33 @@ class FirstRun:
             return None
         self.ui.wait_for(unavailable, attempts=7)
 
+    def verify_home(self):
+        def workspace(root):
+            node = resource(root, "workspace")
+            if (node is not None and node.get("enabled") == "true"
+                    and self.ui.offline_button(root) is None and appears(root, UNAVAILABLE) is None):
+                return node
+            return None
+        self.ui.wait_for(workspace)
+
+    def use_offline_home(self):
+        def preparation_exit(root):
+            if appears(root, UNAVAILABLE) is None or control(root, "Retry") is None:
+                return None
+            return self.ui.offline_button(root)
+
+        self.stage = "prep-offline-exit"
+        self.ui.tap(self.ui.wait_for(preparation_exit))
+        self.stage = "prep-home-workspace"
+        self.verify_home()
+
+        # Exercise a real navigation round trip rather than accepting a background Workspace.
+        self.stage = "prep-home-service-round-trip"
+        self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
+        self.ui.tap(self.ui.wait_for(lambda root: resource(root, "service_fixture_toggle")))
+        self.ui.tap(self.ui.scroll_to("bird_return"))
+        self.verify_home()
+
     def replay(self):
         self.open_name(cold=False)
         self.stage = "blank-name"
@@ -123,13 +189,21 @@ class FirstRun:
         self.open_name(cold=True)
         print("First-run checkpoint: cold icon discarded the unconfirmed name", flush=True)
 
-        self.stage = "confirm-without-home-role"
+        self.stage = "edit-confirmed-name"
         self.replace_name(INITIAL, PROFILE)
+        self.stage = "advance-from-name"
         self.next()
+        self.stage = "home-choice-title"
         self.wait_title(HOME_CHOICE)
+        self.stage = "home-before-decline"
+        original_home = self.resolved_home()
+        self.stage = "decline-home"
         self.select("Do not set")
+        self.stage = "advance-from-decline"
         self.next()
+        self.stage = "confirm-without-home-role"
         self.verify_confirmed()
+        require_state(self.resolved_home() == original_home, "Home changed despite decline")
         print("First-run checkpoint: confirmation shows the chosen name and occupation, Home No",
               flush=True)
 
@@ -138,9 +212,19 @@ class FirstRun:
         self.verify_preparation()
         print("First-run checkpoint: completion entered unavailable preparation", flush=True)
 
+        self.use_offline_home()
+        print("First-run checkpoint: explicit offline exit reached usable Home", flush=True)
+
+        self.stage = "warm-offline-home"
+        self.device.act(PACKAGE, ["icon"])
+        self.verify_home()
+        print("First-run checkpoint: warm icon returned to offline Home without reopening preparation", flush=True)
+
         self.stage = "cold-preparation"
         self.device.act(PACKAGE, ["cold"])
         self.verify_preparation()
+        self.stage = "home-after-cold-preparation"
+        require_state(self.resolved_home() == original_home, "Home changed after re-entry")
         print("First-run checkpoint: cold icon reopened preparation without rerunning the guide",
               flush=True)
 
@@ -160,9 +244,9 @@ def main():
     except FixtureAssertion:
         print("BLOCKED candidate-only first-run at " + journey.stage, file=sys.stderr)
         return 1
-    except Exception:
+    except Exception as error:
         print("BLOCKED candidate-only first-run at " + journey.stage
-              + " (execution or evidence blocked)", file=sys.stderr)
+              + " (execution or evidence blocked: " + evidence_failure(error) + ")", file=sys.stderr)
         return 2
     return 0
 

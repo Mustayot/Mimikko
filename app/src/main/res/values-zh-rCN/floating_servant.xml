@@ -1,0 +1,6 @@
+<resources>
+    <string name="floating_servant_page">助手页</string>
+    <string name="floating_proxy_assistant">助手</string>
+    <string name="floating_proxy_mute">一键静音</string>
+    <string name="floating_proxy_unmute">取消静音</string>
+</resources>

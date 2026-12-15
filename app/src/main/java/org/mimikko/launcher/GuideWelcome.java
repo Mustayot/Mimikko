@@ -18,5 +18,20 @@ final class GuideWelcome {
 
     // A positive offset is time to wait; a negative offset seeks an already running stage.
     long untilLift(long now) { return GuidePresenter.LOGO_MS - (now - createdAt); }
+    long untilVersion(long now) { return untilLift(now) + LIFT_MS; }
+
+    // qk is one-shot. Rebuilding the view must not restart it at frame zero.
+    int frame(long now) {
+        long elapsed = GuidePresenter.LOGO_MS - untilLift(now);
+        return (int) (Math.max(0L, Math.min(elapsed, GuidePresenter.LOGO_MS - 1)) / GuidePresenter.LOGO_FRAME_MS);
+    }
+
+    long untilNextFrame(long now) {
+        int current = frame(now);
+        long end = (current + 1L) * GuidePresenter.LOGO_FRAME_MS;
+        if (end >= GuidePresenter.LOGO_MS) return 0;
+        return end - (GuidePresenter.LOGO_MS - untilLift(now));
+    }
+
     long untilNext(long now) { return REVEAL_MS - (now - createdAt); }
 }

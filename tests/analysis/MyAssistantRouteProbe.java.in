@@ -1,0 +1,127 @@
+package org.mimikko.launcher.assistant;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.view.View;
+import android.widget.CheckBox;
+
+import com.android.launcher3.R;
+
+import org.mimikko.launcher.companion.CompanionVoiceControls;
+
+public final class MyAssistantRouteProbe {
+    private static int checks;
+
+    private static void check(boolean condition, String message) {
+        checks++;
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static View settingsRow(AlertDialog parent) {
+        return parent.content.findViewById(R.id.my_assistant_settings);
+    }
+
+    private static CheckBox childMaster(AlertDialog child) {
+        return child.content.findViewById(R.id.my_assistant_voice_master);
+    }
+
+    private static CheckBox childTouch(AlertDialog child) {
+        return child.content.findViewById(R.id.my_assistant_touch_voice);
+    }
+
+    public static void main(String[] args) {
+        Context context = new Context();
+        View service = new View();
+        CheckBox homeMaster = new CheckBox(), homeTouch = new CheckBox();
+        int[] playbackRefreshes = {0};
+        CompanionVoiceControls home = new CompanionVoiceControls(
+                CompanionVoiceControls.preferences(context), homeMaster, homeTouch,
+                service::isAttachedToWindow, () -> playbackRefreshes[0]++);
+        home.attach();
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        Runnable oldCard = route::open;
+
+        service.attach(false);
+        oldCard.run();
+        check(AlertDialog.latest == null, "detached service opened a dialog");
+        service.attach(true);
+        oldCard.run();
+        AlertDialog parent = AlertDialog.latest;
+        check(parent.title == R.string.service_grid_mine, "P9 title");
+        oldCard.run();
+        check(AlertDialog.latest == parent, "duplicate P9 window");
+        check(context.prefs.observers() == 1 && context.prefs.writes == 0, "unopened settings subscribed or wrote");
+        settingsRow(parent).performClick();
+        AlertDialog child = AlertDialog.latest;
+        check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
+        check(childMaster(child).isChecked() && childTouch(child).isChecked(), "initial defaults");
+        check(context.prefs.observers() == 2 && context.prefs.writes == 0, "opening did not subscribe without writes");
+
+        childTouch(child).performClick();
+        check(!homeTouch.isChecked() && context.prefs.writes == 1, "touch choice did not reach Home once");
+        int previousCallbacks = playbackRefreshes[0];
+        context.prefs.edit().putBoolean("muted", true).apply();
+        check(!childMaster(child).isChecked() && !childTouch(child).isEnabled(), "external mute not reflected in dialog");
+        check(!homeMaster.isChecked() && !homeTouch.isEnabled() && playbackRefreshes[0] == previousCallbacks + 1,
+                "external mute not reflected in Home playback owner");
+        context.prefs.edit().putBoolean("touch_voice", true).apply();
+        check(homeTouch.isChecked() && childTouch(child).isChecked(), "external choice lost while muted");
+        check(!homeTouch.isEnabled() && !childTouch(child).isEnabled(), "external choice incorrectly enabled touch");
+        check(context.prefs.writes == 3, "external refresh wrote or recursed");
+        childTouch(child).performClick();
+        check(context.prefs.writes == 3, "disabled touch rewrote choice");
+        childMaster(child).performClick();
+        check(childTouch(child).isEnabled() && childTouch(child).isChecked() && context.prefs.writes == 4,
+                "unmute did not restore the retained touch choice once");
+
+        // Simulate a published external preference before Android's queued callback.
+        context.prefs.deferNotification = true;
+        context.prefs.edit().putBoolean("muted", true).apply();
+        childTouch(child).performClick();
+        check(context.prefs.getBoolean("touch_voice", false) && context.prefs.writes == 5,
+                "stale enabled control overwrote touch after an external mute");
+        check(!childMaster(child).isChecked() && !childTouch(child).isEnabled(), "stale input did not refresh");
+        context.prefs.deferNotification = false;
+        context.prefs.dispatch("muted");
+
+        child.dismiss();
+        check(parent.isShowing() && context.prefs.observers() == 1, "Back did not release only the child");
+        childMaster(child).performClick();
+        check(context.prefs.writes == 5, "stale dismissed callback wrote master");
+        settingsRow(parent).performClick();
+        AlertDialog next = AlertDialog.latest;
+        check(next != child && !childMaster(next).isChecked() && childTouch(next).isChecked(),
+                "reopen hid retained choices");
+
+        service.attach(false);
+        check(!parent.isShowing() && !next.isShowing() && context.prefs.observers() == 1,
+                "detach did not close both dialogs and release child observer");
+        settingsRow(parent).performClick();
+        oldCard.run();
+        check(AlertDialog.latest == next, "detached card or dialog reopened the route");
+        home.detach();
+        check(context.prefs.observers() == 0, "detached Home binding kept an observer");
+        context.prefs.edit().putBoolean("touch_voice", false).apply();
+        service.attach(true);
+        home.attach();
+        check(!homeTouch.isChecked(), "reattachment failed to reload current Home choice");
+        oldCard.run();
+        AlertDialog reopened = AlertDialog.latest;
+        check(reopened != next && reopened.isShowing(), "legitimate reattachment could not open a new menu");
+        settingsRow(reopened).performClick();
+        AlertDialog finalChild = AlertDialog.latest;
+        check(!childTouch(finalChild).isChecked(), "fresh binding read a stale choice");
+        route.dispose();
+        check(!reopened.isShowing() && !finalChild.isShowing() && context.prefs.observers() == 1,
+                "terminal disposal left a modal or observer alive");
+        oldCard.run();
+        settingsRow(reopened).performClick();
+        service.attach(false);
+        service.attach(true);
+        oldCard.run();
+        check(AlertDialog.latest == finalChild, "disposed owner reopened from its stale card callback");
+        home.detach();
+        check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
+        System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
+    }
+}

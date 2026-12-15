@@ -1,0 +1,110 @@
+// Private, explicitly requested offline debug comparison only. Never an input to main/release.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def start = gradle.startParameter
+if (start.projectProperties['localSettingsArt'] != 'true' ||
+        start.taskNames != [':app:assembleDebug'] || !start.offline || start.buildCacheEnabled ||
+        start.configurationCacheRequested || System.getenv('CI') != null ||
+        System.getenv('GITHUB_ACTIONS') != null) {
+    throw new GradleException('Local settings art requires the isolated offline debug command.')
+}
+
+// Reviewed L3 vector XMLs only. A missing, altered or redirected source fails the opt-in build.
+def approved = [
+        m7: '9e83ffcf2892240855a030700ac5f8d71c63ed6c7769ad6156e085de0681912a',
+        m9: '4434a2505b8e1281b43d8e4a47276ea30eb670800b133b1f7afcea8f9e33fe59',
+        d1: '4b9a6796caf5bf691f6d6e2fc6bed0eb9fa3dffdee4f29a0734fd25263b414f4',
+        ic_launcher_setting_about_28dp: 'd4d253ddde0511410cd201fbbf4cd0f62dc407b588b0c86e70a078b183ba805d',
+        ic_launcher_setting_application_info_28dp: '4a13df7ef475bba92ee49b73a0cedcba1b9b77533d074f811582c601cca8fd56',
+        ic_launcher_setting_backup_28dp: '27fbeebeb880910c1c4fbc392d58a614772648b1625994f790a3db9a9e34ee77',
+        ic_launcher_setting_default_desktop_28dp: '08718e1d16ce99a8852482bf5bb09a7dd2fe3925023a005c0d2b410561ffde5d',
+        ic_launcher_setting_drawer_icon_28dp: '1d6da3d59f5838b372bd2214c47a8541532e9d45cc6432241c85b6e87b84cf35',
+        ic_launcher_setting_drawer_layout_28dp: '00ec64aa5fcecdf8232e25710319127ea5c1568b2733a00dcd172eb8c378cb0a',
+        ic_launcher_setting_icon_cache_28dp: '63a1b933af41347d04bafdf415aef931ad539f87b8e275c06b0ab6378e21183f',
+        ic_launcher_setting_icon_layout_28dp: 'd32b1f1e6531a1a9a02f5dc40c3a538716bc3cb8fa180caee5257ec4bc5a2cd9',
+        ic_launcher_setting_icon_pack_28dp: 'a1cf7dad77f92628c9f37545676db8ed9714d1d9f1fcc82118d555ebaa0a5eea',
+        ic_launcher_setting_quick_menu_28dp: 'be62e54d2216c8e10947ad8f36fac4cde92c39ab0bd0c41d207e3b7bf750bbd9',
+        ic_launcher_setting_slide_effect_28dp: 'b0df0ad8d1a92c309df90be481db6d891bdaf804463a49f60db606db946d4940',
+]
+def source = rootProject.file('archived/decoded/res/drawable')
+def verified = [:]
+approved.each { name, digest ->
+    def input = new File(source, name + '.xml')
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 8192) {
+        throw new GradleException('Original launcher setting vector unavailable: ' + name)
+    }
+    byte[] data = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() != digest) {
+        throw new GradleException('Unexpected original launcher setting vector: ' + name)
+    }
+    verified[name] = data
+}
+
+// Keep the picker and the first Home bind on the same verified ut/uu/uv/uw bytes.
+// Concatenation order is not the Docks enum order. Never pass these through PNG crunching.
+def pngs = new ByteArrayOutputStream()
+['ut', 'uu', 'uv', 'uw'].each { name ->
+    def input = rootProject.file('archived/decoded/res/drawable-xxhdpi/' + name + '.png')
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 8192) {
+        throw new GradleException('Original drawer button unavailable: ' + name)
+    }
+    pngs.write(input.bytes)
+}
+def bundle = pngs.toByteArray()
+if (bundle.length != 14528 || MessageDigest.getInstance('SHA-256').digest(bundle).encodeHex().toString()
+        != '115e33d2854f8271fcbbc7cb8614d30ddbdec673f196209f7e8d54b386467953') {
+    throw new GradleException('Unexpected original drawer button images.')
+}
+
+// ft and cd are the original two-column cell and its checked-state selector.
+// Map only the verified local references; do not copy an entire resource namespace.
+def dockXml = { String path, String digest ->
+    def input = rootProject.file('archived/decoded/res/' + path)
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 4096) {
+        throw new GradleException('Original drawer choice XML unavailable.')
+    }
+    byte[] data = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() != digest) {
+        throw new GradleException('Unexpected original drawer choice XML.')
+    }
+    return new String(data, 'UTF-8')
+}
+def cell = dockXml('layout/ft.xml', 'b0e46836e299eef5fd7263903dfc022e6ce588ff57b12246b58f90717d086bb3')
+        .replace('?sh"', '?android:attr/selectableItemBackground"')
+        .replace('@id/qo"', '@id/launcher_dock_art"')
+        .replace('@id/em"', '@id/launcher_dock_indicator"')
+        .replace('@color/lj"', '#00ffffff"')
+        .replace('@drawable/cd"', '@drawable/launcher_dock_state"')
+def selector = dockXml('drawable/cd.xml', '4d73e6f8f4f66afe1fbbeb3b4c871299947ae5050337892b087f3538e1ad0845')
+        .replace('@drawable/m7"', '@drawable/launcher_dock_checked"')
+        .replace('@drawable/m9"', '@drawable/launcher_dock_unchecked"')
+
+// Never write to app/src, the standard APK directory or a shared resource cache.
+def localBuild = rootProject.file('build/private-settings-preview')
+layout.buildDirectory.set(localBuild)
+def parent = new File(localBuild, 'local-inputs')
+Files.createDirectories(parent.toPath())
+def res = Files.createTempDirectory(parent.toPath(), 'res-').toFile()
+def drawables = new File(res, 'drawable')
+def values = new File(res, 'values')
+drawables.mkdir()
+values.mkdir()
+def layouts = new File(res, 'layout')
+layouts.mkdir()
+new File(layouts, 'launcher_dock_choice.xml').setText(cell, 'UTF-8')
+new File(drawables, 'launcher_dock_state.xml').setText(selector, 'UTF-8')
+def raw = new File(res, 'raw')
+raw.mkdir()
+new File(raw, 'launcher_dock_icons.bin').bytes = bundle
+def symbols = [d1: 'launcher_settings_up', m7: 'launcher_dock_checked', m9: 'launcher_dock_unchecked']
+verified.each { name, data ->
+    def symbol = symbols.get(name) ?: name
+    new File(drawables, symbol + '.xml').bytes = data
+}
+new File(values, 'settings.xml').text =
+        '<resources><bool name="launcher_settings_original_art">true</bool></resources>'
+android.sourceSets.debug.res.srcDir(res)
+
+apply from: 'local-guide-art.gradle'
+apply from: 'local-preparation-art.gradle'

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="guide_original_welcome">false</bool>
+    <!-- These are never looked up by the standard guide. Local debug art replaces them. -->
+    <item name="guide_nav_left" type="drawable">@android:color/transparent</item>
+    <item name="guide_nav_right" type="drawable">@android:color/transparent</item>
+    <item name="guide_nav_back" type="drawable">@android:color/transparent</item>
+    <item name="guide_nav_next" type="drawable">@android:color/transparent</item>
+    <item name="guide_nav_confirm_back" type="drawable">@android:color/transparent</item>
+    <item name="guide_nav_confirm_next" type="drawable">@android:color/transparent</item>
+</resources>

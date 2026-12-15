@@ -1,0 +1,131 @@
+package org.mimikko.launcher.companion;
+
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.List;
+import java.util.TimeZone;
+
+final class ClassicTimingProbe {
+    static final class Context { }
+    enum StreamType {
+        STREAM_MUSIC;
+        int getType() { return 3; }
+    }
+    static final class TimeBean {
+        final String code;
+        final LocalTime start, end;
+        TimeBean(String code, String start, String end) {
+            this.code = code;
+            this.start = LocalTime.parse(start);
+            this.end = LocalTime.parse(end);
+        }
+        String getCode() { return code; }
+        int getBeginHour() { return start.getHour(); }
+        int getBeginMinute() { return start.getMinute(); }
+        int getEndHour() { return end.getHour(); }
+        int getEndMinute() { return end.getMinute(); }
+    }
+    static final class beo {
+        static final String cMZ = "sleep_idle", cNb = "sleeping";
+    }
+    static final class SystemClock {
+        static long now;
+        static long elapsedRealtime() { return now; }
+    }
+
+    static final Calendar cOR = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+    static List<TimeBean> schedule;
+    static final ClassicTimingProbe d = new ClassicTimingProbe();
+    static final long diH = 20_000;
+    long diI;
+    String order;
+
+    // The harness pins local fields and elapsed time independently.
+    static void asD() { }
+    static List<TimeBean> fF(Context ignored) { return schedule; }
+    void G(String name, int stream) {
+        if (stream != StreamType.STREAM_MUSIC.getType() || order != null) throw new AssertionError();
+        order = name;
+    }
+
+    /*SLEEP*/
+    /*CODE*/
+    /*IDLE*/
+
+    static void setTime(LocalTime local) {
+        cOR.set(Calendar.HOUR_OF_DAY, local.getHour());
+        cOR.set(Calendar.MINUTE, local.getMinute());
+    }
+
+    static int minutes() {
+        TimeBean morning = new TimeBean("morning", "06:00", "11:30");
+        TimeBean overlap = new TimeBean("overlap", "10:00", "12:00");
+        TimeBean sameHour = new TimeBean("same", "15:15", "15:45");
+        TimeBean reverse = new TimeBean("reverse", "23:20", "02:30");
+        List<List<TimeBean>> cases = Arrays.asList(Collections.emptyList(),
+                Arrays.asList(morning, overlap), Arrays.asList(overlap, morning),
+                Collections.singletonList(sameHour), Collections.singletonList(reverse));
+        int comparisons = 0;
+        for (List<TimeBean> rows : cases) {
+            schedule = rows;
+            List<ClassicActionTiming.Band> bands = new ArrayList<>();
+            for (TimeBean row : rows) {
+                bands.add(new ClassicActionTiming.Band(row.start, row.end, row.code));
+            }
+            ClassicActionTiming candidate = new ClassicActionTiming(bands);
+            for (int minute = 0; minute < 24 * 60; minute++) {
+                LocalTime local = LocalTime.of(minute / 60, minute % 60);
+                setTime(local);
+                if (!fE(new Context()).equals(candidate.timeCode(local))
+                        || asF() != ClassicActionTiming.sleeping(local)) {
+                    throw new AssertionError("time policy at " + local);
+                }
+                comparisons++;
+            }
+        }
+        return comparisons;
+    }
+
+    static int journey() {
+        ClassicTimingProbe original = new ClassicTimingProbe();
+        ClassicActionTiming candidate = new ClassicActionTiming(Collections.emptyList());
+        int[][] frames = {
+            // Hour, minute, elapsed-clock milliseconds, whether a wake request arrived first.
+            {22, 59, 3_000, 0},
+            {23, 0, 4_000, 0},
+            {23, 0, 23_999, 0},
+            {23, 0, 24_000, 0},
+            {23, 1, 25_000, 1},
+            {23, 1, 44_999, 0},
+            {23, 1, 45_000, 0},
+            {0, 0, 2_000_000, 0},
+            {5, 59, 3_000_000, 0},
+            {6, 0, 3_000_001, 0},
+            {23, 0, 4_000_000, 0},
+            {23, 1, 4_020_000, 0}
+        };
+        for (int[] frame : frames) {
+            LocalTime local = LocalTime.of(frame[0], frame[1]);
+            setTime(local);
+            SystemClock.now = frame[2];
+            if (frame[3] == 1) {
+                original.diI = SystemClock.now; // Represent the L3 wake-request side effect.
+                candidate.noteWakeRequest(SystemClock.now);
+            }
+            original.order = null;
+            original.ayw();
+            String actual = candidate.idleAction(local, SystemClock.now);
+            if (!actual.equals(original.order)) {
+                throw new AssertionError("idle action at " + local + ", elapsed " + SystemClock.now);
+            }
+        }
+        return frames.length;
+    }
+
+    public static void main(String[] args) {
+        System.out.println(minutes() + " time samples; " + journey() + " idle transitions");
+    }
+}

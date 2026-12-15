@@ -171,11 +171,11 @@ class ReferenceResources(unittest.TestCase):
             paths.append(check_table(table, public))
             tables.append(table)
         check_default_names(tables)
-        candidate_strings = ci.ROOT / "app/src/main/res/values-zh-rCN/strings.xml"
+        candidate_strings = ci.ROOT / "app/src/main/res/values/strings.xml"
         names = ET.parse(candidate_strings).findall("./string[@name='guide_initial_name']")
         self.assertEqual(len(names), 1)
         self.assertEqual(tables[0]["string/a8k"][1], (f'() "{names[0].text}"',),
-                         "Candidate zh-CN initial name drifted from L1")
+                         "Candidate unqualified initial name drifted from L1")
         ci.require(tables[0]["string/h7"][1] == ('() "yyyy-MM-dd"',),
                    "Profile service-date parser no longer matches the host replay")
         ci.require(tables[0]["string/h9"][1] == ('() "yyyy年MM月dd日"',),

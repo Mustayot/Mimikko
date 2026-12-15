@@ -1,0 +1,66 @@
+// Companion to local-settings-art.gradle: use its isolated debug build and command guard.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def frozen = { String path, String digest ->
+    def input = rootProject.file('archived/decoded/res/' + path)
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 4096) {
+        throw new GradleException('Original layout control resource unavailable: ' + path)
+    }
+    byte[] data = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() != digest) {
+        throw new GradleException('Unexpected original layout control resource: ' + path)
+    }
+    return data
+}
+
+def slider = new String(frozen('layout/kf.xml',
+        'd341e87a4a75dbb85328c30e7c6bbf9e52cb1f4d27ad7c5c1f67efb497d6c0af'), 'UTF-8')
+        .replace(' android:id="@id/a04"', '')
+        .replace('@drawable/p9', '@android:color/white')
+        .replace('@dimen/g0', '5dp')
+        .replace('@color/ks', '#666666')
+        .replace('style="@style/h8"', 'android:textSize="13sp" android:textColor="#333333" android:importantForAccessibility="no"')
+        .replace('android:id="@id/a92"', 'android:id="@+id/desktop_sizing_label"')
+        .replace('android:id="@id/a7_"', 'android:id="@+id/desktop_sizing_value" android:importantForAccessibility="no"')
+        .replace('android:id="@id/a56"', 'android:id="@+id/desktop_sizing_seekbar"')
+        .replace('@id/a92', '@id/desktop_sizing_label')
+        .replace('@id/a7_', '@id/desktop_sizing_value')
+
+def drawer = new String(frozen('layout/kc.xml',
+        '14ab7b3ad2acf9e0d01fc5af7b72d2aeea014212c0c5a85f44acf731ec2042bd'), 'UTF-8')
+        // The original source passes icon 0; its optional kg include is always hidden.
+        .replaceAll('(?m)^ +<include[^\n]+\n', '')
+        .replace(' android:id="@id/afr"', '')
+        .replace('@drawable/p9', '@android:color/white')
+        .replace('android:orientation="horizontal" android:background', 'android:orientation="horizontal" android:foreground="?android:attr/selectableItemBackground" android:focusable="true" android:clickable="true" android:background')
+        .replace('@color/ko', '#333333')
+        .replace('style="@style/h8"', 'android:textSize="13sp" android:textColor="#333333" android:importantForAccessibility="no"')
+        .replace('style="@style/h7"', 'android:textSize="11sp" android:importantForAccessibility="no"')
+        .replace('android:id="@id/a92"', 'android:id="@+id/drawer_grid_label" android:text="@string/drawer_columns_label"')
+        .replace('android:id="@id/a7_"', 'android:id="@+id/drawer_grid_value"')
+        .replace('android.support.v7.widget.AppCompatImageView', 'ImageView')
+        .replace('android:id="@id/mv"', 'android:importantForAccessibility="no"')
+        .replace('app:tp="@drawable/dk"', 'android:src="@drawable/layout_source_next"')
+        .replace(' android:layout_height="fill_parent" android:paddingStart', ' android:layout_height="wrap_content" android:paddingStart')
+
+def arrow = frozen('drawable/dk.xml', '357b4ee185c5b821a40e35e93daf163e963a29c42369ca1553239703baf108a1')
+def parent = new File(layout.buildDirectory.get().asFile, 'local-inputs')
+def res = Files.createTempDirectory(parent.toPath(), 'layout-res-').toFile()
+def layouts = new File(res, 'layout')
+def drawables = new File(res, 'drawable')
+layouts.mkdir()
+drawables.mkdir()
+new File(layouts, 'desktop_sizing_slider.xml').setText(slider, 'UTF-8')
+new File(layouts, 'drawer_grid_row.xml').setText(drawer, 'UTF-8')
+new File(drawables, 'layout_source_next.xml').bytes = arrow
+// j9 ordinary search foreground. Only this marker is imported; no batch-action icons.
+if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
+    def search = frozen('drawable/gr.xml', 'e14b1f60f55657216512cf856967f8187b5138a426e7280b3f035ac61910853e')
+    new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
+    def values = new File(res, 'values')
+    values.mkdir()
+    new File(values, 'drawer-search.xml').text =
+            '<resources><bool name="local_drawer_search_art">true</bool></resources>'
+}
+android.sourceSets.debug.res.srcDir(res)

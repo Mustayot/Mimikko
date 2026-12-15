@@ -40,7 +40,9 @@ Host renderer on checkout inputs at `8d964c4e0df196db53917216f06828f3b058baf2`: 
 pixel buffers were 7/60 for alert, 9/120 for idle, 90/90 for sleep, 25/25 for
 system, and 90/90 for talk. Every frame included both drawn and transparent
 pixels. That verifies the original vector data renders independently of
-Cubism. ## Optional Android companion-proxy comparison
+Cubism.
+
+## Optional Android companion-proxy comparison
 
 The animated preview is the original **idle** clip rasterized from the checked-in
 vector, not a redesigned icon. The other four original clips have host render
@@ -61,12 +63,16 @@ against the entire 2-second input including merged equal-frame durations.
 Observed: 17 encoded ranges, 5,794 bytes, SHA-256 `9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e`.
 The source-controlled build guard permits only these exact local output bytes
 from outside the repository. No media or player binaries are committed by this
-experiment. Default, release, or CI builds do not use the option.
+experiment. Default, release, or CI builds do not use the option. The entire
+opt-in build uses `build/private-servant-proxy-preview`, including the APK,
+the merged manifest and all intermediates. The ordinary app keeps `app/build`.
+Do not combine this comparison with `localSettingsArt` or `deviceFixture`.
 
 On Android 28+, enable the existing optional floating control, then observe idle
-animation, dock/drag, app exit and return. Tap the original-art control to open
+animation, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open
 the private Assistant page; Schedule opens the existing all-tasks route, Back
 or Exit dismisses it, and the two not-yet-restored destinations are explicitly
-unavailable. This local activity does not invent a substitute full-size
+unavailable. If the private activity is missing or disabled, the existing
+Desktop tools action still works. This local activity does not invent a substitute full-size
 character. Android execution, full original page layout, mode-dependent
 miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.

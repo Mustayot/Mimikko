@@ -105,3 +105,5 @@ verified.each { name, data ->
 new File(values, 'settings.xml').text =
         '<resources><bool name="launcher_settings_original_art">true</bool></resources>'
 android.sourceSets.debug.res.srcDir(res)
+
+apply from: 'local-guide-art.gradle'

@@ -11,8 +11,9 @@ if (option != 'true' || start.taskNames != [':app:assembleDebug'] || !start.offl
 def inputName = start.projectProperties['servantProxyIdle']
 if (!inputName) throw new GradleException('Provide the verified local idle.webp.')
 def input = new File(inputName)
+def repo = rootProject.projectDir.canonicalFile
 if (!input.absolute || !input.isFile() || input.canonicalFile != input.absoluteFile
-        || input.length() != 5794 || input.toPath().startsWith(rootProject.projectDir.toPath())) {
+        || input.length() != 5794 || input.toPath().startsWith(repo.toPath())) {
     throw new GradleException('Use the exact generated idle asset outside the repository.')
 }
 byte[] webp = input.bytes
@@ -20,9 +21,15 @@ def expected = '9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e
 if (MessageDigest.getInstance('SHA-256').digest(webp).encodeHex().toString() != expected) {
     throw new GradleException('Unexpected original M266 animation output.')
 }
-// Use a per-build asset directory under Gradle bookkeeping, never a source tree.
-def output = layout.buildDirectory.dir('generated/local-m266/assets').get().asFile
+// Isolate the entire Android build, including merged manifest, intermediates and APK.
+// Gradle reapplies the ordinary app/build convention on a later non-opt-in invocation.
+def localBuild = new File(repo, 'build/private-servant-proxy-preview')
+def output = new File(localBuild, 'generated/local-m266/assets')
 def target = new File(output, 'local-m266/idle.webp')
+if (localBuild.canonicalFile != localBuild || target.canonicalFile != target) {
+    throw new GradleException('Local servant preview output cannot use a redirected directory.')
+}
+layout.buildDirectory.set(localBuild)
 target.parentFile.mkdirs()
 target.bytes = webp
 def harness = rootProject.file('experiments/servant-proxy/android')

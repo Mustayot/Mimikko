@@ -123,6 +123,19 @@ final class Planner extends SQLiteOpenHelper {
         return entries;
     }
 
+    synchronized NotebookArchive notesBackupSnapshot() throws java.io.IOException {
+        return new NotebookBackupStore(getReadableDatabase()).snapshot();
+    }
+
+    synchronized NotebookBackupStore.Offer notesBackupPreview(NotebookArchive archive, String label) {
+        return new NotebookBackupStore(getReadableDatabase()).preview(archive, label);
+    }
+
+    synchronized void restoreNotesCopies(NotebookBackupStore.Offer offer) {
+        new NotebookBackupStore(getWritableDatabase()).restoreCopies(offer);
+        changed();
+    }
+
     synchronized FolderIndex folderIndex() {
         return new FolderStore(getReadableDatabase()).index();
     }

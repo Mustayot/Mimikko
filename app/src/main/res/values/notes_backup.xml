@@ -1,0 +1,22 @@
+<resources>
+    <string name="notes_backup_title">Notes backup and restore</string>
+    <string name="notes_backup_scope">Includes ordinary Notebook folders, memos and checklists only. Home, Settings and Wallpaper are separate. Legacy and protected notes are not supported.</string>
+    <string name="notes_backup_save">Save Notes backup</string>
+    <string name="notes_backup_load">Open Notes backup</string>
+    <string name="notes_backup_counts">Folders: %1$d · Memos: %2$d · Checklists: %3$d</string>
+    <string name="notes_backup_unencrypted">The new file contains unencrypted Notes. Choose a trusted local destination.</string>
+    <string name="notes_backup_choose">Choose a new document</string>
+    <string name="notes_backup_folder">Restored Notes</string>
+    <string name="notes_backup_bad">Unable to prepare this Notes backup. Check the file format, Notebook capacity or provider access.</string>
+    <string name="notes_backup_saved">New Notes backup saved and verified.</string>
+    <string name="notes_backup_write_failed">New Notes backup could not be verified. Its provider may have left an incomplete new file.</string>
+    <string name="notes_backup_preview">Review Notes backup</string>
+    <string name="notes_backup_copy_only">This adds new copies without replacing or deleting existing notes. Only you can confirm the restore.</string>
+    <string name="notes_backup_memo_target">Memos → %1$s</string>
+    <string name="notes_backup_todo_target">Checklists → %1$s</string>
+    <string name="notes_backup_restore">Restore as new copies</string>
+    <string name="notes_backup_restored">Notes restored as new copies.</string>
+    <string name="notes_backup_restore_failed">Notes could not be restored. The existing Notebook was not changed by this restore. Open the file again to refresh the preview.</string>
+    <string name="notes_backup_busy">Preparing Notes backup…</string>
+    <string name="notes_backup_interrupted">The previous backup operation was interrupted. Nothing will be retried automatically. Check the selected document or Notebook before trying again.</string>
+</resources>

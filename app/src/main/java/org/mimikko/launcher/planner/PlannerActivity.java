@@ -34,6 +34,8 @@ public final class PlannerActivity extends Activity {
             R.string.plan_requested, R.string.plan_blocked, R.string.plan_consumed, R.string.plan_done};
     private static final String OPEN_NOTEBOOK = "open_notebook";
     private static final String DUTY_ROSTER = "duty_roster";
+    private static final String NOTES_BACKUP = "notes_backup";
+    private static final String BACKUP_PENDING = "notes_backup_pending";
     private LinearLayout list;
     private boolean roster;
     private Planner planner;
@@ -42,6 +44,7 @@ public final class PlannerActivity extends Activity {
     private NotebookView notebook;
     private AlarmScreen alarmScreen;
     private ScheduleEditor scheduleEditor;
+    private NotebookBackupFlow notesBackup;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
     private final Runnable journalChanged = () -> {
@@ -56,6 +59,10 @@ public final class PlannerActivity extends Activity {
     /** No document or journal payload is placed in this intent. */
     public static void openNotebook(Context context) {
         context.startActivity(new Intent(context, PlannerActivity.class).putExtra(OPEN_NOTEBOOK, true));
+    }
+
+    public static void openNotesBackup(Context context) {
+        context.startActivity(new Intent(context, PlannerActivity.class).putExtra(NOTES_BACKUP, true));
     }
 
     public static void openRoster(Context context) {
@@ -86,7 +93,10 @@ public final class PlannerActivity extends Activity {
         int gap = Math.round(20 * getResources().getDisplayMetrics().density);
         boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
         if (!roster && !alert) list.setPadding(gap, gap * 2, gap, gap * 2);
-        if (alert) {
+        if (!alert && getIntent().getBooleanExtra(NOTES_BACKUP, false)) {
+            notesBackup = new NotebookBackupFlow(this, list, planner,
+                    saved != null && saved.getBoolean(BACKUP_PENDING, false));
+        } else if (alert) {
             scroll.setBackgroundColor(0xff181619);
             scroll.setFillViewport(true);
             alarmScreen = new AlarmScreen(this, list, planner,
@@ -98,6 +108,7 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (notesBackup != null) return;
         planner.observe(journalChanged);
         if (alarmScreen != null) {
             // Opening or inspecting a live alert is not a scheduler reconciliation.
@@ -111,6 +122,10 @@ public final class PlannerActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        if (notesBackup != null) {
+            super.onPause();
+            return;
+        }
         // Removal serializes with worker enqueues. No queued render can retain a paused host.
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
@@ -127,17 +142,31 @@ public final class PlannerActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (notesBackup != null) {
+            notesBackup.result(request, result, data);
+            return;
+        }
         ScheduleEditor current = scheduleEditor;
         if (current != null) current.toneResult(request, result, data);
     }
 
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (notesBackup != null) state.putBoolean(BACKUP_PENDING, notesBackup.inProgress());
+    }
+
     @Override protected void onDestroy() {
+        if (notesBackup != null) notesBackup.close();
         if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
         super.onDestroy();
     }
 
     @Override public void onBackPressed() {
+        if (notesBackup != null) {
+            finish();
+            return;
+        }
         if (rosterView != null && rosterView.closeOpenRow()) return;
         if (notebook == null) super.onBackPressed();
         else guard(notebook::back);

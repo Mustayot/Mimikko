@@ -1,0 +1,74 @@
+package org.mimikko.launcher.assistant;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.view.View;
+import android.widget.CheckBox;
+import com.android.launcher3.R;
+
+public final class MyAssistantRouteProbe {
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        Context context = new Context();
+        View service = new View();
+        CheckBox master = new CheckBox(), touch = new CheckBox();
+        service.add(R.id.bird_mute, master);
+        service.add(R.id.bird_touch_voice, touch);
+        master.setChecked(true);
+        touch.setChecked(true);
+        int[] writes = {0, 0};
+        master.change = checked -> {
+            writes[0]++;
+            touch.setEnabled(checked);
+        };
+        touch.change = checked -> writes[1]++;
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+
+        service.attached = false;
+        route.open();
+        check(AlertDialog.latest == null, "detached service opened a dialog");
+        service.attached = true;
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        check(parent.title == R.string.service_grid_mine, "P9 title");
+        route.open();
+        check(AlertDialog.latest == parent, "duplicate P9 window");
+        check(writes[0] == 0 && writes[1] == 0, "P9 opening wrote");
+        View row = parent.content.findViewById(R.id.my_assistant_settings);
+        row.performClick();
+        AlertDialog child = AlertDialog.latest;
+        check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
+        CheckBox childMaster = child.content.findViewById(R.id.my_assistant_voice_master);
+        CheckBox childTouch = child.content.findViewById(R.id.my_assistant_touch_voice);
+        check(childMaster.isChecked() && childTouch.isChecked(), "new UI was not bound to current values");
+        check(writes[0] == 0 && writes[1] == 0, "M123 opening wrote");
+
+        childTouch.performClick();
+        check(!touch.isChecked() && writes[1] == 1, "touch choice did not reach its owner");
+        childMaster.performClick();
+        check(!master.isChecked() && !childTouch.isEnabled(), "master mute did not disable touch");
+        childTouch.performClick();
+        check(!touch.isChecked() && writes[1] == 1, "disabled touch overwrote choice");
+        childMaster.performClick();
+        check(master.isChecked() && childTouch.isEnabled() && !childTouch.isChecked(),
+                "unmute erased retained touch choice");
+        check(writes[0] == 2, "one master action caused duplicate writes");
+        child.dismiss();
+        check(parent.isShowing(), "Back did not return to My assistant");
+        childMaster.performClick();
+        check(writes[0] == 2, "stale dismissed callback wrote master");
+        row.performClick();
+        AlertDialog next = AlertDialog.latest;
+        check(next != child && !((CheckBox) next.content
+                .findViewById(R.id.my_assistant_touch_voice)).isChecked(), "reopen hid persisted choice");
+
+        route.close();
+        check(!parent.isShowing() && !next.isShowing(), "disposing left a dialog open");
+        row.performClick();
+        check(AlertDialog.latest == next, "stale parent callback reopened settings");
+        System.out.println("P9 / M123: 17 Android-signature host assertions passed");
+    }
+}

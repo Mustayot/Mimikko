@@ -1,0 +1,162 @@
+"""Focused no-device contracts for the provisional P9 → M123 route."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSISTANT = ROOT / "app/src/main/java/org/mimikko/launcher/assistant"
+
+
+DOUBLES = {
+    "Context.java": """package android.content;
+        public final class Context { }
+    """,
+    "R.java": """package com.android.launcher3;
+        public final class R {
+            public static final class string {
+                public static final int service_grid_mine=1, my_assistant_settings=2,
+                        my_assistant_done=3, my_assistant_back=4;
+            }
+            public static final class layout {
+                public static final int my_assistant=5, my_assistant_voice=6;
+            }
+            public static final class id {
+                public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
+                        my_assistant_voice_master=10, my_assistant_touch_voice=11;
+            }
+        }
+    """,
+    "View.java": """package android.view;
+        import java.util.HashMap;
+        import java.util.Map;
+        public class View {
+            public interface OnClickListener { void onClick(View view); }
+            public boolean attached = true;
+            private boolean enabled = true;
+            protected OnClickListener click;
+            private final Map<Integer, View> children = new HashMap<>();
+            public void add(int id, View child) { children.put(id, child); }
+            @SuppressWarnings("unchecked")
+            public <T extends View> T findViewById(int id) { return (T) children.get(id); }
+            public boolean isAttachedToWindow() { return attached; }
+            public void setOnClickListener(OnClickListener listener) { click = listener; }
+            public void setEnabled(boolean value) { enabled = value; }
+            public boolean isEnabled() { return enabled; }
+            public boolean performClick() {
+                if (!enabled || click == null) return false;
+                click.onClick(this);
+                return true;
+            }
+        }
+    """,
+    "CheckBox.java": """package android.widget;
+        import android.view.View;
+        import java.util.function.Consumer;
+        public class CheckBox extends View {
+            private boolean value;
+            public Consumer<Boolean> change;
+            public boolean isChecked() { return value; }
+            public void setChecked(boolean requested) {
+                if (value == requested) return;
+                value = requested;
+                if (change != null) change.accept(value);
+            }
+            @Override public boolean performClick() {
+                if (!isEnabled()) return false;
+                setChecked(!value);
+                return super.performClick();
+            }
+        }
+    """,
+    "LayoutInflater.java": """package android.view;
+        import android.content.Context;
+        import android.widget.CheckBox;
+        import com.android.launcher3.R;
+        public final class LayoutInflater {
+            public static LayoutInflater from(Context context) { return new LayoutInflater(); }
+            public View inflate(int id, View unused) {
+                View view = new View();
+                if (id == R.layout.my_assistant) view.add(R.id.my_assistant_settings, new View());
+                if (id == R.layout.my_assistant_voice) {
+                    view.add(R.id.my_assistant_voice_master, new CheckBox());
+                    view.add(R.id.my_assistant_touch_voice, new CheckBox());
+                }
+                return view;
+            }
+        }
+    """,
+    "AlertDialog.java": """package android.app;
+        import android.content.Context;
+        import android.view.View;
+        import java.util.function.Consumer;
+        public final class AlertDialog {
+            public static AlertDialog latest;
+            public final View content;
+            public final int title;
+            private Consumer<AlertDialog> onDismiss;
+            private boolean showing;
+            public AlertDialog(View content, int title) { this.content=content; this.title=title; }
+            public void show() { showing=true; latest=this; }
+            public void dismiss() {
+                if (!showing) return;
+                showing=false;
+                if (onDismiss != null) onDismiss.accept(this);
+            }
+            public boolean isShowing() { return showing; }
+            public void setOnDismissListener(Consumer<AlertDialog> listener) { onDismiss=listener; }
+            public static final class Builder {
+                private View content;
+                private int title;
+                public Builder(Context context) { }
+                public Builder setTitle(int value) { title=value; return this; }
+                public Builder setView(View value) { content=value; return this; }
+                public Builder setNegativeButton(int id, Object listener) { return this; }
+                public AlertDialog create() { return new AlertDialog(content, title); }
+            }
+        }
+    """,
+}
+
+class MyAssistantEntryTest(unittest.TestCase):
+    def test_mine_is_routed_without_unblocking_unrelated_actions(self):
+        source = (ASSISTANT / "ServicePage.java").read_text(encoding="utf-8")
+        self.assertRegex(source, r"findViewById\(R\.id\.service_mine\)\s*"
+                                 r"\.setOnClickListener\(v -> myAssistant\.open\(\)\)")
+        self.assertNotRegex(source, r"for \(int id : new int\[\]\{[^}]*R\.id\.service_mine")
+        for name in ("service_login", "service_store", "service_skin"):
+            self.assertRegex(source, rf"for \(int id : new int\[\]\{{[^}}]*R\.id\.{name}")
+        self.assertRegex(source, r"void dispose\(\)\s*\{\s*myAssistant\.close\(\);")
+
+    @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
+    def test_native_flow_against_platform_signatures(self):
+        actual = ASSISTANT / "MyAssistantRoute.java"
+        probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
+        with tempfile.TemporaryDirectory() as workspace:
+            work = Path(workspace)
+            files = []
+            for name, source in DOUBLES.items():
+                path = work / name
+                path.write_text(source, encoding="utf-8")
+                files.append(path)
+            harness = work / "MyAssistantRouteProbe.java"
+            harness.write_bytes(probe.read_bytes())
+            compiler = [shutil.which("javac")] if shutil.which("javac") else [
+                "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"
+            ]
+            compiled = subprocess.run(
+                compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
+                            "-d", work, actual, harness] + files,
+                capture_output=True, text=True)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            result = subprocess.run(
+                ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
+                capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("17 Android-signature host assertions passed", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -31,11 +31,13 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private final ServiceGrid grid;
     private List<Card> display;
     private ServiceEditor editor;
+    private final MyAssistantRoute myAssistant;
 
     ServicePage(Launcher launcher, View controls, SharedPreferences prefs) {
         this.launcher = launcher;
         this.controls = controls;
         this.prefs = prefs;
+        myAssistant = new MyAssistantRoute(launcher, controls);
         // ath.bJu starts false. Do not infer a later operator switch or import legacy preferences.
         grid = new ServiceGrid(prefs.getString(ServiceGrid.KEY, null),
                 EnumSet.complementOf(EnumSet.of(Card.GAMES)));
@@ -88,8 +90,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                 View journal = controls.findViewById(R.id.local_calendar);
                 if (journal.isEnabled()) journal.performClick();
             });
-            for (int id : new int[]{R.id.service_login, R.id.service_mine,
-                    R.id.service_store, R.id.service_skin}) {
+            panel.findViewById(R.id.service_mine).setOnClickListener(v -> myAssistant.open());
+            for (int id : new int[]{R.id.service_login, R.id.service_store, R.id.service_skin}) {
                 TextView action = panel.findViewById(id);
                 action.setOnClickListener(v -> unavailable(action.getText()));
             }
@@ -149,6 +151,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     void dispose() {
+        myAssistant.close();
         if (editor != null) editor.dismiss();
         list.setAdapter(null);
     }

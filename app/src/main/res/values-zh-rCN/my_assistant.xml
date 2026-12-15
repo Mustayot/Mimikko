@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_assistant_settings">助手设置</string>
+    <string name="my_assistant_done">完成</string>
+    <string name="my_assistant_back">返回</string>
+</resources>

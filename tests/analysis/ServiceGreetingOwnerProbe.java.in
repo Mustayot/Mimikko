@@ -1,0 +1,103 @@
+package org.mimikko.launcher.assistant;
+
+import java.util.function.BooleanSupplier;
+
+final class ServiceGreetingOwnerProbe {
+    static final class View {
+        boolean attached = true, focused = true, shown = true, intersects = true;
+        int height = 75, exposed = 75;
+        int queued, cancelled;
+        final Context context = new Context();
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isShown() { return shown; }
+        int getHeight() { return height; }
+        boolean getGlobalVisibleRect(Rect rect) { rect.height = exposed; return intersects; }
+        Context getContext() { return context; }
+        void removeCallbacks(Runnable r) { cancelled++; queued = 0; }
+        void postDelayed(Runnable r, long ms) { queued++; }
+    }
+    static final class Rect {
+        int height;
+        int height() { return height; }
+    }
+    static final class Context {
+        int unregistered;
+        Context getApplicationContext() { return this; }
+        void unregisterReceiver(Object receiver) { unregistered++; }
+    }
+    static final class ServiceGreetingSource {
+        static ServiceGreetingSource load(Context context) { return new ServiceGreetingSource(); }
+    }
+    static final class SystemClock {
+        static long now;
+        static long uptimeMillis() { return now; }
+    }
+
+    private final Rect visible = new Rect();
+    private final View heading = new View();
+    private boolean services = true;
+    private final BooleanSupplier settledServices = () -> services;
+    private final ServiceGreetingPolicy cycle = new ServiceGreetingPolicy();
+    private final Runnable returnToDate = this::expire;
+    private final Object time = new Object();
+    private ServiceGreetingSource source;
+    private boolean loaded, watchingClock;
+    private int currentHour = 23;
+    private int clockRegistrations, rendered, refreshed, resetDate;
+    private int hour() { return currentHour; }
+    private void beginClock() { clockRegistrations++; watchingClock = true; }
+    private void refreshGreeting() { refreshed++; }
+    private void showPanels(boolean welcome, boolean animate) { if (!welcome && !animate) resetDate++; }
+    private void render(boolean animate) {
+        rendered++;
+        heading.removeCallbacks(returnToDate);
+        if (cycle.welcoming()) heading.postDelayed(returnToDate, cycle.remaining(SystemClock.now));
+    }
+
+$METHODS
+
+    private static void expect(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+
+    public static void main(String[] unused) {
+        var p = new ServiceGreetingOwnerProbe();
+        p.services = false;
+        p.inspectVisibility();
+        p.tap();
+        expect(!p.loaded && p.rendered == 0 && p.clockRegistrations == 0, "off page never stages a greeting");
+        p.services = true;
+        p.heading.exposed = 12;
+        p.inspectVisibility();
+        expect(!p.loaded, "clipped heading not yet the visible owner");
+        p.heading.exposed = 75;
+        p.inspectVisibility();
+        p.inspectVisibility();
+        expect(p.cycle.welcoming() && p.clockRegistrations == 1 && p.heading.queued == 1,
+                "one active timer and one clock subscription across frames");
+        SystemClock.now = 250;
+        p.currentHour = 0;
+        p.onClock();
+        expect(p.cycle.period() == 0 && p.refreshed == 1 && p.heading.queued == 1,
+                "overnight time update does not create a new timer");
+        p.heading.focused = false;
+        p.expire();
+        expect(!p.cycle.active() && p.heading.queued == 0 && p.resetDate == 1
+                && p.heading.context.unregistered == 1, "focus lost before queued expiry retires exact owner");
+        p.inspectVisibility();
+        expect(p.heading.context.unregistered == 1, "no duplicate unregistration");
+        p.heading.focused = true;
+        p.inspectVisibility();
+        expect(p.cycle.active() && !p.cycle.welcoming() && p.clockRegistrations == 2,
+                "same hour return keeps date and owns new clock listener");
+        p.tap();
+        expect(p.cycle.welcoming() && p.heading.queued == 1, "explicit tap exposes heading");
+        p.heading.attached = false;
+        p.services = false;
+        p.onClock();
+        expect(!p.cycle.active() && p.heading.queued == 0 && p.heading.context.unregistered == 2,
+                "late time update while detached cannot write or keep clock subscription");
+        System.out.println("P9 exact heading methods: settled/obscured/focus/clock/return/exit controls PASS");
+    }
+}

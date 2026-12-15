@@ -1,54 +1,246 @@
 package org.mimikko.launcher.assistant;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.graphics.Rect;
+import android.os.Build;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
 
 import java.util.Calendar;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
 
-/** UserCardPresenter: two tap targets, timed return, and reattachment with elapsed time deducted. */
+/** Date/welcome heading only; owns no card, gesture, account, or navigation state. */
 final class ServiceHeading implements View.OnAttachStateChangeListener {
     private final View heading;
+    private final View datePanel;
+    private final View welcomePanel;
     private final TextView greeting;
-    private final Runnable returnToDate = () -> show(false);
-    private boolean welcoming;
-    private long detachedAt;
+    private final BooleanSupplier settledServices;
+    private final ServiceGreetingPolicy cycle = new ServiceGreetingPolicy();
+    private final Rect visible = new Rect();
+    private final Random random = new Random();
+    private final Runnable returnToDate = this::expire;
+    private final ViewTreeObserver.OnPreDrawListener frame = () -> { inspectVisibility(); return true; };
+    private final ViewTreeObserver.OnWindowFocusChangeListener focus = ignored -> inspectVisibility();
+    private final BroadcastReceiver time = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { onClock(); }
+    };
+    private ViewTreeObserver observer;
+    private boolean watchingClock;
+    private boolean loaded;
+    private ServiceGreetingSource source;
+    private int renderedBucket = -1;
+    private ValueAnimator motion;
 
-    ServiceHeading(View heading) {
+    ServiceHeading(View heading, BooleanSupplier settledServices) {
         this.heading = heading;
+        this.settledServices = settledServices;
+        datePanel = heading.findViewById(R.id.service_date_panel);
+        welcomePanel = heading.findViewById(R.id.service_welcome_panel);
         greeting = heading.findViewById(R.id.service_greeting);
         heading.addOnAttachStateChangeListener(this);
-        heading.setOnClickListener(v -> show(!welcoming));
+        heading.setOnClickListener(v -> tap());
+        if (heading.isAttachedToWindow()) onViewAttachedToWindow(heading);
     }
 
-    private void show(boolean welcome) {
-        heading.removeCallbacks(returnToDate);
-        welcoming = welcome;
-        heading.findViewById(R.id.service_date).setVisibility(welcome ? View.GONE : View.VISIBLE);
-        heading.findViewById(R.id.service_day).setVisibility(welcome ? View.GONE : View.VISIBLE);
-        heading.findViewById(R.id.service_welcome).setVisibility(welcome ? View.VISIBLE : View.GONE);
-        greeting.setVisibility(welcome ? View.VISIBLE : View.GONE);
-        if (welcome) {
-            // AnimationViewpager.anL() fallback only. No unqualified greeting corpus.
-            String[] periods = heading.getResources().getStringArray(R.array.service_grid_greetings);
-            int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            greeting.setText(heading.getContext().getString(R.string.service_grid_hello,
-                    periods[WelcomeTime.period(hour)]));
-            heading.postDelayed(returnToDate, WelcomeTime.DURATION_MS);
+    private boolean ready() {
+        return heading.isAttachedToWindow() && heading.hasWindowFocus() && heading.isShown()
+                && settledServices.getAsBoolean() && heading.getHeight() > 0
+                && heading.getGlobalVisibleRect(visible) && visible.height() * 2 >= heading.getHeight();
+    }
+
+    private void inspectVisibility() {
+        if (!ready()) {
+            if (cycle.active()) leave();
+            return;
+        }
+        if (cycle.active()) return;
+        if (!loaded) {
+            source = ServiceGreetingSource.load(heading.getContext());
+            loaded = true;
+        }
+        beginClock();
+        cycle.enter(hour(), source != null, SystemClock.uptimeMillis());
+        if (cycle.welcoming()) render(true);
+    }
+
+    private void tap() {
+        if (!ready()) return;
+        boolean entering = !cycle.active();
+        inspectVisibility();
+        if (entering && cycle.welcoming()) return;
+        cycle.updateHour(hour());
+        cycle.tap(SystemClock.uptimeMillis());
+        render(true);
+    }
+
+    private void onClock() {
+        if (!ready()) {
+            if (cycle.active()) leave();
+            return;
+        }
+        if (!cycle.active()) return;
+        cycle.updateHour(hour());
+        // TextClock owns native civil-date/weekday formatting and refresh. A
+        // time-zone switch also resamples the current greeting hour immediately.
+        if (cycle.welcoming()) refreshGreeting();
+    }
+
+    private static int hour() {
+        return Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+    }
+
+    private void beginClock() {
+        if (watchingClock) return;
+        IntentFilter filter = new IntentFilter(Intent.ACTION_TIME_TICK);
+        filter.addAction(Intent.ACTION_TIME_CHANGED);
+        filter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
+        Context context = heading.getContext().getApplicationContext();
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(time, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                context.registerReceiver(time, filter);
+            }
+            watchingClock = true;
+        } catch (SecurityException unavailable) {
+            // The native TextClocks and explicit greeting taps still work.
         }
     }
 
-    @Override public void onViewDetachedFromWindow(View view) {
-        detachedAt = SystemClock.elapsedRealtime();
+    private void leave() {
+        cycle.leave();
         heading.removeCallbacks(returnToDate);
+        if (watchingClock) {
+            watchingClock = false;
+            heading.getContext().getApplicationContext().unregisterReceiver(time);
+        }
+        showPanels(false, false);
+    }
+
+    private void render(boolean animate) {
+        heading.removeCallbacks(returnToDate);
+        if (cycle.welcoming()) {
+            refreshGreeting();
+            heading.postDelayed(returnToDate, cycle.remaining(SystemClock.uptimeMillis()));
+        }
+        showPanels(cycle.welcoming(), animate);
+    }
+
+    private void expire() {
+        if (!ready()) {
+            if (cycle.active()) leave();
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        if (cycle.expire(now)) {
+            render(true);
+        } else if (cycle.welcoming()) {
+            heading.postDelayed(returnToDate, cycle.remaining(now));
+        }
+    }
+
+    private void refreshGreeting() {
+        int bucket = cycle.period();
+        if (bucket == renderedBucket) return;
+        Context context = heading.getContext();
+        if (source == null) {
+            String[] periods = heading.getResources().getStringArray(R.array.service_grid_greetings);
+            greeting.setText(context.getString(R.string.service_grid_hello, periods[bucket]));
+        } else {
+            SharedPreferences prefs = context.getSharedPreferences("service_greeting.v1", Context.MODE_PRIVATE);
+            String key = "period." + bucket;
+            int last = 0; // L3 GreetingHelper.mc reads the absent index as zero.
+            try {
+                last = prefs.getInt(key, 0);
+            } catch (ClassCastException ignored) {
+                // Foreign or stale local data does not prevent showing the date.
+            }
+            ServiceGreetingSource.Choice choice = source.pick(bucket, last, random);
+            greeting.setText(choice.text);
+            prefs.edit().putInt(key, choice.index).apply();
+        }
+        renderedBucket = bucket;
+    }
+
+    private void showPanels(boolean welcome, boolean animate) {
+        boolean interrupted = motion != null;
+        if (interrupted) {
+            ValueAnimator previous = motion;
+            motion = null;
+            previous.cancel();
+        }
+        View incoming = welcome ? welcomePanel : datePanel;
+        View outgoing = welcome ? datePanel : welcomePanel;
+        if (!animate || interrupted || outgoing.getVisibility() != View.VISIBLE
+                || !heading.isLaidOut() || !ValueAnimator.areAnimatorsEnabled()) {
+            settle(incoming, outgoing);
+            return;
+        }
+        // L3 ban: negative page hinges on its top edge; positive page on the
+        // bottom. Neither panel takes a new native swipe away from Workspace.
+        View negative = welcome ? outgoing : incoming;
+        View positive = welcome ? incoming : outgoing;
+        float hingeHeight = heading.getHeight();
+        negative.setPivotY(0);
+        positive.setPivotY(hingeHeight);
+        outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        incoming.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        incoming.setVisibility(View.VISIBLE);
+        incoming.setScaleY(0f);
+        ValueAnimator next = ValueAnimator.ofFloat(0f, 1f);
+        motion = next;
+        next.setDuration(heading.getResources().getInteger(android.R.integer.config_shortAnimTime));
+        next.addUpdateListener(animation -> {
+            if (motion != next) return;
+            float progress = (float) animation.getAnimatedValue();
+            outgoing.setScaleY(1f - progress);
+            incoming.setScaleY(progress);
+        });
+        next.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (motion != next) return;
+                motion = null;
+                settle(incoming, outgoing);
+            }
+        });
+        next.start();
+    }
+
+    private static void settle(View incoming, View outgoing) {
+        incoming.setScaleY(1f);
+        outgoing.setScaleY(1f);
+        incoming.setVisibility(View.VISIBLE);
+        outgoing.setVisibility(View.GONE);
+        incoming.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
 
     @Override public void onViewAttachedToWindow(View view) {
-        if (welcoming && detachedAt > 0) {
-            heading.postDelayed(returnToDate,
-                    WelcomeTime.remaining(SystemClock.elapsedRealtime() - detachedAt));
+        if (observer != null) return;
+        observer = view.getViewTreeObserver();
+        observer.addOnPreDrawListener(frame);
+        observer.addOnWindowFocusChangeListener(focus);
+    }
+
+    @Override public void onViewDetachedFromWindow(View view) {
+        if (observer != null && observer.isAlive()) {
+            observer.removeOnPreDrawListener(frame);
+            observer.removeOnWindowFocusChangeListener(focus);
         }
+        observer = null;
+        leave();
     }
 }

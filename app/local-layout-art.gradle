@@ -117,4 +117,20 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
             '<resources><bool name="local_drawer_search_art">true</bool>' +
             '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
+// The P9 heading may use the exact L3 Chinese corpus in local Classic only.
+if (classic) {
+    def greeting = rootProject.file('archived/decoded/res/raw/d.json')
+    if (greeting.isFile() && greeting.canonicalFile == greeting.absoluteFile
+            && greeting.length() == 3226) {
+        byte[] data = greeting.bytes
+        def sha = MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString()
+        if (sha == '42970050c22cec3298b255f725076271fe74824df146a5471c187a716a59c589') {
+            def assets = Files.createTempDirectory(parent.toPath(), 'p9-greetings-').toFile()
+            def directory = new File(assets, 'p9_original')
+            directory.mkdir()
+            new File(directory, 'greeting.json').bytes = data
+            android.sourceSets.debug.assets.srcDir(assets)
+        }
+    }
+}
 android.sourceSets.debug.res.srcDir(res)

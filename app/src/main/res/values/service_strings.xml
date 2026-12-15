@@ -29,6 +29,9 @@
     <string name="service_grid_minus">−</string>
     <string name="service_grid_remove">Remove %1$s</string>
     <string name="service_grid_move">Reorder %1$s</string>
+    <string name="service_grid_desc_user">Quick access to Mimikko controls</string>
+    <string name="service_grid_desc_schedule">Opens your local duty roster</string>
+    <string name="service_grid_desc_offline">Service unavailable in this build</string>
     <string-array name="service_grid_greetings">
         <item>Good morning</item>
         <item>Good morning</item>

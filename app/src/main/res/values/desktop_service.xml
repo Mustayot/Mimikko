@@ -12,4 +12,10 @@
     <item type="drawable" name="desktop_service_schedule">@android:color/transparent</item>
     <item type="drawable" name="desktop_service_games">@android:color/transparent</item>
     <item type="drawable" name="desktop_service_avatar">@android:color/transparent</item>
+    <item type="drawable" name="desktop_service_edit_add">@android:drawable/ic_input_add</item>
+    <item type="drawable" name="desktop_service_edit_remove">@android:drawable/ic_menu_delete</item>
+    <item type="drawable" name="desktop_service_edit_handle">@android:drawable/ic_menu_sort_by_size</item>
+    <item type="drawable" name="desktop_service_edit_done">@drawable/service_surface</item>
+    <item type="drawable" name="desktop_service_edit_panel">@android:drawable/ic_menu_manage</item>
+    <item type="drawable" name="desktop_service_edit_daily">@android:drawable/ic_menu_share</item>
 </resources>

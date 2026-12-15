@@ -61,6 +61,13 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
     new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
     // d3 panel actions, h1 quick menu and j9 drawer controls.
     def icons = [
+        // M147 gy content rows and bo confirmation use these L3 controls.
+        desktop_service_edit_add: ['ed', '5bc132f8caa19c2c0eb4a6549373696b13c727f78b2d4ddad7fb505bf15f323f'],
+        desktop_service_edit_remove: ['ee', 'ffcf84b9020915e4c5d7b08043d8ad90f0e91d4f84fe85919ec5a43e763bca64'],
+        desktop_service_edit_handle: ['ef', '68aa783719968e998938c35aea87a6ba2507bae7516922f16c5a21c20c772e82'],
+        desktop_service_edit_done: ['ek', '1fdc656484c42e51b76671046b154fc3584d4b475fc0f3167ed5a983382c304f'],
+        desktop_service_edit_daily: ['lc', 'f871be90c30455f8eeab0220203903522bcc479a8cffae47acde6fd58598d544'],
+        desktop_service_edit_panel: ['ld', 'd294daa25ec40700f6eaba3d002abe690027e96ec002bd5543d03ac6f71d3ae8'],
         desktop_service_mine: ['es', '919728e676154d344d707613c19885c1d3c676de838e173dacf3ef99fecd8035'],
         desktop_service_store: ['et', '104ba8a36867cfceaa203134a200db3e9caaeab98c9ec5bc0f968463f32ecf52'],
         desktop_service_sign: ['eu', 'ff1da894aaf5ec5ace176ef17d8153cd46bfe4b2fca241e031615e7f7078d744'],

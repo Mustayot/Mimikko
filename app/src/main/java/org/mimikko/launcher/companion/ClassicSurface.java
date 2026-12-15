@@ -348,13 +348,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
             if (holdPresentation) {
-                gl.glDisable(GL10.GL_SCISSOR_TEST);
-                gl.glColorMask(true, true, true, true);
-                gl.glClearColor(0, 0, 0, 0);
-                gl.glClear(GL10.GL_COLOR_BUFFER_BIT);
-                if (gl.glGetError() != GL10.GL_NO_ERROR) {
-                    throw new IllegalStateException("Classic trial masking failed");
-                }
+                ClassicHeldFrame.mask(gl, w, h, window.width(), window.height());
             }
             window.swap();
             return result;

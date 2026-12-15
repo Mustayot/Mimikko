@@ -31,7 +31,8 @@ final class JournalDialogs {
         this.history = history;
     }
 
-    AlertDialog board(Journal journal, String result, Runnable makeup) {
+    AlertDialog board(Journal journal, String result, Runnable makeup,
+            Runnable records, Runnable rules) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         LinearLayout box = new LinearLayout(builder.getContext());
         box.setOrientation(LinearLayout.VERTICAL);
@@ -49,17 +50,33 @@ final class JournalDialogs {
         boolean open = journal.eligible(today);
         int label = open ? R.string.journal_today : R.string.journal_done;
         action(dialog, box, context.getString(label, journal.today.format(date)), today, open);
-        Button calendar = new Button(box.getContext());
-        calendar.setText(R.string.journal_makeup_title);
-        calendar.setOnClickListener(v -> {
-            calendar.setEnabled(false);
-            dialog.dismiss();
-            makeup.run();
-        });
-        box.addView(calendar);
-        note(box, context.getString(R.string.journal_rules));
+        route(dialog, box, R.string.journal_makeup_title, makeup);
+        route(dialog, box, R.string.check_in_records, records);
+        route(dialog, box, R.string.check_in_rules, rules);
         dialog.show();
         return dialog;
+    }
+
+    private static void route(AlertDialog dialog, LinearLayout box, int label, Runnable open) {
+        Button button = new Button(box.getContext());
+        button.setText(label);
+        button.setOnClickListener(v -> {
+            if (!dialog.isShowing()) return;
+            button.setEnabled(false);
+            dialog.dismiss();
+            open.run();
+        });
+        box.addView(button);
+    }
+
+    AlertDialog rules(Runnable back) {
+        // The historical rule body is remote. Show only the rules actually in force here.
+        return new AlertDialog.Builder(context)
+                .setTitle(R.string.check_in_rules)
+                .setMessage(R.string.journal_rules)
+                .setPositiveButton(R.string.check_in_understood, (d, i) -> back.run())
+                .setOnCancelListener(d -> back.run())
+                .show();
     }
 
     private static void note(LinearLayout box, String text) {

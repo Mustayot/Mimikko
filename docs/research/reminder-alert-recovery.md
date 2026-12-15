@@ -51,6 +51,13 @@ stand-ins for 119 names cross-checked against the app resources. AAPT2 linked
 the isolated alert layout and EN/ZH strings against API 35; 22 focused JUnit
 cases passed. These are not full app Gradle, lint or install checks.
 
+[verified, host follow-up] A completion received while the same screen is
+paused is presented once on resume, without reloading or repeating the
+command. A replacement after recreation reads the committed journal but never
+replays the other screen's result or request. The focused probe failed on a lost
+Clear before repair and exercised paused Clear, requested and denied Snooze
+and a replacement owner after repair (41 controls total).
+
 [unverified] No changed app APK, Android install, alarm delivery or paired
 2.7.6 replay was run. On an authorized disposable profile, create single and
 weekly reminders via Planner and P9, edit and cancel with a pending occurrence,

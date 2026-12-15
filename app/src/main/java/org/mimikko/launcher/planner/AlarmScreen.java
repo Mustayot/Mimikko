@@ -33,6 +33,7 @@ final class AlarmScreen {
     private boolean resolved;
     private long reads;
     private Reminder entry;
+    private Runnable pendingCompletion;
 
     AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
         this(owner, host, journal, target, WORK);
@@ -58,7 +59,14 @@ final class AlarmScreen {
     }
 
     void resume() {
+        if (owner.isFinishing() || owner.isDestroyed()) return;
         visible = true;
+        if (pendingCompletion != null) {
+            Runnable completion = pendingCompletion;
+            pendingCompletion = null;
+            completion.run();
+            return;
+        }
         if (!resolved && !busy) showStatus(R.string.alarm_alert_checking);
         refresh();
     }
@@ -148,7 +156,17 @@ final class AlarmScreen {
 
     private void complete(Planner.ActionResult result) {
         busy = false;
-        if (!visible || owner.isFinishing() || owner.isDestroyed()) return;
+        if (owner.isFinishing() || owner.isDestroyed()) return;
+        // Hold presentation only on this live screen. A recreated owner inspects the
+        // journal independently and never restores an action or its transient outcome.
+        if (!visible) {
+            pendingCompletion = () -> showCompletion(result);
+            return;
+        }
+        showCompletion(result);
+    }
+
+    private void showCompletion(Planner.ActionResult result) {
         if (result == Planner.ActionResult.CLEARED || result == Planner.ActionResult.DELAY_REQUESTED) {
             if (result == Planner.ActionResult.DELAY_REQUESTED) {
                 Toast.makeText(owner, R.string.alarm_alert_requested, Toast.LENGTH_SHORT).show();

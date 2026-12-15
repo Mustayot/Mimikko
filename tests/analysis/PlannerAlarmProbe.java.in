@@ -224,11 +224,60 @@ public final class PlannerAlarmProbe {
                 "snooze replayed an old tap against a replacement");
     }
 
+    private static void pausedCompletion() {
+        Stage cleared = new Stage(alert(51, 2, true));
+        cleared.screen.resume();
+        cleared.drain();
+        cleared.tap(R.id.alarm_alert_clear);
+        cleared.screen.pause();
+        cleared.drain();
+        check(!cleared.activity.isFinishing() && cleared.planner.clears == 1,
+                "a paused owner did not retain a committed clear silently");
+        cleared.screen.resume();
+        check(cleared.activity.isFinishing() && cleared.work.isEmpty(),
+                "same owner lost a successful clear on resume");
+
+        for (boolean deny : new boolean[]{false, true}) {
+            Reminder first = alert(56, 3, false);
+            Stage stage = new Stage(first);
+            stage.planner.deny = deny;
+            stage.screen.resume();
+            stage.drain();
+            Toast.last = -1;
+            stage.tap(R.id.alarm_alert_snooze);
+            stage.screen.pause();
+            stage.drain();
+            check(!stage.activity.isFinishing() && Toast.last == -1 && stage.planner.writes == 1,
+                    "a paused owner presented or repeated its async result");
+            stage.screen.resume();
+            check(stage.work.isEmpty() && stage.planner.writes == 1,
+                    "resuming tried to reload a completion or repeat the request");
+            if (deny) {
+                check(!stage.activity.isFinishing()
+                        && stage.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_blocked),
+                        "same owner lost a denied snooze");
+            } else {
+                check(stage.activity.isFinishing() && Toast.last == R.string.alarm_alert_requested,
+                        "same owner lost a requested snooze");
+            }
+
+            // A replacement (for example after rotation) is not the old result consumer.
+            Stage replacement = new Stage(first);
+            replacement.planner.rows.set(0, stage.planner.rows.get(0));
+            replacement.screen.resume();
+            replacement.drain();
+            check(!replacement.activity.isFinishing()
+                    && replacement.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_unavailable)
+                    && replacement.planner.writes == 0, "replacement replayed the old owner's action or result");
+        }
+    }
+
     public static void main(String[] args) {
         notices();
         clearAndBack();
         snooze();
         stale();
+        pausedCompletion();
         System.out.println("Active reminder journey: " + assertions + " controls passed");
     }
 }

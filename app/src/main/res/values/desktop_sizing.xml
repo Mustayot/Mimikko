@@ -9,4 +9,7 @@
     <string name="desktop_grid_dimensions">%1$dx%2$d</string>
     <string name="desktop_grid_confirmation">Apps and widgets may move to another Home page. Widgets keep their current grid spans.</string>
     <string name="desktop_grid_unchanged">Could not change the grid without disturbing the saved layout.</string>
+    <string name="desktop_grid_description">Set how apps are arranged on the desktop.</string>
+    <string name="desktop_sizing_percent" translatable="false">%1$d%%</string>
+    <item type="drawable" name="layout_source_next">@android:color/transparent</item>
 </resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- kf geometry with platform tint and untruncated labels. -->
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@android:color/white"
+    android:clipToPadding="false"
+    android:gravity="center_vertical"
+    android:minHeight="68dp"
+    android:paddingStart="16dp"
+    android:paddingEnd="10dp">
+
+    <TextView
+        android:id="@+id/desktop_sizing_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="5dp"
+        android:importantForAccessibility="no"
+        android:textColor="#333333"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/desktop_sizing_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignStart="@id/desktop_sizing_label"
+        android:layout_below="@id/desktop_sizing_label"
+        android:importantForAccessibility="no"
+        android:textColor="#666666"
+        android:textSize="11sp" />
+
+    <SeekBar
+        android:id="@+id/desktop_sizing_seekbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_below="@id/desktop_sizing_label"
+        android:layout_toEndOf="@id/desktop_sizing_value" />
+</RelativeLayout>

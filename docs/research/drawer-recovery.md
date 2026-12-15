@@ -14,6 +14,10 @@
 
 The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFragment.java) preserves the recovered dialog structure but references obfuscated symbols, the old binder dependency and skin classes. Port only the dialog and count branch plus rail behavior supported by bytecode. Do not expose a rows-per-page control based on the key name alone.
 
+## Original control surface
+
+[verified, L3 static] [DrawerSettingFragment](../../reference/source/def/DrawerSettingFragment.java) creates a zero-icon horizontal preference through [PreferenceItem.c](../../reference/source/def/PreferenceItem.java), bound by [kc](../../archived/decoded/res/layout/kc.xml) to one title, a distinct trailing value and a navigation marker. The title resolves to `it` (抽屉网格列数). The private comparison uses that digest-bound layout and [dk](../../archived/decoded/res/drawable/dk.xml) marker, with the absent icon omitted, semantic local view IDs and a platform pressed state. The ordinary M150 route uses the same layered title/count semantics with maintained resources. Neither route changes the column choices, count storage, actual adapter ownership or the independence of the Home grid.
+
 ## Runtime record and retest
 
 | Stage | Candidate observation | Remaining qualification |

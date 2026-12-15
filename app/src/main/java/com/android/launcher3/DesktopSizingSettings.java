@@ -3,7 +3,6 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -16,7 +15,8 @@ import java.util.function.IntConsumer;
 final class DesktopSizingSettings {
     private final Activity context;
     private final LauncherAppState app;
-    private final Button layout;
+    private final View layout;
+    private final TextView gridValue;
     private DesktopIconSizing saved;
     private int icon;
     private int label;
@@ -28,8 +28,9 @@ final class DesktopSizingSettings {
         icon = saved.iconPercent;
         label = saved.labelPercent;
 
-        layout = new Button(context);
-        layout.setAllCaps(false);
+        layout = context.getLayoutInflater().inflate(R.layout.desktop_grid_row, body, false);
+        gridValue = layout.findViewById(R.id.desktop_grid_value);
+        LayoutPreference.markAction(layout);
         layout.setOnClickListener(view -> chooseGrid());
         Runnable gridStatus = this::updateGridRow;
         layout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -50,7 +51,10 @@ final class DesktopSizingSettings {
 
     private void updateGridRow() {
         InvariantDeviceProfile grid = app.getInvariantDeviceProfile();
-        layout.setText(context.getString(R.string.desktop_sizing_grid, grid.numRows, grid.numColumns));
+        String value = context.getString(R.string.desktop_grid_dimensions, grid.numRows, grid.numColumns);
+        gridValue.setText(value);
+        LayoutPreference.describe(layout, context.getString(R.string.desktop_grid_title),
+                context.getString(R.string.desktop_grid_description), value);
         layout.setEnabled(app.desktopGridChange().canChoose());
     }
 
@@ -94,8 +98,13 @@ final class DesktopSizingSettings {
     }
 
     private void addSlider(LinearLayout body, int labelId, int value, IntConsumer changed) {
-        TextView summary = new TextView(context);
-        SeekBar slider = new SeekBar(context);
+        View row = context.getLayoutInflater().inflate(R.layout.desktop_sizing_slider, body, false);
+        TextView title = row.findViewById(R.id.desktop_sizing_label);
+        title.setText(labelId);
+        TextView summary = row.findViewById(R.id.desktop_sizing_value);
+        SeekBar slider = row.findViewById(R.id.desktop_sizing_seekbar);
+        // Both rows inflate the same SeekBar ID. Restore each value from its own preference.
+        slider.setSaveEnabled(false);
         slider.setMin(DesktopIconSizing.MIN);
         slider.setMax(DesktopIconSizing.MAX);
         slider.setProgress(value);
@@ -109,13 +118,12 @@ final class DesktopSizingSettings {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
         });
-        body.addView(summary);
-        body.addView(slider);
+        body.addView(row);
     }
 
     private void setSummary(TextView summary, SeekBar slider, int labelRes, int value) {
         String text = context.getString(R.string.desktop_sizing_summary, context.getString(labelRes), value);
-        summary.setText(text);
+        summary.setText(context.getString(R.string.desktop_sizing_percent, value));
         slider.setContentDescription(text);
     }
 

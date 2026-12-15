@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="drawer_layout_title">Drawer layout</string>
-    <string name="drawer_columns_summary">Drawer grid columns: %1$d</string>
+    <string name="drawer_columns_label">Drawer grid columns</string>
     <string name="drawer_choose_columns">Choose the number of columns</string>
     <string name="drawer_jump_to">Jump to %1$s</string>
 </resources>

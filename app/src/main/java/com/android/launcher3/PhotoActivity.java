@@ -26,6 +26,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
 import static com.android.launcher3.PhotoSession.Request.CAMERA;
@@ -41,6 +42,7 @@ public final class PhotoActivity extends Activity {
     private LinearLayout body;
     private final PhotoSession<Bitmap, Uri> session = new PhotoSession<>();
     private AlertDialog crop, gallery;
+    private PhotoReviewDialog pickerReview;
     private boolean busy;
 
     @Override protected void onCreate(Bundle state) {
@@ -82,11 +84,12 @@ public final class PhotoActivity extends Activity {
         body.addView(preview);
         if (Build.VERSION.SDK_INT >= 33) {
             button(R.string.photo_pick, () -> start(new Intent(MediaStore.ACTION_PICK_IMAGES)
-                    .setType("image/*"), PICK));
+                    .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, PhotoReviewSelection.LIMIT)
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("image/*"), PICK));
         }
         button(R.string.photo_file, () -> start(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .setType("image/*"), PICK));
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).setType("image/*"), PICK));
         button(R.string.photo_capture, this::capture);
         button(R.string.photo_square, () -> {
             Bitmap source = session.shown();
@@ -122,6 +125,7 @@ public final class PhotoActivity extends Activity {
     @Override protected void onDestroy() {
         if (crop != null) crop.dismiss();
         if (gallery != null) gallery.dismiss();
+        if (pickerReview != null) pickerReview.close();
         if (isFinishing()) CameraProvider.discard(this, pending);
         pending = null;
         super.onDestroy();
@@ -176,7 +180,8 @@ public final class PhotoActivity extends Activity {
         Button button = new Button(this);
         button.setText(title);
         button.setOnClickListener(v -> {
-            if (!busy && pending == null && crop == null && session.available()) action.run();
+            if (!busy && pending == null && crop == null && gallery == null
+                    && pickerReview == null && session.available()) action.run();
         });
         body.addView(button);
     }
@@ -201,17 +206,11 @@ public final class PhotoActivity extends Activity {
         }
         if (result != RESULT_OK || isFinishing() || isDestroyed()) return;
         try {
-            Uri uri = selectedUri(intent);
-            if (!DesktopTools.external(uri)) throw new IllegalArgumentException();
             if (returned.request == PICK) {
-                work(() -> {
-                    Bitmap image;
-                    try (InputStream input = getContentResolver().openInputStream(uri)) {
-                        image = decode(input);
-                    }
-                    runOnUiThread(() -> review(image, uri));
-                });
+                openPickerReview(intent);
             } else if (returned.request == COPY) {
+                Uri uri = selectedUri(intent);
+                if (!DesktopTools.external(uri)) throw new IllegalArgumentException();
                 // A recreated picker has no write snapshot. Never write into the input URI.
                 PhotoSession.Selection<Bitmap, Uri> copy = returned.copy;
                 if (copy == null || uri.equals(copy.source)) throw new IllegalArgumentException();
@@ -225,6 +224,30 @@ public final class PhotoActivity extends Activity {
                 });
             }
         } catch (RuntimeException | OutOfMemoryError unavailable) {
+            message(R.string.tool_failed);
+        }
+    }
+
+    private void openPickerReview(Intent result) {
+        if (pickerReview != null || gallery != null || !session.available()) return;
+        List<Uri> sources;
+        try {
+            sources = PhotoReviewSelection.read(result, getPackageName());
+        } catch (RuntimeException invalid) {
+            message(R.string.photo_review_rejected);
+            return;
+        }
+        PhotoReviewDialog current = new PhotoReviewDialog(this, sources, (source, image) -> {
+            PhotoSession.Selection<Bitmap, Uri> selection = session.stage(image, source);
+            if (selection != null && session.confirm(selection)) display();
+        }, closed -> {
+            if (pickerReview == closed) pickerReview = null;
+        });
+        pickerReview = current;
+        try {
+            current.show();
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            current.close();
             message(R.string.tool_failed);
         }
     }

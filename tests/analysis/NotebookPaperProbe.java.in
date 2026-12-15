@@ -1,0 +1,181 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+// Runs the real paper chooser callbacks; no Android window, files or private notebook content.
+final class NotebookPaperProbe {
+    $RESOURCES
+    static class Context {
+        static final int MODE_PRIVATE = 0;
+        final SharedPreferences preferences = new SharedPreferences();
+        SharedPreferences getSharedPreferences(String key, int mode) {
+            check("mimikko_sp_note".equals(key));
+            return preferences;
+        }
+    }
+    static class Activity extends Context {
+        int msg;
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        Activity getResources() { return this; }
+        Activity getDisplayMetrics() { return this; }
+        float density = 1;
+    }
+    static class SharedPreferences {
+        final Map<String, Object> values = new HashMap<>();
+        int writes;
+        Map<String, ?> getAll() { return new HashMap<>(values); }
+        Editor edit() { return new Editor(); }
+        class Editor {
+            String value;
+            Editor putString(String key, String next) {
+                check(NotebookPaper.KEY.equals(key));
+                value = next;
+                return this;
+            }
+            Editor remove(String key) { return putString(key, null); }
+            boolean commit() {
+                if (value == null) values.remove(NotebookPaper.KEY);
+                else values.put(NotebookPaper.KEY, value);
+                ++writes;
+                return true;
+            }
+        }
+    }
+    static class View {
+        static int next;
+        int id, color;
+        Consumer<View> click;
+        void setId(int id) { this.id = id; }
+        int getId() { return id; }
+        static int generateViewId() { return ++next; }
+        void setBackgroundColor(int value) { color = value; }
+        void setOnClickListener(Consumer<View> listener) { click = listener; }
+        void tap() { click.accept(this); }
+    }
+    static class LinearLayout extends View {
+        static int VERTICAL;
+        final List<View> views = new ArrayList<>();
+        LinearLayout(Activity owner) {}
+        void setOrientation(int orientation) {}
+        void setPadding(int a, int b, int c, int d) {}
+        void addView(View view) { views.add(view); }
+    }
+    static class TextView extends View {
+        TextView(Activity owner) { }
+        void setText(int label) {}
+    }
+    static class RadioGroup extends LinearLayout {
+        RadioGroup(Activity owner) { super(owner); }
+        void check(int id) {}
+    }
+    static class RadioButton extends TextView {
+        GradientDrawable swatch;
+        RadioButton(Activity owner) { super(owner); }
+        void setMinHeight(int height) {}
+        void setCompoundDrawablePadding(int padding) {}
+        void setCompoundDrawablesRelative(GradientDrawable preview, Object b, Object c, Object d) {
+            swatch = preview;
+        }
+    }
+    static class ScrollView extends LinearLayout { ScrollView(Activity owner) { super(owner); } }
+    static class GradientDrawable {
+        int color;
+        void setColor(int value) { color = value; }
+        void setCornerRadius(int value) {}
+        void setStroke(int width, int color) {}
+        void setBounds(int a, int b, int c, int d) {}
+    }
+    static class Toast {
+        static final int LENGTH_LONG = 1;
+        static Toast makeText(Activity owner, int text, int length) {
+            owner.msg = text;
+            return new Toast();
+        }
+        void show() {}
+    }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE = 1;
+        boolean showing;
+        final View confirm = new View();
+        LinearLayout root;
+        boolean isShowing() { return showing; }
+        void dismiss() { showing = false; }
+        View getButton(int button) { return confirm; }
+        RadioButton paper(int position) {
+            LinearLayout content = (LinearLayout) root.views.get(0);
+            RadioGroup choices = (RadioGroup) content.views.get(0);
+            return (RadioButton) choices.views.get(position);
+        }
+        static class Builder {
+            AlertDialog dialog = new AlertDialog();
+            Builder(Activity owner) {}
+            Builder setTitle(int label) { return this; }
+            Builder setView(ScrollView view) { dialog.root = view; return this; }
+            Builder setPositiveButton(int label, Object callback) { return this; }
+            Builder setNegativeButton(int label, Object callback) { return this; }
+            AlertDialog create() { return dialog; }
+        }
+    }
+    static class NotebookActions {
+        final Activity activity = new Activity();
+        AlertDialog shown;
+        boolean live = true;
+        void guard(Runnable action) { if (live) action.run(); }
+        void privateDialog(AlertDialog dialog) {
+            if (!live) return;
+            shown = dialog;
+            dialog.showing = true;
+        }
+    }
+    $PAPER
+    static $PICKER
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        NotebookActions actions = new NotebookActions();
+        SharedPreferences prefs = NotebookPaper.preferences(actions.activity);
+        View notebook = new View();
+        boolean[] attached = {true};
+        NotebookPaper.paint(prefs, notebook);
+        NotebookPaperPicker picker = new NotebookPaperPicker(actions, prefs, () -> attached[0],
+                () -> NotebookPaper.paint(prefs, notebook));
+        picker.open();
+        AlertDialog canceled = actions.shown;
+        picker.open();
+        check(actions.shown == canceled && canceled.paper(2).swatch.color == 0xffcae8fe);
+        canceled.paper(2).tap();
+        check(prefs.writes == 0 && notebook.color == 0xffffffff);
+        canceled.dismiss();
+        canceled.confirm.tap();
+        check(prefs.writes == 0 && notebook.color == 0xffffffff);
+
+        picker.open();
+        AlertDialog blocked = actions.shown;
+        blocked.paper(2).tap();
+        attached[0] = false;
+        blocked.confirm.tap();
+        check(prefs.writes == 0 && notebook.color == 0xffffffff);
+        blocked.dismiss();
+        picker.open();
+        check(actions.shown == blocked);
+
+        attached[0] = true;
+        picker.open();
+        AlertDialog confirmed = actions.shown;
+        confirmed.paper(1).tap();
+        confirmed.confirm.tap();
+        check(prefs.writes == 1 && notebook.color == 0xffffe5e5 && !confirmed.isShowing());
+        View editor = new View();
+        NotebookPaper.paint(prefs, editor); // fresh M252/M258 mount
+        check(editor.color == 0xffffe5e5);
+        confirmed.confirm.tap();
+        check(prefs.writes == 1);
+    }
+}

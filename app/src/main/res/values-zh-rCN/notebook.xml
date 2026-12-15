@@ -14,4 +14,12 @@
     <string name="book_create">+ %1$s</string>
     <string name="book_choice">编辑器：%1$s</string>
     <string name="book_save_failed">更改未保存，请检查条目和可用存储空间。</string>
+    <string name="book_paper">选择信纸</string>
+    <string name="book_paper_default">默认</string>
+    <string name="book_paper_pink">粉色</string>
+    <string name="book_paper_blue">蓝色</string>
+    <string name="book_paper_unavailable">此离线版本暂不提供图案信纸和会员信纸。</string>
+    <string name="book_paper_failed">无法保存信纸设置，请重试。</string>
+    <string name="book_paper_uncertain">无法确认信纸是否已保存，请重新打开备忘录查看。</string>
+    <string name="book_paper_stale">信纸设置已更新或无法读取，请重新打开选择器。</string>
 </resources>

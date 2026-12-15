@@ -1,8 +1,8 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -35,6 +35,9 @@ final class NotebookView {
     private final boolean standalone;
     private final Window window;
     private final SharedPreferences settings;
+    private final Drawable originalBackground;
+    private final NotebookPaperPicker stationery;
+    private boolean released;
     private final Notebook book;
     private final FolderDialogs dialogs;
     private FolderMove move;
@@ -52,7 +55,10 @@ final class NotebookView {
         dialogs = new FolderDialogs(actions);
         rows = column();
         chooser = column();
-        settings = activity.getSharedPreferences("mimikko_sp_note", Context.MODE_PRIVATE);
+        settings = NotebookPaper.preferences(activity);
+        originalBackground = page.getBackground();
+        stationery = new NotebookPaperPicker(actions, settings, this::ownsStationery,
+                () -> NotebookPaper.paint(settings, page));
         book = new Notebook(settings.getInt(Notebook.PREF, 0));
     }
 
@@ -104,7 +110,9 @@ final class NotebookView {
         }
         if (book.back(planner.folderIndex())) show();
         else {
+            released = true;
             removeFloatingMenu();
+            page.setBackground(originalBackground);
             actions.closeNotebook();
         }
     }
@@ -148,6 +156,7 @@ final class NotebookView {
                 book.search();
                 show();
             });
+            button(page, activity.getString(R.string.book_paper), stationery::open);
             page.addView(chooser);
             choices();
         }
@@ -155,8 +164,14 @@ final class NotebookView {
         refresh();
     }
 
+    private boolean ownsStationery() {
+        return !released && move == null && !book.searching() && page.isAttachedToWindow();
+    }
+
     /** Only replace results on a journal event. Never reset the search field or an editor. */
     void refresh() {
+        if (released) return;
+        NotebookPaper.paint(settings, page);
         if (!standalone) {
             refreshRows();
             return;

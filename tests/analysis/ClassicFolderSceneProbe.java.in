@@ -35,6 +35,8 @@ public final class ClassicFolderSceneProbe {
         System.out.println("PASS pinned centered placement and source pivot; fallback preserves native bounds");
         /* SCENE_BEGIN */
         underlayLifecycle(l, folder);
+        coveredOpenSettles();
+        canceledDetachedAndReplacedOpenCannotSettle();
         /* SCENE_END */
     }
 
@@ -117,6 +119,95 @@ public final class ClassicFolderSceneProbe {
         System.out.println("PASS native open/close seam, interruption, drag, window, rebind, replacement and channel ownership");
     }
 
+    private static void coveredOpenSettles() {
+        Launcher l = new Launcher();
+        Scene original = new Scene(l);
+        l.top = original;
+        AnimatorSet open = original.startNativeOpening();
+        require(!original.isDropEnabled(), "native folder accepted drops during open animation");
+
+        Scene covering = new Scene(l);
+        l.top = covering;
+        View shortcuts = l.workspace.pages.get(0).shortcuts;
+        Animation other = new Animation();
+        shortcuts.startAnimation(other);
+        open.end();
+        require(original.mState == Scene.STATE_OPEN && original.isDropEnabled(),
+                "covered current opening left attached folder stuck; drops disabled");
+        require(original.openCompleted == 1 && original.mContent.firstFocus == 0
+                && shortcuts.getAnimation() == other,
+                "covered folder took focus or replaced the covering owner's drawing");
+
+        shortcuts.clearAnimation();
+        l.top = original;
+        original.getViewTreeObserver().frame();
+        require(original.isDropEnabled() && masked(shortcuts)
+                && original.mContent.firstFocus == 0 && original.openCompleted == 1,
+                "uncovered folder did not resume passive scene or stole focus");
+        original.handleClose(false);
+        require(!masked(shortcuts), "ordinary close did not release reacquired mask");
+        System.out.println("PASS actual open listener settles covered folder and reacquires on uncover");
+    }
+
+    private static void canceledDetachedAndReplacedOpenCannotSettle() {
+        Launcher l = new Launcher();
+        Scene folder = new Scene(l);
+        l.top = folder;
+        AnimatorSet stale = folder.startNativeOpening();
+        // A stale end can arrive after a stopped predecessor was superseded.
+        stale.running = false;
+        AnimatorSet current = folder.startNativeOpening();
+        stale.end();
+        require(!folder.isDropEnabled() && folder.mCurrentAnimator == current
+                && folder.mContent.firstFocus == 0 && folder.openCompleted == 0,
+                "stale opening settled or released the current animation");
+        current.end();
+        require(folder.isDropEnabled() && folder.mContent.firstFocus == 1
+                && folder.openCompleted == 1 && masked(l.workspace.pages.get(0).shortcuts),
+                "ordinary current opening did not focus and acquire");
+        folder.handleClose(true);
+
+        Scene canceled = new Scene(l);
+        l.top = canceled;
+        AnimatorSet interrupted = canceled.startNativeOpening();
+        interrupted.cancel();
+        require(!canceled.isDropEnabled() && canceled.openCompleted == 0
+                && canceled.getViewTreeObserver().listeners.isEmpty(),
+                "canceled opening settled or acquired drawing");
+
+        Scene detached = new Scene(l);
+        l.top = detached;
+        AnimatorSet pending = detached.startNativeOpening();
+        detached.attached = false;
+        detached.onDetachedFromWindow();
+        pending.end();
+        require(!detached.isDropEnabled() && detached.openCompleted == 0
+                && detached.getViewTreeObserver().listeners.isEmpty(),
+                "detached opening took state or attached a watcher");
+
+        Scene closed = new Scene(l);
+        l.top = closed;
+        AnimatorSet closing = closed.startNativeOpening();
+        closed.handleClose(true);
+        closing.end();
+        require(closed.openCompleted == 0 && closed.mContent.firstFocus == 0
+                && closed.getViewTreeObserver().listeners.isEmpty(),
+                "closed folder's late open callback took back the scene");
+
+        ClassicFolderPreviewLayoutRule.enabled = false;
+        FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION = false;
+        Scene legacy = new Scene(l);
+        l.top = legacy;
+        AnimatorSet nativeOpen = legacy.startNativeOpening();
+        require(legacy.isDropEnabled(), "legacy native drop eligibility altered");
+        l.top = new Scene(l);
+        nativeOpen.end();
+        require(legacy.mState == Scene.STATE_OPEN && legacy.mContent.firstFocus == 1
+                && legacy.openCompleted == 1 && legacy.getViewTreeObserver().listeners.isEmpty(),
+                "explicit native legacy completion changed");
+        System.out.println("PASS replaced, canceled, detached, closed, normal and legacy native open controls");
+    }
+
     /* SCENE_END */
 
     static final class Scene extends View {
@@ -126,9 +217,23 @@ public final class ClassicFolderSceneProbe {
         final DragController mDragController = new DragController();
         /* SCENE_BEGIN */
         final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
+        final ClassicFolderAppearance mClassicAppearance = new ClassicFolderAppearance();
+        final Content mContent = new Content();
+        AnimatorSet mCurrentAnimator;
+        int openCompleted;
+
+        AnimatorSet startNativeOpening() {
+            final boolean classicOpen = ClassicFolderPreviewLayoutRule.usesGrid();
+            final boolean ordinaryOpen = canUseClassicFolderUnderlay();
+            final Runnable onCompleteRunnable = () -> openCompleted++;
+            AnimatorSet anim = new AnimatorSet();
+            /* NATIVE OPEN LISTENER */
+            startAnimation(anim);
+            return anim;
+        }
         /* SCENE_END */
         boolean mIsOpen = true, mDragInProgress, wasAnimated;
-        static final int STATE_OPEN = 2;
+        static final int STATE_OPEN = 2, STATE_ANIMATING = 1;
         int mState = STATE_OPEN, nameEdits;
         float pivotX, pivotY, mFolderIconPivotX, mFolderIconPivotY;
         static final Rect sTempRect = new Rect();
@@ -205,6 +310,8 @@ public final class ClassicFolderSceneProbe {
         int getMeasuredWidth() { return 34; }
         int getMeasuredHeight() { return 32; }
         void clearLeaveBehindIfExists() {}
+        void setBackgroundVisible(boolean visible) {}
+        void drawLeaveBehindIfExists() {}
         void shrinkAndFadeIn(boolean animate) {}
     }
 
@@ -248,7 +355,50 @@ public final class ClassicFolderSceneProbe {
         static final int TYPE_WINDOW_STATE_CHANGED = 32;
     }
 
+    static class Animator {}
+    static class AnimatorListenerAdapter {
+        public void onAnimationStart(Animator a) {}
+        public void onAnimationEnd(Animator a) {}
+        public void onAnimationCancel(Animator a) {}
+    }
+
+    static final class AnimatorSet extends Animator {
+        private final List<AnimatorListenerAdapter> listeners = new ArrayList<>();
+        boolean running;
+        void addListener(AnimatorListenerAdapter listener) { listeners.add(listener); }
+        boolean isRunning() { return running; }
+        void start() {
+            running = true;
+            for (AnimatorListenerAdapter listener : listeners) listener.onAnimationStart(this);
+        }
+        void end() {
+            running = false;
+            for (AnimatorListenerAdapter listener : listeners) listener.onAnimationEnd(this);
+        }
+        void cancel() {
+            for (AnimatorListenerAdapter listener : listeners) listener.onAnimationCancel(this);
+            end();
+        }
+    }
+
+    static final class Content {
+        int firstFocus;
+        void setFocusOnFirstChild() { firstFocus++; }
+        String getAccessibilityDescription() { return "fixture folder"; }
+        void iterateOverItems(java.util.function.BiPredicate<Object, View> visitor) {}
+    }
+
+    static final class Utilities {
+        static void sendCustomAccessibilityEvent(View v, int event, String text) {}
+    }
+
+    static final class BubbleTextView extends View {}
+    static final class ClassicFolderAppearance {
+        void restoreAfter(AnimatorSet a, Runnable restoreLabels) {}
+        static void restoreLabel(BubbleTextView view) {}
+    }
+
     static final class FeatureFlags {
-        static final boolean LAUNCHER3_NEW_FOLDER_ANIMATION = true;
+        static boolean LAUNCHER3_NEW_FOLDER_ANIMATION = true;
     }
 }

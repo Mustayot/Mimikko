@@ -74,7 +74,9 @@ DOUBLES = {
             public ViewTreeObserver getViewTreeObserver() { return observer; }
             public int getVisibility() { return visibility; }
             public int getWindowVisibility() { return windowVisibility; }
-            public boolean isAttachedToWindow() { return parent != null; }
+            public boolean attached = true;
+            public boolean isAttachedToWindow() { return attached && parent != null; }
+            public void setVisibility(int next) { visibility = next; }
             public Object getParent() { return parent; }
             protected void onDetachedFromWindow() {}
             protected void onWindowVisibilityChanged(int value) { windowVisibility = value; }
@@ -95,14 +97,19 @@ def main():
         parser.error("supply the actual maintained underlay file")
     source = args.folder.read_text(encoding="utf-8")
     native = ["centerAboutIcon"]
+    opening_listener = ""
     if not args.baseline:
         native += ["classicUnderlayTargets", "canUseClassicFolderUnderlay", "startClassicUnderlay",
-                   "handleClose", "onDetachedFromWindow", "onWindowVisibilityChanged"]
+                   "handleClose", "onDetachedFromWindow", "onWindowVisibilityChanged",
+                   "startAnimation", "isDropEnabled"]
         opening = method(source, "animateOpen")
         assert opening.index("openFolder.close(true)") < opening.index("startClassicUnderlay("), (
             "previous folder must release before a new owner masks the scene")
-        assert "onAnimationCancel" in opening and "getTopOpenView(mLauncher) != Folder.this" in opening
-        assert opening.index("mContent.setFocusOnFirstChild()") < opening.index("startClassicUnderlay(")
+        start = opening.index("        anim.addListener(new AnimatorListenerAdapter() {")
+        end = opening.index("\n        });", start) + len("\n        });")
+        # Compile the actual anonymous open listener, not a copy of its policy. Scene is
+        # the host fixture corresponding to the surrounding native Folder instance.
+        opening_listener = opening[start:end].replace("Folder.this", "Scene.this")
         assert "mClassicUnderlay.refresh();" in method(source, "onDragStart")
     if args.compare_before:
         prior = args.compare_before.read_text(encoding="utf-8")
@@ -113,6 +120,7 @@ def main():
     template = Path(__file__).with_name("ClassicFolderSceneProbe.java.in").read_text(encoding="utf-8")
     if args.baseline:
         template = re.sub(r"/\* SCENE_BEGIN \*/.*?/\* SCENE_END \*/", "", template, flags=re.S)
+    template = template.replace("/* NATIVE OPEN LISTENER */", opening_listener)
     template = template.replace("/* NATIVE METHODS */", "\n\n".join(method(source, n) for n in native))
     with TemporaryDirectory(prefix="classic-folder-scene-") as temporary:
         root = Path(temporary)

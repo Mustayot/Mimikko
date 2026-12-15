@@ -283,11 +283,22 @@ public final class FirstRun {
     private Button navigation(Context context, boolean back) {
         GuideClickGate gate = new GuideClickGate();
         Runnable action = back ? this::previous : this::advance;
-        Button button = button(context, back ? R.string.guide_back : R.string.guide_next, () -> {
+        Runnable gated = () -> {
             if (!busy() && gate.accept(SystemClock.uptimeMillis())) action.run();
-        });
+        };
+        int text = back ? R.string.guide_back : R.string.guide_next;
+        GuideNavArtwork.Label art = context.getResources().getBoolean(R.bool.guide_original_welcome)
+                ? GuideNavArtwork.label(guide.page(), back) : null;
+        Button button;
+        if (art == null) {
+            button = button(context, text, gated);
+        } else {
+            button = new GuideNavButton(context, art, back);
+            button.setText(text);
+            button.setOnClickListener(view -> gated.run());
+        }
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
-        // on one side only. The original arrow and label images are not included.
+        // on one side only. The ordinary build retains the existing text button.
         button.setBackground(null);
         focusFeedback(button);
         button.setStateListAnimator(null);

@@ -90,42 +90,34 @@ final class DockChooser {
     }
 
     private CheckBox addOption(LinearLayout row, Bitmap bitmap, int index) {
-        CheckBox mark = new CheckBox(owner);
-        mark.setContentDescription(owner.getString(R.string.dock_icon_option, index + 1));
-        mark.setFocusable(true);
-        if (owner.getResources().getBoolean(R.bool.launcher_settings_original_art)) {
-            FrameLayout cell = new FrameLayout(owner);
+        boolean original = owner.getResources().getBoolean(R.bool.launcher_settings_original_art);
+        FrameLayout cell = original ? new FrameLayout(owner) : null;
+        View visuals = owner.getLayoutInflater().inflate(
+                R.layout.launcher_dock_choice, original ? cell : row, false);
+        ImageView art = visuals.findViewById(R.id.launcher_dock_art);
+        CheckBox indicator = visuals.findViewById(R.id.launcher_dock_indicator);
+        art.setImageBitmap(bitmap);
+
+        final CheckBox mark;
+        if (original) {
             row.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
-            View visuals = owner.getLayoutInflater().inflate(R.layout.launcher_dock_choice, cell, false);
             visuals.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-            ImageView art = visuals.findViewById(R.id.launcher_dock_art);
-            CheckBox indicator = visuals.findViewById(R.id.launcher_dock_indicator);
-            art.setImageBitmap(bitmap);
             indicator.setButtonTintList(null);
             cell.addView(visuals);
             // Keep ft's noninteractive 67 dp image and 13 dp checked selector. Overlay a single
             // native checkbox so the whole cell remains one accessible touch and keyboard target.
+            mark = new CheckBox(owner);
             mark.setButtonDrawable(null);
             mark.setOnCheckedChangeListener((button, checked) -> indicator.setChecked(checked));
             cell.addView(mark, -1, -1);
-            return mark;
+        } else {
+            row.addView(visuals);
+            mark = indicator;
+            visuals.setOnClickListener(v -> mark.performClick());
+            visuals.setFocusable(false);
         }
-
-        LinearLayout option = new LinearLayout(owner);
-        option.setGravity(Gravity.CENTER_HORIZONTAL);
-        option.setPaddingRelative(dp(8), dp(4), 0, dp(4));
-        row.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
-        ImageView image = new ImageView(owner);
-        image.setImageBitmap(bitmap);
-        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        option.addView(image, dp(67), dp(67));
-
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(30), dp(48));
-        params.setMarginStart(dp(10));
-        option.addView(mark, params);
-        option.setOnClickListener(v -> mark.performClick());
-        option.setFocusable(false);
-        option.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        mark.setContentDescription(owner.getString(R.string.dock_icon_option, index + 1));
+        mark.setFocusable(true);
         return mark;
     }
 

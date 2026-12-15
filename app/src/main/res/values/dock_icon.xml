@@ -6,9 +6,8 @@
     <string name="dock_icon_option">Drawer icon %1$d of 4</string>
     <string name="dock_icon_input">Choose a local copy of the original 2.7.6 APK to preview the four drawer icons. Nothing is installed. Only the icons and your choice are saved when you confirm.</string>
     <string name="dock_icon_invalid">Could not read the original icons. Choose the unmodified 2.7.6 APK.</string>
-    <!-- Supplied only by the isolated original-art build. -->
+    <!-- Only the isolated original-art build supplies the image bundle. -->
     <item type="raw" name="launcher_dock_icons">@null</item>
-    <item type="layout" name="launcher_dock_choice">@null</item>
     <item type="id" name="launcher_dock_art" />
     <item type="id" name="launcher_dock_indicator" />
 </resources>

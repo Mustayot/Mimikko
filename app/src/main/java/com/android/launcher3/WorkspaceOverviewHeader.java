@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.view.Gravity;
@@ -16,6 +17,8 @@ import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 
+import com.android.launcher3.dragndrop.DragLayer;
+
 import java.util.function.BooleanSupplier;
 
 /** L3 iw: the Overview header is distinct from the horizontal bottom row and BottomPage. */
@@ -26,19 +29,27 @@ final class WorkspaceOverviewHeader extends FrameLayout {
     private final Button home;
     private final ImageButton help, settings;
     private final ImageView remove;
-    private final int[] position = new int[2];
+    private static final int UNMAPPED = -1, IN_TARGET = 0, BELOW_TARGET = 1;
+    private final boolean classicChrome;
+    private final Rect pageBounds = new Rect(), targetBounds = new Rect();
+    private CellLayout dropPage;
+    private boolean approachedFromBelow;
     private ViewTreeObserver observed;
     private boolean shown;
     private int motion;
 
-    WorkspaceOverviewHeader(Context context, BooleanSupplier overview, Runnable openSystemSettings) {
+    WorkspaceOverviewHeader(Context context, boolean classicChrome, BooleanSupplier overview,
+            Runnable openSystemSettings) {
         super(context);
         this.overview = overview;
+        this.classicChrome = classicChrome;
         setClipChildren(false);
-        setVisibility(GONE);
+        // Keep the ordinary target measured without showing or enabling its header.
+        setVisibility(classicChrome ? GONE : INVISIBLE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         normal = new LinearLayout(context);
         normal.setGravity(Gravity.CENTER_VERTICAL);
+        normal.setVisibility(classicChrome ? VISIBLE : GONE);
 
         help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help_unavailable);
         help.setEnabled(false);
@@ -67,11 +78,12 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         addView(normal, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         remove = new ImageView(context);
-        remove.setImageResource(R.drawable.desktop_overview_delete_mark);
+        remove.setImageResource(classicChrome ? R.drawable.desktop_overview_delete_mark
+                : android.R.drawable.ic_menu_delete);
         remove.setScaleType(ImageView.ScaleType.CENTER);
         remove.setContentDescription(context.getText(R.string.overview_remove_page));
         remove.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        remove.setVisibility(GONE);
+        remove.setVisibility(INVISIBLE);
         addView(remove, new LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
         setWallpaperDarkMarks(false);
     }
@@ -101,8 +113,13 @@ final class WorkspaceOverviewHeader extends FrameLayout {
     }
 
     void showTarget(boolean dragging) {
-        normal.setVisibility(dragging ? GONE : VISIBLE);
-        remove.setVisibility(dragging ? VISIBLE : GONE);
+        normal.setVisibility(classicChrome && !dragging ? VISIBLE : GONE);
+        remove.setVisibility(dragging ? VISIBLE : INVISIBLE);
+        if (!classicChrome) setVisibility(dragging ? VISIBLE : INVISIBLE);
+        if (!dragging) {
+            dropPage = null;
+            approachedFromBelow = false;
+        }
         setTargetActive(false);
     }
 
@@ -111,11 +128,35 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         remove.setSelected(active);
     }
 
-    boolean hitsTarget(float screenX, float screenY) {
-        if (!remove.isShown() || getAlpha() == 0f) return false;
-        remove.getLocationOnScreen(position);
-        return screenX >= position[0] && screenX < position[0] + remove.getWidth()
-                && screenY >= position[1] && screenY < position[1] + remove.getHeight();
+    void captureDropPage(DragLayer layer, CellLayout page) {
+        showTarget(true);
+        dropPage = page;
+        approachedFromBelow = dropPosition(layer, page) == BELOW_TARGET;
+    }
+
+    boolean ownsDropPage(CellLayout page) {
+        return page != null && dropPage == page;
+    }
+
+    boolean hitsTarget(DragLayer layer, CellLayout page) {
+        if (!ownsDropPage(page)) return false;
+        int current = dropPosition(layer, page);
+        if (current == UNMAPPED) approachedFromBelow = false;
+        else if (current == BELOW_TARGET) approachedFromBelow = true;
+        return approachedFromBelow && current == IN_TARGET;
+    }
+
+    private int dropPosition(DragLayer layer, CellLayout page) {
+        if (!overview.getAsBoolean() || getParent() != layer || !remove.isShown()
+                || getAlpha() <= 0f || !page.isAttachedToWindow()
+                || page.getWindowToken() != getWindowToken()) return UNMAPPED;
+        View content = page.getShortcutsAndWidgets();
+        if (content.getParent() != page || !content.isAttachedToWindow()) return UNMAPPED;
+        layer.getDescendantRectRelativeToSelf(content, pageBounds);
+        layer.getDescendantRectRelativeToSelf(remove, targetBounds);
+        if (pageBounds.isEmpty() || targetBounds.isEmpty()) return UNMAPPED;
+        // L3 TopMenuBar.t uses the translated shortcuts container, not the finger or the outer page.
+        return (pageBounds.centerY() * 2L) / 5 <= targetBounds.centerY() ? IN_TARGET : BELOW_TARGET;
     }
 
     @Override protected void onAttachedToWindow() {
@@ -137,6 +178,10 @@ final class WorkspaceOverviewHeader extends FrameLayout {
 
     private boolean update() {
         boolean visible = overview.getAsBoolean();
+        if (!classicChrome) {
+            if (!visible && remove.getVisibility() == VISIBLE) showTarget(false);
+            return true;
+        }
         if (shown == visible) return true;
         shown = visible;
         int ticket = ++motion;

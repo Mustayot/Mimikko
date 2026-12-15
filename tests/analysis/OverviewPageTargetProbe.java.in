@@ -1,0 +1,248 @@
+import java.util.ArrayList;
+import java.util.List;
+
+final class OverviewPageTargetProbe {
+    static final int VISIBLE = 0, GONE = 8, INVISIBLE = 4;
+    static final boolean DEBUG = false;
+    static final String TAG = "probe";
+    static final Object WINDOW = new Object();
+    static final class Log { static void d(String tag, String value) {} }
+    static final class Rect {
+        int left, top, right, bottom;
+        void set(int l, int t, int r, int b) { left=l; top=t; right=r; bottom=b; }
+        boolean isEmpty() { return left >= right || top >= bottom; }
+        int centerY() { return (top + bottom) / 2; }
+    }
+    static class View {
+        int visibility = VISIBLE, x, y, w, h;
+        float dx, dy;
+        Object parent;
+        boolean attached = true;
+        void setVisibility(int v) { visibility = v; }
+        int getVisibility() { return visibility; }
+        Object getParent() { return parent; }
+        int getLeft() { return x; }
+        int getWidth() { return w; }
+        int getHeight() { return h; }
+        int getMeasuredWidth() { return w; }
+        int getMeasuredHeight() { return h; }
+        boolean isShown() { return visibility == VISIBLE && attached; }
+        boolean isAttachedToWindow() { return attached; }
+        Object getWindowToken() { return attached ? WINDOW : null; }
+        float getAlpha() { return 1; }
+        void getLocationOnScreen(int[] p) { p[0] = x; p[1] = y; }
+        void setTranslationX(float v) { dx = v; }
+        void setTranslationY(float v) { dy = v; }
+    }
+    static final class CellLayout extends View {
+        final long id;
+        final View content = new View();
+        float scale = 1;
+        int inset;
+        CellLayout(long id) {
+            this.id = id;
+            content.w = 300; content.h = 500; content.y = 180; content.parent = this;
+        }
+        View getShortcutsAndWidgets() { return content; }
+    }
+    static final class DragLayer {
+        final int[] mTmpXY = new int[2];
+        float getDescendantCoordRelativeToSelf(View v, int[] p) {
+            p[0] = v.x;
+            p[1] = v.y;
+            if (v.parent instanceof CellLayout page) {
+                p[0] += page.dx * page.scale;
+                p[1] += page.inset + page.dy * page.scale;
+                return page.scale;
+            }
+            return 1;
+        }
+@LAYER_MAP@
+    }
+    static final class Header extends View {
+        final java.util.function.BooleanSupplier overview = () -> this.allowsOverview;
+        final boolean classicChrome;
+        final View normal = new View(), remove = new View();
+        final int[] position = new int[2];
+        final Rect pageBounds = new Rect(), targetBounds = new Rect();
+        CellLayout dropPage;
+        boolean approachedFromBelow, selected, allowsOverview = true;
+        static final int UNMAPPED = -1, IN_TARGET = 0, BELOW_TARGET = 1;
+        Header(DragLayer layer, boolean classicChrome) {
+            this.classicChrome = classicChrome;
+            parent = layer;
+            remove.w = 56; remove.h = 56; remove.x = 212; remove.y = 56; remove.parent = this;
+        }
+        void setTargetActive(boolean active) { selected = active; }
+@HEADER@
+    }
+    record MotionEvent(float x, float y, int finger, int count) {
+        float getX() { return x; } float getY() { return y; }
+        float getRawX() { return x; } float getRawY() { return y; }
+        int getPointerId(int ignored) { return finger; }
+        int getPointerCount() { return count; }
+    }
+    static final class HomePages { static final long COMPANION = 0; }
+    static final class AbstractFloatingView {
+        static Object getTopOpenView(Launch launch) { return launch.rival; }
+    }
+    static final class Drag { boolean isDragging() { return false; } }
+    static final class Access { boolean isInAccessibleDrag() { return false; } }
+    static final class Removal {
+        final List<Long> requested = new ArrayList<>();
+        void request(long page) { requested.add(page); }
+    }
+    static final class Workspace {
+        CellLayout current = new CellLayout(11);
+        final CellLayout other = new CellLayout(35);
+        View mDragView = current;
+        boolean overview = true, busy, reordering = true, cancelledHover;
+        int defaultIndex;
+        boolean isInOverviewMode() { return overview; }
+        boolean isSwitchingState() { return busy; }
+        boolean isReordering(boolean ignore) { return reordering; }
+        boolean isPageInTransition() { return false; }
+        boolean isTouchActive() { return false; }
+        int getCurrentPage() { return 1; }
+        int getNextPage() { return 1; }
+        int getDefaultPage() { return defaultIndex; }
+        long getScreenIdForPageIndex(int i) { return i == 1 ? current.id : 0; }
+        CellLayout getScreenWithId(long id) { return id == current.id ? current : id == other.id ? other : null; }
+        final List<Runnable> work = new ArrayList<>();
+        void post(Runnable r) { work.add(r); }
+        void removeCallbacks(Runnable r) { work.remove(r); }
+        void cancelPendingReorderingHover() { cancelledHover = true; }
+        void drain() { for (Runnable r : List.copyOf(work)) { work.remove(r); r.run(); } }
+    }
+    static final class Launch {
+        final Workspace mWorkspace = new Workspace();
+        final Drag mDragController = new Drag();
+        final Access mAccessibilityDelegate = new Access();
+        final Removal mWorkspacePageRemoval = new Removal();
+        final DragLayer mDragLayer = new DragLayer();
+        final Header mOverviewHeader;
+        final OverviewPageDrop mOverviewPageDrop = new OverviewPageDrop();
+        boolean mHomeResumed = true, mHasFocus = true;
+        Object rival;
+        Runnable mPendingOverviewDrop;
+        Launch(boolean classic) { mOverviewHeader = new Header(mDragLayer, classic); }
+        boolean isWorkspaceLocked() { return mWorkspace.busy; }
+@CONTROLLER@
+    }
+    static final class Pager {
+        final Launch launch;
+        final View mDragView;
+        float mLastMotionX, mLastMotionY, mParentDownMotionX, mParentDownMotionY;
+        float mDownMotionX = 40, mDownMotionY = 420, mDownScrollX, mDragViewBaselineLeft;
+        Pager(Launch launch) { this.launch = launch; this.mDragView = launch.mWorkspace.mDragView; }
+        int getScrollX() { return 0; }
+        float[] mapPointFromViewToParent(Pager ignored, float x, float y) { return new float[]{x,y}; }
+@MOTION@
+        boolean move(MotionEvent ev) {
+@MOVE@
+            return launch.trackOverviewPageDrop((CellLayout) mDragView,
+                    ((CellLayout) mDragView).id, ev, false);
+        }
+        void up(MotionEvent ev) {
+@UP@
+            launch.trackOverviewPageDrop((CellLayout) mDragView, ((CellLayout) mDragView).id, ev, true);
+            launch.mWorkspace.reordering = false;
+            launch.finishOverviewPageDrop();
+        }
+    }
+    static void check(boolean b, String message) { if (!b) throw new AssertionError(message); }
+    static MotionEvent event(float x, float y) { return new MotionEvent(x,y,3,1); }
+
+    public static void main(String[] args) {
+        for (boolean classic : new boolean[]{true,false}) {
+            Launch side = new Launch(classic);
+            Pager pager = new Pager(side);
+            side.beginOverviewPageDrop();
+            check(!pager.move(event(40,390)), "ordinary side reorder remains eligible");
+            check(pager.move(event(40,135)), "side/low hold raises page into target outside icon");
+            check(side.mOverviewHeader.selected, "only staged target highlights");
+            check(!side.trackOverviewPageDrop(side.mWorkspace.other,35,event(40,135),false),
+                    "foreign page cannot use current target");
+            pager.up(event(40,135));
+            side.mWorkspace.drain();
+            check(side.mWorkspacePageRemoval.requested.equals(List.of(11L)), "exact released page");
+            check(classic || side.mOverviewHeader.getVisibility() == INVISIBLE,
+                    "ordinary overlay disappears on exit");
+
+            Launch retreat = new Launch(classic);
+            retreat.beginOverviewPageDrop();
+            pager = new Pager(retreat);
+            check(pager.move(event(40,135)), "target staged before retreat");
+            pager.up(event(40,390));
+            retreat.mWorkspace.drain();
+            check(retreat.mWorkspacePageRemoval.requested.isEmpty(), "UP itself may retreat out");
+
+            Launch fingerOnly = new Launch(classic);
+            fingerOnly.beginOverviewPageDrop();
+            check(!fingerOnly.trackOverviewPageDrop(fingerOnly.mWorkspace.current,11,event(222,80),false),
+                    "stationary page cannot be replaced by pointer hitting the icon");
+
+            Launch transformed = new Launch(classic);
+            transformed.mWorkspace.current.scale = .7f;
+            transformed.mWorkspace.current.inset = 70;
+            transformed.mOverviewHeader.remove.y += 20;
+            transformed.beginOverviewPageDrop();
+            pager = new Pager(transformed);
+            check(pager.move(event(40,155)), "mapping includes inset and transformed preview");
+            transformed.interruptOverviewPageDrop();
+            transformed.mHasFocus = false;
+            transformed.mWorkspace.current = new CellLayout(11);
+            pager.up(event(40,155));
+            transformed.mWorkspace.drain();
+            check(transformed.mWorkspace.cancelledHover
+                    && transformed.mWorkspacePageRemoval.requested.isEmpty(), "focus/rebind revoke target");
+
+            Launch small = new Launch(classic);
+            small.mWorkspace.current.content.y = -120;
+            small.beginOverviewPageDrop();
+            pager = new Pager(small);
+            check(!pager.move(event(40,420)), "initial overlap cannot arm");
+            check(!pager.move(event(40,640)), "retreat establishes an outside approach");
+            check(pager.move(event(40,420)), "subsequent crossing is armed");
+
+            Launch unmapped = new Launch(classic);
+            unmapped.beginOverviewPageDrop();
+            pager = new Pager(unmapped);
+            check(pager.move(event(40,135)), "valid mapping before invalidation");
+            unmapped.mOverviewHeader.remove.h = 0;
+            check(!pager.move(event(40,135)), "no laid-out target cannot arm");
+            unmapped.mOverviewHeader.remove.h = 56;
+            check(!pager.move(event(40,135)), "remapping while inside does not recreate the crossing");
+
+            Launch extraFinger = new Launch(classic);
+            extraFinger.beginOverviewPageDrop();
+            pager = new Pager(extraFinger);
+            check(pager.move(event(40,135)), "staged before a second pointer");
+            pager.up(new MotionEvent(40,135,3,2));
+            extraFinger.mWorkspace.drain();
+            check(extraFinger.mWorkspacePageRemoval.requested.isEmpty(), "multipointer release cannot remove");
+
+            Launch selected = new Launch(classic);
+            selected.mWorkspace.defaultIndex = 1;
+            selected.beginOverviewPageDrop();
+            pager = new Pager(selected);
+            check(!pager.move(event(40,135)), "selected Home never arms");
+            pager.up(event(40,135));
+            selected.mWorkspace.drain();
+            check(selected.mWorkspacePageRemoval.requested.isEmpty(), "selected currently protected");
+
+            Launch late = new Launch(classic);
+            late.beginOverviewPageDrop();
+            pager = new Pager(late);
+            check(pager.move(event(40,135)), "target ready for release");
+            pager.up(event(40,135));
+            check(!late.mWorkspace.work.isEmpty(), "owned release posts request");
+            Runnable callback = late.mWorkspace.work.getFirst();
+            late.interruptOverviewPageDrop();
+            callback.run();
+            check(late.mWorkspacePageRemoval.requested.isEmpty(), "queued release after interrupt stays inert");
+        }
+        System.out.println("OverviewPageTargetProbe: side/low, threshold, inset-scale, retreat, owner and late callbacks PASS");
+    }
+}
+@STATE@

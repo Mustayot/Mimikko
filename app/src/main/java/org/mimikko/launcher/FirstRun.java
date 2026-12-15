@@ -64,6 +64,7 @@ public final class FirstRun {
     private ValueAnimator transition;
     private final Preparation.Source source = Preparation.MISSING;
     private Preparation attempt;
+    private int preparationImageIndex;
     private boolean started;
     private boolean revealing;
 
@@ -382,7 +383,15 @@ public final class FirstRun {
         LinearLayout page = column(context);
         page.setBackgroundColor(0x99000000);
         LinearLayout body = column(context);
-        page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        if (context.getResources().getBoolean(R.bool.guide_original_features)) {
+            // The packaged preview is independent of the primary action and package readiness.
+            PreparationCarousel carousel = new PreparationCarousel(context, preparationImageIndex,
+                    position -> preparationImageIndex = position);
+            page.addView(carousel, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
+            page.addView(body, MATCH_PARENT, WRAP_CONTENT);
+        } else {
+            page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+        }
         FrameLayout actions = new FrameLayout(context);
         actions.setMinimumHeight(dp(48));
         LinearLayout.LayoutParams edge = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);

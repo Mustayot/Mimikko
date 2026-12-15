@@ -1,0 +1,105 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+public final class FloatingServantPlaybackProbe {
+    private static final class Port implements FloatingServantPlayback.Port<String> {
+        final List<String> trace = new ArrayList<>();
+        String installed;
+        String active;
+        Runnable afterInstall;
+
+        @Override public void install(String clip) {
+            check(active == null, "cannot replace a running animation");
+            installed = clip;
+            trace.add("install " + clip);
+            if (afterInstall != null) afterInstall.run();
+        }
+        @Override public boolean running(String clip) { return clip.equals(active); }
+        @Override public void start(String clip) {
+            check(active == null && clip.equals(installed), "started an unowned or second clip");
+            active = clip;
+            trace.add("start " + clip);
+        }
+        @Override public void stop(String clip) {
+            check(clip.equals(active), "stopped a clip owned by a different presentation");
+            active = null;
+            trace.add("stop " + clip);
+        }
+        void expect(String... expected) {
+            check(trace.equals(Arrays.asList(expected)), "unexpected activation trace: " + trace);
+        }
+    }
+
+    private static void check(boolean condition, String reason) {
+        if (!condition) throw new AssertionError(reason);
+    }
+
+    public static void main(String[] ignored) {
+        Port port = new Port();
+        int[] hour = {22}, reads = {0};
+        FloatingServantPlayback<String> playback = new FloatingServantPlayback<>("idle", "sleep",
+                () -> { reads[0]++; return hour[0]; }, port);
+        playback.present(false);
+        playback.present(false);
+        port.expect();
+        check(reads[0] == 0, "hidden or muted input consulted the clock");
+
+        playback.present(true);
+        hour[0] = 23;
+        playback.present(true);
+        playback.present(true);
+        port.expect("install idle", "start idle");
+        check(reads[0] == 1, "a retained visible window must not simulate a clock listener");
+
+        playback.present(false); // Focus loss, opening a menu, or switching to the mute proxy.
+        playback.present(false); // Repeated platform revocation cannot stop twice.
+        playback.present(true);
+        port.expect("install idle", "start idle", "stop idle", "install sleep", "start sleep");
+        check(reads[0] == 2, "the next eligible window must select once at the new hour");
+
+        hour[0] = 6;
+        playback.present(false); // Detach or visibility loss.
+        playback.present(false);
+        check(port.active == null, "hidden sleep animation retained ownership");
+        playback.present(true);
+        port.expect("install idle", "start idle", "stop idle", "install sleep", "start sleep",
+                "stop sleep", "install idle", "start idle");
+
+        for (int value = 0; value < 24; value++) {
+            final int local = value;
+            Port checking = new Port();
+            FloatingServantPlayback<String> one = new FloatingServantPlayback<>("idle", "sleep",
+                    () -> local, checking);
+            one.present(true);
+            boolean shouldSleep = Arrays.asList(23, 0, 1, 2, 3, 4, 5).contains(local);
+            check((shouldSleep ? "sleep" : "idle").equals(checking.active), "wrong L3 hour " + local);
+        }
+
+        Port legacy = new Port();
+        FloatingServantPlayback<String> idleOnly = new FloatingServantPlayback<>("idle", null,
+                () -> { throw new AssertionError("idle-only variant cannot use sleep"); }, legacy);
+        idleOnly.present(true);
+        idleOnly.present(false);
+        idleOnly.present(true);
+        legacy.expect("install idle", "start idle", "stop idle", "install idle", "start idle");
+
+        Port invalid = new Port();
+        new FloatingServantPlayback<>("idle", "sleep", () -> -1, invalid).present(true);
+        invalid.expect("install idle", "start idle");
+
+        Port interrupted = new Port();
+        FloatingServantPlayback<String> duringInstall = new FloatingServantPlayback<>("idle", "sleep",
+                () -> 23, interrupted);
+        interrupted.afterInstall = () -> duringInstall.present(false);
+        duringInstall.present(true);
+        interrupted.expect("install sleep"); // Eligibility ended before start; nothing played.
+        interrupted.afterInstall = null;
+        duringInstall.present(true);
+        interrupted.expect("install sleep", "install sleep", "start sleep");
+
+        System.out.println("M266 original idle/sleep ownership: 8 groups passed");
+    }
+}

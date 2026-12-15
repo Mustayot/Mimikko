@@ -27,6 +27,7 @@ import org.mimikko.launcher.companion.CompanionVoicePreference;
 
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Calendar;
 
 /** M266 motion inside the existing Home frame, not a system window. */
 final class HomeFloatingButton extends FrameLayout {
@@ -44,8 +45,7 @@ final class HomeFloatingButton extends FrameLayout {
             };
     private final Button label;
     private final ImageView servant;
-    private final Animatable servantPlayback;
-    private final Drawable idleArt;
+    private final FloatingServantPlayback<Drawable> servantPlayback;
     private final SharedPreferences companionVoice;
     private FloatingProxyMode proxyMode;
     private AlertDialog proxyMenu;
@@ -113,7 +113,7 @@ final class HomeFloatingButton extends FrameLayout {
         addView(label, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
 
         // The ordinary Home never includes this asset or the local-only Activity.
-        Drawable mini = localServant(home);
+        Drawable mini = localServant(home, "idle.webp");
         if (mini instanceof Animatable) {
             servant = new ImageView(home);
             servant.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -123,15 +123,26 @@ final class HomeFloatingButton extends FrameLayout {
             servant.setClickable(false);
             label.setText("");
             addView(servant, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
-            servantPlayback = (Animatable) mini;
-            idleArt = mini;
+            Drawable sleep = localServant(home, "sleep.webp");
+            servantPlayback = new FloatingServantPlayback<>(mini,
+                    sleep instanceof Animatable ? sleep : null,
+                    () -> Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+                    new FloatingServantPlayback.Port<Drawable>() {
+                        @Override public void install(Drawable clip) {
+                            if (servant.getDrawable() != clip) servant.setImageDrawable(clip);
+                        }
+                        @Override public boolean running(Drawable clip) {
+                            return ((Animatable) clip).isRunning();
+                        }
+                        @Override public void start(Drawable clip) { ((Animatable) clip).start(); }
+                        @Override public void stop(Drawable clip) { ((Animatable) clip).stop(); }
+                    });
             companionVoice = CompanionVoicePreference.open(home);
             proxyMode = readProxyMode(prefs);
             refreshProxy();
         } else {
             servant = null;
             servantPlayback = null;
-            idleArt = null;
             companionVoice = null;
         }
         // Keep the installed default tools entry, and route the original-art mode separately.
@@ -191,10 +202,12 @@ final class HomeFloatingButton extends FrameLayout {
         menu.setOnDismissListener(source -> {
             if (proxyMenu != source) return;
             proxyMenu = null;
+            updateServantPlayback();
             resumeProxyIdle();
         });
         try {
             menu.show();
+            updateServantPlayback();
             removeCallbacks(fade);
             requestProxyIdle();
             return true;
@@ -217,18 +230,17 @@ final class HomeFloatingButton extends FrameLayout {
                     : R.string.floating_proxy_mute));
         } else {
             servant.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (servant.getDrawable() != idleArt) servant.setImageDrawable(idleArt);
             setContentDescription(getContext().getString(R.string.floating_servant_page));
             updateServantPlayback();
         }
     }
 
-    private static Drawable localServant(Launcher home) {
+    private static Drawable localServant(Launcher home, String clip) {
         if (Build.VERSION.SDK_INT < 28 || !BuildConfig.DEBUG) return null;
-        final String asset = "local-m266/idle.webp";
+        final String asset = "local-m266/" + clip;
         try {
             String[] names = home.getAssets().list("local-m266");
-            if (names == null || !Arrays.asList(names).contains("idle.webp")) {
+            if (names == null || !Arrays.asList(names).contains(clip)) {
                 return null;
             }
             return ImageDecoder.decodeDrawable(ImageDecoder.createSource(home.getAssets(), asset));
@@ -239,18 +251,14 @@ final class HomeFloatingButton extends FrameLayout {
     }
 
     private void stopServantPlayback() {
-        if (servantPlayback != null && servantPlayback.isRunning()) servantPlayback.stop();
+        if (servantPlayback != null) servantPlayback.present(false);
     }
 
     private void updateServantPlayback() {
-        if (servantPlayback == null) return;
-        if (proxyMode == FloatingProxyMode.SERVANT && aggregatedVisible && bounds != null
-                && isShown() && getWindowVisibility() == VISIBLE
-                && isAttachedToWindow() && hasWindowFocus()) {
-            if (!servantPlayback.isRunning()) servantPlayback.start();
-        } else {
-            stopServantPlayback();
-        }
+        if (servantPlayback != null) servantPlayback.present(
+                proxyMode == FloatingProxyMode.SERVANT && proxyMenu == null
+                        && aggregatedVisible && bounds != null && isShown()
+                        && getWindowVisibility() == VISIBLE && isAttachedToWindow() && hasWindowFocus());
     }
 
     @Override public void onVisibilityAggregated(boolean visible) {

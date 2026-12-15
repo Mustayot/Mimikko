@@ -44,7 +44,8 @@ def run():
     assert "new ServiceHeading(panel.findViewById(R.id.service_heading)," in product
     assert "() -> editorOwnerReady() && !launcher.isWorkspaceLocked()" in product
     actual = (ASSISTANT / "ServiceHeading.java").read_text()
-    methods = ("boolean ready()", "void inspectVisibility()", "void tap()", "void onClock()", "void expire()", "void leave()")
+    methods = ("boolean ready()", "void inspectVisibility()", "void tap()", "void onClock()", "void expire()", "void leave()",
+               "void render(boolean animate)", "void refreshGreeting()", "void resampleHour()")
     with tempfile.TemporaryDirectory(prefix="mimikko-p9-heading-") as tmp:
         folder = Path(tmp)
         state = folder / "ServiceGreetingProbe.java"

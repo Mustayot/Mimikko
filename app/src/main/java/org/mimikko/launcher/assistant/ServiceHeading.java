@@ -81,7 +81,7 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
         boolean entering = !cycle.active();
         inspectVisibility();
         if (entering && cycle.welcoming()) return;
-        cycle.updateHour(hour());
+        resampleHour();
         cycle.tap(SystemClock.uptimeMillis());
         render(true);
     }
@@ -92,10 +92,16 @@ final class ServiceHeading implements View.OnAttachStateChangeListener {
             return;
         }
         if (!cycle.active()) return;
-        cycle.updateHour(hour());
+        resampleHour();
         // TextClock owns native civil-date/weekday formatting and refresh. A
         // time-zone switch also resamples the current greeting hour immediately.
         if (cycle.welcoming()) refreshGreeting();
+    }
+
+    private void resampleHour() {
+        int before = cycle.period();
+        cycle.updateHour(hour());
+        if (cycle.period() != before) renderedBucket = -1;
     }
 
     private static int hour() {

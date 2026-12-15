@@ -235,5 +235,11 @@ if [[ "$name" == companion-fixture ]]; then
     run_candidate_fixture "${4:-companion}" "$apk"
     exit
 fi
+# The standalone observation branch never enters or alters the Classic oracle.
+if [[ "${4:-}" == paired-first-run-reentry && "$name" =~ ^(official|candidate)$ ]]; then
+    python3 -B tools/verification/paired_first_run_observation.py capture \
+        "$track" "$apk" "$ANDROID_SERIAL" "$work/$name-observation.json"
+    exit
+fi
 python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \
     --serial "$ANDROID_SERIAL" --isolated --out "$work/$name"

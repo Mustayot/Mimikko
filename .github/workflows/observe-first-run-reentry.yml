@@ -1,0 +1,33 @@
+name: Isolated first-run re-entry observation
+
+on:
+  push:
+    branches: [observe/40-paired-home-reentry]
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/observe/40-paired-home-reentry' && github.event.before == '315b204c90b28cfe85a6b622a6380c8d68b44c15' && github.event.after == github.sha
+    name: One paired first-run observation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout: |
+            app
+            gradle
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+            upstream
+      - name: Run the fixed observation without artifacts
+        run: bash tests/parity/observe-first-run.sh

@@ -83,6 +83,10 @@ final class CompanionStore extends SQLiteOpenHelper {
         return transaction(db -> JournalTable.history(db, before));
     }
 
+    CheckInRecords checkIns(CheckInRecords.Window page) {
+        return transaction(db -> JournalTable.checkIns(db, Clock.systemDefaultZone(), page));
+    }
+
     CompanionState load() { return transaction(CompanionStore::read); }
 
     private static CompanionState read(SQLiteDatabase db) {

@@ -20,4 +20,7 @@
     <string name="settings_theme_load_failed">无法加载已保存的设置主题。</string>
     <string name="settings_theme_image_failed">无法使用这张图片。当前主题未更改。</string>
     <string name="settings_theme_apply_failed">无法应用主题。请重新打开设置主题以查看当前主题。</string>
+    <string name="settings_theme_retry">重试</string>
+    <string name="settings_theme_preview_failed">无法预览此次模糊效果，仍显示上一次的预览。</string>
+    <string name="settings_theme_display_failed">无法显示已保存的设置主题。请重新打开设置重试。</string>
 </resources>

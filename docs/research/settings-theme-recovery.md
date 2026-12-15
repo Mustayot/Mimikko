@@ -62,6 +62,13 @@ Photo/shelf/system-route checks passed. Scoped API 35 Java compilation covered
 the actual DesktopTools, theme, Photo and shelf sources with unrelated app
 signatures as stand-ins; isolated AAPT2 linked the EN/ZH strings. No APK build.
 
+Injected host-only allocation failures escaped all three previous worker
+boundaries. Now import keeps the live editor usable, preview falls back to the
+last drawn blur and cannot apply an unseen effect, and the shell keeps its
+previous or default paint. Only the current owner gets a recovery message.
+The probe also checks retry, stale owner and no committed change on failed
+import. It throws dummy errors instead of allocating large images.
+
 Android, actual chooser/media permissions, layout and matched 2.7.6 behavior
 are **NOT_RUN**. Compare the original two-card thumbnail art and theme selection,
 image crop gesture/preview, alpha and blur appearance, palette selection

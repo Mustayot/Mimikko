@@ -34,7 +34,11 @@ final class SettingsThemeProbe {
     }
     static final class Activity {
         static final int RESULT_OK = 1;
-        int picker, reads;
+        int picker, reads, notices;
+        java.io.File files;
+        final Handler main = new Handler();
+        java.io.File getFilesDir() { return files; }
+        void runOnUiThread(Runnable callback) { main.post(callback); }
         boolean destroyed, finished, denied;
         Intent launched;
         final Window window = new Window();
@@ -54,10 +58,28 @@ final class SettingsThemeProbe {
         static boolean external(Uri data) { return data != null && "content".equals(data.scheme); }
     }
     static final class SettingsThemeImage {
-        static byte[] importPhoto(InputStream input) throws IOException { return new byte[]{(byte) input.read()}; }
-        static Bitmap open(byte[] bytes) { return new Bitmap(bytes[0]); }
+        static boolean refuseImport, refuseOpen, refuseBlur;
+        static byte[] importPhoto(InputStream input) throws IOException {
+            if (refuseImport) throw new OutOfMemoryError("synthetic importer allocation failure");
+            return new byte[]{(byte) input.read()};
+        }
+        static Bitmap open(byte[] bytes) {
+            if (refuseOpen) throw new OutOfMemoryError("synthetic stored-image allocation failure");
+            return new Bitmap(bytes[0]);
+        }
+        static Bitmap blur(Bitmap input, int radius) {
+            if (refuseBlur) throw new OutOfMemoryError("synthetic effect allocation failure");
+            return input;
+        }
         static Object paper(Bitmap bitmap, int opacity, boolean readable) { return bitmap.pixel + ":" + opacity + ":" + readable; }
         static int headingColor(int accent) { return accent; }
+    }
+    static final class Toast {
+        static final int LENGTH_SHORT = 0;
+        final Activity owner;
+        Toast(Activity owner) { this.owner = owner; }
+        static Toast makeText(Activity owner, int message, int duration) { return new Toast(owner); }
+        void show() { owner.notices++; }
     }
     static final class ForkJoinPool {
         static final ArrayDeque<Runnable> work = new ArrayDeque<>();
@@ -101,19 +123,23 @@ final class SettingsThemeProbe {
         SettingsTheme.Snapshot saved;
         byte[] photo;
         Bitmap savedPhoto, original, rendered;
-        int action, previewVersion, color = -1, opacity = 79, blur = 12, notices, shellRepaints;
+        int action, previewVersion, color = -1, opacity = 79, blur = 0, notices, shellRepaints;
+        int previewedRadius;
         boolean editing = true;
 
         Panel(SettingsTheme store) throws IOException { this.store = store; saved = store.read(); }
         void render() {}
-        void requestBlur() {}
+        void drawPreview() {}
+        void updateApply() {}
         void toast(int id) { notices++; }
 
 $PANEL
 
         void drain() {
-            while (!ForkJoinPool.work.isEmpty()) ForkJoinPool.work.remove().run();
-            while (!main.ready.isEmpty()) main.ready.remove().run();
+            while (!ForkJoinPool.work.isEmpty() || !main.ready.isEmpty()) {
+                if (!ForkJoinPool.work.isEmpty()) ForkJoinPool.work.remove().run();
+                if (!main.ready.isEmpty()) main.ready.remove().run();
+            }
         }
     }
 
@@ -121,10 +147,15 @@ $PANEL
         final Activity owner = new Activity();
         final Object originalPaper = new Object(), originalToolbar = new Object();
         final View paper = new View(originalPaper), toolbar = new View(originalToolbar);
-        boolean showingCustom, ownsSecure;
+        boolean showingCustom, ownsSecure, reportedFailure;
         int generation;
 
 $SURFACE
+
+        void drain() {
+            while (!ForkJoinPool.work.isEmpty()) ForkJoinPool.work.remove().run();
+            while (!owner.main.ready.isEmpty()) owner.main.ready.remove().run();
+        }
     }
 
     private static int assertions;
@@ -162,7 +193,7 @@ $SURFACE
         check(ForkJoinPool.work.size() == 1 && panel.back() && panel.editing, "apply was duplicate or dismissed while committing");
         panel.drain();
         SettingsTheme.Snapshot saved = store.read();
-        check(saved.custom() && saved.color == 10 && saved.opacity == 79 && saved.blur == 12
+        check(saved.custom() && saved.color == 10 && saved.opacity == 79 && saved.blur == 0
                 && saved.photo()[0] == 8 && !panel.editing && panel.shellRepaints == 1, "explicit Apply didn't reach actual settings store");
         panel.commit(SettingsTheme.Snapshot.defaults(), null);
         panel.drain();
@@ -220,10 +251,104 @@ $SURFACE
                 "theme reset cleared another screen’s secure policy");
     }
 
+    static void allocationInPicker(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Panel panel = new Panel(store);
+        panel.photo = new byte[]{12};
+        panel.original = new Bitmap(12);
+        panel.pick();
+        SettingsThemeImage.refuseImport = true;
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.drain();
+        check(panel.phase == Panel.Phase.READY && panel.photo[0] == 12
+                && panel.original.pixel == 12 && panel.notices == 1 && !store.read().custom(),
+                "allocation failure lost the same-owner draft or committed");
+        panel.pick();
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.close();
+        panel.owner.destroyed = true;
+        panel.drain();
+        check(panel.notices == 1, "retired owner received an allocation notice");
+
+        Panel retry = new Panel(store);
+        SettingsThemeImage.refuseImport = false;
+        retry.pick();
+        retry.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        retry.drain();
+        check(retry.photo[0] == 8 && !store.read().custom(), "could not retry a dismissed allocation failure");
+    }
+
+    static void allocationInPreview(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Panel panel = new Panel(store);
+        panel.photo = new byte[]{8};
+        panel.original = new Bitmap(8);
+        panel.rendered = new Bitmap(10);
+        panel.color = 2;
+        panel.previewedRadius = 7;
+        panel.blur = 180;
+        SettingsThemeImage.refuseBlur = true;
+        panel.requestBlur();
+        panel.drain();
+        check(panel.notices == 1 && panel.rendered.pixel == 10 && panel.blur == 70
+                && !store.read().custom(), "allocation failure discarded or misrepresented the last valid blur");
+
+        SettingsThemeImage.refuseBlur = false;
+        panel.blur = 0;
+        panel.requestBlur();
+        panel.applyCustom();
+        check(ForkJoinPool.work.size() == 1, "an unpreviewed blur was accepted");
+        panel.drain();
+        panel.applyCustom();
+        panel.drain();
+        check(store.read().custom() && store.read().blur == 0, "retry could not apply a valid preview");
+    }
+
+    static void allocationInShell(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        SettingsTheme.Snapshot initial = SettingsTheme.Snapshot.custom(9, 59, 0, new byte[]{3});
+        store.apply(store.read(), initial);
+        Surface shell = new Surface();
+        shell.owner.files = root.toFile();
+        SettingsThemeImage.refuseOpen = true;
+        shell.refresh();
+        shell.drain();
+        shell.refresh();
+        shell.drain();
+        check(shell.paper.drawable == shell.originalPaper && shell.owner.notices == 1,
+                "unavailable selected theme did not retain fallback or repeated the message");
+        SettingsThemeImage.refuseOpen = false;
+        shell.refresh();
+        shell.drain();
+        Object oldPaint = shell.paper.drawable;
+        check(shell.showingCustom && oldPaint.equals("3:59:true"), "fallback could not recover");
+        store.apply(initial, SettingsTheme.Snapshot.custom(3, 60, 12, new byte[]{4}));
+        SettingsThemeImage.refuseBlur = true;
+        shell.refresh();
+        shell.drain();
+        check(shell.paper.drawable == oldPaint && shell.owner.notices == 2,
+                "new allocation failure did not retain the previous custom shell");
+        shell.refresh();
+        shell.generation++;
+        shell.drain();
+        check(shell.owner.notices == 2 && shell.paper.drawable == oldPaint,
+                "retired shell displayed a stale allocation result");
+        SettingsThemeImage.refuseBlur = false;
+        shell.refresh();
+        shell.drain();
+        check(shell.paper.drawable.equals("4:60:true"), "new theme did not apply on later refresh");
+    }
+
     public static void main(String[] ignored) throws Exception {
-        chooserAndCommit(Files.createDirectory(java.nio.file.Paths.get("synthetic-theme")));
-        interruptedSelection(Files.createDirectory(java.nio.file.Paths.get("synthetic-interrupted")));
-        realShellRoute();
+        Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
+        switch (ignored[0]) {
+            case "ordinary": chooserAndCommit(Files.createDirectory(root.resolve("apply")));
+                interruptedSelection(Files.createDirectory(root.resolve("pick"))); realShellRoute(); break;
+            case "import": allocationInPicker(root); break;
+            case "blur": allocationInPreview(root); break;
+            case "shell": allocationInShell(root); break;
+            default: throw new AssertionError("unknown check");
+        }
         System.out.println("Settings theme: " + assertions + " controls passed");
     }
 }

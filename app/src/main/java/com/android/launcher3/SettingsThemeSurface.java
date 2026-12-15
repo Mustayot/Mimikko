@@ -5,6 +5,7 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.concurrent.ForkJoinPool;
@@ -15,7 +16,7 @@ final class SettingsThemeSurface {
     private final View paper, toolbar;
     private final Drawable originalPaper, originalToolbar;
     private int generation;
-    private boolean showingCustom, ownsSecure;
+    private boolean showingCustom, ownsSecure, reportedFailure;
 
     SettingsThemeSurface(Activity owner, View paper, View toolbar) {
         this.owner = owner;
@@ -33,8 +34,8 @@ final class SettingsThemeSurface {
                 Bitmap effect = loaded.custom()
                         ? SettingsThemeImage.blur(SettingsThemeImage.open(loaded.photo()), loaded.radius()) : null;
                 owner.runOnUiThread(() -> display(view, loaded, effect));
-            } catch (IOException | RuntimeException unavailable) {
-                // Failed loading never replaces an already-visible, verified appearance.
+            } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                owner.runOnUiThread(() -> showRetainedTheme(view));
             }
         });
     }
@@ -43,9 +44,21 @@ final class SettingsThemeSurface {
         generation++;
     }
 
+    private boolean owns(int view) {
+        return view == generation && !owner.isDestroyed() && !owner.isFinishing()
+                && paper.isAttachedToWindow();
+    }
+
+    private void showRetainedTheme(int view) {
+        if (!owns(view) || reportedFailure) return;
+        // Keep the last visible or default appearance. A future resume can try again.
+        reportedFailure = true;
+        Toast.makeText(owner, R.string.settings_theme_display_failed, Toast.LENGTH_SHORT).show();
+    }
+
     private void display(int view, SettingsTheme.Snapshot value, Bitmap image) {
-        if (view != generation || owner.isDestroyed() || owner.isFinishing()
-                || !paper.isAttachedToWindow()) return;
+        if (!owns(view)) return;
+        reportedFailure = false;
         if (value.custom()) {
             if ((owner.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
                 owner.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);

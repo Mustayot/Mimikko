@@ -20,4 +20,7 @@
     <string name="settings_theme_load_failed">Could not load the saved Settings theme.</string>
     <string name="settings_theme_image_failed">Could not use this image. The current theme is unchanged.</string>
     <string name="settings_theme_apply_failed">Could not apply the theme. Reopen Settings theme to check the current theme.</string>
+    <string name="settings_theme_retry">Try again</string>
+    <string name="settings_theme_preview_failed">Could not preview that blur. The previous preview is still shown.</string>
+    <string name="settings_theme_display_failed">Could not display the saved Settings theme. Reopen Settings to try again.</string>
 </resources>

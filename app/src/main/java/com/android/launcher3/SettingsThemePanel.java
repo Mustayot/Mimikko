@@ -40,7 +40,7 @@ final class SettingsThemePanel {
     private Bitmap original, rendered;
     private int color, opacity, blur;
     private boolean editing;
-    private int action, previewVersion;
+    private int action, previewVersion, previewedRadius;
     private FrameLayout preview;
     private View accent;
     private Button apply;
@@ -52,6 +52,11 @@ final class SettingsThemePanel {
         this.content = content;
         this.repaintShell = repaintShell;
         store = new SettingsTheme(owner.getFilesDir());
+        load();
+    }
+
+    private void load() {
+        phase = Phase.READING;
         render();
         int ticket = ++action;
         work(ticket, () -> {
@@ -97,6 +102,7 @@ final class SettingsThemePanel {
             if (saved == null) {
                 text(phase == Phase.UNAVAILABLE ? R.string.settings_theme_load_failed
                         : R.string.settings_theme_loading);
+                if (phase == Phase.UNAVAILABLE) labelButton(R.string.settings_theme_retry, this::load, true);
                 return;
             }
             text(saved.custom() ? R.string.settings_theme_custom_active : R.string.settings_theme_default_active);
@@ -159,6 +165,7 @@ final class SettingsThemePanel {
         blur = saved.blur;
         photo = saved.custom() ? saved.photo() : null;
         original = rendered = savedPhoto;
+        previewedRadius = 0;
         render();
         if (photo == null) pick();
         else requestBlur();
@@ -209,6 +216,7 @@ final class SettingsThemePanel {
             return () -> {
                 photo = bytes;
                 original = rendered = image;
+                previewedRadius = 0;
                 phase = Phase.READY;
                 render();
                 requestBlur();
@@ -217,7 +225,7 @@ final class SettingsThemePanel {
     }
 
     private void applyCustom() {
-        if (phase != Phase.READY || !editing || photo == null || color < 0) return;
+        if (!canApply()) return;
         commit(SettingsTheme.Snapshot.custom(color, opacity, blur, photo), original);
     }
 
@@ -259,6 +267,7 @@ final class SettingsThemePanel {
                 if (fuzzy) {
                     blur = value;
                     previewVersion++;
+                    updateApply();
                     main.removeCallbacks(drawBlur);
                     main.postDelayed(drawBlur, 100);
                 } else {
@@ -275,19 +284,25 @@ final class SettingsThemePanel {
         if (!editing || original == null || phase != Phase.READY) return;
         Bitmap input = original;
         int radius = blur / 10, ticket = action, revision = ++previewVersion;
+        if (radius == previewedRadius) return;
         ForkJoinPool.commonPool().execute(() -> {
             try {
                 Bitmap result = SettingsThemeImage.blur(input, radius);
                 main.post(() -> {
                     if (owns(ticket) && editing && revision == previewVersion) {
                         rendered = result;
+                        previewedRadius = radius;
                         drawPreview();
+                        updateApply();
                     }
                 });
-            } catch (RuntimeException unavailable) {
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
                 main.post(() -> {
                     if (owns(ticket) && editing && revision == previewVersion) {
-                        toast(R.string.settings_theme_image_failed);
+                        // Keep the last effective preview, including its matching draft value.
+                        blur = previewedRadius * 10;
+                        render();
+                        toast(R.string.settings_theme_preview_failed);
                     }
                 });
             }
@@ -299,7 +314,16 @@ final class SettingsThemePanel {
             colors[i].setSelected(i == color);
             colors[i].setText(i == color ? "✓" : "");
         }
-        apply.setEnabled(phase == Phase.READY && photo != null && color >= 0);
+        updateApply();
+    }
+
+    private boolean canApply() {
+        return editing && phase == Phase.READY && photo != null && color >= 0
+                && previewedRadius == blur / 10;
+    }
+
+    private void updateApply() {
+        if (apply != null) apply.setEnabled(canApply());
     }
 
     private void drawPreview() {
@@ -315,12 +339,15 @@ final class SettingsThemePanel {
             try {
                 Runnable next = action.run();
                 main.post(() -> { if (owns(ticket)) next.run(); });
-            } catch (IOException | RuntimeException failure) {
+            } catch (IOException | RuntimeException | OutOfMemoryError failure) {
                 main.post(() -> {
                     if (!owns(ticket)) return;
                     phase = saved == null ? Phase.UNAVAILABLE : Phase.READY;
                     render();
                     toast(error);
+                    if (error == R.string.settings_theme_image_failed && previewedRadius != blur / 10) {
+                        requestBlur();
+                    }
                 });
             }
         });

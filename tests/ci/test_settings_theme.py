@@ -28,8 +28,8 @@ class SettingsThemeTest(unittest.TestCase):
 
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
-            "owns", "back", "close", "pick", "onPhotoResult", "applyCustom", "commit", "work")))
-        code = code.replace("$SURFACE", method(surface, "display"))
+            "owns", "back", "close", "pick", "onPhotoResult", "applyCustom", "commit", "requestBlur", "canApply", "work")))
+        code = code.replace("$SURFACE", "\n\n".join(method(surface, n) for n in ("display", "refresh", "owns", "showRetainedTheme")))
         for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
             found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
             self.assertIsNotNone(found, declaration)
@@ -51,10 +51,13 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            exercised = subprocess.run(["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe"],
-                                        cwd=root, capture_output=True, text=True, timeout=30)
-            self.assertEqual(exercised.returncode, 0, exercised.stderr)
-            self.assertIn("Settings theme:", exercised.stdout)
+            for mode in ("ordinary", "import", "blur", "shell"):
+                with self.subTest(mode=mode):
+                    exercised = subprocess.run(
+                        ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],
+                        cwd=root, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(exercised.returncode, 0, exercised.stderr)
+                    self.assertIn("Settings theme:", exercised.stdout)
 
     def test_reference_palette_and_bilingual_resources(self):
         source = (JAVA / "SettingsTheme.java").read_text(encoding="utf-8")

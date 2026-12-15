@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
@@ -44,8 +45,12 @@ public final class ServiceCards {
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
         service = new ServicePage(launcher, page, prefs);
         View fixtures = page.findViewById(R.id.service_fixtures);
-        page.findViewById(R.id.service_fixture_toggle).setOnClickListener(v ->
-                fixtures.setVisibility(fixtures.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        View toggle = page.findViewById(R.id.service_fixture_toggle);
+        // The local classic build and non-debug Home never expose the separate demo deck.
+        boolean development = BuildConfig.DEBUG && !page.getResources().getBoolean(R.bool.shell_original_scene);
+        toggle.setVisibility(development ? View.VISIBLE : View.GONE);
+        if (development) toggle.setOnClickListener(v -> fixtures.setVisibility(
+                fixtures.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         deck = new CardDeck(prefs.getString("order", null), prefs.getString("city", null),
                 prefs.getLong("sample", 0));
         page.findViewById(R.id.manage_cards).setOnClickListener(v -> manage());

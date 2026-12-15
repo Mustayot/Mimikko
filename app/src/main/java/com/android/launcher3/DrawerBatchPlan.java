@@ -32,6 +32,10 @@ final class DrawerBatchPlan {
         return cells;
     }
 
+    static <T> List<T> resolveFolder(List<String> chosen, Map<String, T> visible, int freeCells) {
+        return freeCells > 0 ? resolve(chosen, visible, visible.size()) : Collections.emptyList();
+    }
+
     /** Drop nothing on a stale query, duplicate key or insufficient space. */
     static <T> List<T> resolve(List<String> chosen, Map<String, T> visible, int capacity) {
         if (chosen.isEmpty() || chosen.size() > capacity) return Collections.emptyList();

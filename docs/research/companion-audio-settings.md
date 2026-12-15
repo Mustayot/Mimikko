@@ -32,7 +32,7 @@ original content. L1 and Android M123 runtime: NOT_RUN.
 
 ## My assistant entry
 
-[Verified, L3 static] The P9 [user-card presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192-L197) selects `/servant/my` directly or via a preparation page. [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L238-L240) opens `/servant/settings`. The [M123 builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L126) controls the master and individual choices separately. The provisional local path is **Service page → My assistant → Assistant settings**. The dialog and Home bind the same private M123 preferences. While attached, Home updates its audio controller when either preference changes; while mounted, the dialog reflects external edits without writing them back. Changing an option applies at once, Back returns to My assistant, and reopening shows the current values. Detaching the service page closes both dialogs; reattachment permits a new session, but not after terminal disposal. The voice-settings path does not run a model or account check. The appearance rows below use a separate local route.
+[Verified, L3 static] The P9 [user-card presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192-L197) selects `/servant/my` directly or via a preparation page. [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L238-L240) opens `/servant/settings`. The [M123 builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L126) controls the master and individual choices separately. The provisional local path is **Service page → My assistant → Assistant settings**. The dialog and Home bind the same private M123 preferences. While attached, Home updates its audio controller when either preference changes; while mounted, the dialog reflects external edits without writing them back. Changing an option applies at once, Back returns to My assistant, and reopening shows the current values. Detaching the service page closes both dialogs; reattachment permits a new session, but not after terminal disposal. Assistant settings also mounts the independent Home display/touch controls below. The settings path does not run a model or account check. The appearance rows below use a separate local route.
 
 The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercises the P9 route and exact controller against platform signatures: opening causes no writes, each user change reaches the current Home owner once, master mute gates entry to the touch choice without replacing it, returning and reopening retains the choice, external edits refresh both control pairs without extra writes, a delayed callback cannot let stale touch input bypass master mute, detach releases mounted dialogs, and stale controls cannot write or reopen after disposal. The exact shared preference binding was exercised with the route; Home’s attachment and playback callback source wiring was also checked. It does not emulate Android windows, state restoration or sound. In an isolated install, open the service card, change touch then master, Back twice, verify the existing Home settings, and cold-reopen both routes. Compare the original preparation branch, settings list, labels and Android focus separately. This route, native sound and the official 2.7.6 comparison are NOT_RUN. No new character data, hidden M123 controls or original renderer are supplied.
 
@@ -81,8 +81,35 @@ and 2.7.6 paired fidelity remain **NOT_RUN**. See
 
 ## Character visibility and touch
 
-**PROVISIONAL M123 / #11 / #33.** [The L3 settings builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85) defines separate display, touch, and position-lock switches. [The L3 defaults and accessors](../../reference/source/com/mimikko/servant/utils/f.java#L227) set display and touch on, lock off; [the archived strings](../../archived/decoded/res/values/strings.xml) describe the first two as displaying the character on the desktop and allowing character reactions to touch. The maintained surface places those two behaviors in the existing service page, not behind the figure, so a hidden or untouchable character cannot hide the controls needed to restore it. This is not a reconstruction of the original settings navigation or layout. Lock and position editing require separate evidence and implementation.
+**PROVISIONAL M123 / #11 / #33.** [The L3 settings builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85) defines separate display, touch, and position-lock switches. [The L3 defaults and accessors](../../reference/source/com/mimikko/servant/utils/f.java#L227) set display and touch on, lock off; [the archived strings](../../archived/decoded/res/values/strings.xml) describe the first two as displaying the character on the desktop and allowing character reactions to touch. [The L3 row categories](../../archived/decoded/smali_classes2/com/mimikko/servant/function/setting/MyServantSettingActivity%24a.smali#L587-L636)
+and [mute gate](../../archived/decoded/smali_classes2/com/mimikko/servant/function/setting/MyServantSettingActivity%24a.smali#L750-L760)
+place display and touch under Other companion settings and bypass mute for that
+category. The maintained **Service page → My assistant → Assistant settings**
+groups the two supported voice rows above the separate **Other companion
+settings** section. Show and Touch remain usable when the voice master is off
+and do not change its voice preferences. The same store still backs the
+existing service-page checkboxes, so a hidden or untouchable figure cannot
+prevent access to its settings. Both binders belong to one exact dialog
+instance; Back, detach and disposal revoke both, and old dismiss callbacks
+cannot remove a new binding. This is not visual parity or recovery of every
+M123 row. Position Lock and Reset still need a verified movable position
+round trip. No additional reminder rows are advertised by this route.
 
 The preferences are persisted independently. Hide suspends presentation, idle and playback without removing the selected look; returning to Home and showing the character again retains the touch preference. Disabling touch leaves presentation available but rejects new physical and accessibility reactions and cancels queued gesture recognition. The fixture-only accessibility link back to settings remains non-reactive. The prepared Classic attachment also checks current visibility and touch before accepting a hit; loading and exercising an original character is still separate.
 
 The candidate-only companion journey exercises these switches, pixel visibility, an ignored and an accepted synthetic head tap, and cold reopen on its isolated API 28 image. That is engineering verification when the run completes, not 2.7.6 behavior or layout parity. The vendor renderer, voice and original art remain NOT_RUN.
+
+
+**Host verification of the My Assistant mount:** five methods in
+`python3 tests/ci/test_my_assistant_entry.py` passed, including 56 host
+assertions of route ownership and voice/display changes. The probe exercises
+the exact M123 and Home preference binders with Android signature doubles:
+under master mute, the two controls still update Home independently;
+detachment during show, delayed stale dismiss, Back, and reopen do not leave
+or retire the wrong owner. The preexisting
+[`display-controls-host.sh`](../../experiments/classic-runtime/display-controls-host.sh)
+also passed six behavior groups and three fresh-process file-backed persistence
+phases. Four production source files compiled against Android API 35 with
+symbolic resource IDs. Grouping XML was inspected by the host test; resource
+and full APK builds, actual Android modal rendering, TalkBack, focus,
+cold Android restart, and L1 comparison are **NOT_RUN**.

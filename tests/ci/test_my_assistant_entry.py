@@ -78,7 +78,8 @@ DOUBLES = {
             public static final class id {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
                         my_assistant_voice_master=10, my_assistant_touch_voice=11,
-                        my_assistant_outfit=12, my_assistant_color=13;
+                        my_assistant_outfit=12, my_assistant_color=13,
+                        my_assistant_show_character=14, my_assistant_touch_character=15;
             }
         }
     """,
@@ -164,6 +165,8 @@ DOUBLES = {
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
                     view.add(R.id.my_assistant_touch_voice, new CheckBox());
+                    view.add(R.id.my_assistant_show_character, new CheckBox());
+                    view.add(R.id.my_assistant_touch_character, new CheckBox());
                 }
                 return view;
             }
@@ -175,15 +178,26 @@ DOUBLES = {
         import java.util.function.Consumer;
         public final class AlertDialog {
             public static AlertDialog latest;
+            public static Runnable nextShow;
             public final View content;
             public final int title;
             private Consumer<AlertDialog> onDismiss;
             private boolean showing;
+            public boolean deferDismiss;
             public AlertDialog(View content, int title) { this.content=content; this.title=title; }
-            public void show() { showing=true; latest=this; }
+            public void show() {
+                showing=true;
+                latest=this;
+                Runnable shown = nextShow;
+                nextShow = null;
+                if (shown != null) shown.run();
+            }
             public void dismiss() {
                 if (!showing) return;
                 showing=false;
+                if (!deferDismiss) dispatchDismiss();
+            }
+            public void dispatchDismiss() {
                 if (onDismiss != null) onDismiss.accept(this);
             }
             public boolean isShowing() { return showing; }
@@ -220,6 +234,18 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertEqual(rows.get("@+id/my_assistant_color"), "@string/classic_wardrobe_color")
         self.assertEqual(rows.get("@+id/my_assistant_settings"), "@string/my_assistant_settings")
 
+    def test_m123_separates_visibility_and_touch_from_voice(self):
+        layout = ROOT / "app/src/main/res/layout/my_assistant_voice.xml"
+        android = "{http://schemas.android.com/apk/res/android}"
+        tree = ET.parse(layout).getroot()
+        rows = [row.get(android + "text") for row in tree.iter()
+                if row.get(android + "text") is not None]
+        self.assertEqual(rows, ["@string/classic_companion_voice_section",
+                                "@string/bird_voice", "@string/bird_touch_voice",
+                                "@string/companion_other_settings",
+                                "@string/companion_show_character", "@string/companion_touch_character"])
+        self.assertEqual(tree.tag, "ScrollView")
+
     def test_home_shares_the_binding_with_its_playback_callback(self):
         home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
         self.assertIn("this::refreshFigureVoice", home)
@@ -234,6 +260,7 @@ class MyAssistantEntryTest(unittest.TestCase):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
         entry = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
+        display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -249,14 +276,14 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, entry, harness] + files,
+                            "-d", work, actual, binding, entry, display, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("43 Android-signature host assertions passed", result.stdout)
+            self.assertIn("56 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

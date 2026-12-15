@@ -8,6 +8,7 @@ import android.widget.CheckBox;
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
+import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 public final class MyAssistantRouteProbe {
@@ -117,6 +118,73 @@ public final class MyAssistantRouteProbe {
         check(wardrobe.opens == 4, "disposed route admitted old outfit row");
     }
 
+    private static CheckBox control(AlertDialog dialog, int id) {
+        return dialog.content.findViewById(id);
+    }
+
+    private static void checkDisplayRoutes() {
+        Context context = new Context();
+        View service = new View();
+        CheckBox homeShow = new CheckBox();
+        CheckBox homeTouch = new CheckBox();
+        CompanionDisplayControls home = new CompanionDisplayControls(
+                CompanionVoiceControls.preferences(context), homeShow, homeTouch, service::isAttachedToWindow);
+        home.attach();
+        MyAssistantRoute route = new MyAssistantRoute(context, service, new WardrobePort());
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog first = AlertDialog.latest;
+        CheckBox show = control(first, R.id.my_assistant_show_character);
+        CheckBox touch = control(first, R.id.my_assistant_touch_character);
+        check(show.isChecked() && touch.isChecked() && context.prefs.writes == 0,
+                "M123 Show and Touch defaults were not read without writes");
+        check(context.prefs.observers() == 3, "each M123 binder and Home need one listener");
+        childMaster(first).performClick();
+        check(!childTouch(first).isEnabled() && show.isEnabled() && touch.isEnabled(),
+                "master mute must gate the voice category only");
+        show.performClick();
+        touch.performClick();
+        check(!homeShow.isChecked() && !homeTouch.isChecked() && childTouch(first).isChecked()
+                && context.prefs.getBoolean("muted", false) && context.prefs.writes == 3,
+                "display/touch did not reach Home independently from retained voice preferences");
+        context.prefs.edit().putBoolean("key_servant_enable", true).apply();
+        check(homeShow.isChecked() && show.isChecked() && !touch.isChecked()
+                && context.prefs.writes == 4, "external Show refresh rewrote another setting");
+        first.deferDismiss = true;
+        first.dismiss();
+        show.performClick();
+        check(context.prefs.writes == 4, "dismissed dialog changed Show before OnDismiss");
+        service.attach(false);
+        check(!parent.isShowing() && context.prefs.observers() == 1,
+                "service detach left either M123 binder active even with deferred OnDismiss");
+        service.attach(true);
+        route.open();
+        AlertDialog nextParent = AlertDialog.latest;
+        settingsRow(nextParent).performClick();
+        AlertDialog second = AlertDialog.latest;
+        first.dispatchDismiss();
+        check(second.isShowing() && context.prefs.observers() == 3,
+                "a stale OnDismiss retired replacement settings");
+        check(control(second, R.id.my_assistant_show_character).isChecked()
+                && !control(second, R.id.my_assistant_touch_character).isChecked()
+                && !childMaster(second).isChecked(), "reopened settings lost independent values");
+        control(second, R.id.my_assistant_touch_character).performClick();
+        check(homeTouch.isChecked() && context.prefs.writes == 5,
+                "replacement settings no longer update Home");
+        second.dismiss();
+        AlertDialog.nextShow = () -> service.attach(false);
+        settingsRow(nextParent).performClick();
+        AlertDialog interrupted = AlertDialog.latest;
+        check(!nextParent.isShowing() && !interrupted.isShowing() && context.prefs.observers() == 1,
+                "detach during native show mounted a stale binder or modal");
+        control(interrupted, R.id.my_assistant_show_character).performClick();
+        check(context.prefs.writes == 5, "interrupted mount left a live write callback");
+        route.dispose();
+        home.detach();
+        check(context.prefs.observers() == 0, "M123 display test leaked a preference observer");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -143,7 +211,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog child = AlertDialog.latest;
         check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
         check(childMaster(child).isChecked() && childTouch(child).isChecked(), "initial defaults");
-        check(context.prefs.observers() == 2 && context.prefs.writes == 0, "opening did not subscribe without writes");
+        check(context.prefs.observers() == 3 && context.prefs.writes == 0, "opening did not subscribe without writes");
 
         childTouch(child).performClick();
         check(!homeTouch.isChecked() && context.prefs.writes == 1, "touch choice did not reach Home once");
@@ -211,6 +279,7 @@ public final class MyAssistantRouteProbe {
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
         checkAppearanceRoutes(new Context());
+        checkDisplayRoutes();
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
     }
 }

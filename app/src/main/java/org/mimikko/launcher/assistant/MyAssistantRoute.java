@@ -84,7 +84,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             CheckBox touchVoice = body.findViewById(R.id.my_assistant_touch_voice);
             CheckBox show = body.findViewById(R.id.my_assistant_show_character);
             CheckBox touch = body.findViewById(R.id.my_assistant_touch_character);
-            voice = new CompanionVoiceControls(prefs, master, touch, () -> isCurrent(this), () -> { });
+            voice = new CompanionVoiceControls(prefs, master, touchVoice, () -> isCurrent(this), () -> { });
             display = new CompanionDisplayControls(prefs, show, touch, () -> isCurrent(this));
         }
     }

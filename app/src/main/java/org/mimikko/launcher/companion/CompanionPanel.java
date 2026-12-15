@@ -148,7 +148,13 @@ final class CompanionPanel {
 
     void openJournal(String result) {
         run(store::journal, board -> dialog = journal.board(board, result,
-                () -> openMakeup(null)));
+                () -> openMakeup(null), () -> openRecords(null),
+                () -> dialog = journal.rules(() -> openJournal(null))));
+    }
+
+    private void openRecords(CheckInRecords.Window page) {
+        run(() -> store.checkIns(page), records -> dialog =
+                journal.records(records, this::openRecords, () -> openJournal(null)));
     }
 
     private void openMakeup(String result) {
@@ -355,6 +361,7 @@ final class CompanionPanel {
     void dispose() {
         disposed = true;
         selection.cancel();
+        journal.close();
         if (dialog != null) dialog.dismiss();
         WORKER.execute(store::close);
     }

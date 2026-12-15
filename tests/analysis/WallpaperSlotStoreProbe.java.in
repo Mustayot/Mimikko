@@ -1,0 +1,86 @@
+package com.android.launcher3;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Instant;
+import java.util.Arrays;
+import javax.imageio.ImageIO;
+
+final class WallpaperSlotStoreProbe {
+    static int checks, sends;
+    private interface Attempt { void run() throws Exception; }
+    static void check(boolean value) {
+        if (!value) throw new AssertionError("M234 store " + (checks+1));
+        checks++;
+    }
+    static void refuse(Attempt attempt) throws Exception {
+        try { attempt.run(); } catch (IOException rejected) { checks++; return; }
+        throw new AssertionError("Expected no commit");
+    }
+
+    static byte[] jpeg(int color) throws IOException {
+        BufferedImage image = new BufferedImage(3, 3, BufferedImage.TYPE_INT_RGB);
+        for (int x=0;x<3;x++) for (int y=0;y<3;y++) image.setRGB(x,y,color);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "jpg", bytes)) throw new IOException();
+        return bytes.toByteArray();
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path privateDir = Files.createDirectory(Paths.get(args[0]).resolve("app-private"));
+        WallpaperSlotStore files = new WallpaperSlotStore(privateDir);
+        byte[] first = jpeg(0xff8844), second = jpeg(0x3488ee);
+        WallpaperSlots.Mode weekly = WallpaperSlots.Mode.WEEKLY, cycle = WallpaperSlots.Mode.ROTATING;
+        Instant sunday = Instant.parse("2026-12-13T15:59:59Z"), monday = sunday.plusSeconds(1);
+        refuse(() -> files.save(0, weekly, 0, new byte[]{0}));
+        check(!Files.exists(privateDir.resolve("wallpaper-slots")) && files.load().generation == 0);
+
+        WallpaperSlots saved = files.save(0, weekly, 0, first);
+        check(saved.mode == WallpaperSlots.Mode.OFF && saved.get(weekly, 0) != null);
+        refuse(() -> files.save(0, weekly, 0, second));
+        WallpaperSlotStore.Offer original = files.offer(saved.generation, weekly, 0);
+        check(Arrays.equals(files.preview(original), first));
+        WallpaperSlots withSunday = files.save(saved.generation, weekly, 6, second);
+        refuse(() -> files.apply(original, monday, bytes -> ++sends));
+        check(sends == 0 && withSunday.get(weekly, 0).equals(saved.get(weekly,0)));
+
+        WallpaperSlots configured = files.mode(withSunday.generation, weekly);
+        WallpaperSlotStore.Offer oldDay = files.next(configured.generation, sunday);
+        check(oldDay.slot == 6 && Arrays.equals(files.preview(oldDay), second));
+        refuse(() -> files.apply(oldDay, monday, bytes -> ++sends));
+        check(sends == 0);
+        WallpaperSlotStore.Offer freshDay = files.next(configured.generation, monday);
+        check(freshDay.slot == 0 && files.apply(freshDay, monday, bytes -> {
+            if (!Arrays.equals(first, bytes)) throw new IOException();
+            return ++sends;
+        }).cursorRecorded);
+        refuse(() -> files.apply(freshDay, monday, bytes -> ++sends));
+        check(sends == 1 && files.load().generation == configured.generation);
+
+        WallpaperSlots rotatingPhoto = files.save(configured.generation, cycle, 3, first);
+        WallpaperSlots rotatingMode = files.mode(rotatingPhoto.generation, cycle);
+        WallpaperSlotStore.Offer denied = files.next(rotatingMode.generation, monday);
+        refuse(() -> files.apply(denied, monday, bytes -> 0));
+        refuse(() -> files.apply(denied, monday, bytes -> ++sends));
+        check(files.load().cursor == -1 && sends == 1);
+        WallpaperSlotStore.Offer rotation = files.next(rotatingMode.generation, monday);
+        check(rotation.slot == 3);
+        check(files.apply(rotation, monday, bytes -> ++sends).cursorRecorded);
+        WallpaperSlots reopened = new WallpaperSlotStore(privateDir).load();
+        check(reopened.cursor == 3 && reopened.mode == cycle && reopened.get(weekly,6).equals(withSunday.get(weekly,6)));
+        WallpaperSlots cleared = files.clear(reopened.generation, weekly, 6);
+        Path root = privateDir.resolve("wallpaper-slots");
+        check(!Files.exists(root.resolve(reopened.get(weekly,6)+".jpg"))
+                && Files.exists(root.resolve(reopened.get(weekly,0)+".jpg")));
+        check(cleared.get(weekly,6) == null && cleared.get(cycle,3).equals(reopened.get(cycle,3)));
+
+        Files.write(root.resolve("slots"), new byte[]{0});
+        refuse(() -> files.clear(cleared.generation, weekly, 0));
+        check(Arrays.equals(Files.readAllBytes(root.resolve("slots")), new byte[]{0}));
+        System.out.println("Wallpaper private slot store: " + checks + " controls passed");
+    }
+}

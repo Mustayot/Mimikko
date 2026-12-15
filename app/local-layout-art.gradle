@@ -70,6 +70,13 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
         desktop_service_bangumi: ['em', '7aa7219e21f39ec3ac2646193a9ed2a0b26a94cc47ddff1b52a7693a92a62635'],
         desktop_service_schedule: ['ep', 'b1676808bad83d1880560359c3ac9879f479215dfd1ce907f8421b85b385c4b0'],
         desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
+        // P6 k5/d0, through the original BottomPanelPresenter catalog.
+        desktop_bottom_widgets_mark: ['fj', 'e8bb0e3631d8c7cfe5988a31de4758c10beae7d4594b9e0c58970af58160d45b'],
+        desktop_bottom_settings_mark: ['ff', 'fc1e4efab3f297e59ef32071e80b8d0a5d75eff006792678edfc43c6aad74475'],
+        desktop_bottom_check_in_mark: ['fi', '25278def087d0d6cc0b11b8b6160cafaa2d3bcf356f811ff955fe82df62901ab'],
+        desktop_bottom_hidden_mark: ['e1', 'a512674b83dbfca110c5cbdc554fd974724ec9323ecf6128a4e74694c5c0f0b9'],
+        desktop_bottom_system_mark: ['lx', 'ca2b6796143fa7370cfa5473635f56268e2b9389e654d15b7751a510cc7a2631'],
+        desktop_bottom_help_mark: ['mb', '3772c42d83e28f609ff4dd9fa464d42ecc996ef1c2d1ea3cb47f96bb48b99919'],
         desktop_hidden_mode: ['gq', '8c548f31dfa4b86548cd7664a81422dc25ffe642021689cc56916bbb35ae51fc'],
         desktop_hidden_add: ['d4', '44b053f45a8a17ce63f5ebe8c9d4eefdbeb4a68f452a2c4b40b912a3f816093a'],
         desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],

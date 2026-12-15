@@ -36,6 +36,22 @@ fails closed rather than choosing a different catalog entry. There is no media
 discovery, fixture fallback, automatic catalog registration or Android role
 change.
 
+## Explicit original export handoff
+
+The guarded owner can wire one `ClassicExport.catalog` into
+`ClassicRuntime.qualifiedCatalog()` after supplying an independently verified
+release, source-ordered servant/outfit/color records, shared language/level/salutation,
+and a fixed list of already readable files for each variant. Logical keys resolve
+only to those file handles. The worker checks SHA-256 first, resolves the model and
+ordered textures, and requires an eligible plain idle body track plus a named tap
+with body, lip and voice in **the same** playable row of the effective voice pool.
+The opt-in GLES adapter checks that the tap name also resolves to a TAP part in the
+loaded model. The original case must independently demonstrate a real hit at the
+expected coordinates and audible playback; digest checks and a named model part
+cannot establish provenance, compatibility or behavior. The local input owner must
+retain the exact bytes without mutation for the life of preparation and playback.
+The ordinary and private-runtime builds do not register any catalog yet.
+
 ## Evidence and next gate
 
 Focused host tests cover exact identity, media path/atlas ordering, grouping,
@@ -45,10 +61,23 @@ disposable atomic record. The GL queue tests assert that a held frame publishes
 once and cannot take another draw or a late command during a write. The lifecycle checkpoint passed 53 focused JVM cases in a signature-only host
 harness; companion and standalone smoke sources compiled with API 35. Android
 runtime, native assistive navigation, all visual and timing parity, and original content are
-**NOT_RUN**. The existing P9 My Assistant container must call
-`HomeCompanion.openClassicWardrobe()` only when `hasClassicWardrobe()`
-is true; no P9 source or launcher patch changes are part of this checkpoint.
+**NOT_RUN**. The existing ready-only `HomeCompanion.openClassicWardrobe()` remains available behind
+`hasClassicWardrobe()`. The provisional My Assistant integration can instead call
+`HomeCompanion.openClassicWardrobeFromSettings(entryView)` from its attached,
+same-window outfit entry. That route shows a separate status for companion hidden,
+checking, original unavailable, or preparation failed. Only unavailable/failure
+offers a local Retry. Retry cannot discover new data, go online, or set readiness
+by itself. Cancel closes only that explicit Home request; cancellation, pause,
+detach, hiding and newer attempts cannot make an old completion replace the current
+attachment. When the exact current prepared catalog is attached it opens the
+ordered original choices, not the fixture deck. Closing the dialog chain queues
+focus restoration only to the same entry on the same page of the same live
+launcher; Apply returns to the character page instead. This is a contract for a
+future caller, not a new registered service tile or proof of TalkBack focus. No
+P9 source or launcher patch changes are part of this checkpoint.
 
 The current repository still has no readable approved matched original
 variant. Do not register a synthetic catalog or put original data in this
 experiment. See the [real variant checklist](README.md#what-unlocks-one-real-variant).
+
+The export and retry tranche added 8 focused host controls (79 scoped JVM cases total). Android-facing source compilation of this tranche was interrupted before compile by the cloud executor disconnect; Android runtime, native focus and paired reference remain **NOT_RUN**.

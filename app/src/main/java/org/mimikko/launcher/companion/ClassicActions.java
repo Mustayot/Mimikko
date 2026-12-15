@@ -79,11 +79,31 @@ final class ClassicActions {
         return pick(action, admits);
     }
 
+    // Match the effective named pools, not an unrelated language/level/salutation row.
+    // This checks one independently witnessed plain idle/tap chain without consuming the RNG.
+    boolean hasQualificationTracks(String witnessedTap) {
+        return witnessedTap.startsWith("tap_")
+                && hasTracks("idle", false) && hasTracks(witnessedTap, true);
+    }
+
+    private boolean hasTracks(String name, boolean voiced) {
+        Category group = categories.get(name);
+        if (group == null) return false;
+        for (ClassicSession.Order order : effective(group)) {
+            if (order.duration > 0 && order.body != null
+                    && (!voiced || (order.voice != null && order.lip != null))) return true;
+        }
+        return false;
+    }
+
+    private static List<ClassicSession.Order> effective(Category group) {
+        return group.preferred.isEmpty() ? group.fallback : group.preferred;
+    }
+
     private ClassicSession.Order pick(String name, IntPredicate admits) {
         Category group = categories.get(name);
         if (group == null || !admits.test(group.priority)) return null;
-        List<ClassicSession.Order> choices = group.preferred.isEmpty()
-                ? group.fallback : group.preferred;
+        List<ClassicSession.Order> choices = effective(group);
         return choices.get(random.nextInt(choices.size()));
     }
 }

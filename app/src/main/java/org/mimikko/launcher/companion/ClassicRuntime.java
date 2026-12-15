@@ -16,6 +16,7 @@ final class ClassicRuntime {
     }
 
     private static ClassicWardrobe qualifiedCatalog() {
+        // Wire only a revision-pinned ClassicExport.catalog and its guarded opt-in backend.
         // No approved matched original export has passed preparation and playback here.
         return null;
     }

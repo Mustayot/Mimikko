@@ -40,33 +40,50 @@ final class ClassicGles implements ClassicSurface.Model {
     private final d lip = new d();
     private final List<PhysicsHair> hair = new ArrayList<>();
     private final float[] transform;
+    private final String witnessedTap;
     private final List<Hit> hits = new ArrayList<>();
     private GL10 gl;
     private btw model;
     private ClassicPack pack;
     private long opened;
 
-    private ClassicGles(float[] matrix) { transform = matrix.clone(); }
+    private ClassicGles(float[] matrix, String witnessedTap) {
+        transform = matrix.clone();
+        this.witnessedTap = witnessedTap;
+    }
+
+    /** The pinned owner takes this path after qualifying the exact export and transform. */
+    static ClassicExport.Backend exportBackend(float[] viewTimesModel,
+            List<ClassicActionTiming.Band> bands, boolean l3Activities) {
+        float[] matrix = checkedTransform(viewTimesModel);
+        List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
+        return (pack, witnessedTap) -> binding(pack, matrix, timing, l3Activities, witnessedTap);
+    }
 
     /** Only for a qualified export paired with the recovered L3 named-action schedule. */
     static ClassicReadiness.Prepared l3Binding(ClassicPack pack, float[] viewTimesModel) {
-        return binding(pack, viewTimesModel, ClassicActionTiming.l3NamedActionBands(), true);
+        return binding(pack, viewTimesModel, ClassicActionTiming.l3NamedActionBands(), true, null);
     }
 
     // This factory is not readiness evidence. Only publish a binding after actual
     // model, texture, action and playback qualification of this exact export.
     static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
             List<ClassicActionTiming.Band> bands) {
-        return binding(pack, viewTimesModel, bands, false);
+        return binding(pack, viewTimesModel, bands, false, null);
     }
 
-    private static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
-            List<ClassicActionTiming.Band> bands, boolean l3Activities) {
+    private static float[] checkedTransform(float[] viewTimesModel) {
         if (viewTimesModel.length != 16) throw new IllegalArgumentException("Missing transform");
         float[] matrix = viewTimesModel.clone();
         for (float value : matrix) {
             if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid transform");
         }
+        return matrix;
+    }
+
+    private static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
+            List<ClassicActionTiming.Band> bands, boolean l3Activities, String witnessedTap) {
+        float[] matrix = checkedTransform(viewTimesModel);
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
         return new ClassicReadiness.Prepared() {
             @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
@@ -75,7 +92,7 @@ final class ClassicGles implements ClassicSurface.Model {
 
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {
-                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix), failed);
+                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap), failed);
             }
             @Override public List<ClassicActionTiming.Band> schedule() { return timing; }
         };
@@ -104,6 +121,16 @@ final class ClassicGles implements ClassicSurface.Model {
                 if (part >= 0) hits.add(new Hit(part, row.getInt("action"), row.getString("actionName")));
             }
             if (hits.isEmpty()) throw new IllegalArgumentException("No model hits");
+            if (witnessedTap != null) {
+                boolean matched = false;
+                for (Hit hit : hits) {
+                    if (hit.gesture == ClassicHitAreas.TAP && witnessedTap.equals(hit.action)) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) throw new IllegalArgumentException("Original tap does not resolve to the model");
+            }
             JSONArray physics = metadata(variant.physics).getJSONArray("physics_hair");
             for (int i = 0; i < physics.length(); i++) addHair(physics.getJSONObject(i));
             opened = SystemClock.elapsedRealtime();

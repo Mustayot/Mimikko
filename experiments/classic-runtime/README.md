@@ -101,7 +101,7 @@ only. Supply this set in a disposable directory outside Git:
 | Geometry and rendering | Parent skin `.moc` (compatible Cubism 2), matching physics and hit-area JSON; color-local `.model.json` whose `model`, `physics` and `hit_areas` reference that parent and whose `textures` array names every readable atlas in slot order. Preserve atlas dimensions and alpha. |
 | View and hits | The eligible variant's original view × model placement or equivalent validated transform, zoom/placement defaults and an expected idle frame and hit/miss from the same release, not values inferred from a patched preview. |
 | Idle and one voiced tap | `meta.json`, `action_categories.json` and `actions.json`, with matching IDs/priority, profile, duration and fade values and real hit-to-tap mapping. Resolve idle and tap `motionPath` to readable `motions/*.mimikko.mtn`; tap `soundPath` to readable `sounds/<name>.mimikko.ogg` and its matching `lipsync/<name>.mimikko.mtn`. Record any intentional optional absence separately. |
-| Independent proof | Reconcile paths and integrity outside Git; parse both settings and tracks; load/draw through the same EGL adapter and hear the selected tap; check body and lips, return to idle, return from another app, and cold reopen at the same persisted selection. |
+| Independent proof | Reconcile exact file digests and paths outside Git; parse both settings and tracks; load/draw through the same EGL adapter and hear the selected tap; check body and lips, return to idle, return from another app, and cold reopen at the same persisted selection. |
 
 A synthetic Android fixture is separately documented in
 [device-smoke](device-smoke/README.md). It is not an eligible input to this
@@ -143,7 +143,9 @@ library was added. These checks do not exercise the rendering lifecycle on Andro
 
 [blocked] No qualified original pack or known L1 transform exists in this
 checkout. Consequently `ClassicRuntime.load` intentionally publishes no binding
-even in this profile. `ClassicGles.binding` is a typed handoff for a verified
-pair, **not** qualification itself. No automatic file discovery, external model
+even in this profile. The [wardrobe handoff](wardrobe.md#explicit-original-export-handoff)
+connects a pinned readable fileset to `ClassicExport.catalog` and
+`ClassicGles.exportBackend` with a validated transform and exact voice profile.
+It is a typed handoff for an independently verified pair, **not** qualification itself. No automatic file discovery, external model
 selection or synthetic ready state. Android execution, image capture, audio-focus
 playback and actual pixel/hit alignment require separate checks.

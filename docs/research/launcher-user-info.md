@@ -27,8 +27,9 @@ PNG bytes. This is resource evidence only, not proof of running L1 logic or devi
 [provisional] Tap the avatar or **Guest** identity label on the [P9 card](../../app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java).
 The internal [Mine activity](../../app/src/main/java/org/mimikko/launcher/LocalMineActivity.java)
 uses the header and first-card structure of eq and g_. Show the launcher name as
-local, separate from the guest status; do not display an account ID, avatar edit,
-service-dependent tabs, counters or rewards. It contains no sign-in form or backend
+local, separate from the guest status; do not display an account ID,
+service-dependent tabs, counters or rewards. The separate [guest avatar](guest-avatar.md)
+modifies only this installation/profile’s private local image. It contains no sign-in form or backend
 request. P9 **My Assistant** keeps its existing route. The [private settings-art overlay](../../app/local-mine-art.gradle)
 binds tx, a28 and hy from the frozen resources; ordinary builds keep platform
 fallbacks. Account and companion stores are neither read nor written here.

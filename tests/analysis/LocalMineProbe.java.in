@@ -54,6 +54,13 @@ $RESOURCES
         static void open(Activity owner) { owner.startActivity(new Intent(owner, FeedbackDraftActivity.class)); }
     }
 
+    static final class GuestAvatarActivity {
+        static void open(Activity owner) { owner.startActivity(new Intent(owner, GuestAvatarActivity.class)); }
+    }
+    static final class GuestAvatarDisplay {
+        static void observe(ImageView avatar, int fallback) { avatar.avatarFallback = fallback; }
+    }
+
     static class Context {
         static final int MODE_PRIVATE = 0;
         SharedPreferences file = new SharedPreferences();
@@ -73,6 +80,7 @@ $RESOURCES
         void setContentView(int layout) {
             check(layout == R.layout.local_mine, "wrong window");
             views.put(R.id.local_mine_name, new TextView());
+            views.put(R.id.local_mine_avatar, new ImageView());
             for (int id : new int[]{R.id.local_mine_edit, R.id.local_mine_missing, R.id.local_mine_back, R.id.local_mine_feedback}) {
                 views.put(id, new View());
             }
@@ -90,7 +98,8 @@ $RESOURCES
     }
     static class View {
         static int VISIBLE = 0, GONE = 8;
-        boolean enabled = true;
+        boolean enabled = true, focused = true;
+        boolean hasWindowFocus() { return focused; }
         int visibility = GONE;
         Consumer<View> listener;
         void setVisibility(int v) { visibility = v; }
@@ -98,6 +107,7 @@ $RESOURCES
         void setOnClickListener(Consumer<View> event) { listener = event; }
         void tap() { listener.accept(this); }
     }
+    static class ImageView extends View { int avatarFallback; }
     static class TextView extends View {
         CharSequence text;
         void setText(CharSequence newText) { text = newText; }
@@ -160,6 +170,15 @@ $RESOURCES
                 "only private Mine target, with duplicate-tap protection");
         LocalMineActivity guest = enter(disk, null);
         check(!guest.profile.enabled && guest.unavailable.visibility == View.VISIBLE, "missing profile is explicit");
+        ImageView avatar = guest.findViewById(R.id.local_mine_avatar);
+        check(avatar.avatarFallback == R.drawable.mine_default_avatar, "local image binder uses original fallback");
+        avatar.focused = false;
+        avatar.tap();
+        check(guest.launched == null, "unfocused Mine cannot open avatar editor");
+        avatar.focused = true;
+        avatar.tap();
+        check(guest.launched.target == GuestAvatarActivity.class && disk.writes == 0,
+                "guest avatar opens without creating or changing a launcher name");
         guest.findViewById(R.id.local_mine_feedback).tap();
         check(guest.launched.target == FeedbackDraftActivity.class && guest.editor == null,
                 "feedback is a separate guest/local route");
@@ -178,6 +197,8 @@ $RESOURCES
         check(LocalMineActivity.serviceLabel(p9).toString().endsWith(":Fixture"), "initial P9 label");
         mine.profile.tap();
         LauncherInfoEditor draft = mine.editor;
+        mine.findViewById(R.id.local_mine_avatar).tap();
+        check(mine.launched == null, "avatar editor must not supersede an M188 draft");
         mine.profile.tap();
         check(mine.editor == draft, "multiple editors");
         draft.draft.name = "Unsaved";
@@ -207,6 +228,7 @@ $RESOURCES
         reopened.findViewById(R.id.local_mine_back).tap();
         reopened.profile.tap();
         reopened.findViewById(R.id.local_mine_feedback).tap();
+        reopened.findViewById(R.id.local_mine_avatar).tap();
         check(reopened.launched == null, "retired Mine dispatched feedback");
         check(reopened.editor == null, "finishing Mine still owned editor");
         reopened.onStop();

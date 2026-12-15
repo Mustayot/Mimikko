@@ -66,7 +66,7 @@ $RESOURCES
     }
     static class ImageView extends View {
         ImageView(Object context) { }
-        int image;
+        int image, avatarFallback;
         void setImageResource(int id) { image = id; }
         enum ScaleType { CENTER_INSIDE }
         void setScaleType(ScaleType ignored) { }
@@ -103,13 +103,17 @@ $RESOURCES
         boolean openServiceCheckIn() { sign++; return checkIn; }
         boolean isDestroyed() { return destroyed; }
         boolean isFinishing() { return finishing; }
+        boolean isWorkspaceLocked() { return false; }
     }
     static class DesktopTools { static void open(Launcher host) { host.settings++; } }
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
     static class LocalMineActivity {
         static void open(Launcher host) { host.guest++; }
     }
-    static class ServiceHeading { ServiceHeading(View title) { } }
+    static class ServiceHeading { ServiceHeading(View title, BooleanSupplier ready) { } }
+    static final class GuestAvatarDisplay {
+        static void observe(ImageView avatar, int fallback) { avatar.avatarFallback = fallback; }
+    }
     static final class ViewTreeObserver {
         interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
         final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
@@ -275,6 +279,7 @@ $HOME
             ImageView avatar = panel.findViewById(R.id.desktop_profile);
             check(avatar != null && avatar.image == (art ? R.drawable.desktop_service_avatar
                     : R.drawable.mine_default_avatar), "ordinary and private avatar bindings");
+            check(avatar.avatarFallback == avatar.image, "only P9 avatar observes the local identity record");
             avatar.tap();
             login.tap();
             check(service.launcher.guest == 2 && service.launcher.mine == 1,

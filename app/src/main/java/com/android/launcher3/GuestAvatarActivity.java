@@ -95,7 +95,8 @@ public final class GuestAvatarActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(page);
         setContentView(scroll);
-        load(saved != null && saved.getBoolean(INCOMPLETE));
+        load(saved != null && saved.getBoolean(INCOMPLETE)
+                ? R.string.guest_avatar_interrupted : R.string.guest_avatar_idle);
     }
 
     @Override protected void onResume() {
@@ -168,7 +169,7 @@ public final class GuestAvatarActivity extends Activity {
         remove.setEnabled(choose.isEnabled() && stored.hasImage());
     }
 
-    private void load(boolean interrupted) {
+    private void load(int readyMessage) {
         readPending = true;
         controls();
         try {
@@ -181,8 +182,7 @@ public final class GuestAvatarActivity extends Activity {
                     if (!alive()) return;
                     readPending = false;
                     stored = result;
-                    notice.setText(stored == null ? R.string.guest_avatar_store_error
-                            : interrupted ? R.string.guest_avatar_interrupted : R.string.guest_avatar_idle);
+                    notice.setText(stored == null ? R.string.guest_avatar_store_error : readyMessage);
                     controls();
                 });
             });
@@ -193,8 +193,17 @@ public final class GuestAvatarActivity extends Activity {
         }
     }
 
+    private boolean canStart() {
+        return alive() && resumed && !readPending && !returnOnResume && draft == null && stored != null;
+    }
+
+    private boolean unlocked() {
+        KeyguardManager lock = getSystemService(KeyguardManager.class);
+        return lock != null && !lock.isKeyguardLocked() && !lock.isDeviceLocked();
+    }
+
     private void choose() {
-        if (!resumed || draft != null || stored == null) return;
+        if (!canStart() || !unlocked()) return;
         int request = NEXT_PICK.getAndIncrement();
         if (request < 0x7200 || request >= 0x8000) {
             notice.setText(R.string.guest_avatar_picker_error);
@@ -225,7 +234,7 @@ public final class GuestAvatarActivity extends Activity {
 
     private void openAwaitingReview() {
         Draft owner = draft;
-        if (!owns(owner, Step.REVIEW) || !hasWindowFocus() || owner.awaitingReview == null) return;
+        if (!owns(owner, Step.REVIEW) || !hasWindowFocus() || owner.awaitingReview == null || !unlocked()) return;
         Uri chosen = owner.awaitingReview;
         owner.awaitingReview = null;
         try {
@@ -266,7 +275,7 @@ public final class GuestAvatarActivity extends Activity {
     }
 
     private void clear() {
-        if (!resumed || draft != null || stored == null || !stored.hasImage()) return;
+        if (!canStart() || !unlocked() || !stored.hasImage()) return;
         Draft owner = new Draft(0, stored.generation, Step.PREVIEW);
         draft = owner;
         controls();
@@ -365,8 +374,7 @@ public final class GuestAvatarActivity extends Activity {
             closeDraft(result);
             if (result == R.string.guest_avatar_stale) {
                 // A competing selection stays authoritative. Reload before offering a new decision.
-                load(false);
-                notice.setText(R.string.guest_avatar_stale);
+                load(R.string.guest_avatar_stale);
             }
         }
     }
@@ -430,8 +438,7 @@ public final class GuestAvatarActivity extends Activity {
 
         @Override public void check() throws IOException {
             if (revoked || !resumed || retired) throw new GuestAvatarStore.Interrupted();
-            KeyguardManager lock = getSystemService(KeyguardManager.class);
-            if (lock == null || lock.isKeyguardLocked() || lock.isDeviceLocked() || revoked || !resumed || retired) {
+            if (!unlocked() || revoked || !resumed || retired) {
                 throw new GuestAvatarStore.Interrupted();
             }
         }

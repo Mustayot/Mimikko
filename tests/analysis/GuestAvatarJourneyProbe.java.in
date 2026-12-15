@@ -1,0 +1,451 @@
+import org.mimikko.launcher.GuestAvatarStore;
+import java.awt.image.BufferedImage;
+import java.io.*;
+import java.nio.file.*;
+import java.net.URI;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.*;
+import javax.imageio.ImageIO;
+
+// Actual avatar Activity, picker validation, display binding, square geometry and private store.
+// The Android fixture supplies window events, controllable executors and synthetic stills only.
+final class GuestAvatarJourneyProbe {
+$RESOURCES
+    static final class android { static final class R { static final class string { static final int cancel=1; } } }
+    static final ArrayDeque<Runnable> ui = new ArrayDeque<>(), io = new ArrayDeque<>();
+    static int assertions;
+    static void check(boolean ok, String why) {
+        if (!ok) throw new AssertionError(why);
+        assertions++;
+    }
+    static void drain(ArrayDeque<Runnable> work) {
+        while (!work.isEmpty()) work.remove().run();
+    }
+    static class Looper { static Looper getMainLooper() { return new Looper(); } }
+    static class Handler { Handler(Looper unused) { } void post(Runnable r) { ui.add(r); } }
+    static class ArrayBlockingQueue<T> { ArrayBlockingQueue(int capacity) { } }
+    static class ThreadPoolExecutor {
+        ThreadPoolExecutor(int x, int y, int z, TimeUnit unit, ArrayBlockingQueue<Runnable> queue) { }
+        void allowCoreThreadTimeOut(boolean enabled) { }
+        void execute(Runnable r) { io.add(r); }
+    }
+    static class Uri {
+        final URI value;
+        Uri(String input) { value = URI.create(input); }
+        String getScheme() { return value.getScheme(); }
+        String getEncodedQuery() { return value.getRawQuery(); }
+        String getEncodedFragment() { return value.getRawFragment(); }
+        String getEncodedAuthority() { return value.getRawAuthority(); }
+        @Override public String toString() { return value.toString(); }
+        @Override public boolean equals(Object other) { return other instanceof Uri && value.equals(((Uri)other).value); }
+        @Override public int hashCode() { return value.hashCode(); }
+    }
+    static class ClipData {
+        final List<Uri> uris;
+        ClipData(Uri... values) { uris=Arrays.asList(values); }
+        int getItemCount() { return uris.size(); }
+        Item getItemAt(int n) { return new Item(uris.get(n)); }
+        static final class Item {
+            final Uri uri;
+            Item(Uri value) { uri=value; }
+            Uri getUri() { return uri; }
+        }
+    }
+    static class Intent {
+        static final String ACTION_OPEN_DOCUMENT="open", CATEGORY_OPENABLE="openable", EXTRA_LOCAL_ONLY="local";
+        static final int FLAG_GRANT_READ_URI_PERMISSION=1, FLAG_ACTIVITY_SINGLE_TOP=2;
+        String action, category, type, extra;
+        boolean extraValue;
+        int flags;
+        Uri data;
+        ClipData clips;
+        Intent(String action) { this.action=action; }
+        Intent(Activity activity, Class<?> target) { }
+        Intent addCategory(String value) { category=value; return this; }
+        Intent setType(String value) { type=value; return this; }
+        Intent putExtra(String key, boolean value) { extra=key; extraValue=value; return this; }
+        Intent addFlags(int value) { flags|=value; return this; }
+        int getFlags() { return flags; }
+        Uri getData() { return data; }
+        ClipData getClipData() { return clips; }
+    }
+    static class Bundle {
+        final Map<String, Boolean> bits = new HashMap<>();
+        boolean getBoolean(String key) { return bits.getOrDefault(key, false); }
+        void putBoolean(String key, boolean value) { bits.put(key,value); }
+    }
+    static class KeyguardManager {
+        boolean protectedScreen, locked;
+        boolean isKeyguardLocked() { return protectedScreen; }
+        boolean isDeviceLocked() { return locked; }
+    }
+    static class Resources {
+        static class Metrics { float density=1; }
+        Metrics getDisplayMetrics() { return new Metrics(); }
+    }
+    static class Activity {
+        static final int RESULT_OK=-1;
+        final Window window=new Window();
+        final KeyguardManager lock=new KeyguardManager();
+        Path state;
+        boolean finishing, destroyed, focused=true;
+        Intent asked;
+        int request;
+        File getNoBackupFilesDir() { return state.toFile(); }
+        String getPackageName() { return "org.mimikko.test"; }
+        Resources getResources() { return new Resources(); }
+        String getString(int n) { return Integer.toString(n); }
+        KeyguardManager getSystemService(Class<KeyguardManager> type) { return lock; }
+        Window getWindow() { return window; }
+        void setTitle(int n) { }
+        void setContentView(View view) { }
+        void startActivity(Intent i) { }
+        void startActivityForResult(Intent i,int r) { asked=i; request=r; }
+        void runOnUiThread(Runnable r) { ui.add(r); }
+        void finish() { finishing=true; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        boolean hasWindowFocus() { return focused; }
+        public void onWindowFocusChanged(boolean value) { focused=value; }
+        public void onBackPressed() { }
+        protected void onCreate(Bundle saved) { }
+        protected void onResume() { }
+        protected void onPause() { }
+        protected void onSaveInstanceState(Bundle saved) { }
+        protected void onDestroy() { destroyed=true; }
+        protected void onActivityResult(int request,int result,Intent intent) { }
+    }
+    static class WindowManager { static class LayoutParams { static final int FLAG_SECURE=1; } }
+    static class Window {
+        final View decor=new View();
+        void addFlags(int flags) { }
+        View getDecorView() { return decor; }
+    }
+    static class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void changed(boolean focused); }
+        final List<OnWindowFocusChangeListener> listeners=new ArrayList<>();
+        boolean isAlive() { return true; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener cb) { listeners.add(cb); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener cb) { listeners.remove(cb); }
+    }
+    static class View {
+        static final int ACCESSIBILITY_LIVE_REGION_POLITE=1;
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View v);
+            void onViewDetachedFromWindow(View v);
+        }
+        final ViewTreeObserver observers=new ViewTreeObserver();
+        final List<OnAttachStateChangeListener> attachments=new ArrayList<>();
+        boolean attached=true, focus=true, enabled=true;
+        Consumer<View> click;
+        void setAccessibilityLiveRegion(int n) { }
+        void setOnClickListener(Consumer<View> listener) { click=listener; }
+        void tap() { if (enabled && click != null) click.accept(this); }
+        boolean hasWindowFocus() { return focus; }
+        boolean isAttachedToWindow() { return attached; }
+        ViewTreeObserver getViewTreeObserver() { return observers; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener cb) { attachments.add(cb); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener cb) { attachments.remove(cb); }
+        void focus(boolean value) {
+            focus=value;
+            for (var cb: new ArrayList<>(observers.listeners)) cb.changed(value);
+        }
+        void attach(boolean value) {
+            attached=value;
+            for (var cb: new ArrayList<>(attachments)) {
+                if (value) cb.onViewAttachedToWindow(this); else cb.onViewDetachedFromWindow(this);
+            }
+        }
+        void setEnabled(boolean value) { enabled=value; }
+        boolean isEnabled() { return enabled; }
+    }
+    static class TextView extends View {
+        int text;
+        TextView(Activity activity) { }
+        void setText(int id) { text=id; }
+        void setTextSize(int n) { }
+    }
+    static class Button extends TextView {
+        Button(Activity activity) { super(activity); }
+        void setAllCaps(boolean value) { }
+    }
+    static class ImageView extends View {
+        enum ScaleType { FIT_CENTER }
+        final Activity owner;
+        Bitmap image;
+        int resource;
+        ImageView(Activity owner) { this.owner=owner; }
+        Activity getContext() { return owner; }
+        void setScaleType(ScaleType value) { }
+        void setContentDescription(String label) { }
+        void setImageBitmap(Bitmap selected) { image=selected; }
+        void setImageResource(int fallback) { resource=fallback; image=null; }
+    }
+    static class LinearLayout extends View {
+        static final int VERTICAL=1;
+        LinearLayout(Activity owner) { }
+        void setOrientation(int value) { }
+        void setPadding(int l,int t,int r,int b) { }
+        void addView(View v) { }
+        void addView(View v,int w,int h) { }
+    }
+    static class ScrollView extends View {
+        ScrollView(Activity owner) { }
+        void addView(View v) { }
+    }
+    static final class Bitmap {
+        enum CompressFormat { PNG }
+        final BufferedImage image;
+        Bitmap(BufferedImage image) { this.image=image; }
+        static Bitmap synthetic(int w,int h) {
+            BufferedImage fixture=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
+            fixture.setRGB(w/2,h/2,0xffa944);
+            return new Bitmap(fixture);
+        }
+        int getWidth() { return image.getWidth(); }
+        int getHeight() { return image.getHeight(); }
+        boolean compress(CompressFormat type,int quality,OutputStream out) {
+            try { return ImageIO.write(image,"png",out); }
+            catch (IOException fail) { return false; }
+        }
+    }
+    static class BitmapFactory {
+        static Bitmap decodeByteArray(byte[] bytes,int start,int length) {
+            try { return new Bitmap(ImageIO.read(new ByteArrayInputStream(bytes,start,length))); }
+            catch (IOException fail) { return null; }
+        }
+    }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE=-1, BUTTON_NEGATIVE=-2;
+        final Window window=new Window();
+        final Button accept, cancel;
+        boolean showing, cancellable=true;
+        Consumer<AlertDialog> dismiss;
+        AlertDialog(Activity owner) {
+            accept=new Button(owner);
+            cancel=new Button(owner);
+            cancel.setOnClickListener(unused -> dismiss());
+        }
+        Window getWindow() { return window; }
+        Button getButton(int n) { return n==BUTTON_POSITIVE ? accept : cancel; }
+        void setOnDismissListener(Consumer<AlertDialog> cb) { dismiss=cb; }
+        void show() { showing=true; }
+        void dismiss() { if (showing) { showing=false; if (dismiss!=null) dismiss.accept(this); } }
+        boolean isShowing() { return showing; }
+        void setCancelable(boolean value) { cancellable=value; }
+        static final class Builder {
+            final Activity owner;
+            Builder(Activity owner) { this.owner=owner; }
+            Builder setTitle(int title) { return this; }
+            Builder setMessage(int text) { return this; }
+            Builder setView(View view) { return this; }
+            Builder setNegativeButton(int n,Object l) { return this; }
+            Builder setPositiveButton(int n,Object l) { return this; }
+            AlertDialog create() { return new AlertDialog(owner); }
+        }
+    }
+    static class PhotoReviewDialog {
+        static int reads;
+        static boolean fail;
+        final Uri source;
+        final BiConsumer<Uri,Bitmap> use;
+        final Consumer<PhotoReviewDialog> dismissed;
+        boolean closed;
+        PhotoReviewDialog(Activity owner,List<Uri> sources,BiConsumer<Uri,Bitmap> use,
+                Consumer<PhotoReviewDialog> dismissed) {
+            if (sources.size()!=1) throw new AssertionError("not one selected still");
+            source=sources.get(0); this.use=use; this.dismissed=dismissed;
+        }
+        void show() { reads++; }
+        void close() { if (!closed) { closed=true; dismissed.accept(this); } }
+        void confirm() {
+            if (closed || fail) return;
+            close(); // Maintained PhotoReviewDialog closes first, then returns the selected frame.
+            use.accept(source,Bitmap.synthetic(301,211));
+        }
+    }
+    static class SquareCropView {
+        static AlertDialog open(Activity owner,Bitmap image,Consumer<Bitmap> apply,Consumer<AlertDialog> onClose) {
+            AlertDialog editor=new AlertDialog(owner);
+            editor.setOnDismissListener(onClose);
+            editor.accept.setOnClickListener(v -> {
+                int size=new SquareCrop(image.getWidth(),image.getHeight()).outputSize();
+                apply.accept(Bitmap.synthetic(size,size));
+                editor.dismiss();
+            });
+            editor.show();
+            return editor;
+        }
+    }
+    static $SELECTION
+    static $ACTIVITY
+    static $DISPLAY
+    static $GEOMETRY
+
+    static Intent result(Uri selected,int flags) {
+        Intent value=new Intent("result");
+        value.data=selected;
+        value.flags=flags;
+        return value;
+    }
+    static GuestAvatarActivity enter(Path state, Bundle saved) {
+        GuestAvatarActivity owner=new GuestAvatarActivity();
+        owner.state=state; owner.onCreate(saved); owner.onResume();
+        drain(io); drain(ui);
+        return owner;
+    }
+    static void crop(GuestAvatarActivity owner,Intent selected) {
+        owner.choose.tap();
+        owner.onActivityResult(owner.request,Activity.RESULT_OK,selected);
+        owner.review.confirm();
+    }
+    static void confirm(GuestAvatarActivity owner,Intent selected) {
+        crop(owner,selected);
+        owner.crop.accept.tap();
+        drain(ui);
+        check(owner.confirmation!=null && owner.confirmation.isShowing(),"explicit second confirmation");
+    }
+    public static void main(String[] args) throws Exception {
+        Path space=Path.of(args[0]), state=Files.createDirectory(space.resolve("main"));
+        GuestAvatarStore record=new GuestAvatarStore(state);
+        GuestAvatarActivity owner=enter(state,null);
+        Uri selected=new Uri("content://picked.example/document/synthetic");
+        Intent picked=result(selected,Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        check(owner.choose.isEnabled() && !owner.remove.isEnabled(),"cold default state");
+        owner.choose.tap();
+        Intent request=owner.asked;
+        int stale=owner.request;
+        check(request.action.equals(Intent.ACTION_OPEN_DOCUMENT) && request.category.equals(Intent.CATEGORY_OPENABLE)
+                && request.type.equals("image/*") && request.extra.equals(Intent.EXTRA_LOCAL_ONLY) && request.extraValue
+                && request.flags==Intent.FLAG_GRANT_READ_URI_PERMISSION,"one local openable read-only picker");
+        owner.onActivityResult(stale,0,picked);
+        owner.choose.tap();
+        owner.onActivityResult(stale,Activity.RESULT_OK,picked);
+        check(PhotoReviewDialog.reads==0 && owner.review==null && owner.request!=stale,"cancel and stale receipt do not read");
+        owner.onActivityResult(owner.request,Activity.RESULT_OK,result(selected,0));
+        check(PhotoReviewDialog.reads==0 && owner.notice.text==R.string.guest_avatar_picker_error,"no URI grant, no read");
+        for (String blocked:new String[]{"file:///tmp/synthetic","content://org.mimikko.test.provider/read",
+                "content://picked.example/document?other=x","content://picked.example/document#fragment"}) {
+            owner.choose.tap();
+            owner.onActivityResult(owner.request,Activity.RESULT_OK,result(new Uri(blocked),1));
+            check(PhotoReviewDialog.reads==0 && owner.review==null,"unsupported receipt must not read");
+        }
+        Intent multiple=result(selected,1);
+        multiple.clips=new ClipData(selected,selected);
+        Intent mismatch=result(selected,1);
+        mismatch.clips=new ClipData(new Uri("content://picked.example/document/other"));
+        for (Intent unsafe: List.of(multiple,mismatch)) {
+            owner.choose.tap();
+            owner.onActivityResult(owner.request,Activity.RESULT_OK,unsafe);
+            check(PhotoReviewDialog.reads==0,"ambiguous receipt must not read");
+        }
+        owner.choose.tap();
+        int read=owner.request;
+        owner.onPause();
+        owner.onWindowFocusChanged(false);
+        owner.onActivityResult(read,Activity.RESULT_OK,picked);
+        owner.lock.locked=true;
+        owner.onResume();
+        owner.onWindowFocusChanged(true);
+        check(PhotoReviewDialog.reads==0,"no provider read before foreground unlocked owner");
+        owner.lock.locked=false;
+        owner.onWindowFocusChanged(true);
+        owner.onActivityResult(read,Activity.RESULT_OK,picked);
+        check(PhotoReviewDialog.reads==1 && owner.review.source.equals(selected),"only exact receipt reviewed exactly once");
+        PhotoReviewDialog.fail=true;
+        owner.review.confirm();
+        check(owner.crop==null && !record.read().hasImage(),"decode failure cannot crop or persist");
+        owner.review.close();
+        drain(ui);
+        PhotoReviewDialog.fail=false;
+        crop(owner,picked);
+        owner.crop.cancel.tap();
+        drain(ui);
+        check(owner.confirmation==null && record.read().generation==0,"crop cancel does not create a record");
+        confirm(owner,picked);
+        owner.confirmation.cancel.tap();
+        check(record.read().generation==0 && owner.choose.isEnabled(),"confirmation cancel stays entirely local and unwritten");
+        confirm(owner,picked);
+        owner.confirmation.accept.tap();
+        owner.onPause();
+        owner.onResume();
+        drain(io); drain(ui);
+        check(!owner.finishing && record.read().generation==0 && owner.notice.text==R.string.guest_avatar_interrupted,
+                "pause retires queued Save even after reentry");
+        confirm(owner,picked);
+        owner.confirmation.accept.tap();
+        owner.confirmation.getWindow().getDecorView().focus(false);
+        owner.confirmation.getWindow().getDecorView().focus(true);
+        drain(io); drain(ui);
+        check(record.read().generation==0 && !owner.finishing,"own dialog loss permanently retires queued Save");
+        confirm(owner,picked);
+        owner.confirmation.accept.tap();
+        owner.lock.protectedScreen=true;
+        drain(io); drain(ui);
+        check(record.read().generation==0 && !owner.finishing,"new keyguard blocks durable mutation");
+        owner.lock.protectedScreen=false;
+
+        Bundle unfinished=new Bundle();
+        owner.choose.tap();
+        owner.onSaveInstanceState(unfinished);
+        int abandoned=owner.request;
+        owner.onDestroy();
+        GuestAvatarActivity fresh=enter(state,unfinished);
+        int before=PhotoReviewDialog.reads;
+        fresh.onActivityResult(abandoned,Activity.RESULT_OK,picked);
+        check(unfinished.bits.size()==1 && PhotoReviewDialog.reads==before
+                && fresh.notice.text==R.string.guest_avatar_interrupted,"recreated Activity retains no URI, crop or permission");
+        confirm(fresh,picked);
+        check(record.read().generation==0,"cropped preview has no side effect");
+        fresh.confirmation.accept.tap();
+        drain(io); drain(ui);
+        GuestAvatarStore.Snapshot saved=new GuestAvatarStore(state).read();
+        Bitmap pixels=BitmapFactory.decodeByteArray(saved.png(),0,saved.png().length);
+        check(fresh.finishing && saved.generation==1 && pixels.getWidth()==200 && pixels.getHeight()==200,
+                "local confirmed 200px save reopens from disk and returns");
+
+        Activity parent=new Activity();
+        parent.state=state;
+        ImageView mine=new ImageView(parent), p9=new ImageView(parent);
+        GuestAvatarDisplay.observe(mine,30);
+        GuestAvatarDisplay.observe(p9,40);
+        drain(io);
+        p9.attach(false);
+        drain(ui);
+        check(mine.image!=null && p9.image==null && p9.resource==40,"cold render; detached P9 rejects result");
+        p9.attach(true);
+        drain(io); drain(ui);
+        check(p9.image!=null && p9.image.getWidth()==200,"reattached P9 reads locally confirmed image");
+        Activity separateOwner=new Activity();
+        separateOwner.state=Files.createDirectory(space.resolve("different-profile"));
+        ImageView separate=new ImageView(separateOwner);
+        GuestAvatarDisplay.observe(separate,50);
+        drain(io); drain(ui);
+        check(separate.image==null && separate.resource==50,"a different app-private profile stays default");
+
+        GuestAvatarActivity clearing=enter(state,null);
+        clearing.remove.tap();
+        clearing.confirmation.cancel.tap();
+        check(new GuestAvatarStore(state).read().hasImage(),"cancel removal keeps the prior image");
+        clearing.remove.tap();
+        record.replace(saved.generation,saved.png(),()->{});
+        clearing.confirmation.accept.tap();
+        drain(io); drain(ui); drain(io); drain(ui);
+        check(!clearing.finishing && clearing.notice.text==R.string.guest_avatar_stale
+                && clearing.remove.isEnabled() && record.read().generation==2,"stale clear refreshes but preserves newer record");
+        clearing.remove.tap();
+        clearing.confirmation.accept.tap();
+        drain(io); drain(ui);
+        check(clearing.finishing && record.read().generation==3 && !record.read().hasImage(),"confirmed local removal");
+        for (ImageView display: List.of(mine,p9)) {
+            display.focus(false);
+            display.focus(true);
+        }
+        drain(io); drain(ui);
+        check(mine.image==null && mine.resource==30 && p9.image==null && p9.resource==40,
+                "both return-time binders restore their own fallback");
+        System.out.println(assertions + " avatar journey and display host controls passed");
+    }
+}

@@ -10,7 +10,6 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 
-import java.io.IOException;
 import java.util.function.BooleanSupplier;
 
 /** Local speech only. All player and focus state belongs to one media looper. */
@@ -119,7 +118,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                 @Override public void close() { /* This immutable snapshot owns no external handle. */ }
             });
             candidate.prepareAsync();
-        } catch (IOException | RuntimeException unavailable) {
+        } catch (RuntimeException unavailable) {
             // An unavailable voice must not interrupt the independently scheduled body or lip.
             dispose();
         }

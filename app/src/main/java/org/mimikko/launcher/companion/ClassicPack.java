@@ -11,10 +11,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Predicate;
 
 /** Bounded metadata and playback input. Not by itself qualification or readiness. */
 final class ClassicPack {
     final ClassicVariant variant;
+    final ClassicVisualPack visual;
     final ClassicActions actions;
     final ClassicVoiceProfile profile;
     private final ClassicVerifiedFiles files;
@@ -23,26 +25,33 @@ final class ClassicPack {
     ClassicPack(ClassicVerifiedFiles approved, String skin, String color, String language, int level,
             String nickname, Random random) throws IOException {
         files = approved;
+        String setting = ClassicVariant.settingKey(skin, color);
+        Map<String, Object> index = decodeIndex(approved, key -> key.equals(setting)
+                || key.equals("meta.json") || key.equals("action_categories.json")
+                || key.equals("actions.json"));
+        variant = new ClassicVariant(index, skin, color);
+        visual = new ClassicVisualPack(files, variant.geometry);
+        profile = new ClassicVoiceProfile(language, level, nickname);
+        actions = variant.actions(profile.language, profile.level, profile.salutation, random);
+    }
+
+    static Map<String, Object> decodeIndex(ClassicVerifiedFiles files, Predicate<String> retains)
+            throws IOException {
         Map<String, Object> index = new HashMap<>();
         int[] remaining = {100_000};
-        String setting = ClassicVariant.settingKey(skin, color);
         for (String key : files.keys()) {
             if (!key.endsWith(".json")) {
                 index.put(key, Boolean.TRUE);
                 continue;
             }
             try (JsonReader reader = new JsonReader(new InputStreamReader(
-                    open(key), StandardCharsets.UTF_8))) {
+                    files.open(key), StandardCharsets.UTF_8))) {
                 Object value = decode(reader, 0, remaining);
                 if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing input");
-                boolean binding = key.equals(setting) || key.equals("meta.json")
-                        || key.equals("action_categories.json") || key.equals("actions.json");
-                index.put(key, binding ? value : Boolean.TRUE);
+                index.put(key, retains.test(key) ? value : Boolean.TRUE);
             }
         }
-        variant = new ClassicVariant(index, skin, color);
-        profile = new ClassicVoiceProfile(language, level, nickname);
-        actions = variant.actions(profile.language, profile.level, profile.salutation, random);
+        return index;
     }
 
     InputStream open(String key) { return files.open(key); }

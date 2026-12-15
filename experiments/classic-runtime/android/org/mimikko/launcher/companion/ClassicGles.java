@@ -44,6 +44,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private GL10 gl;
     private btw model;
     private ClassicPack pack;
+    private ClassicVisualPack visual;
     private long opened;
     private long atlasPixels;
 
@@ -87,11 +88,30 @@ final class ClassicGles implements ClassicSurface.Model {
 
     @Override public void load(GL10 target, ClassicPack input) {
         pack = input;
+        loadVisual(target, input.visual);
+    }
+
+    /** Same model/atlas/physics setup, without a playback session or a readiness provider. */
+    static ClassicGles openVisualProbe(GL10 target, ClassicVisualPack visual, float[] placement,
+            ClassicGaze.View view) {
+        ClassicGles probe = new ClassicGles(checkedTransform(placement), null, view);
+        boolean opened = false;
+        try {
+            probe.loadVisual(target, visual);
+            opened = true;
+            return probe;
+        } finally {
+            if (!opened) probe.release();
+        }
+    }
+
+    private void loadVisual(GL10 target, ClassicVisualPack input) {
+        visual = input;
         gl = target;
         Live2D.init();
         Live2D.getError();
-        ClassicVariant variant = pack.variant;
-        try (InputStream stream = pack.open(variant.model)) {
+        ClassicGeometry variant = visual.geometry;
+        try (InputStream stream = visual.open(variant.model)) {
             model = btw.F(stream);
             if (!dimension(model.getCanvasWidth()) || !dimension(model.getCanvasHeight())) {
                 throw new IllegalArgumentException("Empty canvas");
@@ -108,8 +128,8 @@ final class ClassicGles implements ClassicSurface.Model {
                 int part = model.mK(row.getString("areaId"));
                 if (part >= 0) hits.add(new Hit(part, row.getInt("action"), row.getString("actionName")));
             }
-            if (hits.isEmpty()) throw new IllegalArgumentException("No model hits");
             if (witnessedTap != null) {
+                if (hits.isEmpty()) throw new IllegalArgumentException("No model hits");
                 boolean matched = false;
                 for (Hit hit : hits) {
                     if (hit.gesture == ClassicHitAreas.TAP && witnessedTap.equals(hit.action)) {
@@ -130,8 +150,8 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private JSONObject metadata(String key) throws IOException, JSONException {
-        byte[] bytes = new byte[pack.size(key)];
-        if (pack.readAt(key, 0, bytes, 0, bytes.length) != bytes.length) throw new IOException("Incomplete JSON");
+        byte[] bytes = new byte[visual.size(key)];
+        if (visual.readAt(key, 0, bytes, 0, bytes.length) != bytes.length) throw new IOException("Incomplete JSON");
         return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
     }
 
@@ -140,7 +160,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private void upload(int slot, String key) throws IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        try (InputStream input = pack.open(key)) {
+        try (InputStream input = visual.open(key)) {
             BitmapFactory.decodeStream(input, null, bounds);
         }
         if (!"image/png".equals(bounds.outMimeType) || !dimension(bounds.outWidth)
@@ -150,7 +170,7 @@ final class ClassicGles implements ClassicSurface.Model {
         atlasPixels += (long) bounds.outWidth * bounds.outHeight;
         if (atlasPixels > 24L * 1024 * 1024) throw new IOException("Unsupported total atlas size");
         int[] id = new int[1];
-        try (InputStream input = pack.open(key)) {
+        try (InputStream input = visual.open(key)) {
             Bitmap image = BitmapFactory.decodeStream(input);
             if (image == null) throw new IOException("Invalid atlas");
             try {

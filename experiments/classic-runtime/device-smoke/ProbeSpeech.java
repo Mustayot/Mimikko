@@ -7,7 +7,6 @@ import android.media.MediaDataSource;
 import android.media.MediaPlayer;
 import android.os.SystemClock;
 
-import java.io.IOException;
 import java.util.function.BooleanSupplier;
 
 /** Test-only MediaPlayer oracle for the generated tone, not production ClassicVoice instrumentation. */
@@ -85,7 +84,7 @@ final class ProbeSpeech implements ClassicPerformer.Speaker {
                 return true;
             });
             probe.prepareAsync();
-        } catch (IOException | RuntimeException error) {
+        } catch (RuntimeException error) {
             fail();
         }
     }

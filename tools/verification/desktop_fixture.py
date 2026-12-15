@@ -5,8 +5,10 @@ No install, role change, login, database reads or resets. See tests/device/READM
 from __future__ import annotations
 
 import argparse
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
@@ -31,11 +33,11 @@ def component(value):
 def foreground(device):
     output = device.shell("dumpsys", "activity", "activities")
     matches = re.findall(
-        r"(?:topResumedActivity|mResumedActivity)[:=]\s*ActivityRecord\{\S+\s+u0\s+(\S+)",
+        r"(?:topResumedActivity|mResumedActivity)[:=]\s*ActivityRecord\{\S+\s+u(\d+)\s+(\S+)",
         output)
-    if len(matches) != 1:
-        raise FixtureBoundaryError("Foreground is not uniquely observed")
-    return component(matches[0])
+    if len(matches) != 1 or matches[0][0] != "0":
+        raise FixtureBoundaryError("Primary-user foreground is not uniquely observed")
+    return component(matches[0][1])
 
 
 def check_home(device):
@@ -46,11 +48,25 @@ def check_home(device):
             "Set the candidate as Home manually on the disposable profile")
 
 
+def local_preflight(serial):
+    require(re.fullmatch(r"emulator-[0-9]+", serial) is not None,
+            "Use a local disposable emulator serial")
+    # Establish isolation before starting or contacting the standard ADB server.
+    links = subprocess.run(["ip", "-o", "link", "show"], capture_output=True,
+                           timeout=4, check=True).stdout.splitlines()
+    require(len(links) == 1 and re.match(rb"^\d+: lo:", links[0]),
+            "Isolated loopback-only namespace required")
+    require(not any(key in os.environ for key in (
+        "ADB_SERVER_SOCKET", "ANDROID_ADB_SERVER_ADDRESS", "ANDROID_ADB_SERVER_PORT")),
+        "Use the default local ADB server, not an address, socket, or port override")
+    require(shutil.which("adb") is not None, "Local ADB executable unavailable")
+
+
 def preflight(serial, apk, fixture):
+    local_preflight(serial)
     devices = subprocess.run(
         ["adb", "devices"], capture_output=True, stdin=subprocess.DEVNULL, timeout=8, check=True)
-    require(re.fullmatch(rb"emulator-[0-9]+", serial.encode()) is not None
-            and devices.stdout.split() == [b"List", b"of", b"devices", b"attached", serial.encode(), b"device"],
+    require(devices.stdout.split() == [b"List", b"of", b"devices", b"attached", serial.encode(), b"device"],
             "Connect exactly one authorized disposable emulator")
     device = verified_device(serial, apk)
     require(device.shell("am", "get-current-user") == "0", "Use the primary test user")
@@ -69,16 +85,44 @@ def text(root, value, *, description=False, clickable_only=False):
                  and (not clickable_only or clickable(node)))
 
 
-def leaf_order(root):
+def folder_cells(root):
     content = resource(root, "folder_content")
     if content is None:
         return None
-    nodes = [text(content, label, clickable_only=True) for label in (ALPHA, BETA)]
-    if any(node is None for node in nodes):
+    # Include disabled named children and unlabeled actionable cells in the count.
+    cells = [node for node in content.iter("node") if node is not content
+             and (node.get("clickable") == "true" or node.get("long-clickable") == "true"
+                  or (len(node) == 0 and (node.get("text") or node.get("content-desc"))))]
+    if len(cells) != 2 or any(node.get("package") != PACKAGE or not clickable(node) for node in cells):
         return None
-    positions = {node.get("text"): bounds(node) for node in nodes}
-    ordered = tuple(sorted(positions, key=lambda name: (positions[name][1], positions[name][0])))
-    return ordered if len(set(positions.values())) == 2 else None
+    if {node.get("text") for node in cells} != {ALPHA, BETA}:
+        return None
+    slots = [(bounds(node), node) for node in cells]
+    if slots[0][0] == slots[1][0]:
+        return None
+    return tuple(node for _, node in sorted(slots, key=lambda entry: (entry[0][1], entry[0][0])))
+
+
+def leaf_order(root):
+    cells = folder_cells(root)
+    return tuple(node.get("text") for node in cells) if cells is not None else None
+
+
+def folder_icon(root, title):
+    return text(root, "Folder: " + title, description=True)
+
+
+def check_folder_titles(root, *, present=None, absent=()):
+    for title in absent:
+        assert_equal(folder_icon(root, title), None, "Unexpected pre-existing folder title")
+    return folder_icon(root, present) if present is not None else None
+
+
+def launcher_pid(device):
+    pid = device.shell("pidof", PACKAGE)
+    if re.fullmatch(r"[1-9][0-9]*", pid) is None:
+        raise FixtureBoundaryError("Expected one valid launcher PID")
+    return pid
 
 
 class DesktopJourney(Journey):
@@ -92,6 +136,29 @@ class DesktopJourney(Journey):
                 return
             self.device.pause()
         raise FixtureBoundaryError("Expected activity did not become foreground")
+
+    def home_ui(self):
+        self.require_foreground(HOME)
+        return self.device.ui()
+
+    def wait_for(self, query, attempts=5, blocked=False):
+        for _ in range(attempts):
+            result = query(self.home_ui())
+            if result is not None:
+                return result
+            self.device.pause()
+        if blocked:
+            raise FixtureBoundaryError("Required Home page proof unavailable")
+        raise FixtureAssertion("Expected state did not settle")
+
+    def return_home(self, *, warm_pid=None):
+        check_home(self.device)
+        self.key("KEYCODE_HOME", expected=BETA_ACTIVITY)
+        self.poll_foreground(HOME)
+        pid = launcher_pid(self.device)
+        if warm_pid is not None:
+            assert_equal(pid, warm_pid, "Launcher restarted during the warm return")
+        return pid
 
     def input(self, *args, expected=HOME):
         self.require_foreground(expected)
@@ -140,7 +207,7 @@ class DesktopJourney(Journey):
         self.node("desktop_folder_name")
 
     def visible(self, key):
-        return resource(self.device.ui(), key) is not None
+        return resource(self.home_ui(), key) is not None
 
     def back_until_hidden(self, key):
         # A focused editor/IME is entitled to handle Back before the containing view.
@@ -165,18 +232,26 @@ class DesktopJourney(Journey):
             lambda field: field is not None and field.get("focused") == "true"
             and field.get("text", "").lower() == query.lower()))
 
-    def named_icon(self, title):
-        return self.label("Folder: " + title, description=True)
+    def named_icon(self, title, *, absent=()):
+        def icon(root):
+            if self.workspace_page(root) is None:
+                return None
+            return node_if(check_folder_titles(root, present=title, absent=absent), clickable)
+        return self.wait_for(icon)
 
-    def stable_folder(self, title, position):
-        assert_equal(bounds(self.named_icon(title)), position, "Workspace folder slot changed")
-        self.tap(self.named_icon(title))
-        order = self.wait_for(leaf_order)
-        assert_equal(order, (BETA, ALPHA), "Children no longer follow selection order")
+    def stable_folder(self, title, position, *, absent=()):
+        icon = self.named_icon(title, absent=absent)
+        assert_equal(bounds(icon), position, "Workspace folder slot changed")
+        self.tap(icon)
+        cells = self.wait_for(folder_cells)
+        assert_equal(tuple(node.get("text") for node in cells), (BETA, ALPHA),
+                     "Children no longer follow selection order")
+        return cells[0]
 
     def replay(self):
         self.stage = "desktop-page"
         self.desktop_one()
+        check_folder_titles(self.home_ui(), absent=(CREATED, RENAMED))
         self.drawer()
         self.stage = "batch-cancel"
         self.start_folder()
@@ -199,8 +274,10 @@ class DesktopJourney(Journey):
         self.stage = "ordinary-search"
         self.filter_key("KEYCODE_A", "a")
         self.back_until_hidden("desktop_create_folder")
-        self.wait_for(self.workspace_page, blocked=True)
+        workspace = self.wait_for(lambda root: root if self.workspace_page(root) is not None else None,
+                                  blocked=True)
         self.stage = "place-named-folder"
+        check_folder_titles(workspace, absent=(CREATED, RENAMED))
         self.drawer()
         self.start_folder()
         confirm = self.node("drawer_batch_action", active=False)
@@ -214,10 +291,10 @@ class DesktopJourney(Journey):
         self.wait_for(lambda root: node_if(resource(root, "desktop_folder_name"),
             lambda field: field is not None and field.get("text") == CREATED))
         self.tap(self.node("drawer_batch_action"))
-        slot = bounds(self.named_icon(CREATED))
+        slot = bounds(self.named_icon(CREATED, absent=(RENAMED,)))
 
         self.stage = "rename-existing-folder"
-        self.stable_folder(CREATED, slot)
+        self.stable_folder(CREATED, slot, absent=(RENAMED,))
         self.tap(self.node("folder_name"))
         self.wait_for(lambda root: node_if(resource(root, "folder_name"),
             lambda field: field is not None and field.get("focused") == "true"))
@@ -225,23 +302,22 @@ class DesktopJourney(Journey):
         self.wait_for(lambda root: node_if(resource(root, "folder_name"),
             lambda field: field is not None and field.get("text") == RENAMED))
         self.back_until_hidden("folder_content")
-        assert_equal(bounds(self.named_icon(RENAMED)), slot, "Rename moved the folder")
+        assert_equal(bounds(self.named_icon(RENAMED, absent=(CREATED,))), slot,
+                     "Rename moved the folder")
 
         self.stage = "child-launch"
-        self.stable_folder(RENAMED, slot)
-        self.tap(self.label(BETA))
+        child = self.stable_folder(RENAMED, slot, absent=(CREATED,))
+        warm_pid = launcher_pid(self.device)
+        self.tap(child)
         self.poll_foreground(BETA_ACTIVITY)
         self.stage = "warm-home-return"
-        check_home(self.device)
-        self.key("KEYCODE_HOME", expected=BETA_ACTIVITY)
-        self.poll_foreground(HOME)
-        self.stable_folder(RENAMED, slot)
+        self.return_home(warm_pid=warm_pid)
+        child = self.stable_folder(RENAMED, slot, absent=(CREATED,))
         self.stage = "cold-home-return"
-        self.tap(self.label(BETA))
+        self.tap(child)
         self.poll_foreground(BETA_ACTIVITY)
         self.require_foreground(BETA_ACTIVITY)
-        require(re.fullmatch(r"[0-9]+", self.device.shell("pidof", PACKAGE)),
-                "Launcher process not observed before cold exit")
+        stopped_pid = launcher_pid(self.device)
         # Ordinary background-app stop, not force-stop or data clear. Verify actual absence.
         self.device.shell("am", "kill", PACKAGE)
         for _ in range(8):
@@ -250,17 +326,14 @@ class DesktopJourney(Journey):
             self.device.pause()
         else:
             raise FixtureBoundaryError("Launcher background process did not exit")
-        check_home(self.device)
-        self.key("KEYCODE_HOME", expected=BETA_ACTIVITY)
-        self.poll_foreground(HOME)
-        require(re.fullmatch(r"[0-9]+", self.device.shell("pidof", PACKAGE)),
-                "Launcher did not reopen in a new process")
+        require(self.return_home() != stopped_pid, "Launcher did not reopen in a new process")
         # A true cold Home can choose the saved default (Companion). Return to the
         # exact same ordinal before checking the visible slot and child order.
         self.desktop_one()
-        self.stable_folder(RENAMED, slot)
+        self.stable_folder(RENAMED, slot, absent=(CREATED,))
         self.key("KEYCODE_BACK")
-        assert_equal(bounds(self.named_icon(RENAMED)), slot, "Folder not retained on Home")
+        assert_equal(bounds(self.named_icon(RENAMED, absent=(CREATED,))), slot,
+                     "Folder not retained on Home")
 
 
 def node_if(node, predicate):

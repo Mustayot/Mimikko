@@ -33,11 +33,12 @@ python3 -B tools/verification/desktop_fixture.py --serial "$ANDROID_SERIAL" \
   --fixture-apk "$FIXTURE_APK"
 ```
 
-The runner checks both installed digests, the offline replay profile and the resolved/resumed Home
-before interacting. It uses the visible drawer to cancel and Back out, verifies ordinary search,
+The runner requires a loopback-only namespace, the default local ADB server and one local emulator.
+It then checks both installed digests, the offline replay profile and the resolved/resumed Home
+before interacting. Each dump checks that the candidate Home is still foreground. It uses the visible drawer to cancel and Back out, verifies ordinary search,
 places two distinct fixture applications in reverse alphabetical order, renames the folder
-in place, launches its first child, returns, and checks the same slot and order after a verified
-process exit and Home restart. It uses input and public observations, not the launcher database.
+in place, launches its first child, verifies a warm return in the same process, and checks the
+same slot and exactly the two intended children after a verified process exit and Home restart. It uses input and public observations, not the launcher database.
 Exit 0 covers this **candidate-only** journey; 1 is an observed mismatch; 2 is blocked or
 unqualified evidence. No role change, reset, installation or personal data is handled by the runner.
 Always restore the fallback Home manually and discard the disposable image after testing.

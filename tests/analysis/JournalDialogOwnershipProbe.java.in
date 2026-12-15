@@ -1,0 +1,123 @@
+package org.mimikko.launcher.companion;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.view.View;
+import android.widget.Button;
+
+import com.android.launcher3.R;
+
+import java.time.Clock;
+import java.util.Collections;
+
+final class JournalDialogOwnershipProbe {
+    private final Context context = new Context();
+    private final Journal state = new Journal(Clock.systemUTC(), 4, 4, 0, 0);
+    private int submits, history, returns, pages;
+    private final JournalDialogs journal = new JournalDialogs(
+            context, entry -> submits++, before -> history++);
+    private AlertDialog rules;
+
+    private static void require(boolean ok, String reason) {
+        if (!ok) throw new AssertionError(reason);
+    }
+
+    private AlertDialog board() {
+        return journal.board(state, null, () -> {}, () -> {},
+                () -> rules = journal.rules(() -> returns++));
+    }
+
+    private static void click(View button) {
+        button.retainedClick.accept(button);
+    }
+
+    private void openRules(AlertDialog board) {
+        String label = context.getString(R.string.check_in_rules);
+        for (View child : board.root.children.get(0).children) {
+            if (child instanceof Button && label.equals(((Button) child).text)) {
+                click(child);
+                return;
+            }
+        }
+        throw new AssertionError("Rules entry absent");
+    }
+
+    private AlertDialog records() {
+        long today = state.today.toEpochDay();
+        CheckInRecords.Window window = new CheckInRecords.Window(today - 45, today, 5);
+        return journal.records(new CheckInRecords(window, Collections.emptyMap()),
+                next -> pages++, () -> returns++);
+    }
+
+    private void check(String control) {
+        AlertDialog board = board();
+        View claim = board.root.children.get(0).children.get(0);
+        View today = board.root.children.get(0).children.get(2);
+        require(claim.enabled && today.enabled, "setup did not produce enabled actions");
+        if ("active".equals(control)) {
+            click(today);
+            click(today);
+            board.neutral.accept(board, 0);
+            require(submits == 1 && history == 0, "active Today must submit exactly once");
+            AlertDialog records = records();
+            records.positive.accept(records, 0);
+            records.positive.accept(records, 0);
+            records.negative.accept(records, 0);
+            require(pages == 1 && returns == 0, "active Older must navigate exactly once");
+            openRules(board());
+            rules.positive.accept(rules, 0);
+            rules.positive.accept(rules, 0);
+            require(returns == 1, "active Got It must return exactly once");
+            return;
+        }
+
+        openRules(board);
+        require(rules.isShowing(), "rules did not open");
+        switch (control) {
+            case "today":
+                click(today);
+                require(submits == 0 && rules.isShowing(), "stale Today was accepted");
+                break;
+            case "claim":
+                click(claim);
+                require(submits == 0 && rules.isShowing(), "stale claim was accepted");
+                break;
+            case "history":
+                board.neutral.accept(board, 0);
+                require(history == 0 && rules.isShowing(), "stale History was accepted");
+                break;
+            case "rules":
+                rules.beginBack();
+                rules.finishBack();
+                rules.positive.accept(rules, 0);
+                require(returns == 1, "Back plus retained Got It returned twice");
+                break;
+            case "records":
+                AlertDialog records = records();
+                records.beginBack();
+                // A queued button cannot win after the window is gone.
+                records.positive.accept(records, 0);
+                records.finishBack();
+                records.positive.accept(records, 0);
+                require(returns == 1 && pages == 0, "Back plus retained Older navigated");
+                break;
+            case "replace":
+                rules.beginBack();
+                AlertDialog replacement = board();
+                rules.finishBack();
+                rules.positive.accept(rules, 0);
+                require(returns == 0 && replacement.isShowing(),
+                        "old cancel closed its replacement");
+                journal.close();
+                click(replacement.root.children.get(0).children.get(2));
+                require(submits == 0 && returns == 0, "plain close routed");
+                break;
+            default:
+                throw new AssertionError(control);
+        }
+    }
+
+    public static void main(String[] args) {
+        new JournalDialogOwnershipProbe().check(args[0]);
+    }
+}

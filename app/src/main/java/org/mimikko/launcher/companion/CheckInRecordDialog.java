@@ -18,13 +18,15 @@ import java.util.function.Consumer;
 final class CheckInRecordDialog {
     private CheckInRecordDialog() {}
 
-    static AlertDialog show(Context context, CheckInRecords page,
+    static AlertDialog show(JournalDialogOwner owner, Context context, CheckInRecords page,
             Consumer<CheckInRecords.Window> navigate, Runnable back) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context)
                 .setTitle(R.string.check_in_records)
-                .setNegativeButton(R.string.check_in_back, (d, i) -> back.run())
-                .setOnCancelListener(d -> back.run());
-        if (page == null) return builder.setMessage(R.string.check_in_records_empty).show();
+                .setNegativeButton(R.string.check_in_back, (d, i) -> owner.click(d, back))
+                .setOnCancelListener(d -> owner.cancel(d, back));
+        if (page == null) {
+            return owner.show(builder.setMessage(R.string.check_in_records_empty).create());
+        }
 
         Context themed = builder.getContext();
         ScrollView scroll = new ScrollView(themed);
@@ -55,12 +57,14 @@ final class CheckInRecordDialog {
                     status, false);
         }
         if (page.older != null) {
-            builder.setPositiveButton(R.string.check_in_older, (d, i) -> navigate.accept(page.older));
+            builder.setPositiveButton(R.string.check_in_older,
+                    (d, i) -> owner.click(d, () -> navigate.accept(page.older)));
         }
         if (page.newer != null) {
-            builder.setNeutralButton(R.string.check_in_newer, (d, i) -> navigate.accept(page.newer));
+            builder.setNeutralButton(R.string.check_in_newer,
+                    (d, i) -> owner.click(d, () -> navigate.accept(page.newer)));
         }
-        return builder.setView(scroll).show();
+        return owner.show(builder.setView(scroll).create());
     }
 
     // Official ir / h_ columns. Grow rather than clip enlarged text and dated make-up details.

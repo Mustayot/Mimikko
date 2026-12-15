@@ -153,8 +153,8 @@ final class CompanionPanel {
     }
 
     private void openRecords(CheckInRecords.Window page) {
-        run(() -> store.checkIns(page), records -> dialog = CheckInRecordDialog.show(
-                context, records, this::openRecords, () -> openJournal(null)));
+        run(() -> store.checkIns(page), records -> dialog =
+                journal.records(records, this::openRecords, () -> openJournal(null)));
     }
 
     private void openMakeup(String result) {
@@ -361,6 +361,7 @@ final class CompanionPanel {
     void dispose() {
         disposed = true;
         selection.cancel();
+        journal.close();
         if (dialog != null) dialog.dismiss();
         WORKER.execute(store::close);
     }

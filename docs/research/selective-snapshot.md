@@ -85,8 +85,12 @@ At most 16 recent copies can be staged. Android can also reclaim the cache.
 uses the actual list, shelf, codec, staging and chooser code with Android doubles
 and disposable synthetic files. It covers consent, the selected stream and
 read grant, corrupt and stale records, double confirmation, pause and failure,
-retention and the exact non-exported manifest root. [NOT_RUN] Android grant
-delivery and recipient behavior, chooser cancellation on device and paired
+retention and the exact non-exported manifest root. The standalone Home audit
+requires exactly the existing workspace and camera providers plus the dedicated
+backup-share provider. It rejects unexpected or exported providers, changed path
+metadata, and extra or widened cache roots. Scoped API 35 compilation, isolated
+EN/ZH resource link and 18 shelf/snapshot JVM cases passed.
+[NOT_RUN] Full APK or Android grant delivery and recipient behavior, chooser cancellation on device and paired
 official M159. No real backup or third-party app was read or sent. On an authorized
 disposable installation, use a synthetic file and a local test receiver to
 verify the stream and read grant, cancellation and unmodified source records.

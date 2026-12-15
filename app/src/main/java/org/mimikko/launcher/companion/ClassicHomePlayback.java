@@ -18,6 +18,7 @@ final class ClassicHomePlayback {
         ClassicPack pack();
     }
 
+    private final HomeCompanion home;
     private final ClassicSession session;
     private final ClassicPerformer performer;
 
@@ -49,20 +50,22 @@ final class ClassicHomePlayback {
             if (session == null) return null;
             attached = true;
             performer.bind(session);
-            return new ClassicHomePlayback(session, performer);
+            return new ClassicHomePlayback(home, session, performer);
         } finally {
             if (!attached) voice.release();
         }
     }
 
-    private ClassicHomePlayback(ClassicSession session, ClassicPerformer performer) {
+    private ClassicHomePlayback(HomeCompanion home, ClassicSession session,
+            ClassicPerformer performer) {
+        this.home = home;
         this.session = session;
         this.performer = performer;
     }
 
     // Pass the presentation that received the original gesture, never a replacement.
     boolean hit(ClassicPerformer.Presentation source, int gesture, float x, float y) {
-        return performer.hit(source, gesture, x, y);
+        return home.canUseClassicTouch() && performer.hit(source, gesture, x, y);
     }
 
     void close() { session.release(); }

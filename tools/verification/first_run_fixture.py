@@ -8,7 +8,8 @@ import sys
 from xml.etree import ElementTree as ET
 
 from companion_fixture import (
-    FixtureAssertion, FixtureBoundaryError, Journey, PACKAGE, clickable, owned, require,
+    FixtureAssertion, FixtureBoundaryError, FixtureObservationBlocked, Journey, PACKAGE,
+    clickable, owned, require,
     require_state, resource, verified_device,
 )
 
@@ -46,6 +47,13 @@ def editor(root, expected):
 
 def evidence_failure(error):
     """Never surface raw device output or arbitrary exception text in hosted logs."""
+    # Keep fixed observation phases distinct from the general foreground boundary.
+    if isinstance(error, FixtureObservationBlocked):
+        phase = error.phase
+        return phase if phase in (
+            "uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
+            "uiautomator-cleanup", "target-foreground",
+        ) else "ui-observation"
     if isinstance(error, FixtureBoundaryError):
         return "foreground"
     if isinstance(error, subprocess.TimeoutExpired):

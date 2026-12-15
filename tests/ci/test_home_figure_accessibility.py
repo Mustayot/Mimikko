@@ -16,7 +16,7 @@ recovery = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(recovery)
 
 # Compile exact maintained source, not a copy of the methods under test. The owner
-# double exposes the contract of HomeCompanion.canReact() and canTap(), not a window.
+# double exposes independent visibility and touch gates, not an Android window.
 DOUBLES = {
     "SuppressLint.java": """package android.annotation;
         public @interface SuppressLint { String[] value(); }""",
@@ -68,10 +68,11 @@ DOUBLES = {
         }""",
     "HomeCompanion.java": """package org.mimikko.launcher.companion;
         final class HomeCompanion {
-            boolean reacts, idle;
+            boolean visible, touch, idle;
             int jumps;
-            boolean canReact() { return reacts; }
-            boolean canTap() { return reacts && idle; }
+            boolean canPresentFixture() { return visible; }
+            boolean canReact() { return visible && touch; }
+            boolean canTap() { return canReact() && idle; }
             void editPage() { throw new AssertionError("not a touch test"); }
             void setTeal(boolean value) { throw new AssertionError("not a touch test"); }
             void showPage(long page) {
@@ -88,13 +89,14 @@ DOUBLES = {
         public class FigureView {
             static final int NATIVE_ACTION = 16;
             final Context context;
-            boolean shown, rejectTap;
+            boolean shown, rejectTap, clickable;
             int taps, nativeDispatches;
             FigureView(Context context, Object attrs) { this.context = context; }
             Context getContext() { return context; }
             void setContentDescription(String text) { }
             public void setActive(boolean value) { }
             boolean isShown() { return shown; }
+            void setClickable(boolean value) { clickable = value; }
             void removeCallbacks(Runnable callback) { }
             void postDelayed(Runnable callback, long delay) { }
             Parent getParent() { throw new AssertionError("not a touch test"); }
@@ -139,4 +141,4 @@ class HomeFigureAccessibility(unittest.TestCase):
                                     cwd=directory, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, "HomeFigure accessibility probe diverged")
         self.assertEqual(result.stdout.strip(),
-                         b"8 offer/dispatch combinations; stale and rejected controls passed")
+                         b"16 offer/dispatch combinations; stale and rejected controls passed")

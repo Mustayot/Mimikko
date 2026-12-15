@@ -93,7 +93,11 @@ DOUBLES = {
                 void onViewAttachedToWindow(View view);
                 void onViewDetachedFromWindow(View view);
             }
+            public static final int VISIBLE = 0, GONE = 8;
             public boolean attached = true;
+            private int visibility = VISIBLE;
+            public void setVisibility(int value) { visibility = value; }
+            public int getVisibility() { return visibility; }
             private final List<OnAttachStateChangeListener> lifecycle = new ArrayList<>();
             public void addOnAttachStateChangeListener(OnAttachStateChangeListener value) {
                 lifecycle.add(value);
@@ -208,8 +212,14 @@ class MyAssistantEntryTest(unittest.TestCase):
     def test_home_shares_the_binding_with_its_playback_callback(self):
         home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
         self.assertIn("this::refreshFigureVoice", home)
-        self.assertIn("if (!disposed) voiceControls.attach();", home)
-        self.assertRegex(home, r"void onDetachedFromWindow\(\)\s*\{\s*voiceControls\.detach\(\);")
+        attached = home.split("void onAttachedToWindow()", 1)[1].split("\n    }", 1)[0]
+        live_owner = attached.split("if (!disposed) {", 1)[1].split("\n        }", 1)[0]
+        detached = home.split("void onDetachedFromWindow()", 1)[1].split("\n    }", 1)[0]
+        disposed = home.split("void dispose()", 1)[1].split("\n    }", 1)[0]
+        for binding in ("voiceControls", "displayControls"):
+            self.assertIn(f"{binding}.attach();", live_owner)
+            self.assertIn(f"{binding}.detach();", detached)
+            self.assertIn(f"{binding}.detach();", disposed)
         self.assertIn("figure.setMuted(isMuted());", home)
         self.assertIn("figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));", home)
 
@@ -227,6 +237,11 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertEqual(display[0].get(android + "text"), "@string/companion_other_settings")
         self.assertEqual([row.get(android + "id") for row in display[1:]],
                          ["@+id/companion_show_character", "@+id/companion_touch_character"])
+        for locale in ("values", "values-zh-rCN"):
+            strings = ET.parse(res / locale / "classic_m123.xml").getroot()
+            heading = strings.find("string[@name='classic_companion_voice_section']")
+            self.assertIsNotNone(heading, locale)
+            self.assertTrue(heading.text.strip(), locale)
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):

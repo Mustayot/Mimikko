@@ -1,4 +1,5 @@
 """M220's exact 2233 result contract on a synthetic in-process editor receipt."""
+import re
 import shutil
 import subprocess
 import tempfile
@@ -27,3 +28,57 @@ class RosterTaskReturnTest(unittest.TestCase):
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("12 host controls passed", run.stdout)
+
+    def test_production_picker_and_calendar_date_routes(self):
+        calendar = (PLANNER / "ScheduleCalendar.java").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            picker = root / "RosterTaskPicker.java"
+            source = (PLANNER / picker.name).read_text(encoding="utf-8")
+            picker.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.R);\n",
+                                     "", source), encoding="utf-8")
+
+            def method(signature):
+                start = calendar.index(signature)
+                return calendar[start:calendar.index("\n    }", start) + len("\n    }")]
+
+            methods = "\n".join(method(signature) for signature in
+                ("    private void showDate(", "    private void today(", "    private void select(",
+                 "    void refresh("))
+            # The only Calendar new return control is the checked, local header action.
+            visible = method("    void show(")
+            self.assertIn("taskList.setText(R.string.roster_calendar_back_to_list);", visible)
+            self.assertRegex(visible, r"taskList\.setOnClickListener\(v -> \{\s+if \(ownsWindow\(v\)\) close\(\);")
+            self.assertNotIn("roster_new", visible)
+
+            probe = root / "RosterReturnViewsProbe.java"
+            template = (ROOT / "tests/analysis/RosterReturnViewsProbe.java.in").read_text(encoding="utf-8")
+            probe.write_text(template.replace("$CALENDAR", methods), encoding="utf-8")
+            owner = (PLANNER / "PlannerActivity.java").read_text(encoding="utf-8")
+
+            def binding(signature):
+                start = owner.index(signature)
+                return owner[start:owner.index("\n    }", start) + len("\n    }")]
+
+            bound = root / "RosterEntryBindingProbe.java"
+            binding_code = "\n".join(binding(signature) for signature in
+                                     ("    private void newTask(", "    private void edit(Reminder.Kind"))
+            template = (ROOT / "tests/analysis/RosterEntryBindingProbe.java.in").read_text(encoding="utf-8")
+            bound.write_text(template.replace("$OWNER", binding_code), encoding="utf-8")
+            sources = [PLANNER / (kind + ".java") for kind in
+                       ("RosterTaskReturn", "Roster", "SchedulePages", "Reminder", "Recurrence",
+                        "ScheduleDraft", "AlarmTone")]
+            compiler = [shutil.which("javac")] if shutil.which("javac") else [
+                "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+            build = subprocess.run(compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
+                                   "-d", root, *sources, picker, probe, bound],
+                                   capture_output=True, text=True, timeout=30)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterReturnViewsProbe"],
+                                 capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("19 host checks passed", run.stdout)
+            wire = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterEntryBindingProbe"],
+                                  capture_output=True, text=True, timeout=30)
+            self.assertEqual(wire.returncode, 0, wire.stderr)
+            self.assertIn("6 host checks passed", wire.stdout)

@@ -152,11 +152,31 @@ final class WorkspaceCompanionTouchProbe {
                 "stop old owner before rebind; no adoption of an old UP");
     }
 
+    static void staleTerminalDoesNotRevokeNewerOwner() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.attach();
+        p.finger(DOWN, 11, 11, p.page);
+        p.send(MotionEvent.ACTION_CANCEL, 7, 12, 8, 1, MotionEvent.TOOL_TYPE_FINGER, null, null, true);
+        p.finger(UP, 11, 13, p.page);
+        check(p.listener.cancels == 0 && p.listener.seen.equals(List.of(DOWN, UP)),
+                "older canceled stream cannot revoke the newer live stroke");
+        p.send(MotionEvent.ACTION_POINTER_DOWN, 7, 14, 8, 2, MotionEvent.TOOL_TYPE_FINGER,
+                null, null, true);
+        p.send(MotionEvent.ACTION_CANCEL, 7, 15, 8, 1, MotionEvent.TOOL_TYPE_FINGER, null, null, true);
+        check(p.listener.cancels == 0, "older raw events cannot revoke an already released newer tap");
+        p.send(MotionEvent.ACTION_CANCEL, 11, 16, 8, 1, MotionEvent.TOOL_TYPE_FINGER, null, null, true);
+        check(p.listener.cancels == 1, "current raw CANCEL still revokes a deferred tap");
+        p.finger(DOWN, 17, 17, p.page);
+        p.touch.cancel();
+        check(p.listener.cancels == 2, "explicit focus/owner revoke unaffected by raw epoch checks");
+    }
+
     public static void main(String[] args) {
+        staleTerminalDoesNotRevokeNewerOwner();
         normalAndForeign();
         noChildOwnership();
         takeoverAndInterrupted();
         pointerAndRebind();
-        System.out.println("WorkspaceCompanionTouchProbe: four lifecycle/ownership groups passed");
+        System.out.println("WorkspaceCompanionTouchProbe: five lifecycle/ownership groups passed");
     }
 }

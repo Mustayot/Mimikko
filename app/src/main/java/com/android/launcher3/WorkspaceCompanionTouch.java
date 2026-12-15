@@ -59,6 +59,10 @@ public final class WorkspaceCompanionTouch {
         handledCell = null;
 
         int action = event.getActionMasked();
+        // Retain the observed epoch after UP until a new DOWN or explicit revocation.
+        // A late terminal from an older stream cannot revoke the current/deferred tap.
+        if (action != MotionEvent.ACTION_DOWN && needsCancel
+                && event.getDownTime() < downTime) return;
         if (!handled || cell == null || cell != settledCell || !isFinger(event)
                 || (action != MotionEvent.ACTION_DOWN && action != MotionEvent.ACTION_MOVE
                         && action != MotionEvent.ACTION_UP)) {

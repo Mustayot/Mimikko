@@ -219,7 +219,7 @@
     <string name="guide_soho">Self-employed</string>
     <string name="guide_date">Set your birthday</string>
     <string name="guide_name">Name your Home</string>
-    <string name="guide_initial_name">Mimikko</string>
+    <string name="guide_initial_name" translatable="false">兽耳桌面</string>
     <string name="guide_empty">Enter a name</string>
     <string name="guide_question">Set as your default Home?</string>
     <string name="guide_hint">Setting Mimikko as Home improves the experience.</string>

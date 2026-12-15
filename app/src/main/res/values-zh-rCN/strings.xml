@@ -219,7 +219,6 @@
     <string name="guide_soho">自由业</string>
     <string name="guide_date">请设置阁下的生日</string>
     <string name="guide_name">请为本系统取个名字</string>
-    <string name="guide_initial_name">兽耳桌面</string>
     <string name="guide_empty">桌面名称不能为空</string>
     <string name="guide_question">要设置为默认桌面吗？</string>
     <string name="guide_hint">设置为默认桌面有更好的体验</string>

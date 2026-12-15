@@ -1,0 +1,5 @@
+<resources>
+    <string name="companion_other_settings">Other companion settings</string>
+    <string name="companion_show_character">Show the character on Home</string>
+    <string name="companion_touch_character">Allow touch reactions</string>
+</resources>

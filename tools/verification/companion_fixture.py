@@ -184,6 +184,87 @@ class Journey:
         self.verify_color(TEAL)
         print("Fixture checkpoint: teal rendered after process restart and icon re-entry", flush=True)
 
+        self.character_settings()
+
+    def open_character_settings(self):
+        self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
+        for attempt in range(4):
+            root = self.device.ui()
+            show = resource(root, "companion_show_character")
+            touch = resource(root, "companion_touch_character")
+            if clickable(show) and clickable(touch):
+                return show, touch
+            if attempt != 3:
+                self.device.shell("input", "swipe", "540", "600", "540", "1550", "350")
+                self.device.pause()
+        raise FixtureAssertion("Character settings are not reachable on the service page")
+
+    def return_to_figure_page(self):
+        self.device.shell("input", "swipe", "880", "720", "180", "720", "350")
+
+    def tap_figure_head(self, node):
+        # Unit transform of the exact synthetic fixture's idle pose, not original geometry.
+        left, top, right, bottom = bounds(node)
+        center = (left + right) // 2
+        head = round((top + bottom) / 2 - 34 * min(right - left, bottom - top) / 220)
+        self.device.shell("input", "tap", str(center), str(head))
+
+    def character_settings(self):
+        self.stage = "character-disable-touch"
+        show, touch = self.open_character_settings()
+        require_state(show.get("checked") == "true" and touch.get("checked") == "true",
+                      "Expected independent character defaults on")
+        self.tap(touch)
+        self.return_to_figure_page()
+        self.verify_color(TEAL)
+        stable = self.wait_for(self.figure)
+        require_state(stable.get("clickable") == "false", "Touch-disabled figure is still clickable")
+        description = stable.get("content-desc")
+        self.tap_figure_head(stable)
+        self.device.pause()
+        after = self.wait_for(self.figure)
+        require_state(after.get("content-desc") == description,
+                      "Touch-disabled figure still reacts to an input")
+        print("Fixture checkpoint: touch preference leaves figure visible and inert",
+              flush=True)
+
+        self.stage = "character-hide-and-cold-reopen"
+        show, touch = self.open_character_settings()
+        require_state(touch.get("checked") == "false", "Touch setting not retained during navigation")
+        self.tap(show)
+        self.return_to_figure_page()
+        self.device.pause()
+        require_state(self.figure(self.device.ui()) is None, "Hidden figure is still exposed")
+        self.device.act(PACKAGE, ["cold"])
+        self.device.pause()
+        require_state(self.figure(self.device.ui()) is None, "Figure reappeared after cold launch")
+        show, touch = self.open_character_settings()
+        require_state(show.get("checked") == "false" and touch.get("checked") == "false",
+                      "Visibility and touch settings not retained across restart")
+        self.tap(show)
+        self.return_to_figure_page()
+        self.verify_color(TEAL)
+        stable = self.wait_for(self.figure)
+        require_state(stable.get("clickable") == "false",
+                      "Showing character should not also re-enable touch")
+
+        self.stage = "character-reenable-touch"
+        show, touch = self.open_character_settings()
+        self.tap(touch)
+        self.return_to_figure_page()
+        self.verify_color(TEAL)
+        stable = self.wait_for(self.figure)
+        require_state(stable.get("clickable") == "true", "Restoring touch did not re-enable input")
+        description = stable.get("content-desc")
+        self.tap_figure_head(stable)
+
+        def has_reaction(root):
+            figure = self.figure(root)
+            return figure if figure is not None and figure.get("content-desc") != description else None
+        self.wait_for(has_reaction)
+        print("Fixture checkpoint: independent settings survive cold reopen and enabled touch reacts",
+              flush=True)
+
     @staticmethod
     def checked_teal(root):
         control = resource(root, "bird_teal")

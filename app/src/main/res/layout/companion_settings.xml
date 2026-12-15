@@ -1,0 +1,23 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="16dp">
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/companion_other_settings"
+        android:textAppearance="@android:style/TextAppearance.Material.Subhead" />
+    <CheckBox
+        android:id="@+id/companion_show_character"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/companion_show_character" />
+    <CheckBox
+        android:id="@+id/companion_touch_character"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:text="@string/companion_touch_character" />
+</LinearLayout>

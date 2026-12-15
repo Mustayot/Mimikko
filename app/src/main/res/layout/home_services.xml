@@ -18,6 +18,7 @@
             android:background="#99000000"
             android:nestedScrollingEnabled="false"
             android:overScrollMode="never" />
+        <include layout="@layout/companion_settings" />
         <Button
             android:id="@+id/service_fixture_toggle"
             android:layout_width="match_parent"

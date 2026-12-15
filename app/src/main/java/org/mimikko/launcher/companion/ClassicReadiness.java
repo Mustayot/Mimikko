@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Process-local capability. Never persist readiness or infer it from a file count. */
 public final class ClassicReadiness {
@@ -32,7 +34,7 @@ public final class ClassicReadiness {
 
     // Implementations hold only immutable, qualified bindings, never an Activity or GL context.
     interface Prepared {
-        ClassicHomePlayback.PreparedSurface create(Context context, Runnable failed);
+        ClassicHomePlayback.PreparedSurface create(Context context, Consumer<BooleanSupplier> failed);
         List<ClassicActionTiming.Band> schedule();
     }
 

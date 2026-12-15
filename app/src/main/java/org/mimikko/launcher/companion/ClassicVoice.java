@@ -11,6 +11,7 @@ import android.os.SystemClock;
 
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.util.function.BooleanSupplier;
 
 /** Local speech only. All player and focus state belongs to one media looper. */
 final class ClassicVoice implements ClassicPerformer.Speaker,
@@ -20,7 +21,17 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private final AudioManager manager;
     private final HandlerThread thread = new HandlerThread("ClassicVoice");
     private final Handler worker;
-    private volatile Object current;
+    private volatile Request current;
+
+    private static final class Request {
+        final boolean touch;
+        final BooleanSupplier window;
+
+        Request(boolean touch, BooleanSupplier window) {
+            this.touch = touch;
+            this.window = window;
+        }
+    }
     private MediaPlayer player;
     private AudioFocusRequest focus;
 
@@ -34,18 +45,25 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
-        if ("muted".equals(key) && prefs.getBoolean(key, false)) stop();
+        Request request = current;
+        if (request != null && !allowed(request)) stop();
     }
 
-    @Override public void play(String key, long start, int duration) {
-        Object request = new Object();
+    @Override public void play(String key, long start, int duration, boolean touch,
+            BooleanSupplier currentWindow) {
+        Request request = new Request(touch, currentWindow);
         current = request;
         worker.post(() -> open(request, key, start, duration));
     }
 
-    private void open(Object request, String key, long start, int duration) {
+    private boolean allowed(Request request) {
+        return current == request && request.window.getAsBoolean() && !CompanionVoiceControls.muted(settings)
+                && (!request.touch || CompanionVoiceControls.touchEnabled(settings));
+    }
+
+    private void open(Request request, String key, long start, int duration) {
         dispose();
-        if (current != request || manager == null) return;
+        if (!allowed(request) || manager == null || SystemClock.elapsedRealtime() - start >= duration) return;
         try (FileInputStream stream = new FileInputStream(pack.file(key))) {
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -61,7 +79,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             candidate.setOnPreparedListener(ready -> {
                 if (player != ready) return;
                 long elapsed = SystemClock.elapsedRealtime() - start;
-                if (current != request || elapsed >= duration) {
+                if (!allowed(request) || elapsed >= duration) {
                     dispose();
                     return;
                 }
@@ -90,10 +108,10 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         }
     }
 
-    private void start(MediaPlayer ready, Object request, AudioAttributes attributes, long end) {
+    private void start(MediaPlayer ready, Request request, AudioAttributes attributes, long end) {
         if (player != ready) return;
         try {
-            if (current == request && SystemClock.elapsedRealtime() < end) {
+            if (allowed(request) && SystemClock.elapsedRealtime() < end) {
                 AudioFocusRequest attempted = new AudioFocusRequest.Builder(
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                         .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
@@ -102,7 +120,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                         }, worker).build();
                 if (manager.requestAudioFocus(attempted) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                     focus = attempted;
-                    if (current == request && SystemClock.elapsedRealtime() < end) {
+                    if (allowed(request) && SystemClock.elapsedRealtime() < end) {
                         ready.start();
                         return;
                     }

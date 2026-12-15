@@ -7,6 +7,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import static org.junit.Assert.*;
 
@@ -17,7 +19,7 @@ public final class ClassicReadinessTest {
     private final List<ClassicReadiness.Snapshot> results = new ArrayList<>();
     private final ClassicReadiness.Prepared prepared = new ClassicReadiness.Prepared() {
         @Override public ClassicHomePlayback.PreparedSurface create(
-                android.content.Context context, Runnable failed) {
+                android.content.Context context, Consumer<BooleanSupplier> failed) {
             throw new AssertionError("Must not attach while preparing");
         }
 

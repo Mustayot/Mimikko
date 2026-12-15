@@ -6,11 +6,13 @@ import android.graphics.SurfaceTexture;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewConfiguration;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import javax.microedition.khronos.opengles.GL10;
@@ -47,15 +49,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private final ClassicPack pack;
     private final Factory factory;
-    private final Runnable failed;
+    private final Consumer<BooleanSupplier> failed;
     private final int slop;
     private ClassicHomePlayback playback;
     private ClassicPerformer.Presentation target;
     private SurfaceTexture texture;
     private int width, height;
     private boolean released;
-    private Consumer<ClassicRenderLoop.Scene> body;
-    private Consumer<ClassicRenderLoop.Scene> lip;
+    private final ClassicMotionState motion = new ClassicMotionState();
     private ClassicPerformer.Presentation down;
     private float startX, startY;
     private final Runnable hold = () -> {
@@ -63,7 +64,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         down = null;
     };
 
-    ClassicSurface(Context context, ClassicPack pack, Factory factory, Runnable failed) {
+    ClassicSurface(Context context, ClassicPack pack, Factory factory,
+            Consumer<BooleanSupplier> failed) {
         super(context);
         this.pack = pack;
         this.factory = factory;
@@ -79,9 +81,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
-        Graphics.LOOP.start(target, new Scene(texture, width, height), failed);
-        if (body != null) Graphics.LOOP.command(target, body);
-        if (lip != null) Graphics.LOOP.command(target, lip);
+        Graphics.LOOP.start(target, new Scene(texture, width, height),
+                motion.restore(SystemClock::elapsedRealtime), failed);
     }
 
     private void stop() {
@@ -98,8 +99,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public void pause() {
         stop();
         target = null;
-        body = null;
-        lip = null;
+        motion.clear();
     }
 
     @Override public void release() {
@@ -110,19 +110,16 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     @Override public void idle() {
-        body = ClassicRenderLoop.Scene::idle;
-        lip = null;
-        Graphics.LOOP.command(target, body);
+        motion.clear();
+        Graphics.LOOP.command(target, ClassicRenderLoop.Scene::idle);
     }
 
-    @Override public void body(String key, int in, int out, long start) {
-        body = scene -> scene.body(key, in, out, start);
-        Graphics.LOOP.command(target, body);
+    @Override public void body(String key, int in, int out, long start, int duration) {
+        Graphics.LOOP.command(target, motion.body(key, in, out, start, duration));
     }
 
-    @Override public void lip(String key, long start) {
-        lip = scene -> scene.lip(key, start);
-        Graphics.LOOP.command(target, lip);
+    @Override public void lip(String key, long start, int duration) {
+        Graphics.LOOP.command(target, motion.lip(key, start, duration));
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {

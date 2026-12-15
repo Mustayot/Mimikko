@@ -87,6 +87,30 @@ frame, live keyboard focus, cold reopen, original character loading, audio or
 2.7.6 parity. In particular the Java/GLES packaging experiment has no qualified
 original media pairing. Keep all private outputs local.
 
+### Broad integration freeze
+
+[verified] [605245f8](https://github.com/Mustayot/Mimikko/commit/605245f8187a087d5cdd0460b4a230a323859196)
+preserves the reviewed dormant lifecycle changes at `39a33e38` and the earlier
+desktop keyboard fix at `a5525d89`. Cold M144 now shows the existing availability
+caption during the pending check. An existing guide panel stays in place until
+the timed reveal or a result arrives. The
+[exact transition probe](../../tests/ci/test_preparation_entry.py) passed and
+failed before the caption was added. The profile editor does not recover
+unsaved edits after owner recreation.
+
+One broad offline build on Linux (JDK 21, SDK 35, Gradle 8.11.1, locked Maven
+inputs, separate project caches) passed ordinary assembly, all 462 JVM tests
+and Android lint (301 warnings, 0 errors); private Classic and private runtime
+also assembled from empty profile outputs. All three debug signatures verified.
+The ordinary APK passed the Home audit; the 18 welcome frames, seven feature
+cards, 13 sky images, source drawers and historical agreement remained private.
+The runtime-only APK again contained the recovered closure and adapter but
+no original media or native libraries. Two stage tests, 15 key-routing controls
+and 37 widget-result controls passed. Omitting `drawable/gr.xml` in a disposable
+control rejected Classic while the earlier Settings-only build still passed
+without the optional drawer art. Locked archived inputs and tracked-file hygiene
+passed. No device or paired-reference run was performed.
+
 ## Replay matrix
 
 Use [separate reference passes](../development/build-and-test.md#isolated-reference-passes) with a synthetic profile, fixed date (2024-02-29), offline, portrait zh-CN, no account. Start with a disposable API 28 x86 image supporting 32-bit applications and a known working fallback Home. Repeat candidate on API 29+ (role) and API 35 (insets, gesture Back), en and rotated layouts. Restore clean state between tracks, not between steps of one journey. Capture timestamps, focus, frames, final role, writes and cold state privately. Do not infer timing tolerances before repeated L1 measurements.

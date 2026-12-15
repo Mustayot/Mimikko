@@ -1,0 +1,74 @@
+// Same isolated offline debug invocation and output as local-settings-art.gradle.
+// Recover just the ez Welcome group, not the guide controls or the agreement.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def original = { String path, String expected ->
+    def file = rootProject.file('archived/decoded/res/' + path)
+    if (!file.isFile() || file.canonicalFile != file.absoluteFile || file.length() > 16384) {
+        throw new GradleException('Missing or redirected Welcome input: ' + path)
+    }
+    byte[] bytes = file.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != expected) {
+        throw new GradleException('Unexpected Welcome input: ' + path)
+    }
+    return bytes
+}
+
+def frames = [
+        a1c: '5177fd3d7f326053448b0dd2c34804dd1987830d91de9676ed0e4c8a84f1ae80',
+        a1m: '7eedb688fb77e5792bcea22e05a37586a181ad243afe909e16738cbfaf7e110e',
+        a1n: '777c3d2989e22f70200a3ebd08d2a2c5c60f957433a12ae49e7e2c924a8e5158',
+        a1o: '29553fb86fee8155f8cc6a57fa6ff7deb885b19aa321111fcb44dc6903cec80f',
+        a1p: 'f01d2bb698b6a28c2db6e20b832460660ada2d91e64c505a0b2037412a6ef930',
+        a1q: '6be4b9849fdf03832f9995039aa039a7040d5a4332e329b468dd7149e09655c7',
+        a1r: 'af9bd8a5ceb557264f96f44c7db67ac101f5bea2b80aa8f0865109ff56cbdefc',
+        a1s: '6bd559249800bbd36204e4131f280ddb560f9f5bd54f31499426b1400e960a16',
+        a1t: 'fb70558ca540a31c2564870f59a4d06c4e74306a3a67097462c60eea78119aeb',
+        a1d: '232c606aadaebb1d86f3a930b2ae722fdf10e006e36718cc1fdb9c820de5412e',
+        a1e: '3eb156ced1e040fe909a8ec3ce79108e3b2f08f352222671a8b495ca7ae5cafa',
+        a1f: 'cf02ab119d80396c246492bcbdd5d35cd824bff5f1fd20fec1e90db35beba671',
+        a1g: 'e8fb2047423a1d19d6a2766e2b003aa5745e91f9d643ba1a6a1a6ff4ef077b4e',
+        a1h: '2d57cba61d047ab1809e162bcb355fcb4ba56ed9d007aefa019f6814af4629e5',
+        a1i: 'd2752889c6238230651b62277b10e890a1c059ba79d23189bf4c0d41c102b124',
+        a1j: '1a52de3485628132df7005032f1e84876437f1bdbf51d704712f67d51eddc71b',
+        a1k: 'e3e623442d00d0fd0399e64716915789e6cbfebbb2a5c6dfefc794d093f0d0d2',
+        a1l: 'd41b7a90c7c488961f788a1e26454ee0d2f1dfd20d152908104fd65d12a602e4',
+]
+def animation = new String(original('drawable/qk.xml',
+        'f86323c67368a5cf995d9edee73b752412baedbbc90ed10220b1a34e49a9e417'), 'UTF-8')
+        .replace('@integer/ac', '40')
+        .replace('@drawable/', '@drawable/guide_frame_')
+def version = original('drawable/m5.xml',
+        'b535caea7e9e812c971fab7ea763de72ac0c5a5439f9a836719d46567989ad72')
+def welcome = new String(original('layout/ez.xml',
+        '067d9c8273eef4665a99ef0715784cab398466ffa0e7168fca268f2d6b21862d'), 'UTF-8')
+// The parent, lift, click targets and version fade are owned by FirstRun.
+// Scope both platform IDs to the inflated logo, not the surrounding launcher.
+def group = welcome.substring(welcome.indexOf('<FrameLayout'), welcome.indexOf('</FrameLayout>') + '</FrameLayout>'.length())
+        .replace('<FrameLayout ', '<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" ')
+        .replace('android:id="@id/vd" android:visibility="gone"', '')
+        .replace('android:layout_centerInParent="true" android:animateLayoutChanges="true"', '')
+        .replace('android.support.v7.widget.AppCompatImageView', 'ImageView')
+        .replace('@id/sm', '@android:id/icon')
+        .replace('@id/sa', '@android:id/icon2')
+        .replace('app:tp="@drawable/qk"', 'android:src="@drawable/guide_frames" android:contentDescription="@string/home_name"')
+        .replace('app:tp="@drawable/m5"', 'android:src="@drawable/guide_version" android:importantForAccessibility="no"')
+
+def parent = layout.buildDirectory.dir('local-inputs').get().asFile
+def res = Files.createTempDirectory(parent.toPath(), 'guide-').toFile()
+def imageDir = new File(res, 'drawable-xxhdpi')
+def drawables = new File(res, 'drawable')
+def layouts = new File(res, 'layout')
+def values = new File(res, 'values')
+[imageDir, drawables, layouts, values].each { it.mkdir() }
+frames.each { key, hash ->
+    new File(imageDir, 'guide_frame_' + key + '.png').bytes =
+            original('drawable-xxhdpi/' + key + '.png', hash)
+}
+new File(drawables, 'guide_frames.xml').setText(animation, 'UTF-8')
+new File(drawables, 'guide_version.xml').bytes = version
+new File(layouts, 'guide_welcome.xml').setText(group, 'UTF-8')
+new File(values, 'guide_welcome.xml').setText(
+        '<resources><bool name="guide_original_welcome">true</bool></resources>', 'UTF-8')
+android.sourceSets.debug.res.srcDir(res)

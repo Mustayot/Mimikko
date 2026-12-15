@@ -406,6 +406,13 @@ public final class FirstRun {
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();
         attempt = new Preparation(source, profile::recordPackage, () -> showPreparation(recheck));
+        // A cold entry has no guide panel to retain while the worker checks local inputs.
+        if (pager.getChildCount() == 0) {
+            Context context = dialog.getContext();
+            LinearLayout checking = column(context);
+            checking.addView(GuideForm.title(context, R.string.guide_check), WRAP_CONTENT, WRAP_CONTENT);
+            display(checking, 0);
+        }
         // A fast missing result goes straight to Retry, not a fictional unpacking animation.
         Preparation pending = attempt;
         if (!recheck) callbacks.postDelayed(() -> {

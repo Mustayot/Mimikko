@@ -56,7 +56,9 @@ new File(layouts, 'desktop_sizing_slider.xml').setText(slider, 'UTF-8')
 new File(layouts, 'drawer_grid_row.xml').setText(drawer, 'UTF-8')
 new File(drawables, 'layout_source_next.xml').bytes = arrow
 // j9 ordinary search foreground and the two adjacent actions.
-if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
+def classic = gradle.startParameter.projectProperties['localClassic'] == 'true'
+// Settings preview keeps its optional overlay; Classic requires the complete art batch.
+if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
     def search = frozen('drawable/gr.xml', 'e14b1f60f55657216512cf856967f8187b5138a426e7280b3f035ac61910853e')
     new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
     // d3 panel actions, h1 quick menu and j9 drawer controls.

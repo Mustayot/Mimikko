@@ -31,10 +31,19 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         self.assertEqual(dict(actual), expected)
 
         local = dict(re.findall(r'local\(catalog, "([A-Za-z0-9_]+)", Local\.([A-Z_]+)\);', source))
-        self.assertEqual(local, {"schedule": "TASKS", "shouer_settings": "DESKTOP_SETTINGS"})
+        self.assertEqual(local, {
+            "schedule": "TASKS",
+            "eyeshield": "EYE_COMFORT",
+            "shouer_settings": "DESKTOP_SETTINGS",
+        })
+        admitted = set(expected) | set(local)
+        source_order = [row.get(ATTR + "ta") for row in rows if row.get(ATTR + "ta") in admitted]
+        picker_order = re.findall(r'(?:local|app)\(catalog, "([A-Za-z0-9_]+)"', source)
+        self.assertEqual(picker_order, source_order)
         original_local = {row.get(ATTR + "ta"): row.get(ATTR + "td") for row in rows}
         self.assertTrue(original_local["schedule"].endswith("=/schedule/alltasks"))
         self.assertTrue(original_local["shouer_settings"].endswith("=/launcher_settings/main"))
+        self.assertTrue(original_local["eyeshield"].endswith("=/eys_shield/settings"))
 
     def test_stock_sequence_matches_recovery_source_order(self):
         archive = (SUB / "e.smali").read_text(encoding="utf-8")

@@ -14,6 +14,45 @@ New projects the ordered catalog onto visible, enabled exact Android components.
 
 Touch ownership and short-motion qualification stay under #39; New app tiles use #67's measured timing, label and accessible-name rules. The editor restores the L3 logical four-direction reorder for supported single-span tiles, not the original full pool chrome. [Drag and persistence checks](#direct-drag-in-edit-mode) qualify this separately. No multi-span news/banner, original animations for edit modes, original gallery or licensed skin is claimed. Compare actual devices with unavailable/reappearing apps, multiple profiles, Back, repeated save/launch, font scale, and cancellation before accepting official fidelity.
 
+## Original local tools in New
+
+The local catalog follows the [archived XML order](../../archived/decoded/res/xml/y.xml)
+among supported entries, separate from the original preset/default sequence
+in [shortcut/e](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java).
+Eye Comfort (`eyeshield`) is a one-cell selectable option, not a new
+default. It opens the existing private Eye Comfort activity panel, the
+local destination of `/eys_shield/settings`. Schedule (`schedule`) keeps
+its stored ID and original default slot; `/schedule/alltasks` reaches the
+existing Duty Roster, not the Planner start screen. Desktop Settings
+(`shouer_settings`) keeps its separate root and original picker position.
+No unavailable remote shortcuts, wide tiles, account or companion route
+are projected.
+
+Pick Eye Comfort from **New → Edit shortcuts → Add** and confirm, or
+Cancel to keep the old menu unchanged. The tile can move or be removed
+under the existing edit rules. A successful launch closes the New menu,
+then ordinary Back from the tool returns to Home; reopening shows the
+same configured order. A missing or stale tile action keeps the current
+menu and reports unavailable without a fallback. These actions share
+the actual settings, palette and roster state, not a copy in the menu.
+
+**Evidence:** `test_shortcut_presets_catalog.py`, the existing New draft
+and native Back probes, and
+`python3 -B tests/analysis/run-shortcut-local-tools-probe.py` exercise
+source order, real stored pool choices and actual launcher/UI dispatch
+methods with host doubles. Installed Android, settings/tint persistence
+through this route, and paired official parity remain **NOT_RUN**.
+Use a disposable profile to confirm Add/Cancel, cold order, Eye Comfort
+Back and default Schedule routing.
+
+Separately, the original Overview guides [J/K](../../archived/decoded/smali_classes3/def/azo.smali)
+require a current [OVERVIEW task](../../reference/source/com/mimikko/mimikkoui/task/TaskType.java),
+not merely a first Add or first Set as Home. The
+[task manager](../../reference/source/com/mimikko/mimikkoui/task/b.java)
+checks its exact next step and absence of an existing mask; ordinary Home
+does not automatically admit this task. This P6 work adds no tutorial or
+trigger to those native Overview actions.
+
 ## Direct drag in edit mode
 
 [verified, L3 static] `ShortcutMenuContainer$a.getMovementFlags` (44–82) admits editable item types and sets flag `0x33`: up, down and logical start/end, without swipe-to-remove. `isLongPressDragEnabled` (85–109) depends on the adapter's edit state. `onMove` (112–245) walks adjacent swaps in the direction of travel rather than swapping only the endpoints; it guards the special tile and checks occupied-span capacity. `onSelectedChanged` (408–458) saves the changed adapter order on return to idle through `a.akJ` (616–671).

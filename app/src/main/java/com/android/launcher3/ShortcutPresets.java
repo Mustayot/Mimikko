@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** Unit-span app identities from L3 xml/y, with no archived art, strings or URLs. */
 final class ShortcutPresets {
-    enum Local { TASKS, DESKTOP_SETTINGS }
+    enum Local { TASKS, DESKTOP_SETTINGS, EYE_COMFORT }
 
     static final class Preset {
         final String id;
@@ -34,7 +34,7 @@ final class ShortcutPresets {
     private static Map<String, Preset> build() {
         Map<String, Preset> catalog = new LinkedHashMap<>();
         local(catalog, "schedule", Local.TASKS);
-        local(catalog, "shouer_settings", Local.DESKTOP_SETTINGS);
+        local(catalog, "eyeshield", Local.EYE_COMFORT);
         app(catalog, "qq", "com.tencent.mobileqq,com.tencent.qqlite,com.tencent.qq.kddi,com.tencent.mobileqqi");
         app(catalog, "bilibili", "tv.danmaku.bili");
         app(catalog, "system_settings", "com.android.settings");
@@ -43,6 +43,7 @@ final class ShortcutPresets {
         app(catalog, "weibo", "com.sina.weibo");
         app(catalog, "weixin", "com.tencent.mm");
         app(catalog, "b612", "com.campmobile.snowcamera");
+        local(catalog, "shouer_settings", Local.DESKTOP_SETTINGS);
         app(catalog, "baidu", "com.baidu.searchbox");
         app(catalog, "baidu_map", "com.baidu.BaiduMap");
         app(catalog, "bengsan", "com.miHoYo.enterprise.NGHSoD,com.miHoYo.bh3.vivo,com.miHoYo.bh3.huawei,com.miHoYo.bh3.mz,com.miHoYo.bh3.mi,com.miHoYo.bh3.wdj,com.miHoYo.bh3.nearme.gamecenter,com.miHoYo.bh3.bilibili,com.tencent.tmgp.bh3,com.miHoYo.bh3.uc");

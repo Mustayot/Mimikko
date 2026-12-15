@@ -254,7 +254,10 @@ final class HomeShortcutPool {
         try {
             switch (item.preset.local) {
                 case TASKS:
-                    PlannerActivity.open(home);
+                    PlannerActivity.openRoster(home);
+                    return true;
+                case EYE_COMFORT:
+                    DesktopTools.openEyeComfort(home);
                     return true;
                 case DESKTOP_SETTINGS:
                     DesktopTools.open(home);
@@ -269,8 +272,12 @@ final class HomeShortcutPool {
 
     CharSequence title(Item<AppInfo> item) {
         if (item.activity != null) return item.activity.value.title;
-        return home.getText(item.preset.local == ShortcutPresets.Local.TASKS
-                ? R.string.plan_title : R.string.desktop_tools);
+        switch (item.preset.local) {
+            case TASKS: return home.getText(R.string.roster_title);
+            case EYE_COMFORT: return home.getText(R.string.tint_title);
+            case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
+            default: throw new AssertionError(item.preset.id);
+        }
     }
 
     CharSequence description(Item<AppInfo> item) {
@@ -297,8 +304,12 @@ final class HomeShortcutPool {
 
     Drawable icon(Item<AppInfo> item) {
         if (item.activity == null) {
-            return home.getDrawable(item.preset.local == ShortcutPresets.Local.TASKS
-                    ? android.R.drawable.ic_menu_agenda : android.R.drawable.ic_menu_preferences);
+            switch (item.preset.local) {
+                case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
+                case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
+                case DESKTOP_SETTINGS: return home.getDrawable(android.R.drawable.ic_menu_preferences);
+                default: throw new AssertionError(item.preset.id);
+            }
         }
         AppInfo app = item.activity.value;
         return app.iconBitmap != null ? new BitmapDrawable(home.getResources(), app.iconBitmap)

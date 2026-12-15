@@ -1,0 +1,178 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import com.android.launcher3.ShortcutProjection.Item;
+
+final class ShortcutLocalToolsProbe {
+    static class View {}
+    static class Component {
+        String getPackageName() { return "unbound"; }
+        String getShortClassName() { return ".Main"; }
+    }
+    static class Intent {
+        final Context owner;
+        final Class<?> activity;
+        String panel;
+        Intent(Context owner, Class<?> activity) { this.owner = owner; this.activity = activity; }
+        Intent(Intent before) { this(before.owner, before.activity); panel = before.panel; }
+        Intent putExtra(String key, boolean value) { if (value) panel = key; return this; }
+        Component getComponent() { return null; }
+    }
+    static class Context {
+        Intent last;
+        int planner;
+        boolean unavailable;
+        void startActivity(Intent intent) {
+            if (unavailable) throw new IllegalStateException("ordinary handler unavailable");
+            last = intent;
+        }
+    }
+    static class Launcher extends Context {
+        final SharedPreferences prefs = new SharedPreferences();
+        int starts, notices;
+        boolean startActivitySafely(View view, Intent intent, AppInfo info) { starts++; return true; }
+        CharSequence getText(int id) { return "label:" + id; }
+        String getString(int id, Object... args) { return getText(id).toString(); }
+        Drawable getDrawable(int id) { return new Drawable(); }
+        Object getResources() { return null; }
+    }
+    static class AppInfo {
+        Component componentName;
+        Object user;
+        int isDisabled;
+        Intent intent;
+        CharSequence title, contentDescription;
+        Object iconBitmap;
+    }
+    static class PromiseAppInfo extends AppInfo {}
+    static class Process { static Object myUserHandle() { return null; } }
+    static class SharedPreferences {
+        final Map<String, String> values = new LinkedHashMap<>();
+        int writes;
+        String key, value;
+        String getString(String query, String fallback) { return values.getOrDefault(query, fallback); }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putString(String k, String v) { key = k; value = v; return this; }
+        void apply() { values.put(key, value); writes++; }
+    }
+    static class Utilities { static SharedPreferences getPrefs(Launcher home) { return home.prefs; } }
+    static class Drawable {}
+    static class BitmapDrawable extends Drawable { BitmapDrawable(Object resources, Object icon) {} }
+    static class DesktopTools {
+        $HOME_TINT
+        static void open(Context owner) { owner.startActivity(new Intent(owner, DesktopTools.class)); }
+$EYE
+    }
+    static class PlannerActivity {
+        static void open(Context owner) { owner.planner++; }
+        $ROSTER_EXTRA
+$ROSTER
+    }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static Toast makeText(Launcher home, int message, int length) {
+            expect(message == R.string.tool_unavailable, "existing unavailable message");
+            home.notices++;
+            return new Toast();
+        }
+        void show() {}
+    }
+
+$R
+
+$POOL
+
+    enum HomeMenuVersion { SHORTCUT, QUICK }
+
+    static final class Dialog {
+        HomeMenuVersion version = HomeMenuVersion.SHORTCUT;
+        final Launcher home;
+        final HomeShortcutPool shortcuts;
+        List<Item<AppInfo>> pinned;
+        boolean closing;
+
+        Dialog(Launcher home, HomeShortcutPool shortcuts) {
+            this.home = home;
+            this.shortcuts = shortcuts;
+            pinned = shortcuts.pinned();
+        }
+
+        void dismiss() { closing = true; }
+$ON_CLICK
+    }
+
+    private static void expect(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static HomeShortcutPool pool(Launcher home) {
+        return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false);
+    }
+
+    private static Item<AppInfo> find(List<Item<AppInfo>> items, String id) {
+        return items.stream().filter(item -> item.preset.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    public static void main(String[] unused) {
+        var home = new Launcher();
+        var pool = pool(home);
+        expect(pool.pinned().size() == 1 && pool.pinned().get(0).preset.id.equals("schedule"),
+                "new local action is not a stock default");
+        var offered = pool.picker();
+        var eye = find(offered.options, "eyeshield");
+        expect(eye.target().equals("local:eyeshield") && eye.explicitPin().target == null
+                && pool.title(eye).equals(home.getText(R.string.tint_title)),
+                "exact Eye Comfort identity and label without an app alias");
+        var draft = pool.draft(null);
+        var eyeDraft = find(draft.options, "eyeshield");
+        draft.stage(eyeDraft);
+        draft.cancel();
+        expect(pool.finish(draft) == ShortcutDraft.Result.NO_CHANGE && home.prefs.writes == 0,
+                "staged pick discarded on cancel");
+        expect(pool.choose(offered, eye) == HomeShortcutPool.Change.SAVED && home.prefs.writes == 1,
+                "explicit Eye pick saves once");
+        var cold = pool(home);
+        expect(cold.pinned().stream().map(i -> i.preset.id).toList().equals(List.of("schedule", "eyeshield")),
+                "pinned order and identity after reopening");
+        expect(cold.move(find(cold.pinned(), "eyeshield"), -1), "reorder the recovered local tile");
+        var reopened = pool(home);
+        expect(reopened.pinned().stream().map(i -> i.preset.id).toList().equals(List.of("eyeshield", "schedule")),
+                "edited exact order after another reopen");
+
+        var eyeMenu = new Dialog(home, reopened);
+        eyeMenu.openItem(new View(), 0);
+        expect(eyeMenu.closing && home.last.activity == DesktopTools.class && home.last.owner == home
+                && "home_tint".equals(home.last.panel), "Eye Comfort goes directly to existing M268 then closes the menu");
+        var rosterMenu = new Dialog(home, reopened);
+        expect(reopened.title(rosterMenu.pinned.get(1)).equals(home.getText(R.string.roster_title)),
+                "Schedule tile names the Duty Roster");
+        rosterMenu.openItem(new View(), 1);
+        var exactRoster = home.last;
+        expect(rosterMenu.closing && exactRoster.activity == PlannerActivity.class
+                && "duty_roster".equals(exactRoster.panel) && home.planner == 0,
+                "schedule route reaches exact Roster intent, never generic Planner");
+        var failed = new Dialog(home, reopened);
+        home.unavailable = true;
+        failed.openItem(new View(), 0);
+        expect(!failed.closing && home.notices == 1, "unavailable local tool retains New, no fallback");
+        home.unavailable = false;
+        expect(reopened.remove(find(reopened.pinned(), "eyeshield")), "remove exact local pin");
+        failed.openItem(new View(), 0);
+        expect(!failed.closing && home.notices == 2 && home.planner == 0 && home.last == exactRoster,
+                "stale rendered Eye tile cannot launch next position instead");
+        failed.version = HomeMenuVersion.QUICK;
+        failed.openItem(new View(), 0);
+        expect(home.notices == 2 && !failed.closing, "New path does not handle Old menu");
+        expect(home.starts == 0 && home.prefs.writes == 3, "launch and failures never write preferences");
+        System.out.println("P6 exact local tool controls: XML identity, cancel, pin/order/reopen, M268/Roster, stale/unavailable return PASS");
+    }
+}

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Compile production P6 pool and local launch wiring against isolated JVM doubles."""
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "app/src/main/java/com/android/launcher3"
+
+
+def method(source, signature):
+    begin = source.index("    " + signature)
+    return source[begin:source.index("\n    }", begin) + len("\n    }")]
+
+
+def run():
+    pool = (APP / "HomeShortcutPool.java").read_text()
+    menu = (APP / "HomeMenuDialog.java").read_text()
+    desktop = (APP / "DesktopTools.java").read_text()
+    planner = (ROOT / "app/src/main/java/org/mimikko/launcher/planner/PlannerActivity.java").read_text()
+    roster = re.search(r'private static final String DUTY_ROSTER = "[a-z_]+";', planner)
+    assert roster and "roster = getIntent().getBooleanExtra(DUTY_ROSTER, false);" in planner
+    assert "if (roster) {" in planner
+    tint = re.search(r'private static final String HOME_TINT = "[a-z_]+";', desktop)
+    assert tint and "boolean tint = getIntent().getBooleanExtra(HOME_TINT, false);" in desktop
+    assert re.search(r"if \(tint\) \{\s*tintPanel = new HomeTintSettings\(this, body\);\s*return;", desktop)
+    manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
+    attr = "{http://schemas.android.com/apk/res/android}"
+    panel = next(node for node in manifest.findall("./application/activity")
+                 if node.attrib[attr + "name"].endswith(".DesktopTools"))
+    assert panel.attrib[attr + "exported"] == "false"
+    proper = pool[pool.index("final class HomeShortcutPool"):]
+    launch = method(menu, "private void openItem(View view, int index)")
+    labels = ("roster_title", "tint_title", "launcher_settings_title", "shortcut_pool_target",
+              "shortcut_pool_add_choice", "shortcut_pool_replace_choice", "tool_unavailable",
+              "plan_title", "desktop_tools")
+    shapes = ("ic_menu_agenda", "ic_menu_view", "ic_menu_preferences", "sym_def_app_icon")
+    constants = lambda names: "".join(f"static final int {name}={i};" for i, name in enumerate(names))
+    resources = ("static class R{static class string{" + constants(labels)
+                 + "}} static class android{static class R{static class drawable{" + constants(shapes) + "}}}")
+    launcher = (Path(__file__).with_name("ShortcutLocalToolsProbe.java.in").read_text()
+                .replace("$HOME_TINT", tint[0])
+                .replace("$EYE", method(desktop, "public static void openEyeComfort(Context context)"))
+                .replace("$ROSTER_EXTRA", roster[0])
+                .replace("$ROSTER", method(planner, "public static void openRoster(Context context)"))
+                .replace("$R", resources)
+                .replace("$POOL", "static " + proper)
+                .replace("$ON_CLICK", launch))
+    with tempfile.TemporaryDirectory(prefix="mimikko-p6-local-") as folder:
+        probe = Path(folder, "ShortcutLocalToolsProbe.java")
+        probe.write_text(launcher)
+        inputs = [APP / (name + ".java") for name in
+                  ("ShortcutDraft", "ShortcutProjection", "ShortcutPresets", "ShortcutSelection")]
+        subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", folder,
+                        *map(str, inputs), str(probe)], check=True)
+        subprocess.run(["java", "-cp", folder, "com.android.launcher3.ShortcutLocalToolsProbe"], check=True)
+
+
+if __name__ == "__main__":
+    run()

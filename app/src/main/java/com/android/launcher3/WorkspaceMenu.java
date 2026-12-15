@@ -52,6 +52,7 @@ public final class WorkspaceMenu {
     private final DrawerCatalog<AppInfo> catalog;
     private final HiddenAppsUi hider;
     private final HomeShortcutPool shortcuts;
+    private final HomeOldQuickMenu oldMenu;
     private final DrawerBatchAdd batchAdd;
     private AlertDialog dialog;
     private DesktopBottomPage bottomPage;
@@ -71,6 +72,8 @@ public final class WorkspaceMenu {
         hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
         shortcuts = new HomeShortcutPool(home, this::availableApps, this::key, this::isExactLaunchable);
+        oldMenu = new HomeOldQuickMenu(home, this::availableApps, this::key, this::isExactLaunchable,
+                this::openSystemSettings);
         batchAdd = new DrawerBatchAdd(home, this::batchApps, this::isExactLaunchable,
                 () -> home.showWorkspace(true));
         WorkspaceMenu previous = current.get();
@@ -100,8 +103,7 @@ public final class WorkspaceMenu {
         HomeMenuPreferences settings = new HomeMenuPreferences(Utilities.getPrefs(tools));
         return new HomeMenuSettings(tools, () -> {}, selected ->
                 HomeMenuDialog.previewRows(selected, settings.showsLabels(),
-                        selected == HomeMenuVersion.QUICK ? owner.orderedApps() : Collections.emptyList(),
-                        owner.shortcuts));
+                        owner.oldMenu, owner.shortcuts));
     }
 
     private List<AppInfo> availableApps() {
@@ -222,7 +224,7 @@ public final class WorkspaceMenu {
 
     private void showSelected(HomeMenuGesture.Decision direction) {
         dismiss();
-        dialog = new HomeMenuDialog(home, orderedApps(), shortcuts, direction);
+        dialog = new HomeMenuDialog(home, oldMenu, shortcuts, direction);
         dialog.show();
     }
 

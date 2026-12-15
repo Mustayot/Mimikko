@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_old_menu_exchange">Replace</string>
+    <string name="desktop_old_menu_exchange_slot">Replace shortcut in slot %1$d</string>
+    <string name="desktop_old_menu_exchange_title">Replace %1$s</string>
+    <string name="desktop_old_menu_no_choices">No other compatible shortcuts are available.</string>
+    <string name="desktop_old_menu_unavailable">This shortcut is unavailable.</string>
+    <string name="desktop_old_menu_empty_slot">Unavailable shortcut</string>
+    <string name="desktop_old_menu_system">System settings</string>
+</resources>

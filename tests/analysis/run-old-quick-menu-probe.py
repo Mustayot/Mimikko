@@ -13,3 +13,26 @@ with tempfile.TemporaryDirectory(prefix="mimikko-old-menu-") as directory:
                     str(SOURCE / "OldQuickMenu.java"), str(SOURCE / "OldQuickMenuCatalog.java"), str(probe)],
                    check=True)
     subprocess.run(["java", "-cp", directory, "com.android.launcher3.OldQuickMenuProbe"], check=True)
+
+# Native Back belongs to the nested picker. The negative action never calls the
+# write-through model, and parent teardown revokes the retained picker owner.
+dialog = (SOURCE / "HomeMenuDialog.java").read_text()
+bridge = (SOURCE / "HomeOldQuickMenu.java").read_text()
+workspace = (SOURCE / "WorkspaceMenu.java").read_text()
+exchange = dialog.split("private void openOldExchange", 1)[1].split("\n    }", 1)[0]
+assert ".setNegativeButton(android.R.string.cancel, null)" in exchange
+assert "if (dialog != exchange || !oldMenuOwns(anchor)) return;" in exchange
+assert "oldMenu.exchange(offer, offer.options.get(index))" in exchange
+stop = dialog.split("protected void onStop()", 1)[1].split("\n    }", 1)[0]
+assert stop.index("exchange = null;") < stop.index("oldExchange.dismiss();")
+assert "return oldMenu.previewRows();" in dialog
+assert "owner.oldMenu, owner.shortcuts" in workspace
+assert "new HomeMenuDialog(home, oldMenu, shortcuts, direction)" in workspace
+preview = bridge.split("BaseAdapter previewRows()", 1)[1].split("\n    }", 1)[0]
+assert "setClickable(false)" in preview and "setLongClickable(false)" in preview
+assert "setOnClickListener" not in preview and "return false;" in preview
+projection = bridge.split("OldQuickMenu<AppInfo> projection()", 1)[1]
+assert "Process.myUserHandle().equals(app.user)" in projection
+assert "app.componentName.equals(app.intent.getComponent())" in projection
+assert "launchable.test" in bridge and "PlannerActivity.openRoster(home)" in bridge
+print("OldQuickMenuProbe: real dialog/preview/owner source hooks passed")

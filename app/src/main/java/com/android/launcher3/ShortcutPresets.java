@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** Unit-span app identities from L3 xml/y, with no archived art, strings or URLs. */
 final class ShortcutPresets {
-    enum Local { TASKS, DESKTOP_SETTINGS, EYE_COMFORT }
+    enum Local { TASKS, DESKTOP_SETTINGS, EYE_COMFORT, MY_ASSISTANT }
 
     static final class Preset {
         final String id;
@@ -44,6 +44,7 @@ final class ShortcutPresets {
         app(catalog, "weixin", "com.tencent.mm");
         app(catalog, "b612", "com.campmobile.snowcamera");
         local(catalog, "shouer_settings", Local.DESKTOP_SETTINGS);
+        local(catalog, "my_servant", Local.MY_ASSISTANT);
         app(catalog, "baidu", "com.baidu.searchbox");
         app(catalog, "baidu_map", "com.baidu.BaiduMap");
         app(catalog, "bengsan", "com.miHoYo.enterprise.NGHSoD,com.miHoYo.bh3.vivo,com.miHoYo.bh3.huawei,com.miHoYo.bh3.mz,com.miHoYo.bh3.mi,com.miHoYo.bh3.wdj,com.miHoYo.bh3.nearme.gamecenter,com.miHoYo.bh3.bilibili,com.tencent.tmgp.bh3,com.miHoYo.bh3.uc");

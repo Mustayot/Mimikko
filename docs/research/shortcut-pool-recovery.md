@@ -6,7 +6,7 @@ Provisional #12/#14 behavior from historical v19 (L3). Android and official 2.7.
 
 - [L3 shortcut/e](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L256-L282) loads an ordered private list of catalog IDs, using TextUtils.isEmpty to fall back to a 14-ID sequence for either absent or empty input. [Its reader](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L812-L895) resolves IDs in this sequence, not all installed applications. [Its catalog](../../archived/decoded/res/xml/y.xml) distinguishes app package aliases and named routes, and both one- and two-span items. This slice only instantiates verified unit-span entries.
 - [The capacity rule](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L118-L245) counts up to 16 occupied spans in four columns. [The edit container](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.smali#L486-L575) enters an editable mode separate from normal viewing. [Adapter mutations](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.smali#L402-L470) and [removal](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.smali#L1111-L1128) save the completed edit. The [drag callback](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer%24a.smali#L408-L453) saves only when reordering has changed data and returns to idle. The archived implementation persists IDs via [e.f](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L1095-L1160).
-- The candidate derives 54 one-span package-alias records and two local destinations: the maintained [all-tasks entry](../../app/src/main/java/org/mimikko/launcher/planner/PlannerActivity.java) and [Desktop tools](../../app/src/main/java/com/android/launcher3/DesktopTools.java) for the source schedule and launcher-settings route IDs. This does not claim M150's exact settings hierarchy. Original disabled routes do not become placeholders or external links. Installed titles and icons come from Android's visible launcher entries.
+- The candidate derives 54 one-span package-alias records and the supported local destinations below. This does not claim M150's exact settings hierarchy. Original disabled routes do not become placeholders or external links. Installed titles and icons come from Android's visible launcher entries.
 
 ## Maintained behavior and limits
 
@@ -25,8 +25,11 @@ local destination of `/eys_shield/settings`. Schedule (`schedule`) keeps
 its stored ID and original default slot; `/schedule/alltasks` reaches the
 existing Duty Roster, not the Planner start screen. Desktop Settings
 (`shouer_settings`) keeps its separate root and original picker position.
-No unavailable remote shortcuts, wide tiles, account or companion route
-are projected.
+My Assistant (`my_servant`) follows Desktop Settings in the original picker.
+The unit-span `/servant/my` item is **not** one of the fourteen defaults.
+It opens the same offline My Assistant → M123 settings as P9, not guest
+Mine or a second settings/playback implementation. No unavailable remote
+shortcuts, wide tiles, provider, wardrobe or account behavior is added.
 
 Pick Eye Comfort from **New → Edit shortcuts → Add** and confirm, or
 Cancel to keep the old menu unchanged. The tile can move or be removed
@@ -36,11 +39,23 @@ same configured order. A missing or stale tile action keeps the current
 menu and reports unavailable without a fallback. These actions share
 the actual settings, palette and roster state, not a copy in the menu.
 
+For **My Assistant**, the user can Add, Cancel, reorder or remove the
+existing local shortcut identity. A click from the current New window
+closes New and waits for the same Workspace page to regain focus. The
+handoff rechecks the pinned identity, native desktop readiness and page
+ownership before using the existing dialog. An obsolete request is
+withdrawn on pause/rebind or owner replacement. Back from settings
+returns to its Assistant dialog, then Back returns to Home. Reopening
+New preserves the saved order. As on P9, the ordinary dialog offers no
+provider or wardrobe destinations.
+
 **Evidence:** `test_shortcut_presets_catalog.py`, the existing New draft
 and native Back probes, and
 `python3 -B tests/analysis/run-shortcut-local-tools-probe.py` exercise
 source order, real stored pool choices and actual launcher/UI dispatch
-methods with host doubles. Installed Android, settings/tint persistence
+and focus-handoff methods with host doubles. They cover rapid
+replacement, a foreign window, a changed page or selection, pause or
+rebind, and unavailable presentation. M123 itself is unchanged. Installed Android, settings/tint persistence
 through this route, and paired official parity remain **NOT_RUN**.
 Use a disposable profile to confirm Add/Cancel, cold order, Eye Comfort
 Back and default Schedule routing.

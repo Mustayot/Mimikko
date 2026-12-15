@@ -6,6 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -13,7 +15,94 @@ import java.util.function.Supplier;
 import com.android.launcher3.ShortcutProjection.Item;
 
 final class ShortcutLocalToolsProbe {
-    static class View {}
+    static class View {
+        View root = this;
+        boolean shown = true, attached = true, focused = true;
+        boolean isShown() { return shown; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        View getRootView() { return root; }
+    }
+
+    static class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
+        boolean alive = true;
+        boolean isAlive() { return alive; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener handler) { listeners.add(handler); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener handler) { listeners.remove(handler); }
+        void dispatch(boolean focus) {
+            for (var listener : new ArrayList<>(listeners)) listener.onWindowFocusChanged(focus);
+        }
+    }
+
+    static final class Workspace extends View {
+        View page = new View();
+        boolean touch;
+        final ViewTreeObserver observer = new ViewTreeObserver();
+        Workspace() { focused = false; page.focused = false; }
+        int getCurrentPage() { return 0; }
+        View getChildAt(int pageIndex) { return pageIndex == 0 ? page : null; }
+        ViewTreeObserver getViewTreeObserver() { return observer; }
+        boolean isTouchActive() { return touch; }
+        void focus(boolean value) {
+            focused = value;
+            page.focused = value;
+            observer.dispatch(value);
+        }
+    }
+
+    static class AlertDialog {
+        final Window window = new Window();
+        boolean showing = true;
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+    }
+
+    static class HomeMenuDialog extends AlertDialog {}
+    static final class Window {
+        final View decor = new View();
+        View getDecorView() { return decor; }
+    }
+
+    static final class DesktopBottomPage { void dismiss() {} }
+
+    // The M123 route stays separate and unchanged. This records ownership at its entry.
+    static final class MyAssistantRoute {
+        final Launcher home;
+        final View owner;
+        MyAssistantRoute(Context context, View page) { home = (Launcher) context; owner = page; }
+        void open() {
+            if (home.assistantUnavailable) throw new IllegalStateException("ordinary UI unavailable");
+            expect(home.openAssistant == null, "previous assistant owner not retired");
+            home.openAssistant = this;
+            home.assistantOpens++;
+        }
+        void dispose() {
+            if (home.openAssistant == this) {
+                home.assistantDisposes++;
+                home.openAssistant = null;
+            }
+        }
+    }
+
+$WORKSPACE_ADAPTER
+
+    static final class WorkspaceMenu {
+        final Launcher home;
+        final MyAssistantWorkspaceEntry assistantEntry;
+        AlertDialog dialog;
+        DesktopBottomPage bottomPage;
+        ViewTreeObserver pendingWorkspaceObserver;
+        ViewTreeObserver.OnWindowFocusChangeListener pendingWorkspaceAction;
+        int workspaceActionGeneration;
+
+        WorkspaceMenu(Launcher home) {
+            this.home = home;
+            assistantEntry = new MyAssistantWorkspaceEntry(home);
+        }
+$WORKSPACE_HANDOFF
+    }
     static class Component {
         String getPackageName() { return "unbound"; }
         String getShortClassName() { return ".Main"; }
@@ -38,7 +127,16 @@ final class ShortcutLocalToolsProbe {
     }
     static class Launcher extends Context {
         final SharedPreferences prefs = new SharedPreferences();
-        int starts, notices;
+        final Workspace workspace = new Workspace();
+        final WorkspaceMenu ownerMenu = new WorkspaceMenu(this);
+        int starts, notices, assistantOpens, assistantDisposes;
+        boolean assistantUnavailable, custom, ready = true, destroyed, finishing;
+        MyAssistantRoute openAssistant;
+        Workspace getWorkspace() { return workspace; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        boolean isOnCustomContent() { return custom; }
+        boolean canOpenHomeMenu() { return ready && workspace.hasWindowFocus(); }
         boolean startActivitySafely(View view, Intent intent, AppInfo info) { starts++; return true; }
         CharSequence getText(int id) { return "label:" + id; }
         String getString(int id, Object... args) { return getText(id).toString(); }
@@ -93,7 +191,7 @@ $POOL
 
     enum HomeMenuVersion { SHORTCUT, QUICK }
 
-    static final class Dialog {
+    static final class Dialog extends HomeMenuDialog {
         HomeMenuVersion version = HomeMenuVersion.SHORTCUT;
         final Launcher home;
         final HomeShortcutPool shortcuts;
@@ -104,9 +202,15 @@ $POOL
             this.home = home;
             this.shortcuts = shortcuts;
             pinned = shortcuts.pinned();
+            home.ownerMenu.dialog = this;
         }
 
-        void dismiss() { closing = true; }
+        View tile() {
+            View tile = new View();
+            tile.root = window.decor;
+            return tile;
+        }
+        void dismiss() { closing = true; showing = false; }
 $ON_CLICK
     }
 
@@ -115,7 +219,8 @@ $ON_CLICK
     }
 
     private static HomeShortcutPool pool(Launcher home) {
-        return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false);
+        return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false,
+                home.ownerMenu::openAssistantShortcut);
     }
 
     private static Item<AppInfo> find(List<Item<AppInfo>> items, String id) {
@@ -128,6 +233,8 @@ $ON_CLICK
         expect(pool.pinned().size() == 1 && pool.pinned().get(0).preset.id.equals("schedule"),
                 "new local action is not a stock default");
         var offered = pool.picker();
+        expect(offered.options.stream().anyMatch(item -> "my_servant".equals(item.preset.id)),
+                "source-proven My Assistant missing from the actual New picker");
         var eye = find(offered.options, "eyeshield");
         expect(eye.target().equals("local:eyeshield") && eye.explicitPin().target == null
                 && pool.title(eye).equals(home.getText(R.string.tint_title)),
@@ -173,6 +280,115 @@ $ON_CLICK
         failed.openItem(new View(), 0);
         expect(home.notices == 2 && !failed.closing, "New path does not handle Old menu");
         expect(home.starts == 0 && home.prefs.writes == 3, "launch and failures never write preferences");
+        assistantJourney();
         System.out.println("P6 exact local tool controls: XML identity, cancel, pin/order/reopen, M268/Roster, stale/unavailable return PASS");
     }
+
+    private static void assistantJourney() {
+        var home = new Launcher();
+        var pool = pool(home);
+        var offer = pool.picker();
+        var mine = find(offer.options, "my_servant");
+        expect(mine.target().equals("local:my_servant") && mine.explicitPin().target == null
+                && pool.title(mine).equals(home.getText(R.string.service_grid_mine)),
+                "exact My Assistant identity and title");
+        int mineIndex = offer.options.indexOf(mine);
+        expect(mineIndex > 0 && offer.options.get(mineIndex - 1).preset.id.equals("shouer_settings"),
+                "My Assistant follows Desktop Settings in the supported source order");
+        var canceled = pool.draft(null);
+        canceled.stage(find(canceled.options, "my_servant"));
+        canceled.cancel();
+        expect(pool.finish(canceled) == ShortcutDraft.Result.NO_CHANGE && home.prefs.writes == 0,
+                "canceling a staged My Assistant selection writes nothing");
+        expect(pool.choose(offer, mine) == HomeShortcutPool.Change.SAVED, "pin local My Assistant");
+        var reopened = pool(home);
+        expect(reopened.pinned().stream().map(item -> item.preset.id).toList().equals(
+                List.of("schedule", "my_servant")), "persist exact optional order on reopen");
+        expect(ShortcutPresets.get("today_bangumi") == null && ShortcutPresets.get("shouer_broadcast") == null
+                && ShortcutPresets.get("wallpaper") == null && ShortcutPresets.get("bangumi") == null,
+                "unavailable remote shortcuts stay excluded");
+
+        var first = new Dialog(home, reopened);
+        first.openItem(first.tile(), 1);
+        expect(first.closing && home.assistantOpens == 0 && home.workspace.observer.listeners.size() == 1,
+                "New must dismiss before the native Assistant opens");
+        var firstCallback = home.ownerMenu.pendingWorkspaceAction;
+        home.workspace.focus(false);
+        expect(home.assistantOpens == 0, "no launch before Home regains focus");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 1 && home.openAssistant.owner == home.workspace.page
+                && home.workspace.observer.listeners.isEmpty(), "exact Workspace anchor after focus");
+        home.ownerMenu.closeBottomPanel();
+        firstCallback.onWindowFocusChanged(true);
+        expect(home.assistantOpens == 1 && home.assistantDisposes == 1 && home.openAssistant == null,
+                "pause/rebind cleanup retires binding and its late callback");
+
+        home.workspace.focus(false);
+        var stale = new Dialog(home, reopened);
+        var replaced = new Dialog(home, reopened);
+        stale.openItem(stale.tile(), 1);
+        expect(!stale.closing && home.workspace.observer.listeners.isEmpty(),
+                "a tile from a retired New window cannot queue anything");
+        replaced.openItem(new View(), 1);
+        expect(!replaced.closing && home.workspace.observer.listeners.isEmpty(),
+                "foreign window tile cannot queue anything");
+        replaced.openItem(replaced.tile(), 1);
+        var replacedCallback = home.ownerMenu.pendingWorkspaceAction;
+        var second = new Dialog(home, reopened);
+        second.openItem(second.tile(), 1);
+        replacedCallback.onWindowFocusChanged(true);
+        expect(home.assistantOpens == 1 && home.workspace.observer.listeners.size() == 1,
+                "rapid second request retires the previous generation");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.openAssistant.owner == home.workspace.page,
+                "the current request launches only once");
+        home.ownerMenu.closeBottomPanel();
+
+        home.workspace.focus(false);
+        var changedPage = new Dialog(home, reopened);
+        changedPage.openItem(changedPage.tile(), 1);
+        home.workspace.page = new View();
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.workspace.observer.listeners.isEmpty(),
+                "page replacement withdraws the queued route");
+
+        int beforeBlocked = home.assistantOpens;
+        for (int blocker = 0; blocker < 4; blocker++) {
+            home.workspace.focus(false);
+            var guarded = new Dialog(home, reopened);
+            guarded.openItem(guarded.tile(), 1);
+            if (blocker == 0) home.ready = false;
+            if (blocker == 1) home.custom = true;
+            if (blocker == 2) home.workspace.touch = true;
+            if (blocker == 3) home.workspace.page.attached = false;
+            home.workspace.focus(true);
+            expect(home.assistantOpens == beforeBlocked && home.openAssistant == null,
+                    "locked/Services/touch/detached owner admitted " + blocker);
+            home.ready = true;
+            home.custom = false;
+            home.workspace.touch = false;
+            home.workspace.page.attached = true;
+        }
+
+        home.workspace.focus(false);
+        var missing = new Dialog(home, reopened);
+        missing.openItem(missing.tile(), 1);
+        home.assistantUnavailable = true;
+        int notices = home.notices;
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.openAssistant == null && home.notices == notices + 1,
+                "unavailable dialog does not launch another route");
+        home.assistantUnavailable = false;
+
+        home.workspace.focus(false);
+        var retiredPin = new Dialog(home, reopened);
+        retiredPin.openItem(retiredPin.tile(), 1);
+        expect(reopened.remove(find(reopened.pinned(), "my_servant")), "remove the pending exact pin");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.openAssistant == null
+                && home.prefs.writes == 2 && home.last == null && home.starts == 0,
+                "stale pin cannot open a replacement activity or write choices");
+        System.out.println("P6 My Assistant configure/cancel/reopen, same-page focus, stale/rapid requests and cleanup PASS");
+    }
+
 }

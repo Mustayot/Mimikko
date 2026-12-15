@@ -23,6 +23,7 @@ import com.android.launcher3.allapps.AppInfoComparator;
 import com.android.launcher3.allapps.search.ClassicDrawerPinyin;
 import com.android.launcher3.compat.UserManagerCompat;
 
+import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
 import org.mimikko.launcher.companion.HomePages;
 import org.mimikko.launcher.discover.Discovery;
 
@@ -53,6 +54,7 @@ public final class WorkspaceMenu {
     private final DrawerCatalog<AppInfo> catalog;
     private final HiddenAppsUi hider;
     private final HomeShortcutPool shortcuts;
+    private final MyAssistantWorkspaceEntry assistantEntry;
     private final HomeOldQuickMenu oldMenu;
     private final DrawerBatchAdd batchAdd;
     private AlertDialog dialog;
@@ -73,7 +75,9 @@ public final class WorkspaceMenu {
         catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
         hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
-        shortcuts = new HomeShortcutPool(home, this::availableApps, this::key, this::isExactLaunchable);
+        assistantEntry = new MyAssistantWorkspaceEntry(home);
+        shortcuts = new HomeShortcutPool(home, this::availableApps, this::key,
+                this::isExactLaunchable, this::openAssistantShortcut);
         oldMenu = new HomeOldQuickMenu(home, this::availableApps, this::key, this::isExactLaunchable,
                 this::openSystemSettings);
         batchAdd = new DrawerBatchAdd(home, this::batchApps, this::isExactLaunchable,
@@ -375,19 +379,36 @@ public final class WorkspaceMenu {
 
     void closeBottomPanel() {
         cancelWorkspaceAction();
+        assistantEntry.dispose();
         DesktopBottomPage current = bottomPage;
         bottomPage = null; // No delayed exit can consume a route after losing ownership.
         if (current != null) current.dismiss();
     }
 
-    private void requestOnWorkspace(View page, BooleanSupplier action) {
+    private boolean openAssistantShortcut(View source, BooleanSupplier stillPinned) {
+        // Only a tile belonging to the currently focused New window may hand off.
+        AlertDialog active = dialog;
+        Workspace workspace = home.getWorkspace();
+        if (!(active instanceof HomeMenuDialog) || !active.isShowing()
+                || active.getWindow() == null || source == null || !source.isAttachedToWindow()
+                || !source.isShown() || !source.hasWindowFocus() || workspace.hasWindowFocus()
+                || source.getRootView() != active.getWindow().getDecorView()) {
+            return false;
+        }
+        View page = currentWorkspacePage();
+        return requestOnWorkspace(page, () -> !home.isOnCustomContent() && home.canOpenHomeMenu()
+                && !workspace.isTouchActive() && stillPinned.getAsBoolean()
+                && assistantEntry.open(page));
+    }
+
+    private boolean requestOnWorkspace(View page, BooleanSupplier action) {
         // Native dialog dismissal returns focus asynchronously. A request is scoped to the
         // same Workspace page and canceled on rebind, Home intent, or Activity pause.
         cancelWorkspaceAction();
-        if (page == null) return;
+        if (page == null) return false;
         Workspace workspace = home.getWorkspace();
         ViewTreeObserver observed = workspace.getViewTreeObserver();
-        if (!observed.isAlive()) return;
+        if (!observed.isAlive()) return false;
         int generation = workspaceActionGeneration;
         pendingWorkspaceObserver = observed;
         pendingWorkspaceAction = focused -> {
@@ -400,6 +421,7 @@ public final class WorkspaceMenu {
         };
         observed.addOnWindowFocusChangeListener(pendingWorkspaceAction);
         if (workspace.hasWindowFocus()) pendingWorkspaceAction.onWindowFocusChanged(true);
+        return true;
     }
 
     private void cancelWorkspaceAction() {

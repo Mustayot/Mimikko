@@ -7,6 +7,8 @@ import jp.live2d.motion.d;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.lang.reflect.Proxy;
+import java.nio.FloatBuffer;
+import java.nio.ShortBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,15 +36,18 @@ public final class RuntimeSmoke {
             out.writeByte(15); out.writeByte(1); out.writeByte(70); // one mesh
             out.writeByte(50); out.writeByte(1); out.writeBytes("T");
             out.writeByte(0); // no parent
-            out.writeByte(66); out.writeByte(15); out.writeByte(0); // constant pivot
+            out.writeByte(66); out.writeByte(15); out.writeByte(1); // one animated pivot
+            out.writeByte(67); out.writeByte(60); out.writeByte(1); out.writeBytes("X");
+            out.writeInt(2);
+            out.writeByte(27); out.writeByte(2); out.writeFloat(0); out.writeFloat(1);
             out.writeInt(0);
-            out.writeByte(1); out.writeInt(0);
-            out.writeByte(1); out.writeFloat(1);
+            out.writeByte(2); out.writeInt(0); out.writeInt(0);
+            out.writeByte(2); out.writeFloat(1); out.writeFloat(1);
             out.writeInt(0); out.writeInt(3); out.writeInt(1); // slot, vertices, triangles
             out.writeByte(16); out.writeByte(3);
             out.writeInt(0); out.writeInt(1); out.writeInt(2);
-            out.writeByte(15); out.writeByte(1);
-            for (float scale : new float[] {64, 1}) {
+            out.writeByte(15); out.writeByte(2);
+            for (float scale : new float[] {64, 32, 1}) {
                 out.writeByte(27); out.writeByte(6);
                 for (float n : new float[] {0, 0, scale, 0, 0, scale}) out.writeFloat(n);
             }
@@ -51,6 +56,24 @@ public final class RuntimeSmoke {
             out.writeInt(0x88888888);
         }
         return bytes.toByteArray();
+    }
+
+    private static void emit(String name, Object[] values) {
+        StringBuilder call = new StringBuilder("GL ").append(name);
+        for (Object item : values) {
+            if (item instanceof FloatBuffer) {
+                FloatBuffer data = (FloatBuffer) item;
+                for (int i = 0; i < 6; i++) call.append(' ').append(data.get(i));
+            } else if (item instanceof ShortBuffer) {
+                ShortBuffer indices = (ShortBuffer) item;
+                for (int i = 0; i < 3; i++) call.append(' ').append(indices.get(i));
+            } else if (item instanceof int[]) {
+                call.append(' ').append(((int[]) item)[0]);
+            } else {
+                call.append(' ').append(item);
+            }
+        }
+        System.out.println(call);
     }
 
     public static void main(String[] args) throws Exception {
@@ -67,6 +90,7 @@ public final class RuntimeSmoke {
         GL10 gl = (GL10) Proxy.newProxyInstance(RuntimeSmoke.class.getClassLoader(),
                 new Class<?>[] {GL10.class}, (receiver, method, values) -> {
                     trace.add(method.getName());
+                    if (Arrays.asList(args).contains("--trace")) emit(method.getName(), values);
                     if (method.getName().equals("glDrawElements")) {
                         check(values[0].equals(GL10.GL_TRIANGLES) && values[1].equals(3), "draw");
                     }
@@ -90,6 +114,8 @@ public final class RuntimeSmoke {
             check(Math.abs(model.mG("Y") - (0.9f - 0.1f * frame)) < 0.001, "body Y");
             check(model.mG("MOUTH") == (frame == 1 ? 1 : 0), "lip");
             model.update();
+            check(Math.abs(model.qT(model.mK("T"))[2] - (64 - 3.2f * (frame + 1))) < .001f,
+                    "motion did not deform geometry");
             model.aLi();
         }
         bvl.di(1160);

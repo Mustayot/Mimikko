@@ -21,6 +21,8 @@ def expected = '9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e
 if (MessageDigest.getInstance('SHA-256').digest(webp).encodeHex().toString() != expected) {
     throw new GradleException('Unexpected original M266 animation output.')
 }
+apply from: rootProject.file('experiments/servant-proxy/stage-action-rail.gradle')
+
 // Isolate the entire Android build, including merged manifest, intermediates and APK.
 // Gradle reapplies the ordinary app/build convention on a later non-opt-in invocation.
 def localBuild = new File(repo, 'build/private-servant-proxy-preview')

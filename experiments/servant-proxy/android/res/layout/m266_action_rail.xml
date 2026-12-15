@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <!-- The original character canvas is not filled until a compatible renderer is available. -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="16dp"
+        android:text="@string/floating_servant_missing_renderer" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end|bottom"
+        android:layout_marginBottom="24dp"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/m266_rail_mine"
+            style="@style/M266RailItem"
+            android:drawableTop="@drawable/m266_rail_mine"
+            android:text="@string/m266_rail_mine_label" />
+
+        <TextView
+            android:id="@+id/m266_rail_bangumi"
+            style="@style/M266RailItem"
+            android:drawableTop="@drawable/m266_rail_bangumi"
+            android:text="@string/m266_rail_bangumi_label" />
+
+        <TextView
+            android:id="@+id/m266_rail_schedule"
+            style="@style/M266RailItem"
+            android:drawableTop="@drawable/m266_rail_schedule"
+            android:text="@string/m266_rail_schedule_label" />
+
+        <TextView
+            android:id="@+id/m266_rail_exit"
+            style="@style/M266RailItem"
+            android:drawableTop="@drawable/m266_rail_exit"
+            android:text="@string/floating_servant_exit" />
+    </LinearLayout>
+</FrameLayout>

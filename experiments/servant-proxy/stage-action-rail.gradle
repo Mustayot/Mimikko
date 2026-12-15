@@ -1,0 +1,35 @@
+// This script is reached only after the existing private offline M266 build and asset guards.
+import java.security.MessageDigest
+
+def repo = rootProject.projectDir.canonicalFile
+def generated = new File(repo, 'build/private-servant-proxy-preview/generated/m266-action-rail/res')
+def references = [
+        'drawable/m266_rail_background.xml': ['drawable/bs.xml', 389, 'c8193533b121dce7109aaabee416391777eab88e1611d032496cc3b0440f6ba6'],
+        'drawable/m266_rail_mine.xml': ['drawable/la.xml', 1099, '9de8943c74fd9bf5b00c61fd1d3f2943b46800ae64979e6d812e9dfefadfc240'],
+        'drawable/m266_rail_bangumi.xml': ['drawable/l8.xml', 1111, '3b73c02f710407ca252d08598db4f1232815222bfd2b34ab30bff7e98994e139'],
+        'drawable/m266_rail_schedule.xml': ['drawable/l_.xml', 1367, 'b30d27ef0851f4a3b4a5cb9a60182e38f2cf978c302ae4c29317ca58b0293498'],
+        'drawable/m266_rail_exit.xml': ['drawable/l9.xml', 711, '50377be3de491c5a4e2582f532f6bbebf6b383900b5ad8ee8bd45ce756eb0842'],
+        'anim/m266_rail_open_enter.xml': ['anim/am.xml', 426, '7b9f1efc4de1a3087807765ae1774a630d8a6ec528746c4178413eb641637613'],
+        'anim/m266_rail_open_exit.xml': ['anim/an.xml', 336, '2ce80d6df216c33835efb645e9dddf97adac2b87a26d098b2c8c762ca82f516a'],
+        'anim/m266_rail_close_enter.xml': ['anim/ak.xml', 367, '58a88d5f6b09a0649b2dae1de9427ab9f6969feedd27d4ebe4522fb74aa50ae5'],
+        'anim/m266_rail_close_exit.xml': ['anim/al.xml', 426, 'e047c53dbbb6fb0bfe80a41708265ff0544ad7714c8e45e3dcc204b7056de42e'],
+]
+def verified = [:]
+references.each { target, pin ->
+    def source = new File(repo, 'archived/decoded/res/' + pin[0])
+    def output = new File(generated, target)
+    if (!source.isFile() || source.absoluteFile != source.canonicalFile || source.length() != pin[1]
+            || output.canonicalFile != output) {
+        throw new GradleException('Missing or redirected private servant action-rail resource.')
+    }
+    byte[] bytes = source.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != pin[2]) {
+        throw new GradleException('Unexpected private servant action-rail resource.')
+    }
+    verified[output] = bytes
+}
+verified.each { output, bytes ->
+    output.parentFile.mkdirs()
+    output.bytes = bytes
+}
+android.sourceSets.debug.res.srcDir(generated)

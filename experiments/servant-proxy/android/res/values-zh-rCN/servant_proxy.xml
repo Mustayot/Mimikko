@@ -3,4 +3,7 @@
     <string name="floating_servant_my_unavailable">我的助手（未恢复）</string>
     <string name="floating_servant_bangumi_unavailable">番剧（未恢复）</string>
     <string name="floating_servant_exit">退出</string>
+    <string name="m266_rail_mine_label">助手</string>
+    <string name="m266_rail_bangumi_label">追番</string>
+    <string name="m266_rail_schedule_label">执勤表</string>
 </resources>

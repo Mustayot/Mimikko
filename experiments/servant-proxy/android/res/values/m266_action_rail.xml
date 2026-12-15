@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="M266RailItem">
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingStart">5dp</item>
+        <item name="android:drawablePadding">-8dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textAlignment">center</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:background">@drawable/m266_rail_background</item>
+    </style>
+
+    <style name="M266RailPageTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+    </style>
+
+    <color name="m266_rail_mine">#ffff8194</color>
+    <color name="m266_rail_bangumi">#ffffb22f</color>
+    <color name="m266_rail_schedule">#ffa68cf2</color>
+    <color name="m266_rail_exit">#ff7ed321</color>
+</resources>

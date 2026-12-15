@@ -3,6 +3,7 @@
         <activity
             android:name="org.mimikko.launcher.proxy.ServantProxyActivity"
             android:exported="false"
+            android:theme="@style/M266RailPageTheme"
             android:label="@string/floating_servant_page" />
     </application>
 </manifest>

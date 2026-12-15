@@ -1,0 +1,50 @@
+package org.mimikko.launcher.proxy;
+
+import android.os.Build;
+import android.widget.TextView;
+import java.util.Arrays;
+
+import com.android.launcher3.R;
+import org.mimikko.launcher.planner.PlannerActivity;
+
+public final class M266ActionRailProbe {
+    private static int result;
+
+    private static void check(boolean ok, String message) {
+        result++;
+        if (!ok) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        for (int version : new int[]{28, 35}) {
+            Build.VERSION.SDK_INT = version;
+            ServantProxyActivity activity = new ServantProxyActivity();
+            activity.onCreate(null);
+            check(activity.layout == R.layout.m266_action_rail, "wrong route layout");
+            TextView mine = activity.findViewById(R.id.m266_rail_mine);
+            TextView bangumi = activity.findViewById(R.id.m266_rail_bangumi);
+            TextView schedule = activity.findViewById(R.id.m266_rail_schedule);
+            TextView exit = activity.findViewById(R.id.m266_rail_exit);
+            check(!mine.enabled && !bangumi.enabled && !mine.focusable && !bangumi.focusable
+                    && mine.click == null && bangumi.click == null, "invented destination");
+            check(schedule.enabled && schedule.focusable && exit.enabled && exit.focusable,
+                    "real route lost keyboard/accessibility navigation");
+            check(Arrays.equals(schedule.tint.colors,
+                    new int[]{R.color.m266_rail_schedule - 0x141e00, R.color.m266_rail_schedule}),
+                    "original pressed color has drifted");
+            int visits = PlannerActivity.visits;
+            mine.performClick();
+            bangumi.performClick();
+            check(visits == PlannerActivity.visits && activity.finishes == 0, "disabled route acted");
+            schedule.performClick();
+            check(visits + 1 == PlannerActivity.visits && PlannerActivity.owner == activity
+                    && activity.finishes == 0, "Schedule did not open the existing all-tasks route");
+            exit.performClick();
+            check(activity.finishes == 1, "Exit did not finish exactly once");
+            check(activity.transitions.equals(version >= 34
+                    ? Arrays.asList("0:30/31", "1:32/33")
+                    : Arrays.asList("legacy:30/31", "legacy:32/33")), "wrong transition path");
+        }
+        System.out.println(result + " Android-signature assertions passed");
+    }
+}

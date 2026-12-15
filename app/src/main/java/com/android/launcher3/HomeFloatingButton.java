@@ -3,6 +3,7 @@ package com.android.launcher3;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -16,10 +17,13 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
+import android.view.WindowManager;
 import android.view.animation.PathInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+
+import org.mimikko.launcher.companion.CompanionVoicePreference;
 
 import java.io.IOException;
 import java.util.Arrays;
@@ -41,6 +45,15 @@ final class HomeFloatingButton extends FrameLayout {
     private final Button label;
     private final ImageView servant;
     private final Animatable servantPlayback;
+    private final Drawable idleArt;
+    private final SharedPreferences companionVoice;
+    private FloatingProxyMode proxyMode;
+    private AlertDialog proxyMenu;
+    private boolean proxyIdlePending;
+    private final SharedPreferences.OnSharedPreferenceChangeListener onCompanionVoiceChanged =
+            (prefs, key) -> {
+                if (CompanionVoicePreference.affectsMaster(key)) refreshProxy();
+            };
     private boolean aggregatedVisible;
     private final int size;
     private final int edge;
@@ -64,11 +77,12 @@ final class HomeFloatingButton extends FrameLayout {
     private float downY;
     private ValueAnimator snap;
 
-    private final Runnable fade = () -> animate().alpha(.6f).setDuration(200).start();
+    private final Runnable fade = this::fadeIdle;
     private final Runnable hold = () -> {
         if (!tracking || dragging) return;
         release();
         performLongClick();
+        requestProxyIdle();
     };
 
     HomeFloatingButton(Launcher home, FrameLayout frame) {
@@ -110,15 +124,24 @@ final class HomeFloatingButton extends FrameLayout {
             label.setText("");
             addView(servant, new LayoutParams(ball, ball, Gravity.TOP | Gravity.START));
             servantPlayback = (Animatable) mini;
-            setContentDescription(home.getString(R.string.floating_servant_page));
+            idleArt = mini;
+            companionVoice = CompanionVoicePreference.open(home);
+            proxyMode = readProxyMode(prefs);
+            refreshProxy();
         } else {
             servant = null;
             servantPlayback = null;
+            idleArt = null;
+            companionVoice = null;
         }
         // Keep the installed default tools entry, and route the original-art mode separately.
         setOnClickListener(v -> {
             if (bounds == null || snap != null) return;
             if (servant != null) {
+                if (proxyMode == FloatingProxyMode.MUTE) {
+                    CompanionVoicePreference.toggle(companionVoice);
+                    return;
+                }
                 try {
                     home.startActivity(new Intent().setClassName(home,
                             "org.mimikko.launcher.proxy.ServantProxyActivity"));
@@ -131,9 +154,73 @@ final class HomeFloatingButton extends FrameLayout {
         });
         setOnLongClickListener(v -> {
             if (bounds == null || snap != null || tracking) return false;
+            if (servant != null) return showProxyMenu(home);
             settle(!savedRight);
             return true;
         });
+    }
+
+    private static FloatingProxyMode readProxyMode(SharedPreferences prefs) {
+        try {
+            return FloatingProxyMode.saved(prefs.getInt(FloatingProxyMode.KEY, 0));
+        } catch (ClassCastException obsoletePreference) {
+            return FloatingProxyMode.SERVANT;
+        }
+    }
+
+    private boolean showProxyMenu(Launcher home) {
+        if (!isAttachedToWindow() || !hasWindowFocus() || proxyMenu != null) return false;
+        final FloatingProxyMode[] available = {FloatingProxyMode.SERVANT, FloatingProxyMode.MUTE};
+        // Only list the original proxy actions backed by an implemented Home behavior.
+        CharSequence[] choices = {home.getString(R.string.floating_proxy_assistant),
+                home.getString(R.string.floating_proxy_mute)};
+        AlertDialog menu = new AlertDialog.Builder(home)
+                .setSingleChoiceItems(choices, proxyMode == FloatingProxyMode.MUTE ? 1 : 0,
+                        (source, row) -> {
+                            if (proxyMenu != source || !isAttachedToWindow()) return;
+                            FloatingProxyMode chosen = available[row];
+                            if (chosen != proxyMode) {
+                                proxyMode = chosen;
+                                prefs.edit().putInt(FloatingProxyMode.KEY, proxyMode.proxyId).apply();
+                                refreshProxy();
+                            }
+                            source.dismiss();
+                        })
+                .create();
+        proxyMenu = menu;
+        menu.setOnDismissListener(source -> {
+            if (proxyMenu != source) return;
+            proxyMenu = null;
+            resumeProxyIdle();
+        });
+        try {
+            menu.show();
+            removeCallbacks(fade);
+            requestProxyIdle();
+            return true;
+        } catch (WindowManager.BadTokenException noWindow) {
+            proxyMenu = null;
+            requestProxyIdle();
+            return false;
+        }
+    }
+
+    private void refreshProxy() {
+        if (servant == null) return;
+        if (proxyMode == FloatingProxyMode.MUTE) {
+            stopServantPlayback();
+            boolean muted = CompanionVoicePreference.isMuted(companionVoice);
+            servant.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            servant.setImageResource(muted ? R.drawable.floating_proxy_voice_off
+                    : R.drawable.floating_proxy_voice_on);
+            setContentDescription(getContext().getString(muted ? R.string.floating_proxy_unmute
+                    : R.string.floating_proxy_mute));
+        } else {
+            servant.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            if (servant.getDrawable() != idleArt) servant.setImageDrawable(idleArt);
+            setContentDescription(getContext().getString(R.string.floating_servant_page));
+            updateServantPlayback();
+        }
     }
 
     private static Drawable localServant(Launcher home) {
@@ -157,7 +244,8 @@ final class HomeFloatingButton extends FrameLayout {
 
     private void updateServantPlayback() {
         if (servantPlayback == null) return;
-        if (aggregatedVisible && bounds != null && isShown() && getWindowVisibility() == VISIBLE
+        if (proxyMode == FloatingProxyMode.SERVANT && aggregatedVisible && bounds != null
+                && isShown() && getWindowVisibility() == VISIBLE
                 && isAttachedToWindow() && hasWindowFocus()) {
             if (!servantPlayback.isRunning()) servantPlayback.start();
         } else {
@@ -169,18 +257,27 @@ final class HomeFloatingButton extends FrameLayout {
         super.onVisibilityAggregated(visible);
         aggregatedVisible = visible;
         updateServantPlayback();
+        resumeProxyIdle();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) updateServantPlayback();
-        else stopServantPlayback();
+        if (focused) {
+            updateServantPlayback();
+            resumeProxyIdle();
+        } else {
+            stopServantPlayback();
+        }
     }
 
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (visibility == VISIBLE) updateServantPlayback();
-        else stopServantPlayback();
+        if (visibility == VISIBLE) {
+            updateServantPlayback();
+            resumeProxyIdle();
+        } else {
+            stopServantPlayback();
+        }
     }
 
     void update(boolean available) {
@@ -299,12 +396,42 @@ final class HomeFloatingButton extends FrameLayout {
         setAlpha(1f);
     }
 
+    private boolean eligibleProxyIdle() {
+        return bounds != null && proxyMenu == null && !tracking && snap == null
+                && aggregatedVisible && isShown() && getWindowVisibility() == VISIBLE
+                && isAttachedToWindow() && hasWindowFocus();
+    }
+
+    private void requestProxyIdle() {
+        if (servant == null) return;
+        proxyIdlePending = true;
+        resumeProxyIdle();
+    }
+
+    private void resumeProxyIdle() {
+        if (!proxyIdlePending || !eligibleProxyIdle()) return;
+        proxyIdlePending = false;
+        idle();
+    }
+
+    private void fadeIdle() {
+        if (servant != null && !eligibleProxyIdle()) {
+            // A valid timer may expire while a dialog, focus loss, or visibility blocks Home.
+            if (bounds != null && !tracking && snap == null && isAttachedToWindow()) {
+                proxyIdlePending = true;
+            }
+            return;
+        }
+        animate().alpha(.6f).setDuration(200).start();
+    }
+
     private void idle() {
         removeCallbacks(fade);
         postDelayed(fade, 2000);
     }
 
     private void stop() {
+        proxyIdlePending = false;
         removeCallbacks(fade);
         animate().cancel();
         release();
@@ -316,6 +443,10 @@ final class HomeFloatingButton extends FrameLayout {
     }
 
     private void hide() {
+        proxyIdlePending = false;
+        AlertDialog menu = proxyMenu;
+        proxyMenu = null; // A dismissal queued by an old Home must not restart either mode.
+        if (menu != null) menu.dismiss();
         if (bounds == null) return;
         stop();
         bounds = null;
@@ -333,14 +464,22 @@ final class HomeFloatingButton extends FrameLayout {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         appearance.registerOnSharedPreferenceChangeListener(onAppearanceChanged);
+        if (companionVoice != null) {
+            companionVoice.registerOnSharedPreferenceChangeListener(onCompanionVoiceChanged);
+            refreshProxy();
+        }
         applyAppearance();
         updateServantPlayback();
     }
 
     @Override protected void onDetachedFromWindow() {
         aggregatedVisible = false;
+        proxyIdlePending = false;
         stopServantPlayback();
         appearance.unregisterOnSharedPreferenceChangeListener(onAppearanceChanged);
+        if (companionVoice != null) {
+            companionVoice.unregisterOnSharedPreferenceChangeListener(onCompanionVoiceChanged);
+        }
         hide();
         super.onDetachedFromWindow();
     }

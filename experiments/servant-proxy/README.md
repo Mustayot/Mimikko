@@ -76,3 +76,23 @@ unavailable. If the private activity is missing or disabled, the existing
 Desktop tools action still works. This local activity does not invent a substitute full-size
 character. Android execution, full original page layout, mode-dependent
 miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
+
+## Local proxy selection and master voice
+
+[PROVISIONAL L3] [FloatBallView's hold handler](../../reference/source/com/mimikko/mimikkoui/float_ball/ball/FloatBallView.java#L323)
+opens the mode menu, and [the manager](../../reference/source/com/mimikko/mimikkoui/float_ball/d.java)
+chooses and persists the proxy ID. The maintained local build exposes the two
+implemented modes: Assistant (0) and one-tap mute (2). Long press selects the
+proxy without executing it; the choice survives Home recreation. Tap on the
+voice proxy toggles the [ServantMuteProxy](../../archived/decoded/smali_classes3/def/axv.smali#L190)
+master voice preference, never media/system volume and never the separate
+interaction-voice choice. The Home switch and the optional proxy reflect each
+other. Switching to voice stops idle animation; switching to Assistant restores
+it only while the window is eligible for playback. Default non-opt-in tap,
+hold and positioning remain unchanged.
+
+The local build verifies and stages only the two original state vectors
+`fv.xml` and `fw.xml` (L3 resource IDs 0x7f0801a5 and 0x7f0801a6); no copy of
+artwork enters source control. Screenshot and memory proxies, the full original
+menu presentation, actual Android playback and original character remain
+unverified/unimplemented. No cross-app overlay or capture permission is added.

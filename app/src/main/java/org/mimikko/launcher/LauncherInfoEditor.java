@@ -47,16 +47,24 @@ public final class LauncherInfoEditor extends AlertDialog {
         button.setText(R.string.launcher_info);
         button.setOnClickListener(v -> {
             // Re-read on every open. The owner may stay up through multiple edits.
-            LauncherInfo snapshot = LauncherInfo.read(preferences, Year.now().getValue());
-            if (snapshot == null) {
+            AlertDialog editor = open(context, worker);
+            if (editor == null) {
                 Toast.makeText(context, R.string.launcher_info_stale, Toast.LENGTH_LONG).show();
                 return;
             }
-            LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
             owner.setOnDismissListener(d -> editor.dismiss());
-            editor.open();
         });
         controls.addView(button);
+    }
+
+    /** Caller owns dismissal. Missing or invalid profiles are not created by opening the editor. */
+    public static AlertDialog open(Context context, Executor worker) {
+        SharedPreferences preferences = context.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE);
+        LauncherInfo snapshot = LauncherInfo.read(preferences, Year.now().getValue());
+        if (snapshot == null) return null;
+        LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
+        editor.open();
+        return editor;
     }
 
     private LauncherInfoEditor(Context context, SharedPreferences preferences, Executor worker,
@@ -107,9 +115,13 @@ public final class LauncherInfoEditor extends AlertDialog {
                 (dialog, which) -> { });
         setButton(BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
                 (dialog, which) -> { });
-        setOnDismissListener(d -> {
-            if (prompt != null) prompt.dismiss();
-        });
+    }
+
+    @Override protected void onStop() {
+        // The parent may install its own dismissal listener on the P9 route.
+        if (prompt != null) prompt.dismiss();
+        prompt = null;
+        super.onStop();
     }
 
     private void open() {

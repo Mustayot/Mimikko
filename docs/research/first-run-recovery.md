@@ -2,6 +2,35 @@
 
 **PROVISIONAL, #40.** [Candidate code](https://github.com/Mustayot/Mimikko/commit/c57233dcebf5e213a3f68f2cccb3a731ecabaa2e) from [main and L3 inputs](https://github.com/Mustayot/Mimikko/commit/e8415ece36cccf7006cf4d06e2c6dd4bf061cc95). No #7, #31 or #40 closure. L1 official 2.7.6 behavior UNKNOWN. The [name resource](#initial-name) now has direct static evidence. L1, patched v19 and candidate Android execution NOT_RUN; paired fidelity BLOCKED. See [pins](classic-reference.md#reference-pins) and [P40 pending differences](classic-reference.md#exception-register). Read the earlier [setup comparison](core-screen-parity.md#entry-and-re-entry) as a snapshot, not the current route.
 
+## Classic integration checkpoint
+
+**PROVISIONAL M46/M56, M143.0–7, M144 and M188; #7/#40/#14.** Base
+`0f89c96a`, companion contract `dbcb1e1e`. The replay matrix below records an
+earlier build. The isolated profile adds these cases; it is not a release.
+
+```sh
+./gradlew --offline --no-build-cache --no-configuration-cache --dependency-verification strict -PlocalClassic=true :app:assembleDebug
+```
+
+Use a provisioned [Home build](../../app/README.md#clean-build). Only the exact
+offline debug command can stage the checked local inputs. Keep
+`build/private-classic/` private. Do not combine with the fixture, settings-only
+or servant-proxy switches. A missing or changed input is a build error.
+The ordinary build has no star scene or historical paragraphs.
+
+| Replay | Source and expected effect | Outstanding |
+| --- | --- | --- |
+| Fresh icon/Home, Next, Back, Next, wait 5 s, finish | [L3 StarLayout](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout.java), [wave constants](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout$1.smali), [is](../../archived/decoded/res/layout/is.xml), awq.aw, awn. [GuideSky](../../app/src/main/java/org/mimikko/launcher/GuideSky.java) fades in the backdrop; leaving Welcome zooms and starts seven trails then six more. Back to Welcome or Last reverses the zoom and cancels any delayed wave. | Compare first visible frame, cropping, sound, timing and the extra offline escape. |
+| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) uses the pinned agreement body as inert paragraphs; no WebView, navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
+| Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Requires the Launcher saved-state and P9 wiring from the desktop lane. Force-stop is not a recreation. |
+| M144 missing, failure, retry, offline exit, late result, cold return | [Adapter](../../app/src/main/java/org/mimikko/launcher/ClassicSource.java) binds one cancellable request to Home's process-local generation. Only the same current loaded binding may write version 6. Retry and destruction invalidate old ownership. Enter checks again. | No qualified original runtime in this checkpoint. No original playback or success inferred. |
+
+[verified] JDK 21, `javac --release 8` and JUnit 4.13.2:
+GuideDraftTest, GuidePresenterTest, GuidePreparationTest and GuideWelcomeTest
+passed 19 tests. The wrong-branch controls reject a reconstructed final timer
+and an invalid civil date. Android execution, cold reopen, native visual
+comparison, L1 parity and independent combined review NOT_RUN.
+
 ## Replay matrix
 
 Use [separate reference passes](../development/build-and-test.md#isolated-reference-passes) with a synthetic profile, fixed date (2024-02-29), offline, portrait zh-CN, no account. Start with a disposable API 28 x86 image supporting 32-bit applications and a known working fallback Home. Repeat candidate on API 29+ (role) and API 35 (insets, gesture Back), en and rotated layouts. Restore clean state between tracks, not between steps of one journey. Capture timestamps, focus, frames, final role, writes and cold state privately. Do not infer timing tolerances before repeated L1 measurements.

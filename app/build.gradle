@@ -36,7 +36,17 @@ if (previewProperties.containsKey('localServantProxy')
     throw new GradleException('Local servant proxy must be built separately from other local variants.')
 }
 
-if (previewProperties.containsKey('localSettingsArt')) {
+if (previewProperties.containsKey('localClassic')) {
+    // This is an independent local profile, never a way to combine fixture/proxy builds.
+    if (['deviceFixture', 'localSettingsArt', 'localServantProxy', 'servantProxyIdle'].any {
+        previewProperties.containsKey(it)
+    }) {
+        throw new GradleException('The classic profile must be used alone.')
+    }
+    apply from: 'local-settings-art.gradle'
+    apply from: 'local-layout-art.gradle'
+    apply from: 'local-classic.gradle'
+} else if (previewProperties.containsKey('localSettingsArt')) {
     apply from: 'local-settings-art.gradle'
     apply from: 'local-layout-art.gradle'
 }

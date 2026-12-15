@@ -3,7 +3,8 @@ import java.nio.file.Files
 import java.security.MessageDigest
 
 def start = gradle.startParameter
-if (start.projectProperties['localSettingsArt'] != 'true' ||
+def classic = start.projectProperties.containsKey('localClassic')
+if (start.projectProperties[classic ? 'localClassic' : 'localSettingsArt'] != 'true' ||
         start.taskNames != [':app:assembleDebug'] || !start.offline || start.buildCacheEnabled ||
         start.configurationCacheRequested || System.getenv('CI') != null ||
         System.getenv('GITHUB_ACTIONS') != null) {
@@ -81,7 +82,11 @@ def selector = dockXml('drawable/cd.xml', '4d73e6f8f4f66afe1fbbeb3b4c871299947ae
         .replace('@drawable/m9"', '@drawable/launcher_dock_unchecked"')
 
 // Never write to app/src, the standard APK directory or a shared resource cache.
-def localBuild = rootProject.file('build/private-settings-preview')
+def localBuild = rootProject.file(classic ? 'build/private-classic' : 'build/private-settings-preview')
+if (localBuild.canonicalFile != localBuild.absoluteFile ||
+        new File(localBuild, 'local-inputs').canonicalFile != new File(localBuild, 'local-inputs').absoluteFile) {
+    throw new GradleException('The local comparison output cannot use a redirected directory.')
+}
 layout.buildDirectory.set(localBuild)
 def parent = new File(localBuild, 'local-inputs')
 Files.createDirectories(parent.toPath())

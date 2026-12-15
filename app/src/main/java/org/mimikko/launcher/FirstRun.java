@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -62,16 +63,41 @@ public final class FirstRun {
     private EditText name;
     private Toast emptyNameToast;
     private ValueAnimator transition;
-    private final Preparation.Source source = Preparation.MISSING;
+    private static final String DRAFT = "org.mimikko.launcher.guide";
+    private final ClassicSource source;
+    private GuideSky sky;
+    private String draftName;
+    private boolean returning;
     private Preparation attempt;
     private int preparationImageIndex;
     private boolean started;
     private boolean revealing;
 
     public FirstRun(Activity home) {
+        this(home, null);
+    }
+
+    public FirstRun(Activity home, Bundle saved) {
         this.home = home;
+        source = new ClassicSource(home);
         profile = new GuideProfile(home.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE));
         guide = new GuidePresenter(new GregorianCalendar(), home.getString(R.string.guide_initial_name));
+        Bundle draft = saved == null ? null : saved.getBundle(DRAFT);
+        if (draft != null && guide.restore(draft.getIntArray("state"), draft.getString("name"))) {
+            returning = true;
+            draftName = draft.getString("editing");
+        }
+    }
+
+    public void saveState(Bundle out) {
+        if (dialog == null || attempt != null) return;
+        int[] state = guide.draft();
+        if (state == null) return;
+        Bundle draft = new Bundle();
+        draft.putIntArray("state", state);
+        draft.putString("name", guide.name());
+        if (name != null) draft.putString("editing", name.getText().toString());
+        out.putBundle(DRAFT, draft);
     }
 
     public void resume() {
@@ -85,13 +111,24 @@ public final class FirstRun {
         };
         dialog.setCanceledOnTouchOutside(false);
         Context theme = dialog.getContext();
+        FrameLayout surface = new FrameLayout(theme);
+        boolean original = theme.getResources().getBoolean(R.bool.shell_original_scene);
+        if (entry == GuidePresenter.Entry.GUIDE && original) sky = new GuideSky(surface);
         LinearLayout root = column(theme);
+        surface.addView(root, MATCH_PARENT, MATCH_PARENT);
         root.setFitsSystemWindows(true);
         pager = new FrameLayout(theme);
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         // A missing agreement or model must never lock a user out of their default launcher.
-        root.addView(button(theme, R.string.guide_offline, this::dispose));
-        dialog.setContentView(root);
+        Button offline = button(theme, R.string.guide_offline, this::dispose);
+        if (original) {
+            offline.setBackgroundColor(Color.TRANSPARENT);
+            offline.setTextColor(Color.WHITE);
+            offline.setAllCaps(false);
+            focusFeedback(offline);
+        }
+        root.addView(offline);
+        dialog.setContentView(surface);
         Window window = dialog.getWindow();
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
@@ -100,8 +137,12 @@ public final class FirstRun {
             window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::previous);
         }
-        if (entry == GuidePresenter.Entry.GUIDE) showPage(0);
-        else prepare();
+        if (entry == GuidePresenter.Entry.GUIDE) {
+            if (returning && guide.page() == GuidePresenter.Page.CONFIRM) {
+                guide.select(HomeChoice.held(home));
+            }
+            showPage(0);
+        } else prepare();
     }
 
     /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */
@@ -118,6 +159,8 @@ public final class FirstRun {
     public void dispose() {
         guide.dispose();
         cancelEmptyNameToast();
+        closeSky();
+        source.close();
         callbacks.removeCallbacksAndMessages(null);
         if (transition != null) transition.cancel();
         if (attempt != null) attempt.detach();
@@ -127,6 +170,11 @@ public final class FirstRun {
         next = null;
         name = null;
         transition = null;
+    }
+
+    private void closeSky() {
+        if (sky != null) sky.close();
+        sky = null;
     }
 
     private boolean busy() {
@@ -176,6 +224,7 @@ public final class FirstRun {
     private void showPage(int direction) {
         long now = SystemClock.uptimeMillis();
         intro.onPage(guide.page(), now);
+        if (sky != null) sky.page(guide.page());
         Context theme = dialog.getContext();
         LinearLayout body = column(theme);
         if (name != null) {
@@ -206,7 +255,8 @@ public final class FirstRun {
                 name.setSingleLine(true);
                 name.setFilters(new android.text.InputFilter[]{
                         new android.text.InputFilter.LengthFilter(GuidePresenter.NAME_LIMIT)});
-                name.setText(GuidePresenter.fieldValue(guide.name()));
+                name.setText(GuidePresenter.fieldValue(draftName == null ? guide.name() : draftName));
+                draftName = null;
                 // awo.setUserVisibleHint uses the trimmed length of the filtered field.
                 name.setSelection(name.getText().toString().trim().length());
                 if (Build.VERSION.SDK_INT >= 29) {
@@ -352,9 +402,15 @@ public final class FirstRun {
     }
 
     private void prepare() {
+        closeSky();
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();
         attempt = new Preparation(source, profile::recordPackage, () -> showPreparation(recheck));
+        // A fast missing result goes straight to Retry, not a fictional unpacking animation.
+        Preparation pending = attempt;
+        if (!recheck) callbacks.postDelayed(() -> {
+            if (pending == attempt && pending.state() == Preparation.State.PREPARING) pending.begin();
+        }, 200);
         source.prepare(attempt);
     }
 
@@ -366,9 +422,6 @@ public final class FirstRun {
             else prepare();
         } else if (owner.retryable()) {
             prepare();
-            if (attempt.state() == Preparation.State.UNAVAILABLE) {
-                Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
-            }
         }
     }
 
@@ -376,6 +429,7 @@ public final class FirstRun {
         Preparation owner = attempt;
         if (recheck && owner.state() == Preparation.State.UNAVAILABLE && next != null) {
             // An immediate failed recheck should not discard the focused Retry button or scroll.
+            Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
             next.setOnClickListener(view -> preparationAction(owner));
             return;
         }
@@ -419,7 +473,7 @@ public final class FirstRun {
             case ERROR:
             case CANCELLED:
             case UNAVAILABLE:
-                // No carousel or indicator without the original input.
+                // A verified carousel is presentation only, never evidence of successful loading.
                 TextView notice = new TextView(context);
                 notice.setText(owner.state() == Preparation.State.UNAVAILABLE
                         ? R.string.guide_missing : R.string.guide_interrupted);
@@ -536,16 +590,35 @@ public final class FirstRun {
         heading.topMargin = dp(30);
         body.addView(GuideForm.heading(context, R.string.guide_agreement, 0, 10), heading);
         TextView notice = new TextView(context);
-        notice.setText(R.string.guide_no_terms);
+        boolean historical = context.getResources().getBoolean(R.bool.shell_original_scene);
+        if (historical) {
+            String[] paragraphs = context.getResources().getStringArray(R.array.shell_original_terms);
+            notice.setText(context.getString(R.string.shell_terms_notice)
+                    + "\n\n" + android.text.TextUtils.join("\n\n", paragraphs));
+            notice.setLineSpacing(0, 1.5f);
+            notice.setTextSize(14);
+        } else {
+            notice.setText(R.string.guide_no_terms);
+        }
         notice.setTextColor(Color.WHITE);
         notice.setPadding(dp(12), dp(12), dp(12), dp(12));
         GradientDrawable panel = new GradientDrawable();
         panel.setColor(0x34ffffff);
         panel.setCornerRadius(dp(3));
-        notice.setBackground(panel);
-        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1);
+        LinearLayout.LayoutParams content = new LinearLayout.LayoutParams(
+                MATCH_PARENT, historical ? 0 : WRAP_CONTENT, 1);
         content.setMargins(dp(15), dp(10), dp(15), dp(20));
-        body.addView(notice, content);
+        if (historical) {
+            ScrollView reader = new ScrollView(context);
+            reader.setBackground(panel);
+            reader.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            reader.setScrollBarSize(dp(8));
+            reader.addView(notice, MATCH_PARENT, WRAP_CONTENT);
+            body.addView(reader, content);
+        } else {
+            notice.setBackground(panel);
+            body.addView(notice, content);
+        }
     }
 
     private void form(LinearLayout body, int label, int detail, View control, int hitInset) {
@@ -628,9 +701,17 @@ public final class FirstRun {
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.
     private void display(View body, int direction) {
-        ScrollView incoming = new ScrollView(body.getContext());
-        incoming.setFillViewport(true);
-        incoming.addView(body, MATCH_PARENT, WRAP_CONTENT);
+        View incoming = body;
+        if (attempt != null || guide.page() != GuidePresenter.Page.AGREEMENT || sky == null) {
+            ScrollView scroll = new ScrollView(body.getContext());
+            scroll.setFillViewport(true);
+            scroll.addView(body, MATCH_PARENT, WRAP_CONTENT);
+            incoming = scroll;
+        }
+        swap(incoming, direction);
+    }
+
+    private void swap(View incoming, int direction) {
         if (direction == 0) {
             pager.removeAllViews();
             pager.addView(incoming);

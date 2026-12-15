@@ -108,6 +108,8 @@ final class DesktopSizingSettings {
         title.setText(labelId);
         TextView summary = row.findViewById(R.id.desktop_sizing_value);
         SeekBar slider = row.findViewById(R.id.desktop_sizing_seekbar);
+        // Both rows inflate the same SeekBar ID. Restore each value from its own preference.
+        slider.setSaveEnabled(false);
         slider.setMin(DesktopIconSizing.MIN);
         slider.setMax(DesktopIconSizing.MAX);
         slider.setProgress(value);

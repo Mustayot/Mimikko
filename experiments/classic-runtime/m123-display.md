@@ -2,7 +2,15 @@
 
 **PROVISIONAL L3 / #11 / M123.** The [original settings builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
 puts Show and Touch in category 2, **Other settings**, after the voice
-section. Its mute check only disables category 1 rows. The candidate already
+section. Its mute check only disables category 1 rows. The source string
+IDs resolve through [public.xml](../../archived/decoded/res/values/public.xml)
+to the archived [Chinese strings](../../archived/decoded/res/values/strings.xml):
+voice section `0x7f120551/a_6` 助手语音提醒, other settings
+`0x7f12054e/a_3` 助手其他设置, Show `0x7f120549/a9y` 是否展示角色,
+and Touch `0x7f120553/a_8` 触碰开关. The three existing candidates match
+the Chinese source. The new `classic_companion_voice_section` label matches
+the archived Chinese voice heading; its English wording is a translation,
+not a recovered official English label. The candidate already
 has both display switches in Home's companion controls. The same private
 preference keys now drive both those controls and an optional M123 dialog
 owner, without requiring Home to own the currently focused window.
@@ -21,7 +29,8 @@ ignored. No new service, permission, event authority or replacement content.
 
 The current [P9 My Assistant route](../../app/src/main/java/org/mimikko/launcher/assistant/MyAssistantRoute.java)
 mounts only its existing voice rows. When C owns the downstream M123 mount,
-add the separate **Other settings** group with the existing
+use the localized `classic_companion_voice_section` heading before the
+existing voice controls, then add the separate **Other settings** group with the existing
 `companion_show_character` and `companion_touch_character` labels. Bind
 `new CompanionDisplayControls(CompanionVoiceControls.preferences(context),
 showView, touchView, currentDialogOwner)`. Attach only after that dialog
@@ -53,3 +62,11 @@ and independent touch re-enable. Official API 35 compilation, Android
 presentation/focus, the downstream P9 route, and official L1 replay are
 **NOT_RUN** for this change. No original model, device, provider, APK or CI
 was used.
+
+The reproducible host probe also launches three separate JVMs: toggle both
+choices while muted, leave the dialog and check the Home owner; cold-read
+both choices in a new process and enable only Touch; then cold-read again
+and check Show remains off and mute remains unchanged. The persisted file
+is a disposable host test adapter, **not** Android SharedPreferences or a
+native device restart. P9 layout and actual Back/reopen remain the downstream
+C donor's Android acceptance scenarios.

@@ -3,7 +3,9 @@ import java.nio.file.Files
 import java.security.MessageDigest
 
 def parent = layout.buildDirectory.dir('local-inputs').get().asFile
-if (parent.canonicalFile != rootProject.file('build/private-classic/local-inputs').absoluteFile ||
+def expected = gradle.startParameter.projectProperties.containsKey('localClassicRuntime')
+        ? 'build/private-classic-runtime/local-inputs' : 'build/private-classic/local-inputs'
+if (parent.canonicalFile != rootProject.file(expected).absoluteFile ||
         gradle.startParameter.projectProperties['localClassic'] != 'true') {
     throw new GradleException('The guide requires the isolated classic output.')
 }

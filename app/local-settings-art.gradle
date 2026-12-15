@@ -82,7 +82,9 @@ def selector = dockXml('drawable/cd.xml', '4d73e6f8f4f66afe1fbbeb3b4c871299947ae
         .replace('@drawable/m9"', '@drawable/launcher_dock_unchecked"')
 
 // Never write to app/src, the standard APK directory or a shared resource cache.
-def localBuild = rootProject.file(classic ? 'build/private-classic' : 'build/private-settings-preview')
+def classicOutput = start.projectProperties.containsKey('localClassicRuntime')
+        ? 'build/private-classic-runtime' : 'build/private-classic'
+def localBuild = rootProject.file(classic ? classicOutput : 'build/private-settings-preview')
 if (localBuild.canonicalFile != localBuild.absoluteFile ||
         new File(localBuild, 'local-inputs').canonicalFile != new File(localBuild, 'local-inputs').absoluteFile) {
     throw new GradleException('The local comparison output cannot use a redirected directory.')

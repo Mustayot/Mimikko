@@ -17,6 +17,11 @@ offline debug command can stage the checked local inputs. Keep
 `build/private-classic/` private. Do not combine with the fixture, settings-only
 or servant-proxy switches. A missing or changed input is a build error.
 The ordinary build has no star scene or historical paragraphs.
+Add `-PlocalClassicRuntime=true` to the same command for the separate
+[Java/GLES source experiment](../../experiments/classic-runtime/README.md).
+It writes only under `build/private-classic-runtime/` for app build outputs.
+The runtime flag alone is invalid. Compiling the adapter does not provide
+a character, infer success or write the package version.
 
 | Replay | Source and expected effect | Outstanding |
 | --- | --- | --- |

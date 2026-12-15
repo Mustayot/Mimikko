@@ -18,10 +18,12 @@ final class ClassicHomePlayback {
         void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
+        void holdPresentation(boolean hold);
     }
 
     private final HomeCompanion home;
     private final ClassicPerformer performer;
+    private final PreparedSurface surface;
     final View view;
     final ClassicSession session;
 
@@ -49,7 +51,7 @@ final class ClassicHomePlayback {
                     LocalTime::now, () -> home.canDispatchClassic(view), home::isMuted,
                     () -> CompanionVoiceControls.touchEnabled(settings), surface, voice);
             ClassicSession session = new ClassicSession(performer, clock, released);
-            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, view, session);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session);
             performer.bind(session);
             performer.onWindowPresented(presented);
             surface.bind(playback);
@@ -60,13 +62,16 @@ final class ClassicHomePlayback {
         }
     }
 
-    private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, View view,
-            ClassicSession session) {
+    private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, PreparedSurface surface,
+            View view, ClassicSession session) {
         this.home = home;
         this.performer = performer;
+        this.surface = surface;
         this.view = view;
         this.session = session;
     }
+
+    void holdPresentation(boolean hold) { surface.holdPresentation(hold); }
 
     // Pass the presentation that received the original gesture, never a replacement.
     boolean hit(ClassicPerformer.Presentation source, int gesture, float x, float y) {

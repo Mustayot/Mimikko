@@ -19,6 +19,7 @@ import java.util.Random;
 final class ClassicPack {
     final ClassicVariant variant;
     final ClassicActions actions;
+    final ClassicVoiceProfile profile;
     private final Map<String, File> files;
 
     // Off-thread only. Owner supplies a verified, immutable-on-disk snapshot of authorized files.
@@ -42,7 +43,8 @@ final class ClassicPack {
             }
         }
         variant = new ClassicVariant(index, skin, color);
-        actions = variant.actions(language, level, nickname, random);
+        profile = new ClassicVoiceProfile(language, level, nickname);
+        actions = variant.actions(profile.language, profile.level, profile.salutation, random);
     }
 
     File file(String key) {

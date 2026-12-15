@@ -8,6 +8,7 @@ final class ClassicHomePlayback {
         void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
+        void holdPresentation(boolean hold);
     }
 
     private final ClassicPerformer performer;

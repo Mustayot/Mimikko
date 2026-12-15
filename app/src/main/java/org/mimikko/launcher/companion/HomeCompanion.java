@@ -349,7 +349,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             }
             ClassicAppearance expected = prepared.appearance();
             if (expected != null && (surface.pack() == null
-                    || !expected.equals(surface.pack().variant.appearance))) {
+                    || !expected.equals(surface.pack().variant.appearance)
+                    || !surface.pack().profile.equals(prepared.voiceProfile()))) {
                 throw new IllegalArgumentException("Classic surface pack does not match selection");
             }
             owner.playback = ClassicHomePlayback.create(this, surface, prepared.schedule(),
@@ -359,7 +360,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             view.setVisibility(INVISIBLE);
             if (trial != null) {
                 // The previous view remains in place while a single new EGL owner tests the pairing.
-                view.setAlpha(0f);
+                owner.playback.holdPresentation(true);
                 view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
             addView(view, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
@@ -396,7 +397,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         classic = owner;
         active = true;
         if (previous != null) previous.release();
-        owner.view().setAlpha(1f);
+        owner.playback.holdPresentation(false);
         owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         announceForAccessibility(getContext().getString(R.string.classic_wardrobe_applied));
         invalidate();

@@ -41,6 +41,7 @@ public final class ClassicReadiness {
         ClassicHomePlayback.PreparedSurface create(Context context, Consumer<BooleanSupplier> failed);
         List<ClassicActionTiming.Band> schedule();
         default ClassicAppearance appearance() { return null; }
+        default ClassicVoiceProfile voiceProfile() { return null; }
     }
 
     interface Loader {

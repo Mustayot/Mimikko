@@ -56,6 +56,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private SurfaceTexture texture;
     private int width, height;
     private boolean released;
+    private volatile boolean holdPresentation;
     private final ClassicMotionState motion = new ClassicMotionState();
     private ClassicPerformer.Presentation down;
     private float startX, startY;
@@ -77,6 +78,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public View view() { return this; }
     @Override public ClassicPack pack() { return pack; }
+    @Override public void holdPresentation(boolean hold) { holdPresentation = hold; }
     @Override public void bind(ClassicHomePlayback owner) { playback = owner; }
 
     private void open() {
@@ -190,6 +192,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final SurfaceTexture surface;
         private final int w, h;
         private ClassicGlWindow window;
+        private GL10 gl;
         private Model model;
 
         Scene(SurfaceTexture surface, int w, int h) {
@@ -200,13 +203,24 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
         @Override public void open() {
             window = new ClassicGlWindow();
-            GL10 gl = window.open(surface);
+            gl = window.open(surface);
             model = factory.create();
             model.load(gl, pack);
         }
 
         @Override public ClassicFrame draw() {
             ClassicFrame result = model.draw(w, h);
+            // A transparent test swap keeps TextureView laid out normally without exposing the trial
+            // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
+            if (holdPresentation) {
+                gl.glDisable(GL10.GL_SCISSOR_TEST);
+                gl.glColorMask(true, true, true, true);
+                gl.glClearColor(0, 0, 0, 0);
+                gl.glClear(GL10.GL_COLOR_BUFFER_BIT);
+                if (gl.glGetError() != GL10.GL_NO_ERROR) {
+                    throw new IllegalStateException("Classic trial masking failed");
+                }
+            }
             window.swap();
             return result;
         }

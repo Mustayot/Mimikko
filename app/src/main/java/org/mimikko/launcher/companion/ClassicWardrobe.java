@@ -47,11 +47,15 @@ final class ClassicWardrobe {
 
     ClassicWardrobe(String revision, List<Choice> ordered, ClassicAppearance originalDefault) {
         this.revision = ClassicAppearance.checkedId(revision);
+        Objects.requireNonNull(originalDefault);
         inOrder = Collections.unmodifiableList(new ArrayList<>(ordered));
         Map<ClassicAppearance, Choice> index = new LinkedHashMap<>();
         Map<String, Choice> records = new LinkedHashMap<>();
         Map<String, List<Choice>> grouped = new LinkedHashMap<>();
         for (Choice choice : inOrder) {
+            if (!originalDefault.servant.equals(choice.look.servant)) {
+                throw new IllegalArgumentException("Wardrobe choices must belong to the current servant");
+            }
             if (index.put(choice.look, choice) != null) throw new IllegalArgumentException("Duplicate look");
             records.put(record(choice.look), choice);
             List<Choice> colors = grouped.computeIfAbsent(
@@ -93,7 +97,7 @@ final class ClassicWardrobe {
 
     private static ClassicReadiness.Prepared load(Choice choice) throws IOException {
         ClassicReadiness.Prepared prepared = choice.loader.load();
-        if (prepared == null || !choice.look.equals(prepared.appearance())) {
+        if (prepared == null || !choice.look.equals(prepared.appearance()) || prepared.voiceProfile() == null) {
             throw new IOException("Classic catalog binding mismatch");
         }
         return prepared;
@@ -118,7 +122,11 @@ final class ClassicWardrobe {
             if (catalog.choices.get(choice.look) != choice) {
                 throw new IOException("Classic choice no longer belongs to this catalog");
             }
-            return new Binding(catalog, store, catalog.record(choice.look), load(choice));
+            ClassicReadiness.Prepared replacement = load(choice);
+            if (!voiceProfile().equals(replacement.voiceProfile())) {
+                throw new IOException("Classic wardrobe must retain the current voice profile");
+            }
+            return new Binding(catalog, store, catalog.record(choice.look), replacement);
         }
 
         boolean persist(Binding staged) throws IOException {
@@ -127,6 +135,8 @@ final class ClassicWardrobe {
         }
 
         @Override public ClassicAppearance appearance() { return prepared.appearance(); }
+
+        @Override public ClassicVoiceProfile voiceProfile() { return prepared.voiceProfile(); }
 
         @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                 Consumer<BooleanSupplier> failed) {

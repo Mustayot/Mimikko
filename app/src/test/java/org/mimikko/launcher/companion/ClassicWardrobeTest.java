@@ -39,8 +39,13 @@ public final class ClassicWardrobeTest {
     }
 
     private static ClassicReadiness.Prepared prepared(ClassicAppearance look) {
+        return prepared(look, new ClassicVoiceProfile("zh-CN", 1, ""));
+    }
+
+    private static ClassicReadiness.Prepared prepared(ClassicAppearance look, ClassicVoiceProfile voice) {
         return new ClassicReadiness.Prepared() {
             @Override public ClassicAppearance appearance() { return look; }
+            @Override public ClassicVoiceProfile voiceProfile() { return voice; }
 
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {
@@ -165,6 +170,29 @@ public final class ClassicWardrobeTest {
         } catch (IllegalArgumentException expected) {
             check(!p.state.current().ready, "Failure was not kept");
         }
+    }
+
+    @Test public void outfitCannotBorrowOtherServantOrSwitchVoiceProfile() {
+        Probe p = new Probe();
+        ClassicAppearance other = new ClassicAppearance("different", "coat", "rose");
+        try {
+            new ClassicWardrobe("r2", Arrays.asList(p.a,
+                    new ClassicWardrobe.Choice(other, "Coat", "Rose", () -> prepared(other))), A);
+            throw new AssertionError("Another servant entered the same wardrobe");
+        } catch (IllegalArgumentException expected) {
+            check(p.state.current() == p.initial, "Rejection changed current catalog");
+        }
+        ClassicWardrobe changed = new ClassicWardrobe("r2", Arrays.asList(p.a,
+                new ClassicWardrobe.Choice(B, "Coat", "Rose",
+                        () -> prepared(B, new ClassicVoiceProfile("en-US", 1, "")))), A);
+        ClassicReadiness.State owner = new ClassicReadiness.State(p.worker::add, p.ui::add);
+        owner.prepare(() -> changed.loadSelected(p.store), ignored -> {});
+        p.flush();
+        ClassicReadiness.Snapshot before = owner.current();
+        owner.select(before, changed.inOrder.get(1),
+                trial -> check(trial == null, "Compatible model used different voice language"));
+        p.flush();
+        check(owner.current() == before && p.store.writes == 0, "Changed voice profile altered selection");
     }
 
     @Test public void atomicStorePersistsOnlyTheExpectedRecordAndRejectsCorruption() throws Exception {

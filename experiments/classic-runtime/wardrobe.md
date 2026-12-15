@@ -14,13 +14,15 @@ a native single-choice outfit list and separately labeled outfit colors only
 when a fixed, qualified catalog is attached. Selection retains the approved
 catalog order and the model settings retain the original atlas slot order.
 The application uses the same per-variant pack's hit, physics, language,
-level, salutation, body, lip and voice resources. A picked label or a skin
+level, salutation, body, lip and voice resources. Changing outfit or color
+cannot silently switch the current servant or voice profile. A picked label or a skin
 with a matching name cannot authorize a different media pack.
 
 A choice loads off UI without altering current readiness. Home returns to the
 character page, retains the old view, and pauses its scene while a single
-graphics owner tests the replacement in a transparent underlay. Only that
-replacement's first successful swap in a live window can commit the exact
+graphics owner tests the replacement. The trial draws but clears to transparent
+before swapping; it does not rely on rendering into an alpha-zero View. Only
+that replacement's first successful swap in a live window can commit the exact
 release/servant/outfit/color record and publish a new readiness generation.
 A failing load, stale render, rejected write or abandoned Home discards the
 trial. A valid previous selection is kept, or an unavailable saved selection

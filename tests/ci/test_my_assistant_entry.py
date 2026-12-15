@@ -1,5 +1,6 @@
 """Focused no-device contracts for the provisional P9 → M123 route."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -192,22 +193,40 @@ DOUBLES = {
 }
 
 class MyAssistantEntryTest(unittest.TestCase):
-    def test_mine_is_routed_without_unblocking_unrelated_actions(self):
-        source = (ASSISTANT / "ServicePage.java").read_text(encoding="utf-8")
-        self.assertRegex(source, r"findViewById\(R\.id\.service_mine\)\s*"
-                                 r"\.setOnClickListener\(v -> myAssistant\.open\(\)\)")
-        self.assertNotRegex(source, r"for \(int id : new int\[\]\{[^}]*R\.id\.service_mine")
-        for name in ("service_login", "service_store", "service_skin"):
-            self.assertRegex(source, rf"for \(int id : new int\[\]\{{[^}}]*R\.id\.{name}")
-        self.assertRegex(source, r"void dispose\(\)\s*\{\s*myAssistant\.dispose\(\);")
-
-    def test_home_shares_the_binding_with_its_playback_callback(self):
+    @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
+    def test_service_and_home_routes_against_production_methods(self):
+        service = (ASSISTANT / "ServicePage.java").read_text(encoding="utf-8")
         home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
-        self.assertIn("this::refreshFigureVoice", home)
-        self.assertIn("if (!disposed) voiceControls.attach();", home)
-        self.assertRegex(home, r"void onDetachedFromWindow\(\)\s*\{\s*voiceControls\.detach\(\);")
-        self.assertIn("figure.setMuted(isMuted());", home)
-        self.assertIn("figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));", home)
+
+        def method(source, name):
+            start = re.search(rf"(?m)^    (?:@Override )?(?:private |protected |public )?(?:static )?\w+ {name}\(", source)
+            self.assertIsNotNone(start, name)
+            line_end = source.index("\n", start.end())
+            end = line_end if source[start.end():line_end].endswith("}") else (
+                source.index("\n    }", line_end) + len("\n    }"))
+            return source[start.start():end].replace("@Override ", "").replace("    @Override\n", "")
+
+        service_methods = "\n\n".join(method(service, name) for name in
+            ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyPanelArt", "quickIcon", "dispose"))
+        home_methods = "\n\n".join(method(home, name) for name in
+            ("isMuted", "refreshFigureVoice", "onAttachedToWindow", "onDetachedFromWindow", "dispose"))
+        assignment = re.search(r"(?m)^        voiceControls = new CompanionVoiceControls\([^;]+;", home)
+        self.assertIsNotNone(assignment)
+        template = (ROOT / "tests/analysis/P9OwnershipProbe.java.in").read_text(encoding="utf-8")
+        resource_classes = []
+        for kind in ("id", "string", "layout", "drawable"):
+            names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", template + service_methods)))
+            fields = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(names))
+            resource_classes.append(f"static final class {kind} {{ {fields} }}")
+        code = template.replace("$SERVICE", service_methods).replace("$HOME", home_methods)
+        code = code.replace("$VOICE_ASSIGNMENT", assignment.group())
+        code = code.replace("$RESOURCES", "static final class R { " + " ".join(resource_classes) + " }")
+        with tempfile.TemporaryDirectory() as workspace:
+            probe = Path(workspace) / "P9OwnershipProbe.java"
+            probe.write_text(code, encoding="utf-8")
+            run = subprocess.run(["java", str(probe)], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("P9 ownership:", run.stdout)
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):

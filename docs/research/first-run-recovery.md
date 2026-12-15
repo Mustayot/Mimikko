@@ -111,6 +111,31 @@ control rejected Classic while the earlier Settings-only build still passed
 without the optional drawer art. Locked archived inputs and tracked-file hygiene
 passed. No device or paired-reference run was performed.
 
+### Replay drift review on draft #171
+
+[verified, hosted] [Quality 49525695499](https://github.com/Mustayot/Mimikko/actions/runs/49525695499)
+sampled icon, Back, icon and cold against L1 on `5a9c9972`. All three tracks
+had the app in front at every checkpoint. Both candidate and base differed
+from L1 in both pixel and UI fields at all four checkpoints. The four *new*
+entries were unmatched UI changes relative to base, not four controls lost.
+The run reported no matched-control or matched-region losses. It published
+no raw replay artifact; the changed nodes are not identified by the log.
+
+[verified, source and host] The ordinary guide's direct content root was
+replaced by a wrapper even when original art was disabled. Keep the direct
+root again when the local Classic scene is off; keep the Classic guide's sky
+behind the foreground root and exclude sky from direct preparation entry.
+The exact-method host controls exercise both profiles without changing the
+[replay comparator](../../tools/verification/classic_parity.py). The
+[ordinary repository tests](../../tests/ci/test_my_assistant_entry.py) now also
+exercise local-only P9 routing and Home voice ownership instead of requiring
+a stale settings-loop or brace shape.
+
+[unverified] The reverted wrapper is a source-proven difference at the entry
+surface, not proof it explains all four observed UI changes. A fresh paired
+run is still required on the reviewed repair to identify any remaining drift.
+No earlier difference is reclassified, accepted or masked.
+
 ## Replay matrix
 
 Use [separate reference passes](../development/build-and-test.md#isolated-reference-passes) with a synthetic profile, fixed date (2024-02-29), offline, portrait zh-CN, no account. Start with a disposable API 28 x86 image supporting 32-bit applications and a known working fallback Home. Repeat candidate on API 29+ (role) and API 35 (insets, gesture Back), en and rotated layouts. Restore clean state between tracks, not between steps of one journey. Capture timestamps, focus, frames, final role, writes and cold state privately. Do not infer timing tolerances before repeated L1 measurements.

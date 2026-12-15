@@ -111,11 +111,8 @@ public final class FirstRun {
         };
         dialog.setCanceledOnTouchOutside(false);
         Context theme = dialog.getContext();
-        FrameLayout surface = new FrameLayout(theme);
         boolean original = theme.getResources().getBoolean(R.bool.shell_original_scene);
-        if (entry == GuidePresenter.Entry.GUIDE && original) sky = new GuideSky(surface);
         LinearLayout root = column(theme);
-        surface.addView(root, MATCH_PARENT, MATCH_PARENT);
         root.setFitsSystemWindows(true);
         pager = new FrameLayout(theme);
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
@@ -128,7 +125,7 @@ public final class FirstRun {
             focusFeedback(offline);
         }
         root.addView(offline);
-        dialog.setContentView(surface);
+        dialog.setContentView(dialogSurface(root, original, entry));
         Window window = dialog.getWindow();
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
@@ -143,6 +140,15 @@ public final class FirstRun {
             }
             showPage(0);
         } else prepare();
+    }
+
+    private View dialogSurface(LinearLayout root, boolean original, GuidePresenter.Entry entry) {
+        // Do not add a layer to the ordinary window just because Classic can draw a sky.
+        if (!original) return root;
+        FrameLayout layered = new FrameLayout(root.getContext());
+        if (entry == GuidePresenter.Entry.GUIDE) sky = new GuideSky(layered);
+        layered.addView(root, MATCH_PARENT, MATCH_PARENT);
+        return layered;
     }
 
     /** Consume only our own result before Launcher3 changes any pending widget/shortcut state. */

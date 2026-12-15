@@ -41,6 +41,7 @@ final class NoteEditor {
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
+        NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);
         scroll.addView(body);
         LinearLayout toolbar = strip(body);
         choices = strip(body);

@@ -41,6 +41,7 @@ final class TodoEditor {
         saved = draft.copy();
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = column();
+        NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);
         scroll.addView(body);
         title = new EditText(activity);
         title.setHint(R.string.todo_title);

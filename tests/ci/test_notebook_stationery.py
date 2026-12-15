@@ -1,0 +1,69 @@
+"""Source/asset checks for the shared P5/M252/M258 stationery contract."""
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[2]
+PLANNER = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
+RES = ROOT / "app/src/main/res"
+
+
+class NotebookStationeryTest(unittest.TestCase):
+    def text(self, name):
+        return (PLANNER / (name + ".java")).read_text(encoding="utf-8")
+
+    def test_color_catalog_and_default_use_frozen_reference(self):
+        classic = ET.parse(ROOT / "archived/decoded/res/xml/u.xml").getroot()
+        source = self.text("NotebookPaper")
+        colors = re.findall(r'^\s+[A-Z]+\("(\d+)", 0xff([a-f0-9]{6}),', source, re.M)
+        rows = [(row.get("id"), row.get("bgUri").split("#")[-1].lower())
+                for row in classic if row.get("type") == "0" and row.get("bgUri").startswith("color://")]
+        self.assertEqual(colors, rows)
+        self.assertEqual(colors[0], ("10000", "ffffff"))
+        self.assertIn('KEY = "letter_id"', source)
+        self.assertIn('PREFERENCES = "mimikko_sp_note"', source)
+        en, zh = [ET.parse(RES / kind / "notebook.xml")
+                  for kind in ("values", "values-zh-rCN")]
+        self.assertEqual([x.get("name") for x in en.findall("string")],
+                         [x.get("name") for x in zh.findall("string")])
+        for id_name, item in zip(("default", "pink", "blue"), list(classic)[:3]):
+            self.assertEqual(zh.findtext(f"string[@name='book_paper_{id_name}']"), item.get("desc"))
+
+    def test_actual_mounts_and_lifetime_share_paper_without_touching_edit_storage(self):
+        for route in ("NotebookPane", "PlannerActivity"):
+            self.assertIn("new NotebookView(actions, list)", self.text(route))
+        view = self.text("NotebookView")
+        self.assertRegex(view, r"else if \(!book.searching\(\)\) \{[\s\S]*?stationery::open")
+        self.assertIn("return !released && move == null && !book.searching() && page.isAttachedToWindow();", view)
+        self.assertIn("page.setBackground(originalBackground);", view)
+        self.assertIn("NotebookPaper.paint(settings, page);", view)
+        for editor in ("NoteEditor", "TodoEditor"):
+            self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);",
+                          self.text(editor))
+        picker = self.text("NotebookPaperPicker")
+        self.assertIn("actions.privateDialog(dialog);", picker)
+        self.assertIn("choice.setOnClickListener(v -> draft.choose(paper));", picker)
+        self.assertRegex(picker, r"(?s)BUTTON_POSITIVE.*?actions.guard.*?!owns.getAsBoolean\(\).*?draft.confirm")
+        self.assertIn("setNegativeButton(android.R.string.cancel, null)", picker)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_real_picker_blocks_stale_and_canceled_callbacks(self):
+        probe = (ROOT / "tests/analysis/NotebookPaperProbe.java.in").read_text(encoding="utf-8")
+        paper = self.text("NotebookPaper")
+        picker = self.text("NotebookPaperPicker")
+        inputs = paper[paper.index("enum NotebookPaper"):] + picker[picker.index("final class NotebookPaperPicker"):]
+        names = sorted(set(re.findall(r"(?<!android\.)R\.string\.(\w+)", inputs)))
+        fields = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
+        probe = probe.replace("$RESOURCES", "static class R { static class string {" + fields + "} }")
+        probe = probe.replace("$PAPER", paper[paper.index("enum NotebookPaper"):])
+        probe = probe.replace("$PICKER", picker[picker.index("final class NotebookPaperPicker"):])
+        probe = probe.replace("android.R.string.cancel", "30").replace("android.R.string.ok", "31")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "NotebookPaperProbe.java"
+            path.write_text(probe, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)

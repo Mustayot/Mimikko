@@ -7,6 +7,7 @@ import android.widget.CheckBox;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 public final class MyAssistantRouteProbe {
@@ -27,6 +28,74 @@ public final class MyAssistantRouteProbe {
 
     private static CheckBox childTouch(AlertDialog child) {
         return child.content.findViewById(R.id.my_assistant_touch_voice);
+    }
+
+    private static CheckBox show(AlertDialog child) {
+        return child.content.findViewById(R.id.companion_show_character);
+    }
+
+    private static CheckBox touchDisplay(AlertDialog child) {
+        return child.content.findViewById(R.id.companion_touch_character);
+    }
+
+    private static void displayJourney() {
+        Context context = new Context();
+        View service = new View();
+        CheckBox homeShow = new CheckBox(), homeTouch = new CheckBox();
+        CompanionDisplayControls home = new CompanionDisplayControls(
+                CompanionVoiceControls.preferences(context), homeShow, homeTouch, service::isAttachedToWindow);
+        home.attach();
+        context.prefs.edit().putBoolean("muted", true).apply();
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog first = AlertDialog.latest;
+        check(first != parent && show(first).isChecked() && touchDisplay(first).isChecked(),
+                "P9 M123 mounts both display defaults on its actual child");
+        check(context.prefs.observers() == 3 && context.prefs.writes == 1,
+                "two dialog binders and Home, no setup writes");
+        check(!childTouch(first).isEnabled() && show(first).isEnabled() && touchDisplay(first).isEnabled(),
+                "mute disables only touch voice, never display or physical touch");
+        show(first).performClick();
+        check(!homeShow.isChecked() && touchDisplay(first).isChecked() && context.prefs.writes == 2,
+                "Show writes once, updates Home and preserves physical touch");
+        touchDisplay(first).performClick();
+        check(!homeTouch.isChecked() && !homeShow.isChecked() && !childTouch(first).isEnabled()
+                        && context.prefs.writes == 3 && context.prefs.getBoolean("muted", false),
+                "physical touch while hidden writes once, without changing mute or Show");
+        homeShow.performClick();
+        check(show(first).isChecked() && !touchDisplay(first).isChecked() && context.prefs.writes == 4,
+                "external Home change refreshes only the shared display key");
+        first.dismiss();
+        check(parent.isShowing() && context.prefs.observers() == 1, "Back releases both child binders only");
+        touchDisplay(first).performClick();
+        check(!homeTouch.isChecked() && context.prefs.writes == 4, "dismissed child cannot write stale preferences");
+        settingsRow(parent).performClick();
+        AlertDialog second = AlertDialog.latest;
+        check(second != first && show(second).isChecked() && !touchDisplay(second).isChecked()
+                        && !childTouch(second).isEnabled(),
+                "reopen reads retained display and independent mute");
+        service.attach(false);
+        check(!parent.isShowing() && !second.isShowing() && context.prefs.observers() == 1,
+                "real service detach disposes both settings observers and windows");
+        show(second).performClick();
+        check(context.prefs.writes == 4, "detached view callback cannot change display");
+        home.detach();
+        service.attach(true);
+        home.attach();
+        check(homeShow.isChecked() && !homeTouch.isChecked(), "a new attached Home reads shared values");
+        route.open();
+        AlertDialog again = AlertDialog.latest;
+        settingsRow(again).performClick();
+        AlertDialog third = AlertDialog.latest;
+        route.dispose();
+        check(!third.isShowing() && !again.isShowing() && context.prefs.observers() == 1,
+                "terminal disposal releases both subscriptions after reattach");
+        touchDisplay(third).performClick();
+        check(context.prefs.writes == 4, "disposed owner cannot save through old callback");
+        home.detach();
+        check(context.prefs.observers() == 0, "all bindings release on teardown");
     }
 
     public static void main(String[] args) {
@@ -55,7 +124,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog child = AlertDialog.latest;
         check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
         check(childMaster(child).isChecked() && childTouch(child).isChecked(), "initial defaults");
-        check(context.prefs.observers() == 2 && context.prefs.writes == 0, "opening did not subscribe without writes");
+        check(context.prefs.observers() == 3 && context.prefs.writes == 0, "both sections should subscribe without writing");
 
         childTouch(child).performClick();
         check(!homeTouch.isChecked() && context.prefs.writes == 1, "touch choice did not reach Home once");
@@ -122,6 +191,8 @@ public final class MyAssistantRouteProbe {
         check(AlertDialog.latest == finalChild, "disposed owner reopened from its stale card callback");
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
-        System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
+        System.out.println("P9 / M123 voice: " + checks + " existing Android-signature host assertions passed");
+        displayJourney();
+        System.out.println("P9 / M123 combined: " + checks + " Android-signature host assertions passed");
     }
 }

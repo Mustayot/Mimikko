@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,7 +77,8 @@ DOUBLES = {
             }
             public static final class id {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
-                        my_assistant_voice_master=10, my_assistant_touch_voice=11;
+                        my_assistant_voice_master=10, my_assistant_touch_voice=11,
+                        companion_show_character=12, companion_touch_character=13;
             }
         }
     """,
@@ -154,6 +156,8 @@ DOUBLES = {
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
                     view.add(R.id.my_assistant_touch_voice, new CheckBox());
+                    view.add(R.id.companion_show_character, new CheckBox());
+                    view.add(R.id.companion_touch_character, new CheckBox());
                 }
                 return view;
             }
@@ -209,10 +213,26 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertIn("figure.setMuted(isMuted());", home)
         self.assertIn("figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));", home)
 
+    def test_m123_display_section_follows_existing_voice(self):
+        res = ROOT / "app/src/main/res"
+        android = "{http://schemas.android.com/apk/res/android}"
+        m123 = ET.parse(res / "layout/my_assistant_voice.xml").getroot()
+        self.assertEqual(m123.tag, "ScrollView")
+        voice, other = list(m123[0])
+        self.assertEqual(voice[0].get(android + "text"), "@string/classic_companion_voice_section")
+        self.assertEqual([row.get(android + "id") for row in voice[1:]],
+                         ["@+id/my_assistant_voice_master", "@+id/my_assistant_touch_voice"])
+        self.assertEqual(other.get("layout"), "@layout/companion_settings")
+        display = ET.parse(res / "layout/companion_settings.xml").getroot()
+        self.assertEqual(display[0].get(android + "text"), "@string/companion_other_settings")
+        self.assertEqual([row.get(android + "id") for row in display[1:]],
+                         ["@+id/companion_show_character", "@+id/companion_touch_character"])
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
+        display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -228,14 +248,15 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, harness] + files,
+                            "-d", work, actual, binding, display, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("29 Android-signature host assertions passed", result.stdout)
+            self.assertIn("29 existing Android-signature host assertions passed", result.stdout)
+            self.assertIn("44 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

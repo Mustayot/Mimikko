@@ -2,13 +2,17 @@ package org.mimikko.launcher.assistant;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.CheckBox;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
+
+import java.util.function.BooleanSupplier;
 
 /** P9 My assistant reaches the M123 settings without a server or a second playback owner. */
 final class MyAssistantRoute implements View.OnAttachStateChangeListener {
@@ -17,6 +21,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog menu;
     private AlertDialog settings;
     private CompanionVoiceControls voiceControls;
+    private CompanionDisplayControls displayControls;
     private boolean disposed;
 
     MyAssistantRoute(Context context, View servicePage) {
@@ -44,18 +49,25 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
         CheckBox master = content.findViewById(R.id.my_assistant_voice_master);
-        CheckBox touch = content.findViewById(R.id.my_assistant_touch_voice);
+        CheckBox touchVoice = content.findViewById(R.id.my_assistant_touch_voice);
+        CheckBox show = content.findViewById(R.id.companion_show_character);
+        CheckBox allowTouch = content.findViewById(R.id.companion_touch_character);
         AlertDialog prompt = new AlertDialog.Builder(context)
                 .setTitle(R.string.my_assistant_settings).setView(content)
                 .setNegativeButton(R.string.my_assistant_back, null).create();
         settings = prompt;
-        voiceControls = new CompanionVoiceControls(CompanionVoiceControls.preferences(context),
-                master, touch, () -> isCurrent(parent, prompt), () -> { });
+        SharedPreferences preferences = CompanionVoiceControls.preferences(context);
+        BooleanSupplier currentOwner = () -> isCurrent(parent, prompt);
+        voiceControls = new CompanionVoiceControls(preferences, master, touchVoice, currentOwner, () -> { });
+        displayControls = new CompanionDisplayControls(preferences, show, allowTouch, currentOwner);
         prompt.setOnDismissListener(v -> {
             if (settings == prompt) clearSettings();
         });
         prompt.show();
-        voiceControls.attach();
+        if (isCurrent(parent, prompt)) {
+            voiceControls.attach();
+            displayControls.attach();
+        }
     }
 
     private boolean isCurrent(AlertDialog parent, AlertDialog prompt) {
@@ -67,7 +79,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void clearSettings() {
         settings = null;
         if (voiceControls != null) voiceControls.detach();
+        if (displayControls != null) displayControls.detach();
         voiceControls = null;
+        displayControls = null;
     }
 
     private void close() {

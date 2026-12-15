@@ -100,9 +100,11 @@ launcher; Apply returns to the character page instead. This is a contract for a
 future caller, not a new registered service tile or proof of TalkBack focus. No
 P9 source or launcher patch changes are part of this checkpoint.
 
-The current repository still has no readable approved matched original
-variant. Do not register a synthetic catalog or put original data in this
-experiment. See the [real variant checklist](README.md#what-unlocks-one-real-variant).
+The [historical geometry joins](historical-geometry-joins.md) identify exact
+readable outfit/color geometry for visual qualification. No appearance has
+an approved matched original playback receipt. Do not infer catalogue order
+or default from file indices or register a synthetic catalogue. See the
+[real variant checklist](README.md#what-unlocks-one-real-variant).
 
 The export and retry tranche added 8 focused host controls (79 scoped JVM cases total). Android-facing source compilation of this tranche was interrupted before compile by the cloud executor disconnect; Android runtime, native focus and paired reference remain **NOT_RUN**.
 

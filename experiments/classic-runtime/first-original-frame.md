@@ -37,6 +37,16 @@ readable delivered model.
   is missing, malformed or unpinned. No fallback can replace the model,
   atlas, motion or recording.
 
+## Later readable geometry evidence
+
+The [historical geometry joins](historical-geometry-joins.md) establish
+readable geometry for C1.2, C2.1 and C4.1 in the maintainer-authorized
+export, plus descriptor-to-atlas inventory joins for the other historical
+outfits supplied. C1.2 has a [recorded desktop render](desktop-qualification/README.md);
+this is neither an official Android frame nor qualification for playback.
+The exact L1 provenance, defaults and motion/lip/voice dependencies remain
+separate from the visual result.
+
 ## Smallest decisive next input and comparison
 
 1. Point to **one existing ordinary app-readable authorized L1 export**,
@@ -69,8 +79,8 @@ readable delivered model.
    variant's result does not qualify other variants, cold recovery, or
    all app behavior.
 
-**Result here:** no complete readable matching original set and no
-independently observed original frame/voice. The fixed original geometry
+**Result of the initial repository-only check:** no complete readable matching
+original set or observed frame/voice at that checkpoint. The fixed original geometry
 branch and existing prepared-surface/wardrobe paths are only source work.
 11 scoped JVM controls ran with synthetic entries (red/green geometry case,
 missing-declared and unpinned rejection, existing media joins and bounded

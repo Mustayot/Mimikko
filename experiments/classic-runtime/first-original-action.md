@@ -29,7 +29,11 @@ alongside the exact Ogg. Body and lip may use distinct stems.
 **What is absent or different:** no complete, readable action-category/row
 catalogue or exact authored MTN/lip/voice trio was found in the specifically
 authorized matching outfit/color folders and historical render copy. This
-does not claim the protected archive lacks it. The separately authorized
+does not claim the protected archive lacks it. A broader
+[historical geometry join](historical-geometry-joins.md) also found no motion
+field in any of the nine supplied model settings. C2.1 and C4.1 each have
+`tap_face` in their hit data; neither supplies an authored action link.
+The separately authorized
 4.0.1 family recording decoded, but it has later provenance and no
 verified relationship to the original 2.7.6 `tap_face` row. The
 [desktop pose change](desktop-qualification/README.md) was a numeric

@@ -8,14 +8,19 @@ import android.widget.Button;
 import com.android.launcher3.R;
 
 import java.time.Clock;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 
 final class JournalDialogOwnershipProbe {
     private final Context context = new Context();
     private final Journal state = new Journal(Clock.systemUTC(), 4, 4, 0, 0);
     private int submits, history, returns, pages;
-    private final JournalDialogs journal = new JournalDialogs(
-            context, entry -> submits++, before -> history++);
+    private long historyBefore;
+    private final JournalDialogs journal = new JournalDialogs(context, entry -> submits++, before -> {
+        history++;
+        historyBefore = before;
+    });
     private AlertDialog rules;
 
     private static void require(boolean ok, String reason) {
@@ -49,7 +54,36 @@ final class JournalDialogOwnershipProbe {
                 next -> pages++, () -> returns++);
     }
 
+    private void mixedHistory() {
+        List<JournalTable.Receipt> receipts = new ArrayList<>();
+        for (int i = 0; i <= JournalTable.PAGE; i++) {
+            JournalTable.Receipt receipt = new JournalTable.Receipt();
+            receipt.seq = 80 - i;
+            receipt.recorded = state.today.toEpochDay();
+            receipt.entry = i % 2 == 0 ? state.stamp(i) : state.playGoal;
+            receipts.add(receipt);
+        }
+        AlertDialog[] replacement = new AlertDialog[1];
+        AlertDialog old = journal.history(receipts, () -> replacement[0] = board());
+        old.negative.accept(old, 0);
+        old.positive.accept(old, 0);
+        require(history == 0 && replacement[0] != null && replacement[0].isShowing(),
+                "retained mixed History Older navigated after returning to the board");
+
+        AlertDialog active = journal.history(receipts, () -> returns++);
+        active.positive.accept(active, 0);
+        active.positive.accept(active, 0);
+        active.negative.accept(active, 0);
+        require(history == 1 && historyBefore == receipts.get(JournalTable.PAGE - 1).seq
+                        && returns == 0,
+                "active mixed History Older must use the displayed cursor exactly once");
+    }
+
     private void check(String control) {
+        if ("mixed-history".equals(control)) {
+            mixedHistory();
+            return;
+        }
         AlertDialog board = board();
         View claim = board.root.children.get(0).children.get(0);
         View today = board.root.children.get(0).children.get(2);

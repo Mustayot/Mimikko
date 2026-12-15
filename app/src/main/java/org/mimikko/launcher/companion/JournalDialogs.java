@@ -136,8 +136,9 @@ final class JournalDialogs {
                 .setMessage(count == 0 ? context.getString(R.string.journal_empty) : text.toString())
                 .setNegativeButton(R.string.journal_title, (d, i) -> owner.click(d, back));
         if (page.size() > count) {
+            long before = page.get(count - 1).seq;
             builder.setPositiveButton(R.string.journal_older,
-                    (d, i) -> history.accept(page.get(count - 1).seq));
+                    (d, i) -> owner.click(d, () -> history.accept(before)));
         }
         return owner.show(builder.create());
     }

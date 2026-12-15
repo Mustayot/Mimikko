@@ -169,7 +169,9 @@ class JournalDialogOwnership(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            for control in ("today", "claim", "history", "rules", "records", "active", "replace"):
+            controls = ("today", "claim", "history", "rules", "records", "active", "replace",
+                        "mixed-history")
+            for control in controls:
                 with self.subTest(control=control):
                     result = subprocess.run(
                         [java, "-cp", ".", "org.mimikko.launcher.companion.JournalDialogOwnershipProbe",

@@ -52,4 +52,28 @@ public final class ClassicPowerTest {
         assertNull(detector.sample(0, -1, 100, false));
         assertNull(detector.sample(0, 10, 100, false));
     }
+    @Test public void authoritativeZeroClearsDedupeWithoutFabricatingAnUnplugReaction() {
+        ClassicPower detector = new ClassicPower();
+        assertNull(detector.sample(0, 95, 100, true));
+        assertEquals(ClassicPower.Action.CHARGING, detector.connected());
+        assertNull(detector.sample(0, 95, 100, true)); // Sticky repeat cannot clear the episode.
+        assertNull(detector.connected());
+        assertNull(detector.sample(0, 95, 100, false)); // Omitted plugged sample: no charged reaction.
+        assertEquals(ClassicPower.Action.CHARGING, detector.connected());
+        assertNull(detector.connected());
+    }
+
+    @Test public void disconnectClosesOnlyDedupeAndPreservesTheNextAuthoritativeLevel() {
+        ClassicPower detector = new ClassicPower();
+        assertNull(detector.sample(0, 90, 100, true));
+        assertEquals(ClassicPower.Action.CHARGING, detector.connected());
+        detector.disconnected(); // A disconnect with no prior positive battery sample is silent.
+        assertEquals(ClassicPower.Action.CHARGING, detector.connected());
+        assertNull(detector.sample(1, 90, 100, false));
+        detector.disconnected();
+        assertEquals(ClassicPower.Action.CHARGED, detector.sample(0, 90, 100, false));
+        assertNull(detector.sample(0, 90, 100, false)); // Do not repeat the threshold effect.
+        assertEquals(ClassicPower.Action.CHARGING, detector.connected());
+    }
+
 }

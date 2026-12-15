@@ -29,6 +29,7 @@ final class ClassicPowerInput {
         Subscription next = new Subscription(live, trigger);
         IntentFilter filter = new IntentFilter(Intent.ACTION_BATTERY_CHANGED);
         filter.addAction(Intent.ACTION_POWER_CONNECTED);
+        filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
         current = next;
         try {
             Intent initial = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -71,6 +72,8 @@ final class ClassicPowerInput {
                 reaction = sample(intent, isInitialStickyBroadcast());
             } else if (Intent.ACTION_POWER_CONNECTED.equals(action) && !isInitialStickyBroadcast()) {
                 reaction = state.connected();
+            } else if (Intent.ACTION_POWER_DISCONNECTED.equals(action) && !isInitialStickyBroadcast()) {
+                state.disconnected(); // Episode control only; never an unplug/level reaction.
             }
             if (reaction != null && live.getAsBoolean()) trigger.accept(reaction);
         }

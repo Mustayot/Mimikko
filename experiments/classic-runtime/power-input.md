@@ -20,17 +20,20 @@ rejects the whole event. System-notice preferences are honored as default-on
 when not set; their separate screens are not reconstructed here.
 
 A proven visible Home presentation owns the Android receiver. It registers
-only the two protected local power actions, does not poll or contact a
+only protected local battery/connection actions, does not poll or contact a
 service, and does not request a permission or declare a manifest receiver.
 The initial sticky status is a silent baseline. The foreground stream
-deduplicates connect delivery for the same power episode. Closing, resizing,
+deduplicates connect delivery for the same power episode. An authoritative
+unplug signal or fresh zero resets that latch even if no plugged sample was
+observed; it cannot produce a charged/lowpower order without an observed
+plugged-to-zero level transition. Closing, resizing,
 leaving the page or replacing the renderer discards that window's receiver and
 any in-flight state. A late callback cannot reach the new window. This is an
 intentionally foreground-only adaptation of the old always-running service;
 events that happen off Home are not replayed or heard on return.
 
 The existing catalog, time suffixes, sleep redirect, priority, independent
-body/lip tracks and mean start clock apply. A battery event at night requests
+body/lip tracks and monotonic start clock apply. A battery event at night requests
 sleep-idle rather than faking a wake tap. The battery voice preference is
 checked at dispatch and before asynchronous media start, independently of
 touch or shake. Nothing is registered for the ordinary build or synthetic

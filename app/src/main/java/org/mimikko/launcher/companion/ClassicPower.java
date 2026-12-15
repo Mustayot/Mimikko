@@ -19,6 +19,12 @@ final class ClassicPower {
         return Action.CHARGING;
     }
 
+    void disconnected() {
+        // This closes the connect episode, not the level/plug snapshot. A later battery sample
+        // still decides whether there is evidence for a charged/lowpower unplug reaction.
+        connectedNoticeSeen = false;
+    }
+
     Action sample(int plugged, int level, int scale, boolean initialSticky) {
         if (plugged < 0) return null;
         if (initialSticky) {
@@ -28,8 +34,10 @@ final class ClassicPower {
         }
         boolean unplugged = previousPlugged > 0 && plugged == 0;
         previousPlugged = plugged;
+        // A fresh authoritative zero is enough to close dedupe even if we never saw a
+        // positive BATTERY_CHANGED. A sticky repeat is not authoritative; see above.
+        if (plugged == 0) disconnected();
         if (!unplugged) return null;
-        connectedNoticeSeen = false;
         if (scale <= 0 || level < 0 || level > scale) return null;
         float fraction = (float) level / scale;
         if (fraction >= .8f) return Action.CHARGED;

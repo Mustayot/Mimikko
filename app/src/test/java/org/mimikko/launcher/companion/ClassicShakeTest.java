@@ -11,7 +11,7 @@ public final class ClassicShakeTest {
         ClassicShake detector = new ClassicShake();
         detector.acceleration(8 * G, 0, 0, 0);
         detector.acceleration(-8 * G, 0, 0, 0);
-        assertFalse(detector.consume()); // No magnetometer permission to pair yet.
+        assertFalse(detector.consume()); // No magnetic sample to pair yet.
         detector.magnetic(1, 2, 3, 0);
         assertTrue(detector.consume());
         assertFalse(detector.consume());
@@ -26,8 +26,8 @@ public final class ClassicShakeTest {
         detector.magnetic(1, 2, 3, 0);
         detector.acceleration(G * (2f / .3f), 0, 0, 0);
         assertFalse(detector.consume()); // Exactly two is not a shake.
-        detector.magnetic(1, 2, 3, 0);
         detector.acceleration(-7 * G, 0, 0, 0);
+        detector.magnetic(1, 2, 3, 0);
         assertTrue(detector.consume());
         detector.magnetic(1, 2, 3, 0); // Same prior axis sample: no manufactured pulse.
         assertFalse(detector.consume());

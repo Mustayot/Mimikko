@@ -57,5 +57,9 @@ no phantom companion sound or motion. C owns the connector and has no current
 MOVE/UP capture hook; no fake hit is added to force it through.
 
 See the [readable variant checklist](README.md#what-unlocks-one-real-variant).
-Actual sensor, Android settings and first-party character playback, paired L1
+Focused host checks passed for magnetic pairing, strict score threshold,
+rotation, invalid samples, independent mute/touch/shake policies, expired
+voice and nighttime routing. The companion and synthetic fixture sources
+compiled against API 35 and AAPT2 compiled the localized row and layout.
+Actual sensors, Android settings and first-party character playback, paired L1
 behavior and device input ownership are **NOT_RUN**.

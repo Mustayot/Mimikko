@@ -14,10 +14,16 @@ final class P9OwnershipProbe {
 
 $RESOURCES
 
+    static final class Rect {
+        int measuredHeight;
+        int height() { return measuredHeight; }
+    }
+
     static class View {
         final Map<Integer, View> children = new HashMap<>();
         final ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(0, 0);
-        boolean attached = true, focus = true;
+        boolean attached = true, focus = true, shown = true;
+        int height = 48, visibleHeight = 48, headingDispatches;
         final List<OnAttachStateChangeListener> owners = new ArrayList<>();
         interface OnAttachStateChangeListener {
             void onViewAttachedToWindow(View view);
@@ -35,6 +41,12 @@ $RESOURCES
         Consumer<View> click;
         boolean isAttachedToWindow() { return attached; }
         boolean hasWindowFocus() { return focus; }
+        boolean isShown() { return shown; }
+        int getHeight() { return height; }
+        boolean getGlobalVisibleRect(Rect rect) {
+            rect.measuredHeight = visibleHeight;
+            return visibleHeight > 0;
+        }
         void setOnClickListener(Consumer<View> listener) { click = listener; }
         void tap() { if (click != null) click.accept(this); }
         @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
@@ -94,8 +106,14 @@ $RESOURCES
             return panel;
         }
     }
+    static final class Workspace {
+        int currentPage = 1, nextPage = 1;
+        int getCurrentPage() { return currentPage; }
+        int getNextPage() { return nextPage; }
+    }
     static class Launcher {
-        boolean destroyed, finishing, checkIn = true;
+        boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
+        final Workspace workspace = new Workspace();
         int mine, settings, sign, roster, guest;
         CharSequence getText(int label) { return String.valueOf(label); }
         String getString(int label) { return String.valueOf(label); }
@@ -103,13 +121,42 @@ $RESOURCES
         boolean openServiceCheckIn() { sign++; return checkIn; }
         boolean isDestroyed() { return destroyed; }
         boolean isFinishing() { return finishing; }
+        boolean isWorkspaceLocked() { return workspaceLocked; }
+        boolean isOnCustomContent() { return onServices; }
+        Workspace getWorkspace() { return workspace; }
     }
     static class DesktopTools { static void open(Launcher host) { host.settings++; } }
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
     static class LocalMineActivity {
         static void open(Launcher host) { host.guest++; }
     }
-    static class ServiceHeading { ServiceHeading(View title) { } }
+    // The extracted tap and predicates drive this bridge. Clock and rendering
+    // are covered separately by the pure heading/native lifecycle controls.
+    static final class HeadingCycle {
+        boolean active;
+        boolean active() { return active; }
+        boolean welcoming() { return false; }
+        void tap(long now) { }
+    }
+    static final class SystemClock {
+        static long uptimeMillis() { return 10; }
+    }
+    static final class ServiceHeading {
+        final View heading;
+        final BooleanSupplier settledServices;
+        final Rect visible = new Rect();
+        final HeadingCycle cycle = new HeadingCycle();
+        ServiceHeading(View heading, BooleanSupplier settledServices) {
+            this.heading = heading;
+            this.settledServices = settledServices;
+$HEADING_CLICK
+        }
+        void inspectVisibility() { cycle.active = true; }
+        void resampleHour() { }
+        void render(boolean animate) { heading.headingDispatches++; }
+
+$HEADING_METHODS
+    }
     static final class ViewTreeObserver {
         interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
         final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
@@ -165,9 +212,6 @@ $EDITOR_OWNER
         void decorate(TextView view, int icon) { }
         Card cardAt(int position) { return card; }
         int label(Card c) { return c.ordinal(); }
-        boolean editorOwnerReady() {
-            return !disposed && controls.attached && !launcher.destroyed && !launcher.finishing;
-        }
         void customize(View anchor) { throw new AssertionError("wrong route"); }
         void unavailable(CharSequence title) { unavailable.add(title); }
 
@@ -241,11 +285,51 @@ $VOICE_ASSIGNMENT
 $HOME
     }
 
+    private static void checkHeadingTap(View title, boolean allowed, String reason) {
+        int before = title.headingDispatches;
+        title.tap();
+        check(title.headingDispatches == before + (allowed ? 1 : 0), reason);
+    }
+
+    private static void headingOwnership(Service service, View title) {
+        checkHeadingTap(title, true, "settled Services did not dispatch heading");
+        service.launcher.workspaceLocked = true;
+        checkHeadingTap(title, false, "locked workspace dispatched heading");
+        service.launcher.workspaceLocked = false;
+        service.controls.shown = false;
+        checkHeadingTap(title, false, "hidden Services parent dispatched heading");
+        service.controls.shown = true;
+        service.controls.attached = false;
+        checkHeadingTap(title, false, "detached Services parent dispatched heading");
+        service.controls.attached = true;
+        service.launcher.onServices = false;
+        checkHeadingTap(title, false, "ordinary workspace dispatched off-page heading");
+        service.launcher.onServices = true;
+        service.launcher.workspace.nextPage = 2;
+        checkHeadingTap(title, false, "unsettled pager dispatched heading");
+        service.launcher.workspace.nextPage = 1;
+        service.launcher.finishing = true;
+        checkHeadingTap(title, false, "finishing launcher dispatched heading");
+        service.launcher.finishing = false;
+        service.launcher.destroyed = true;
+        checkHeadingTap(title, false, "destroyed launcher dispatched heading");
+        service.launcher.destroyed = false;
+        title.focus = false;
+        checkHeadingTap(title, false, "unfocused heading dispatched");
+        title.focus = true;
+        title.visibleHeight = 23;
+        checkHeadingTap(title, false, "less-than-half-visible heading dispatched");
+        title.visibleHeight = 24;
+        checkHeadingTap(title, true, "heading did not resume at its actual visibility threshold");
+    }
+
     private static void service() {
         for (boolean art : new boolean[]{false, true}) {
             Service service = new Service(art);
             View panel = service.onCreateViewHolder(new ViewGroup(), Card.USER.type).itemView;
             View login = panel.findViewById(R.id.service_login);
+            View title = panel.findViewById(R.id.service_heading);
+            headingOwnership(service, title);
             check(((TextView) login).getText().equals(String.valueOf(R.string.local_mine_guest)),
                     "P9 starts explicitly signed out");
             for (int id : new int[]{R.id.service_mine, R.id.service_settings, R.id.service_sign,
@@ -290,6 +374,7 @@ $HOME
             check(service.launcher.roster == 1 && service.unavailable.size() == 4,
                     "recycled unavailable tile retained a live schedule callback");
             service.dispose();
+            checkHeadingTap(title, false, "disposed service accepted stale heading callback");
             login.tap();
             panel.findViewById(R.id.service_mine).tap();
             check(service.list.adapter == null && service.launcher.guest == 2

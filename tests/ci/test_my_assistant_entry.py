@@ -196,6 +196,7 @@ class MyAssistantEntryTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_service_and_home_routes_against_production_methods(self):
         service = (ASSISTANT / "ServicePage.java").read_text(encoding="utf-8")
+        heading = (ASSISTANT / "ServiceHeading.java").read_text(encoding="utf-8")
         home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
 
         def method(source, name):
@@ -208,7 +209,10 @@ class MyAssistantEntryTest(unittest.TestCase):
 
         service_methods = "\n\n".join(method(service, name) for name in
             ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyAvatar", "applyPanelArt", "quickIcon",
-             "stopEditor", "clearReturnFocus", "removeFocusObserver", "dispose"))
+             "editorOwnerReady", "stopEditor", "clearReturnFocus", "removeFocusObserver", "dispose"))
+        heading_methods = "\n\n".join(method(heading, name) for name in ("ready", "tap"))
+        heading_click = re.search(r"(?m)^        heading\.setOnClickListener\([^;]+;", heading)
+        self.assertIsNotNone(heading_click)
         editor_owner = re.search(
             r"(?ms)^    private final View\.OnAttachStateChangeListener editorOwner = .*?^    };", service)
         self.assertIsNotNone(editor_owner)
@@ -224,6 +228,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             resource_classes.append(f"static final class {kind} {{ {fields} }}")
         code = template.replace("$SERVICE", service_methods).replace("$HOME", home_methods)
         code = code.replace("$EDITOR_OWNER", editor_owner.group())
+        code = code.replace("$HEADING_METHODS", heading_methods).replace("$HEADING_CLICK", heading_click.group())
         code = code.replace("$VOICE_ASSIGNMENT", assignment.group())
         code = code.replace("$RESOURCES", "static final class R { " + " ".join(resource_classes) + " }")
         with tempfile.TemporaryDirectory() as workspace:

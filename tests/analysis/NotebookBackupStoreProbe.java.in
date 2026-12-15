@@ -6,7 +6,9 @@ import android.database.sqlite.SQLiteDatabase;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 final class Planner {
     static final class StaleEdit extends IllegalStateException { }
@@ -50,6 +52,41 @@ final class NotebookBackupStoreProbe {
         item.put("note_document", memo);
         item.put("todo_document", todo);
         return db.insertOrThrow("entries", null, item);
+    }
+
+    private static NotebookArchive deepArchive(int memoDepth) throws Exception {
+        List<NotebookArchive.Entry> entries = new ArrayList<>();
+        int parent = Notebook.MEMOS;
+        for (int depth = 1; depth < memoDepth; depth++) {
+            entries.add(NotebookArchive.Entry.folder(parent, "Synthetic level " + depth));
+            parent = depth;
+        }
+        entries.add(NotebookArchive.Entry.memo(parent, "Deep memo", NoteDocument.plain("synthetic").encode()));
+        return NotebookArchive.read(new java.io.ByteArrayInputStream(new NotebookArchive(entries).encode()));
+    }
+
+    private static void depthAdmission(Path file) throws Exception {
+        try (SQLiteDatabase db = SQLiteDatabase.open(file)) {
+            db.execSQL($SCHEMA);
+            FolderStore.create(db);
+            db.execSQL("PRAGMA user_version=8");
+            put(db, "Preexisting", "NOTE", Notebook.MEMOS, null, null);
+            NotebookBackupStore store = new NotebookBackupStore(db);
+
+            // Depth 31 + the generated category root is exactly 32, including the leaf memo.
+            store.restoreCopies(store.preview(deepArchive(31), "Restored Notes"));
+            NotebookArchive exported = NotebookArchive.read(
+                    new java.io.ByteArrayInputStream(store.snapshot().encode()));
+            require(exported.folders == 31 && exported.memos == 2 && exported.checklists == 0);
+
+            // The input itself is a valid depth-32 archive, but accepting it would produce depth 33.
+            NotebookArchive tooDeepToWrap = deepArchive(32);
+            refuse(() -> store.preview(tooDeepToWrap, "Too deep to restore"));
+            require(count(db, "note_folders") == 31 && count(db, "entries") == 2);
+            require(Arrays.equals(exported.encode(), store.snapshot().encode()));
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -113,6 +150,7 @@ final class NotebookBackupStoreProbe {
         } finally {
             Files.deleteIfExists(file);
         }
+        depthAdmission(file);
         System.out.println("Notebook SQLite append, stale, rollback and reopen: " + assertions + " controls passed");
     }
 }

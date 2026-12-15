@@ -98,7 +98,7 @@ final class NotebookBackupStore {
             List<NotebookArchive.Entry> output, Map<Integer,Integer> remap, int depth) {
         List<FolderIndex.Folder> nested = children.get(parent);
         if (nested == null) return;
-        if (depth >= 32) throw new IllegalArgumentException();
+        if (depth >= NotebookArchive.MAX_DEPTH) throw new IllegalArgumentException();
         for (FolderIndex.Folder child : nested) {
             output.add(NotebookArchive.Entry.folder(remap.get(parent), child.title));
             remap.put(child.id, output.size());
@@ -192,6 +192,11 @@ final class NotebookBackupStore {
     }
 
     private void ensureRoom(NotebookArchive archive, int addedRoots) {
+        // A copy always adds one category wrapper to each source path, including terminal items.
+        // Run the same projected-depth check for preview and at confirmation inside the transaction.
+        if (archive.maxDepth + 1 > NotebookArchive.MAX_DEPTH) {
+            throw new IllegalArgumentException("Notebook copy would exceed the supported depth");
+        }
         if (DatabaseUtils.longForQuery(db, TOTAL_ENTRIES, null) + archive.memos + archive.checklists
                 > NotebookArchive.ITEM_LIMIT || DatabaseUtils.longForQuery(db, TOTAL_FOLDERS, null)
                 + archive.folders + addedRoots > FolderIndex.LIMIT) throw new IllegalStateException();

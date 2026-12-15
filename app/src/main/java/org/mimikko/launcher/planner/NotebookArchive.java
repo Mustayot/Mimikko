@@ -29,7 +29,7 @@ final class NotebookArchive {
     private static final int MAX_ROWS = ITEM_LIMIT + FolderIndex.LIMIT;
     private static final int TITLE_BYTES = 4096;
     private static final int DOCUMENT_BYTES = 384 * 1024;
-    private static final int DEPTH = 32;
+    static final int MAX_DEPTH = 32;
 
     static final class Task {
         final String text;
@@ -90,7 +90,7 @@ final class NotebookArchive {
     }
 
     final List<Entry> entries;
-    final int folders, memos, checklists;
+    final int folders, memos, checklists, maxDepth;
 
     NotebookArchive(List<Entry> entries) {
         if (entries == null || entries.isEmpty() || entries.size() > MAX_ROWS) throw new IllegalArgumentException();
@@ -98,7 +98,7 @@ final class NotebookArchive {
         int[] roots = new int[copy.size() + 1];
         int[] depth = new int[roots.length];
         Set<String> foldersByParent = new HashSet<>();
-        int folderCount = 0, memoCount = 0, checkCount = 0;
+        int folderCount = 0, memoCount = 0, checkCount = 0, deepest = 0;
         for (int i = 1; i <= copy.size(); i++) {
             Entry entry = copy.get(i - 1);
             if (entry == null) throw new IllegalArgumentException();
@@ -112,7 +112,8 @@ final class NotebookArchive {
             } else {
                 throw new IllegalArgumentException();
             }
-            if (depth[i] > DEPTH) throw new IllegalArgumentException();
+            if (depth[i] > MAX_DEPTH) throw new IllegalArgumentException();
+            deepest = Math.max(deepest, depth[i]);
             if (entry.kind == FOLDER) {
                 if (!foldersByParent.add(parent + "\n" + entry.title)) throw new IllegalArgumentException();
                 folderCount++;
@@ -131,6 +132,7 @@ final class NotebookArchive {
         folders = folderCount;
         memos = memoCount;
         checklists = checkCount;
+        maxDepth = deepest;
     }
 
     byte[] encode() throws IOException {

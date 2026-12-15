@@ -96,16 +96,92 @@ class AVD:
         pass
 
 
+class CharacterAVD(AVD):
+    def __init__(self, ignore_touch=False, reset_settings=False):
+        super().__init__()
+        self.show = True
+        self.touch = True
+        self.taps = 0
+        self.cold = 0
+        self.ignore_touch = ignore_touch
+        self.reset_settings = reset_settings
+
+    def act(self, package, action):
+        if action == ["cold"]:
+            self.cold += 1
+        if self.cold < 2:
+            super().act(package, action)
+        else:
+            assert package == fixture.PACKAGE
+            self.events.append(action[0])
+            self.screen = "home"
+            if self.reset_settings:
+                self.show = self.touch = True
+
+    def ui(self):
+        if self.screen == "services":
+            settings = [control("companion_show_character", 850, checkable="true",
+                                checked=str(self.show).lower()),
+                        control("companion_touch_character", 1000, checkable="true",
+                                checked=str(self.touch).lower())]
+            return xml(control("service_fixture_toggle", 100), *settings)
+        if self.screen == "home":
+            if not self.show:
+                return xml()
+            return xml({**FIGURE, "clickable": str(self.touch).lower(),
+                        "content-desc": FIGURE["content-desc"] + f" · {self.taps} touches"})
+        return super().ui()
+
+    def shell(self, *command):
+        if command[:2] == ("input", "swipe") and self.screen == "services":
+            if command[2] == command[4]:
+                assert command[3] != command[5]
+            else:
+                assert command[2:6] == ("880", "720", "180", "720")
+                self.screen = "home"
+        elif command[:2] == ("input", "tap") and self.screen == "services" and command[3] == "900":
+            self.show = not self.show
+        elif command[:2] == ("input", "tap") and self.screen == "services" and command[3] == "1050":
+            self.touch = not self.touch
+        elif command[:2] == ("input", "tap") and self.screen == "home":
+            assert command[2] == "540" and 790 < int(command[3]) < 800
+            if self.touch or self.ignore_touch:
+                self.taps += 1
+        else:
+            super().shell(*command)
+
+    def run(self, *args):
+        assert self.show
+        return super().run(*args)
+
+
 class FixtureControls(unittest.TestCase):
+    def test_character_preferences_and_ignored_touch(self):
+        avd = CharacterAVD()
+        fixture.Journey(avd).replay()
+        self.assertEqual((avd.cold, avd.taps, avd.show, avd.touch), (2, 1, True, True))
+
+    def test_character_rejects_visual_only_touch_setting(self):
+        journey = fixture.Journey(CharacterAVD(ignore_touch=True))
+        with self.assertRaisesRegex(ValueError, "still reacts"):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-disable-touch")
+
+    def test_character_rejects_show_reset_on_cold_reopen(self):
+        journey = fixture.Journey(CharacterAVD(reset_settings=True))
+        with self.assertRaisesRegex(ValueError, "reappeared after cold"):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-hide-and-cold-reopen")
+
     def test_requires_render_before_after_return_and_after_cold(self):
         avd = AVD()
-        fixture.Journey(avd).replay()
+        fixture.Journey(avd).replay_appearance()
         self.assertEqual(avd.events, ["icon", "offline-home", "services", "toggle", "choose-teal",
                                       "return", "cold", "offline-home"])
 
     def test_capitalized_android_button_reaches_home_on_both_icon_entries(self):
         avd = AVD(capitalize=True)
-        fixture.Journey(avd).replay()
+        fixture.Journey(avd).replay_appearance()
         self.assertEqual(avd.events.count("offline-home"), 2)
         self.assertEqual(avd.events[-2:], ["cold", "offline-home"])
 
@@ -122,20 +198,20 @@ class FixtureControls(unittest.TestCase):
         avd.teal = avd.plum
         journey = fixture.Journey(avd)
         with self.assertRaisesRegex(ValueError, "Expected state"):
-            journey.replay()
+            journey.replay_appearance()
         self.assertEqual(journey.stage, "return-teal")
 
     def test_color_reset_after_cold_is_not_a_pass(self):
         avd = AVD(persist=False)
         journey = fixture.Journey(avd)
         with self.assertRaisesRegex(ValueError, "Expected state"):
-            journey.replay()
+            journey.replay_appearance()
         self.assertEqual(journey.stage, "cold-reopen-teal")
 
     def test_ambiguous_checkbox_refuses_to_tap(self):
         avd = AVD(ambiguous=True)
         with self.assertRaisesRegex(ValueError, "Ambiguous fixture control"):
-            fixture.Journey(avd).replay()
+            fixture.Journey(avd).replay_appearance()
         self.assertNotIn("choose-teal", avd.events)
 
     def test_mixed_colors_and_wrong_owner_are_not_evidence(self):

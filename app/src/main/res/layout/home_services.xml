@@ -18,12 +18,12 @@
             android:background="#99000000"
             android:nestedScrollingEnabled="false"
             android:overScrollMode="never" />
-        <include layout="@layout/companion_settings" />
         <Button
             android:id="@+id/service_fixture_toggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/service_grid_fixtures" />
+        <include layout="@layout/companion_settings" />
         <LinearLayout
             android:id="@+id/service_fixtures"
             android:layout_width="match_parent"

@@ -155,6 +155,10 @@ class Journey:
         raise FixtureAssertion("Fixture control not visible")
 
     def replay(self):
+        self.replay_appearance()
+        self.character_settings()
+
+    def replay_appearance(self):
         self.enter(cold=False)
         self.stage = "initial-plum"
         self.verify_color(PLUM)
@@ -184,18 +188,20 @@ class Journey:
         self.verify_color(TEAL)
         print("Fixture checkpoint: teal rendered after process restart and icon re-entry", flush=True)
 
-        self.character_settings()
-
     def open_character_settings(self):
         self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
-        for attempt in range(4):
+        # The service page may retain its prior vertical position. Start from its upper
+        # region, then look just below the ordinary fixture entry without changing pages.
+        self.device.shell("input", "swipe", "540", "450", "540", "1500", "280")
+        self.device.pause()
+        for attempt in range(3):
             root = self.device.ui()
             show = resource(root, "companion_show_character")
             touch = resource(root, "companion_touch_character")
             if clickable(show) and clickable(touch):
                 return show, touch
-            if attempt != 3:
-                self.device.shell("input", "swipe", "540", "600", "540", "1550", "350")
+            if attempt != 2:
+                self.device.shell("input", "swipe", "540", "1320", "540", "900", "350")
                 self.device.pause()
         raise FixtureAssertion("Character settings are not reachable on the service page")
 

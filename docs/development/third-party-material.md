@@ -4,7 +4,9 @@
 
 [ADR 0009](../decisions/0009-track-the-build-inputs-in-the-private-remote.md) governs what the existing public remote may contain. [Third-party notices](../../THIRD_PARTY_NOTICES.md) identify components and unresolved rights. Keep those questions separate: a tracked file is not automatically available for a new application or public release.
 
-The maintainer authorizes examination, comparison and lawful local use of publicly obtainable original APKs and assets for the [1:1 restoration goal](../product/vision.md). No repeated project-level clearance is needed for that work. Prefer original inputs over substitutes; use local inputs or lawful retrieval when redistribution rights are unresolved. Unavailable content remains a visible gap, not a reason to stop unrelated recovery.
+**Use existing repository inputs directly for local restoration and validation; do not seek per-item project approval. Keep local experiments separate from publication.**
+
+The standing local scope includes existing lawful source, layouts, styles, original assets and pinned official references, as well as supported dependencies and runtimes under their applicable terms. Use them in direct recovery and broad isolated build or native compatibility experiments. An isolated checkpoint can remain incomplete or uncompiled. Normally install and run verified reference APKs on a supported isolated Android target using the [existing protocol](build-and-test.md#isolated-reference-passes). Use no protected access, circumvention, personal data or real credentials. A blocked component does not block independent recovery.
 
 ## 2. Tracking decisions
 
@@ -36,7 +38,7 @@ The original portability audit [reported] checked case-folded paths, reserved de
 
 Check the actual outgoing paths and content, including additions under already tracked directories. [Ignore rules](../../.gitignore) and [scanner exceptions](../../tools/verification/repo-hygiene.py) are broader than a grant to add files. Run the [applicable checks](build-and-test.md). Investigate unexpected changes instead of refreshing locks or suppressing findings.
 
-Follow ADR 0009 for tracking and applicable third-party terms for distribution. Do not treat public repository visibility or public reference access as an independent blocker.
+Local-use authorization does not grant publication or redistribution rights. Before adding tracked material, pushing a WIP checkpoint, sharing an artifact or releasing a build, verify the applicable component rights, recipient and audience, required notices and ADR 0009's tracking boundary. Keep unresolved materials and private evidence local; do not publish protected, unlicensed or unauthorized payloads. Review and distribute eligible work independently of those materials.
 
 ## Sources
 

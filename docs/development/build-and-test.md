@@ -2,6 +2,10 @@
 
 Run commands from the repository root. Windows PowerShell 5.1 and Python 3.9+ are the historically verified baseline test environment. Other editions require evidence; see [environment setup](environment-setup.md).
 
+## Validation cadence during recovery
+
+Use the following matrix for broad integrated milestones and final acceptance, not as a mandatory full-suite gate for every edit or checkpoint. During recovery, use targeted local compile/smoke tests at meaningful points, record actual results, and continue unaffected work. Run the complete applicable matrix, independent combined-tree review, device install/cold restart and reference comparison on the integrated candidate; repeat after consolidated repair batches. Do not remove tests, weaken assertions or mark deferred checks PASS.
+
 ## Scope-specific validation
 
 | Change | Required validation |

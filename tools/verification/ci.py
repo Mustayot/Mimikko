@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -135,22 +136,48 @@ def check_inputs() -> None:
     require(not Path("archived/decoded/build").exists(), "Unexpected legacy intermediates.")
 
 
+PROJECT_READMES = {"README.md", "README.zh-CN.md"}
+
+
+class ProjectReadmeHTML(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.h1_count = 0
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "h1":
+            self.h1_count += 1
+        for key, value in attrs:
+            if key in ("href", "src") and value:
+                self.links.append((self.getpos()[0], value))
+
+
 def check_document(path: str, data: bytes, tracked: set[str]) -> None:
     require(b"\r" not in data and data.endswith(b"\n") and not data.startswith(b"\xef\xbb\xbf"),
             f"{path}: require UTF-8 without BOM, LF and a final newline.")
     body = re.sub(r"^~~~.*?^~~~|^```.*?^```", lambda m: "\n" * m[0].count("\n"),
                   data.decode(), flags=re.M | re.S)
-    require(len(re.findall(r"^# ", body, re.M)) == 1, f"{path}: expected one H1.")
-    require(re.findall(r"^## (.+)$", body, re.M)[-1:] == ["Sources"],
-            f"{path}: end with a Sources section.")
-    for number, line in enumerate(body.splitlines(), 1):
-        for target in re.findall(r"\]\(([^)\s]+)\)", line):
-            name = unquote(target.partition("#")[0])
-            if not name or re.match(r"^[a-zA-Z][\w+.-]*:", name):
-                continue
-            resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
-            require(resolved in tracked or any(p.startswith(resolved + "/") for p in tracked),
-                    f"{path}: broken local link at line {number}; check spelling and case.")
+    h1_count = len(re.findall(r"^# ", body, re.M))
+    links = [(number, target) for number, line in enumerate(body.splitlines(), 1)
+             for target in re.findall(r"\]\(([^)\s]+)\)", line)]
+    if path in PROJECT_READMES:
+        html = ProjectReadmeHTML()
+        html.feed(body)
+        html.close()
+        h1_count += html.h1_count
+        links.extend(html.links)
+    require(h1_count == 1, f"{path}: expected one H1.")
+    if path not in PROJECT_READMES:
+        require(re.findall(r"^## (.+)$", body, re.M)[-1:] == ["Sources"],
+                f"{path}: end with a Sources section.")
+    for number, target in links:
+        name = unquote(target.partition("#")[0])
+        if not name or re.match(r"^[a-zA-Z][\w+.-]*:", name):
+            continue
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), name))
+        require(resolved in tracked or any(p.startswith(resolved + "/") for p in tracked),
+                f"{path}: broken local link at line {number}; check spelling and case.")
 
 
 def repository() -> None:
@@ -158,11 +185,11 @@ def repository() -> None:
     tracked = set(capture("git", "ls-files", "-z").rstrip("\0").split("\0"))
     require({p for p in tracked if p.lower().endswith(".apk")} == set(APK_HASHES),
             "APK inventory changed; review the tracking policy.")
-    documents = {"README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md"}
+    documents = PROJECT_READMES | {"AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md"}
     documents.update(p for p in tracked if p.startswith("docs/development/") and p.endswith(".md"))
     for path in sorted(documents):
         check_document(path, Path(path).read_bytes(), tracked)
-    print(f"Checked {len(documents)} engineering documents; running repo-hygiene.py", flush=True)
+    print(f"Checked {len(documents)} project and engineering documents; running repo-hygiene.py", flush=True)
     report = json.loads(capture(sys.executable, "-X", "utf8", "tools/verification/repo-hygiene.py",
                                 "--json", "--no-fail"))
     require(int(report["files_scanned"]) >= len(tracked), "Incomplete hygiene scan.")

@@ -3,6 +3,17 @@ import java.util.List;
 
 class DrawerDragSourceProbe {
     static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
+    static final class UserEventDispatcher {
+        void logDeepShortcutsOpen(BubbleTextView icon) {}
+        void resetElapsedContainerMillis() {}
+    }
+    static final class DragLayer {
+        void removeView(PopupContainerWithArrow popup) { popup.removed = true; }
+    }
+    static final class Animator {
+        boolean canceled;
+        void cancel() { canceled = true; }
+    }
     static final class ItemInfo {}
     interface DragSource {}
     static final class DropTarget {
@@ -13,9 +24,13 @@ class DrawerDragSourceProbe {
     }
     static final class DragOptions {
         interface PreDragCondition {
+
+            boolean shouldStartDrag(double distanceDragged);
+            void onPreDragStart(DropTarget.DragObject drag);
             void onPreDragEnd(DropTarget.DragObject drag, boolean started);
         }
         PreDragCondition preDragCondition;
+        boolean isAccessibleDrag;
     }
     static class Animation {
         void setDuration(long duration) {}
@@ -54,8 +69,57 @@ class DrawerDragSourceProbe {
         }
     }
     static final class BubbleTextView extends View {
+        Launcher launcher;
+        boolean popupEligible, popupAbove, iconVisible = true, label = true, badgeHidden;
+        void setIconVisible(boolean visible) { iconVisible = visible; }
+        void setTextVisibility(boolean visible) { label = visible; }
+        boolean shouldTextBeVisible() { return true; }
+        void forceHideBadge(boolean hide) { badgeHidden = hide; }
         // Pinned applyFromApplicationInfo updates its tag and paint, not View visibility.
         void applyFromApplicationInfo(AppInfo info) { tag = info.item; }
+    }
+
+    static final class PopupContainerWithArrow implements DragController.DragListener {
+        interface DrawerIconOwner {
+            void bindPopup(Runnable close);
+            boolean ownsIcon();
+            void setIconDrawing(boolean shown);
+            void popupClosed();
+        }
+        final BubbleTextView mOriginalIcon;
+        final Launcher mLauncher;
+        final DrawerIconOwner mDrawerIconOwner;
+        boolean mIsAboveIcon, mIsOpen = true, mDeferContainerRemoval, removed;
+        Animator mOpenCloseAnimator, mDrawerTextFade;
+        int mStartDragThreshold = 12;
+        PopupContainerWithArrow(BubbleTextView icon, DrawerIconOwner owner) {
+            mOriginalIcon = icon;
+            mLauncher = icon.launcher;
+            mDrawerIconOwner = owner;
+            mIsAboveIcon = icon.popupAbove;
+            if (owner != null) owner.bindPopup($POPUP_REVOKE);
+        }
+        static PopupContainerWithArrow showForIcon(BubbleTextView icon) {
+            return showForIcon(icon, null);
+        }
+        static PopupContainerWithArrow showForIcon(BubbleTextView icon, DrawerIconOwner owner) {
+            if (!icon.popupEligible) return null;
+            var popup = new PopupContainerWithArrow(icon, owner);
+            icon.launcher.popup = popup;
+            icon.forceHideBadge(true);
+            icon.launcher.drag.addDragListener(popup);
+            return popup;
+        }
+        void animateClose() {
+            if (!mIsOpen) return;
+            mIsOpen = false;
+            if (!mDeferContainerRemoval) closeComplete();
+        }
+        void close(boolean animate) {
+            if (animate) animateClose();
+            else closeComplete();
+        }
+$POPUP_METHODS
     }
     static final class AppInfo {
         final ItemInfo item = new ItemInfo();
@@ -93,16 +157,19 @@ $BIND
         DropTarget.DragObject mDragObject;
         boolean mIsInPreDrag, active;
         void addDragListener(DragListener l) { mListeners.add(l); }
-        void removeDragListener(DragListener l) { mListeners.remove(l); }
+
+        void removeDragListener(Object l) { mListeners.remove(l); }
         boolean isDragging() { return active; }
         void begin(DragSource source, ItemInfo data, DragOptions options, boolean pending) {
             active = true;
             mOptions = options;
-            mIsInPreDrag = pending;
+            mIsInPreDrag = pending || (options.preDragCondition != null
+                    && !options.preDragCondition.shouldStartDrag(0));
             mDragObject = new DropTarget.DragObject();
             mDragObject.dragSource = source;
             mDragObject.dragInfo = data;
-            if (!pending) callOnDragStart();
+            if (!mIsInPreDrag) callOnDragStart();
+            else if (options.preDragCondition != null) options.preDragCondition.onPreDragStart(mDragObject);
         }
         void finish() { active = false; callOnDragEnd(); }
 $START
@@ -116,10 +183,13 @@ $END
         Workspace(Launcher home) { this.home = home; }
         boolean isSwitchingState() { return switching; }
         void beginDragShared(View v, DragSource source, ItemInfo info,
-                DragPreviewProvider preview, DragOptions options) {
+                DragPreviewProvider preview, DragOptions dragOptions) {
             if (fail) return;
+            var child = v;
+            var mLauncher = home;
+$POPUP_PATH
             starts++;
-            home.drag.begin(source, info, options, pending);
+            home.drag.begin(source, info, dragOptions, pending);
         }
 $WORKSPACE
     }
@@ -128,6 +198,11 @@ $WORKSPACE
         final Workspace workspace = new Workspace(this);
         final AllAppsContainerView apps = new AllAppsContainerView(this);
         final AllAppsGridAdapter adapter = new AllAppsGridAdapter(this);
+        final DragLayer dragLayer = new DragLayer();
+        final UserEventDispatcher eventLogger = new UserEventDispatcher();
+        PopupContainerWithArrow popup;
+        DragLayer getDragLayer() { return dragLayer; }
+        UserEventDispatcher getUserEventDispatcher() { return eventLogger; }
         boolean drawer = true, allowed = true;
         boolean isAppsViewVisible() { return drawer; }
         boolean isDraggingEnabled() { return allowed; }
@@ -147,11 +222,132 @@ $OWNER
     }
     static BubbleTextView tile(Launcher home, AppInfo data) {
         BubbleTextView icon = new BubbleTextView();
+        icon.launcher = home;
         home.adapter.bindIcon(new ViewHolder(icon), data);
         return icon;
     }
 
-    public static void main(String[] unused) {
+    static void popupBackedFinish() {
+        Launcher home = new Launcher();
+        BubbleTextView icon = tile(home, new AppInfo());
+        icon.popupEligible = true;
+        home.apps.onLongClick(icon);
+        PopupContainerWithArrow popup = home.popup;
+        expect(popup != null && !icon.painted() && icon.badgeHidden, "real popup pre-drag did not run");
+        home.drag.callOnDragStart();
+        expect(!icon.painted() && icon.iconVisible, "genuine threshold did not hide exact source");
+        home.drag.finish();
+        expect(icon.painted() && icon.label && !icon.badgeHidden && popup.removed,
+                "genuine popup-backed drag completion leaves exact source invisible");
+    }
+
+    static void popupBackedRebind() {
+        Launcher home = new Launcher();
+        BubbleTextView original = tile(home, new AppInfo());
+        original.popupEligible = true;
+        home.apps.onLongClick(original);
+        PopupContainerWithArrow popup = home.popup;
+        Animator oldFade = new Animator();
+        popup.mDrawerTextFade = oldFade;
+        AppInfo next = new AppInfo();
+        home.adapter.bindIcon(new ViewHolder(original), next);
+        boolean oldDotReset = !original.badgeHidden;
+        // Give the replacement its own presentation before the old callbacks run.
+        original.iconVisible = false;
+        original.label = false;
+        original.badgeHidden = true;
+        home.drag.callOnDragStart();
+        expect(original.getTag() == next.item && original.painted() && !original.iconVisible,
+                "late genuine popup threshold hid the replacement drawer icon or rewrote its drawable");
+        expect(!popup.mIsOpen && oldDotReset && !popup.removed && oldFade.canceled,
+                "rebind missed dot/fade cleanup or stole native deferred removal");
+        popup.closeComplete();
+        home.drag.finish();
+        expect(original.painted() && !original.label && original.badgeHidden,
+                "late genuine popup close rewrote new binding's labels or dot");
+    }
+
+    static void popupCancellationAndRivals() {
+        Launcher home = new Launcher();
+        BubbleTextView icon = tile(home, new AppInfo());
+        icon.popupEligible = true;
+        home.apps.onLongClick(icon);
+        PopupContainerWithArrow popup = home.popup;
+        home.drag.finish();
+        expect(icon.painted() && icon.iconVisible && !icon.label && icon.badgeHidden,
+                "cancel did not retain the native open popup's below-icon label and badge rules");
+        popup.closeComplete();
+        expect(icon.painted() && icon.label && !icon.badgeHidden && icon.listeners.isEmpty(),
+                "ordinary popup close lost its label, dot or source listener");
+
+        icon.popupAbove = true;
+        home.apps.onLongClick(icon);
+        PopupContainerWithArrow detached = home.popup;
+        expect(icon.painted() && !icon.iconVisible && icon.label,
+                "above-icon pre-drag no longer preserves only the label");
+        icon.detach();
+        icon.attached = true;
+        home.drag.callOnDragStart();
+        home.drag.finish();
+        expect(icon.painted() && icon.iconVisible && icon.label && !icon.badgeHidden
+                && !detached.mIsOpen, "detached stale popup retained a source or failed early cleanup");
+
+        icon.popupAbove = false;
+        home.apps.onLongClick(icon);
+        PopupContainerWithArrow first = home.popup;
+        home.drag.callOnDragStart();
+        Animation rival = new Animation();
+        icon.startAnimation(rival);
+        icon.setVisibility(GONE);
+        first.closeComplete();
+        home.drag.finish();
+        expect(icon.getVisibility() == GONE && icon.getAnimation() == rival,
+                "drawer popup release stole a later rival's animation or visibility");
+        icon.clearAnimation();
+        icon.setVisibility(VISIBLE);
+
+        AppInfo same = new AppInfo();
+        BubbleTextView rebound = tile(home, same);
+        rebound.popupEligible = true;
+        home.apps.onLongClick(rebound);
+        PopupContainerWithArrow old = home.popup;
+        home.adapter.bindIcon(new ViewHolder(rebound), same);
+        home.drag.callOnDragStart();
+        home.drag.finish();
+        expect(rebound.painted() && !old.mIsOpen, "same-item holder rebind kept obsolete popup");
+        home.apps.onLongClick(rebound);
+        PopupContainerWithArrow current = home.popup;
+        expect(current != old && !rebound.painted() && rebound.badgeHidden,
+                "current rebound popup could not acquire source drawing");
+        old.closeComplete();
+        expect(!rebound.painted() && rebound.badgeHidden,
+                "obsolete close changed a later drawer popup's mask or badge");
+        home.drag.finish();
+        current.closeComplete();
+
+        BubbleTextView workspaceIcon = tile(home, new AppInfo());
+        workspaceIcon.popupEligible = true;
+        PopupContainerWithArrow normal = PopupContainerWithArrow.showForIcon(workspaceIcon);
+        DragOptions.PreDragCondition standard = normal.createPreDragCondition();
+        var object = new DropTarget.DragObject();
+        standard.onPreDragStart(object);
+        expect(workspaceIcon.getVisibility() == INVISIBLE && workspaceIcon.getAnimation() == null,
+                "native non-drawer popup accidentally used the drawer mask");
+        standard.onPreDragEnd(object, false);
+        expect(workspaceIcon.getVisibility() == VISIBLE && !workspaceIcon.label,
+                "native non-drawer popup cancellation changed");
+        normal.closeComplete();
+        expect(workspaceIcon.label && !workspaceIcon.badgeHidden,
+                "native non-drawer label and dot restoration changed");
+    }
+
+    public static void main(String[] args) {
+        if (args[0].equals("popup-finish")) { popupBackedFinish(); return; }
+        if (args[0].equals("popup-rebind")) { popupBackedRebind(); return; }
+        popupBackedFinish();
+        popupBackedRebind();
+        popupCancellationAndRivals();
+        System.out.println("Pinned popup drag, cancel, rebind, detach, rival, label/dot and fallback PASS");
         Launcher home = new Launcher();
         BubbleTextView icon = tile(home, new AppInfo());
         home.apps.onLongClick(icon);

@@ -61,3 +61,31 @@ probe for a real selection or count it as a reference replay.
 Disposition: keep the repaired source local to experiments until the model,
 textures and actions can be validated together. Original Android draw, sound,
 return from another app, cold start and paired 2.7.6 replay are **NOT_RUN**.
+
+## Optional Android bridge
+
+The integration profile may apply [classic-runtime.gradle](../../app/classic-runtime.gradle)
+**after** selecting the separate `build/private-classic-runtime` output, only
+with `-PlocalClassic=true -PlocalClassicRuntime=true` on the guarded offline
+debug build. Neither flag by itself authorizes this bridge. Python 3 and a full
+reference checkout are required; no runtime payload is downloaded. Only the
+freshly staged source closure and the authored Android adapter join debug. The
+host test, generated sample and archived character files are not app inputs.
+
+[verified, source compile] `ClassicGles` compiled against the repaired closure,
+API 35 and the companion source set. The adapter maps L3 `def/aud` update order
+and idle parameters, `def/aui` texture slots, framework `e` hit records and
+`j` hair dynamics, and the `Live2dView.setupView` aspect ratio into one model
+per EGL window. The caller supplies the **qualified** view × model transform
+and time bands, not a guessed layout. Home consumes `PreparedSurface` through
+the existing underlay and media owner. GL commands, publications, window
+failure callbacks and release remain associated with their original presentation.
+79 host companion tests passed with the API 35 jar and Launcher3/service/resource
+stand-ins, including cancellation, repeated pause and stale draw/failure cases.
+
+[blocked] No qualified original pack or known L1 transform exists in this
+checkout. Consequently `ClassicRuntime.load` intentionally publishes no binding
+even in this profile. `ClassicGles.binding` is a typed handoff for a verified
+pair, **not** qualification itself. No automatic file discovery, external model
+selection or synthetic ready state. Gradle integration, Android image capture,
+audio-focus playback and actual pixel/hit alignment require separate checks.

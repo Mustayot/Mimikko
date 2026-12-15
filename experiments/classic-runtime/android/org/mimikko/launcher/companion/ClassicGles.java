@@ -1,0 +1,258 @@
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.opengl.GLUtils;
+import android.os.SystemClock;
+
+import def.btw;
+import def.bvl;
+import jp.live2d.Live2D;
+import jp.live2d.motion.b;
+import jp.live2d.motion.d;
+import jp.live2d.physics.PhysicsHair;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import javax.microedition.khronos.opengles.GL10;
+import javax.microedition.khronos.opengles.GL11;
+
+/**
+ * Local L3 adapter only. The owner supplies an already-qualified export and its
+ * validated view/model transforms; no catalog lookup or directory scanning here.
+ */
+final class ClassicGles implements ClassicSurface.Model {
+    private final d body = new d();
+    private final d lip = new d();
+    private final List<PhysicsHair> hair = new ArrayList<>();
+    private final float[] transform;
+    private final List<Hit> hits = new ArrayList<>();
+    private GL10 gl;
+    private btw model;
+    private ClassicPack pack;
+    private long opened;
+
+    private ClassicGles(float[] matrix) { transform = matrix.clone(); }
+
+    // This factory is not readiness evidence. Only publish a binding after actual
+    // model, texture, action and playback qualification of this exact export.
+    static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
+            List<ClassicActionTiming.Band> bands) {
+        if (viewTimesModel.length != 16) throw new IllegalArgumentException("Missing transform");
+        float[] matrix = viewTimesModel.clone();
+        for (float value : matrix) {
+            if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid transform");
+        }
+        List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
+        return new ClassicReadiness.Prepared() {
+            @Override public ClassicHomePlayback.PreparedSurface create(Context context, Runnable failed) {
+                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix), failed);
+            }
+            @Override public List<ClassicActionTiming.Band> schedule() { return timing; }
+        };
+    }
+
+    @Override public void load(GL10 target, ClassicPack input) {
+        pack = input;
+        gl = target;
+        Live2D.init();
+        Live2D.getError();
+        ClassicVariant variant = pack.variant;
+        try (FileInputStream stream = new FileInputStream(pack.file(variant.model))) {
+            model = btw.F(stream);
+            if (!(model.getCanvasWidth() > 0 && model.getCanvasHeight() > 0)) {
+                throw new IllegalArgumentException("Empty canvas");
+            }
+            model.d(gl);
+            model.gs(true);
+            for (int i = 0; i < variant.textures.size(); i++) {
+                upload(i, pack.file(variant.textures.get(i)));
+            }
+            JSONArray areas = metadata(variant.hitAreas).getJSONArray("hitareas");
+            for (int i = 0; i < areas.length(); i++) {
+                JSONObject row = areas.getJSONObject(i);
+                int part = model.mK(row.getString("areaId"));
+                if (part >= 0) hits.add(new Hit(part, row.getInt("action"), row.getString("actionName")));
+            }
+            if (hits.isEmpty()) throw new IllegalArgumentException("No model hits");
+            JSONArray physics = metadata(variant.physics).getJSONArray("physics_hair");
+            for (int i = 0; i < physics.length(); i++) addHair(physics.getJSONObject(i));
+            opened = SystemClock.elapsedRealtime();
+            model.aLf();
+        } catch (IOException | JSONException invalid) {
+            throw new IllegalArgumentException("Incomplete classic variant", invalid);
+        }
+    }
+
+    private JSONObject metadata(String key) throws IOException, JSONException {
+        byte[] bytes = Files.readAllBytes(pack.file(key).toPath());
+        return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private void upload(int slot, File file) throws IOException {
+        int[] id = new int[1];
+        try (FileInputStream input = new FileInputStream(file)) {
+            Bitmap image = BitmapFactory.decodeStream(input);
+            if (image == null) throw new IOException("Invalid atlas");
+            try {
+                gl.glGenTextures(1, id, 0);
+                if (id[0] == 0) throw new IOException("No GL texture");
+                model.co(slot, id[0]);
+                int texture = GL10.GL_TEXTURE_2D;
+                gl.glBindTexture(texture, id[0]);
+                boolean mipmaps = gl instanceof GL11;
+                if (mipmaps) ((GL11) gl).glTexParameteri(texture, GL11.GL_GENERATE_MIPMAP, GL10.GL_TRUE);
+                gl.glTexParameterf(texture, GL10.GL_TEXTURE_MIN_FILTER,
+                        mipmaps ? GL10.GL_LINEAR_MIPMAP_LINEAR : GL10.GL_LINEAR);
+                gl.glTexParameterf(texture, GL10.GL_TEXTURE_MAG_FILTER, GL10.GL_LINEAR);
+                gl.glTexParameterf(texture, GL10.GL_TEXTURE_WRAP_S, GL10.GL_CLAMP_TO_EDGE);
+                gl.glTexParameterf(texture, GL10.GL_TEXTURE_WRAP_T, GL10.GL_CLAMP_TO_EDGE);
+                gl.glTexEnvf(GL10.GL_TEXTURE_ENV, GL10.GL_TEXTURE_ENV_MODE, GL10.GL_MODULATE);
+                GLUtils.texImage2D(texture, 0, image, 0);
+                if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IOException("Atlas upload failed");
+            } finally {
+                image.recycle();
+            }
+        }
+    }
+
+    private void addHair(JSONObject row) throws JSONException {
+        PhysicsHair strand = new PhysicsHair();
+        JSONObject setup = row.getJSONObject("setup");
+        strand.q(value(setup, "length"), value(setup, "regist"), value(setup, "mass"));
+        JSONArray src = row.getJSONArray("src");
+        for (int i = 0; i < src.length(); i++) {
+            JSONObject item = src.getJSONObject(i);
+            PhysicsHair.Src type;
+            switch (item.getString("ptype")) {
+                case "x": type = PhysicsHair.Src.SRC_TO_X; break;
+                case "y": type = PhysicsHair.Src.SRC_TO_Y; break;
+                case "angle": type = PhysicsHair.Src.SRC_TO_G_ANGLE; break;
+                default: throw new JSONException("Unknown physics source");
+            }
+            strand.a(type, item.getString("id"), value(item, "scale"), value(item, "weight"));
+        }
+        JSONArray targets = row.getJSONArray("targets");
+        for (int i = 0; i < targets.length(); i++) {
+            JSONObject item = targets.getJSONObject(i);
+            PhysicsHair.Target type;
+            switch (item.getString("ptype")) {
+                case "angle": type = PhysicsHair.Target.TARGET_FROM_ANGLE; break;
+                case "angle_v": type = PhysicsHair.Target.TARGET_FROM_ANGLE_V; break;
+                default: throw new JSONException("Unknown physics target");
+            }
+            strand.a(type, item.getString("id"), value(item, "scale"), value(item, "weight"));
+        }
+        hair.add(strand);
+    }
+
+    private static float value(JSONObject row, String field) throws JSONException {
+        float result = (float) row.getDouble(field);
+        if (!Float.isFinite(result)) throw new JSONException("Invalid physics value");
+        return result;
+    }
+
+    @Override public void idle() {
+        body.aLZ();
+        lip.aLZ();
+    }
+
+    @Override public void body(String key, int fadeIn, int fadeOut, long start) {
+        queue(body, key, fadeIn, fadeOut, start);
+    }
+
+    @Override public void lip(String key, long start) {
+        lip.aLZ();
+        if (key != null) queue(lip, key, 0, 0, start);
+    }
+
+    private void queue(d channel, String key, int fadeIn, int fadeOut, long start) {
+        try (FileInputStream input = new FileInputStream(pack.file(key))) {
+            b motion = b.H(input);
+            motion.rh(fadeIn);
+            motion.ri(fadeOut);
+            bvl.di(start);
+            channel.a(motion, false);
+            // Prime both queues with the original monotonic start, not decode completion.
+            channel.b(model);
+        } catch (IOException invalid) {
+            throw new IllegalArgumentException("Unavailable motion", invalid);
+        } finally {
+            bvl.aMr();
+        }
+    }
+
+    @Override public ClassicFrame draw(int width, int height) {
+        long now = SystemClock.elapsedRealtime();
+        bvl.di(now);
+        try {
+            model.aLe();
+            body.b(model);
+            lip.b(model);
+            model.aLf();
+            double phase = (now - opened) * (2 * Math.PI / 1000);
+            model.d("PARAM_ANGLE_X", (float) (15 * Math.sin(phase / 6.5345)), .5f);
+            model.d("PARAM_ANGLE_Y", (float) (8 * Math.sin(phase / 3.5345)), .5f);
+            model.d("PARAM_ANGLE_Z", (float) (10 * Math.sin(phase / 5.5345)), .5f);
+            model.d("PARAM_BODY_ANGLE_X", (float) (4 * Math.sin(phase / 15.5345)), .5f);
+            model.c("PARAM_BREATH", (float) (.5 + .5 * Math.sin(phase / 3.2345)), 1);
+            for (PhysicsHair strand : hair) strand.a(model, now - opened);
+            model.update();
+            if (Live2D.getError() != 0) throw new IllegalStateException("Model update failed");
+        } finally {
+            bvl.aMr();
+        }
+        float[] matrix = transform.clone();
+        for (int j = 0; j < 16; j += 4) {
+            matrix[j + 1] *= (float) width / height;
+            matrix[j + 2] *= 2;
+        }
+        gl.glViewport(0, 0, width, height);
+        gl.glClearColor(0, 0, 0, 0);
+        gl.glClear(GL10.GL_COLOR_BUFFER_BIT);
+        gl.glMatrixMode(GL10.GL_PROJECTION);
+        gl.glLoadIdentity();
+        gl.glMatrixMode(GL10.GL_MODELVIEW);
+        gl.glLoadMatrixf(matrix, 0);
+        gl.glDisable(GL10.GL_DEPTH_TEST);
+        gl.glEnable(GL10.GL_BLEND);
+        gl.glBlendFunc(GL10.GL_ONE, GL10.GL_ONE_MINUS_SRC_ALPHA);
+        model.aLi();
+        if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IllegalStateException("Model draw failed");
+        List<ClassicHitAreas.Region> regions = new ArrayList<>();
+        for (Hit hit : hits) {
+            regions.add(ClassicHitAreas.Region.fromVertices(hit.gesture, hit.action,
+                    model.getCanvasWidth(), model.getCanvasHeight(), model.qT(hit.part)));
+        }
+        return new ClassicFrame(new ClassicHitAreas(regions), matrix, width, height);
+    }
+
+    @Override public void release() {
+        idle();
+        if (model != null) model.aLh();
+        model = null;
+        gl = null;
+    }
+
+    private static final class Hit {
+        final int part, gesture;
+        final String action;
+        Hit(int part, int gesture, String action) {
+            this.part = part;
+            this.gesture = gesture;
+            this.action = action;
+        }
+    }
+}

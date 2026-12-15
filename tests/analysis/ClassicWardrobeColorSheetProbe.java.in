@@ -1,0 +1,72 @@
+package org.mimikko.launcher.companion;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.BiPredicate;
+
+public final class ClassicWardrobeColorSheetProbe {
+    private static void check(boolean condition, String name) {
+        if (!condition) throw new AssertionError(name);
+    }
+
+    public static void main(String[] args) {
+        int l3Argb = Integer.parseUnsignedInt(args[0], 16);
+        Object reviewed = new Object();
+        Object unavailableSwatch = new Object();
+        List<Object> accepted = new ArrayList<>();
+        List<ClassicWardrobeColorSheet.Row<Object>> options = new ArrayList<>(Arrays.asList(
+                new ClassicWardrobeColorSheet.Row<>(reviewed, "Same label", l3Argb),
+                new ClassicWardrobeColorSheet.Row<>(unavailableSwatch, "Same label", null)));
+        Context context = new Context();
+        AlertDialog[] active = {null};
+        BiPredicate<android.content.DialogInterface, Object> choose = (dialog, option) -> {
+            if (dialog != active[0] || !active[0].isShowing()) return false;
+            accepted.add(option);
+            return true;
+        };
+        AlertDialog first = ClassicWardrobeColorSheet.create(context, options, 0, choose);
+        active[0] = first;
+        first.show();
+        check(first.checked == 0, "did not mark exact current index");
+        TextView row = first.row(0, null);
+        GradientDrawable chip = row.start;
+        check(row.text.equals("Same label") && chip.fill == l3Argb
+                && chip.shape == GradientDrawable.OVAL && chip.width == 36,
+                "tracked L3 swatch did not reach the drawn host row intact");
+        TextView recycled = first.row(1, row);
+        check(recycled == row && row.start != chip && row.start.fill == 0 && row.start.stroke != 0,
+                "missing swatch recycled the previous color or fabricated a fill");
+        first.click(-1);
+        first.click(2);
+        check(accepted.isEmpty() && first.isShowing(), "bad positions did not leave choice untouched");
+        first.click(0);
+        check(accepted.size() == 1 && accepted.get(0) == reviewed && !first.isShowing(),
+                "the L3 checked-current click did not request its exact choice and close");
+
+        AlertDialog next = ClassicWardrobeColorSheet.create(context, options, 3, choose);
+        active[0] = next;
+        next.show();
+        check(next.checked == -1, "missing current row preselected an arbitrary option");
+        first.click(1); // The first picker no longer owns an exact Home snapshot/dialog.
+        check(accepted.size() == 1 && next.isShowing(), "a retired picker acted on the replacement");
+        options.clear();
+        next.click(1);
+        check(accepted.size() == 2 && accepted.get(1) == unavailableSwatch && !next.isShowing(),
+                "same-label choices lost identity or installed an unowned index when the list changed");
+
+        AlertDialog cancelled = ClassicWardrobeColorSheet.create(context,
+                Arrays.asList(new ClassicWardrobeColorSheet.Row<>(reviewed, "Not chosen", 0)), -1, choose);
+        active[0] = cancelled;
+        cancelled.show();
+        cancelled.dismiss();
+        cancelled.click(0);
+        check(accepted.size() == 2, "Back or a delayed callback admitted a staged choice");
+        System.out.println("Classic wardrobe swatch/choice: 9 host assertions passed");
+    }
+}

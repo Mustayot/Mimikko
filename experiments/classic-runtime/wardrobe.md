@@ -116,3 +116,39 @@ production media/EGL, native settings focus and paired original replay were
 The Home deadline follow-up passed 11 focused retry and coalesced-readiness
 JVM cases. Official Android source compile and native dialog/presentation remain
 **NOT_RUN**; no APK or device was used.
+
+
+## Direct wardrobe color choice
+
+**PROVISIONAL, #11.** L3 [the color sheet](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L1271-L1353)
+passes its source-ordered labels, colors and checked index to a single-choice
+dialog. [The adapter click](../../archived/decoded/smali_classes3/def/bga.smali#L247-L259)
+forwards the clicked index, and [the selection handler](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L463-L469)
+bounds-checks it, requests that row, then dismisses the sheet. The
+[exact-file check/reload](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali#L785-L848)
+does not suppress the checked row. The provisional Home sheet therefore
+marks the matching color and sends an explicit single tap straight to the
+wardrobe trial, without an additional Apply button. An explicit same-row
+tap uses that same trial; ordinary non-sheet requests still ignore the
+current appearance. A retired dialog or stale snapshot cannot stage a
+choice, and no click writes selection or switches the foreground rendered
+figure before the existing eligible first frame and atomic selection check.
+
+Only an already reviewed exact export row can supply an ARGB swatch. The
+empty-outline fallback makes no claim about missing metadata. The stock
+native checked row retains its label and marker. Color values do not
+grant model readiness or substitute for pinned media; default ordinary
+wardrobe availability, the M266 wardrobe boundary, and M144 are unchanged.
+
+`python3 tests/ci/test_classic_wardrobe_color_sheet.py` passed two methods
+with nine host row and ownership assertions. It exercised a color value
+from the eight readable patched L3 fallback rows solely as a draw/transport
+control, not an L1 catalog or a receipt. Deliberately suppressing a tap on
+the checked row failed the host regression as expected. The scoped
+`ClassicWardrobeTest`, `ClassicWardrobeStatusTest`, and `ClassicExportTest`
+passed 23 JVM tests, including explicit same-row first-frame admission and
+rejection of forged or old-generation rows. The inherited My Assistant/M266
+host contract passed six methods and 69 assertions. Sixty companion Java
+sources compiled against API 35 with adjacent Launcher and resource
+signatures. No Android dialog drawing, TalkBack, qualified original model
+selection, actual playable pack, or L1 acceptance was run.

@@ -36,7 +36,7 @@ final class ClassicWardrobeColorSheet {
     private ClassicWardrobeColorSheet() {}
 
     static <T> AlertDialog create(Context context, List<Row<T>> rows, int checked,
-            BiPredicate<DialogInterface, T> requestSelection) {
+            BiPredicate<DialogInterface, T> handleOwnedPick) {
         List<Row<T>> options = new ArrayList<>(rows);
         ArrayAdapter<Row<T>> adapter = new ArrayAdapter<Row<T>>(context,
                 android.R.layout.simple_list_item_single_choice, options) {
@@ -60,7 +60,7 @@ final class ClassicWardrobeColorSheet {
         return new AlertDialog.Builder(context).setTitle(R.string.classic_wardrobe_color)
                 .setSingleChoiceItems(adapter, initial, (dialog, index) -> {
                     if (index >= 0 && index < options.size()
-                            && requestSelection.test(dialog, options.get(index).choice)) {
+                            && handleOwnedPick.test(dialog, options.get(index).choice)) {
                         dialog.dismiss();
                     }
                 })

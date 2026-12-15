@@ -91,7 +91,7 @@ public final class ClassicWardrobeTest {
         final Clock deadline = new Clock();
         int aborts;
         final ClassicReadiness.State state = new ClassicReadiness.State(worker::add, ui::add);
-        final ClassicWardrobe.Choice a = new ClassicWardrobe.Choice(A, "Coat", "Amber", () -> prepared(A));
+        final ClassicWardrobe.Choice a = new ClassicWardrobe.Choice(A, "Coat", "Amber", 0x7f123456, () -> prepared(A));
         final ClassicWardrobe.Choice b = new ClassicWardrobe.Choice(B, "Coat", "Rose", () -> prepared(B));
         final ClassicWardrobe.Choice c = new ClassicWardrobe.Choice(C, "Robe", "Rose", () -> prepared(C));
         final List<ClassicReadiness.Trial> results = new ArrayList<>();
@@ -140,6 +140,43 @@ public final class ClassicWardrobeTest {
         check(p.state.commit(unpresented, () -> true) == null, "Duplicate commit");
         p.state.failed(p.initial);
         check(p.state.current() == pair, "Stale failure replaced committed selection");
+    }
+
+    @Test public void explicitCurrentColorReselectionStillRequiresItsOwnFirstFrame() {
+        Probe p = new Probe();
+        check(p.initial.wardrobe().catalog.option(A) == p.a
+                && p.a.swatchArgb == 0x7f123456 && p.b.swatchArgb == null,
+                "Reviewed presentation metadata was not retained on its exact row");
+        check(p.trial(p.a) == null && p.deadline.pending == null,
+                "Ordinary selection no longer ignores the current color");
+        p.state.selectFromColorSheet(p.initial, p.a, p.results::add, p.deadline, () -> p.aborts++);
+        p.flush();
+        ClassicReadiness.Trial sameColor = p.results.get(p.results.size() - 1);
+        check(sameColor != null && p.store.writes == 0 && p.state.current() == p.initial,
+                "Checked row selection changed the committed state before its frame");
+        check(p.state.commit(sameColor, () -> false) == null && p.store.writes == 0,
+                "Reselecting the current color bypassed the first-frame owner");
+        ClassicReadiness.Snapshot next = p.state.commit(sameColor, () -> true);
+        check(next != null && next != p.initial && next.wardrobe().appearance().equals(A)
+                && p.store.writes == 1 && "r2:servant:coat:amber".equals(p.store.record),
+                "A qualified current color reselection did not use the exact existing transaction");
+    }
+
+    @Test public void explicitCurrentReselectionCannotBorrowAnotherRowOrOldGeneration() {
+        Probe p = new Probe();
+        ClassicWardrobe.Choice foreign = new ClassicWardrobe.Choice(A, "Counterfeit", "Amber",
+                () -> { throw new AssertionError("Foreign row loader ran"); });
+        p.state.selectFromColorSheet(p.initial, foreign, p.results::add, p.deadline, () -> p.aborts++);
+        p.flush();
+        check(p.results.size() == 1 && p.results.get(0) == null && p.store.writes == 0,
+                "Current look accepted a different row");
+        ClassicReadiness.Snapshot next = p.state.commit(p.trial(p.b), () -> true);
+        check(next != null, "Could not establish newer current generation");
+        p.state.selectFromColorSheet(p.initial, p.a, p.results::add, p.deadline, () -> p.aborts++);
+        p.flush();
+        check(p.results.size() == 3 && p.results.get(2) == null && p.state.current() == next
+                && p.store.writes == 1 && p.deadline.pending == null,
+                "Old dialog's current-row click disturbed newer generation");
     }
 
     @Test public void cancelledOrSupersededLoadingCannotPublishOrPersist() {

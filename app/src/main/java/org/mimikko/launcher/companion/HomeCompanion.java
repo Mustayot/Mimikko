@@ -461,8 +461,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
         // A row click requests the existing trial; only the eligible first frame can commit it.
         showWardrobeDialog(ClassicWardrobeColorSheet.create(getContext(), rows, checked,
-                (shown, choice) -> ownsWardrobeDialog(shown) && hasClassicWardrobe()
-                        && base == classic.snapshot && selectClassic(base, choice)));
+                (shown, choice) -> {
+                    if (!ownsWardrobeDialog(shown)) return false;
+                    if (hasClassicWardrobe() && base == classic.snapshot) selectClassic(base, choice);
+                    // Only this owned sheet closes, even if Home lost the catalog before the tap.
+                    return true;
+                }));
     }
 
     private void showWardrobeDialog(AlertDialog dialog) {
@@ -498,7 +502,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         wardrobeOwner = owner;
         Owner origin = wardrobeOrigin;
         wardrobeApplyOrigin = origin;
-        wardrobeRequest = ClassicReadiness.select(base, option, trial -> {
+        wardrobeRequest = ClassicReadiness.selectFromColorSheet(base, option, trial -> {
             if (wardrobeOwner != owner) return;
             if ((origin != null && !origin.current()) || !hasClassicWardrobe() || classic.snapshot != base) {
                 cancelWardrobe();

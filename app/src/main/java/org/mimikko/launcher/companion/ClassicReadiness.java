@@ -89,6 +89,12 @@ public final class ClassicReadiness {
         return Process.STATE.select(expected, choice, callback, Process.DEADLINES, aborted);
     }
 
+    // The foreground color sheet's explicit click can reapply even the checked row (L3).
+    static Request selectFromColorSheet(Snapshot expected, ClassicWardrobe.Choice choice,
+            Consumer<Trial> callback, Runnable aborted) {
+        return Process.STATE.selectFromColorSheet(expected, choice, callback, Process.DEADLINES, aborted);
+    }
+
     static Snapshot commit(Trial trial, BooleanSupplier presented) {
         return Process.STATE.commit(trial, presented);
     }
@@ -177,9 +183,21 @@ public final class ClassicReadiness {
 
         Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
                 ClassicSession.Timer clock, Runnable aborted) {
+            return select(expected, choice, callback, clock, aborted, false);
+        }
+
+        Request selectFromColorSheet(Snapshot expected, ClassicWardrobe.Choice choice,
+                Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
+            return select(expected, choice, callback, clock, aborted, true);
+        }
+
+        private Request select(Snapshot expected, ClassicWardrobe.Choice choice,
+                Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted,
+                boolean reselectCurrent) {
             Trial request = new Trial(this, expected, clock, aborted);
             ClassicWardrobe.Binding source = expected.wardrobe();
-            if (expected != current || source == null || choice.look.equals(source.appearance())) {
+            if (expected != current || source == null
+                    || (!reselectCurrent && choice.look.equals(source.appearance()))) {
                 ui.execute(() -> {
                     if (!request.cancelled) callback.accept(null);
                 });

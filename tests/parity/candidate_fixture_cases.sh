@@ -26,32 +26,45 @@ candidate_result() {
 }
 
 run_candidate_fixture() {
-    local journey=$1 apk=$2 companion_status=0 first_run_status=0
+    local journey=$1 apk=$2 status aggregate=0 previous= current blocked=
+    local -a cases
     case "$journey" in
-        companion|first-run|both) ;;
+        companion|first-run|companion-missing-renderer) cases=("$journey") ;;
+        both) cases=(companion first-run) ;;
+        all) cases=(companion first-run companion-missing-renderer) ;;
         *) echo "Unsupported candidate journey" >&2; return 2 ;;
     esac
-    if [[ "$journey" == companion || "$journey" == both ]]; then
-        python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk" \
-            || companion_status=$?
-        candidate_result companion "$companion_status"
-    fi
-    if [[ "$journey" == both ]]; then
-        if (( companion_status > 1 )); then
-            echo "Candidate first-run result: BLOCKED (companion environment or foreground)"
-            return "$companion_status"
+    for current in "${cases[@]}"; do
+        if [[ -n "$previous" && -z "$blocked" ]]; then
+            if (( status > 1 )); then
+                blocked="$previous environment or foreground"
+            elif ! reset_candidate_fixture "$apk"; then
+                blocked="clean isolated reset not verified"
+                if (( aggregate == 0 )); then aggregate=2; fi
+            fi
         fi
-        if ! reset_candidate_fixture "$apk"; then
-            echo "Candidate first-run result: BLOCKED (clean isolated reset not verified)"
-            if (( companion_status != 0 )); then return "$companion_status"; fi
-            return 2
+        if [[ -n "$blocked" ]]; then
+            echo "Candidate $current result: BLOCKED ($blocked)"
+            continue
         fi
-    fi
-    if [[ "$journey" == first-run || "$journey" == both ]]; then
-        python3 -B tools/verification/first_run_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk" \
-            || first_run_status=$?
-        candidate_result first-run "$first_run_status"
-    fi
-    if (( companion_status != 0 )); then return "$companion_status"; fi
-    return "$first_run_status"
+        status=0
+        case "$current" in
+            companion)
+                python3 -B tools/verification/companion_fixture.py \
+                    --serial "$ANDROID_SERIAL" --apk "$apk" || status=$?
+                ;;
+            first-run)
+                python3 -B tools/verification/first_run_fixture.py \
+                    --serial "$ANDROID_SERIAL" --apk "$apk" || status=$?
+                ;;
+            companion-missing-renderer)
+                python3 -B tools/verification/companion_fixture.py \
+                    --serial "$ANDROID_SERIAL" --apk "$apk" --case companion-missing-renderer || status=$?
+                ;;
+        esac
+        candidate_result "$current" "$status"
+        if (( aggregate == 0 )); then aggregate=$status; fi
+        previous="$current"
+    done
+    return "$aggregate"
 }

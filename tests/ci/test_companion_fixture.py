@@ -219,6 +219,9 @@ class FixtureControls(unittest.TestCase):
             def __init__(self, phase):
                 self.phase = phase
 
+            def dump(self, remote):
+                return fixture.observe(fixture.Evidence.DUMP, self.shell, "uiautomator", "dump", remote)
+
             def shell(self, verb, *_):
                 if self.phase == {"uiautomator": "uiautomator-dump",
                                   "rm": "uiautomator-cleanup"}[verb]:

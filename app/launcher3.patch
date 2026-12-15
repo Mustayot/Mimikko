@@ -2190,7 +2190,7 @@ index a906b00..173fdd1 100644
 +            // It will be disabled in Launcher#finishBindingItems.
 +            InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_LOADER_RUNNING);
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
-index b31df98..e467da7 100644
+index b31df98..73d6513 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
 +++ b/src/com/android/launcher3/LauncherProvider.java
 @@ -16,0 +17 @@
@@ -2200,7 +2200,11 @@ index b31df98..e467da7 100644
 @@ -124,2 +123,0 @@ public class LauncherProvider extends ContentProvider {
 -        IconShapeOverride.apply(getContext());
 -        SessionCommitReceiver.applyDefaultUserPrefs(getContext());
-@@ -251,28 +249,3 @@ public class LauncherProvider extends ContentProvider {
+@@ -159,0 +158,3 @@ public class LauncherProvider extends ContentProvider {
++                } else {
++                    // A restored database must never donate first-creation provenance.
++                    DesktopGridStore.clearFirstCreation(mOpenHelper.getWritableDatabase());
+@@ -251,28 +252,3 @@ public class LauncherProvider extends ContentProvider {
 -        // 2. In the case of an app widget, and if no app widget id is specified, we
 -        // attempt allocate and bind the widget.
 -        Integer itemType = values.getAsInteger(LauncherSettings.Favorites.ITEM_TYPE);
@@ -2232,12 +2236,12 @@ index b31df98..e467da7 100644
 +        // Never accept external widget rows or infer consent from the Home role.
 +        if (Integer.valueOf(Favorites.ITEM_TYPE_APPWIDGET).equals(
 +                values.getAsInteger(Favorites.ITEM_TYPE))) return false;
-@@ -341,4 +313,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -341,4 +316,0 @@ public class LauncherProvider extends ContentProvider {
 -        if (Binder.getCallingPid() != Process.myPid()
 -                && Favorites.TABLE_NAME.equalsIgnoreCase(args.table)) {
 -            mOpenHelper.removeGhostWidgets(mOpenHelper.getWritableDatabase());
 -        }
-@@ -418,6 +387,4 @@ public class LauncherProvider extends ContentProvider {
+@@ -418,6 +390,4 @@ public class LauncherProvider extends ContentProvider {
 -                loadDefaultFavoritesIfNecessary();
 -                return null;
 -            }
@@ -2248,7 +2252,7 @@ index b31df98..e467da7 100644
 +                result.putBoolean(LauncherSettings.Settings.EXTRA_VALUE,
 +                        loadDefaultFavoritesIfNecessary());
 +                return result;
-@@ -475,86 +442,11 @@ public class LauncherProvider extends ContentProvider {
+@@ -475,86 +445,11 @@ public class LauncherProvider extends ContentProvider {
 -    /**
 -     * Loads the default workspace based on the following priority scheme:
 -     *   1) From the app restrictions
@@ -2346,18 +2350,29 @@ index b31df98..e467da7 100644
 +            // Never erase a user's layout to recover a failed migration.
 +            Log.w(TAG, "Layout update rolled back; retry on the next load");
 +            return false;
-@@ -562,3 +453,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -562,3 +456,0 @@ public class LauncherProvider extends ContentProvider {
 -
 -        return new DefaultLayoutParser(getContext(), widgetHost,
 -                mOpenHelper, getContext().getResources(), defaultLayout);
-@@ -645 +534,5 @@ public class LauncherProvider extends ContentProvider {
+@@ -625,0 +518,4 @@ public class LauncherProvider extends ContentProvider {
++            createWorkspaceTables(db, !RestoreDbTask.isPending(mContext));
++        }
++
++        private void createWorkspaceTables(SQLiteDatabase db, boolean genuineFirstCreation) {
+@@ -635,0 +532 @@ public class LauncherProvider extends ContentProvider {
++            if (genuineFirstCreation) DesktopGridStore.markFirstCreation(db);
+@@ -645 +542,5 @@ public class LauncherProvider extends ContentProvider {
 -                newLauncherWidgetHost().deleteHost();
 +                try {
 +                    newLauncherWidgetHost().deleteHost();
 +                } catch (RuntimeException unavailable) {
 +                    Log.w(TAG, "Host reset unavailable; retry cleanup after loading");
 +                }
-@@ -862,40 +754,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -857 +758,2 @@ public class LauncherProvider extends ContentProvider {
+-                onCreate(db);
++                DesktopGridStore.clearFirstCreation(db);
++                createWorkspaceTables(db, false);
+@@ -862,40 +763,0 @@ public class LauncherProvider extends ContentProvider {
 -        /**
 -         * Removes widgets which are registered to the Launcher's host, but are not present
 -         * in our model.

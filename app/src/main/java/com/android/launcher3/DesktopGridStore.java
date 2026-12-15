@@ -22,6 +22,7 @@ final class DesktopGridStore {
     enum Result { APPLIED, UNCHANGED, STALE, BLOCKED }
 
     static final String TABLE = "desktop_grid_v1";
+    private static final String FIRST_CREATION = "desktop_first_creation_v1";
 
     private final WorkspaceStore workspace;
     private final LauncherProvider.DatabaseHelper helper;
@@ -42,7 +43,8 @@ final class DesktopGridStore {
         DesktopGridStore store = open(context);
         boolean firstUse = Utilities.getPrefs(context).getBoolean(
                 LauncherProvider.EMPTY_DATABASE_CREATED, false);
-        return ClassicGridProfile.startupId(store.selected(), firstUse, store.workspace::isEmpty);
+        return ClassicGridProfile.startupId(store.selected(), firstUse,
+                () -> tableExists(store.db, FIRST_CREATION) && store.workspace.isEmpty());
     }
 
     DesktopGridStore(Context context, LauncherProvider.DatabaseHelper helper) {
@@ -56,10 +58,7 @@ final class DesktopGridStore {
     }
 
     private static int selected(SQLiteDatabase db) {
-        try (Cursor cursor = db.rawQuery(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{TABLE})) {
-            if (!cursor.moveToNext()) return 0;
-        }
+        if (!tableExists(db, TABLE)) return 0;
         try (Cursor cursor = db.rawQuery("SELECT profile FROM " + TABLE + " WHERE id=1", null)) {
             if (!cursor.moveToNext()) return 0;
             int result = cursor.getInt(0);
@@ -105,6 +104,22 @@ final class DesktopGridStore {
         } finally {
             db.endTransaction();
         }
+    }
+
+    private static boolean tableExists(SQLiteDatabase db, String table) {
+        try (Cursor cursor = db.rawQuery(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", new String[]{table})) {
+            return cursor.moveToNext();
+        }
+    }
+
+    /** SQLiteOpenHelper calls this only as part of its genuine new-database transaction. */
+    static void markFirstCreation(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE " + FIRST_CREATION + " (marker INTEGER)");
+    }
+
+    static void clearFirstCreation(SQLiteDatabase db) {
+        db.execSQL("DROP TABLE IF EXISTS " + FIRST_CREATION);
     }
 
     /** Called only inside the empty-workspace bootstrap transaction. */

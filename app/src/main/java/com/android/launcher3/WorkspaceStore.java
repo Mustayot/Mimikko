@@ -97,6 +97,9 @@ final class WorkspaceStore {
             if (bootstrap && profile.persistDesktopGridOnBootstrap) {
                 DesktopGridStore.rememberFirstUse(db, profile.desktopGridId);
             }
+            // Consume the native provenance with the successful rows, before the provider
+            // clears its separate preference. A failed seed keeps it for a cold retry.
+            if (firstUse) DesktopGridStore.clearFirstCreation(db);
             db.setTransactionSuccessful();
         } finally {
             db.endTransaction();

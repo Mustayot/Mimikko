@@ -159,7 +159,8 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
                  *map(str, sorted((work / "src").rglob("*.java")))],
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            for scenario in ("full", "zero", "rollback", "nonclassic", "populated", "explicit"):
+            for scenario in ("recovery", "full", "zero", "rollback", "nonclassic", "partner",
+                             "populated", "explicit"):
                 with self.subTest(scenario=scenario):
                     self.run_scenario(work, java, scenario)
 
@@ -192,8 +193,17 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
             pages = db.execute("SELECT _id, screenRank FROM workspaceScreens ORDER BY screenRank").fetchall()
             items = db.execute("SELECT profileId,container,screen,cellX,cellY,spanX,spanY,rank,intent,title "
                                "FROM favorites ORDER BY _id").fetchall()
+            marker = db.execute("SELECT 1 FROM sqlite_master WHERE name='desktop_first_creation_v1'"
+                                " AND type='table'").fetchone()
+            self.assertEqual(marker, (1,) if scenario == "rollback" else None)
             if scenario in ("full", "zero"):
                 self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [(1, 2)])
+            elif scenario in ("recovery", "partner"):
+                self.assertIsNone(db.execute("SELECT 1 FROM sqlite_master WHERE name='desktop_grid_v1'")
+                                  .fetchone())
+                self.assertEqual(pages, [(0, 0), (81, 1), (82, 2)])
+                self.assertEqual(len([row for row in items if row[1] == -101]), 0)
+                self.assertEqual(len([row for row in items if row[1] == -100]), 9)
             if scenario == "full":
                 self.assertEqual(pages, [(0, 0), (81, 1)])
                 self.assertEqual(items[:4], [
@@ -214,7 +224,7 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
             elif scenario in ("populated", "explicit"):
                 self.assertEqual(pages, [(0, 0), (20, 1), (21, 2)])
                 self.assertEqual(items, [(88, -100, 20, 1, 0, 2, 2, 0, None, None)])
-            else:
+            elif scenario not in ("recovery", "partner"):
                 self.assertEqual((pages, items), ([], []))
                 if scenario == "rollback":
                     self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [])
@@ -226,6 +236,8 @@ class FirstUseDesktopStoreControls(unittest.TestCase):
             with sqlite3.connect(path) as db:
                 self.assertEqual(db.execute("SELECT * FROM desktop_grid_v1").fetchall(), [(1, 2)])
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM favorites").fetchone(), (16,))
+                self.assertIsNone(db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='desktop_first_creation_v1'").fetchone())
         if scenario == "full":
             # The workspace commit could outlive the preference clear during process death.
             self.run_probe(args, "stale")

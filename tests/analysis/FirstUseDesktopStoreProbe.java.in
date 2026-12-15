@@ -15,6 +15,12 @@ final class FirstUseDesktopStoreProbe {
         Context context = new Context();
         LauncherProvider.provider = new LauncherProvider();
         try {
+            boolean genuine = "full".equals(scenario) || "zero".equals(scenario)
+                    || "partner".equals(scenario) || "rollback".equals(scenario);
+            if (genuine && "prepare".equals(phase)) {
+                // The separate pinned-provider probe exercises the native creation hook.
+                DesktopGridStore.markFirstCreation(LauncherProvider.provider.mOpenHelper.db);
+            }
             int requested = DesktopGridStore.startupProfile(context);
             int expected = 0;
             if ("explicit".equals(scenario)) expected = 3;
@@ -22,7 +28,9 @@ final class FirstUseDesktopStoreProbe {
             if ("full".equals(scenario) || "zero".equals(scenario)) {
                 expected = cold ? 2 : ClassicGridProfile.FIRST_USE;
             }
+            if ("partner".equals(scenario) && !cold) expected = ClassicGridProfile.FIRST_USE;
             require(requested == expected, "startup returned " + requested + ", expected " + expected);
+            InvariantDeviceProfile.partner = "partner".equals(scenario);
             LauncherAppState.profile = new InvariantDeviceProfile(requested);
             HomeDefaults.zeroMatches = "zero".equals(scenario);
             if (!cold || "full".equals(scenario)) {
@@ -34,7 +42,7 @@ final class FirstUseDesktopStoreProbe {
                     require(fault, "unexpected SQLite failure: " + failure);
                 }
             }
-            if (expected == 0 || expected == 3 || cold) {
+            if ((expected == 0 && !"recovery".equals(scenario)) || expected == 3 || cold) {
                 require(HomeDefaults.calls == 0, "established workspace was reseeded");
             }
             System.out.println(args[1] + " PASS");
@@ -59,10 +67,11 @@ final class LauncherAppState {
 }
 
 final class InvariantDeviceProfile {
+    static boolean partner;
     final int numColumns, numRows, numHotseatIcons, desktopGridId;
     final boolean persistDesktopGridOnBootstrap;
     InvariantDeviceProfile(int requested) {
-        ClassicGridProfile selected = ClassicGridProfile.resolveStartupProfile(requested, false);
+        ClassicGridProfile selected = ClassicGridProfile.resolveStartupProfile(requested, partner);
         numColumns = selected == null ? 3 : selected.columns;
         numRows = selected == null ? 2 : selected.rows;
         numHotseatIcons = selected == null ? 3 : 5;

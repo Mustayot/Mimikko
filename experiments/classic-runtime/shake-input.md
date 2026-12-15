@@ -61,8 +61,24 @@ change must not erase the later stroke or delayed confirmation. On that target, 
 page switch, app/icon open, drag and accessibility focus; then repeat
 with a moving model hit appearing at an initially blank origin, including a
 canceled stream and one real flick. Require unchanged launcher effects and
-no phantom companion sound or motion. C owns the separate launcher connector; use the above contract only after both
-sides are independently reviewed. No fake DOWN hit is added.
+no phantom companion sound or motion. C owns the separate launcher connector. Its
+[dormant owner API at 2c1ad720](https://github.com/Mustayot/Mimikko/blob/2c1ad7208925591e6d0fcd3544df36809521b909/app/src/main/java/com/android/launcher3/WorkspaceCompanionTouch.java)
+proves a mounted Home underlay, not a qualified, actually displayed original
+renderer. An integrated adapter must additionally capture the exact B renderer
+attachment, readiness snapshot and current published window, and recheck that
+identity and ordinary focus/display/touch/workspace gates before each
+observation. A wardrobe trial is not this owner. Keep the default unregistered;
+enable passive input only after the matching launcher registration succeeds.
+On loss, cancel and remove that exact observer; do not fall back to direct
+capture while a qualified gesture is being handed off.
+
+Preserve the distinction between raw epoch-addressed terminal events and hard
+owner revocation across both layers: if Workspace receives an older raw
+CANCEL or multi-pointer event, it must not turn it into a hard cancel of a
+newer stroke or queued confirmation. Actual pager capture, hidden/removed
+owner, native long press and focus transitions still revoke without relying
+on a synthetic event's DOWN time. Test both cases in the combined owner path
+before any paired device claim. No fake DOWN hit is added.
 
 See the [readable variant checklist](README.md#what-unlocks-one-real-variant).
 Focused host checks passed for magnetic pairing, strict score threshold,

@@ -45,8 +45,8 @@ Cubism.
 ## Optional Android companion-proxy comparison
 
 The animated preview is the original **idle** clip rasterized from the checked-in
-vector, not a redesigned icon. The other four original clips have host render
-evidence but are not fed new hypothetical app states. Use a full checkout with
+vector, not a redesigned icon. The other clips also have host render evidence. Only the opt-in idle/sleep
+path below adds another playback state; alert, system and talk are not wired. Use a full checkout with
 the ordinary offline build dependencies already populated, Node 22+, and Pillow
 13.0.0 with libwebp 1.6.0:
 
@@ -77,6 +77,63 @@ is missing or disabled, the existing
 Desktop tools action still works. This local activity does not invent a substitute full-size
 character. Android execution, full original page layout, mode-dependent
 miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
+
+## Source-backed idle and sleep (private opt-in)
+
+L3 [the proxy return runnable](../../archived/decoded/smali_classes3/def/axw%241.smali#L38-L71)
+chooses either `idle.json` or `sleep.json` through
+[`d.asF()`](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/servant_library/utils/d.smali#L226-L279).
+Its valid local-time interval is **23:00 inclusive to 06:00 exclusive**.
+The maintained animation owner samples that predicate only when an eligible
+window first presents the role, including return from focus loss, hiding, or
+the mute proxy. Repeated updates to an already active window neither poll
+the clock nor restart the clip. Focus, visibility, a mode menu, and detach
+keep playback gated; a lease lost during installation cannot start a frame.
+This is a provisional window-entry adaptation, not the original service's
+order-completion callback or an automatic overnight timer. No action,
+emotion, Cubism motion or audio is synthesized.
+
+Use the same verified renderer dependency as above. Both output clips stay
+outside the checkout:
+
+```sh
+node experiments/servant-proxy/render.mjs /path/to/verified/package /path/to/new/evidence --idle-sleep-sequences
+python3 -B experiments/servant-proxy/encode-idle.py /path/to/new/evidence/idle-sequence.rgba /path/to/new/evidence/idle.webp
+python3 -B experiments/servant-proxy/encode-idle.py /path/to/new/evidence/sleep-sequence.rgba /path/to/new/evidence/sleep.webp --clip sleep
+./gradlew --offline --no-build-cache --no-configuration-cache -PlocalServantProxy=true \
+  -PservantProxyIdle=/path/to/new/evidence/idle.webp \
+  -PservantProxySleep=/path/to/new/evidence/sleep.webp :app:assembleDebug
+```
+
+Omit `servantProxySleep` to retain the prior idle-only preview. The two
+configurations use separate private asset staging directories so the idle-only
+build does not consume a previously staged sleep file. Ordinary, release
+and CI builds still do not load this art. No frames or media are committed.
+
+**Executed host evidence.** The pinned Lottie renderer read the tracked
+115×115 Sleep source at 60 fps and produced 90 distinct RGBA frames.
+The WebP decoder matched every interval and pixel across 1,500 ms; the
+90-interval, 34,822-byte output has SHA-256
+`1ea2633a734e7e5273392d44b5c8521c3f24ebb11f08ca390eabafedd49a4254`.
+The existing idle file remained byte-identical (5,794 bytes, 17 encoded
+intervals over 2,000 ms); an idle input mislabeled as Sleep was rejected
+before an output was written. `python3 tests/ci/test_original_proxy_sleep.py`
+covers all 24 clock hours, one-window playback, repeated focus loss, re-entry,
+idle-only mode and revocation during installation. `staging-host.groovy`
+runs the exact private staging script under a mock Gradle binding:
+two-clip→idle-only isolation and digest, redirected-file, online and release
+rejections passed. Run with Groovy 4.0.24:
+
+```sh
+java -cp /path/to/groovy-4.0.24.jar groovy.ui.GroovyMain \
+  experiments/servant-proxy/staging-host.groovy "$PWD" /path/to/new/staging-evidence \
+  /path/to/new/evidence/idle.webp /path/to/new/evidence/sleep.webp
+```
+
+Seven production Java sources compiled against Android API 35 with Launcher
+and resource signatures limited to this change. Actual Gradle assembly and
+Android decode/presentation, matched L1 behavior, and the full-size original
+Cubism character remain **NOT_RUN**.
 
 ## Local proxy selection and master voice
 

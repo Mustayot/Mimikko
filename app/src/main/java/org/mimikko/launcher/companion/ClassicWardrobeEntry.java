@@ -9,7 +9,7 @@ public interface ClassicWardrobeEntry {
     interface Owner {
         View source();
         boolean current();
-        void leaveForApply();
+        boolean leaveForApply();
     }
 
     boolean openAppearance(Row row, Owner owner);

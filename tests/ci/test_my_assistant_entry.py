@@ -1,9 +1,10 @@
-"""Focused no-device contracts for the provisional P9 → M123 route."""
+"""Focused no-device contracts for the provisional P9 settings and apparel routes."""
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -76,7 +77,8 @@ DOUBLES = {
             }
             public static final class id {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
-                        my_assistant_voice_master=10, my_assistant_touch_voice=11;
+                        my_assistant_voice_master=10, my_assistant_touch_voice=11,
+                        my_assistant_outfit=12, my_assistant_color=13;
             }
         }
     """,
@@ -86,12 +88,15 @@ DOUBLES = {
         import java.util.List;
         import java.util.Map;
         public class View {
+            public static final int VISIBLE = 0, GONE = 8;
+            public void setVisibility(int visibility) { }
             public interface OnClickListener { void onClick(View view); }
             public interface OnAttachStateChangeListener {
                 void onViewAttachedToWindow(View view);
                 void onViewDetachedFromWindow(View view);
             }
             public boolean attached = true;
+            public boolean focused = true;
             private final List<OnAttachStateChangeListener> lifecycle = new ArrayList<>();
             public void addOnAttachStateChangeListener(OnAttachStateChangeListener value) {
                 lifecycle.add(value);
@@ -113,6 +118,7 @@ DOUBLES = {
             @SuppressWarnings("unchecked")
             public <T extends View> T findViewById(int id) { return (T) children.get(id); }
             public boolean isAttachedToWindow() { return attached; }
+            public boolean hasWindowFocus() { return focused; }
             public void setOnClickListener(OnClickListener listener) { click = listener; }
             public void setEnabled(boolean value) { enabled = value; }
             public boolean isEnabled() { return enabled; }
@@ -150,7 +156,11 @@ DOUBLES = {
             public static LayoutInflater from(Context context) { return new LayoutInflater(); }
             public View inflate(int id, View unused) {
                 View view = new View();
-                if (id == R.layout.my_assistant) view.add(R.id.my_assistant_settings, new View());
+                if (id == R.layout.my_assistant) {
+                    view.add(R.id.my_assistant_settings, new View());
+                    view.add(R.id.my_assistant_outfit, new View());
+                    view.add(R.id.my_assistant_color, new View());
+                }
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
                     view.add(R.id.my_assistant_touch_voice, new CheckBox());
@@ -201,11 +211,21 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertRegex(source, rf"for \(int id : new int\[\]\{{[^}}]*R\.id\.{name}")
         self.assertRegex(source, r"void dispose\(\)\s*\{\s*myAssistant\.dispose\(\);")
 
+    def test_mine_has_independent_outfit_and_color_controls(self):
+        layout = ROOT / "app/src/main/res/layout/my_assistant.xml"
+        android = "{http://schemas.android.com/apk/res/android}"
+        rows = {row.get(android + "id"): row.get(android + "text")
+                for row in ET.parse(layout).getroot()}
+        self.assertEqual(rows.get("@+id/my_assistant_outfit"), "@string/classic_wardrobe_outfit")
+        self.assertEqual(rows.get("@+id/my_assistant_color"), "@string/classic_wardrobe_color")
+        self.assertEqual(rows.get("@+id/my_assistant_settings"), "@string/my_assistant_settings")
+
     def test_home_shares_the_binding_with_its_playback_callback(self):
         home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
         self.assertIn("this::refreshFigureVoice", home)
-        self.assertIn("if (!disposed) voiceControls.attach();", home)
-        self.assertRegex(home, r"void onDetachedFromWindow\(\)\s*\{\s*voiceControls\.detach\(\);")
+        self.assertRegex(home, r"if \(!disposed\)\s*\{\s*voiceControls\.attach\(\);")
+        self.assertRegex(home, r"void onDetachedFromWindow\(\)\s*\{[^}]*"
+                               r"voiceControls\.detach\(\);[^}]*super\.onDetachedFromWindow\(\);")
         self.assertIn("figure.setMuted(isMuted());", home)
         self.assertIn("figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));", home)
 
@@ -213,6 +233,7 @@ class MyAssistantEntryTest(unittest.TestCase):
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
+        entry = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -228,14 +249,14 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, harness] + files,
+                            "-d", work, actual, binding, entry, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("29 Android-signature host assertions passed", result.stdout)
+            self.assertIn("43 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

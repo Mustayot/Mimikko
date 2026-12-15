@@ -52,15 +52,17 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             @Override public View source() { return row; }
 
             @Override public boolean current() {
-                return !disposed && menu == parent && parent.isShowing()
+                return !disposed && menu == parent && parent.isShowing() && settings == null
                         && servicePage.isAttachedToWindow() && row.isAttachedToWindow();
             }
 
-            @Override public void leaveForApply() {
-                if (appearance == this && current()) close();
+            @Override public boolean leaveForApply() {
+                if (appearance != this || !current()) return false;
+                close();
+                return true;
             }
         };
-        if (owner.current() && settings == null && row.hasWindowFocus()
+        if (owner.current() && row.hasWindowFocus()
                 && wardrobe.openAppearance(choice, owner)) {
             if (owner.current()) appearance = owner;
             else wardrobe.closeAppearance(owner);
@@ -70,6 +72,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void openSettings(AlertDialog parent) {
         if (menu != parent || !parent.isShowing() || settings != null
                 || !servicePage.isAttachedToWindow()) return;
+        closeAppearance();
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
         CheckBox master = content.findViewById(R.id.my_assistant_voice_master);
         CheckBox touch = content.findViewById(R.id.my_assistant_touch_voice);
@@ -98,13 +101,17 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         voiceControls = null;
     }
 
+    private void closeAppearance() {
+        ClassicWardrobeEntry.Owner previous = appearance;
+        appearance = null;
+        if (previous != null) wardrobe.closeAppearance(previous);
+    }
+
     private void close() {
         AlertDialog child = settings, parent = menu;
         clearSettings();
         menu = null;
-        ClassicWardrobeEntry.Owner previous = appearance;
-        appearance = null;
-        if (previous != null) wardrobe.closeAppearance(previous);
+        closeAppearance();
         if (child != null) child.dismiss();
         if (parent != null && parent.isShowing()) parent.dismiss();
     }

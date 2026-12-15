@@ -524,12 +524,21 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 return;
             }
             try {
-                candidate = attachClassic(trial.prepared(), null, trial);
+                ClassicAttachment staged = attachClassic(trial.prepared(), null, trial);
+                if (wardrobeOwner != owner) {
+                    staged.release();
+                    return;
+                }
+                candidate = staged;
                 // A native modal above Home prevents the candidate's first-frame admission.
                 // Only an admitted staged result can close its exact My Assistant parent.
                 wardrobeApplyOrigin = null;
-                if (origin != null) origin.leaveForApply();
+                boolean left = origin == null || origin.leaveForApply();
                 if (wardrobeOwner != owner) return;
+                if (!left || !hasClassicWardrobe() || classic.snapshot != base) {
+                    cancelWardrobe();
+                    return;
+                }
                 showPage(HomePages.COMPANION);
                 invalidate();
             } catch (RuntimeException | LinkageError unavailable) {

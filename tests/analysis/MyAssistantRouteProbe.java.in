@@ -7,6 +7,7 @@ import android.widget.CheckBox;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 public final class MyAssistantRouteProbe {
@@ -29,6 +30,93 @@ public final class MyAssistantRouteProbe {
         return child.content.findViewById(R.id.my_assistant_touch_voice);
     }
 
+    private static final class WardrobePort implements ClassicWardrobeEntry {
+        Owner active;
+        Row row;
+        int opens;
+        int closes;
+        boolean mayOpen = true;
+
+        @Override public boolean openAppearance(Row choice, Owner owner) {
+            if (!mayOpen || active != null) return false;
+            active = owner;
+            row = choice;
+            opens++;
+            return true;
+        }
+
+        @Override public void closeAppearance(Owner owner) {
+            if (active != owner) return;
+            closes++;
+            active = null;
+        }
+
+        Owner back() {
+            Owner previous = active;
+            active = null; // Native child closes; parent stays. No parent callback.
+            return previous;
+        }
+    }
+
+    private static void checkAppearanceRoutes(Context context) {
+        View service = new View();
+        WardrobePort wardrobe = new WardrobePort();
+        MyAssistantRoute route = new MyAssistantRoute(context, service, wardrobe);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
+        View color = parent.content.findViewById(R.id.my_assistant_color);
+        outfit.focused = false;
+        outfit.performClick();
+        check(wardrobe.opens == 0, "unfocused P9 row created a child");
+        outfit.focused = true;
+        outfit.performClick();
+        check(wardrobe.row == ClassicWardrobeEntry.Row.OUTFIT && wardrobe.active.current()
+                && wardrobe.active.source() == outfit, "outfit took the wrong route/owner");
+        color.performClick();
+        check(wardrobe.opens == 1, "a second opening displaced the active outfit");
+        ClassicWardrobeEntry.Owner oldOutfit = wardrobe.back();
+        check(parent.isShowing(), "back from outfit closed My Assistant");
+        color.performClick();
+        check(wardrobe.row == ClassicWardrobeEntry.Row.COLOR && wardrobe.active.current()
+                && wardrobe.active.source() == color, "color took the wrong route/owner");
+        oldOutfit.leaveForApply();
+        check(parent.isShowing(), "superseded outfit closed newer color's parent");
+        service.attach(false);
+        check(wardrobe.closes == 1 && wardrobe.active == null && !parent.isShowing(),
+                "detach did not release the current apparel child");
+        color.performClick();
+        check(wardrobe.opens == 2, "stale detached color row reached Home");
+        service.attach(true);
+        route.open();
+        AlertDialog replacement = AlertDialog.latest;
+        oldOutfit.leaveForApply();
+        check(replacement != parent && replacement.isShowing(),
+                "stale Apply closed a newer My Assistant instance");
+        View newOutfit = replacement.content.findViewById(R.id.my_assistant_outfit);
+        wardrobe.mayOpen = false;
+        newOutfit.performClick();
+        check(wardrobe.opens == 2 && replacement.isShowing(),
+                "rejected Home lease disrupted current My Assistant");
+        wardrobe.mayOpen = true;
+        newOutfit.performClick();
+        ClassicWardrobeEntry.Owner current = wardrobe.active;
+        current.leaveForApply();
+        check(!replacement.isShowing() && wardrobe.closes == 2 && !current.current(),
+                "accepted staged Apply failed to release its exact modal");
+        route.open();
+        AlertDialog reopened = AlertDialog.latest;
+        reopened.content.findViewById(R.id.my_assistant_color).performClick();
+        ClassicWardrobeEntry.Owner navigatingAway = wardrobe.active;
+        settingsRow(reopened).performClick();
+        check(wardrobe.closes == 3 && !navigatingAway.current() && !navigatingAway.leaveForApply(),
+                "entering voice settings did not revoke the previous apparel owner");
+        check(context.prefs.writes == 0, "wardrobe entry wrote M123 preferences");
+        route.dispose();
+        newOutfit.performClick();
+        check(wardrobe.opens == 4, "disposed route admitted old outfit row");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -38,7 +126,7 @@ public final class MyAssistantRouteProbe {
                 CompanionVoiceControls.preferences(context), homeMaster, homeTouch,
                 service::isAttachedToWindow, () -> playbackRefreshes[0]++);
         home.attach();
-        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        MyAssistantRoute route = new MyAssistantRoute(context, service, new WardrobePort());
         Runnable oldCard = route::open;
 
         service.attach(false);
@@ -122,6 +210,7 @@ public final class MyAssistantRouteProbe {
         check(AlertDialog.latest == finalChild, "disposed owner reopened from its stale card callback");
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
+        checkAppearanceRoutes(new Context());
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
     }
 }

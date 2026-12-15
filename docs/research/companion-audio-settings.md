@@ -32,9 +32,47 @@ original content. L1 and Android M123 runtime: NOT_RUN.
 
 ## My assistant entry
 
-[Verified, L3 static] The P9 [user-card presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192-L197) selects `/servant/my` directly or via a preparation page. [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L238-L240) opens `/servant/settings`. The [M123 builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L126) controls the master and individual choices separately. The provisional local path is **Service page → My assistant → Assistant settings**. The dialog and Home bind the same private M123 preferences. While attached, Home updates its audio controller when either preference changes; while mounted, the dialog reflects external edits without writing them back. Changing an option applies at once, Back returns to My assistant, and reopening shows the current values. Detaching the service page closes both dialogs; reattachment permits a new session, but not after terminal disposal. The preliminary preparation gate is omitted on this offline candidate path; there is no model selection, account, retry or server check.
+[Verified, L3 static] The P9 [user-card presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192-L197) selects `/servant/my` directly or via a preparation page. [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L238-L240) opens `/servant/settings`. The [M123 builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L126) controls the master and individual choices separately. The provisional local path is **Service page → My assistant → Assistant settings**. The dialog and Home bind the same private M123 preferences. While attached, Home updates its audio controller when either preference changes; while mounted, the dialog reflects external edits without writing them back. Changing an option applies at once, Back returns to My assistant, and reopening shows the current values. Detaching the service page closes both dialogs; reattachment permits a new session, but not after terminal disposal. The voice-settings path does not run a model or account check. The appearance rows below use a separate local route.
 
 The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercises the P9 route and exact controller against platform signatures: opening causes no writes, each user change reaches the current Home owner once, master mute gates entry to the touch choice without replacing it, returning and reopening retains the choice, external edits refresh both control pairs without extra writes, a delayed callback cannot let stale touch input bypass master mute, detach releases mounted dialogs, and stale controls cannot write or reopen after disposal. The exact shared preference binding was exercised with the route; Home’s attachment and playback callback source wiring was also checked. It does not emulate Android windows, state restoration or sound. In an isolated install, open the service card, change touch then master, Back twice, verify the existing Home settings, and cold-reopen both routes. Compare the original preparation branch, settings list, labels and Android focus separately. This route, native sound and the official 2.7.6 comparison are NOT_RUN. No new character data, hidden M123 controls or original renderer are supplied.
+
+## My Assistant outfit and color
+
+**PROVISIONAL, #11.** The L3 [layout bindings](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L1734-L1753)
+identify separate Outfit and Outfit color rows. The [click subscription](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L181-L192)
+dispatches them through distinct handlers ([`axX`](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L314)
+and [`axY`](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L605)).
+This supports recovering separate entries, not default ownership, layout, label styling, or original installation.
+
+**Service page → My assistant** exposes those entries beside **Assistant settings**.
+With the current unconfigured original source, either opens a local unavailable
+notice, with no Retry, appearance list, network request, package-version write,
+or substitute choice. If desktop character display is disabled, the entry
+instead describes that setting. A future separately qualified current Home
+attachment can show its ordered outfits or the selected outfit's colors,
+respectively. An eligible configured source can be retried locally if no
+original is attached. These rows do not participate in first-run preparation
+and do not register a provider.
+
+Dismissal returns to the same My Assistant dialog. Leaving it, opening voice
+settings, or detaching drops only the owned apparel dialog and any unadmitted
+request. After successful staging, Apply dismisses the exact parent to let
+the existing Home first-frame transaction run; stale or invalid staged
+bindings cannot dismiss a replacement parent or persist a new choice. File
+and appearance validation and persistence still belong to the established
+Home attachment and store. No original card shopping or additional M123
+settings are implied.
+
+Verification: `python3 tests/ci/test_my_assistant_entry.py` (four methods, 43
+host dialog/ownership and M123 assertions); `ClassicWardrobeStatusTest` and
+`ClassicWardrobeTest` (20 JVM cases together, including unconfigured source,
+invalid-model rejection, cancellation, compare conflict and cold reload of a
+synthetic catalog). 67 assistant/companion Java sources compiled against API
+35 and RecyclerView with Launcher/adjacent module and resource signature
+stand-ins; AAPT2 compiled the one updated layout. No APK or Android run.
+Native window focus, TalkBack, real appearance/model selection, L1 behavior
+and 2.7.6 paired fidelity remain **NOT_RUN**. See
+[original material qualification](character-qualification.md).
 
 ## Sources
 

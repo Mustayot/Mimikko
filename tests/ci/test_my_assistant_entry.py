@@ -13,7 +13,8 @@ ASSISTANT = ROOT / "app/src/main/java/org/mimikko/launcher/assistant"
 
 DOUBLES = {
     "Context.java": """package android.content;
-        public final class Context {
+        public class Context {
+            public android.content.res.Resources getResources() { return new android.content.res.Resources(); }
             public static final int MODE_PRIVATE = 0;
             public final SharedPreferences prefs = new SharedPreferences();
             public SharedPreferences getSharedPreferences(String name, int mode) {
@@ -70,7 +71,9 @@ DOUBLES = {
         public final class R {
             public static final class string {
                 public static final int service_grid_mine=1, my_assistant_settings=2,
-                        my_assistant_done=3, my_assistant_back=4;
+                        my_assistant_done=3, my_assistant_back=4, floating_servant_page=51,
+                        floating_servant_missing_renderer=52, floating_servant_bangumi_unavailable=53,
+                        service_grid_schedule=54, floating_servant_exit=55;
             }
             public static final class layout {
                 public static final int my_assistant=5, my_assistant_voice=6;
@@ -79,7 +82,7 @@ DOUBLES = {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
                         my_assistant_voice_master=10, my_assistant_touch_voice=11,
                         my_assistant_outfit=12, my_assistant_color=13,
-                        my_assistant_show_character=14, my_assistant_touch_character=15;
+                        my_assistant_show_character=14, my_assistant_touch_character=15, my_assistant_wardrobe_home=16;
             }
         }
     """,
@@ -90,7 +93,9 @@ DOUBLES = {
         import java.util.Map;
         public class View {
             public static final int VISIBLE = 0, GONE = 8;
-            public void setVisibility(int visibility) { }
+            private int visibility;
+            public void setVisibility(int value) { visibility = value; }
+            public int getVisibility() { return visibility; }
             public interface OnClickListener { void onClick(View view); }
             public interface OnAttachStateChangeListener {
                 void onViewAttachedToWindow(View view);
@@ -161,6 +166,9 @@ DOUBLES = {
                     view.add(R.id.my_assistant_settings, new View());
                     view.add(R.id.my_assistant_outfit, new View());
                     view.add(R.id.my_assistant_color, new View());
+                    View explanation = new View();
+                    explanation.setVisibility(View.GONE);
+                    view.add(R.id.my_assistant_wardrobe_home, explanation);
                 }
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
@@ -170,6 +178,68 @@ DOUBLES = {
                 }
                 return view;
             }
+        }
+    """,
+    "Activity.java": """package android.app;
+        public class Activity extends android.content.Context {
+            public android.view.View content;
+            private boolean finishing;
+            protected void onCreate(android.os.Bundle state) {}
+            protected void onStart() {}
+            protected void onStop() {}
+            protected void onDestroy() {}
+            public void setContentView(android.view.View view) { content = view; }
+            public boolean isFinishing() { return finishing; }
+            public void finish() { finishing = true; }
+            public void createForTest() { onCreate(null); }
+            public void startForTest() { onStart(); }
+            public void stopForTest() { onStop(); }
+            public void destroyForTest() { onDestroy(); }
+        }
+    """,
+    "Bundle.java": "package android.os; public class Bundle {}",
+    "Resources.java": """package android.content.res;
+        public final class Resources {
+            public DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); }
+            public static final class DisplayMetrics { public float density = 1; }
+        }
+    """,
+    "ViewGroup.java": """package android.view;
+        public class ViewGroup extends View {
+            public final java.util.List<View> views = new java.util.ArrayList<>();
+            public void addView(View child) { views.add(child); }
+            public static class LayoutParams { public static final int MATCH_PARENT = -1; }
+        }
+    """,
+    "LinearLayout.java": """package android.widget;
+        public class LinearLayout extends android.view.ViewGroup {
+            public static final int VERTICAL = 1;
+            public LinearLayout(android.content.Context context) {}
+            public void setOrientation(int value) {}
+            public void setPadding(int start, int top, int end, int bottom) {}
+            public void addView(android.view.View child, LayoutParams params) { addView(child); }
+            public static final class LayoutParams extends android.view.ViewGroup.LayoutParams {
+                public LayoutParams(int width, int height, int weight) {}
+            }
+        }
+    """,
+    "TextView.java": """package android.widget;
+        public class TextView extends android.view.View {
+            public int text;
+            public TextView(android.content.Context context) {}
+            public void setText(int resource) { text = resource; }
+            public void setTextSize(int size) {}
+        }
+    """,
+    "Button.java": """package android.widget;
+        public class Button extends TextView {
+            public Button(android.content.Context context) { super(context); }
+        }
+    """,
+    "PlannerActivity.java": """package org.mimikko.launcher.planner;
+        public final class PlannerActivity {
+            public static int rosterOpens;
+            public static void openRoster(android.app.Activity owner) { rosterOpens++; }
         }
     """,
     "AlertDialog.java": """package android.app;
@@ -246,6 +316,17 @@ class MyAssistantEntryTest(unittest.TestCase):
                                 "@string/companion_show_character", "@string/companion_touch_character"])
         self.assertEqual(tree.tag, "ScrollView")
 
+    def test_m266_uses_the_existing_my_assistant_entry_only_in_the_private_proxy(self):
+        proxy = ROOT / "experiments/servant-proxy/android"
+        activity = proxy / "java/org/mimikko/launcher/proxy/ServantProxyActivity.java"
+        manifest = ET.parse(proxy / "AndroidManifest.xml").getroot()
+        android = "{http://schemas.android.com/apk/res/android}"
+        routes = [(row.get(android + "name"), row.get(android + "exported"))
+                  for row in manifest.findall("./application/activity")]
+        self.assertEqual(routes, [("org.mimikko.launcher.proxy.ServantProxyActivity", "false")])
+        self.assertRegex(activity.read_text(encoding="utf-8"),
+                         r"action\(content, R\.string\.service_grid_mine, .*::open\)")
+
     def test_home_shares_the_binding_with_its_playback_callback(self):
         home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
         self.assertIn("this::refreshFigureVoice", home)
@@ -261,6 +342,8 @@ class MyAssistantEntryTest(unittest.TestCase):
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
         entry = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
         display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
+        proxy = ROOT / ("experiments/servant-proxy/android/java/org/mimikko/launcher/proxy/"
+                        "ServantProxyActivity.java")
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -276,14 +359,14 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, entry, display, harness] + files,
+                            "-d", work, actual, binding, entry, display, proxy, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("56 Android-signature host assertions passed", result.stdout)
+            self.assertIn("69 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 package org.mimikko.launcher.assistant;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -31,8 +32,8 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
     }
 
     /** The private floating page may edit local settings, but cannot own a Home wardrobe. */
-    public static MyAssistantRoute forLocalProxy(Context context, View page) {
-        return new MyAssistantRoute(context, page, null);
+    public static MyAssistantRoute forLocalProxy(Activity activity, View page) {
+        return new MyAssistantRoute(activity, page, null);
     }
 
     public void open() {

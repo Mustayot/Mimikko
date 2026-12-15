@@ -71,8 +71,9 @@ Do not combine this comparison with `localSettingsArt` or `deviceFixture`.
 On Android 28+, enable the existing optional floating control, then observe idle
 animation, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open
 the private Assistant page; Schedule opens the existing all-tasks route, Back
-or Exit dismisses it, and the two not-yet-restored destinations are explicitly
-unavailable. If the private activity is missing or disabled, the existing
+or Exit dismisses it, and Bangumi remains explicitly unavailable. My Assistant
+opens the shared local P9/M123 route described below. If the private activity
+is missing or disabled, the existing
 Desktop tools action still works. This local activity does not invent a substitute full-size
 character. Android execution, full original page layout, mode-dependent
 miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
@@ -96,3 +97,28 @@ The local build verifies and stages only the two original state vectors
 artwork enters source control. Screenshot and memory proxies, the full original
 menu presentation, actual Android playback and original character remain
 unverified/unimplemented. No cross-app overlay or capture permission is added.
+
+
+## My Assistant from the private floating page
+
+**PROVISIONAL, #11/M266.** L3 [ServantPageActivity binds `btn_servant`](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java#L70-L74).
+Its [`aE(View)` handler](../../archived/decoded/smali_classes2/com/mimikko/servant/function/servant/ServantPageActivity.smali#L76-L96)
+opens `/servant/my`, separate from Bangumi, Schedule and Exit. The private
+opt-in activity now opens the same local [My Assistant](../../app/src/main/java/org/mimikko/launcher/assistant/MyAssistantRoute.java)
+and M123 settings as Service Home. It does not open or prepare an original
+catalog: Outfit and Outfit color are disabled with guidance to check them
+from Home. The ordinary P9 route still owns its wardrobe eligibility and
+no-provider messaging. Voice and Show/Touch here are the real shared local
+preferences, not per-activity copies. Back closes only the current modal;
+stopping the floating page revokes both modal owners, and a later visit can
+reopen the persisted values without old callbacks closing or writing to it.
+
+The optional manifest, build gate, floating artwork and Launcher3 are
+unchanged. Host entry verification:
+`python3 tests/ci/test_my_assistant_entry.py` (six methods, 69 assertions
+across P9/M123 and private M266); five production sources compiled against API
+35 with symbolic resources and an unchanged Planner entry stand-in. No
+assembly, device interaction, L1 comparison, launcher touch registration,
+or full-size original playback was run. For Android validation, exercise the
+floating activity, select My Assistant, change Show/Touch, Back twice and
+reopen, then separately exercise Schedule, disabled Bangumi and Exit.

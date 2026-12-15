@@ -1,11 +1,17 @@
 <resources>
-    <string name="tint_title">桌面滤色</string>
+    <string name="tint_title">护眼模式</string>
     <string name="tint_preview">白底效果预览，关闭时也可查看。调整会自动保存，不改变设备亮度。</string>
-    <string name="tint_amber">琥珀</string>
-    <string name="tint_green">浅绿</string>
-    <string name="tint_slate">青灰</string>
-    <string name="tint_sky">天蓝</string>
-    <string name="tint_strength">滤色强度</string>
-    <string name="tint_dim">调暗程度</string>
+    <string name="tint_amber">防蓝光</string>
+    <string name="tint_green">抗疲劳</string>
+    <string name="tint_slate">夜间</string>
+    <string name="tint_sky">冷色调</string>
+    <string name="tint_strength">调节强弱</string>
+    <string name="tint_dim">调节亮暗</string>
     <string name="tint_percent">%1$s · %2$d%%</string>
+    <string name="tint_scope">仅为桌面添加滤色，不影响其他应用和设备亮度。</string>
+    <string name="tint_help_title">护眼模式使用规则</string>
+    <string name="tint_help_body">此版本的护眼模式只在桌面生效。若阁下需要截取桌面原色，建议先关闭护眼模式，避免截图带上滤色。关闭后仍保留色温、强弱和亮暗设置。</string>
+    <string name="tint_help_ok">知道啦</string>
+    <string name="tint_temperature">调节色温</string>
+    <string name="tint_temperature_summary">提供四种护眼模式，供阁下按需选择</string>
 </resources>

@@ -42,6 +42,7 @@ public final class DesktopTools extends Activity {
     private static final String QUICK_MENU = "quick_menu";
     private static final String ABOUT = "launcher_about";
     private static final String DEFAULT_HELP = "default_home_help";
+    private static final String HOME_TINT = "home_tint";
     private static final String FLOAT_CONTROLS = "float_controls";
     private static final String SETTINGS_THEME = "settings_theme";
     private static final String PROFILE_DRAFT = "local_profile_draft";
@@ -60,6 +61,7 @@ public final class DesktopTools extends Activity {
     private BackupShelfView backupShelf;
     private SettingsThemeSurface themeSurface;
     private DefaultHomeNotice homeNotice;
+    private HomeTintSettings tintPanel;
     private SettingsThemePanel themePanel;
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
@@ -108,6 +110,7 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (tintPanel != null) tintPanel.close();
         if (themePanel != null) themePanel.close();
         if (themeSurface != null) themeSurface.invalidate();
         if (profile != null) profile.dismiss();
@@ -158,6 +161,7 @@ public final class DesktopTools extends Activity {
         if (backupShelf != null) backupShelf.resume();
         if (themeSurface != null) themeSurface.refresh();
         if (homeNotice != null) homeNotice.refresh();
+        if (tintPanel != null) tintPanel.resume();
     }
 
     @Override protected void onPause() {
@@ -182,6 +186,7 @@ public final class DesktopTools extends Activity {
         boolean snapshotPanel = getIntent().getBooleanExtra(SNAPSHOT_PANEL, false);
         boolean quick = getIntent().getBooleanExtra(QUICK_MENU, false);
         boolean defaultHelp = getIntent().getBooleanExtra(DEFAULT_HELP, false);
+        boolean tint = getIntent().getBooleanExtra(HOME_TINT, false);
         boolean floating = getIntent().getBooleanExtra(FLOAT_CONTROLS, false);
         boolean theme = getIntent().getBooleanExtra(SETTINGS_THEME, false);
         TextView heading = findViewById(R.id.launcher_settings_heading);
@@ -192,6 +197,7 @@ public final class DesktopTools extends Activity {
                 : sizing ? R.string.desktop_sizing_title
                 : snapshotPanel ? R.string.launcher_settings_backups
                 : defaultHelp ? R.string.launcher_settings_default_home
+                : tint ? R.string.tint_title
                 : floating ? R.string.floating_settings_title
                 : localTools ? R.string.desktop_tools : R.string.launcher_settings_title);
         LauncherSettingsMenu.markHeading(heading);
@@ -226,6 +232,11 @@ public final class DesktopTools extends Activity {
             return;
         }
 
+        if (tint) {
+            tintPanel = new HomeTintSettings(this, body);
+            return;
+        }
+
         if (floating) {
             FloatingControlSettings.bind(this, body);
             return;
@@ -254,7 +265,7 @@ public final class DesktopTools extends Activity {
         tool(R.string.launcher_info, () -> editProfile(null));
         tool(R.string.style_title, this::settings);
         tool(R.string.settings_theme_title, () -> openPanel(SETTINGS_THEME));
-        tool(R.string.tint_title, () -> HomeTintSettings.open(this));
+        tool(R.string.tint_title, () -> openPanel(HOME_TINT));
         tool(R.string.floating_settings_title, () -> openPanel(FLOAT_CONTROLS));
         group(R.string.plan_title);
         tool(R.string.book_title, () -> PlannerActivity.openNotebook(this));
@@ -331,6 +342,9 @@ public final class DesktopTools extends Activity {
                 Intent settings = new Intent(this, DesktopTools.class).putExtra(QUICK_MENU, true);
                 WorkspaceMenu.copyPreview(getIntent(), settings);
                 startActivity(settings);
+                break;
+            case EYE_COMFORT:
+                openPanel(HOME_TINT);
                 break;
             case DEFAULT_HOME:
                 openDefaultHome();

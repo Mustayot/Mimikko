@@ -1,0 +1,202 @@
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+
+// The actual M268 controller runs against synthetic views and private in-memory data only.
+final class HomeTintPanelProbe {
+    $RESOURCES
+    static class SharedPreferences {
+        final Map<String, Object> values = new HashMap<>();
+        int writes;
+        Map<String, ?> getAll() { return values; }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putInt(String key, int value) { values.put(key, value); return this; }
+        SharedPreferences putFloat(String key, float value) { values.put(key, value); return this; }
+        void apply() { writes++; }
+    }
+    static class Context {
+        static int MODE_PRIVATE = 0;
+        SharedPreferences file = new SharedPreferences();
+        SharedPreferences getSharedPreferences(String name, int mode) {
+            check("home_tint".equals(name) && mode == MODE_PRIVATE);
+            return file;
+        }
+    }
+    static class Activity extends Context {
+        boolean art, failed;
+        int helpCount, errors;
+        View info = new View(this);
+        float density = 2;
+        Activity getResources() { return this; }
+        Activity getDisplayMetrics() { return this; }
+        boolean getBoolean(int key) { return art; }
+        View findViewById(int id) { check(id == R.id.launcher_tint_help); return info; }
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return false; }
+        String getString(int key, Object... args) { return Integer.toString(key); }
+    }
+    static class AlertDialog {
+        boolean shown = true;
+        boolean isShowing() { return shown; }
+        void dismiss() { shown = false; }
+        static class Builder {
+            Activity owner;
+            Builder(Activity a) { owner = a; }
+            Builder setTitle(int key) { return this; }
+            Builder setMessage(int key) { return this; }
+            Builder setPositiveButton(int key, Object ignored) { return this; }
+            AlertDialog show() { owner.helpCount++; return new AlertDialog(); }
+        }
+    }
+    static class Toast {
+        static int LENGTH_LONG;
+        static Toast makeText(Activity a, int key, int length) { a.errors++; return new Toast(); }
+        void show() {}
+    }
+    static class DesktopSnapshot { static int WARM = 4; }
+    static class DesktopStore {
+        static int flags;
+        static int flags(Context context) { return flags; }
+        final Activity owner;
+        DesktopStore(Activity a) { owner = a; }
+        void setHomeTint(boolean enabled) {
+            if (owner.failed) throw new IllegalStateException();
+            flags = enabled ? flags | 4 : flags & ~4;
+        }
+    }
+    static class Gravity { static int START = 1, CENTER_VERTICAL = 2; }
+    static class Drawable {
+        int tint;
+        Drawable mutate() { return this; }
+        void setTint(int value) { tint = value; }
+    }
+    static class ColorDrawable extends Drawable { ColorDrawable(int value) { tint = value; } }
+    static class LayerDrawable extends Drawable {
+        final Drawable[] layers;
+        LayerDrawable(Drawable[] source) { layers = source; }
+    }
+    interface Layout { void resize(View v, int l, int t, int r, int b, int x, int y, int w, int h); }
+    static class View {
+        static int VISIBLE;
+        final Drawable background = new Drawable();
+        Drawable foreground;
+        int resource, height;
+        boolean checked;
+        Consumer<View> action;
+        Layout layout;
+        View(Activity ignored) {}
+        void setVisibility(int v) {}
+        void setOnClickListener(Consumer<View> listener) { action = listener; }
+        void setBackgroundColor(int c) {}
+        void setBackgroundResource(int id) { resource = id; }
+        void setMinimumHeight(int h) { height = h; }
+        void setPadding(int... insets) {}
+        void setPaddingRelative(int... insets) {}
+        void setForeground(Drawable layer) { foreground = layer; }
+        void setContentDescription(String description) {}
+        void setSelected(boolean value) {}
+        Drawable getBackground() { return background; }
+        void addOnLayoutChangeListener(Layout listener) { layout = listener; }
+        void tap() { action.accept(this); }
+    }
+    static class TextView extends View {
+        TextView(Activity owner) { super(owner); }
+        void setText(Object label) {}
+        void setTextColor(int color) {}
+        void setTextSize(float size) {}
+    }
+    static class Switch extends TextView {
+        Switch(Activity owner) { super(owner); }
+        void setChecked(boolean value) { checked = value; }
+        boolean isChecked() { return checked; }
+        void toggle() { checked = !checked; tap(); }
+    }
+    static class RadioButton extends Switch {
+        RadioButton(Activity owner) { super(owner); }
+        void setButtonDrawable(Drawable source) {}
+        void setGravity(int gravity) {}
+    }
+    static class LinearLayout extends View {
+        LinearLayout(Activity owner) { super(owner); }
+        void addView(View child, LayoutParams... params) {}
+        static class LayoutParams {
+            LayoutParams(float... params) {}
+            void setMarginStart(int size) {}
+        }
+    }
+    static class FrameLayout extends LinearLayout { FrameLayout(Activity owner) { super(owner); } }
+    static class SeekBar extends View {
+        int progress;
+        OnSeekBarChangeListener listener;
+        SeekBar(Activity owner) { super(owner); }
+        interface OnSeekBarChangeListener {
+            void onProgressChanged(SeekBar view, int p, boolean fromUser);
+            void onStartTrackingTouch(SeekBar view);
+            void onStopTrackingTouch(SeekBar view);
+        }
+        void setMax(int max) { check(max == 100); }
+        void setProgress(int p) { progress = p; listener.onProgressChanged(this, p, false); }
+        void drag(int p) { progress = p; listener.onProgressChanged(this, p, true); }
+        void setOnSeekBarChangeListener(OnSeekBarChangeListener l) { listener = l; }
+    }
+
+    static $TINT
+    static $PANEL
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        for (boolean original : new boolean[]{false, true}) {
+            Activity owner = new Activity();
+            owner.art = original;
+            DesktopStore.flags = 16;
+            HomeTintSettings panel = new HomeTintSettings(owner, new LinearLayout(owner));
+            panel.resume();
+            check(owner.file.writes == 0 && !panel.enabled.checked && panel.choices[0].checked);
+            check(panel.strength.bar.progress == 50 && panel.dim.bar.progress == 0);
+            owner.info.tap();
+            owner.info.tap();
+            check(owner.helpCount == 1 && panel.help.isShowing());
+            owner.failed = true;
+            panel.enabled.toggle();
+            check(!panel.enabled.checked && owner.errors == 1 && DesktopStore.flags == 16);
+            owner.failed = false;
+            panel.enabled.toggle();
+            check(panel.enabled.checked && DesktopStore.flags == 20);
+            int[] cards = {R.drawable.tint_card_u2, R.drawable.tint_card_u3,
+                    R.drawable.tint_card_u4, R.drawable.tint_card_u5};
+            for (int i = 0; i < 4; i++) {
+                RadioButton choice = panel.choices[i];
+                check(choice.resource == (original ? cards[i] : 0));
+                if (original) {
+                    choice.layout.resize(choice, 0, 0, 500, 80, 0, 0, 200, 80);
+                    check(choice.height == 152);
+                }
+                choice.tap();
+                for (int j = 0; j < 4; j++) {
+                    check(panel.choices[j].checked == (i == j));
+                    check(panel.frames[j].background.tint == (original && i == j ? HomeTint.accent(j) : 0));
+                }
+            }
+            panel.strength.bar.drag(53);
+            panel.dim.bar.drag(100);
+            Drawable[] layers = ((LayerDrawable) panel.sample.foreground).layers;
+            check(layers[0].tint == 0x36abdbff && layers[1].tint == 0xcc000000);
+            panel.enabled.toggle();
+            panel.close();
+            panel.choices[0].tap();
+            panel.dim.bar.drag(0);
+            panel.enabled.toggle();
+            owner.info.tap();
+            check(!panel.help.isShowing() && owner.helpCount == 1 && DesktopStore.flags == 16);
+
+            Activity next = new Activity();
+            next.file = owner.file;
+            HomeTintSettings reopened = new HomeTintSettings(next, new LinearLayout(next));
+            reopened.resume();
+            check(!reopened.enabled.checked && reopened.choices[3].checked);
+            check(reopened.strength.bar.progress == 52 && reopened.dim.bar.progress == 100);
+            check(next.file.writes == 6 && next.file.values.get("strength").equals(.53f));
+        }
+    }
+}

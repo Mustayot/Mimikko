@@ -1,11 +1,25 @@
 <resources>
-    <string name="tint_title">Home tint</string>
+    <string name="tint_title">Eye comfort</string>
     <string name="tint_preview">Preview on white, even when off. Changes save as you adjust them. Device brightness stays the same.</string>
-    <string name="tint_amber">Amber</string>
-    <string name="tint_green">Green</string>
-    <string name="tint_slate">Slate</string>
-    <string name="tint_sky">Sky</string>
+    <string name="tint_amber">Blue light filter</string>
+    <string name="tint_green">Eye rest</string>
+    <string name="tint_slate">Night</string>
+    <string name="tint_sky">Cool</string>
     <string name="tint_strength">Tint strength</string>
     <string name="tint_dim">Dimming</string>
     <string name="tint_percent">%1$s · %2$d%%</string>
+    <string name="tint_scope">Adjust the tint on Home only. Other apps and device brightness stay unchanged.</string>
+    <string name="tint_help_title">Using eye comfort</string>
+    <string name="tint_help_body">This filter changes only the Home view. Screenshots of Home can include the tint. Turn it off before capturing the original colors. Your color and slider choices are kept when you turn it off.</string>
+    <string name="tint_help_ok">Got it</string>
+    <string name="tint_temperature">Color temperature</string>
+    <string name="tint_temperature_summary">Choose one of four modes.</string>
+    <item type="id" name="launcher_settings_eye_comfort" />
+    <item type="drawable" name="ic_launcher_setting_eye_shield_28dp">@android:color/transparent</item>
+    <item type="drawable" name="tint_help_icon">@android:drawable/ic_menu_help</item>
+    <item type="drawable" name="tint_frame">@android:color/transparent</item>
+    <item type="drawable" name="tint_card_u2">@android:color/transparent</item>
+    <item type="drawable" name="tint_card_u3">@android:color/transparent</item>
+    <item type="drawable" name="tint_card_u4">@android:color/transparent</item>
+    <item type="drawable" name="tint_card_u5">@android:color/transparent</item>
 </resources>

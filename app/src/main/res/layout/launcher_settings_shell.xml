@@ -34,6 +34,18 @@
             android:paddingHorizontal="16dp"
             android:textColor="#333333"
             android:textSize="16sp" />
+
+        <ImageButton
+            android:id="@+id/launcher_tint_help"
+            android:layout_width="?android:attr/actionBarSize"
+            android:layout_height="?android:attr/actionBarSize"
+            android:layout_gravity="end|center_vertical"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/tint_help_title"
+            android:scaleType="center"
+            android:src="@drawable/tint_help_icon"
+            android:tint="#333333"
+            android:visibility="gone" />
     </FrameLayout>
 
     <ViewStub

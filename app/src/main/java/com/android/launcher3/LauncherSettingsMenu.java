@@ -44,6 +44,8 @@ final class LauncherSettingsMenu {
                 R.string.launcher_summary_slide_effect, R.drawable.ic_launcher_setting_slide_effect_28dp),
         SHORTCUTS(Section.HOME, R.id.launcher_settings_shortcuts, R.string.launcher_settings_shortcuts,
                 R.string.launcher_summary_quick_menu, R.drawable.ic_launcher_setting_quick_menu_28dp),
+        EYE_COMFORT(Section.HOME, R.id.launcher_settings_eye_comfort, R.string.tint_title,
+                R.string.tint_scope, R.drawable.ic_launcher_setting_eye_shield_28dp),
         DEFAULT_HOME(Section.SYSTEM, R.id.launcher_settings_default_home, R.string.launcher_settings_default_home,
                 R.string.launcher_summary_default_desktop, R.drawable.ic_launcher_setting_default_desktop_28dp),
         BACKUPS(Section.SYSTEM, R.id.launcher_settings_backups, R.string.launcher_settings_backups,

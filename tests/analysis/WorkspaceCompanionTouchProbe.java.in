@@ -1,0 +1,162 @@
+package com.android.launcher3;
+
+import android.view.MotionEvent;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
+
+final class WorkspaceCompanionTouchProbe {
+    static final class Events implements WorkspaceCompanionTouch.Observer {
+        final List<Integer> seen = new ArrayList<>();
+        int cancels;
+        float localX, localY, rawX, rawY;
+        long down, time;
+        int finger;
+        MotionEvent clone;
+
+        @Override public void observe(MotionEvent sample) {
+            clone = sample;
+            seen.add(sample.getActionMasked());
+            localX = sample.getX();
+            localY = sample.getY();
+            rawX = sample.getRawX();
+            rawY = sample.getRawY();
+            down = sample.getDownTime();
+            time = sample.getEventTime();
+            finger = sample.getPointerId(0);
+        }
+
+        @Override public void cancel() { cancels++; }
+    }
+
+    static final int DOWN = MotionEvent.ACTION_DOWN;
+    static final int MOVE = MotionEvent.ACTION_MOVE;
+    static final int UP = MotionEvent.ACTION_UP;
+
+    final CellLayout page = new CellLayout(), other = new CellLayout();
+    final View owner = new View(page, 10, 20);
+    final WorkspaceCompanionTouch touch = new WorkspaceCompanionTouch();
+    final Events listener = new Events();
+
+    static void check(boolean pass, String name) {
+        if (!pass) throw new AssertionError(name);
+    }
+
+    void attach() { touch.setObserver(owner, listener); }
+
+    void send(int action, long downTime, long eventTime, int finger, int count, int tool,
+              CellLayout delivered, CellLayout settled, boolean handled) {
+        MotionEvent event = new MotionEvent(action, downTime, eventTime, finger, count, tool, 40, 50);
+        touch.beforeDispatch(event);
+        if (delivered != null) touch.recordCellTouch(delivered, event);
+        touch.afterDispatch(event, handled, settled);
+        check(event.getX() == 40 && event.getY() == 50 && !event.recycled,
+                "original event and its coordinates stay untouched");
+    }
+
+    void finger(int action, int downTime, int eventTime, CellLayout delivered) {
+        send(action, downTime, eventTime, 8, 1, MotionEvent.TOOL_TYPE_FINGER, delivered, page, true);
+    }
+
+    static void normalAndForeign() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.finger(DOWN, 1, 1, p.page);
+        check(p.listener.seen.isEmpty(), "disabled by default");
+        p.attach();
+        p.finger(DOWN, 2, 2, p.page);
+        p.finger(MOVE, 2, 4, p.page);
+        p.finger(UP, 2, 5, p.page);
+        check(p.listener.seen.equals(List.of(DOWN, MOVE, UP)), "owned cell stream once");
+        check(p.listener.clone.recycled, "borrowed local copy is recycled after delivery");
+        check(p.listener.localX == 30 && p.listener.localY == 30
+                && p.listener.rawX == 40 && p.listener.rawY == 50
+                && p.listener.down == 2 && p.listener.time == 5 && p.listener.finger == 8,
+                "real physical input mapped to owner-local without losing times or identity");
+        p.finger(DOWN, 6, 6, p.page);
+        p.finger(UP, 6, 7, p.page);
+        check(p.listener.cancels == 0, "same-page verified DOWN does not cancel pending double tap");
+        p.finger(DOWN, 8, 8, null);
+        p.finger(UP, 8, 9, p.page);
+        check(p.listener.cancels == 1 && p.listener.seen.size() == 5,
+                "foreign DOWN revokes pending tap even without an active pointer");
+    }
+
+    static void noChildOwnership() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.attach();
+        p.page.occupied = true;
+        p.finger(DOWN, 1, 1, p.page);
+        p.page.occupied = false;
+        p.finger(DOWN, 2, 2, p.other);
+        p.send(DOWN, 3, 3, 8, 1, MotionEvent.TOOL_TYPE_FINGER, p.page, p.other, true);
+        p.send(DOWN, 4, 4, 8, 1, MotionEvent.TOOL_TYPE_FINGER, p.page, p.page, false);
+        check(p.listener.seen.isEmpty(), "occupied, mismatched or declined cell never activates");
+        MotionEvent real = new MotionEvent(DOWN, 6, 6, 8, 1, MotionEvent.TOOL_TYPE_FINGER, 40, 50);
+        MotionEvent foreign = new MotionEvent(DOWN, 6, 6, 2, 1, MotionEvent.TOOL_TYPE_FINGER, 40, 50);
+        p.touch.beforeDispatch(real);
+        p.touch.recordCellTouch(p.page, foreign);
+        p.touch.afterDispatch(real, true, p.page);
+        check(p.listener.seen.isEmpty(), "a different pointer cannot lend blank-cell evidence");
+        p.page.rtl = true;
+        p.page.blockCell = 0;
+        p.finger(DOWN, 5, 5, p.page);
+        check(p.listener.seen.isEmpty(), "RTL occupancy mapped through page container");
+    }
+
+    static void takeoverAndInterrupted() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.attach();
+        p.finger(DOWN, 1, 1, p.page);
+        p.finger(MOVE, 1, 2, null);
+        p.finger(UP, 1, 3, p.page);
+        check(p.listener.cancels == 1 && p.listener.seen.equals(List.of(DOWN)),
+                "pager/DragLayer takeover cannot complete an observed tap");
+        p.finger(DOWN, 4, 4, p.page);
+        p.cancelMidDispatch();
+        p.finger(UP, 4, 6, p.page);
+        check(p.listener.cancels == 2 && p.listener.seen.equals(List.of(DOWN, DOWN)),
+                "asynchronous interruption invalidates current evidence and eventual UP");
+        p.finger(DOWN, 7, 7, p.page);
+        p.send(MotionEvent.ACTION_CANCEL, 7, 8, 8, 1, MotionEvent.TOOL_TYPE_FINGER, p.page, p.page, true);
+        check(p.listener.cancels == 3, "native CANCEL uses the cancel callback");
+    }
+
+    void cancelMidDispatch() {
+        MotionEvent event = new MotionEvent(MOVE, 4, 5, 8, 1, MotionEvent.TOOL_TYPE_FINGER, 40, 50);
+        touch.beforeDispatch(event);
+        touch.recordCellTouch(page, event);
+        touch.cancel();
+        touch.afterDispatch(event, true, page);
+    }
+
+    static void pointerAndRebind() {
+        var p = new WorkspaceCompanionTouchProbe();
+        p.attach();
+        p.send(DOWN, 1, 1, 8, 1, MotionEvent.TOOL_TYPE_STYLUS, p.page, p.page, true);
+        check(p.listener.seen.isEmpty(), "stylus excluded");
+        p.finger(DOWN, 2, 2, p.page);
+        p.send(MOVE, 2, 3, 9, 1, MotionEvent.TOOL_TYPE_FINGER, p.page, p.page, true);
+        p.finger(DOWN, 4, 4, p.page);
+        p.send(MotionEvent.ACTION_POINTER_DOWN, 4, 5, 8, 2, MotionEvent.TOOL_TYPE_FINGER,
+                p.page, p.page, true);
+        p.finger(UP, 4, 6, p.page);
+        check(p.listener.cancels == 2 && p.listener.seen.equals(List.of(DOWN, DOWN)),
+                "pointer replacement and pair permanently revoke this stream");
+        p.finger(DOWN, 7, 7, p.page);
+        p.touch.setObserver(null, null);
+        p.finger(UP, 7, 8, p.page);
+        var replacement = new Events();
+        p.touch.setObserver(p.owner, replacement);
+        p.finger(UP, 7, 9, p.page);
+        check(p.listener.cancels == 3 && replacement.seen.isEmpty(),
+                "stop old owner before rebind; no adoption of an old UP");
+    }
+
+    public static void main(String[] args) {
+        normalAndForeign();
+        noChildOwnership();
+        takeoverAndInterrupted();
+        pointerAndRebind();
+        System.out.println("WorkspaceCompanionTouchProbe: four lifecycle/ownership groups passed");
+    }
+}

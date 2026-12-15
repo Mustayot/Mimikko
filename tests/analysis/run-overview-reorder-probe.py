@@ -101,6 +101,7 @@ final class OverviewReorderProbe extends FocusOwner {
     void disableFreeScroll() { }
     void onStartReordering() { starts++; beginOverviewPageDrop(); }
     void cancelNotesDrawerTouch() { }
+    void cancelCompanionWorkspaceTouch() { }
     Runnable hover() {
         mSidePageHoverIndex = 3;
         mSidePageHoverRunnable = new Runnable() {

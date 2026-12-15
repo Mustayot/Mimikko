@@ -116,59 +116,6 @@ index d1ac56c..893faaf 100644
 +        android:textColor="?attr/workspaceTextColor"
 +        android:textSize="12sp" />
 +</LinearLayout>
-diff --git a/res/layout/user_folder.xml b/res/layout/user_folder.xml
---- a/res/layout/user_folder.xml
-+++ b/res/layout/user_folder.xml
-@@ -18,8 +18,7 @@
-     xmlns:launcher="http://schemas.android.com/apk/res-auto"
-     android:layout_width="wrap_content"
-     android:layout_height="wrap_content"
--    android:background="@drawable/round_rect_primary"
--    android:elevation="5dp"
-+    android:background="@drawable/classic_open_folder_background"
-     android:orientation="vertical" >
- 
-     <com.android.launcher3.folder.FolderPagedView
-@@ -27,8 +26,8 @@
-         android:clipToPadding="false"
-         android:layout_width="match_parent"
-         android:layout_height="match_parent"
--        android:paddingLeft="8dp"
--        android:paddingRight="8dp"
-+        android:paddingLeft="12dp"
-+        android:paddingRight="12dp"
-         android:paddingTop="16dp"
-         launcher:pageIndicator="@+id/folder_page_indicator" />
- 
-@@ -52,22 +51,20 @@
-             android:gravity="center_horizontal"
-             android:hint="@string/folder_hint_text"
-             android:imeOptions="flagNoExtractUi"
--            android:paddingBottom="@dimen/folder_label_padding_bottom"
--            android:paddingTop="@dimen/folder_label_padding_top"
-+            android:paddingBottom="12dp"
-+            android:paddingTop="4dp"
-             android:singleLine="true"
--            android:textColor="?android:attr/textColorTertiary"
-+            android:textColor="@android:color/white"
-             android:includeFontPadding="false"
-             android:textColorHighlight="?android:attr/colorControlHighlight"
--            android:textColorHint="?android:attr/textColorHint"
--            android:textSize="@dimen/folder_label_text_size" />
-+            android:textColorHint="@android:color/white"
-+            android:textSize="14sp" />
- 
-         <com.android.launcher3.pageindicators.PageIndicatorDots
-             android:id="@+id/folder_page_indicator"
-             android:layout_gravity="center_vertical"
-             android:layout_width="wrap_content"
--            android:layout_height="wrap_content"
--            android:elevation="1dp"
--            />
-+            android:layout_height="wrap_content" />
- 
-     </LinearLayout>
- 
 diff --git a/res/values-land/dimens.xml b/res/values-land/dimens.xml
 index 92420a2..259140b 100644
 --- a/res/values-land/dimens.xml
@@ -3146,15 +3093,36 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
  package com.android.launcher3.folder;
  
  import android.animation.Animator;
-@@ -225,6 +226,7 @@
-         mContent.setFolder(this);
+@@ -150,6 +151,7 @@
+     @Thunk FolderPagedView mContent;
+     public ExtendedEditText mFolderName;
+     private PageIndicatorDots mPageIndicator;
++    private ClassicFolderAppearance mClassicAppearance;
+ 
+     private View mFooter;
+     private int mFooterHeight;
+@@ -226,6 +228,7 @@
  
          mPageIndicator = (PageIndicatorDots) findViewById(R.id.folder_page_indicator);
-+        mPageIndicator.setDotColors(0xffffffff, 0x34ffffff);
          mFolderName = (ExtendedEditText) findViewById(R.id.folder_name);
++        mClassicAppearance = ClassicFolderAppearance.bind(this, mContent, mFolderName, mPageIndicator);
          mFolderName.setOnBackKeyListener(this);
          mFolderName.setOnFocusChangeListener(this);
-@@ -825,6 +827,7 @@
+ 
+@@ -507,6 +510,12 @@
+     }
+ 
+     private void startAnimation(final AnimatorSet a) {
++        mClassicAppearance.restoreAfter(a, () -> mContent.iterateOverItems((info, v) -> {
++            if (v instanceof BubbleTextView) {
++                ClassicFolderAppearance.restoreLabel((BubbleTextView) v);
++            }
++            return false;
++        }));
+         if (mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
+             mCurrentAnimator.cancel();
+         }
+@@ -825,6 +834,7 @@
      }
  
      public boolean acceptDrop(DragObject d) {
@@ -3162,7 +3130,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
          final ItemInfo item = d.dragInfo;
          final int itemType = item.itemType;
          return ((itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION ||
-@@ -878,7 +881,7 @@
+@@ -878,7 +888,7 @@
  
              if (d.stateAnnouncer != null) {
                  d.stateAnnouncer.announce(getContext().getString(R.string.move_to_position,
@@ -3171,7 +3139,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
              }
          }
  
-@@ -1085,7 +1088,8 @@
+@@ -1085,7 +1095,8 @@
              items.add(info);
          }
  
@@ -3181,7 +3149,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
      }
  
      public void notifyDrop() {
-@@ -1282,11 +1286,12 @@
+@@ -1282,11 +1293,12 @@
                  }
              }
          };
@@ -3196,7 +3164,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
          }
          mDestroyed = true;
      }
-@@ -1330,6 +1335,10 @@
+@@ -1330,6 +1342,10 @@
      }
  
      public void onDrop(DragObject d) {
@@ -3227,7 +3195,7 @@ diff --git a/src/com/android/launcher3/folder/FolderPagedView.java b/src/com/and
          final BubbleTextView textView = (BubbleTextView) mInflater.inflate(
                  R.layout.folder_application, null, false);
          textView.applyFromShortcutInfo(item);
-+        textView.setTextColor(0xffffffff);
++        ClassicFolderAppearance.restoreLabel(textView);
 +        textView.setIncludeFontPadding(false);
          textView.setHapticFeedbackEnabled(false);
          textView.setOnClickListener(mFolder);

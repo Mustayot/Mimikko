@@ -7,18 +7,26 @@ import sys
 import unittest
 from xml.etree import ElementTree as ET
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "verification"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "verification"))
 import first_run_fixture as f
 
 
 ORDER = (f.WELCOME, f.AGREEMENT, f.CAREER, f.DATE, f.NAME, f.HOME_CHOICE, f.CONFIRM, f.UNAVAILABLE)
 
 
+def maintained_initial_name():
+    strings = ROOT / "app/src/main/res/values/strings.xml"
+    (seed,) = ET.parse(strings).findall("./string[@name='guide_initial_name']")
+    return seed.text
+
+
 class Fixture:
     def __init__(self, wrong=None):
         self.wrong = wrong
         self.page = f.WELCOME
-        self.entered = f.INITIAL
+        self.initial = "Mimikko" if wrong == "legacy-seed" else maintained_initial_name()
+        self.entered = self.initial
         self.saved = False
         self.selected = False
         self.keyboard = False
@@ -40,7 +48,7 @@ class Fixture:
             self.saved = False
         self.page = f.UNAVAILABLE if self.saved else f.WELCOME
         self.selected = False
-        self.entered = f.INITIAL
+        self.entered = self.initial
 
     def pause(self):
         pass
@@ -108,6 +116,20 @@ class Fixture:
 
 
 class FirstRunFixtureTest(unittest.TestCase):
+    def test_replay_name_matches_maintained_first_run_resource(self):
+        self.assertEqual("兽耳桌面", maintained_initial_name())
+        self.assertEqual(maintained_initial_name(), f.INITIAL)
+
+    def test_refuse_legacy_name_before_editing_or_confirming(self):
+        device = Fixture("legacy-seed")
+        with redirect_stdout(StringIO()) as report, self.assertRaises(ValueError):
+            f.FirstRun(device).replay()
+        self.assertEqual(f.NAME, device.page)
+        self.assertNotIn("edit", device.actions)
+        self.assertNotIn("decline", device.actions)
+        self.assertFalse(device.saved)
+        self.assertEqual("", report.getvalue())
+
     def test_candidate_uses_real_checkpoint_order_and_only_decline(self):
         device = Fixture()
         with redirect_stdout(StringIO()) as report:

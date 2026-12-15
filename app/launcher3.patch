@@ -3841,17 +3841,37 @@ index d054a5d..b333ae3 100644
 +            return ClassicFolderPreviewLayoutRule.isPreviewRank(rank);
 +        }
 diff --git a/src/com/android/launcher3/folder/FolderPagedView.java b/src/com/android/launcher3/folder/FolderPagedView.java
+index f4ac0a1..189acb8 100644
 --- a/src/com/android/launcher3/folder/FolderPagedView.java
 +++ b/src/com/android/launcher3/folder/FolderPagedView.java
-@@ -248,6 +248,8 @@
-         final BubbleTextView textView = (BubbleTextView) mInflater.inflate(
-                 R.layout.folder_application, null, false);
-         textView.applyFromShortcutInfo(item);
+@@ -58,0 +59 @@ public class FolderPagedView extends PagedView {
++    private static final int CLASSIC_PAGE_SIDE = 3;
+@@ -83,0 +85 @@ public class FolderPagedView extends PagedView {
++    private final boolean mClassicPage;
+@@ -99,2 +101,3 @@ public class FolderPagedView extends PagedView {
+-        mMaxCountX = profile.numFolderColumns;
+-        mMaxCountY = profile.numFolderRows;
++        mClassicPage = ClassicFolderPreviewLayoutRule.usesGrid();
++        mMaxCountX = mClassicPage ? CLASSIC_PAGE_SIDE : profile.numFolderColumns;
++        mMaxCountY = mClassicPage ? CLASSIC_PAGE_SIDE : profile.numFolderRows;
+@@ -167,4 +170,10 @@ public class FolderPagedView extends PagedView {
+-        calculateGridSize(count, mGridCountX, mGridCountY, mMaxCountX, mMaxCountY, mMaxItemsPerPage,
+-                sTmpArray);
+-        mGridCountX = sTmpArray[0];
+-        mGridCountY = sTmpArray[1];
++        if (mClassicPage) {
++            // L3 keeps the same page geometry for a sparse folder and a full page.
++            mGridCountX = mMaxCountX;
++            mGridCountY = mMaxCountY;
++        } else {
++            calculateGridSize(count, mGridCountX, mGridCountY, mMaxCountX, mMaxCountY,
++                    mMaxItemsPerPage, sTmpArray);
++            mGridCountX = sTmpArray[0];
++            mGridCountY = sTmpArray[1];
++        }
+@@ -250,0 +260,2 @@ public class FolderPagedView extends PagedView {
 +        ClassicFolderAppearance.restoreLabel(textView);
 +        textView.setIncludeFontPadding(false);
-         textView.setHapticFeedbackEnabled(false);
-         textView.setOnClickListener(mFolder);
-         textView.setOnLongClickListener(mFolder);
 diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
 index eba5d98..5cf412c 100644
 --- a/src/com/android/launcher3/folder/PreviewBackground.java

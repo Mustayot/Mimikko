@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="desktop_overview_art">false</bool>
+    <item type="drawable" name="desktop_overview_home_mark">@android:color/transparent</item>
+    <item type="drawable" name="desktop_overview_delete_mark">@android:color/transparent</item>
+</resources>

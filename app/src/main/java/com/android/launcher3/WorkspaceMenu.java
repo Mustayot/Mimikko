@@ -355,7 +355,7 @@ public final class WorkspaceMenu {
         }
     }
 
-    private boolean openSystemSettings() {
+    boolean openSystemSettings() {
         Intent intent = new Intent(Settings.ACTION_SETTINGS);
         try {
             ResolveInfo target = home.getPackageManager().resolveActivity(intent,

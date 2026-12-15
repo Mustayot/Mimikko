@@ -1,0 +1,164 @@
+package com.android.launcher3;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+
+import java.util.function.BooleanSupplier;
+
+/** L3 iw: the Overview header is distinct from the horizontal bottom row and BottomPage. */
+final class WorkspaceOverviewHeader extends FrameLayout {
+    private final BooleanSupplier overview;
+    private final ViewTreeObserver.OnPreDrawListener refresh = this::update;
+    private final LinearLayout normal;
+    private final Button home;
+    private final ImageView remove;
+    private final int[] position = new int[2];
+    private ViewTreeObserver observed;
+    private boolean shown;
+    private int motion;
+
+    WorkspaceOverviewHeader(Context context, BooleanSupplier overview, Runnable openSystemSettings) {
+        super(context);
+        this.overview = overview;
+        setClipChildren(false);
+        setVisibility(GONE);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        normal = new LinearLayout(context);
+        normal.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageButton help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help_unavailable);
+        help.setEnabled(false);
+        help.setAlpha(0.55f);
+        normal.addView(help, buttonParams());
+
+        FrameLayout center = new FrameLayout(context);
+        home = new Button(context, null, android.R.attr.borderlessButtonStyle);
+        home.setTextSize(12);
+        home.setText(R.string.overview_home_set);
+        home.setAllCaps(false);
+        home.setTypeface(Typeface.create("sans-serif-condensed", Typeface.NORMAL));
+        home.setMinWidth(dp(80));
+        home.setGravity(Gravity.CENTER);
+        home.setPadding(dp(10), dp(4), dp(10), dp(4));
+        home.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                null, context.getDrawable(R.drawable.desktop_overview_home_mark), null, null);
+        home.setTextColor(new ColorStateList(new int[][]{
+                new int[]{-android.R.attr.state_enabled, -android.R.attr.state_selected},
+                new int[]{android.R.attr.state_selected},
+                new int[0]}, new int[]{0x80ffffff, 0xffffcee3, Color.WHITE}));
+        center.addView(home, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER));
+        normal.addView(center, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+
+        ImageButton settings = icon(R.drawable.desktop_bottom_system_mark, R.string.desktop_bottom_system);
+        settings.setOnClickListener(view -> openSystemSettings.run());
+        normal.addView(settings, buttonParams());
+        addView(normal, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        remove = new ImageView(context);
+        remove.setImageResource(R.drawable.desktop_overview_delete_mark);
+        remove.setScaleType(ImageView.ScaleType.CENTER);
+        remove.setContentDescription(context.getText(R.string.overview_remove_page));
+        remove.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        remove.setVisibility(GONE);
+        addView(remove, new LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+    }
+
+    Button homeButton() {
+        return home;
+    }
+
+    void showTarget(boolean dragging) {
+        normal.setVisibility(dragging ? GONE : VISIBLE);
+        remove.setVisibility(dragging ? VISIBLE : GONE);
+        setTargetActive(false);
+    }
+
+    void setTargetActive(boolean active) {
+        remove.setAlpha(active ? 1f : 0.65f);
+        remove.setSelected(active);
+    }
+
+    boolean hitsTarget(float screenX, float screenY) {
+        if (!remove.isShown() || getAlpha() == 0f) return false;
+        remove.getLocationOnScreen(position);
+        return screenX >= position[0] && screenX < position[0] + remove.getWidth()
+                && screenY >= position[1] && screenY < position[1] + remove.getHeight();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        observed = getViewTreeObserver();
+        observed.addOnPreDrawListener(refresh);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (observed != null && observed.isAlive()) observed.removeOnPreDrawListener(refresh);
+        observed = null;
+        motion++;
+        animate().cancel();
+        setVisibility(GONE);
+        shown = false;
+        showTarget(false);
+        super.onDetachedFromWindow();
+    }
+
+    private boolean update() {
+        boolean visible = overview.getAsBoolean();
+        if (shown == visible) return true;
+        shown = visible;
+        int ticket = ++motion;
+        boolean wasVisible = getVisibility() == VISIBLE;
+        int offset = getHeight() > 0 ? getHeight() : dp(56);
+        animate().cancel();
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            setAlpha(1f);
+            setTranslationY(0f);
+            setVisibility(visible ? VISIBLE : GONE);
+        } else if (visible) {
+            if (!wasVisible) {
+                setAlpha(0f);
+                setTranslationY(-offset);
+            }
+            setVisibility(VISIBLE);
+            animate().alpha(1f).translationY(0f).setDuration(200L).start();
+        } else {
+            showTarget(false);
+            animate().alpha(0f).translationY(-offset).setDuration(200L).withEndAction(() -> {
+                if (ticket == motion && !shown) setVisibility(GONE);
+            }).start();
+        }
+        return true;
+    }
+
+    private LinearLayout.LayoutParams buttonParams() {
+        return new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private ImageButton icon(int drawable, int description) {
+        ImageButton icon = new ImageButton(getContext(), null, android.R.attr.borderlessButtonStyle);
+        icon.setImageResource(drawable);
+        icon.setScaleType(ImageView.ScaleType.CENTER);
+        icon.setContentDescription(getContext().getText(description));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) icon.setTooltipText(icon.getContentDescription());
+        return icon;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

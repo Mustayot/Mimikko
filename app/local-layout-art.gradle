@@ -71,6 +71,9 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
         desktop_service_schedule: ['ep', 'b1676808bad83d1880560359c3ac9879f479215dfd1ce907f8421b85b385c4b0'],
         desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
         // P6 k5/d0, through the original BottomPanelPresenter catalog.
+        // P3 iw uses the original home and page-delete markings.
+        desktop_overview_home_mark: ['gd', '648628bde3a73f222090f9b4ccd7c3cc04d295c0553be27f115d4f33c43a9b8f'],
+        desktop_overview_delete_mark: ['ma', 'c7d3a59b795527c6bf0437fdd6ddc6b4d8c6675680b92e5eaa7324bd181ffe10'],
         desktop_bottom_widgets_mark: ['fj', 'e8bb0e3631d8c7cfe5988a31de4758c10beae7d4594b9e0c58970af58160d45b'],
         desktop_bottom_settings_mark: ['ff', 'fc1e4efab3f297e59ef32071e80b8d0a5d75eff006792678edfc43c6aad74475'],
         desktop_bottom_check_in_mark: ['fi', '25278def087d0d6cc0b11b8b6160cafaa2d3bcf356f811ff955fe82df62901ab'],
@@ -100,6 +103,6 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
     values.mkdir()
     new File(values, 'drawer-search.xml').text =
             '<resources><bool name="local_drawer_search_art">true</bool>' +
-            '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool></resources>'
+            '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
 android.sourceSets.debug.res.srcDir(res)

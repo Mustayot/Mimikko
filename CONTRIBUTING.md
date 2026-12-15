@@ -36,7 +36,7 @@ Use an English Conventional Commit title and the [PR template](.github/pull_requ
 
 ## Versions and artifacts
 
-The historical patch lineage remains frozen. New application versions are distinct from legacy provenance; do not reuse its signing identity or version labels as evidence of an upgrade. Record notable engineering changes in [CHANGELOG.md](CHANGELOG.md). Releases and distribution are separate maintainer decisions subject to the material policy; never upload vendor APKs or raw device evidence as CI artifacts.
+The historical patch lineage remains frozen. New application versions are distinct from legacy provenance; do not reuse its signing identity or version labels as evidence of an upgrade. Record notable engineering changes in [CHANGELOG.md](CHANGELOG.md). Public release and distribution are not current deliverables and must not gate local development or acceptance. Never upload vendor APKs or raw device evidence as CI artifacts. If a local recovery output cannot be pushed, retain it locally and checkpoint the shareable code, test harness, progress and exact reproduction steps instead.
 
 ## Sources
 

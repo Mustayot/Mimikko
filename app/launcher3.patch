@@ -2578,8 +2578,9 @@ index 4eba5c6..0dec849 100644
 -        if (mAppsRecyclerView.getScrollBar().shouldBlockIntercept(point[0], point[1])) {
 +        if (mAppsRecyclerView.getScrollBar().isShown()
 +                && mAppsRecyclerView.getScrollBar().shouldBlockIntercept(point[0], point[1])) {
-@@ -225,0 +237,14 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -225,0 +237,15 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSectionRail = findViewById(R.id.drawer_section_rail);
++        ClassicDrawerSearchChrome.bind(findViewById(R.id.search_container_all_apps));
 +        mSectionRail.bind(this::jumpToSection);
 +        mAdapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
 +            @Override public void onChanged() {
@@ -2593,7 +2594,7 @@ index 4eba5c6..0dec849 100644
 +                highlightVisibleSections();
 +            }
 +        });
-@@ -236,0 +262,37 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -236,0 +263,37 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    private void refreshSections() {
 +        List<String> populated = new ArrayList<>();
 +        for (AlphabeticalAppsList.FastScrollSectionInfo section : mApps.getFastScrollerSections()) {
@@ -2631,7 +2632,7 @@ index 4eba5c6..0dec849 100644
 +        if (mNumAppsPerRow != DrawerLayoutSettings.columns(getContext())) requestLayout();
 +    }
 +
-@@ -245,0 +308,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -245,0 +309,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    @Override
 +    protected boolean containsContentTouch(float x, float y) {
 +        // Recycler, search and rail are siblings. Use the content-relative bounds for all three.
@@ -2649,7 +2650,7 @@ index 4eba5c6..0dec849 100644
 +        return x >= left && x < left + child.getWidth() && y >= top && y < top + child.getHeight();
 +    }
 +
-@@ -249,7 +328,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -249,7 +329,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        // Update the number of items in the grid before we measure the view
 -        grid.updateAppsViewNumCols();
 -
@@ -2662,7 +2663,7 @@ index 4eba5c6..0dec849 100644
 +        grid.allAppsNumCols = grid.allAppsNumPredictiveCols = columns;
 +        if (mNumAppsPerRow != columns || mNumPredictedAppsPerRow != columns) {
 +            mNumAppsPerRow = mNumPredictedAppsPerRow = columns;
-@@ -337,0 +415 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -337,0 +416 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSectionRail.setPadding(0, 0, 0, insets.bottom);
 diff --git a/src/com/android/launcher3/allapps/AllAppsTransitionController.java b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
 index 743b16e..1a21c83 100644

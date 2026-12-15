@@ -26,6 +26,8 @@ final class ClassicFolderAppearance {
         folder.setBackgroundResource(R.drawable.classic_open_folder_background);
         folder.setElevation(0);
         shell = (GradientDrawable) folder.getBackground();
+        // Detach shared resource state before animation or endpoint capture; keep this object.
+        shell.mutate();
         surfaceColor = shell.getColor().getDefaultColor();
         cornerRadius = shell.getCornerRadius();
     }

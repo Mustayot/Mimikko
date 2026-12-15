@@ -3,10 +3,10 @@ package org.mimikko.launcher.companion;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.MediaDataSource;
 import android.media.MediaPlayer;
 import android.os.SystemClock;
 
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.function.BooleanSupplier;
 
@@ -40,11 +40,18 @@ final class ProbeSpeech implements ClassicPerformer.Speaker {
         if (!mayPlay.getAsBoolean() || !currentWindow.getAsBoolean()) return;
         AudioAttributes attrs = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build();
-        try (FileInputStream stream = new FileInputStream(pack.file(key))) {
+        try {
             MediaPlayer probe = new MediaPlayer();
             player = probe;
             probe.setAudioAttributes(attrs);
-            probe.setDataSource(stream.getFD());
+            int size = pack.size(key);
+            probe.setDataSource(new MediaDataSource() {
+                @Override public int readAt(long position, byte[] buffer, int offset, int length) {
+                    return pack.readAt(key, position, buffer, offset, length);
+                }
+                @Override public long getSize() { return size; }
+                @Override public void close() {}
+            });
             probe.setOnPreparedListener(ready -> {
                 if (ready != player) return;
                 if (!mayPlay.getAsBoolean() || !currentWindow.getAsBoolean()

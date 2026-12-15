@@ -15,16 +15,10 @@ import android.os.SystemClock;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.time.LocalTime;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -37,10 +31,8 @@ import javax.microedition.khronos.opengles.GL10;
 
 /** Runs on an explicitly selected, disposable foreground device. No real character input. */
 public final class SmokeRunner extends Instrumentation {
-    private static final String IDLE = "motions/idle.mimikko.mtn";
-    private static final String BODY = "motions/probe.mimikko.mtn";
-    private static final String LIP = "lipsync/probe.mimikko.mtn";
-    private static final String VOICE = "sounds/probe.mimikko.ogg";
+    private static final String BODY = SyntheticPack.BODY;
+    private static final String LIP = SyntheticPack.LIP;
     private static final int FULL = 120;
     private static final int SMALL = 96;
 
@@ -97,7 +89,7 @@ public final class SmokeRunner extends Instrumentation {
         Intent intent = new Intent(getTargetContext(), SmokeActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         activity = (SmokeActivity) startActivitySync(intent);
-        ClassicPack pack = syntheticPack();
+        ClassicPack pack = SyntheticPack.load(activity);
         ui(() -> attach(pack));
         awaitUi("foreground TextureView before GL start",
                 () -> activity.hasWindowFocus() && surface.isAvailable());
@@ -320,48 +312,6 @@ public final class SmokeRunner extends Instrumentation {
             this.bodyStart = bodyStart;
             this.lipStart = lipStart;
         }
-    }
-
-    private ClassicPack syntheticPack() throws IOException {
-        File dir = Files.createTempDirectory(activity.getCacheDir().toPath(), "classic-smoke-").toFile();
-        Map<String, File> approved = new HashMap<>();
-        write(approved, dir, "meta.json", "{\"id\":\"synthetic\"}");
-        write(approved, dir, "action_categories.json",
-                "[{\"id\":\"a\",\"machineName\":\"idle\",\"priority\":1},"
-                        + "{\"id\":\"b\",\"machineName\":\"tap_probe\",\"priority\":2}]");
-        write(approved, dir, "actions.json", "[" + action("a", IDLE, null)
-                + "," + action("b", BODY, VOICE) + "]");
-        write(approved, dir, ClassicVariant.settingKey("test", "base"),
-                "{\"model\":\"../test.moc\",\"physics\":\"../test.physics.json\","
-                        + "\"hit_areas\":\"../test.hitarea.json\",\"textures\":[\"textures/mock.png\"]}");
-
-        // Files referenced by the synthetic Model are opaque keys, not claimed Cubism inputs.
-        File placeholder = new File(dir, "opaque-key");
-        Files.write(placeholder.toPath(), new byte[] {0});
-        for (String key : new String[] {IDLE, BODY, LIP, "skins/test/test.moc",
-                "skins/test/test.physics.json", "skins/test/test.hitarea.json",
-                "skins/test/base/textures/mock.png"}) approved.put(key, placeholder);
-
-        File tone = new File(dir, "synthetic.ogg");
-        try (InputStream input = activity.getAssets().open("probe.ogg")) {
-            Files.copy(input, tone.toPath());
-        }
-        approved.put(VOICE, tone);
-        return new ClassicPack(approved, "test", "base", "en", 1, "", new Random(1));
-    }
-
-    private static String action(String category, String body, String voice) {
-        return "{\"categoryId\":\"" + category + "\",\"servantId\":\"synthetic\",\"motionPath\":\""
-                + body + "\",\"soundPath\":" + (voice == null ? "null" : "\"" + voice + "\"")
-                + ",\"durMsec\":20000,\"fadeInMsec\":25,\"fadeOutMsec\":25,"
-                + "\"salutation\":\"\",\"language\":\"en\",\"level\":1}";
-    }
-
-    private static void write(Map<String, File> approved, File dir, String key, String text)
-            throws IOException {
-        File file = Files.createTempFile(dir.toPath(), "index-", ".json").toFile();
-        Files.write(file.toPath(), text.getBytes(StandardCharsets.UTF_8));
-        approved.put(key, file);
     }
 
     private void ui(Runnable action) {

@@ -23,7 +23,7 @@ jar_tool() {
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/mimikko-classic-smoke.XXXXXXXX")
 mkdir "$out/dex" "$out/assets"
-sh "$here/generate-audio.sh" "$out/assets/probe.ogg"
+sh "$here/generate-audio.sh" "$out/assets/probe.ogg" "$out/assets/probe.pin"
 
 sh "$here/compile.sh" "$api" "$out/classes"
 jar_tool cf "$out/smoke.jar" -C "$out/classes" .

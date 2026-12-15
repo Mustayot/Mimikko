@@ -24,7 +24,12 @@ The script compiles, packages, zipaligns and verifies a locally signed
 `classic-synthetic-smoke.apk` in a fresh temporary directory. It never
 installs or starts a device. Use `CLASSIC_SMOKE_BUILD_TOOLS` to select another
 already installed compatible version. A 400 ms quiet Vorbis test tone is
-generated from a mathematical sine wave, not taken from any application.
+generated from a mathematical sine wave, not taken from any application. The
+build records the generated tone's exact byte count and SHA-256. The standalone
+runner supplies that pin and its source-written synthetic placeholders to the
+bounded verified-snapshot loader in a temporary test-only directory. The probe
+reads generated audio from the verified bytes through a media data source.
+There is no original-content receipt, runtime provider or input selection.
 Keep the output, disposable signing material and generated tone out of Git.
 
 Without the packaging tools, validate only source and audio generation:
@@ -78,7 +83,7 @@ successful instrumentation completion, not just the ADB exit code. It asserts:
    window destruction after the callback.
 
 **Evidence boundary:** the fixture compiled against the Android 35 jar and its
-APK was built and signature-verified with SDK 35.0.0 tools. The packaged
+APK was built and signature-verified with SDK 35.0.0 tools before the verified-input migration. The packaged
 0.400 s, mono 44.1 kHz Vorbis tone decoded on the host. Four host tests, using
 only a temporary fake ADB executable, cover refusal before device operations,
 existing/uncertain package lookup, failed/uncertain install and contradictory
@@ -91,3 +96,8 @@ python3 -B -m unittest discover -s experiments/classic-runtime/device-smoke -p t
 Real device installation and execution are **NOT_RUN**. A later MediaPlayer
 callback would establish decoder/playback progression, not acoustic recording,
 an original voice match or 2.7.6 parity.
+
+The verified-input migration passed host generation, exact byte-count/digest
+pinning, no-overwrite control, FFmpeg decode, and a host Java signature compile
+of the new pack/speaker code with the production byte and metadata classes. The official
+API 35 source compile, APK build and Android run were **NOT_RUN** for this change.

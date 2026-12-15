@@ -106,7 +106,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             panel.findViewById(R.id.service_login).setOnClickListener(v -> openProfile());
             applyAvatar(panel);
             if (originalArt) applyPanelArt(panel);
-            new ServiceHeading(panel.findViewById(R.id.service_heading));
+            new ServiceHeading(panel.findViewById(R.id.service_heading),
+                    () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
             panel.findViewById(R.id.service_settings).setOnClickListener(v -> DesktopTools.open(launcher));
             panel.findViewById(R.id.service_sign).setOnClickListener(v -> {
                 if (!launcher.openServiceCheckIn()) unavailable(launcher.getText(R.string.service_grid_sign));

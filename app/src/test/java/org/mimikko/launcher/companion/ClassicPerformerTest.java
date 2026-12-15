@@ -216,6 +216,59 @@ public final class ClassicPerformerTest {
         expect("stop", "idle:123:100", "l-idle:123", "b-idle:2000:70:123");
     }
 
+    @Test public void l3BandsAndGestureHitsDriveOneInterruptibleBodyLipVoiceClock() {
+        local = LocalTime.of(7, 15);
+        ClassicPerformer original = new ClassicPerformer(
+                new ClassicActions(Arrays.asList(row("idle_morning", 1), row("tap_face", 3),
+                        row("tap_face_morning", 4), row("flick_bell", 2),
+                        row("flick_bell_morning", 7), row("sleeping_latenight", 1),
+                        row("awake", 5)), "s", "zh", 1, "", new Random(1)),
+                new ClassicActionTiming(ClassicActionTiming.l3NamedActionBands()),
+                clock, () -> local, () -> presentable, () -> muted, () -> touch, new Scene(), new Speech());
+        ClassicSession owner = new ClassicSession(original, clock, () -> {});
+        original.bind(owner);
+        owner.resume();
+        ClassicHitAreas hits = new ClassicHitAreas(Arrays.asList(
+                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
+                        2, 2, new float[] {0, 0, 1, 2}),
+                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.FLICK, "flick_bell",
+                        2, 2, new float[] {1, 0, 2, 2})));
+        screen.present(new ClassicFrame(hits, new float[] {
+                1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 400, 400), () -> true);
+        clock.advance();
+        expect("resume", "stop", "idle_morning:10:100", "l-idle_morning:10", "b-idle_morning:2000:70:10");
+
+        ClassicGesture.Hit tap = ClassicGesture.begin(screen, 30, 20, 8).up(screen, 32, 20);
+        assertTrue(tap.live(screen) && original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        Runnable retired = clock.task;
+        assertFalse(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        assertSame(retired, clock.task);
+        expect("stop", "tap_face_morning:13:100", "l-tap_face_morning:13", "b-tap_face_morning:2000:70:13");
+
+        touch = false; // L3 touch-voice switch affects names containing tap_, not a distinct flick.
+        ClassicGesture flick = ClassicGesture.begin(screen, 300, 20, 8);
+        flick.move(190, 20);
+        ClassicGesture.Hit stroke = flick.up(screen, 190, 20);
+        assertTrue(stroke.live(screen) && original.hit(stroke.presentation, stroke.kind, stroke.x, stroke.y));
+        Runnable pending = clock.task;
+        retired.run();
+        assertSame(pending, clock.task);
+        expect("stop", "flick_bell_morning:16:100", "l-flick_bell_morning:16", "b-flick_bell_morning:2000:70:16");
+
+        clock.now = 118;
+        assertFalse(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        clock.now = 119; // Exact inclusive priority deadline, not an added debounce.
+        assertTrue(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        expect("stop", "l-tap_face_morning:119", "b-tap_face_morning:2000:70:119");
+        local = LocalTime.of(23, 1);
+        clock.advance();
+        clock.advance();
+        assertTrue(calls.stream().anyMatch(line -> line.startsWith("sleeping_latenight:")));
+        touch = true;
+        assertTrue(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        assertTrue(calls.stream().anyMatch(line -> line.startsWith("awake:")));
+    }
+
     private void resumeVisible() {
         session.resume();
         screen.present(displayed, () -> true);

@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
@@ -51,6 +52,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final Factory factory;
     private final Consumer<BooleanSupplier> failed;
     private final int slop;
+    private final GestureDetector taps;
     private ClassicHomePlayback playback;
     private ClassicPerformer.Presentation target;
     private SurfaceTexture texture;
@@ -58,11 +60,16 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private boolean released;
     private volatile boolean holdPresentation;
     private final ClassicMotionState motion = new ClassicMotionState();
-    private ClassicPerformer.Presentation down;
-    private float startX, startY;
+    private ClassicGesture stroke;
+    private ClassicGesture.Hit singleTap;
+    private long tapDownTime;
+    private boolean doubleTap;
+    private int pointer;
     private final Runnable hold = () -> {
-        if (down != null && down == target && playback != null) playback.hold();
-        down = null;
+        if (stroke != null && stroke.mayHold() && playback != null && playback.touchable()) {
+            stroke.cancel();
+            playback.hold();
+        }
     };
 
     ClassicSurface(Context context, ClassicPack pack, Factory factory,
@@ -72,6 +79,23 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         this.factory = factory;
         this.failed = failed;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        taps = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+
+            @Override public boolean onDoubleTap(MotionEvent event) {
+                singleTap = null;
+                doubleTap = true;
+                return true;
+            }
+
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                if (singleTap == null || event.getDownTime() != tapDownTime) return false;
+                ClassicGesture.Hit hit = singleTap;
+                singleTap = null;
+                return dispatch(hit);
+            }
+        });
+        taps.setIsLongpressEnabled(false); // Retain Home's existing long-press editing gate.
         setOpaque(false);
         setSurfaceTextureListener(this);
     }
@@ -159,36 +183,72 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void cancelGesture() {
         removeCallbacks(hold);
-        down = null;
+        if (stroke != null) stroke.cancel();
+        stroke = null;
+        singleTap = null;
+        doubleTap = false;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        try {
+            taps.onTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
+        }
+    }
+
+    private boolean dispatch(ClassicGesture.Hit hit) {
+        if (playback == null || !playback.touchable() || !hit.live(target)
+                || !playback.hit(hit.presentation, hit.kind, hit.x, hit.y)) return false;
+        if (hit.kind == ClassicHitAreas.TAP) performClick();
+        return true;
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
-        float x = event.getX(), y = event.getY();
         if (playback == null || !playback.touchable() || target == null) {
             cancelGesture();
             return false;
         }
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                cancelGesture();
-                if (!target.acceptsTap(x, y)) return false;
-                down = target;
-                startX = x;
-                startY = y;
-                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
-                break;
-            case MotionEvent.ACTION_MOVE:
-                if (Math.hypot(x - startX, y - startY) > slop) cancelGesture();
-                break;
-            case MotionEvent.ACTION_UP:
-                ClassicPerformer.Presentation origin = down;
-                cancelGesture();
-                if (origin == target && Math.hypot(x - startX, y - startY) <= slop
-                        && playback.hit(origin, ClassicHitAreas.TAP, x, y)) performClick();
-                break;
-            default:
-                cancelGesture();
+        final int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
+            cancelGesture();
+            return true;
         }
+        float x = event.getX(), y = event.getY();
+        if (action == MotionEvent.ACTION_DOWN) {
+            removeCallbacks(hold);
+            if (stroke != null) stroke.cancel();
+            singleTap = null;
+            doubleTap = false;
+            stroke = ClassicGesture.begin(target, x, y, slop);
+            if (stroke == null) {
+                cancelGesture();
+                return false;
+            }
+            pointer = event.getPointerId(0);
+            if (stroke.mayHold()) postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+        } else if (stroke == null || event.getPointerId(0) != pointer) {
+            cancelGesture();
+            return false;
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            // Original Live2dView evaluates the current MOVE position once, not coalesced history.
+            stroke.move(x, y);
+            if (!stroke.mayHold()) removeCallbacks(hold);
+        } else if (action == MotionEvent.ACTION_UP) {
+            ClassicGesture.Hit hit = stroke.up(target, x, y);
+            stroke = null;
+            removeCallbacks(hold);
+            if (hit != null && hit.kind == ClassicHitAreas.FLICK) {
+                cancelGesture(); // It cannot be followed by a pending tap from this stream.
+                dispatch(hit);
+                return true;
+            }
+            singleTap = doubleTap ? null : hit;
+            tapDownTime = event.getDownTime();
+        } else {
+            cancelGesture();
+            return true;
+        }
+        taps.onTouchEvent(event);
         return true;
     }
 

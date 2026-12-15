@@ -1,6 +1,8 @@
 package org.mimikko.launcher.companion;
 
 import java.time.LocalTime;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 
@@ -35,6 +37,16 @@ final class ClassicActionTiming {
     ClassicActionTiming(List<Band> schedule) {
         this.schedule = schedule.toArray(new Band[0]);
         for (Band band : this.schedule) Objects.requireNonNull(band);
+    }
+
+    // L3 R.xml.times (0x7f15001c, archived res/xml/a2.xml). Keep source order and strict endpoints.
+    // This is an explicit L3 selection, not a fallback for a missing or unknown L1 schedule.
+    static List<Band> l3NamedActionBands() {
+        return Collections.unmodifiableList(Arrays.asList(
+                new Band(LocalTime.of(6, 0), LocalTime.of(9, 0), "morning"),
+                new Band(LocalTime.of(11, 0), LocalTime.of(13, 0), "noon"),
+                new Band(LocalTime.of(18, 0), LocalTime.of(20, 0), "night"),
+                new Band(LocalTime.of(23, 0), LocalTime.of(6, 0), "latenight")));
     }
 
     static boolean sleeping(LocalTime local) {

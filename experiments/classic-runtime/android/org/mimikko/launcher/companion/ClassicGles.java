@@ -48,6 +48,11 @@ final class ClassicGles implements ClassicSurface.Model {
 
     private ClassicGles(float[] matrix) { transform = matrix.clone(); }
 
+    /** Only for a qualified export paired with the recovered L3 named-action schedule. */
+    static ClassicReadiness.Prepared l3Binding(ClassicPack pack, float[] viewTimesModel) {
+        return binding(pack, viewTimesModel, ClassicActionTiming.l3NamedActionBands());
+    }
+
     // This factory is not readiness evidence. Only publish a binding after actual
     // model, texture, action and playback qualification of this exact export.
     static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,

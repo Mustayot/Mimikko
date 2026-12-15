@@ -20,7 +20,11 @@ final class ClassicPerformer implements ClassicSession.Backend {
         }
 
         boolean acceptsTap(float x, float y) {
-            return visible() && frame != null && frame.actionAt(ClassicHitAreas.TAP, x, y) != null;
+            return accepts(ClassicHitAreas.TAP, x, y);
+        }
+
+        boolean accepts(int gesture, float x, float y) {
+            return visible() && frame != null && frame.actionAt(gesture, x, y) != null;
         }
 
         void present(ClassicFrame current, BooleanSupplier live) {

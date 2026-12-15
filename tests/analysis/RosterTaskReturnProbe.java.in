@@ -1,0 +1,46 @@
+package org.mimikko.launcher.planner;
+
+final class RosterTaskReturnProbe {
+    private static int assertions;
+
+    private static void check(boolean value, String failure) {
+        if (!value) throw new AssertionError(failure);
+        assertions++;
+    }
+
+    public static void main(String[] args) {
+        final int ok = -1, canceled = 0;
+        RosterTaskReturn picker = new RosterTaskReturn();
+        RosterTaskReturn.Attempt first = picker.begin();
+        check(first != null && picker.waiting(), "First editor must own the picker");
+        check(picker.begin() == null, "A second tap cannot launch a second editor");
+        check(picker.finish(first, 2232, ok) == RosterTaskReturn.Outcome.IGNORE && picker.waiting(),
+                "Unrelated request must neither close nor reenable the picker");
+        check(picker.finish(first, 2233, canceled) == RosterTaskReturn.Outcome.REOPEN && !picker.waiting(),
+                "The owned cancellation leaves the same picker open");
+        check(picker.finish(first, 2233, ok) == RosterTaskReturn.Outcome.IGNORE,
+                "An old success after cancellation is not accepted");
+
+        RosterTaskReturn.Attempt second = picker.begin();
+        check(second != null && first != second, "Retry must have a new owner");
+        check(picker.finish(first, 2233, ok) == RosterTaskReturn.Outcome.IGNORE && picker.waiting(),
+                "An old result cannot steal a newly owned attempt");
+        check(picker.finish(second, 2233, 1) == RosterTaskReturn.Outcome.REOPEN && !picker.waiting(),
+                "A result other than exact RESULT_OK leaves the picker open");
+
+        RosterTaskReturn.Attempt third = picker.begin();
+        check(picker.finish(third, 2233, ok) == RosterTaskReturn.Outcome.ACCEPT && !picker.waiting(),
+                "Only the owned exact RESULT_OK closes the picker");
+        check(picker.finish(third, 2233, ok) == RosterTaskReturn.Outcome.IGNORE && picker.begin() == null,
+                "Successful closure consumes its route, including duplicates");
+
+        RosterTaskReturn retired = new RosterTaskReturn();
+        RosterTaskReturn.Attempt hidden = retired.begin();
+        retired.retire();
+        check(retired.finish(hidden, 2233, ok) == RosterTaskReturn.Outcome.IGNORE && retired.begin() == null,
+                "A detached picker must ignore late positive receipts");
+        check(new RosterTaskReturn().finish(null, 2233, ok) == RosterTaskReturn.Outcome.IGNORE,
+                "No receipt is valid without a live pending token");
+        System.out.println("Roster editor result ownership: " + assertions + " host controls passed");
+    }
+}

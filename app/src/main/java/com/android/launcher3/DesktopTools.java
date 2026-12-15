@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.ImageButton;
@@ -20,6 +22,9 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.allapps.DrawerLayoutSettings;
+
+import org.mimikko.launcher.LauncherInfoEditor;
+import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,6 +57,7 @@ public final class DesktopTools extends Activity {
     private NewBackupForm newBackup;
     private boolean working;
     private HomeMenuSettings quickMenu;
+    private AlertDialog profile;
 
     public static void open(Context context) {
         Intent intent = new Intent(context, DesktopTools.class);
@@ -74,8 +80,7 @@ public final class DesktopTools extends Activity {
                     ? (NewBackupForm.ExportJob) retained : null);
             return;
         }
-        if (!getIntent().getBooleanExtra(LOCAL_TOOLS, false)
-                && !getIntent().getBooleanExtra(SNAPSHOT_PANEL, false)) {
+        if (!getIntent().getBooleanExtra(SNAPSHOT_PANEL, false)) {
             setContentView(R.layout.launcher_settings_shell);
             ImageButton back = findViewById(R.id.launcher_settings_back);
             if (getResources().getBoolean(R.bool.launcher_settings_original_art)) {
@@ -99,6 +104,7 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (profile != null) profile.dismiss();
         if (dockChooser != null) dockChooser.close();
         super.onDestroy();
     }
@@ -160,7 +166,7 @@ public final class DesktopTools extends Activity {
         boolean snapshotPanel = getIntent().getBooleanExtra(SNAPSHOT_PANEL, false);
         boolean quick = getIntent().getBooleanExtra(QUICK_MENU, false);
         TextView heading;
-        if (localTools || snapshotPanel) {
+        if (snapshotPanel) {
             applyBackground();
             heading = new TextView(this);
             heading.setTextSize(26);
@@ -202,21 +208,65 @@ public final class DesktopTools extends Activity {
             button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
             button(R.string.desktop_load, () -> pickLocalDocument(LOAD));
             backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
-        } else {
-            button(R.string.style_title, this::settings);
-            button(R.string.tint_title, () -> HomeTintSettings.open(this));
-            button(R.string.floating_settings_title, () -> FloatingControlSettings.open(this));
-            button(R.string.plan_title, () -> org.mimikko.launcher.planner.PlannerActivity.open(this));
-            button(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
-            button(R.string.task_settings, () -> {
-                try {
-                    startActivity(new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS));
-                } catch (RuntimeException unavailable) {
-                    message(R.string.tool_unavailable);
-                }
-            });
+            button(android.R.string.cancel, this::finish);
+            return;
         }
-        button(android.R.string.cancel, this::finish);
+
+        // Keep the maintained footer separate from M150. Reuse the same toolbar and
+        // kb/kg row structure rather than replacing it with a second settings design.
+        group(R.string.launcher_settings_home);
+        tool(R.string.launcher_info, this::editProfile);
+        tool(R.string.style_title, this::settings);
+        tool(R.string.tint_title, () -> HomeTintSettings.open(this));
+        tool(R.string.floating_settings_title, () -> FloatingControlSettings.open(this));
+        group(R.string.plan_title);
+        tool(R.string.book_title, () -> PlannerActivity.openNotebook(this));
+        tool(R.string.roster_title, () -> PlannerActivity.openRoster(this));
+        tool(R.string.plan_title, () -> PlannerActivity.open(this));
+        group(R.string.launcher_settings_system);
+        tool(R.string.photo_title, () -> startActivity(new Intent(this, PhotoActivity.class)));
+        tool(R.string.task_settings, () -> openSystem(new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)));
+    }
+
+    private void editProfile() {
+        if (profile != null) return;
+        AlertDialog editor = LauncherInfoEditor.open(this, ForkJoinPool.commonPool());
+        if (editor == null) {
+            message(R.string.shell_profile_missing);
+            return;
+        }
+        profile = editor;
+        editor.setOnDismissListener(dialog -> {
+            if (profile == editor) profile = null;
+        });
+    }
+
+    private void group(int label) {
+        TextView title = (TextView) getLayoutInflater().inflate(R.layout.launcher_settings_category, body, false);
+        title.setText(label);
+        LauncherSettingsMenu.markHeading(title);
+        if (body.getChildCount() != 0) {
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) title.getLayoutParams();
+            params.topMargin = Math.round(10 * getResources().getDisplayMetrics().density);
+        }
+        body.addView(title);
+    }
+
+    private void tool(int label, Runnable action) {
+        View row = getLayoutInflater().inflate(R.layout.launcher_setting_row, body, false);
+        ((TextView) row.findViewById(R.id.launcher_setting_title)).setText(label);
+        row.findViewById(R.id.launcher_setting_summary).setVisibility(View.GONE);
+        row.setContentDescription(getText(label));
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+        row.setOnClickListener(view -> {
+            if (!working && pending == 0 && !isFinishing() && !isDestroyed()) action.run();
+        });
+        body.addView(row);
     }
 
     private void openSetting(LauncherSettingsMenu.Action action) {

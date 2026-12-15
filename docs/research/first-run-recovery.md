@@ -22,7 +22,7 @@ The ordinary build has no star scene or historical paragraphs.
 | --- | --- | --- |
 | Fresh icon/Home, Next, Back, Next, wait 5 s, finish | [L3 StarLayout](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout.java), [wave constants](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout$1.smali), [is](../../archived/decoded/res/layout/is.xml), awq.aw, awn. [GuideSky](../../app/src/main/java/org/mimikko/launcher/GuideSky.java) fades in the backdrop; leaving Welcome zooms and starts seven trails then six more. Back to Welcome or Last reverses the zoom and cancels any delayed wave. | Compare first visible frame, cropping, sound, timing and the extra offline escape. |
 | M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) uses the pinned agreement body as inert paragraphs; no WebView, navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
-| Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Requires the Launcher saved-state and P9 wiring from the desktop lane. Force-stop is not a recreation. |
+| Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Launcher saved-state and P9 wiring integrated from 62703572. Force-stop is not a recreation. |
 | M144 missing, failure, retry, offline exit, late result, cold return | [Adapter](../../app/src/main/java/org/mimikko/launcher/ClassicSource.java) binds one cancellable request to Home's process-local generation. Only the same current loaded binding may write version 6. Retry and destruction invalidate old ownership. Enter checks again. | No qualified original runtime in this checkpoint. No original playback or success inferred. |
 
 [verified] JDK 21, `javac --release 8` and JUnit 4.13.2:
@@ -30,6 +30,23 @@ GuideDraftTest, GuidePresenterTest, GuidePreparationTest and GuideWelcomeTest
 passed 19 tests. The wrong-branch controls reject a reconstructed final timer
 and an invalid civil date. Android execution, cold reopen, native visual
 comparison, L1 parity and independent combined review NOT_RUN.
+
+### Integrated return routes
+
+[verified] At `547702e7` (C `62703572`, B `7b1d6bf7`) the pinned bootstrap,
+API 35 AAPT2 resource link and Java 8-target compile passed. All 454 host
+JUnit tests passed with Android stubs. This includes no Android execution.
+
+[unverified] After completing the guide, open Services → local profile,
+cancel an edit, then edit through Launcher settings → desktop tools and
+verify the change on returning to Services. Repeat without an initialized
+profile and verify there is no write. From the tools footer open Notebook,
+navigate into a folder and press Back twice; the second Back should return
+to tools rather than the general planner. Open the roster, planner, photo
+picker (cancel), tint and floating controls in turn. Compare system Back,
+process recreation and the persisted values separately. Also repeat
+widget cancellation and malformed widget-result handling on the same Home.
+These states are outside the four automated entry checkpoints.
 
 ## Replay matrix
 

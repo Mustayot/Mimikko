@@ -33,6 +33,7 @@ public final class PlannerActivity extends Activity {
             R.string.plan_event, R.string.plan_alarm};
     private static final int[] STATES = {R.string.plan_local, R.string.plan_wait,
             R.string.plan_requested, R.string.plan_blocked, R.string.plan_consumed, R.string.plan_done};
+    private static final String OPEN_NOTEBOOK = "open_notebook";
     private static final String DUTY_ROSTER = "duty_roster";
     private LinearLayout list;
     private boolean roster;
@@ -49,6 +50,11 @@ public final class PlannerActivity extends Activity {
 
     public static void open(Context context) {
         context.startActivity(new Intent(context, PlannerActivity.class));
+    }
+
+    /** No document or journal payload is placed in this intent. */
+    public static void openNotebook(Context context) {
+        context.startActivity(new Intent(context, PlannerActivity.class).putExtra(OPEN_NOTEBOOK, true));
     }
 
     public static void openRoster(Context context) {
@@ -101,7 +107,8 @@ public final class PlannerActivity extends Activity {
 
     void closeNotebook() {
         notebook = null;
-        render();
+        if (getIntent().getBooleanExtra(OPEN_NOTEBOOK, false)) finish();
+        else render();
     }
 
     private void render() {
@@ -119,6 +126,10 @@ public final class PlannerActivity extends Activity {
             notificationControls();
             return;
         }
+        if (getIntent().getBooleanExtra(OPEN_NOTEBOOK, false)) {
+            if (!isFinishing()) showNotebook();
+            return;
+        }
         button(getString(R.string.roster_title), () -> openRoster(this));
         TextView heading = new TextView(this);
         heading.setText(R.string.plan_help);
@@ -127,10 +138,7 @@ public final class PlannerActivity extends Activity {
         for (Reminder.Kind kind : Reminder.Kind.values()) {
             button("+ " + getString(TYPES[kind.ordinal()]), () -> edit(kind, null));
         }
-        button(getString(R.string.book_title), () -> {
-            notebook = new NotebookView(actions, list);
-            notebook.show();
-        });
+        button(getString(R.string.book_title), this::showNotebook);
         notificationControls();
         for (Reminder entry : planner.entries()) {
             String date = entry.due == 0 ? "" : "\n" + DateFormat.getDateTimeInstance(
@@ -166,6 +174,12 @@ public final class PlannerActivity extends Activity {
             return R.string.roster_disabled;
         }
         return STATES[entry.state.ordinal()];
+    }
+
+    private void showNotebook() {
+        NotebookView view = new NotebookView(actions, list);
+        view.show();
+        notebook = view;
     }
 
     private void button(String text, Runnable action) {

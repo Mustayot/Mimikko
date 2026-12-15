@@ -1,0 +1,78 @@
+# Original M266 servant-proxy animation checkpoint
+
+Refs #11 and #33. This experiment renders the **existing** five 115×115
+Mengmengnai vectors from `archived/decoded/assets/lottie/mmn`. It does not
+touch the archived source, or bundle art in an ordinary build. The optional path below binds a single
+locally rendered idle animation for an Android engineering comparison.
+
+[Axw's initializer](../../archived/decoded/smali/def/axw.smali#L89) loads this
+directory into the original M266 Lottie view. [Its tap handler](../../archived/decoded/smali/def/axw.smali#L762)
+opens the dedicated [Servant page](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java),
+which routes to My servant, Bangumi and Schedule, or exits. This is not the
+large Cubism figure or a replacement for it. The maintained floating button
+currently uses a text control and opens local Desktop tools; do not silently
+replace that working action with a different destination.
+
+## Local reproduction
+
+Obtain the [official registry archive](https://registry.npmjs.org/@lottiefiles/dotlottie-web/-/dotlottie-web-0.83.2.tgz)
+for `@lottiefiles/dotlottie-web@0.83.2` and verify the registry SHA-512:
+
+```text
+MMI4RVcFtB5Vjv9mwbP8oWsSqy4N7GO2P+jwHVLo4GjbYAdR4Z7seK3rR7YefpcfayWrsQogaORMBzv6YFWntQ==
+```
+
+Extract the verified package into a separate scratch directory, without
+running install lifecycle scripts. Then, from a full checkout:
+
+```sh
+node experiments/servant-proxy/render.mjs /path/to/extracted/package /path/to/new/scratch-evidence
+```
+
+Provide an existing scratch parent outside the repository. The script requires
+pinned source hashes, uses only local bytes, and writes selected 115×115 RGBA
+frames and measured metadata to the new directory. Do not track the package,
+rendered frames or outputs.
+
+## Observed
+
+Host renderer on checkout inputs at `8d964c4e0df196db53917216f06828f3b058baf2`: distinct
+pixel buffers were 7/60 for alert, 9/120 for idle, 90/90 for sleep, 25/25 for
+system, and 90/90 for talk. Every frame included both drawn and transparent
+pixels. That verifies the original vector data renders independently of
+Cubism.
+
+## Optional Android companion-proxy comparison
+
+The animated preview is the original **idle** clip rasterized from the checked-in
+vector, not a redesigned icon. The other four original clips have host render
+evidence but are not fed new hypothetical app states. Use a full checkout with
+the ordinary offline build dependencies already populated, Node 22+, and Pillow
+13.0.0 with libwebp 1.6.0:
+
+```sh
+node experiments/servant-proxy/render.mjs /path/to/extracted/package /path/to/new/scratch-evidence --idle-sequence
+python3 -B experiments/servant-proxy/encode-idle.py /path/to/new/scratch-evidence/idle-sequence.rgba /path/to/new/scratch-evidence/idle.webp
+./gradlew --offline --no-build-cache --no-configuration-cache -PlocalServantProxy=true \
+  -PservantProxyIdle=/path/to/new/scratch-evidence/idle.webp :app:assembleDebug
+```
+
+The renderer spec is 120 RGBA frames at 60 frames/sec. The local WebP encoder
+rounds frame boundaries to milliseconds and verifies all decoded RGBA frames
+against the entire 2-second input including merged equal-frame durations.
+Observed: 17 encoded ranges, 5,794 bytes, SHA-256 `9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e`.
+The source-controlled build guard permits only these exact local output bytes
+from outside the repository. No media or player binaries are committed by this
+experiment. Default, release, or CI builds do not use the option. The entire
+opt-in build uses `build/private-servant-proxy-preview`, including the APK,
+the merged manifest and all intermediates. The ordinary app keeps `app/build`.
+Do not combine this comparison with `localSettingsArt` or `deviceFixture`.
+
+On Android 28+, enable the existing optional floating control, then observe idle
+animation, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open
+the private Assistant page; Schedule opens the existing all-tasks route, Back
+or Exit dismisses it, and the two not-yet-restored destinations are explicitly
+unavailable. If the private activity is missing or disabled, the existing
+Desktop tools action still works. This local activity does not invent a substitute full-size
+character. Android execution, full original page layout, mode-dependent
+miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.

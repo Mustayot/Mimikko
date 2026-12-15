@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="org.mimikko.launcher.proxy.ServantProxyActivity"
+            android:exported="false"
+            android:label="@string/floating_servant_page" />
+    </application>
+</manifest>

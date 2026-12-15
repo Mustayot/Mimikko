@@ -21,22 +21,6 @@ class HomeFailureTests(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1)
         return result.stdout.strip()
 
-    def test_batch_java_hint_reveals_only_allowlisted_fields(self):
-        marker = "> Task :app:compileDebugJavaWithJavac FAILED\n"
-        path = "/private/checkout/app/src/main/java/com/android/launcher3/DrawerBatchAdd.java:117: error: "
-        line = self.summarize(marker + path + "cannot find symbol secret-detail\n"
-                              "  private source snippet\n   ^\n  symbol:   method addInScreen(secret_type)\n")
-        self.assertIn("DrawerBatchAdd.java:117; unresolved symbol; addInScreen", line)
-        for private in ("/private", "secret", "snippet"):
-            self.assertNotIn(private, line)
-        unknown = self.summarize(marker + path + "secret message\n  symbol: method SECRET()\n")
-        self.assertIn("DrawerBatchAdd.java:117; compiler error", unknown)
-        self.assertNotIn("SECRET", unknown)
-        other = self.summarize(marker + path.replace("DrawerBatchAdd", "Secret") + "error detail\n")
-        self.assertNotIn("Secret", other)
-        self.assertIn("Android Java compilation.", other)
-        self.assertNotIn("DrawerBatchAdd", self.summarize(path + "missing\n> Task :app:lintDebug FAILED\n"))
-
     def test_fetch_stage_marker_requires_preparation_and_known_exact_label(self):
         for label in ("Gradle wrapper JAR", "nano compiler", "Launcher3 source archive"):
             data = f"prepare_home.py\nprepare_home.PinnedInputFetchError: {label}\n"

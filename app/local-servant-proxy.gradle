@@ -1,0 +1,39 @@
+// Explicit private comparison build. Never bundle these render outputs in ordinary APKs.
+import java.security.MessageDigest
+
+def start = gradle.startParameter
+def option = start.projectProperties['localServantProxy']
+if (option != 'true' || start.taskNames != [':app:assembleDebug'] || !start.offline
+        || start.buildCacheEnabled || start.configurationCacheRequested
+        || System.getenv('CI') != null || System.getenv('GITHUB_ACTIONS') != null) {
+    throw new GradleException('Local servant art requires the isolated offline debug command.')
+}
+def inputName = start.projectProperties['servantProxyIdle']
+if (!inputName) throw new GradleException('Provide the verified local idle.webp.')
+def input = new File(inputName)
+def repo = rootProject.projectDir.canonicalFile
+if (!input.absolute || !input.isFile() || input.canonicalFile != input.absoluteFile
+        || input.length() != 5794 || input.toPath().startsWith(repo.toPath())) {
+    throw new GradleException('Use the exact generated idle asset outside the repository.')
+}
+byte[] webp = input.bytes
+def expected = '9b441872124897f508129aab1ca263cf18301e2908a3fabf51b9917f0e958d6e'
+if (MessageDigest.getInstance('SHA-256').digest(webp).encodeHex().toString() != expected) {
+    throw new GradleException('Unexpected original M266 animation output.')
+}
+// Isolate the entire Android build, including merged manifest, intermediates and APK.
+// Gradle reapplies the ordinary app/build convention on a later non-opt-in invocation.
+def localBuild = new File(repo, 'build/private-servant-proxy-preview')
+def output = new File(localBuild, 'generated/local-m266/assets')
+def target = new File(output, 'local-m266/idle.webp')
+if (localBuild.canonicalFile != localBuild || target.canonicalFile != target) {
+    throw new GradleException('Local servant preview output cannot use a redirected directory.')
+}
+layout.buildDirectory.set(localBuild)
+target.parentFile.mkdirs()
+target.bytes = webp
+def harness = rootProject.file('experiments/servant-proxy/android')
+android.sourceSets.debug.assets.srcDir(output)
+android.sourceSets.debug.java.srcDir(new File(harness, 'java'))
+android.sourceSets.debug.res.srcDir(new File(harness, 'res'))
+android.sourceSets.debug.manifest.srcFile(new File(harness, 'AndroidManifest.xml'))

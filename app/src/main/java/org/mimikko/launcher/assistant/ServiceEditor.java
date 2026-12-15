@@ -36,6 +36,7 @@ final class ServiceEditor extends Dialog {
     private RecyclerView list;
     private AlertDialog moveDialog;
     private Row pendingFocus;
+    private View focusOrigin;
     private boolean restoreHandle;
 
     ServiceEditor(Context context, ServiceGrid grid, Consumer<String> save) {
@@ -78,11 +79,16 @@ final class ServiceEditor extends Dialog {
 
     @Override protected void onStop() {
         session.close();
-        pendingFocus = null;
+        clearRowFocus();
         AlertDialog picker = moveDialog;
         moveDialog = null;
         if (picker != null) picker.dismiss();
         super.onStop();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && pendingFocus != null) scheduleRowFocus(pendingFocus);
     }
 
     private int selectable() {
@@ -151,11 +157,12 @@ final class ServiceEditor extends Dialog {
                 rule.setMarginStart(dp(holder.bound.added ? 80 : 60));
                 row.addView(line, rule);
             }
+            postFocusIfPending(holder);
         }
 
         @Override public void onViewAttachedToWindow(Holder holder) {
             super.onViewAttachedToWindow(holder);
-            if (holder.bound == pendingFocus) list.post(() -> focusIfReady(holder));
+            postFocusIfPending(holder);
         }
 
         Row current(Holder holder) {
@@ -201,7 +208,7 @@ final class ServiceEditor extends Dialog {
                 holder.handle = grip;
                 grip.setContentDescription(context.getString(R.string.service_grid_move, name));
                 grip.setOnClickListener(v -> {
-                    if (rows.current(holder) == row) moveByButton(row);
+                    if (rows.current(holder) == row) moveByButton(row, v);
                 });
             } else {
                 grip.setVisibility(View.INVISIBLE);
@@ -238,7 +245,7 @@ final class ServiceEditor extends Dialog {
                 Row next = session.toggle(row);
                 if (next == null) return;
                 rows.replace();
-                if (follow) requestRowFocus(next, false);
+                if (follow) requestRowFocus(next, false, v);
             });
             line.addView(toggle, dp(48), dp(48));
         }
@@ -261,7 +268,7 @@ final class ServiceEditor extends Dialog {
         return button;
     }
 
-    private void moveByButton(Row row) {
+    private void moveByButton(Row row, View origin) {
         if (moveDialog != null || !isShowing()) return;
         List<String> names = new ArrayList<>();
         List<Move> choices = new ArrayList<>();
@@ -280,29 +287,66 @@ final class ServiceEditor extends Dialog {
         picker.setOnDismissListener(d -> {
             if (moveDialog != picker) return;
             moveDialog = null;
-            if (isShowing() && !list.isInTouchMode()) requestRowFocus(row, true);
+            if (isShowing() && !list.isInTouchMode()) requestRowFocus(row, true, origin);
         });
         picker.show();
     }
 
-    private void requestRowFocus(Row row, boolean handle) {
+    private void requestRowFocus(Row row, boolean handle, View origin) {
         pendingFocus = row;
+        focusOrigin = origin;
         restoreHandle = handle;
+        scheduleRowFocus(row);
+    }
+
+    private void scheduleRowFocus(Row row) {
         list.post(() -> {
             if (!isShowing() || pendingFocus != row) return;
-            RecyclerView.ViewHolder holder = list.findViewHolderForItemId(row.id);
-            if (holder instanceof Holder && focusIfReady((Holder) holder)) return;
+            RecyclerView.ViewHolder candidate = list.findViewHolderForItemId(row.id);
+            if (candidate instanceof Holder && ((Holder) candidate).bound == row) {
+                focusIfReady((Holder) candidate);
+                return;
+            }
+            if (!canRetryFocus(null)) return;
             int position = rows.items.indexOf(row);
             if (position >= 0) list.scrollToPosition(position);
         });
     }
 
-    private boolean focusIfReady(Holder holder) {
-        if (pendingFocus == null || holder.bound != pendingFocus || moveDialog != null
-                || !holder.itemView.isAttachedToWindow()) return false;
-        View target = restoreHandle ? holder.handle : holder.toggle;
-        if (target == null || !target.requestFocus()) return false;
+    private void postFocusIfPending(Holder holder) {
+        Row expected = pendingFocus;
+        if (expected == null || holder.bound != expected) return;
+        list.post(() -> {
+            if (pendingFocus == expected && holder.bound == expected) focusIfReady(holder);
+        });
+    }
+
+    private boolean canRetryFocus(View goal) {
+        if (pendingFocus == null || !isShowing() || moveDialog != null || !list.hasWindowFocus()) {
+            return false;
+        }
+        View focused = getCurrentFocus();
+        if (list.isInTouchMode() || (focused != null && focused != list
+                && focused != focusOrigin && focused != goal)) {
+            clearRowFocus();
+            return false;
+        }
+        return true;
+    }
+
+    private void clearRowFocus() {
         pendingFocus = null;
+        focusOrigin = null;
+    }
+
+    private boolean focusIfReady(Holder holder) {
+        if (pendingFocus == null || holder.bound != pendingFocus || !holder.itemView.isAttachedToWindow()) {
+            return false;
+        }
+        View target = restoreHandle ? holder.handle : holder.toggle;
+        if (target == null || !canRetryFocus(target)) return false;
+        if (getCurrentFocus() != target && !target.requestFocus()) return false;
+        clearRowFocus();
         return true;
     }
 

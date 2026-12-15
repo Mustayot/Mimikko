@@ -42,8 +42,9 @@ Focused host tests cover exact identity, media path/atlas ordering, grouping,
 late cancellation, invalid/replaced first-window permissions, write failures,
 whole-request deadlines before and after preparation, and persistence using a
 disposable atomic record. The GL queue tests assert that a held frame publishes
-once and cannot take another draw or a late command during a write. Android runtime, native
-assistive navigation, all visual and timing parity, and original content are
+once and cannot take another draw or a late command during a write. The lifecycle checkpoint passed 53 focused JVM cases in a signature-only host
+harness; companion and standalone smoke sources compiled with API 35. Android
+runtime, native assistive navigation, all visual and timing parity, and original content are
 **NOT_RUN**. The existing P9 My Assistant container must call
 `HomeCompanion.openClassicWardrobe()` only when `hasClassicWardrobe()`
 is true; no P9 source or launcher patch changes are part of this checkpoint.

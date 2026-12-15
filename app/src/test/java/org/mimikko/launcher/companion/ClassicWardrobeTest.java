@@ -256,6 +256,19 @@ public final class ClassicWardrobeTest {
                 "Late timeout tore down a newer trial");
     }
 
+    @Test public void timeoutKeepsPriorDurableOutfitAndTheCurrentPreparedAttachment() throws Exception {
+        Probe p = new Probe();
+        ClassicReadiness.Snapshot previous = p.state.commit(p.trial(p.b), () -> true);
+        check(previous != null && p.store.writes == 1, "Could not establish a last valid saved color");
+        ClassicReadiness.Trial candidate = p.trial(p.c);
+        p.deadline.expire();
+        p.flush();
+        check(p.state.commit(candidate, () -> true) == null
+                && p.state.current() == previous && p.store.writes == 1
+                && p.catalog.loadSelected(p.store).appearance().equals(B),
+                "Timed-out first window lost the previous in-process or cold selection");
+    }
+
     @Test public void noScheduledDeadlineCannotCreateAnUnboundedTrial() {
         Probe p = new Probe();
         p.deadline.canSchedule = false;

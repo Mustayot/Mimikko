@@ -2,13 +2,16 @@ package org.mimikko.launcher.companion;
 
 import android.view.View;
 
+import java.util.function.BooleanSupplier;
+
 /** Standalone smoke replaces only the Launcher3 UI bridge; no product source set contains this. */
 final class ClassicHomePlayback {
     interface PreparedSurface extends ClassicPerformer.Surface {
         void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
-        void holdPresentation(boolean hold);
+        void holdPresentation();
+        void acceptPresentation(BooleanSupplier presented);
     }
 
     private final ClassicPerformer performer;

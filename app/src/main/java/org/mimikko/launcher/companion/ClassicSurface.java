@@ -78,13 +78,19 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public View view() { return this; }
     @Override public ClassicPack pack() { return pack; }
-    @Override public void holdPresentation(boolean hold) { holdPresentation = hold; }
+    @Override public void holdPresentation() { holdPresentation = true; }
+
+    @Override public void acceptPresentation(BooleanSupplier presented) {
+        if (!holdPresentation || !presented.getAsBoolean()) return;
+        holdPresentation = false;
+        if (!Graphics.LOOP.accept(target, presented)) holdPresentation = true;
+    }
     @Override public void bind(ClassicHomePlayback owner) { playback = owner; }
 
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
         Graphics.LOOP.start(target, new Scene(texture, width, height),
-                motion.restore(SystemClock::elapsedRealtime), failed);
+                motion.restore(SystemClock::elapsedRealtime), failed, holdPresentation);
     }
 
     private void stop() {

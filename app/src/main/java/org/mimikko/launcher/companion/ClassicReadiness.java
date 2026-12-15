@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import java.util.function.Consumer;
 
 /** Process-local capability. Never persist readiness or infer it from a file count. */
 public final class ClassicReadiness {
+    static final long WARDROBE_TIMEOUT_MS = 10_000;
     public interface Callback { void onResult(Snapshot snapshot); }
     public interface Request { void cancel(); }
 
@@ -53,6 +55,13 @@ public final class ClassicReadiness {
         static final Executor WORK = Executors.newSingleThreadExecutor();
         static final Handler UI = new Handler(Looper.getMainLooper());
         static final State STATE = new State(WORK, UI::post);
+        static final ClassicSession.Timer DEADLINES = new ClassicSession.Timer() {
+            @Override public long now() { return SystemClock.elapsedRealtime(); }
+            @Override public boolean schedule(Runnable callback, long delay) {
+                return UI.postDelayed(callback, delay);
+            }
+            @Override public void cancel(Runnable callback) { UI.removeCallbacks(callback); }
+        };
     }
 
     private ClassicReadiness() {}
@@ -68,8 +77,9 @@ public final class ClassicReadiness {
 
     static void failed(Snapshot snapshot) { Process.STATE.failed(snapshot); }
 
-    static Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback) {
-        return Process.STATE.select(expected, choice, callback);
+    static Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
+            Runnable aborted) {
+        return Process.STATE.select(expected, choice, callback, Process.DEADLINES, aborted);
     }
 
     static Snapshot commit(Trial trial, BooleanSupplier presented) {
@@ -80,18 +90,31 @@ public final class ClassicReadiness {
     static final class Trial implements Request {
         final Snapshot base;
         private final State state;
+        private final ClassicSession.Timer clock;
+        private final Runnable aborted;
+        private final Runnable timeout;
+        private final long deadline;
         private volatile boolean cancelled;
+        private boolean armed;
         private ClassicWardrobe.Binding staged;
 
-        Trial(State state, Snapshot base) {
+        Trial(State state, Snapshot base, ClassicSession.Timer clock, Runnable aborted) {
             this.state = state;
             this.base = base;
+            this.clock = clock;
+            this.aborted = aborted;
+            deadline = clock.now() + WARDROBE_TIMEOUT_MS;
+            timeout = () -> state.abort(this);
         }
 
         Prepared prepared() { return staged; }
 
+        boolean expired() { return clock.now() >= deadline; }
+
         @Override public void cancel() {
+            if (cancelled) return;
             cancelled = true;
+            if (armed) clock.cancel(timeout);
             if (state.trial == this) state.trial = null;
         }
     }
@@ -145,8 +168,9 @@ public final class ClassicReadiness {
             for (Ticket ticket : batch.tickets) ticket.deliver(current);
         }
 
-        Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback) {
-            Trial request = new Trial(this, expected);
+        Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
+                ClassicSession.Timer clock, Runnable aborted) {
+            Trial request = new Trial(this, expected, clock, aborted);
             ClassicWardrobe.Binding source = expected.wardrobe();
             if (expected != current || source == null || choice.look.equals(source.appearance())) {
                 ui.execute(() -> {
@@ -154,8 +178,13 @@ public final class ClassicReadiness {
                 });
                 return request;
             }
-            if (trial != null) trial.cancel();
+            if (trial != null) abort(trial);
             trial = request;
+            request.armed = clock.schedule(request.timeout, WARDROBE_TIMEOUT_MS);
+            if (!request.armed) {
+                abort(request);
+                return request;
+            }
             worker.execute(() -> {
                 if (request.cancelled) return;
                 ClassicWardrobe.Binding staged;
@@ -167,6 +196,10 @@ public final class ClassicReadiness {
                 ClassicWardrobe.Binding result = staged;
                 ui.execute(() -> {
                     if (trial != request || expected != current) return;
+                    if (request.expired()) {
+                        abort(request);
+                        return;
+                    }
                     if (result == null) request.cancel();
                     else request.staged = result;
                     callback.accept(result == null ? null : request);
@@ -175,10 +208,23 @@ public final class ClassicReadiness {
             return request;
         }
 
-        // Called on UI only after the trial renders into the current actual window.
+        private void abort(Trial request) {
+            if (request != trial) return;
+            request.cancel();
+            ui.execute(request.aborted);
+        }
+
+        // Called on UI from the one-shot window. No further GL commands or frames can run during
+        // this small atomic write; window changes and cancellation are serialized on this UI queue.
         Snapshot commit(Trial request, BooleanSupplier presented) {
-            if (request == null || request != trial || request.base != current || request.staged == null
-                    || !presented.getAsBoolean()) return null;
+            if (request == null || request != trial || request.base != current || request.staged == null) {
+                return null;
+            }
+            if (request.expired()) {
+                abort(request);
+                return null;
+            }
+            if (!presented.getAsBoolean()) return null;
             request.cancel();
             try {
                 if (!request.base.wardrobe().persist(request.staged)) return null;
@@ -191,7 +237,7 @@ public final class ClassicReadiness {
 
         void failed(Snapshot snapshot) {
             if (snapshot == current && current.ready) {
-                if (trial != null) trial.cancel();
+                if (trial != null) abort(trial);
                 current = new Snapshot(++sequence, null, "error");
             }
         }

@@ -26,7 +26,6 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private static final String SHOW_CHARACTER = "key_servant_enable";
     private static final String TOUCH_CHARACTER = "key_servant_touchable";
     private static final String OMIT = "debug_omit_figure";
-    private static final long TRIAL_WINDOW_TIMEOUT = 10_000;
 
     private final Launcher launcher;
     private final Workspace workspace;
@@ -40,6 +39,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private ClassicAttachment candidate;
     private ClassicReadiness.Request preparation;
     private ClassicReadiness.Request wardrobeRequest;
+    private Object wardrobeOwner;
     private AlertDialog wardrobeDialog;
     private boolean resumed;
     private boolean active;
@@ -168,7 +168,6 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicReadiness.Snapshot snapshot;
         ClassicReadiness.Trial trial;
         ClassicHomePlayback playback;
-        Runnable expiry;
         boolean resumed;
 
         ClassicAttachment(ClassicReadiness.Snapshot snapshot, ClassicReadiness.Trial trial) {
@@ -183,29 +182,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             resumed = true;
             view().setVisibility(VISIBLE);
             playback.session.resume();
-            if (trial != null) {
-                expiry = () -> {
-                    if (candidate == this) failAttachment(this);
-                };
-                if (!postDelayed(expiry, TRIAL_WINDOW_TIMEOUT)) post(expiry);
-            }
-        }
-
-        void cancelExpiry() {
-            if (expiry != null) removeCallbacks(expiry);
-            expiry = null;
         }
 
         void pause(boolean hide) {
             if (hide) view().setVisibility(INVISIBLE);
             if (!resumed) return;
             resumed = false;
-            cancelExpiry();
             playback.session.pause();
         }
 
         void release() {
-            cancelExpiry();
             playback.session.release();
             removeView(view());
         }
@@ -315,7 +301,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private void selectClassic(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option) {
         if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return;
+        Object owner = new Object();
+        wardrobeOwner = owner;
         wardrobeRequest = ClassicReadiness.select(base, option, trial -> {
+            if (wardrobeOwner != owner) return;
             if (!hasClassicWardrobe() || classic.snapshot != base) {
                 cancelWardrobe();
                 return;
@@ -333,6 +322,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 cancelWardrobe();
                 wardrobeFailed();
             }
+        }, () -> {
+            if (wardrobeOwner != owner) return;
+            cancelWardrobe();
+            invalidate();
+            wardrobeFailed();
         });
     }
 
@@ -360,7 +354,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             view.setVisibility(INVISIBLE);
             if (trial != null) {
                 // The previous view remains in place while a single new EGL owner tests the pairing.
-                owner.playback.holdPresentation(true);
+                owner.playback.holdPresentation();
                 view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             }
             addView(view, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
@@ -391,13 +385,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicAttachment previous = classic;
         candidate = null;
         wardrobeRequest = null;
-        owner.cancelExpiry();
+        wardrobeOwner = null;
         owner.trial = null;
         owner.snapshot = accepted;
         classic = owner;
         active = true;
+        owner.playback.acceptPresentation(live);
         if (previous != null) previous.release();
-        owner.playback.holdPresentation(false);
         owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         announceForAccessibility(getContext().getString(R.string.classic_wardrobe_applied));
         invalidate();
@@ -422,6 +416,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void cancelWardrobe() {
+        wardrobeOwner = null;
         if (wardrobeRequest != null) wardrobeRequest.cancel();
         wardrobeRequest = null;
         if (wardrobeDialog != null) wardrobeDialog.dismiss();

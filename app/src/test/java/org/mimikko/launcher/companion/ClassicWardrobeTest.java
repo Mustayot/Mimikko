@@ -26,10 +26,12 @@ public final class ClassicWardrobeTest {
         String record;
         boolean reject;
         int writes;
+        Runnable duringWrite = () -> {};
 
         @Override public String read() { return record; }
 
         @Override public boolean replace(String expected, String wanted) throws IOException {
+            duringWrite.run();
             if (reject) throw new IOException("storage unavailable");
             if (!java.util.Objects.equals(expected, record)) return false;
             record = wanted;
@@ -58,10 +60,36 @@ public final class ClassicWardrobeTest {
         };
     }
 
+    private static final class Clock implements ClassicSession.Timer {
+        long time;
+        Runnable pending;
+        boolean canSchedule = true;
+
+        @Override public long now() { return time; }
+
+        @Override public boolean schedule(Runnable callback, long delay) {
+            check(delay == ClassicReadiness.WARDROBE_TIMEOUT_MS, "Deadline started too late");
+            check(pending == null, "Older deadlines were not removed");
+            if (canSchedule) pending = callback;
+            return canSchedule;
+        }
+
+        @Override public void cancel(Runnable callback) {
+            if (pending == callback) pending = null;
+        }
+
+        void expire() {
+            time += ClassicReadiness.WARDROBE_TIMEOUT_MS;
+            if (pending != null) pending.run();
+        }
+    }
+
     private static final class Probe {
         final Store store = new Store();
         final ArrayDeque<Runnable> worker = new ArrayDeque<>();
         final ArrayDeque<Runnable> ui = new ArrayDeque<>();
+        final Clock deadline = new Clock();
+        int aborts;
         final ClassicReadiness.State state = new ClassicReadiness.State(worker::add, ui::add);
         final ClassicWardrobe.Choice a = new ClassicWardrobe.Choice(A, "Coat", "Amber", () -> prepared(A));
         final ClassicWardrobe.Choice b = new ClassicWardrobe.Choice(B, "Coat", "Rose", () -> prepared(B));
@@ -82,8 +110,12 @@ public final class ClassicWardrobeTest {
             while (!ui.isEmpty()) ui.remove().run();
         }
 
+        ClassicReadiness.Request select(ClassicWardrobe.Choice choice) {
+            return state.select(state.current(), choice, results::add, deadline, () -> aborts++);
+        }
+
         ClassicReadiness.Trial trial(ClassicWardrobe.Choice choice) {
-            state.select(state.current(), choice, results::add);
+            select(choice);
             flush();
             return results.get(results.size() - 1);
         }
@@ -112,12 +144,12 @@ public final class ClassicWardrobeTest {
 
     @Test public void cancelledOrSupersededLoadingCannotPublishOrPersist() {
         Probe p = new Probe();
-        ClassicReadiness.Request older = p.state.select(p.initial, p.b, p.results::add);
+        ClassicReadiness.Request older = p.select(p.b);
         p.worker.remove().run();
-        p.state.select(p.initial, p.c, p.results::add);
+        p.select(p.c);
         older.cancel();
         p.flush();
-        check(p.results.size() == 1 && C.equals(p.results.get(0).prepared().appearance()),
+        check(p.aborts == 1 && p.results.size() == 1 && C.equals(p.results.get(0).prepared().appearance()),
                 "Invalidated result got through");
         p.results.get(0).cancel();
         check(p.state.commit(p.results.get(0), () -> true) == null
@@ -134,7 +166,8 @@ public final class ClassicWardrobeTest {
         separate.prepare(() -> broken.loadSelected(p.store), snapshot -> {});
         p.flush();
         ClassicReadiness.Snapshot first = separate.current();
-        separate.select(first, broken.inOrder.get(1), result -> check(result == null, "Wrong model admitted"));
+        separate.select(first, broken.inOrder.get(1), result -> check(result == null, "Wrong model admitted"),
+                p.deadline, () -> {});
         p.flush();
         check(separate.current() == first && p.store.writes == 0, "Mismatched binding changed selection");
     }
@@ -190,9 +223,87 @@ public final class ClassicWardrobeTest {
         p.flush();
         ClassicReadiness.Snapshot before = owner.current();
         owner.select(before, changed.inOrder.get(1),
-                trial -> check(trial == null, "Compatible model used different voice language"));
+                trial -> check(trial == null, "Compatible model used different voice language"), p.deadline, () -> {});
         p.flush();
         check(owner.current() == before && p.store.writes == 0, "Changed voice profile altered selection");
+    }
+
+    @Test public void deadlineBeforeEndOfLoadDropsQueuedResultAndAllowsAnotherSelection() {
+        Probe p = new Probe();
+        p.select(p.b);
+        p.worker.remove().run(); // Its successful result is queued to UI before the deadline.
+        p.deadline.expire(); // The Home still has not settled and no candidate exists.
+        p.flush();
+        check(p.results.isEmpty() && p.aborts == 1 && p.store.writes == 0 && p.state.current() == p.initial,
+                "Timed-out loading changed or locked the current selection");
+        check(p.state.commit(p.trial(p.c), () -> true) != null && p.store.record.endsWith(":robe:rose"),
+                "Another selection after timeout did not succeed");
+    }
+
+    @Test public void deadlineAfterLoadRejectsLateFrameEvenIfUiDeadlineDeliveryWasDelayed() {
+        Probe p = new Probe();
+        ClassicReadiness.Trial waiting = p.trial(p.b);
+        Runnable staleExpiry = p.deadline.pending;
+        p.deadline.time += ClassicReadiness.WARDROBE_TIMEOUT_MS;
+        check(p.state.commit(waiting, () -> true) == null && p.state.current() == p.initial
+                && p.store.writes == 0, "First-swap notification ignored elapsed timeout");
+        p.flush();
+        check(p.aborts == 1, "Abort was not delivered exactly once");
+        ClassicReadiness.Trial replacement = p.trial(p.c);
+        staleExpiry.run();
+        p.flush();
+        check(p.state.commit(replacement, () -> true) != null && p.aborts == 1,
+                "Late timeout tore down a newer trial");
+    }
+
+    @Test public void noScheduledDeadlineCannotCreateAnUnboundedTrial() {
+        Probe p = new Probe();
+        p.deadline.canSchedule = false;
+        p.select(p.b);
+        p.flush();
+        check(p.aborts == 1 && p.results.isEmpty() && p.store.writes == 0 && p.state.current() == p.initial,
+                "Trial ran without a deadline");
+    }
+
+    @Test public void sealedWindowHasNoConcurrentLateDrawOrCommandFailureDuringAtomicCommit() {
+        Probe p = new Probe();
+        ClassicReadiness.Trial selection = p.trial(p.b);
+        ArrayDeque<Runnable> draws = new ArrayDeque<>();
+        ArrayDeque<Runnable> next = new ArrayDeque<>();
+        ClassicRenderLoop gl = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
+            @Override public void post(Runnable work) { draws.add(work); }
+            @Override public void nextFrame(Runnable work) { next.add(work); }
+        }, p.ui::add);
+        ClassicPerformer.Presentation target = new ClassicPerformer.Presentation((owner, visible) -> {});
+        int[] calls = {0};
+        gl.start(target, new ClassicRenderLoop.Scene() {
+            @Override public void open() {}
+            @Override public void idle() { throw new IllegalStateException("Would invalidate the trial"); }
+            @Override public void body(String key, int in, int out, long start) {}
+            @Override public void lip(String key, long start) {}
+            @Override public ClassicFrame draw() {
+                if (++calls[0] > 1) throw new IllegalStateException("Later draw failed");
+                return null;
+            }
+            @Override public void close() {}
+        }, scene -> {}, current -> p.state.failed(p.initial), true);
+        draws.remove().run();
+        p.flush();
+        BooleanSupplier exactWindow = target.lease();
+        p.store.duringWrite = () -> {
+            // Emulate an arriving late GL command and the scheduler trying to deliver another draw
+            // while the durable write is in progress. Neither may enter the sealed renderer.
+            gl.command(target, ClassicRenderLoop.Scene::idle);
+            while (!draws.isEmpty()) draws.remove().run();
+            while (!next.isEmpty()) next.remove().run();
+            check(exactWindow.getAsBoolean() && calls[0] == 1, "Commit window was not sealed");
+        };
+        check(p.state.commit(selection, exactWindow) != null && p.store.record.endsWith(":coat:rose"),
+                "Sealed valid selection did not persist");
+        check(gl.accept(target, exactWindow), "Accepted run could not resume");
+        draws.remove().run(); // The second draw may fail only after acceptance.
+        p.flush();
+        check(!exactWindow.getAsBoolean() && p.state.current().ready, "Stale failure replaced accepted snapshot");
     }
 
     @Test public void atomicStorePersistsOnlyTheExpectedRecordAndRejectsCorruption() throws Exception {

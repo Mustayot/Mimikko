@@ -18,7 +18,8 @@ final class ClassicHomePlayback {
         void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
-        void holdPresentation(boolean hold);
+        void holdPresentation();
+        void acceptPresentation(BooleanSupplier presented);
     }
 
     private final HomeCompanion home;
@@ -71,7 +72,9 @@ final class ClassicHomePlayback {
         this.session = session;
     }
 
-    void holdPresentation(boolean hold) { surface.holdPresentation(hold); }
+    void holdPresentation() { surface.holdPresentation(); }
+
+    void acceptPresentation(BooleanSupplier presented) { surface.acceptPresentation(presented); }
 
     // Pass the presentation that received the original gesture, never a replacement.
     boolean hit(ClassicPerformer.Presentation source, int gesture, float x, float y) {

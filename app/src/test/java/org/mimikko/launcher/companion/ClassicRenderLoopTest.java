@@ -189,4 +189,39 @@ public final class ClassicRenderLoopTest {
         assertEquals(Arrays.asList("b close", "c open", "c draw"),
                 trace.subList(trace.size() - 3, trace.size()));
     }
+    @Test public void sealedTrialDoesNotAcceptBeforePublishOrUseTheLeaseOfAReplacedRun() {
+        loop.start(first, new Scene("a"), ignored -> {}, error, true);
+        drain(gl);
+        assertFalse(loop.accept(first, first.lease()));
+        assertTrue(frames.isEmpty());
+        assertEquals(Arrays.asList("a open", "a draw"), trace);
+        drain(ui);
+        BooleanSupplier retired = first.lease();
+
+        loop.start(first, new Scene("b"), ignored -> {}, error, true);
+        drain(gl);
+        drain(ui);
+        assertFalse(retired.getAsBoolean());
+        assertFalse(loop.accept(first, retired));
+        assertTrue(frames.isEmpty());
+
+        BooleanSupplier committed = first.lease();
+        assertTrue(loop.accept(first, committed));
+        assertFalse(loop.accept(first, committed));
+        drain(gl);
+        assertEquals(1, frames.size());
+        assertEquals(Arrays.asList("a open", "a draw", "a close", "b open", "b draw", "b draw"), trace);
+    }
+
+    @Test public void maskedTrialFailureBeforeFirstSwapNeverPublishesThenAbortsTheExactRun() {
+        loop.start(first, new Scene("a") {
+            @Override public ClassicFrame draw() { throw new IllegalStateException("failed first swap"); }
+        }, ignored -> {}, error, true);
+        drain(gl);
+        drain(ui);
+        assertFalse(loop.accept(first, first.lease()));
+        assertTrue(frames.isEmpty());
+        assertEquals(Arrays.asList("a open", "a close", "error"), trace);
+    }
+
 }

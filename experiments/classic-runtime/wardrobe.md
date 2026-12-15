@@ -24,7 +24,13 @@ graphics owner tests the replacement. The trial draws but clears to transparent
 before swapping; it does not rely on rendering into an alpha-zero View. Only
 that replacement's first successful swap in a live window can commit the exact
 release/servant/outfit/color record and publish a new readiness generation.
-A failing load, stale render, rejected write or abandoned Home discards the
+The resulting one-shot GL window does not schedule another frame or accept
+motion/media commands until commit. Its lease therefore cannot be invalidated
+by a late draw while the UI queue commits the selection. Window loss, resize
+and cancellation still retire that exact run rather than approving its
+replacement. The full selection deadline starts with Apply, covers worker
+load and waiting for Home to settle, and clears only that trial. A failing
+load, stale render, rejected write, timeout or abandoned Home discards the
 trial. A valid previous selection is kept, or an unavailable saved selection
 fails closed rather than choosing a different catalog entry. There is no media
 discovery, fixture fallback, automatic catalog registration or Android role
@@ -34,7 +40,9 @@ change.
 
 Focused host tests cover exact identity, media path/atlas ordering, grouping,
 late cancellation, invalid/replaced first-window permissions, write failures,
-and persistence using a disposable atomic record. Android runtime, native
+whole-request deadlines before and after preparation, and persistence using a
+disposable atomic record. The GL queue tests assert that a held frame publishes
+once and cannot take another draw or a late command during a write. Android runtime, native
 assistive navigation, all visual and timing parity, and original content are
 **NOT_RUN**. The existing P9 My Assistant container must call
 `HomeCompanion.openClassicWardrobe()` only when `hasClassicWardrobe()`

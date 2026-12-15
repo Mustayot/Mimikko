@@ -33,11 +33,26 @@ final class ClassicRenderLoop {
     /** UI calls. Changing owner retires any preceding Home, even across Activity recreation. */
     void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
             Consumer<BooleanSupplier> onError) {
+        start(target, scene, restore, onError, false);
+    }
+
+    void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
+            Consumer<BooleanSupplier> onError, boolean held) {
         Run last = current;
         if (last != null) stop(last.target);
-        Run run = new Run(target, scene, restore, onError);
+        Run run = new Run(target, scene, restore, onError, held);
         current = run;
         gl.post(run);
+    }
+
+    /** An exact held window can be released only after its first successful swap. UI only. */
+    boolean accept(ClassicPerformer.Presentation target, BooleanSupplier presented) {
+        Run run = current;
+        if (run == null || run.target != target || !run.held || !run.published
+                || !presented.getAsBoolean()) return false;
+        run.held = false;
+        gl.post(run);
+        return true;
     }
 
     void stop(ClassicPerformer.Presentation target) {
@@ -50,9 +65,9 @@ final class ClassicRenderLoop {
 
     void command(ClassicPerformer.Presentation target, Consumer<Scene> command) {
         Run run = current;
-        if (run == null || run.target != target) return;
+        if (run == null || run.target != target || run.held) return;
         gl.post(() -> {
-            if (run != current || owner != run || run.failed) return;
+            if (run != current || owner != run || run.failed || run.held) return;
             try {
                 command.accept(run.scene);
             } catch (RuntimeException | LinkageError failure) {
@@ -67,9 +82,12 @@ final class ClassicRenderLoop {
         final Consumer<Scene> restore;
         final Consumer<BooleanSupplier> onError;
         final BooleanSupplier liveWindow = this::live;
+        volatile boolean held;
+        boolean published; // UI only
 
         Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
-                Consumer<BooleanSupplier> onError) {
+                Consumer<BooleanSupplier> onError, boolean held) {
+            this.held = held;
             this.target = target;
             this.scene = scene;
             this.restore = restore;
@@ -87,11 +105,17 @@ final class ClassicRenderLoop {
                 }
                 if (this != current) return;
                 ClassicFrame frame = scene.draw();
+                // Read before publishing. If the UI accepts immediately, accept() alone schedules
+                // the follow-up frame; no autonomous GL work may invalidate the sealed trial.
+                boolean sealed = held;
                 // Publish on UI so a concurrent resize/pause cannot be undone by this draw.
                 ui.accept(() -> {
-                    if (live()) target.present(frame, liveWindow);
+                    if (live()) {
+                        published = true;
+                        target.present(frame, liveWindow);
+                    }
                 });
-                gl.nextFrame(this);
+                if (!sealed) gl.nextFrame(this);
             } catch (RuntimeException | LinkageError failure) {
                 fail();
             }

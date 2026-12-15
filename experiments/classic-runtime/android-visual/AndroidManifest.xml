@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.mimikko.classicvisualprobe">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
+    <application android:label="Classic visual probe"
+        android:process=":visual"
+        android:debuggable="true"
+        android:allowBackup="false"
+        android:hardwareAccelerated="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="org.mimikko.launcher.companion.VisualProbeActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+    </application>
+    <instrumentation android:name="org.mimikko.launcher.companion.VisualProbeRunner"
+        android:targetPackage="org.mimikko.classicvisualprobe"
+        android:targetProcesses="org.mimikko.classicvisualprobe:visual" />
+</manifest>

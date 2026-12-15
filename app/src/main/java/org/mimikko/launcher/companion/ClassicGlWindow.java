@@ -39,6 +39,16 @@ final class ClassicGlWindow {
         return (GL10) context.getGL();
     }
 
+    int width() { return dimension(EGL10.EGL_WIDTH); }
+
+    int height() { return dimension(EGL10.EGL_HEIGHT); }
+
+    private int dimension(int attribute) {
+        int[] value = new int[1];
+        require(egl.eglQuerySurface(display, window, attribute, value) && value[0] > 0);
+        return value[0];
+    }
+
     void swap() { require(egl.eglSwapBuffers(display, window)); }
 
     void close() {

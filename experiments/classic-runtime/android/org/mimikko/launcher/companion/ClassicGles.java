@@ -47,6 +47,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private ClassicVisualPack visual;
     private long opened;
     private long atlasPixels;
+    private boolean clearProbeAtlases;
 
     private ClassicGles(float[] matrix, String witnessedTap, ClassicGaze.View view) {
         transform = matrix.clone();
@@ -93,8 +94,9 @@ final class ClassicGles implements ClassicSurface.Model {
 
     /** Same model/atlas/physics setup, without a playback session or a readiness provider. */
     static ClassicGles openVisualProbe(GL10 target, ClassicVisualPack visual, float[] placement,
-            ClassicGaze.View view) {
+            ClassicGaze.View view, boolean clearAtlases) {
         ClassicGles probe = new ClassicGles(checkedTransform(placement), null, view);
+        probe.clearProbeAtlases = clearAtlases;
         boolean opened = false;
         try {
             probe.loadVisual(target, visual);
@@ -190,7 +192,18 @@ final class ClassicGles implements ClassicSurface.Model {
                 gl.glTexParameterf(texture, GL10.GL_TEXTURE_WRAP_S, GL10.GL_CLAMP_TO_EDGE);
                 gl.glTexParameterf(texture, GL10.GL_TEXTURE_WRAP_T, GL10.GL_CLAMP_TO_EDGE);
                 gl.glTexEnvf(GL10.GL_TEXTURE_ENV, GL10.GL_TEXTURE_ENV_MODE, GL10.GL_MODULATE);
-                GLUtils.texImage2D(texture, 0, image, 0);
+                if (clearProbeAtlases) {
+                    Bitmap blank = Bitmap.createBitmap(bounds.outWidth, bounds.outHeight,
+                            Bitmap.Config.ARGB_8888);
+                    try {
+                        blank.eraseColor(0);
+                        GLUtils.texImage2D(texture, 0, blank, 0);
+                    } finally {
+                        blank.recycle();
+                    }
+                } else {
+                    GLUtils.texImage2D(texture, 0, image, 0);
+                }
                 if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IOException("Atlas upload failed");
             } finally {
                 image.recycle();

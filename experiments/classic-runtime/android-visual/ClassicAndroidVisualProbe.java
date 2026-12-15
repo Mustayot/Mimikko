@@ -33,7 +33,8 @@ final class ClassicAndroidVisualProbe {
      */
     static Result render(SurfaceTexture texture, int width, int height, Path appFiles,
             String release, String skin, String color, Map<String, ClassicVerifiedFiles.Pin> pins,
-            float[] placement, ClassicGaze.View view) throws IOException {
+            float[] placement, ClassicGaze.View view, boolean clearAtlases,
+            Runnable beforeSwap) throws IOException {
         if (Looper.myLooper() == Looper.getMainLooper()) throw new IllegalStateException("Worker only");
         if (texture == null || width < 1 || width > 1024 || height < 1 || height > 1024) {
             throw new IllegalArgumentException("Unsupported visual qualification window");
@@ -43,20 +44,27 @@ final class ClassicAndroidVisualProbe {
         ClassicGlWindow window = new ClassicGlWindow();
         try {
             GL10 gl = window.open(texture);
-            ClassicGles model = ClassicGles.openVisualProbe(gl, visual, placement, view);
+            int surfaceWidth = window.width(), surfaceHeight = window.height();
+            if (surfaceWidth != width || surfaceHeight != height) {
+                throw new IOException("EGL buffer does not match the fixed TextureView");
+            }
+            ClassicGles model = ClassicGles.openVisualProbe(gl, visual, placement, view, clearAtlases);
             try {
-                model.draw(width, height);
-                ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
-                gl.glReadPixels(0, 0, width, height, GL10.GL_RGBA, GL10.GL_UNSIGNED_BYTE, pixels);
+                model.draw(surfaceWidth, surfaceHeight);
+                ByteBuffer pixels = ByteBuffer.allocateDirect(surfaceWidth * surfaceHeight * 4);
+                gl.glReadPixels(0, 0, surfaceWidth, surfaceHeight, GL10.GL_RGBA, GL10.GL_UNSIGNED_BYTE, pixels);
                 if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IOException("Visual readback failed");
                 int visible = 0;
                 for (int alpha = 3; alpha < pixels.capacity(); alpha += 4) {
                     if (pixels.get(alpha) != 0) visible++;
                 }
-                if (visible == 0 || visible == width * height) throw new IOException("Expected transparent figure");
+                if (clearAtlases ? visible != 0 : visible == 0 || visible == surfaceWidth * surfaceHeight) {
+                    throw new IOException(clearAtlases ? "Cleared atlases drew visible pixels" : "Expected transparent figure");
+                }
                 String renderer = gl.glGetString(GL10.GL_RENDERER);
+                beforeSwap.run();
                 window.swap();
-                return new Result(width, height, visible, renderer);
+                return new Result(surfaceWidth, surfaceHeight, visible, renderer);
             } finally {
                 model.release();
             }

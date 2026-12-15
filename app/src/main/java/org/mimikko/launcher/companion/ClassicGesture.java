@@ -12,79 +12,87 @@ final class ClassicGesture {
         private final BooleanSupplier window;
         final int kind;
         final float x, y;
+        private final String frozenAction;
 
-        Hit(ClassicPerformer.Presentation presentation, BooleanSupplier window, int kind, float x, float y) {
+        Hit(ClassicPerformer.Presentation presentation, BooleanSupplier window, int kind,
+                float x, float y, String frozenAction) {
             this.presentation = presentation;
             this.window = window;
             this.kind = kind;
             this.x = x;
             this.y = y;
+            this.frozenAction = frozenAction;
         }
 
         boolean live(ClassicPerformer.Presentation current) {
             return presentation == current && window.getAsBoolean();
         }
+
+        String action(ClassicPerformer.Presentation current) {
+            if (!live(current)) return null;
+            return kind == ClassicHitAreas.FLICK ? frozenAction : current.actionAt(kind, x, y);
+        }
     }
 
     private final ClassicPerformer.Presentation source;
     private final BooleanSupplier window;
-    private final float x, y, slop;
-    private final boolean tapRegion, flickRegion;
+    private final float downX, downY, slop;
+    private final boolean holdRegion;
+    private float lastX, lastY;
     private boolean tapCandidate = true;
     private boolean crossedFlick;
+    private String flickAction;
     private boolean ended;
 
-    private ClassicGesture(ClassicPerformer.Presentation source, float x, float y, float slop,
-            boolean tapRegion, boolean flickRegion) {
+    private ClassicGesture(ClassicPerformer.Presentation source, float x, float y, float slop) {
         this.source = source;
         window = source.lease();
-        this.x = x;
-        this.y = y;
+        downX = lastX = x;
+        downY = lastY = y;
         this.slop = slop;
-        this.tapRegion = tapRegion;
-        this.flickRegion = flickRegion;
+        // Only launcher editing keeps the down-hit filter. Animated touch areas are tested later.
+        holdRegion = source.acceptsTap(x, y);
     }
 
     static ClassicGesture begin(ClassicPerformer.Presentation source, float x, float y, float slop) {
-        if (source == null || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(slop) || slop < 0) return null;
-        boolean tap = source.accepts(ClassicHitAreas.TAP, x, y);
-        boolean flick = source.accepts(ClassicHitAreas.FLICK, x, y);
-        return tap || flick ? new ClassicGesture(source, x, y, slop, tap, flick) : null;
+        if (source == null || !source.canTrack(x, y) || !Float.isFinite(slop) || slop < 0) return null;
+        return new ClassicGesture(source, x, y, slop);
     }
 
     void move(float currentX, float currentY) {
         if (ended) return;
-        float distance = distance(currentX, currentY);
-        if (!Float.isFinite(distance)) {
+        float dx = currentX - downX;
+        float dy = currentY - downY;
+        float distance = (float) Math.sqrt(dx * dx + dy * dy);
+        if (!Float.isFinite(distance) || !window.getAsBoolean()) {
             cancel();
             return;
         }
+        lastX = currentX;
+        lastY = currentY;
         if (distance > slop) tapCandidate = false;
-        if (distance > L3_FLICK_PIXELS) crossedFlick = true;
+        if (!crossedFlick && distance > L3_FLICK_PIXELS) {
+            // L3 tests the current pose at this single crossing even when the outcome is a miss.
+            crossedFlick = true;
+            tapCandidate = false;
+            flickAction = source.actionAt(ClassicHitAreas.FLICK, downX, downY);
+        }
     }
 
-    boolean mayHold() { return !ended && tapRegion && tapCandidate && window.getAsBoolean(); }
+    boolean mayHold() { return !ended && holdRegion && tapCandidate && window.getAsBoolean(); }
 
     void cancel() { ended = true; }
 
-    Hit up(ClassicPerformer.Presentation current, float upX, float upY) {
+    Hit up(ClassicPerformer.Presentation current) {
         if (ended) return null;
         ended = true;
         if (source != current || !window.getAsBoolean()) return null;
-        float distance = distance(upX, upY);
-        if (!Float.isFinite(distance)) return null;
-        // L3 decides flick at MOVE from the down point. Emit at uncancelled UP so Launcher3
-        // can still intercept a page swipe or drag without a companion action.
-        if (flickRegion && crossedFlick) {
-            return new Hit(source, window, ClassicHitAreas.FLICK, x, y);
+        // L3 flick is recognized on MOVE. Defer only the dispatch so the pager can still cancel.
+        if (crossedFlick) {
+            return flickAction == null ? null
+                    : new Hit(source, window, ClassicHitAreas.FLICK, downX, downY, flickAction);
         }
-        return tapRegion && tapCandidate && distance <= slop
-                ? new Hit(source, window, ClassicHitAreas.TAP, upX, upY) : null;
-    }
-
-    private float distance(float otherX, float otherY) {
-        float dx = otherX - x;
-        float dy = otherY - y;
-        return (float) Math.sqrt(dx * dx + dy * dy);
+        // The gesture detector confirms the tap; L3 TouchManager kept the last DOWN/MOVE sample.
+        return tapCandidate ? new Hit(source, window, ClassicHitAreas.TAP, lastX, lastY, null) : null;
     }
 }

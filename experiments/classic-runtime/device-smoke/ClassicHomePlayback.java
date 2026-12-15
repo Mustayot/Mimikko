@@ -20,8 +20,8 @@ final class ClassicHomePlayback {
 
     boolean touchable() { return performer.canDispatch(); }
 
-    boolean hit(ClassicPerformer.Presentation shown, int gesture, float x, float y) {
-        return performer.hit(shown, gesture, x, y);
+    boolean hit(ClassicGesture.Hit input) {
+        return performer.hit(input);
     }
 
     void hold() {}

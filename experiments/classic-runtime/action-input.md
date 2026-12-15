@@ -34,15 +34,17 @@ substituted here.
 [TouchManager](../../archived/decoded/smali_classes3/def/aul.smali) and
 [Live2dManager](../../reference/source/com/mimikko/live2d/view/a.java) establish
 confirmed single tap and a one-shot flick after radial displacement strictly
-above 100 physical pixels. The flick tests the original pointer-down location
-against gesture type 2; a later overlapping hit area cannot override the
-first region. Home implements the same threshold/origin and confirms a single
-tap with Android GestureDetector. Home deliberately waits for an uncancelled
-UP before emitting a crossed flick so a Launcher3 interception cannot also
-play the character. This differs from the L3 MOVE dispatch timing and needs
-paired comparison. No action is submitted on multi-pointer, cancel, model
-miss, stale window, workspace transition or long-press editing. Pinch/drag
-position and accelerometer gesture recovery are not claimed.
+above 100 physical pixels. Tap confirmation tests the last DOWN/MOVE point in
+the displayed pose, never the UP location. Flick tests the original DOWN
+point against the pose on the first MOVE crossing the threshold: a hit freezes
+its action on that MOVE, and a miss consumes the crossing. No hit at DOWN is
+required. A later overlapping hit area cannot override the first region, and
+no later pose can replace the captured flick action. Home deliberately waits
+for an uncancelled UP before dispatching that action so Launcher3 interception
+cannot also play the character. This dispatch timing difference requires paired
+comparison. Multi-pointer, cancellation, recognition misses, stale windows,
+workspace transitions and long-press editing submit no companion action.
+Pinch/drag position and accelerometer gesture recovery are not claimed.
 
 The current prepared variant resolves the hit name through its language, level
 and salutation, named time band and priority admission. Keep L3's existing
@@ -62,7 +64,7 @@ qualified, readable original variant export with a matching model settings,
 ordered atlases, hit/physics definitions and the per-profile idle, tap and
 flick action/body/lip/Ogg files. See [binding checklist](README.md#what-unlocks-one-real-variant).
 No protected payload was opened. No new settings or service routes were
-registered. The four ported literals match the tracked XML exactly. The 59
+registered. The four ported literals match the tracked XML exactly. The 62
 focused JVM cases passed with synthetic action rows and signature-only host
 stand-ins; Android gesture timing,
 original playback and official L1 parity are **NOT_RUN**.

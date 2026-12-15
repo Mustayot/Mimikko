@@ -198,7 +198,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private boolean dispatch(ClassicGesture.Hit hit) {
         if (playback == null || !playback.touchable() || !hit.live(target)
-                || !playback.hit(hit.presentation, hit.kind, hit.x, hit.y)) return false;
+                || !playback.hit(hit)) return false;
         if (hit.kind == ClassicHitAreas.TAP) performClick();
         return true;
     }
@@ -213,13 +213,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             cancelGesture();
             return true;
         }
-        float x = event.getX(), y = event.getY();
         if (action == MotionEvent.ACTION_DOWN) {
             removeCallbacks(hold);
             if (stroke != null) stroke.cancel();
             singleTap = null;
             doubleTap = false;
-            stroke = ClassicGesture.begin(target, x, y, slop);
+            stroke = ClassicGesture.begin(target, event.getX(), event.getY(), slop);
             if (stroke == null) {
                 cancelGesture();
                 return false;
@@ -231,10 +230,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             return false;
         } else if (action == MotionEvent.ACTION_MOVE) {
             // Original Live2dView evaluates the current MOVE position once, not coalesced history.
-            stroke.move(x, y);
+            stroke.move(event.getX(), event.getY());
             if (!stroke.mayHold()) removeCallbacks(hold);
         } else if (action == MotionEvent.ACTION_UP) {
-            ClassicGesture.Hit hit = stroke.up(target, x, y);
+            ClassicGesture.Hit hit = stroke.up(target);
             stroke = null;
             removeCallbacks(hold);
             if (hit != null && hit.kind == ClassicHitAreas.FLICK) {

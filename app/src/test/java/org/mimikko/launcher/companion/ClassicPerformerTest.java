@@ -238,34 +238,36 @@ public final class ClassicPerformerTest {
         clock.advance();
         expect("resume", "stop", "idle_morning:10:100", "l-idle_morning:10", "b-idle_morning:2000:70:10");
 
-        ClassicGesture.Hit tap = ClassicGesture.begin(screen, 30, 20, 8).up(screen, 32, 20);
-        assertTrue(tap.live(screen) && original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        ClassicGesture tapStroke = ClassicGesture.begin(screen, 30, 20, 8);
+        tapStroke.move(32, 20);
+        ClassicGesture.Hit tap = tapStroke.up(screen);
+        assertTrue(original.hit(tap));
         Runnable retired = clock.task;
-        assertFalse(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        assertFalse(original.hit(tap));
         assertSame(retired, clock.task);
         expect("stop", "tap_face_morning:13:100", "l-tap_face_morning:13", "b-tap_face_morning:2000:70:13");
 
         touch = false; // L3 touch-voice switch affects names containing tap_, not a distinct flick.
         ClassicGesture flick = ClassicGesture.begin(screen, 300, 20, 8);
         flick.move(190, 20);
-        ClassicGesture.Hit stroke = flick.up(screen, 190, 20);
-        assertTrue(stroke.live(screen) && original.hit(stroke.presentation, stroke.kind, stroke.x, stroke.y));
+        ClassicGesture.Hit stroke = flick.up(screen);
+        assertTrue(original.hit(stroke));
         Runnable pending = clock.task;
         retired.run();
         assertSame(pending, clock.task);
         expect("stop", "flick_bell_morning:16:100", "l-flick_bell_morning:16", "b-flick_bell_morning:2000:70:16");
 
         clock.now = 118;
-        assertFalse(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        assertFalse(original.hit(tap));
         clock.now = 119; // Exact inclusive priority deadline, not an added debounce.
-        assertTrue(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        assertTrue(original.hit(tap));
         expect("stop", "l-tap_face_morning:119", "b-tap_face_morning:2000:70:119");
         local = LocalTime.of(23, 1);
         clock.advance();
         clock.advance();
         assertTrue(calls.stream().anyMatch(line -> line.startsWith("sleeping_latenight:")));
         touch = true;
-        assertTrue(original.hit(tap.presentation, tap.kind, tap.x, tap.y));
+        assertTrue(original.hit(tap));
         assertTrue(calls.stream().anyMatch(line -> line.startsWith("awake:")));
     }
 

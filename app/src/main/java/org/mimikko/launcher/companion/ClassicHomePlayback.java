@@ -76,9 +76,9 @@ final class ClassicHomePlayback {
 
     void acceptPresentation(BooleanSupplier presented) { surface.acceptPresentation(presented); }
 
-    // Pass the presentation that received the original gesture, never a replacement.
-    boolean hit(ClassicPerformer.Presentation source, int gesture, float x, float y) {
-        return home.canUseClassicTouch(view) && performer.hit(source, gesture, x, y);
+    // Keep the gesture's original window and, for flick, the action observed on MOVE.
+    boolean hit(ClassicGesture.Hit input) {
+        return home.canUseClassicTouch(view) && performer.hit(input);
     }
 
     boolean touchable() { return home.canUseClassicTouch(view) && performer.canDispatch(); }

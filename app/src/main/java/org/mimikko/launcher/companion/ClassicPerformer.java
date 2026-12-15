@@ -23,8 +23,14 @@ final class ClassicPerformer implements ClassicSession.Backend {
             return accepts(ClassicHitAreas.TAP, x, y);
         }
 
-        boolean accepts(int gesture, float x, float y) {
-            return visible() && frame != null && frame.actionAt(gesture, x, y) != null;
+        boolean accepts(int gesture, float x, float y) { return actionAt(gesture, x, y) != null; }
+
+        boolean canTrack(float x, float y) {
+            return visible() && frame != null && frame.contains(x, y);
+        }
+
+        String actionAt(int gesture, float x, float y) {
+            return visible() && frame != null ? frame.actionAt(gesture, x, y) : null;
         }
 
         void present(ClassicFrame current, BooleanSupplier live) {
@@ -117,8 +123,11 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     boolean hit(Presentation source, int gesture, float x, float y) {
         if (source == null || source != presentation || !canDispatch()) return false;
-        ClassicFrame frame = source.frame;
-        return frame != null && request(frame.actionAt(gesture, x, y));
+        return request(source.actionAt(gesture, x, y));
+    }
+
+    boolean hit(ClassicGesture.Hit input) {
+        return canDispatch() && request(input.action(presentation));
     }
 
     boolean request(String action) {

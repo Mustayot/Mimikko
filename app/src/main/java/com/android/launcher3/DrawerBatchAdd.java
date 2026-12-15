@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.widget.Toast;
 
@@ -9,11 +10,13 @@ import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.allapps.DrawerBatchEntry;
 import com.android.launcher3.folder.FolderIcon;
 import com.android.launcher3.folder.FolderPagedView;
+import com.android.launcher3.util.ComponentKey;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -25,6 +28,8 @@ final class DrawerBatchAdd {
     private final Runnable closeDrawer;
     private final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
     private final Paint badge = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Drawable originalChecked;
+    private final Drawable originalUnchecked;
     private DrawerBatchEntry header;
     private DrawerBatchSelection selection;
     private long screen;
@@ -36,6 +41,10 @@ final class DrawerBatchAdd {
         this.liveApps = liveApps;
         this.exactLaunchable = exactLaunchable;
         this.closeDrawer = closeDrawer;
+        boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
+        // j8 / RadioContainer: recover the same mark pair as the secure hide picker.
+        originalChecked = originalArt ? home.getDrawable(R.drawable.desktop_hidden_checked) : null;
+        originalUnchecked = originalArt ? home.getDrawable(R.drawable.desktop_hidden_unchecked) : null;
     }
 
     void bind(View container) {
@@ -56,10 +65,20 @@ final class DrawerBatchAdd {
             return;
         }
 
+        // Keep ordinary drawer rows and their identity. Only make eligible rows selectable:
+        // a copy already in Home, Dock or an existing folder can never pass placement.
+        Set<ComponentKey> pinned = home.getWorkspace().pinnedDrawerTargets();
+        visible.forEach((key, app) -> {
+            if (!pinned.contains(app.toComponentKey())) entryKeys.put(app, key);
+        });
+        if (entryKeys.isEmpty()) {
+            unavailable();
+            return;
+        }
+
         screen = target;
         page = current;
-        visible.forEach((key, app) -> entryKeys.put(app, key));
-        selection = folder ? DrawerBatchSelection.folder(capacity, visible.size())
+        selection = folder ? DrawerBatchSelection.folder(capacity, entryKeys.size())
                 : new DrawerBatchSelection(capacity);
         header.enter(capacity, folder);
         refreshRows();
@@ -93,10 +112,21 @@ final class DrawerBatchAdd {
     void drawBadge(Canvas canvas, BubbleTextView icon, AppInfo app, int iconSize) {
         if (!selectable(app) || iconSize <= 0) return;
         float density = icon.getResources().getDisplayMetrics().density;
-        float radius = Math.min(6f * density, iconSize / 5f);
         int contentWidth = icon.getWidth() - icon.getPaddingLeft() - icon.getPaddingRight();
         if (contentWidth < iconSize) return;
         float center = icon.getPaddingLeft() + contentWidth / 2f;
+        boolean isChecked = checked(app);
+        Drawable mark = isChecked ? originalChecked : originalUnchecked;
+        if (mark != null) {
+            int size = Math.min(iconSize, Math.max(1, Math.round(16 * density)));
+            int left = (int) (icon.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                    ? center - iconSize / 2f : center + iconSize / 2f - size);
+            int top = icon.getPaddingTop();
+            mark.setBounds(left, top, left + size, top + size);
+            mark.draw(canvas);
+            return;
+        }
+        float radius = Math.min(6f * density, iconSize / 5f);
         float end = iconSize / 2f - radius;
         float x = icon.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
                 ? center - end : center + end;
@@ -105,7 +135,7 @@ final class DrawerBatchAdd {
         badge.setStrokeWidth(Math.min(radius / 2f, 1.5f * density));
         badge.setStyle(Paint.Style.STROKE);
         canvas.drawCircle(x, y, radius, badge);
-        if (checked(app)) {
+        if (isChecked) {
             badge.setStyle(Paint.Style.FILL);
             canvas.drawCircle(x, y, radius * .6f, badge);
         }
@@ -120,6 +150,12 @@ final class DrawerBatchAdd {
                 home.getString(R.string.desktop_folder_default));
         dismiss();
         if (!submit(target, current, chosen, title)) unavailable();
+    }
+
+    boolean cancelFromUser() {
+        if (!active()) return false;
+        header.cancelFromUser();
+        return true;
     }
 
     void dismiss() {

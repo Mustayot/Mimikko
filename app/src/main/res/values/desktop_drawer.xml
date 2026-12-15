@@ -14,6 +14,7 @@
     <item type="drawable" name="desktop_batch_folder">@android:color/transparent</item>
     <item type="drawable" name="desktop_batch_confirm">@android:color/transparent</item>
     <item type="drawable" name="desktop_folder_mark">@android:color/transparent</item>
+    <item type="drawable" name="desktop_batch_mode">@android:color/transparent</item>
     <string name="desktop_create_folder">New folder</string>
     <string name="desktop_folder_default">Default folder</string>
     <string name="desktop_folder_hint">Enter a folder name</string>

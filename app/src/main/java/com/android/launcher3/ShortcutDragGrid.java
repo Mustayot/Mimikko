@@ -29,6 +29,7 @@ final class ShortcutDragGrid extends RecyclerView {
 
     private ReorderOffer offer;
     private Item<AppInfo> selected;
+    private Runnable add;
     private List<Item<AppInfo>> rows = Collections.emptyList();
     private ShortcutDragOrder<Item<AppInfo>> drag;
     private boolean editorSinglePointer;
@@ -50,11 +51,16 @@ final class ShortcutDragGrid extends RecyclerView {
     }
 
     void show(ReorderOffer offer, Item<AppInfo> selected) {
+        show(offer, selected, null);
+    }
+
+    void show(ReorderOffer offer, Item<AppInfo> selected, Runnable add) {
         if (closed) return;
         finish(false, false);
         awaitingRefresh = detachedWithPreview = false;
         this.offer = offer;
         this.selected = selected;
+        this.add = add;
         rows = offer.shown;
         tiles.notifyDataSetChanged();
     }
@@ -194,7 +200,7 @@ final class ShortcutDragGrid extends RecyclerView {
         @Override public boolean onMove(RecyclerView list, ViewHolder tile, ViewHolder target) {
             int from = tile.getAdapterPosition();
             int to = target.getAdapterPosition();
-            if (!singlePointer || drag == null || !drag.move(from, to)) return false;
+            if (!singlePointer || drag == null || !validPosition(to) || !drag.move(from, to)) return false;
             rows = drag.preview();
             tiles.notifyItemMoved(from, to);
             return true;
@@ -204,7 +210,7 @@ final class ShortcutDragGrid extends RecyclerView {
     }
 
     private final class TileAdapter extends Adapter<Tile> {
-        @Override public int getItemCount() { return rows.size(); }
+        @Override public int getItemCount() { return rows.size() + (add == null ? 0 : 1); }
 
         @Override public Tile onCreateViewHolder(ViewGroup parent, int type) {
             Tile holder = new Tile(new Button(parent.getContext()));
@@ -219,19 +225,27 @@ final class ShortcutDragGrid extends RecyclerView {
             holder.button.setCompoundDrawablePadding(dp(3));
             holder.button.setOnClickListener(view -> {
                 int current = holder.getAdapterPosition();
-                if (!closed && !awaitingRefresh && drag == null && validPosition(current)) {
-                    choose.accept(rows.get(current));
-                }
+                if (closed || awaitingRefresh || drag != null) return;
+                if (validPosition(current)) choose.accept(rows.get(current));
+                else if (current == rows.size() && add != null) add.run();
             });
             return holder;
         }
 
         @Override public void onBindViewHolder(Tile tile, int position) {
-            Item<AppInfo> item = rows.get(position);
-            tile.button.setText(pool.title(item));
-            tile.button.setContentDescription(pool.description(item));
-            tile.button.setSelected(selected != null && HomeShortcutPool.sameSlot(item, selected));
-            Drawable icon = pool.icon(item);
+            Drawable icon;
+            if (position == rows.size() && add != null) {
+                tile.button.setText(R.string.shortcut_pool_add);
+                tile.button.setContentDescription(getContext().getText(R.string.shortcut_pool_add));
+                tile.button.setSelected(false);
+                icon = getContext().getDrawable(android.R.drawable.ic_input_add);
+            } else {
+                Item<AppInfo> item = rows.get(position);
+                tile.button.setText(pool.title(item));
+                tile.button.setContentDescription(pool.description(item));
+                tile.button.setSelected(selected != null && HomeShortcutPool.sameSlot(item, selected));
+                icon = pool.icon(item);
+            }
             if (icon != null) icon.setBounds(0, 0, dp(28), dp(28));
             tile.button.setCompoundDrawablesRelative(null, icon, null, null);
         }

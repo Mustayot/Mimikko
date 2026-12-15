@@ -30,7 +30,7 @@ The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFr
 
 [verified, L3 static] The visible [j6 drawer](../../archived/decoded/res/layout/j6.xml) includes the [j9 bar](../../archived/decoded/res/layout/j9.xml). In the normal mode [MimikkoSearchBarPresenter](../../reference/source/def/MimikkoSearchBarPresenter.java) applies the 20 dp [gr search mark](../../archived/decoded/res/drawable/gr.xml), [o0 four-dp search box](../../archived/decoded/res/drawable/o0.xml) with #1a000000 fill, white 14 sp input and #99ffffff hint, and selects the Search IME action. The field is 30 dp in the 69 dp shell; the outer bar has a #33000000 tint over the drawer's own backdrop. The presenter also registers separately gated batch/hide/folder modes. Neither of its normal-mode right-hand icons is a generic search or reset button.
 
-[provisional, local comparison] The existing [All Apps input](../../app/launcher3.patch) keeps its controller, catalog, key handling, search results, navigation state and scroll/rail ownership. [The foreground binder](../../app/src/main/java/com/android/launcher3/allapps/ClassicDrawerSearchChrome.java) maps j9's logical-start icon, spacing and box onto that single field rather than adding another input or clickable icon. The field is at least 30 dp with room for larger fonts; localizing the original hint does not change the query. On API 29+ the cursor uses [nz](../../archived/decoded/res/drawable/nz.xml) geometry; older versions keep their installed input cursor. [The local layout overlay](../../app/local-layout-art.gradle) verifies the exact gr vector when present; without it the standard search view is untouched. The original separate right-hand mode controls, 69 dp shell geometry, divider transitions and wallpaper blur are **not reproduced** here. Verify light/dark wallpaper contrast, RTL, hardware input, IME, cancellation and reopen on matched Android. No device or 2.7.6 parity claim.
+[provisional, local comparison] The existing [All Apps input](../../app/launcher3.patch) keeps its controller, catalog, key handling, search results, navigation state and scroll/rail ownership. [The foreground binder](../../app/src/main/java/com/android/launcher3/allapps/ClassicDrawerSearchChrome.java) maps j9's logical-start icon, spacing and box onto that single field rather than adding another input or clickable icon. The field is at least 30 dp with room for larger fonts; localizing the original hint does not change the query. On API 29+ the cursor uses [nz](../../archived/decoded/res/drawable/nz.xml) geometry; older versions keep their installed input cursor. [The local layout overlay](../../app/local-layout-art.gradle) verifies the exact gr vector when present; without it the standard search view is untouched. The original 69 dp outer shell, divider transitions and wallpaper blur are **not reproduced** here; the two mode controls below are wired within the maintained native search header. Verify light/dark wallpaper contrast, RTL, hardware input, IME, cancellation and reopen on matched Android. No device or 2.7.6 parity claim.
 
 ### P4 batch-add apps to the current page
 
@@ -43,6 +43,38 @@ The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFr
 [provisional] [DrawerBatchAdd](../../app/src/main/java/com/android/launcher3/DrawerBatchAdd.java) uses the same current visible catalog and exact component/profile lookup as the earlier picker, then rechecks the same page instance, vacancy and all selected launch targets before queuing the existing placement transaction. A stale selection, duplicate already pinned shortcut, unbound/special page, or insufficient space fails closed rather than moving an item or silently moving to a different page. Unlike the original, which can keep a successful prefix if a later item no longer fits, the candidate checks the complete batch. Neither Add-folder nor multi-hide is part of this route.
 
 [verified, isolated] Three JVM selection cases cover ordered selection, shared vacancy limits, release, absence and reopen. The existing planner checks remain in place. Native header sizing, focus, TalkBack, Back, launch suppression, scroll/recycling, widget span occupancy, confirmation/rollback and cold reopen are **Android NOT_RUN**; paired 2.7.6 is **NOT_RUN**. Verify with synthetic apps in two profiles, a hidden and an uninstalled app, a spanned widget, narrow and RTL profiles, and one vacant cell. Compare icon and header art separately.
+
+### P4 drawer selection and return (modes 1, 4 and 16)
+
+[verified, L3 static] In j9, `right_icon` is immediately after search (logical end)
+and `batch_add_icon` is the outer control. Their names are misleading:
+`MimikkoSearchBarPresenter.bl` posts mode 4 (Add apps); `bm` checks vacancy
+and posts 16 (Create folder). Both use the original confirm icon go. Mode 4
+shows the remaining-cell hint with gn; mode 16 offers the editable folder name
+with gp. The j8 RadioContainer switches between unchecked wk and checked wj,
+separate from the app icon. The mode 8 hide picker retains its own secure owner.
+
+[provisional] The maintained drawer mounts these two normal actions in that
+logical order and enters mode-specific controls on the same recycler. In the
+local art variant, the original marks are digest-bound; ordinary builds retain
+text buttons and the existing circle indicator. Cancel and ordinary Back return
+keyboard focus to the exact originating control without opening the search IME.
+Asynchronous withdrawal (pause, model update or detach) does not restore focus.
+The picker never offers an existing exact component/profile pin as selectable:
+the ordinary app remains in the drawer, but cannot unexpectedly invalidate the
+whole selection at confirmation. Confirm still rechecks the exact live catalog,
+existing pins, original page and free cells, and uses the same placement and
+drawer-to-Home route. Other profiles and distinct activities remain separate.
+The separate local search-clear control and native focus/touch targets are
+unchanged. This is not a port of L3's partial-prefix writes or duplicate policy.
+
+[verified, host] The exact entry, toggle and owned cancel policies run with
+synthetic apps, vacancy, page and header doubles, including a same-component
+different-profile control. The original logical button placement is projected
+from the maintained layout math in original-art and ordinary modes. Existing
+clear and hardware-key probes cover search interruption boundaries. Android
+IME, focus traversal, actual mark drawing, visual parity and paired official
+2.7.6 remain NOT_RUN.
 
 ### P4 rail size and press feedback
 

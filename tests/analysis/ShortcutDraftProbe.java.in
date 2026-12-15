@@ -1,0 +1,98 @@
+package com.android.launcher3;
+
+import com.android.launcher3.ShortcutProjection.Activity;
+import com.android.launcher3.ShortcutProjection.Item;
+import java.util.List;
+
+final class ShortcutDraftProbe {
+    static final Activity<String> QQ = new Activity<>(
+            "10:com.tencent.mobileqq/.Main", "com.tencent.mobileqq", true, "qq");
+    static final Activity<String> BILI = new Activity<>(
+            "10:tv.danmaku.bili/.Main", "tv.danmaku.bili", true, "bili");
+    static final Activity<String> WEIXIN = new Activity<>(
+            "10:com.tencent.mm/.Main", "com.tencent.mm", true, "weixin");
+    static final ShortcutProjection<String> CATALOG = new ShortcutProjection<>(List.of(QQ, BILI, WEIXIN));
+
+    private static void check(boolean ok, String reason) {
+        if (!ok) throw new AssertionError(reason);
+    }
+
+    private static Item<String> option(ShortcutDraft<String> draft, String id) {
+        return draft.options.stream().filter(t -> t.preset.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    private static void repeatedSelection() {
+        var state = ShortcutSelection.read("schedule\nqq", null);
+        var selected = CATALOG.pinned(state).get(1);
+        var draft = ShortcutDraft.begin(state, CATALOG, selected);
+        check(!draft.stage(CATALOG.pinned(state).get(0)), "can't choose another saved row");
+        check(draft.stage(option(draft, "bilibili")) && draft.stage(option(draft, "weixin")),
+                "can preview repeated choices within one draft");
+        check(state.encode().equals("schedule\nqq"), "preview never writes or changes slot order");
+        check(draft.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.SAVED
+                && state.encode().equals("schedule\nweixin\t10:com.tencent.mm/.Main"),
+                "return saves only last exact preview in the original position");
+        check(draft.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.NO_CHANGE,
+                "return is one-shot");
+        check(CATALOG.pinned(ShortcutSelection.read(state.encode(), null)).get(1).activity == WEIXIN,
+                "cold reopen resolves the exact final app");
+    }
+
+    private static void cancelAndStale() {
+        var state = ShortcutSelection.read("qq\nschedule", null);
+        var selected = CATALOG.pinned(state).get(0);
+        var draft = ShortcutDraft.begin(state, CATALOG, selected);
+        draft.stage(option(draft, "bilibili"));
+        draft.cancel();
+        check(draft.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.NO_CHANGE
+                && state.encode().equals("qq\nschedule"), "Cancel/parent detach does not persist");
+
+        var staleModel = ShortcutDraft.begin(state, CATALOG, selected);
+        staleModel.stage(option(staleModel, "bilibili"));
+        state.pin(ShortcutSelection.Pin.preset("shouer_settings"));
+        check(staleModel.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.STALE
+                && state.encode().equals("qq\nschedule\nshouer_settings"), "do not overwrite changed order");
+
+        var lost = ShortcutDraft.begin(state, CATALOG, selected);
+        lost.stage(option(lost, "bilibili"));
+        check(lost.finish(state, new ShortcutProjection<>(List.of(QQ)), s -> true)
+                == ShortcutDraft.Result.STALE, "do not resolve a different or now hidden component");
+        var blocked = ShortcutDraft.begin(state, CATALOG, selected);
+        blocked.stage(option(blocked, "bilibili"));
+        check(blocked.finish(state, CATALOG, s -> !s.equals("bili")) == ShortcutDraft.Result.STALE,
+                "fresh launchability check is required for the final choice");
+        var ownerLost = ShortcutDraft.begin(state, CATALOG, selected);
+        ownerLost.stage(option(ownerLost, "bilibili"));
+        check(ownerLost.finish(state, CATALOG, s -> !s.equals("qq")) == ShortcutDraft.Result.STALE,
+                "a retired original component cannot authorize replacement");
+        var unchanged = ShortcutDraft.begin(state, CATALOG, selected);
+        unchanged.stage(option(unchanged, "bilibili"));
+        unchanged.stage(unchanged.original);
+        check(unchanged.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.NO_CHANGE,
+                "selecting original again does not save");
+    }
+
+    private static void addAtCapacityBoundary() {
+        var state = ShortcutSelection.read("qq\nschedule\n" + String.join("\n",
+                java.util.stream.IntStream.range(0, 13).mapToObj(n -> "reserved" + n).toList()), null);
+        var add = ShortcutDraft.begin(state, CATALOG, null);
+        check(add.original == null && add.options.stream().noneMatch(i -> i.preset.id.equals("qq")),
+                "Add does not replace a configured slot");
+        add.stage(option(add, "bilibili"));
+        check(add.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.SAVED
+                && state.size() == ShortcutSelection.CAPACITY && state.pins().get(15).id.equals("bilibili"),
+                "commit last free virtual slot without pruning reserved entries");
+        check(ShortcutDraft.begin(state, CATALOG, null) == null, "full pool does not offer Add");
+        var replace = ShortcutDraft.begin(state, CATALOG, CATALOG.pinned(state).get(0));
+        check(replace != null && replace.stage(option(replace, "weixin"))
+                && replace.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.SAVED,
+                "replacement remains possible at capacity");
+    }
+
+    public static void main(String[] args) {
+        repeatedSelection();
+        cancelAndStale();
+        addAtCapacityBoundary();
+        System.out.println("ShortcutDraftProbe: staged return, cancellation/stale, capacity passed");
+    }
+}

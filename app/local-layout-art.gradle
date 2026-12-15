@@ -81,6 +81,7 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
         desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
         // P6 k5/d0, through the original BottomPanelPresenter catalog.
         // P3 iw uses the original home and page-delete markings.
+        desktop_overview_add_mark: ['qn', '670b966d026282ac560d8417bfbcba74af8d1433493b89e422259a9a18ffe166'],
         desktop_overview_home_mark: ['gd', '648628bde3a73f222090f9b4ccd7c3cc04d295c0553be27f115d4f33c43a9b8f'],
         desktop_overview_delete_mark: ['ma', 'c7d3a59b795527c6bf0437fdd6ddc6b4d8c6675680b92e5eaa7324bd181ffe10'],
         desktop_bottom_widgets_mark: ['fj', 'e8bb0e3631d8c7cfe5988a31de4758c10beae7d4594b9e0c58970af58160d45b'],
@@ -94,6 +95,7 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
         desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],
         desktop_batch_folder: ['l3', '509509508c4ebb8583262cd705f853ed5fc4334ea1930be7ae3696021a41a5f5'],
         desktop_batch_confirm: ['go', '173a888debfb51cfb9e29019992afb401f5f702871c18694e2070f19adba68f2'],
+        desktop_batch_mode: ['gn', '16abb06a08e8ddf245d4464fba2481450e0253c839db2378f6887fa7771abac2'],
         desktop_folder_mark: ['gp', '0499842ed976189a2bf6aec0a99d8b9153db58b20e47f6ca87bc819b26b23031']
     ]
     icons.each { name, spec ->

@@ -234,8 +234,13 @@ final class HomeMenuDialog extends AlertDialog {
         stopWaitingForLayout();
         tiles.cancel();
         motion.cancel();
-        editor = HomeShortcutEditor.open(home, shortcuts, this::bind);
+        editor = HomeShortcutEditor.open(home, shortcuts, this::bind, this::openEditorSettings);
         return true;
+    }
+
+    private AlertDialog openEditorSettings(Runnable returned) {
+        return HomeMenuSettings.open(home, this::bind,
+                selected -> previewRows(selected, prefs.showsLabels(), oldMenu, shortcuts), returned);
     }
 
     @Override protected void onCreate(Bundle saved) {

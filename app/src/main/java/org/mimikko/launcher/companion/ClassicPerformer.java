@@ -69,8 +69,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
         void body(String key, int fadeIn, int fadeOut, long start, int duration);
     }
 
+    enum VoiceSource { REGULAR, TOUCH, SHAKE }
+
     interface Speaker {
-        void play(String key, long start, int duration, boolean touch, BooleanSupplier currentWindow);
+        void play(String key, long start, int duration, VoiceSource source, BooleanSupplier currentWindow);
         void stop();
         void release();
     }
@@ -82,6 +84,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private final BooleanSupplier canPresent;
     private final BooleanSupplier muted;
     private final BooleanSupplier touchVoice;
+    private final BooleanSupplier shakeVoice;
     private final Surface surface;
     private final Speaker speaker;
     private ClassicSession session;
@@ -91,12 +94,12 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private boolean idleDue;
     private long start;
     private int duration;
-    private boolean tap;
+    private VoiceSource voiceSource = VoiceSource.REGULAR;
     private Speech currentVoice;
 
     ClassicPerformer(ClassicActions actions, ClassicActionTiming timing, ClassicSession.Timer clock,
             Supplier<LocalTime> localTime, BooleanSupplier canPresent, BooleanSupplier muted,
-            BooleanSupplier touchVoice, Surface surface, Speaker speaker) {
+            BooleanSupplier touchVoice, BooleanSupplier shakeVoice, Surface surface, Speaker speaker) {
         this.actions = Objects.requireNonNull(actions);
         this.timing = Objects.requireNonNull(timing);
         this.clock = Objects.requireNonNull(clock);
@@ -104,6 +107,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         this.canPresent = Objects.requireNonNull(canPresent);
         this.muted = Objects.requireNonNull(muted);
         this.touchVoice = Objects.requireNonNull(touchVoice);
+        this.shakeVoice = Objects.requireNonNull(shakeVoice);
         this.surface = Objects.requireNonNull(surface);
         this.speaker = Objects.requireNonNull(speaker);
     }
@@ -138,24 +142,33 @@ final class ClassicPerformer implements ClassicSession.Backend {
         if (sleeping && !action.contains("sleep") && (touch || "awake".equals(action))) {
             timing.noteWakeRequest(clock.now());
         }
-        return submit(action, now, sleeping, touch);
+        return submit(action, now, sleeping, touch ? VoiceSource.TOUCH : VoiceSource.REGULAR);
     }
 
-    private boolean submit(String action, LocalTime now, boolean sleeping, boolean touch) {
-        // Only a synchronously admitted new order copies this bit to its speech command.
-        tap = touch;
-        return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), allowsVoice(touch));
+    boolean shake() {
+        if (!canDispatch()) return false;
+        LocalTime now = localTime.get();
+        return submit("shake", now, ClassicActionTiming.sleeping(now), VoiceSource.SHAKE);
+    }
+
+    private boolean submit(String action, LocalTime now, boolean sleeping, VoiceSource source) {
+        // Only a synchronously admitted new order copies this origin to its speech command.
+        voiceSource = source;
+        return session.submitAction(0, actions, action, sleeping, timing.timeCode(now), allowsVoice(source));
     }
 
     void voicePolicyChanged() {
-        if (currentVoice != null && !allowsVoice(currentVoice.touch)) {
+        if (currentVoice != null && !allowsVoice(currentVoice.source)) {
             currentVoice = null;
             speaker.stop();
         }
     }
 
-    private boolean allowsVoice(boolean touch) {
-        return !muted.getAsBoolean() && (!touch || touchVoice.getAsBoolean());
+    private boolean allowsVoice(VoiceSource source) {
+        if (muted.getAsBoolean()) return false;
+        if (source == VoiceSource.TOUCH) return touchVoice.getAsBoolean();
+        if (source == VoiceSource.SHAKE) return shakeVoice.getAsBoolean();
+        return true;
     }
 
     @Override public void resume() {
@@ -211,7 +224,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
                 try {
                     LocalTime now = localTime.get();
                     String name = timing.idleAction(now, clock.now());
-                    if (!submit(name, now, false, false) && canDispatch()) {
+                    if (!submit(name, now, false, VoiceSource.REGULAR) && canDispatch()) {
                         speaker.stop();
                         surface.idle();
                     }
@@ -244,24 +257,24 @@ final class ClassicPerformer implements ClassicSession.Backend {
         final String key;
         final long start;
         final int duration;
-        final boolean touch;
+        final VoiceSource source;
 
-        Speech(String key, long start, int duration, boolean touch) {
+        Speech(String key, long start, int duration, VoiceSource source) {
             this.key = key;
             this.start = start;
             this.duration = duration;
-            this.touch = touch;
+            this.source = source;
         }
     }
 
     @Override public void voice(String key) {
-        currentVoice = new Speech(key, start, duration, tap);
+        currentVoice = new Speech(key, start, duration, voiceSource);
         speak(currentVoice);
     }
 
     private void speak(Speech speech) {
-        if (canDispatch() && clock.now() - speech.start < speech.duration && allowsVoice(speech.touch)) {
-            speaker.play(speech.key, speech.start, speech.duration, speech.touch, presentation.lease());
+        if (canDispatch() && clock.now() - speech.start < speech.duration && allowsVoice(speech.source)) {
+            speaker.play(speech.key, speech.start, speech.duration, speech.source, presentation.lease());
         }
     }
 

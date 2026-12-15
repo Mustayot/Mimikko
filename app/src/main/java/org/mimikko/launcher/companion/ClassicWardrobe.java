@@ -138,6 +138,8 @@ final class ClassicWardrobe {
 
         @Override public ClassicVoiceProfile voiceProfile() { return prepared.voiceProfile(); }
 
+        @Override public boolean l3Shake() { return prepared.l3Shake(); }
+
         @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                 Consumer<BooleanSupplier> failed) {
             return prepared.create(context, failed);

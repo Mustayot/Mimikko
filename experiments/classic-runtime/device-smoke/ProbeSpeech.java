@@ -33,7 +33,7 @@ final class ProbeSpeech implements ClassicPerformer.Speaker {
         this.failed = failed;
     }
 
-    @Override public void play(String key, long start, int duration, boolean touch,
+    @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
             BooleanSupplier currentWindow) {
         attempted.run();
         stop();

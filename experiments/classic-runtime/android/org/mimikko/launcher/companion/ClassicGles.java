@@ -50,13 +50,18 @@ final class ClassicGles implements ClassicSurface.Model {
 
     /** Only for a qualified export paired with the recovered L3 named-action schedule. */
     static ClassicReadiness.Prepared l3Binding(ClassicPack pack, float[] viewTimesModel) {
-        return binding(pack, viewTimesModel, ClassicActionTiming.l3NamedActionBands());
+        return binding(pack, viewTimesModel, ClassicActionTiming.l3NamedActionBands(), true);
     }
 
     // This factory is not readiness evidence. Only publish a binding after actual
     // model, texture, action and playback qualification of this exact export.
     static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
             List<ClassicActionTiming.Band> bands) {
+        return binding(pack, viewTimesModel, bands, false);
+    }
+
+    private static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
+            List<ClassicActionTiming.Band> bands, boolean l3Shake) {
         if (viewTimesModel.length != 16) throw new IllegalArgumentException("Missing transform");
         float[] matrix = viewTimesModel.clone();
         for (float value : matrix) {
@@ -66,6 +71,7 @@ final class ClassicGles implements ClassicSurface.Model {
         return new ClassicReadiness.Prepared() {
             @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
             @Override public ClassicVoiceProfile voiceProfile() { return pack.profile; }
+            @Override public boolean l3Shake() { return l3Shake; }
 
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {

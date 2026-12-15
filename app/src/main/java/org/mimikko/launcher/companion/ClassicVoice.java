@@ -24,11 +24,11 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private volatile Request current;
 
     private static final class Request {
-        final boolean touch;
+        final ClassicPerformer.VoiceSource source;
         final BooleanSupplier window;
 
-        Request(boolean touch, BooleanSupplier window) {
-            this.touch = touch;
+        Request(ClassicPerformer.VoiceSource source, BooleanSupplier window) {
+            this.source = source;
             this.window = window;
         }
     }
@@ -49,16 +49,19 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         if (request != null && !allowed(request)) stop();
     }
 
-    @Override public void play(String key, long start, int duration, boolean touch,
+    @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
             BooleanSupplier currentWindow) {
-        Request request = new Request(touch, currentWindow);
+        Request request = new Request(source, currentWindow);
         current = request;
         worker.post(() -> open(request, key, start, duration));
     }
 
     private boolean allowed(Request request) {
         return current == request && request.window.getAsBoolean() && !CompanionVoiceControls.muted(settings)
-                && (!request.touch || CompanionVoiceControls.touchEnabled(settings));
+                && (request.source != ClassicPerformer.VoiceSource.TOUCH
+                        || CompanionVoiceControls.touchEnabled(settings))
+                && (request.source != ClassicPerformer.VoiceSource.SHAKE
+                        || CompanionVoiceControls.shakeEnabled(settings));
     }
 
     private void open(Request request, String key, long start, int duration) {

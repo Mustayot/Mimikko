@@ -25,12 +25,14 @@ final class ClassicHomePlayback {
     private final HomeCompanion home;
     private final ClassicPerformer performer;
     private final PreparedSurface surface;
+    private final ClassicShakeInput shake;
     final View view;
     final ClassicSession session;
 
     // The caller keeps surface ownership on failure. Successful construction transfers it to session.
     static ClassicHomePlayback create(HomeCompanion home, PreparedSurface surface,
-            List<ClassicActionTiming.Band> schedule, Consumer<BooleanSupplier> presented, Runnable released) {
+            List<ClassicActionTiming.Band> schedule, boolean l3Shake,
+            Consumer<BooleanSupplier> presented, Runnable released) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI only");
         ClassicPack pack = surface.pack();
         View view = surface.view();
@@ -50,9 +52,10 @@ final class ClassicHomePlayback {
         try {
             ClassicPerformer performer = new ClassicPerformer(pack.actions, timing, clock,
                     LocalTime::now, () -> home.canDispatchClassic(view), home::isMuted,
-                    () -> CompanionVoiceControls.touchEnabled(settings), surface, voice);
+                    () -> CompanionVoiceControls.touchEnabled(settings),
+                    () -> CompanionVoiceControls.shakeEnabled(settings), surface, voice);
             ClassicSession session = new ClassicSession(performer, clock, released);
-            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, l3Shake);
             performer.bind(session);
             performer.onWindowPresented(presented);
             surface.bind(playback);
@@ -64,12 +67,13 @@ final class ClassicHomePlayback {
     }
 
     private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, PreparedSurface surface,
-            View view, ClassicSession session) {
+            View view, ClassicSession session, boolean l3Shake) {
         this.home = home;
         this.performer = performer;
         this.surface = surface;
         this.view = view;
         this.session = session;
+        shake = l3Shake ? new ClassicShakeInput(home.getContext(), view) : null;
     }
 
     void holdPresentation() { surface.holdPresentation(); }
@@ -86,6 +90,16 @@ final class ClassicHomePlayback {
     void refreshPresentation() { performer.refreshPresentation(); }
 
     void voicePolicyChanged() { performer.voicePolicyChanged(); }
+
+    boolean usesL3Shake() { return shake != null; }
+
+    void shakeFrame(BooleanSupplier window) {
+        if (shake != null) {
+            shake.frame(() -> window.getAsBoolean() && performer.canDispatch(), performer::shake);
+        }
+    }
+
+    void stopShake() { if (shake != null) shake.stop(); }
 
     void hold() { if (touchable()) home.editPage(); }
 }

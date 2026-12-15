@@ -24,5 +24,9 @@ final class ClassicHomePlayback {
         return performer.hit(input);
     }
 
+    void shakeFrame(BooleanSupplier window) {} // This smoke never registers real Android sensors.
+
+    void stopShake() {}
+
     void hold() {}
 }

@@ -26,15 +26,16 @@ public final class ClassicPerformerTest {
     private BooleanSupplier voiceWindow;
     private boolean muted;
     private boolean touch = true;
+    private boolean shakeVoice = true;
     private boolean failBody;
     private LocalTime local = LocalTime.NOON;
     private final ClassicPerformer performer = new ClassicPerformer(
             new ClassicActions(Arrays.asList(row("idle", 1), row("tap_face", 3),
-                    row("tap_face_day", 4), row("sleeping", 1), row("awake", 5),
+                    row("tap_face_day", 4), row("shake", 6), row("sleeping", 1), row("awake", 5),
                     row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
             new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
                     LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
-            clock, () -> local, () -> presentable, () -> muted, () -> touch, new Scene(), new Speech());
+            clock, () -> local, () -> presentable, () -> muted, () -> touch, () -> shakeVoice, new Scene(), new Speech());
     private final ClassicSession session = new ClassicSession(performer, clock,
             () -> calls.add("detached"));
 
@@ -224,7 +225,7 @@ public final class ClassicPerformerTest {
                         row("flick_bell_morning", 7), row("sleeping_latenight", 1),
                         row("awake", 5)), "s", "zh", 1, "", new Random(1)),
                 new ClassicActionTiming(ClassicActionTiming.l3NamedActionBands()),
-                clock, () -> local, () -> presentable, () -> muted, () -> touch, new Scene(), new Speech());
+                clock, () -> local, () -> presentable, () -> muted, () -> touch, () -> shakeVoice, new Scene(), new Speech());
         ClassicSession owner = new ClassicSession(original, clock, () -> {});
         original.bind(owner);
         owner.resume();
@@ -269,6 +270,38 @@ public final class ClassicPerformerTest {
         touch = true;
         assertTrue(original.hit(tap));
         assertTrue(calls.stream().anyMatch(line -> line.startsWith("awake:")));
+    }
+
+    @Test public void shakeVoiceHasItsOwnPolicyAndKeepsTheOriginalActionClock() {
+        assertFalse(performer.shake());
+        resumeVisible();
+        touch = false;
+        assertTrue(performer.shake());
+        expect("resume", "stop", "shake:10:100", "l-shake:10", "b-shake:2000:70:10");
+        Runnable pending = clock.task;
+        assertFalse(performer.shake()); // No second admission before the duration deadline.
+        assertSame(pending, clock.task);
+        shakeVoice = false;
+        performer.voicePolicyChanged();
+        expect("stop");
+        screen.lost();
+        shakeVoice = true;
+        screen.present(displayed, () -> true);
+        expect("stop"); // Neither recreation nor toggling back restarts revoked speech.
+        clock.now = 113;
+        shakeVoice = false;
+        assertTrue(performer.shake());
+        expect("stop", "l-shake:113", "b-shake:2000:70:113"); // Voice off, motion and lip intact.
+        session.pause();
+        assertFalse(performer.shake());
+    }
+
+    @Test public void nighttimeShakeRoutesToSleepingIdleNotWake() {
+        local = LocalTime.of(23, 30);
+        resumeVisible();
+        shakeVoice = false;
+        assertTrue(performer.shake());
+        expect("resume", "stop", "l-sleep_idle:10", "b-sleep_idle:2000:70:10");
     }
 
     private void resumeVisible() {
@@ -321,7 +354,7 @@ public final class ClassicPerformerTest {
     }
 
     private final class Speech implements ClassicPerformer.Speaker {
-        @Override public void play(String key, long start, int duration, boolean touchOnly,
+        @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
                 BooleanSupplier currentWindow) {
             voiceWindow = currentWindow;
             calls.add(key + ":" + start + ":" + duration);

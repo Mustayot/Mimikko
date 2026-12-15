@@ -119,6 +119,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void stop() {
         cancelGesture();
+        if (playback != null) playback.stopShake();
         if (target != null) Graphics.LOOP.stop(target);
     }
 
@@ -179,7 +180,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return false;
     }
 
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+        if (surface == texture && target != null && playback != null) playback.shakeFrame(target.lease());
+    }
 
     private void cancelGesture() {
         removeCallbacks(hold);

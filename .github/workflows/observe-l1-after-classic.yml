@@ -1,0 +1,40 @@
+name: L1 guide observation after Classic
+
+on:
+  push:
+    branches: [observe/40-l1-after-classic]
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/observe/40-l1-after-classic' && github.event.before == '8d964c4e0df196db53917216f06828f3b058baf2' && github.event.after == github.sha
+    name: Continue the isolated official first run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout: |
+            tests/parity
+            tools/verification
+            upstream
+      - name: Record only redacted status from the existing isolated original run
+        run: |
+          ulimit -c 0
+          umask 077
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          printf 'L1 observation SHA: %s\n' "$GITHUB_SHA"
+          log="$RUNNER_TEMP/l1-continuation-private.log"
+          status=0
+          bash tests/parity/replay.sh observe-first-run > "$log" 2>&1 || status=$?
+          grep -Ex 'Preparing Android SDK|Enabling KVM|Starting isolated official pass|Waiting for isolated boot|Isolated boot completed|Disabling guest radios|Installing single track|Replaying l1 step [0-3] \((icon|back|cold)\)|Captured\. No additional fixed trace configured\.|L1 OBSERVED (same-profile-classic-continuation|welcome|agreement|agreement-consent-(explicit-signal|onward-unconfirmed)|original-fallback-home|warm-icon-(agreement|welcome))|L1 BLOCKED (classic-record-or-profile|welcome-control|agreement-observation|normal-home-fallback|warm-icon-reentry|original-agreement-consent)|L1 original first-run-to-M56 NOT ESTABLISHED|BLOCKED emulator boot deadline; timed-out ADB probes: [0-9]+|BLOCKED emulator exited before boot|BLOCKED isolated ADB server startup failed|Isolated ADB profile phase: [a-z_-]+|BLOCKED isolated ADB operation failed \(exit [0-9]+\)|BLOCKED guest radios or routes before (unroot|install) \(offline-check=[a-z0-9_-]+\)|BLOCKED adb (root|unroot) transition' "$log" || true
+          if ! grep -Eq '^L1 BLOCKED [a-z-]+$' "$log"; then
+            printf 'L1 BLOCKED standard-isolated-capture\n'
+            printf 'L1 original first-run-to-M56 NOT ESTABLISHED\n'
+          fi
+          if [[ "$status" = 0 ]]; then exit 2; fi
+          exit "$status"

@@ -18,11 +18,11 @@ replay() {
     sudo unshare --net bash -eu -c '
         ip link set lo up
         test "$(ip -o link show | wc -l)" = 1
-        exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" "$5" "$6"
-    ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$1" "$2"
+        exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" "$5" "$6" "${7:-}"
+    ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$1" "$2" "${3:-}"
 }
 
-if [[ "$1" == reference ]]; then
+if [[ "$1" == reference || "$1" == observe-first-run ]]; then
     mkdir -m 700 "$work"
     python3 -m pip install --only-binary=:all: Pillow==12.3.0
     echo "Preparing Android SDK"
@@ -34,7 +34,11 @@ if [[ "$1" == reference ]]; then
     fi
     echo "Enabling KVM"
     sudo chown "$(id -un)" /dev/kvm
-    replay official upstream/official-2.7.6.apk
+    if [[ "$1" == observe-first-run ]]; then
+        replay official upstream/official-2.7.6.apk observe-first-run
+    else
+        replay official upstream/official-2.7.6.apk
+    fi
     exit
 fi
 

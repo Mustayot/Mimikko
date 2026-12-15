@@ -237,3 +237,10 @@ if [[ "$name" == companion-fixture ]]; then
 fi
 python3 -B tools/verification/classic_parity.py capture "$track" "${args[@]}" \
     --serial "$ANDROID_SERIAL" --isolated --out "$work/$name"
+
+# Validation-branch-only continuation: reached only after stock Classic succeeds
+# on the installed original. Keep this emulator and its isolated transport alive.
+if [[ "$name" == official && "${4:-}" == observe-first-run ]]; then
+    python3 -B tools/verification/l1_guide_continuation.py --serial "$ANDROID_SERIAL" \
+        --classic-record "$work/official/record.json" --isolated
+fi

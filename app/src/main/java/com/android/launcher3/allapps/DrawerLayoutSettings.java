@@ -1,10 +1,14 @@
 package com.android.launcher3.allapps;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.widget.Button;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
+import com.android.launcher3.LayoutPreference;
 import com.android.launcher3.R;
 import com.android.launcher3.Utilities;
 
@@ -17,8 +21,10 @@ public final class DrawerLayoutSettings {
                 .getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
     }
 
-    public static void bind(Button row) {
-        Context context = row.getContext();
+    public static void addRow(Activity context, LinearLayout body) {
+        View row = context.getLayoutInflater().inflate(R.layout.drawer_grid_row, body, false);
+        LayoutPreference.markAction(row);
+        body.addView(row);
         update(row, columns(context));
         row.setOnClickListener(view -> {
             SharedPreferences prefs = Utilities.getPrefs(context);
@@ -40,7 +46,10 @@ public final class DrawerLayoutSettings {
         });
     }
 
-    private static void update(Button row, int columns) {
-        row.setText(row.getContext().getString(R.string.drawer_columns_summary, columns));
+    private static void update(View row, int columns) {
+        TextView title = row.findViewById(R.id.drawer_grid_label);
+        TextView current = row.findViewById(R.id.drawer_grid_value);
+        current.setText(String.valueOf(columns));
+        LayoutPreference.describe(row, title.getText(), current.getText());
     }
 }

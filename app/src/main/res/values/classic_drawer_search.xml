@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="local_drawer_search_art">false</bool>
+    <item type="drawable" name="classic_drawer_search_mark">@android:color/transparent</item>
+    <string name="classic_drawer_search_hint">Search apps</string>
+</resources>

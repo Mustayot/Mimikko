@@ -77,8 +77,17 @@ successful instrumentation completion, not just the ADB exit code. It asserts:
    model release callback; it does not independently inspect EGL context or
    window destruction after the callback.
 
-**Evidence boundary:** an earlier revision compiled against the Android 35 jar
-and packaged with the SDK 35.0.0 tools. It generated and decoded mono 44.1 kHz
-Vorbis of 0.400 s on the host. Device installation and execution are
-**NOT_RUN**. A later MediaPlayer callback would establish decoder/playback
-progression, not acoustic recording, an original voice match or 2.7.6 parity.
+**Evidence boundary:** the fixture compiled against the Android 35 jar and its
+APK was built and signature-verified with SDK 35.0.0 tools. The packaged
+0.400 s, mono 44.1 kHz Vorbis tone decoded on the host. Four host tests, using
+only a temporary fake ADB executable, cover refusal before device operations,
+existing/uncertain package lookup, failed/uncertain install and contradictory
+instrumentation output:
+
+```sh
+python3 -B -m unittest discover -s experiments/classic-runtime/device-smoke -p test_device_runner.py -v
+```
+
+Real device installation and execution are **NOT_RUN**. A later MediaPlayer
+callback would establish decoder/playback progression, not acoustic recording,
+an original voice match or 2.7.6 parity.

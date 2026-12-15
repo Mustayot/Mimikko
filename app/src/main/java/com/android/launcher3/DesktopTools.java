@@ -13,6 +13,7 @@ import android.os.Handler;
 import android.provider.Settings;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,6 +33,7 @@ public final class DesktopTools extends Activity {
     private static final String DRAWER_LAYOUT = "drawer_layout";
     private static final String SCROLL_EFFECTS = "scroll_effects";
     private static final String DESKTOP_SIZING = "desktop_sizing";
+    private static final String QUICK_MENU = "quick_menu";
     private static final String ABOUT = "launcher_about";
     // Save request codes are the selected section mask. The open request is disjoint.
     private static final int LOAD = 10;
@@ -49,9 +51,12 @@ public final class DesktopTools extends Activity {
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
     private boolean working;
+    private HomeMenuSettings quickMenu;
 
     public static void open(Context context) {
-        context.startActivity(new Intent(context, DesktopTools.class));
+        Intent intent = new Intent(context, DesktopTools.class);
+        WorkspaceMenu.attachPreview(context, intent);
+        context.startActivity(intent);
     }
 
     @Override protected void onCreate(Bundle saved) {
@@ -61,7 +66,6 @@ public final class DesktopTools extends Activity {
             return;
         }
         if (saved != null) pending = saved.getInt(PICKER);
-        ScrollView scroll = new ScrollView(this);
         // Old save picker states contained section masks. NewBackupForm owns creation now.
         if (pending != LOAD && pending != DOCK_ART) pending = 0;
         if (getIntent().getBooleanExtra(NEW_BACKUP, false)) {
@@ -70,6 +74,19 @@ public final class DesktopTools extends Activity {
                     ? (NewBackupForm.ExportJob) retained : null);
             return;
         }
+        if (!getIntent().getBooleanExtra(LOCAL_TOOLS, false)
+                && !getIntent().getBooleanExtra(SNAPSHOT_PANEL, false)) {
+            setContentView(R.layout.launcher_settings_shell);
+            ImageButton back = findViewById(R.id.launcher_settings_back);
+            if (getResources().getBoolean(R.bool.launcher_settings_original_art)) {
+                back.setImageResource(R.drawable.launcher_settings_up);
+            }
+            back.setOnClickListener(view -> finish());
+            body = findViewById(R.id.launcher_settings_content);
+            render();
+            return;
+        }
+        ScrollView scroll = new ScrollView(this);
         scroll.setId(R.id.launcher_settings_scroll_area);
         scroll.setFitsSystemWindows(true);
         body = new LinearLayout(this);
@@ -88,13 +105,31 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onStart() {
         super.onStart();
+        if (getIntent().getBooleanExtra(QUICK_MENU, false) && body != null) bindQuickMenu();
         if (newBackup != null) newBackup.start();
         if (backupShelf != null) backupShelf.refresh();
     }
 
     @Override protected void onStop() {
+        if (quickMenu != null) {
+            quickMenu.stop();
+            body.removeAllViews();
+            quickMenu = null;
+        }
         if (newBackup != null) newBackup.stop();
         super.onStop();
+    }
+
+    void refreshQuickMenu() {
+        if (quickMenu == null || isFinishing() || isDestroyed()) return;
+        quickMenu.stop();
+        body.removeAllViews();
+        bindQuickMenu();
+    }
+
+    private void bindQuickMenu() {
+        quickMenu = WorkspaceMenu.settingsFor(this);
+        body.addView(quickMenu.controls(true));
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
@@ -117,22 +152,31 @@ public final class DesktopTools extends Activity {
 
     private void render() {
         body.removeAllViews();
-        applyBackground();
-        TextView heading = new TextView(this);
+
         boolean drawer = getIntent().getBooleanExtra(DRAWER_LAYOUT, false);
         boolean effects = getIntent().getBooleanExtra(SCROLL_EFFECTS, false);
         boolean sizing = getIntent().getBooleanExtra(DESKTOP_SIZING, false);
         boolean localTools = getIntent().getBooleanExtra(LOCAL_TOOLS, false);
         boolean snapshotPanel = getIntent().getBooleanExtra(SNAPSHOT_PANEL, false);
-        heading.setText(drawer ? R.string.drawer_layout_title
+        boolean quick = getIntent().getBooleanExtra(QUICK_MENU, false);
+        TextView heading;
+        if (localTools || snapshotPanel) {
+            applyBackground();
+            heading = new TextView(this);
+            heading.setTextSize(26);
+            heading.setTextColor(0xff45243d);
+            body.addView(heading);
+        } else {
+            heading = findViewById(R.id.launcher_settings_heading);
+        }
+        heading.setText(quick ? R.string.home_menu_settings_title
+                : drawer ? R.string.drawer_layout_title
                 : effects ? R.string.scroll_settings
                 : sizing ? R.string.desktop_sizing_title
                 : snapshotPanel ? R.string.launcher_settings_backups
                 : localTools ? R.string.desktop_tools : R.string.launcher_settings_title);
         LauncherSettingsMenu.markHeading(heading);
-        heading.setTextSize(26);
-        heading.setTextColor(0xff45243d);
-        body.addView(heading);
+        if (quick) return; // Rebind the live preview on each start.
         if (drawer) {
             Button drawerLayout = new Button(this);
             DrawerLayoutSettings.bind(drawerLayout);
@@ -200,7 +244,9 @@ public final class DesktopTools extends Activity {
                 openPanel(SCROLL_EFFECTS);
                 break;
             case SHORTCUTS:
-                HomeMenuSettings.open(this, () -> {});
+                Intent settings = new Intent(this, DesktopTools.class).putExtra(QUICK_MENU, true);
+                WorkspaceMenu.copyPreview(getIntent(), settings);
+                startActivity(settings);
                 break;
             case DEFAULT_HOME:
                 openSystem(new Intent(Settings.ACTION_HOME_SETTINGS));

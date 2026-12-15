@@ -24,6 +24,20 @@ public class LauncherSettingsMenuTest {
         assertEquals(0, FOOTER.title);
     }
 
+    @Test public void originalRowsHaveDistinctSummariesAndArtworkButTheLocalFooterDoesNot() {
+        Set<Integer> summaries = new HashSet<>();
+        Set<Integer> icons = new HashSet<>();
+        for (LauncherSettingsMenu.Action action : LauncherSettingsMenu.Action.values()) {
+            if (action == TOOLS) continue;
+            assertNotEquals(0, action.summary);
+            assertNotEquals(0, action.icon);
+            assertTrue(summaries.add(action.summary));
+            assertTrue(icons.add(action.icon));
+        }
+        assertEquals(0, TOOLS.summary);
+        assertEquals(0, TOOLS.icon);
+    }
+
     @Test public void everyFocusableDestinationHasDistinctStableIdAndANamedLabel() {
         Set<Integer> ids = new HashSet<>();
         for (LauncherSettingsMenu.Action action : LauncherSettingsMenu.Action.values()) {

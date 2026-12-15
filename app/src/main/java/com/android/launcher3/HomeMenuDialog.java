@@ -98,7 +98,8 @@ final class HomeMenuDialog extends AlertDialog {
             version = selected;
             setTitle(home.getString(R.string.home_menu_title, home.getString(version.label)));
             grid.setNumColumns(version.columns);
-            entries = new Entries(version == HomeMenuVersion.SHORTCUT, labels, () -> pinned);
+            entries = new Entries(oldApps, shortcuts, version == HomeMenuVersion.SHORTCUT,
+                    labels, () -> pinned);
             grid.setAdapter(entries);
         } else if (entries.labels != labels) {
             entries.labels = labels;
@@ -148,7 +149,8 @@ final class HomeMenuDialog extends AlertDialog {
         getButton(BUTTON_NEUTRAL).setOnClickListener(v -> {
             stopWaitingForLayout();
             tiles.cancel();
-            settings = HomeMenuSettings.open(home, this::bind, this::previewRows);
+            settings = HomeMenuSettings.open(home, this::bind,
+                    selected -> previewRows(selected, prefs.showsLabels(), oldApps, shortcuts));
         });
     }
 
@@ -220,18 +222,24 @@ final class HomeMenuDialog extends AlertDialog {
         return super.dispatchTouchEvent(event);
     }
 
-    private BaseAdapter previewRows(HomeMenuVersion selected) {
+    static BaseAdapter previewRows(HomeMenuVersion selected, boolean labels,
+            List<AppInfo> oldApps, HomeShortcutPool shortcuts) {
         boolean shortcut = selected == HomeMenuVersion.SHORTCUT;
         List<Item<AppInfo>> snapshot = shortcut ? shortcuts.pinned() : Collections.emptyList();
-        return new Entries(shortcut, prefs.showsLabels(), () -> snapshot);
+        return new Entries(oldApps, shortcuts, shortcut, labels, () -> snapshot);
     }
 
-    private final class Entries extends BaseAdapter {
+    private static final class Entries extends BaseAdapter {
+        private final List<AppInfo> oldApps;
+        private final HomeShortcutPool shortcuts;
         private final boolean shortcut;
         private final Supplier<List<Item<AppInfo>>> rows;
         private boolean labels;
 
-        Entries(boolean shortcut, boolean labels, Supplier<List<Item<AppInfo>>> rows) {
+        Entries(List<AppInfo> oldApps, HomeShortcutPool shortcuts, boolean shortcut,
+                boolean labels, Supplier<List<Item<AppInfo>>> rows) {
+            this.oldApps = oldApps;
+            this.shortcuts = shortcuts;
             this.shortcut = shortcut;
             this.labels = labels;
             this.rows = rows;
@@ -242,8 +250,8 @@ final class HomeMenuDialog extends AlertDialog {
         @Override public long getItemId(int index) { return index; }
 
         @Override public View getView(int index, View recycled, ViewGroup parent) {
-            TextView text = recycled == null ? new TextView(getContext()) : (TextView) recycled;
-            int gap = Math.round(8 * home.getResources().getDisplayMetrics().density);
+            TextView text = recycled == null ? new TextView(parent.getContext()) : (TextView) recycled;
+            int gap = Math.round(8 * text.getResources().getDisplayMetrics().density);
             text.setGravity(shortcut ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
             text.setPadding(gap, gap, gap, gap);
             text.setMinHeight(6 * gap);
@@ -258,8 +266,8 @@ final class HomeMenuDialog extends AlertDialog {
                 AppInfo app = oldApps.get(index);
                 text.setText(labels ? app.title : null);
                 text.setContentDescription(app.contentDescription == null ? app.title : app.contentDescription);
-                icon = app.iconBitmap != null ? new BitmapDrawable(home.getResources(), app.iconBitmap)
-                        : getContext().getDrawable(android.R.drawable.sym_def_app_icon);
+                icon = app.iconBitmap != null ? new BitmapDrawable(text.getResources(), app.iconBitmap)
+                        : text.getContext().getDrawable(android.R.drawable.sym_def_app_icon);
             }
             if (icon != null) icon.setBounds(0, 0, gap * 5, gap * 5);
             text.setCompoundDrawablesRelative(shortcut ? null : icon, shortcut ? icon : null, null, null);

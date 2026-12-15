@@ -1,0 +1,58 @@
+// Private, explicitly requested offline debug comparison only. Never an input to main/release.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def start = gradle.startParameter
+if (start.projectProperties['localSettingsArt'] != 'true' ||
+        start.taskNames != [':app:assembleDebug'] || !start.offline || start.buildCacheEnabled ||
+        start.configurationCacheRequested || System.getenv('CI') != null ||
+        System.getenv('GITHUB_ACTIONS') != null) {
+    throw new GradleException('Local settings art requires the isolated offline debug command.')
+}
+
+// Reviewed L3 vector XMLs only. A missing, altered or redirected source fails the opt-in build.
+def approved = [
+        d1: '4b9a6796caf5bf691f6d6e2fc6bed0eb9fa3dffdee4f29a0734fd25263b414f4',
+        ic_launcher_setting_about_28dp: 'd4d253ddde0511410cd201fbbf4cd0f62dc407b588b0c86e70a078b183ba805d',
+        ic_launcher_setting_application_info_28dp: '4a13df7ef475bba92ee49b73a0cedcba1b9b77533d074f811582c601cca8fd56',
+        ic_launcher_setting_backup_28dp: '27fbeebeb880910c1c4fbc392d58a614772648b1625994f790a3db9a9e34ee77',
+        ic_launcher_setting_default_desktop_28dp: '08718e1d16ce99a8852482bf5bb09a7dd2fe3925023a005c0d2b410561ffde5d',
+        ic_launcher_setting_drawer_icon_28dp: '1d6da3d59f5838b372bd2214c47a8541532e9d45cc6432241c85b6e87b84cf35',
+        ic_launcher_setting_drawer_layout_28dp: '00ec64aa5fcecdf8232e25710319127ea5c1568b2733a00dcd172eb8c378cb0a',
+        ic_launcher_setting_icon_cache_28dp: '63a1b933af41347d04bafdf415aef931ad539f87b8e275c06b0ab6378e21183f',
+        ic_launcher_setting_icon_layout_28dp: 'd32b1f1e6531a1a9a02f5dc40c3a538716bc3cb8fa180caee5257ec4bc5a2cd9',
+        ic_launcher_setting_icon_pack_28dp: 'a1cf7dad77f92628c9f37545676db8ed9714d1d9f1fcc82118d555ebaa0a5eea',
+        ic_launcher_setting_quick_menu_28dp: 'be62e54d2216c8e10947ad8f36fac4cde92c39ab0bd0c41d207e3b7bf750bbd9',
+        ic_launcher_setting_slide_effect_28dp: 'b0df0ad8d1a92c309df90be481db6d891bdaf804463a49f60db606db946d4940',
+]
+def source = rootProject.file('archived/decoded/res/drawable')
+def verified = [:]
+approved.each { name, digest ->
+    def input = new File(source, name + '.xml')
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 8192) {
+        throw new GradleException('Original launcher setting vector unavailable: ' + name)
+    }
+    byte[] data = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() != digest) {
+        throw new GradleException('Unexpected original launcher setting vector: ' + name)
+    }
+    verified[name] = data
+}
+
+// Never write to app/src, the standard APK directory or a shared resource cache.
+def localBuild = rootProject.file('build/private-settings-preview')
+layout.buildDirectory.set(localBuild)
+def parent = new File(localBuild, 'local-inputs')
+Files.createDirectories(parent.toPath())
+def res = Files.createTempDirectory(parent.toPath(), 'res-').toFile()
+def drawables = new File(res, 'drawable')
+def values = new File(res, 'values')
+drawables.mkdir()
+values.mkdir()
+verified.each { name, data ->
+    def symbol = name == 'd1' ? 'launcher_settings_up' : name
+    new File(drawables, symbol + '.xml').bytes = data
+}
+new File(values, 'settings.xml').text =
+        '<resources><bool name="launcher_settings_original_art">true</bool></resources>'
+android.sourceSets.debug.res.srcDir(res)

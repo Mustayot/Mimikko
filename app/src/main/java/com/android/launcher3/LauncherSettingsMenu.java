@@ -2,8 +2,11 @@ package com.android.launcher3;
 
 import android.content.Context;
 import android.os.Build;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -27,24 +30,39 @@ final class LauncherSettingsMenu {
     }
 
     enum Action {
-        ICON_PACK(Section.HOME, R.id.launcher_settings_icon_pack, R.string.launcher_icon_pack),
-        ICON_CACHE(Section.HOME, R.id.launcher_settings_icon_cache, R.string.launcher_icon_cache_clear),
-        ICONS(Section.HOME, R.id.launcher_settings_icons, R.string.launcher_settings_icons),
-        DOCK(Section.HOME, R.id.launcher_settings_dock, R.string.dock_icon_label),
-        DRAWER(Section.HOME, R.id.launcher_settings_drawer, R.string.launcher_settings_drawer),
-        SCROLL(Section.HOME, R.id.launcher_settings_scroll, R.string.launcher_settings_scroll),
-        SHORTCUTS(Section.HOME, R.id.launcher_settings_shortcuts, R.string.launcher_settings_shortcuts),
-        DEFAULT_HOME(Section.SYSTEM, R.id.launcher_settings_default_home, R.string.launcher_settings_default_home),
-        BACKUPS(Section.SYSTEM, R.id.launcher_settings_backups, R.string.launcher_settings_backups),
-        APP_INFO(Section.APP, R.id.launcher_settings_app_info, R.string.launcher_settings_app_info),
-        ABOUT(Section.APP, R.id.launcher_settings_about, R.string.launcher_about_title),
-        TOOLS(Section.FOOTER, R.id.launcher_settings_tools, R.string.desktop_tools);
+        ICON_PACK(Section.HOME, R.id.launcher_settings_icon_pack, R.string.launcher_icon_pack,
+                R.string.launcher_summary_icon_pack, R.drawable.ic_launcher_setting_icon_pack_28dp),
+        ICON_CACHE(Section.HOME, R.id.launcher_settings_icon_cache, R.string.launcher_icon_cache_clear,
+                R.string.launcher_summary_icon_cache, R.drawable.ic_launcher_setting_icon_cache_28dp),
+        ICONS(Section.HOME, R.id.launcher_settings_icons, R.string.launcher_settings_icons,
+                R.string.launcher_summary_icon_layout, R.drawable.ic_launcher_setting_icon_layout_28dp),
+        DOCK(Section.HOME, R.id.launcher_settings_dock, R.string.dock_icon_label,
+                R.string.launcher_summary_drawer_icon, R.drawable.ic_launcher_setting_drawer_icon_28dp),
+        DRAWER(Section.HOME, R.id.launcher_settings_drawer, R.string.launcher_settings_drawer,
+                R.string.launcher_summary_drawer_layout, R.drawable.ic_launcher_setting_drawer_layout_28dp),
+        SCROLL(Section.HOME, R.id.launcher_settings_scroll, R.string.launcher_settings_scroll,
+                R.string.launcher_summary_slide_effect, R.drawable.ic_launcher_setting_slide_effect_28dp),
+        SHORTCUTS(Section.HOME, R.id.launcher_settings_shortcuts, R.string.launcher_settings_shortcuts,
+                R.string.launcher_summary_quick_menu, R.drawable.ic_launcher_setting_quick_menu_28dp),
+        DEFAULT_HOME(Section.SYSTEM, R.id.launcher_settings_default_home, R.string.launcher_settings_default_home,
+                R.string.launcher_summary_default_desktop, R.drawable.ic_launcher_setting_default_desktop_28dp),
+        BACKUPS(Section.SYSTEM, R.id.launcher_settings_backups, R.string.launcher_settings_backups,
+                R.string.launcher_summary_backup, R.drawable.ic_launcher_setting_backup_28dp),
+        APP_INFO(Section.APP, R.id.launcher_settings_app_info, R.string.launcher_settings_app_info,
+                R.string.launcher_summary_application_info, R.drawable.ic_launcher_setting_application_info_28dp),
+        ABOUT(Section.APP, R.id.launcher_settings_about, R.string.launcher_about_title,
+                R.string.launcher_summary_about, R.drawable.ic_launcher_setting_about_28dp),
+        TOOLS(Section.FOOTER, R.id.launcher_settings_tools, R.string.desktop_tools, 0, 0);
 
         final Section section;
         final int viewId;
         final int label;
+        final int summary;
+        final int icon;
 
-        Action(Section section, int viewId, int label) {
+        Action(Section section, int viewId, int label, int summary, int icon) {
+            this.summary = summary;
+            this.icon = icon;
             this.section = section;
             this.viewId = viewId;
             this.label = label;
@@ -62,31 +80,53 @@ final class LauncherSettingsMenu {
     }
 
     static void bind(Context context, LinearLayout body, Consumer<Action> open) {
-        float density = context.getResources().getDisplayMetrics().density;
+        LayoutInflater inflater = LayoutInflater.from(context);
+        boolean originalArt = context.getResources().getBoolean(R.bool.launcher_settings_original_art);
         for (Section section : Section.values()) {
             if (section.title != 0) {
-                TextView heading = new TextView(context);
+                TextView heading = (TextView) inflater.inflate(R.layout.launcher_settings_category, body, false);
                 heading.setText(section.title);
-                heading.setTextColor(0xff45243d);
-                heading.setTextSize(16);
-                heading.setPaddingRelative(0, Math.round(20 * density), 0, Math.round(4 * density));
                 markHeading(heading);
-                body.addView(heading);
+                add(body, heading, section != Section.HOME);
             }
             for (Action action : actionsIn(section)) {
-                Button row = new Button(context);
+                View row = inflater.inflate(R.layout.launcher_setting_row, body, false);
                 row.setId(action.viewId);
-                row.setText(action.label);
-                row.setAllCaps(false);
-                row.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
-                row.setMinimumHeight(Math.round(48 * density));
-                row.setFocusable(true);
+                TextView title = row.findViewById(R.id.launcher_setting_title);
+                TextView summary = row.findViewById(R.id.launcher_setting_summary);
+                title.setText(action.label);
+                if (action.summary != 0) {
+                    summary.setText(action.summary);
+                    row.setContentDescription(title.getText() + "\n" + summary.getText());
+                } else {
+                    summary.setVisibility(View.GONE);
+                    row.setContentDescription(title.getText());
+                }
+                if (originalArt && action.icon != 0) {
+                    ImageView icon = row.findViewById(R.id.launcher_settings_icon);
+                    icon.setImageResource(action.icon);
+                    icon.setVisibility(View.VISIBLE);
+                }
+                row.setAccessibilityDelegate(BUTTON_ROLE);
                 row.setOnClickListener(view -> open.accept(action));
-                LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
-                if (section == Section.FOOTER) layout.topMargin = Math.round(16 * density);
-                body.addView(row, layout);
+                add(body, row, section == Section.FOOTER);
             }
         }
+    }
+
+    private static final View.AccessibilityDelegate BUTTON_ROLE = new View.AccessibilityDelegate() {
+        @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(view, info);
+            info.setClassName(Button.class.getName());
+        }
+    };
+
+    private static void add(LinearLayout body, View child, boolean space) {
+        if (space) {
+            LinearLayout.LayoutParams layout = (LinearLayout.LayoutParams) child.getLayoutParams();
+            layout.topMargin = Math.round(10 * body.getResources().getDisplayMetrics().density);
+        }
+        body.addView(child);
     }
 
     static void markHeading(TextView heading) {

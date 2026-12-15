@@ -35,7 +35,30 @@ closure. Javac 21 targeting Java 8 with the API 35 jar succeeded after repair.
 The test rejects a truncated input, loads a synthetic in-memory triangular mesh,
 samples two body channels and an independent lip queue on three frames, checks
 completion and records three indexed draws and texture release via a **GL10 proxy**.
-No real EGL context, pixels, Android audio or original character were tested.
+That Java-only test does not by itself establish pixel output or Android playback.
+
+## Offscreen pixel check
+
+On Linux with Mesa and an EGL surfaceless display, replay the synthetic GL10
+calls (including positions, UVs, culling, texture binding and index data) in
+a 64 × 64 RGBA pbuffer. The script supplies a one-pixel solid test texture,
+sets the viewport and projection, and checks color, alpha and coverage after
+each draw. The default asks for GLES1. The second command tests a different
+profile and will not silently substitute desktop GL for an unavailable GLES1
+context.
+
+```sh
+python3 experiments/classic-runtime/gles_smoke.py "$out/classes" "$sdk"
+python3 experiments/classic-runtime/gles_smoke.py "$out/classes" "$sdk" --desktop-compat
+```
+
+[verified, host software GL] This host reported EGL_BAD_ALLOC (0x3003) on
+GLES1 context creation. The explicit OpenGL 4.5 compatibility run used
+Mesa llvmpipe. The X curve moved the synthetic mesh edge through 60.8, 57.6
+and 54.4 units. Pixel readback showed 1,830, 1,653 and 1,485 opaque pixels,
+respectively, with the opposite corner transparent throughout. This exercises
+the actual rasterizer using the captured calls, **not** a direct Android GLES1
+session, original assets, Ogg decoding or device parity.
 
 The experiment repairs the missing packed switches in `def/buu.rf`, the missing
 end of draw walks in `jp/live2d/b`, the pivot walk in `def/bvb`, integer

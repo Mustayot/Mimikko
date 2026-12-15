@@ -139,7 +139,8 @@ $EXTERNAL
         final Resolver resolver = new Resolver();
         final ImageView preview = new ImageView(this);
         AlertDialog gallery;
-        int messages, cameras;
+        int messages, cameras, pickerCalls;
+        Intent pickerResult;
         boolean busy;
         void message(int label) { messages++; busy = false; }
         void captured(int result) { cameras++; }
@@ -149,6 +150,22 @@ $EXTERNAL
         void work(Job job) {
             busy = true;
             try { job.run(); } catch (IOException e) { message(R.string.tool_failed); }
+        }
+        // The grouped production picker/loader is exercised by PhotoReviewProbe.
+        // This spy supplies a deterministic single still to the preserved secure
+        // review helper so the dispatch, selection and copy assertions stay local.
+        void openPickerReview(Intent result) {
+            pickerCalls++;
+            pickerResult = result;
+            Uri source = selectedUri(result);
+            if (!DesktopTools.external(source)) throw new IllegalArgumentException();
+            work(() -> {
+                Bitmap image;
+                try (InputStream in = getContentResolver().openInputStream(source)) {
+                    image = decode(in);
+                }
+                review(image, source);
+            });
         }
         void choose(Intent intent) { start(intent, PICK); }
         void export(Intent intent) { start(intent, COPY); }
@@ -164,7 +181,11 @@ $STUDIO
         studio.choose(one);
         studio.result(CAMERA, one);
         check(studio.cameras == 0 && studio.resolver.reads == 0, "unowned callback consumed crop input");
+        check(studio.pickerCalls == 0, "unowned callback reached picker review");
         studio.result(PICK, one);
+        studio.result(PICK, one);
+        check(studio.pickerCalls == 1 && studio.pickerResult == one,
+                "owned PICK must forward the exact result once to review");
         check(studio.gallery != null && studio.session.shown() == null, "picker committed without preview");
         AlertDialog abandoned = studio.gallery;
         studio.gallery.cancel();

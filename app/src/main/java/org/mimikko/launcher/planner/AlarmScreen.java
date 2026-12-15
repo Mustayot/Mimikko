@@ -19,6 +19,7 @@ final class AlarmScreen {
     private static final Executor WORK = Executors.newSingleThreadExecutor();
     private final Activity owner;
     private final Planner journal;
+    private final Executor worker;
     private final AlarmTarget target;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final TextView type;
@@ -34,9 +35,14 @@ final class AlarmScreen {
     private Reminder entry;
 
     AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
+        this(owner, host, journal, target, WORK);
+    }
+
+    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target, Executor worker) {
         this.owner = owner;
         this.journal = journal;
         this.target = target;
+        this.worker = worker;
         View surface = owner.getLayoutInflater().inflate(R.layout.planner_alarm_alert, host, false);
         type = surface.findViewById(R.id.alarm_alert_type);
         label = surface.findViewById(R.id.alarm_alert_label);
@@ -53,6 +59,7 @@ final class AlarmScreen {
 
     void resume() {
         visible = true;
+        if (!resolved && !busy) showStatus(R.string.alarm_alert_checking);
         refresh();
     }
 
@@ -70,7 +77,7 @@ final class AlarmScreen {
             return;
         }
         final long generation = ++reads;
-        WORK.execute(() -> {
+        worker.execute(() -> {
             Reminder found = null;
             boolean failed = false;
             try {
@@ -127,7 +134,7 @@ final class AlarmScreen {
         busy = true;
         snooze.setEnabled(false);
         clear.setEnabled(false);
-        WORK.execute(() -> {
+        worker.execute(() -> {
             Planner.ActionResult result;
             try {
                 result = journal.act(target.id, target.version, action);

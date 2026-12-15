@@ -1,0 +1,234 @@
+package org.mimikko.launcher.planner;
+
+import android.app.Activity;
+import android.app.Application;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Handler;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+import com.android.launcher3.R;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executor;
+
+import static org.mimikko.launcher.planner.Reminder.State.*;
+
+final class Planner {
+$RESULT
+
+    final Application app = new Application();
+    final NotificationManager notifications = new NotificationManager();
+    static final String CHANNEL = "planner";
+    final List<Reminder> rows = new ArrayList<>();
+    int writes, clears;
+    boolean deny, failClose;
+
+    List<Reminder> entries() { return new ArrayList<>(rows); }
+    String[] key(Reminder item) { return new String[]{"" + item.id, "" + item.version}; }
+    void changed() { }
+    void removeNotice(Reminder item) { clears++; }
+
+    Planner getWritableDatabase() { return this; }
+    int update(String table, ContentValues row, String where, String[] ids) {
+        if (failClose) return 0;
+        if (!table.equals("entries") || !where.equals("id=? AND version=? AND alert_open=1")
+                || !Integer.valueOf(0).equals(row.get("alert_open"))) throw new AssertionError("clear must target one open alert");
+        for (int i = 0; i < rows.size(); i++) {
+            Reminder old = rows.get(i);
+            if (old.id == Long.parseLong(ids[0]) && old.version == Long.parseLong(ids[1]) && old.alertOpen) {
+                rows.set(i, new Reminder(old.id, old.version, old.kind, old.text, old.due,
+                        old.state, old.template, old.week, 0, false));
+                return 1;
+            }
+        }
+        return 0;
+    }
+    void write(Reminder prior, Reminder next) {
+        rows.set(rows.indexOf(prior), new Reminder(next.id, next.version, next.kind, next.text,
+                next.due, next.state == WAITING ? (deny ? BLOCKED : REQUESTED) : next.state,
+                next.template, next.week, next.snoozeUntil, next.alertOpen));
+        writes++;
+    }
+
+$PLANNER
+}
+
+final class PlannerActivity extends Activity {
+$INTENT
+}
+
+final class ReminderReceiver {
+    static final String COMMAND = "REMINDER_ACTION";
+}
+
+public final class PlannerAlarmProbe {
+    private static final String SAMPLE_TITLE = "synthetic private task";
+    private static int assertions;
+
+    private static void check(boolean value, String note) {
+        assertions++;
+        if (!value) throw new AssertionError(note);
+    }
+
+    private static Reminder alert(long id, long version, boolean weekly) {
+        return new Reminder(id, version, weekly ? Reminder.Kind.EVENT : Reminder.Kind.ALARM,
+                SAMPLE_TITLE, System.currentTimeMillis() + (weekly ? 86_400_000 : -100_000),
+                weekly ? REQUESTED : CONSUMED, weekly ? Roster.Template.BREAKFAST : null,
+                weekly ? Recurrence.EVERY_DAY : 0, 0, true);
+    }
+
+    private static final class Stage {
+        final Planner planner = new Planner();
+        final LinearLayout host = new LinearLayout();
+        final Activity activity = new Activity();
+        final ArrayDeque<Runnable> work = new ArrayDeque<>();
+        final AlarmScreen screen;
+
+        Stage(Reminder item) {
+            planner.rows.add(item);
+            Executor worker = task -> work.add(task);
+            screen = new AlarmScreen(activity, host, planner, new AlarmTarget(item.id, item.version), worker);
+        }
+
+        void drain() {
+            while (!work.isEmpty()) {
+                work.remove().run();
+                Handler.drain();
+            }
+        }
+
+        void tap(int id) { host.findViewById(id).tap(); }
+        TextView label(int id) { return host.findViewById(id); }
+        String text(int id) { return label(id).text; }
+    }
+
+    private static void notices() {
+        Application app = new Application();
+        Reminder first = alert(9, 1, false);
+        Reminder second = alert(9, 2, true);
+        Notification shown = ReminderNotices.due(app, "planner", first);
+        Notification next = ReminderNotices.due(app, "planner", second);
+        check(shown.activity.intent.action.equals(AlarmTarget.ACTION), "due tap bypassed alert surface");
+        check(shown.activity.intent.owner == PlannerActivity.class && shown.activity.kind.equals("activity"),
+                "alert must remain inside private Planner");
+        check(!shown.autoCancel && shown.delete.kind.equals("broadcast"), "tap or swipe ownership changed");
+        check(!shown.content.toString().contains(SAMPLE_TITLE)
+                && !shown.activity.intent.data.toString().contains(SAMPLE_TITLE), "journal text escaped into notification");
+        check(!shown.activity.intent.data.toString().equals(next.activity.intent.data.toString()),
+                "different generations share a content PendingIntent");
+        check(AlarmTarget.parse(next.activity.intent.data.toString()).find(
+                java.util.Arrays.asList(first, second)) == second, "new notification targets the wrong occurrence");
+        check(shown.actions.size() == 2 && shown.actions.get(0).intent.data.toString().endsWith("/CLEAR")
+                && shown.actions.get(1).intent.data.toString().endsWith("/SNOOZE"), "native actions changed");
+    }
+
+    private static void clearAndBack() {
+        Reminder week = alert(22, 5, true);
+        Stage opened = new Stage(week);
+        opened.screen.resume();
+        opened.tap(R.id.alarm_alert_clear);
+        check(opened.planner.clears == 0, "action available before verifying active generation");
+        opened.drain();
+        check(opened.text(R.id.alarm_alert_label).equals(SAMPLE_TITLE), "private alert did not show verified label");
+        check(opened.text(R.id.alarm_alert_type).equals(week.template.name()), "original task type hidden");
+        opened.tap(R.id.alarm_alert_back);
+        check(opened.activity.isFinishing() && opened.planner.rows.get(0).alertOpen
+                && opened.planner.writes == 0, "Back consumed or rewrote reminder");
+
+        Stage cleared = new Stage(week);
+        cleared.screen.resume();
+        cleared.drain();
+        cleared.tap(R.id.alarm_alert_clear);
+        cleared.tap(R.id.alarm_alert_snooze);
+        cleared.drain();
+        Reminder retained = cleared.planner.rows.get(0);
+        check(cleared.activity.isFinishing() && !retained.alertOpen && cleared.planner.clears == 1,
+                "dismiss did not close exactly one alert");
+        check(retained.due == week.due && retained.version == week.version && retained.pending()
+                && cleared.planner.writes == 0, "dismiss altered next weekly schedule");
+    }
+
+    private static void snooze() {
+        for (boolean deny : new boolean[]{false, true}) {
+            Reminder first = alert(25, 3, false);
+            Stage stage = new Stage(first);
+            stage.planner.deny = deny;
+            stage.screen.resume();
+            stage.drain();
+            long before = System.currentTimeMillis();
+            stage.tap(R.id.alarm_alert_snooze);
+            stage.tap(R.id.alarm_alert_snooze);
+            check(stage.work.size() == 1, "double tap enqueued more than one action");
+            stage.drain();
+            Reminder delayed = stage.planner.rows.get(0);
+            check(stage.planner.writes == 1 && delayed.version == 4 && !delayed.alertOpen
+                    && delayed.due == first.due, "duplicate or destructive snooze");
+            check(delayed.snoozeUntil >= before + 600_000 && delayed.snoozeUntil <= System.currentTimeMillis() + 600_000,
+                    "not ten minutes from the explicit action");
+            check(delayed.state == (deny ? BLOCKED : REQUESTED), "delay result not verified");
+            if (deny) {
+                check(!stage.activity.isFinishing()
+                        && stage.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_blocked),
+                        "denied snooze looked armed");
+            } else {
+                check(stage.activity.isFinishing() && Toast.last == R.string.alarm_alert_requested,
+                        "accepted request was not acknowledged and returned");
+            }
+            check(stage.planner.act(25, 3, AlarmAction.CLEAR) == Planner.ActionResult.STALE,
+                    "old notification command changed a snoozed generation");
+            check(stage.planner.act(25, 4, AlarmAction.CANCEL_DELAY) == Planner.ActionResult.CANCELLED_DELAY
+                    && stage.planner.rows.get(0).state == CONSUMED,
+                    "cancel delay did not restore an ended single occurrence");
+        }
+    }
+
+    private static void stale() {
+        Stage stage = new Stage(alert(42, 2, true));
+        stage.screen.resume();
+        stage.screen.pause();
+        stage.planner.rows.set(0, alert(42, 3, true));
+        stage.screen.resume();
+        stage.drain();
+        check(!SAMPLE_TITLE.equals(stage.text(R.id.alarm_alert_label))
+                && stage.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_unavailable),
+                "late read rebound an obsolete alert after pause/reopen");
+        stage.tap(R.id.alarm_alert_clear);
+        check(stage.work.isEmpty(), "stale screen submitted a command");
+
+        Stage conflict = new Stage(alert(43, 1, true));
+        conflict.screen.resume();
+        conflict.drain();
+        conflict.planner.failClose = true;
+        conflict.tap(R.id.alarm_alert_clear);
+        conflict.drain();
+        check(conflict.planner.clears == 0 && !conflict.activity.isFinishing()
+                && conflict.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_unavailable),
+                "conditional close failure looked committed");
+
+        Stage raced = new Stage(alert(41, 1, false));
+        raced.screen.resume();
+        raced.drain();
+        raced.planner.rows.set(0, alert(41, 2, false));
+        raced.tap(R.id.alarm_alert_snooze);
+        raced.drain();
+        check(raced.planner.writes == 0 && raced.planner.rows.get(0).alertOpen
+                && raced.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_unavailable),
+                "snooze replayed an old tap against a replacement");
+    }
+
+    public static void main(String[] args) {
+        notices();
+        clearAndBack();
+        snooze();
+        stale();
+        System.out.println("Active reminder journey: " + assertions + " controls passed");
+    }
+}

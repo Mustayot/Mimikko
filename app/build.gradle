@@ -9,6 +9,7 @@ android {
 
     defaultConfig {
         applicationId 'org.mimikko.launcher'
+        testInstrumentationRunner 'org.mimikko.launcher.companion.ClassicPlatformProbe'
         minSdk 27
         targetSdk 35
         resourceConfigurations += ['en', 'zh-rCN']

@@ -26,11 +26,17 @@ candidate_result() {
 }
 
 run_candidate_fixture() {
-    local journey=$1 apk=$2 companion_status=0 first_run_status=0
+    local journey=$1 apk=$2 companion_status=0 first_run_status=0 probe_status=0
     case "$journey" in
         companion|first-run|both) ;;
         *) echo "Unsupported candidate journey" >&2; return 2 ;;
     esac
+    # Run the isolated platform probe independently of user-visible assertions.
+    if [[ "$journey" == both && ${CLASSIC_PLATFORM_PROBE:-} == 1 ]]; then
+        run_platform_probe "$apk" || probe_status=$?
+        candidate_result platform-probe "$probe_status"
+        if (( probe_status > 1 )); then return "$probe_status"; fi
+    fi
     if [[ "$journey" == companion || "$journey" == both ]]; then
         python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" --apk "$apk" \
             || companion_status=$?
@@ -53,5 +59,25 @@ run_candidate_fixture() {
         candidate_result first-run "$first_run_status"
     fi
     if (( companion_status != 0 )); then return "$companion_status"; fi
+    if (( first_run_status == 0 )); then return "$probe_status"; fi
     return "$first_run_status"
+}
+
+# Validation-only: only the verified installed candidate in the isolated guest.
+run_platform_probe() {
+    guest_offline || { report_offline_failure platform-probe; return 2; }
+    python3 -B tools/verification/companion_fixture.py --serial "$ANDROID_SERIAL" \
+        --apk "$1" --verify-only || return 2
+    local probe=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+    local runner=org.mimikko.launcher.test/org.mimikko.launcher.companion.ClassicPlatformProbe
+    test -s "$probe" || { echo 'Probe APK not built'; return 2; }
+    adb install -t "$probe" > "$work/probe-install.log" || return 2
+    guest_offline || { report_offline_failure platform-instrumentation; return 2; }
+    adb shell am instrument -w -r "$runner" > "$work/probe.log" || return 2
+    tr -d '\r' < "$work/probe.log" | grep -E '^INSTRUMENTATION_RESULT: (gles1|vorbis)=[a-zA-Z0-9_]+$|^INSTRUMENTATION_CODE: -?[0-9]+$' > "$work/probe.result" \
+        || { echo 'No platform probe verdict'; return 2; }
+    cat "$work/probe.result"
+    grep -Fxq 'INSTRUMENTATION_RESULT: gles1=PASS' "$work/probe.result" || return 1
+    grep -Fxq 'INSTRUMENTATION_RESULT: vorbis=PASS' "$work/probe.result" || return 1
+    grep -Fxq 'INSTRUMENTATION_CODE: -1' "$work/probe.result" || return 1
 }

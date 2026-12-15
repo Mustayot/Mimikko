@@ -23,7 +23,9 @@ if [[ ! -x "$sdk/emulator/emulator" ]]; then
     sdkmanager emulator > "$work/emulator-sdk.log"
 fi
 sudo chown "$(id -un)" /dev/kvm
-if ! ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug > "$work/build.log" 2>&1; then
+# Validation-only instrumentation. The pinned synthetic tone belongs to the test APK alone.
+python3 -B tests/parity/write_platform_tone.py
+if ! ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest > "$work/build.log" 2>&1; then
     python3 -B tools/verification/home_failure.py gradle 1 "$work/build.log" || true
     exit 1
 fi
@@ -34,5 +36,5 @@ test -s "$ANDROID_AVD_HOME/companion-fixture.ini"
 sudo unshare --net bash -eu -c '
     ip link set lo up
     test "$(ip -o link show | wc -l)" = 1
-    exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash tests/parity/offline.sh "$4" companion-fixture "$5" "$6"
+    exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" CLASSIC_PLATFORM_PROBE=1 bash tests/parity/offline.sh "$4" companion-fixture "$5" "$6"
 ' -- "$(id -un)" "$sdk" "$PATH" "$work" "$apk" "$journey"

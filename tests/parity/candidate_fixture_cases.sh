@@ -27,6 +27,13 @@ candidate_result() {
 
 run_candidate_fixture() {
     local journey=$1 apk=$2 companion_status=0 first_run_status=0
+    if [[ "$journey" == home-cancellation ]]; then
+        local cancellation_status=0
+        python3 -B tools/verification/guide_settings_cancellation.py --serial "$ANDROID_SERIAL" --apk "$apk" \
+            || cancellation_status=$?
+        candidate_result home-cancellation "$cancellation_status"
+        return "$cancellation_status"
+    fi
     case "$journey" in
         companion|first-run|both) ;;
         *) echo "Unsupported candidate journey" >&2; return 2 ;;

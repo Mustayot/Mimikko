@@ -2,6 +2,14 @@
 
 **PROVISIONAL #11 / #32. No backend is supplied.** [HomeCompanion](../../app/src/main/java/org/mimikko/launcher/companion/HomeCompanion.java) still has its existing development fixture when unbound. No request here opens a file, selects a character, loads a runtime, starts an original service or marks M144 ready. No original-variant, audio, GPU, timing or Android run. [Material and runtime gates](character-qualification.md) remain open.
 
+## Binding one prepared variant
+
+[provisional] [ClassicVariant](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVariant.java) joins the [documented pack fields](../architecture/character-assets.md) §§3–4 for one skin and color. Supply a complete, separately authorized and verified pack index off-thread. Keys are exact pack-relative names. Decode `meta.json`, the selected color's `.model.json`, `action_categories.json` and `actions.json` as maps/lists with integer counts and times, retaining array order. Media values are non-null handles. Use the same immutable index for playback. No file access, decoding, integrity or permission checks are implied by a successful join.
+
+- Bind model, physics and hits to the skin; keep textures in descriptor order under the selected color. Reject a missing required key before replacing the current variant.
+- Join category ID to machine name and priority. Keep every action row, including duplicates. Resolve the declared body and voice independently. An absent or empty track field means no track; a named but unavailable track fails preparation. For the documented naming scheme only, look up optional lip by voice stem, never body. An unknown inventory is not a confirmed absence.
+- Build `actions(language, level, nickname, random)` per profile. [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicVariantTest.java) route a synthetic frame hit through session dispatch; no model, media decoder or Home owner ran. Reconcile C1.1 and its action bindings with an authorized L1 export before using this provisional layout. No inferred default, universal importer or backend decision.
+
 ## Named actions
 
 [verified, L3 static] [ServantControllerService.ak](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L587) builds a name list and admits each category before querying. It tries the time-suffixed machine name before the plain name. During sleep, unless the name contains `sleep`, a name containing `tap_` or equal to `awake` goes exclusively to `awake`; other names go to `sleep_idle`. See [controller Java](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L296) and [name lookup](../../reference/source/com/mimikko/servant/utils/a.java#L33).

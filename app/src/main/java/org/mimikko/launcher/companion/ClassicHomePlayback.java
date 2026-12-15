@@ -9,6 +9,8 @@ import android.view.View;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** UI entry for a loaded surface. No production provider is selected by this build. */
 final class ClassicHomePlayback {
@@ -20,10 +22,12 @@ final class ClassicHomePlayback {
 
     private final HomeCompanion home;
     private final ClassicPerformer performer;
+    final View view;
+    final ClassicSession session;
 
-    // On refusal the caller still owns the surface. On success Home owns its lifetime.
-    static ClassicHomePlayback attach(HomeCompanion home, PreparedSurface surface,
-            List<ClassicActionTiming.Band> schedule) {
+    // The caller keeps surface ownership on failure. Successful construction transfers it to session.
+    static ClassicHomePlayback create(HomeCompanion home, PreparedSurface surface,
+            List<ClassicActionTiming.Band> schedule, Consumer<BooleanSupplier> presented, Runnable released) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI only");
         ClassicPack pack = surface.pack();
         View view = surface.view();
@@ -39,34 +43,37 @@ final class ClassicHomePlayback {
         };
         ClassicVoice voice = new ClassicVoice(pack,
                 home.getContext().getSystemService(AudioManager.class), settings);
-        boolean attached = false;
+        boolean bound = false;
         try {
             ClassicPerformer performer = new ClassicPerformer(pack.actions, timing, clock,
-                    LocalTime::now, home::canDispatchClassic, home::isMuted,
+                    LocalTime::now, () -> home.canDispatchClassic(view), home::isMuted,
                     () -> CompanionVoiceControls.touchEnabled(settings), surface, voice);
-            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer);
-            surface.bind(playback);
-            ClassicSession session = home.attachClassic(view, performer);
-            if (session == null) return null;
-            attached = true;
+            ClassicSession session = new ClassicSession(performer, clock, released);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, view, session);
             performer.bind(session);
+            performer.onWindowPresented(presented);
+            surface.bind(playback);
+            bound = true;
             return playback;
         } finally {
-            if (!attached) voice.release();
+            if (!bound) voice.release();
         }
     }
 
-    private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer) {
+    private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, View view,
+            ClassicSession session) {
         this.home = home;
         this.performer = performer;
+        this.view = view;
+        this.session = session;
     }
 
     // Pass the presentation that received the original gesture, never a replacement.
     boolean hit(ClassicPerformer.Presentation source, int gesture, float x, float y) {
-        return home.canUseClassicTouch() && performer.hit(source, gesture, x, y);
+        return home.canUseClassicTouch(view) && performer.hit(source, gesture, x, y);
     }
 
-    boolean touchable() { return home.canUseClassicTouch() && performer.canDispatch(); }
+    boolean touchable() { return home.canUseClassicTouch(view) && performer.canDispatch(); }
 
     void refreshPresentation() { performer.refreshPresentation(); }
 

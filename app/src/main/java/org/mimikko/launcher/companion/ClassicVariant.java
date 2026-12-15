@@ -18,11 +18,11 @@ import java.util.regex.Pattern;
  */
 final class ClassicVariant {
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]+");
+    final ClassicAppearance appearance;
     final String model;
     final String physics;
     final String hitAreas;
     final List<String> textures;
-    private final String servant;
     private final List<ClassicActions.Row> rows = new ArrayList<>();
 
     static String settingKey(String skin, String color) {
@@ -30,7 +30,7 @@ final class ClassicVariant {
     }
 
     ClassicVariant(Map<String, ?> pack, String skin, String color) {
-        servant = text(object(pack.get("meta.json")), "id");
+        appearance = new ClassicAppearance(text(object(pack.get("meta.json")), "id"), skin, color);
         String root = "skins/" + id(skin) + "/";
         String palette = root + id(color) + "/";
         Map<?, ?> setting = object(pack.get(settingKey(skin, color)));
@@ -55,7 +55,7 @@ final class ClassicVariant {
         for (Object entry : list(pack.get("actions.json"))) {
             Map<?, ?> row = object(entry);
             Map<?, ?> category = categories.get(text(row, "categoryId"));
-            if (category == null || !servant.equals(text(row, "servantId"))) {
+            if (category == null || !appearance.servant.equals(text(row, "servantId"))) {
                 throw new IllegalArgumentException("Unbound action");
             }
             String voice = track(pack, row.get("soundPath"), "sounds/", ".mimikko.ogg");
@@ -72,13 +72,13 @@ final class ClassicVariant {
                     number(row, "fadeInMsec"), number(row, "fadeOutMsec"));
             Object salutation = row.get("salutation");
             if (!(salutation instanceof String)) throw new IllegalArgumentException("salutation");
-            rows.add(new ClassicActions.Row(text(category, "machineName"), servant,
+            rows.add(new ClassicActions.Row(text(category, "machineName"), appearance.servant,
                     text(row, "language"), number(row, "level"), (String) salutation, order));
         }
     }
 
     ClassicActions actions(String language, int level, String nickname, Random random) {
-        return new ClassicActions(rows, servant, language, level, nickname, random);
+        return new ClassicActions(rows, appearance.servant, language, level, nickname, random);
     }
 
     private static String shared(Map<String, ?> pack, Map<?, ?> setting, String field,

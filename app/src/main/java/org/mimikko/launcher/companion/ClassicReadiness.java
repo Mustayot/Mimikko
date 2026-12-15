@@ -30,12 +30,17 @@ public final class ClassicReadiness {
             ready = prepared != null;
             this.reason = reason;
         }
+
+        ClassicWardrobe.Binding wardrobe() {
+            return prepared instanceof ClassicWardrobe.Binding ? (ClassicWardrobe.Binding) prepared : null;
+        }
     }
 
     // Implementations hold only immutable, qualified bindings, never an Activity or GL context.
     interface Prepared {
         ClassicHomePlayback.PreparedSurface create(Context context, Consumer<BooleanSupplier> failed);
         List<ClassicActionTiming.Band> schedule();
+        default ClassicAppearance appearance() { return null; }
     }
 
     interface Loader {
@@ -62,12 +67,41 @@ public final class ClassicReadiness {
 
     static void failed(Snapshot snapshot) { Process.STATE.failed(snapshot); }
 
+    static Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback) {
+        return Process.STATE.select(expected, choice, callback);
+    }
+
+    static Snapshot commit(Trial trial, BooleanSupplier presented) {
+        return Process.STATE.commit(trial, presented);
+    }
+
+    /** A loaded replacement that has not published readiness or changed the durable selection. */
+    static final class Trial implements Request {
+        final Snapshot base;
+        private final State state;
+        private volatile boolean cancelled;
+        private ClassicWardrobe.Binding staged;
+
+        Trial(State state, Snapshot base) {
+            this.state = state;
+            this.base = base;
+        }
+
+        Prepared prepared() { return staged; }
+
+        @Override public void cancel() {
+            cancelled = true;
+            if (state.trial == this) state.trial = null;
+        }
+    }
+
     /** Only the worker's load runs off the UI executor. Share it across overlapping consumers. */
     static final class State {
         private final Executor worker;
         private final Executor ui;
         private Snapshot current = new Snapshot(0, null, "missing");
         private Batch pending;
+        private Trial trial;
         private long sequence;
 
         State(Executor worker, Executor ui) {
@@ -110,8 +144,53 @@ public final class ClassicReadiness {
             for (Ticket ticket : batch.tickets) ticket.deliver(current);
         }
 
+        Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback) {
+            Trial request = new Trial(this, expected);
+            ClassicWardrobe.Binding source = expected.wardrobe();
+            if (expected != current || source == null || choice.look.equals(source.appearance())) {
+                ui.execute(() -> {
+                    if (!request.cancelled) callback.accept(null);
+                });
+                return request;
+            }
+            if (trial != null) trial.cancel();
+            trial = request;
+            worker.execute(() -> {
+                if (request.cancelled) return;
+                ClassicWardrobe.Binding staged;
+                try {
+                    staged = source.stage(choice);
+                } catch (IOException | RuntimeException | LinkageError unavailable) {
+                    staged = null;
+                }
+                ClassicWardrobe.Binding result = staged;
+                ui.execute(() -> {
+                    if (trial != request || expected != current) return;
+                    if (result == null) request.cancel();
+                    else request.staged = result;
+                    callback.accept(result == null ? null : request);
+                });
+            });
+            return request;
+        }
+
+        // Called on UI only after the trial renders into the current actual window.
+        Snapshot commit(Trial request, BooleanSupplier presented) {
+            if (request == null || request != trial || request.base != current || request.staged == null
+                    || !presented.getAsBoolean()) return null;
+            request.cancel();
+            try {
+                if (!request.base.wardrobe().persist(request.staged)) return null;
+            } catch (IOException | RuntimeException failure) {
+                return null;
+            }
+            current = new Snapshot(++sequence, request.staged, "ready");
+            return current;
+        }
+
         void failed(Snapshot snapshot) {
             if (snapshot == current && current.ready) {
+                if (trial != null) trial.cancel();
                 current = new Snapshot(++sequence, null, "error");
             }
         }

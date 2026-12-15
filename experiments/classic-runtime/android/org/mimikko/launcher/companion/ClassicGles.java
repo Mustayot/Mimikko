@@ -59,6 +59,8 @@ final class ClassicGles implements ClassicSurface.Model {
         }
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
         return new ClassicReadiness.Prepared() {
+            @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
+
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {
                 return new ClassicSurface(context, pack, () -> new ClassicGles(matrix), failed);

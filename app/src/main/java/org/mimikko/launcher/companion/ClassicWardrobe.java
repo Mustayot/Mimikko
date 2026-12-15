@@ -1,0 +1,138 @@
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** Fixed, qualified catalog only. No importer, inventory scanner, service, or fixture fallback. */
+final class ClassicWardrobe {
+    interface Store {
+        String read() throws IOException;
+        boolean replace(String expected, String selection) throws IOException;
+    }
+
+    static final class Choice {
+        final ClassicAppearance look;
+        final String outfit;
+        final String color;
+        private final ClassicReadiness.Loader loader;
+
+        Choice(ClassicAppearance look, String outfit, String color, ClassicReadiness.Loader loader) {
+            this.look = Objects.requireNonNull(look);
+            this.outfit = label(outfit);
+            this.color = label(color);
+            this.loader = Objects.requireNonNull(loader);
+        }
+
+        private static String label(String text) {
+            if (text == null || text.trim().isEmpty()) throw new IllegalArgumentException("Missing catalog label");
+            return text;
+        }
+    }
+
+    private final Map<ClassicAppearance, Choice> choices;
+    private final Map<String, Choice> keys;
+    final List<Choice> inOrder;
+    final List<List<Choice>> outfits;
+    private final Choice defaultChoice;
+    private final String revision;
+
+    ClassicWardrobe(String revision, List<Choice> ordered, ClassicAppearance originalDefault) {
+        this.revision = ClassicAppearance.checkedId(revision);
+        inOrder = Collections.unmodifiableList(new ArrayList<>(ordered));
+        Map<ClassicAppearance, Choice> index = new LinkedHashMap<>();
+        Map<String, Choice> records = new LinkedHashMap<>();
+        Map<String, List<Choice>> grouped = new LinkedHashMap<>();
+        for (Choice choice : inOrder) {
+            if (index.put(choice.look, choice) != null) throw new IllegalArgumentException("Duplicate look");
+            records.put(record(choice.look), choice);
+            List<Choice> colors = grouped.computeIfAbsent(
+                    choice.look.servant + ":" + choice.look.skin, ignored -> new ArrayList<>());
+            if (!colors.isEmpty() && !colors.get(0).outfit.equals(choice.outfit)) {
+                throw new IllegalArgumentException("Conflicting outfit labels");
+            }
+            colors.add(choice);
+        }
+        if (!index.containsKey(originalDefault)) throw new IllegalArgumentException("Unknown default");
+        choices = Collections.unmodifiableMap(index);
+        keys = Collections.unmodifiableMap(records);
+        defaultChoice = choices.get(originalDefault);
+        List<List<Choice>> sourceOrder = new ArrayList<>();
+        for (List<Choice> colors : grouped.values()) sourceOrder.add(Collections.unmodifiableList(colors));
+        outfits = Collections.unmodifiableList(sourceOrder);
+    }
+
+    Choice option(ClassicAppearance look) { return choices.get(look); }
+
+    List<Choice> colors(ClassicAppearance look) {
+        for (List<Choice> outfit : outfits) {
+            for (Choice option : outfit) {
+                if (option.look.equals(look)) return outfit;
+            }
+        }
+        return Collections.emptyList();
+    }
+
+    private String record(ClassicAppearance look) { return revision + ":" + look.key(); }
+
+    ClassicReadiness.Prepared loadSelected(Store store) throws IOException {
+        String saved = store.read();
+        Choice choice = saved == null ? defaultChoice : keys.get(saved);
+        // Do not silently replace a user's known selection with another catalog entry.
+        if (choice == null) throw new IOException("Saved Classic appearance unavailable");
+        return new Binding(this, store, saved, load(choice));
+    }
+
+    private static ClassicReadiness.Prepared load(Choice choice) throws IOException {
+        ClassicReadiness.Prepared prepared = choice.loader.load();
+        if (prepared == null || !choice.look.equals(prepared.appearance())) {
+            throw new IOException("Classic catalog binding mismatch");
+        }
+        return prepared;
+    }
+
+    /** Holds the same file/input owners and catalog revision across a transaction. */
+    static final class Binding implements ClassicReadiness.Prepared {
+        final ClassicWardrobe catalog;
+        private final Store store;
+        private final String expected;
+        private final ClassicReadiness.Prepared prepared;
+
+        private Binding(ClassicWardrobe catalog, Store store, String expected,
+                ClassicReadiness.Prepared prepared) {
+            this.catalog = catalog;
+            this.store = store;
+            this.expected = expected;
+            this.prepared = prepared;
+        }
+
+        Binding stage(Choice choice) throws IOException {
+            if (catalog.choices.get(choice.look) != choice) {
+                throw new IOException("Classic choice no longer belongs to this catalog");
+            }
+            return new Binding(catalog, store, catalog.record(choice.look), load(choice));
+        }
+
+        boolean persist(Binding staged) throws IOException {
+            return staged.catalog == catalog && staged.store == store
+                    && store.replace(expected, staged.expected);
+        }
+
+        @Override public ClassicAppearance appearance() { return prepared.appearance(); }
+
+        @Override public ClassicHomePlayback.PreparedSurface create(Context context,
+                Consumer<BooleanSupplier> failed) {
+            return prepared.create(context, failed);
+        }
+
+        @Override public List<ClassicActionTiming.Band> schedule() { return prepared.schedule(); }
+    }
+}

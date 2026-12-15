@@ -9,6 +9,14 @@ final class ClassicRuntime {
     private ClassicRuntime() {}
 
     static ClassicReadiness.Prepared load(Context app) throws IOException {
+        ClassicWardrobe catalog = qualifiedCatalog();
+        if (catalog == null) return null;
+        return catalog.loadSelected(new ClassicSelectionStore(
+                app.getFilesDir().toPath().resolve("classic-selection")));
+    }
+
+    private static ClassicWardrobe qualifiedCatalog() {
+        // No approved matched original export has passed preparation and playback here.
         return null;
     }
 }

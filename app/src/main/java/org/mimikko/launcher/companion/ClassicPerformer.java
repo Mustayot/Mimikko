@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import java.time.LocalTime;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -74,6 +75,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private final Surface surface;
     private final Speaker speaker;
     private ClassicSession session;
+    private Consumer<BooleanSupplier> onWindowPresented = ignored -> {};
     private Presentation presentation;
     private Runnable nextIdle;
     private boolean idleDue;
@@ -99,6 +101,10 @@ final class ClassicPerformer implements ClassicSession.Backend {
     void bind(ClassicSession session) {
         if (this.session != null) throw new IllegalStateException("Already bound");
         this.session = Objects.requireNonNull(session);
+    }
+
+    void onWindowPresented(Consumer<BooleanSupplier> callback) {
+        onWindowPresented = Objects.requireNonNull(callback);
     }
 
     @Override public boolean canDispatch() {
@@ -150,7 +156,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
             if (!visible) {
                 cancelIdle();
                 speaker.stop();
-            } else if (canDispatch()) {
+            } else {
+                onWindowPresented.accept(source.lease());
+                if (!canDispatch()) return;
                 if (idleDue) {
                     scheduleIdle();
                 } else if (currentVoice != null) {

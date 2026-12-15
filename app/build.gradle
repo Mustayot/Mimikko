@@ -32,6 +32,7 @@ android {
 
 if (gradle.startParameter.projectProperties.containsKey('localSettingsArt')) {
     apply from: 'local-settings-art.gradle'
+    apply from: 'local-layout-art.gradle'
 }
 
 dependencies {

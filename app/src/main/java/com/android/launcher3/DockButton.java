@@ -2,11 +2,15 @@ package com.android.launcher3;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.drawable.BitmapDrawable;
 import android.view.View;
 import android.widget.TextView;
+
+import java.io.IOException;
+import java.io.InputStream;
 
 /** Only the top image of the existing, rank-reserved All Apps button belongs to M150. */
 final class DockButton implements View.OnAttachStateChangeListener,
@@ -39,7 +43,15 @@ final class DockButton implements View.OnAttachStateChangeListener,
         }
     }
 
-    static DockIcons artwork(SharedPreferences prefs) {
+    static DockIcons artwork(Context context, SharedPreferences prefs) {
+        if (context.getResources().getBoolean(R.bool.launcher_settings_original_art)) {
+            try (InputStream stream = context.getResources().openRawResource(R.raw.launcher_dock_icons)) {
+                DockIcons bundled = DockIcons.fromBundle(stream);
+                if (bundled != null) return bundled;
+            } catch (Resources.NotFoundException | IOException unavailable) {
+                // The verified local import remains independent of the comparison bundle.
+            }
+        }
         try {
             return DockIcons.restore(prefs.getString(ART, null));
         } catch (ClassCastException invalid) {
@@ -48,7 +60,9 @@ final class DockButton implements View.OnAttachStateChangeListener,
     }
 
     static void save(SharedPreferences prefs, DockIcons images, DockIcons.Icon choice) {
-        prefs.edit().putString(ART, images.encode()).putInt(TYPE, choice.type).apply();
+        SharedPreferences.Editor edit = prefs.edit().putInt(TYPE, choice.type);
+        if (images != null) edit.putString(ART, images.encode());
+        edit.apply();
     }
 
     static Bitmap decode(DockIcons images, DockIcons.Icon icon) {
@@ -70,7 +84,7 @@ final class DockButton implements View.OnAttachStateChangeListener,
     }
 
     private void refresh() {
-        DockIcons images = artwork(prefs);
+        DockIcons images = artwork(button.getContext(), prefs);
         if (images == null) return;
         Bitmap bitmap = decode(images, selected(prefs));
         if (bitmap == null) return;

@@ -9,4 +9,5 @@
     <string name="desktop_grid_dimensions">%1$dx%2$d</string>
     <string name="desktop_grid_confirmation">应用和小部件可能移动到其他桌面页，小部件占用的行列格数不变。</string>
     <string name="desktop_grid_unchanged">无法在保留已保存布局的情况下更改网格。</string>
+    <string name="desktop_grid_description">应用在桌面的排列网格设置</string>
 </resources>

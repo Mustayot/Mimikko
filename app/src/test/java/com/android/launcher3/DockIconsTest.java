@@ -33,6 +33,13 @@ public class DockIconsTest {
         assertNull(DockIcons.restore(Base64.getEncoder().encodeToString(new byte[14529])));
     }
 
+    @Test public void comparisonArtRequiresExactLengthAndDigest() throws IOException {
+        assertThrows(IOException.class, () ->
+                DockIcons.fromBundle(new ByteArrayInputStream(new byte[14527])));
+        assertNull(DockIcons.fromBundle(new ByteArrayInputStream(new byte[14528])));
+        assertNull(DockIcons.fromBundle(new ByteArrayInputStream(new byte[14529])));
+    }
+
     @Test public void truncatedOrWrongReferenceCannotSupplyArt() {
         assertThrows(IOException.class, () ->
                 DockIcons.read(new ByteArrayInputStream(new byte[64])));

@@ -2329,7 +2329,7 @@ index 87f62eb..871d33d 100644
 @@ -312 +312,0 @@ public class LauncherSettings {
 -        public static final String METHOD_REMOVE_GHOST_WIDGETS = "remove_ghost_widgets";
 diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
-index 87f3dda..3753b8a 100644
+index 87f3dda..c1a9a47 100644
 --- a/src/com/android/launcher3/PagedView.java
 +++ b/src/com/android/launcher3/PagedView.java
 @@ -16,0 +17 @@
@@ -2372,9 +2372,17 @@ index 87f3dda..3753b8a 100644
 +
 +    protected void cancelReorderingDrop() { }
 +
-@@ -2031 +2058 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2031,2 +2058 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        getFreeScrollPageRange(mTempVisiblePagesRange);
+-        mReorderingStarted = true;
 +        getReorderingPageRange(mTempVisiblePagesRange);
+@@ -2034 +2060 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+-        // Check if we are within the reordering range
++        // A rejected start must not run endReordering() with no owned page.
+@@ -2036,0 +2063,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++            removeCallbacks(mSidePageHoverRunnable);
++            mSidePageHoverIndex = -1;
++            mReorderingStarted = true;
 diff --git a/src/com/android/launcher3/SettingsActivity.java b/src/com/android/launcher3/SettingsActivity.java
 index d40ac8f..adbc4ba 100644
 --- a/src/com/android/launcher3/SettingsActivity.java

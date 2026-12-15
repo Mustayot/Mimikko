@@ -79,6 +79,7 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
         desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
         // P6 k5/d0, through the original BottomPanelPresenter catalog.
         // P3 iw uses the original home and page-delete markings.
+        desktop_overview_add_mark: ['qn', '670b966d026282ac560d8417bfbcba74af8d1433493b89e422259a9a18ffe166'],
         desktop_overview_home_mark: ['gd', '648628bde3a73f222090f9b4ccd7c3cc04d295c0553be27f115d4f33c43a9b8f'],
         desktop_overview_delete_mark: ['ma', 'c7d3a59b795527c6bf0437fdd6ddc6b4d8c6675680b92e5eaa7324bd181ffe10'],
         desktop_bottom_widgets_mark: ['fj', 'e8bb0e3631d8c7cfe5988a31de4758c10beae7d4594b9e0c58970af58160d45b'],

@@ -3,4 +3,6 @@
     <bool name="desktop_overview_art">false</bool>
     <item type="drawable" name="desktop_overview_home_mark">@android:color/transparent</item>
     <item type="drawable" name="desktop_overview_delete_mark">@android:color/transparent</item>
+    <item type="drawable" name="desktop_overview_add_mark">@android:drawable/ic_input_add</item>
+    <string name="desktop_overview_add_page">Add blank page</string>
 </resources>

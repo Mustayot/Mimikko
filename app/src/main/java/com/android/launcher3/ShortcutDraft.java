@@ -76,7 +76,9 @@ final class ShortcutDraft<T> {
             }
             return state.pin(current.explicitPin()) ? Result.SAVED : Result.NO_CHANGE;
         }
-        if (catalog.stillPinned(state, original) == null) return Result.STALE;
+        Item<T> currentOwner = catalog.stillPinned(state, original);
+        if (currentOwner == null || (currentOwner.activity != null
+                && !launchable.test(currentOwner.activity.value))) return Result.STALE;
         return state.replace(original.preset.id, current.explicitPin()) ? Result.SAVED : Result.STALE;
     }
 

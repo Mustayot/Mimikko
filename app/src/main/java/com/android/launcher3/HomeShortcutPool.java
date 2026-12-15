@@ -72,6 +72,17 @@ final class HomeShortcutPool {
         this.canLaunch = canLaunch;
     }
 
+    ShortcutDraft<AppInfo> draft(Item<AppInfo> expected) {
+        return ShortcutDraft.begin(state(), projection(), expected);
+    }
+
+    ShortcutDraft.Result finish(ShortcutDraft<AppInfo> draft) {
+        ShortcutSelection state = state();
+        ShortcutDraft.Result result = draft.finish(state, projection(), canLaunch);
+        if (result == ShortcutDraft.Result.SAVED) save(state);
+        return result;
+    }
+
     List<Item<AppInfo>> pinned() {
         return projection().pinned(state());
     }

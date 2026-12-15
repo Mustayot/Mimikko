@@ -61,6 +61,10 @@ final class ShortcutDraftProbe {
         blocked.stage(option(blocked, "bilibili"));
         check(blocked.finish(state, CATALOG, s -> !s.equals("bili")) == ShortcutDraft.Result.STALE,
                 "fresh launchability check is required for the final choice");
+        var ownerLost = ShortcutDraft.begin(state, CATALOG, selected);
+        ownerLost.stage(option(ownerLost, "bilibili"));
+        check(ownerLost.finish(state, CATALOG, s -> !s.equals("qq")) == ShortcutDraft.Result.STALE,
+                "a retired original component cannot authorize replacement");
         var unchanged = ShortcutDraft.begin(state, CATALOG, selected);
         unchanged.stage(option(unchanged, "bilibili"));
         unchanged.stage(unchanged.original);

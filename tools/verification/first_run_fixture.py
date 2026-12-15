@@ -17,7 +17,7 @@ NAME = "Name your Home"
 HOME_CHOICE = "Set as your default Home?"
 CONFIRM = "Confirm your details"
 UNAVAILABLE = "The original assistant and its runtime are unavailable in this build. You can still use Home offline."
-INITIAL = "Mimikko"
+INITIAL = "兽耳桌面"  # M143.4, values/strings.xml; independent checkpoint expectation.
 DRAFT = "Draft"
 PROFILE = "Hearth"
 

@@ -53,6 +53,11 @@ final class FigureAudio implements ReactionController.Audio {
                             if (change < 0 && track == cue) stop();
                         }, ui).build();
                 if (manager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    // A mono sample is one playback frame. If the marker is unavailable,
+                    // motion completion and lifecycle teardown still own the fallback.
+                    if (cue.setNotificationMarkerPosition(pcm.length) == AudioTrack.SUCCESS) {
+                        cue.setPlaybackPositionUpdateListener(endOfCue, ui);
+                    }
                     cue.play();
                     return true;
                 }
@@ -63,6 +68,24 @@ final class FigureAudio implements ReactionController.Audio {
         }
         stop();
         return false;
+    }
+
+    private final AudioTrack.OnPlaybackPositionUpdateListener endOfCue =
+            new AudioTrack.OnPlaybackPositionUpdateListener() {
+                @Override public void onMarkerReached(AudioTrack finished) {
+                    // Leave the track, body and lip clock alone. A queued event for a
+                    // replaced cue must not abandon the new request.
+                    if (track == finished) abandonFocus();
+                }
+
+                @Override public void onPeriodicNotification(AudioTrack ignored) {}
+            };
+
+    private void abandonFocus() {
+        AudioFocusRequest request = focus;
+        if (request == null) return;
+        focus = null;
+        manager.abandonAudioFocusRequest(request);
     }
 
     @Override
@@ -76,10 +99,7 @@ final class FigureAudio implements ReactionController.Audio {
             // Output may already be gone.
         } finally {
             old.release();
-            if (focus != null) {
-                manager.abandonAudioFocusRequest(focus);
-                focus = null;
-            }
+            abandonFocus();
         }
     }
 }

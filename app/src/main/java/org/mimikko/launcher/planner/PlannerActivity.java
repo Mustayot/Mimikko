@@ -132,6 +132,7 @@ public final class PlannerActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (rosterView != null) rosterView.dismiss();
         if (scheduleEditor != null) scheduleEditor.dismiss();
         actions.dismiss();
         super.onDestroy();
@@ -163,7 +164,7 @@ public final class PlannerActivity extends Activity {
         if (roster) {
             if (rosterView == null) {
                 rosterView = new RosterView(this, this::newTask, this::editRosterTask,
-                        actions::confirmRosterDelete, this::toggle, this::openAlert);
+                        actions::confirmRosterDelete, this::toggle, this::openAlert, () -> guard(this::render));
             }
             rosterView.render(list, planner.entries());
             notificationControls();
@@ -276,9 +277,10 @@ public final class PlannerActivity extends Activity {
         if (Reminder.timed(item.kind)) edit(item.kind, item);
     }
 
-    private void newTask(Roster.Template type, String label) {
+    private void newTask(Roster.Template type, String label, int request, RosterTaskPicker.Result result) {
+        // Original M220 derives its template from current time, not a calendar day argument.
         edit(Reminder.Kind.EVENT, null, label,
-                type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli(), type);
+                type.suggestion(ZonedDateTime.now()).toInstant().toEpochMilli(), type, request, result);
     }
 
     void edit(Reminder.Kind kind, Reminder item) {
@@ -288,12 +290,15 @@ public final class PlannerActivity extends Activity {
         }
         edit(kind, item, item == null ? "" : item.text,
                 item == null ? System.currentTimeMillis() + 3600000 : item.due,
-                item == null ? null : item.template);
+                item == null ? null : item.template, 0, null);
     }
 
     private void edit(Reminder.Kind kind, Reminder item, String initial, long suggested,
-            Roster.Template type) {
-        if (scheduleEditor != null || isFinishing() || isDestroyed()) return;
+            Roster.Template type, int request, RosterTaskPicker.Result result) {
+        if (scheduleEditor != null || isFinishing() || isDestroyed()) {
+            if (result != null) result.finish(request, RESULT_CANCELED);
+            return;
+        }
         int week = item == null ? type == null ? 0 : type.week : item.week;
         ZonedDateTime time = Instant.ofEpochMilli(suggested).atZone(ZoneId.systemDefault());
         ScheduleDraft draft = new ScheduleDraft(type, initial, time, week);
@@ -301,6 +306,7 @@ public final class PlannerActivity extends Activity {
         try {
             initialTone = planner.tone(item);
         } catch (RuntimeException staleOrUnavailable) {
+            if (result != null) result.finish(request, RESULT_CANCELED);
             Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
             return;
         }
@@ -309,13 +315,16 @@ public final class PlannerActivity extends Activity {
                         selected.time, selected.weekdays, tone, incomingGrant));
         scheduleEditor = editor;
         editor.setOnDismissListener(closed -> {
-            if (scheduleEditor == closed) scheduleEditor = null;
+            if (scheduleEditor != closed) return;
+            scheduleEditor = null;
+            if (result != null) result.finish(request, editor.saveConfirmed() ? RESULT_OK : RESULT_CANCELED);
         });
         try {
             editor.open();
         } catch (RuntimeException unavailable) {
             scheduleEditor = null;
             editor.dismiss();
+            if (result != null) result.finish(request, RESULT_CANCELED);
             Toast.makeText(this, R.string.plan_error, Toast.LENGTH_LONG).show();
         }
     }

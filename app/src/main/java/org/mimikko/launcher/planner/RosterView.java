@@ -1,7 +1,6 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
@@ -9,9 +8,9 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.android.launcher3.R;
 
@@ -21,7 +20,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Provisional ScheduleAllTasksActivity / ScheduleListAdapter on the existing private journal. */
@@ -31,22 +29,26 @@ final class RosterView {
     private List<Reminder> items;
     private ZoneId zone;
     private ScheduleCalendar calendar;
+    private RosterTaskPicker picker;
+    private Button calendarButton;
     private RosterTaskRow openRow;
     private int rowsVersion;
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
     private final DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
-    private final BiConsumer<Roster.Template, String> create;
+    private final RosterTaskPicker.Editor create;
+    private final Runnable refresh;
     private final Consumer<Reminder> edit, delete, toggle, alert;
 
-    RosterView(Activity activity, BiConsumer<Roster.Template, String> create,
+    RosterView(Activity activity, RosterTaskPicker.Editor create,
             Consumer<Reminder> edit, Consumer<Reminder> delete,
-            Consumer<Reminder> toggle, Consumer<Reminder> alert) {
+            Consumer<Reminder> toggle, Consumer<Reminder> alert, Runnable refresh) {
         this.activity = activity;
         this.create = create;
         this.edit = edit;
         this.delete = delete;
         this.toggle = toggle;
         this.alert = alert;
+        this.refresh = refresh;
     }
 
     void render(LinearLayout list, List<Reminder> items) {
@@ -59,7 +61,8 @@ final class RosterView {
         TextView title = text(activity.getString(R.string.roster_tasks), 20);
         title.setTextColor(Color.WHITE);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(button(activity.getString(R.string.roster_calendar), this::calendar));
+        calendarButton = button(activity.getString(R.string.roster_calendar), this::calendar);
+        bar.addView(calendarButton);
         list.addView(bar, -1, dp(60));
         list.addView(text(activity.getString(R.string.roster_notice), 13));
         list.addView(button(activity.getString(R.string.roster_new), this::newTask));
@@ -158,48 +161,52 @@ final class RosterView {
     }
 
     private void newTask() {
+        if (picker != null || calendar != null || activity.isFinishing() || activity.isDestroyed()) return;
         closeOpenRow();
-        String[] names = activity.getResources().getStringArray(R.array.roster_templates);
-        LinearLayout choices = column();
-        choices.addView(text(activity.getString(R.string.roster_notice), 13));
-        AlertDialog dialog = dialog(R.string.roster_new, choices);
-        LinearLayout line = null;
-        for (Roster.Template type : Roster.Template.values()) {
-            if (type.ordinal() % 3 == 0) {
-                line = new LinearLayout(activity);
-                choices.addView(line);
-            }
-            String label = names[type.ordinal()];
-            Button option = button(label, () -> {
-                dialog.dismiss();
-                create.accept(type, type == Roster.Template.CUSTOM ? "" : label);
+        RosterTaskPicker opened = new RosterTaskPicker(activity, create, refresh);
+        picker = opened;
+        try {
+            opened.show(() -> {
+                if (picker == opened) picker = null;
             });
-            line.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
+        } catch (RuntimeException unavailable) {
+            if (picker == opened) picker = null;
+            unavailable();
         }
-        dialog.show();
     }
 
     private void calendar() {
+        if (calendar != null || picker != null || activity.isFinishing() || activity.isDestroyed()) return;
         closeOpenRow();
         ScheduleCalendar opened = new ScheduleCalendar(activity, LocalDate.now(zone),
                 day -> !Roster.entries(items, day, zone).isEmpty(), this::rows);
         calendar = opened;
-        opened.show(() -> {
+        try {
+            opened.show(() -> {
+                if (calendar != opened) return;
+                calendar = null;
+                if (calendarButton != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    calendarButton.requestFocus();
+                }
+            });
+        } catch (RuntimeException unavailable) {
             if (calendar == opened) calendar = null;
-        });
+            unavailable();
+        }
     }
 
-    private AlertDialog dialog(int title, LinearLayout body) {
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(body);
-        return new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null).create();
+    private void unavailable() {
+        if (!activity.isFinishing() && !activity.isDestroyed()) {
+            Toast.makeText(activity, R.string.tool_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
-    private LinearLayout column() {
-        LinearLayout layout = new LinearLayout(activity);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        return layout;
+    void dismiss() {
+        if (picker != null) picker.close();
+        if (calendar != null) calendar.close();
+        picker = null;
+        calendar = null;
+        suspendRows();
     }
 
     private Button button(String label, Runnable click) {

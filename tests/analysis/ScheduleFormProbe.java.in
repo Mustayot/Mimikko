@@ -135,7 +135,7 @@ $RESOURCES
         final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         final java.util.concurrent.Executor STORAGE = queue::add;
         AlertDialog picker;
-        boolean saving, terminal;
+        boolean saving, terminal, saveConfirmed;
         int writes;
         Result rejected;
         ScheduleDraft.Submit stored;
@@ -187,6 +187,10 @@ $HANDLERS
         once.drain();
         check(!once.showing && once.writes == 1 && once.stored.weekdays == 0
                 && "Meeting".equals(once.stored.label), "single form did not commit once and return");
+        check(once.saveConfirmed, "committed editor close did not carry a positive receipt");
+        Form canceled = new Form();
+        canceled.dismiss();
+        check(!canceled.saveConfirmed && canceled.writes == 0, "plain editor dismiss became a success");
 
         Form weekly = new Form();
         weekly.title.label = "Weekly";
@@ -214,7 +218,8 @@ $HANDLERS
             error.save();
             error.drain();
             error.save();
-            check(error.terminal && error.cancel.enabled && error.queue.isEmpty() && error.writes == 1,
+            check(error.showing && error.terminal && !error.saveConfirmed && error.cancel.enabled
+                    && error.queue.isEmpty() && error.writes == 1,
                     "failed or unconfirmed commit could be retried against old form");
         }
         Form audio = new Form();

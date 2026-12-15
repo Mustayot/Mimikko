@@ -48,7 +48,7 @@ final class ScheduleEditor extends AlertDialog {
     private final WeekStrip week;
     private final TextView error;
     private AlertDialog picker;
-    private boolean saving, terminal;
+    private boolean saving, terminal, saveConfirmed;
 
     ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone, Commit commit) {
         super(owner);
@@ -263,9 +263,12 @@ final class ScheduleEditor extends AlertDialog {
         getButton(BUTTON_POSITIVE).setEnabled(enabled);
     }
 
+    boolean saveConfirmed() { return saveConfirmed; }
+
     private void completed(Result result) {
         if (!isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
         if (result == Result.SAVED) {
+            saveConfirmed = true;
             dismiss();
             return;
         }

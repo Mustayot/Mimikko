@@ -4,6 +4,9 @@
     <string name="roster_empty">No scheduled tasks</string>
     <string name="roster_calendar">Calendar</string>
     <string name="roster_today">Today</string>
+    <string name="roster_calendar_back_to_list">Back to task list</string>
+    <string name="roster_calendar_month_pattern">MMM uuuu</string>
+    <string name="roster_calendar_today_date">%1$s. Go to today.</string>
     <string name="roster_new">New task</string>
     <string name="roster_disabled">Disabled</string>
     <string name="roster_toggle">Reminder for %1$s</string>

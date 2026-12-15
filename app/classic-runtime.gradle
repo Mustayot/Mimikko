@@ -24,7 +24,8 @@ def generated = new File(Files.createTempDirectory(parent.toPath(), 'classic-').
 def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
 def stage = tasks.register('stageClassicRuntime', Exec) {
     commandLine python, '-B', script, rootProject.projectDir, generated
-    outputs.dir(generated)
+    // Gradle creates the output directory before Exec; stage.py must create src itself.
+    outputs.dir(generated.parentFile)
     outputs.upToDateWhen { false }
 }
 

@@ -68,13 +68,19 @@ final class NotebookActions {
     }
 
     private void confirmDelete(Reminder item, boolean showTask) {
-        AlertDialog.Builder dialog = new AlertDialog.Builder(activity).setMessage(R.string.plan_confirm);
-        if (showTask) dialog.setTitle(item.text);
-        privateDialog(dialog
-                .setPositiveButton(R.string.plan_delete, (dialog, j) -> guard(() -> {
+        if (!ownsConfirmation()) return;
+        AlertDialog.Builder builder = new AlertDialog.Builder(activity).setMessage(R.string.plan_confirm);
+        if (showTask) builder.setTitle(item.text);
+        privateDialog(builder
+                .setPositiveButton(R.string.plan_delete, (dialog, which) -> guard(() -> {
+                    if (!ownsConfirmation()) return;
                     planner.delete(item);
                     refresh.run();
                 })).setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    private boolean ownsConfirmation() {
+        return !closed && !activity.isFinishing() && !activity.isDestroyed();
     }
 
     void privateDialog(AlertDialog dialog) {

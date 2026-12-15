@@ -17,3 +17,28 @@ This does not install anything. For a separately authorized emulator run, build 
 - **Postcard:** the receiver starts disabled. Tap **Arm one local postcard check** and use only the [daily postcard](../../app/README.md#discovery-runtime-record). Cancel the chooser; reopen the target to confirm **Disarm postcard check** is still offered. Retry and select only **Offline fixture: check once**. A delivery disarms the receiver. Compare the displayed fixed expectation with the exact selected passage, not just a recognized card. An unexpected envelope, mismatched passage or grant flag needs investigation, not a pass. Explicitly disarm after cancellation or interruption and discard the image when done.
 
 [Postcard](src/main/java/org/mimikko/fixture/Postcard.java) checks the received action, MIME type, data, selector, extra and optional single plain clip. It does not open URIs, persist payloads or display unknown text. [Host tests](src/test/java/org/mimikko/fixture/PassageTest.java) exercise only the passage comparison. System routing can change the envelope; this observation neither proves sender identity nor replaces checking the [outgoing intent](../../app/src/main/java/org/mimikko/launcher/discover/Postcard.java).
+
+## P3/P4 drawer folder journey
+
+Use the desktop fixture runner only on an authorized, freshly restored, offline API 28
+x86 replay image (1080 × 1920 at 420 dpi, English LTR). Install the exact candidate and this
+fixture APK manually in that image. Finish setup, choose the candidate as Home manually and
+start on its workspace. Keep a known fallback. The first ordinary page ("Desktop 1") needs
+one vacancy, and neither fixture leaf may already be pinned. Set `FIXTURE_APK` to the installed
+fixture APK file in the Gradle debug output directory.
+
+```sh
+python3 -B tools/verification/desktop_fixture.py --serial "$ANDROID_SERIAL" \
+  --apk app/build/outputs/apk/debug/app-debug.apk \
+  --fixture-apk "$FIXTURE_APK"
+```
+
+The runner checks both installed digests, the offline replay profile and the resolved/resumed Home
+before interacting. It uses the visible drawer to cancel and Back out, verifies ordinary search,
+places two distinct fixture applications in reverse alphabetical order, renames the folder
+in place, launches its first child, returns, and checks the same slot and order after a verified
+process exit and Home restart. It uses input and public observations, not the launcher database.
+Exit 0 covers this **candidate-only** journey; 1 is an observed mismatch; 2 is blocked or
+unqualified evidence. No role change, reset, installation or personal data is handled by the runner.
+Always restore the fallback Home manually and discard the disposable image after testing.
+P3/P4 exact paired 2.7.6 behavior and any unavailable Android run remain **NOT_RUN**.

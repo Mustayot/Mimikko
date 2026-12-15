@@ -48,6 +48,7 @@ public final class WorkspaceMenu {
     private final HomeShortcutPool shortcuts;
     private final DrawerBatchAdd batchAdd;
     private AlertDialog dialog;
+    private ViewTreeObserver.OnWindowFocusChangeListener pendingNotes;
     final HomeMenuTouch touch;
 
     WorkspaceMenu(Launcher home) {
@@ -195,6 +196,7 @@ public final class WorkspaceMenu {
     }
 
     void dismiss() {
+        cancelNotesRequest();
         batchAdd.dismiss();
         touch.cancel();
         discovery.dismiss();
@@ -230,6 +232,7 @@ public final class WorkspaceMenu {
         int[] actions = {R.string.home_menu_open, R.string.menu_apps, R.string.menu_hidden,
                 reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
                 R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit, R.string.widget_button_text,
+                R.string.desktop_open_notes,
                 R.string.discover_title, R.string.discover_gallery, R.string.wallpaper_button_text,
                 R.string.home_settings, R.string.desktop_tools};
         if ((DesktopStore.flags(home) & TOOLS_FIRST) != 0) {
@@ -252,6 +255,8 @@ public final class WorkspaceMenu {
             DesktopTools.open(home);
         } else if (action == R.string.discover_title || action == R.string.discover_gallery) {
             discovery.open(action == R.string.discover_gallery);
+        } else if (action == R.string.desktop_open_notes) {
+            requestNotes();
         } else if (action == R.string.menu_apps) {
             home.showAppsView(true, true);
         } else if (action == R.string.menu_hidden) {
@@ -281,6 +286,33 @@ public final class WorkspaceMenu {
         } else {
             home.onClickSettingsButton(source);
         }
+    }
+
+    private void requestNotes() {
+        // The dialog still owns focus while handling the click. Don't post a blind, delayed
+        // launch or carry it across Home pauses, page changes, or workspace rebinds.
+        Workspace workspace = home.getWorkspace();
+        View page = workspace.getChildAt(workspace.getCurrentPage());
+        if (page == null) return;
+        cancelNotesRequest();
+        pendingNotes = focused -> {
+            if (!focused) return;
+            cancelNotesRequest();
+            if (home.isDestroyed() || home.isFinishing()
+                    || page != workspace.getChildAt(workspace.getCurrentPage())) return;
+            if (!home.openNotesFromMenu()) {
+                Toast.makeText(home, R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        };
+        workspace.getViewTreeObserver().addOnWindowFocusChangeListener(pendingNotes);
+        if (workspace.hasWindowFocus()) pendingNotes.onWindowFocusChanged(true);
+    }
+
+    private void cancelNotesRequest() {
+        if (pendingNotes == null) return;
+        ViewTreeObserver tree = home.getWorkspace().getViewTreeObserver();
+        if (tree.isAlive()) tree.removeOnWindowFocusChangeListener(pendingNotes);
+        pendingNotes = null;
     }
 
     private void showPages() {

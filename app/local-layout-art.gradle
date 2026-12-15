@@ -54,13 +54,22 @@ drawables.mkdir()
 new File(layouts, 'desktop_sizing_slider.xml').setText(slider, 'UTF-8')
 new File(layouts, 'drawer_grid_row.xml').setText(drawer, 'UTF-8')
 new File(drawables, 'layout_source_next.xml').bytes = arrow
-// j9 ordinary search foreground. Only this marker is imported; no batch-action icons.
+// j9 ordinary search foreground and the two adjacent actions.
 if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
     def search = frozen('drawable/gr.xml', 'e14b1f60f55657216512cf856967f8187b5138a426e7280b3f035ac61910853e')
     new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
+    [
+        desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],
+        desktop_batch_folder: ['l3', '509509508c4ebb8583262cd705f853ed5fc4334ea1930be7ae3696021a41a5f5'],
+        desktop_batch_confirm: ['go', '173a888debfb51cfb9e29019992afb401f5f702871c18694e2070f19adba68f2'],
+        desktop_folder_mark: ['gp', '0499842ed976189a2bf6aec0a99d8b9153db58b20e47f6ca87bc819b26b23031']
+    ].each { name, spec ->
+        new File(drawables, name + '.xml').bytes = frozen('drawable/' + spec[0] + '.xml', spec[1])
+    }
     def values = new File(res, 'values')
     values.mkdir()
     new File(values, 'drawer-search.xml').text =
-            '<resources><bool name="local_drawer_search_art">true</bool></resources>'
+            '<resources><bool name="local_drawer_search_art">true</bool>' +
+            '<bool name="desktop_drawer_art">true</bool></resources>'
 }
 android.sourceSets.debug.res.srcDir(res)

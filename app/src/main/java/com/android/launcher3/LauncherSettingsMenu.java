@@ -80,6 +80,13 @@ final class LauncherSettingsMenu {
     }
 
     static void bind(Context context, LinearLayout body, Consumer<Action> open) {
+        View.AccessibilityDelegate buttonRole = new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.setClassName(Button.class.getName());
+            }
+        };
+
         LayoutInflater inflater = LayoutInflater.from(context);
         boolean originalArt = context.getResources().getBoolean(R.bool.launcher_settings_original_art);
         for (Section section : Section.values()) {
@@ -107,19 +114,12 @@ final class LauncherSettingsMenu {
                     icon.setImageResource(action.icon);
                     icon.setVisibility(View.VISIBLE);
                 }
-                row.setAccessibilityDelegate(BUTTON_ROLE);
+                row.setAccessibilityDelegate(buttonRole);
                 row.setOnClickListener(view -> open.accept(action));
                 add(body, row, section == Section.FOOTER);
             }
         }
     }
-
-    private static final View.AccessibilityDelegate BUTTON_ROLE = new View.AccessibilityDelegate() {
-        @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(view, info);
-            info.setClassName(Button.class.getName());
-        }
-    };
 
     private static void add(LinearLayout body, View child, boolean space) {
         if (space) {

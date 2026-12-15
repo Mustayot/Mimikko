@@ -97,6 +97,13 @@ final class NotesDrawerTouch implements TouchController {
         }
     }
 
+    /** Alternative to an edge gesture: use exactly the same secured pane and eligibility. */
+    boolean openFromMenu() {
+        cancel();
+        return eligiblePage.get() != null && drawer.openCommitted(anchor.getWidth(),
+                anchor.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+    }
+
     void close() {
         cancel();
         drawer.close();

@@ -1,7 +1,9 @@
 package com.android.launcher3.allapps;
 
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -15,6 +17,9 @@ import com.android.launcher3.R;
 public final class DrawerBatchEntry {
     private final EditText field;
     private final Button action;
+    private final Button folder;
+    private final EditText folderName;
+    private final boolean originalArt;
     private final LinearLayout selectionBar;
     private final TextView remaining;
     private final Button cancelAction;
@@ -22,8 +27,8 @@ public final class DrawerBatchEntry {
     private boolean fieldEnabled;
     private int fieldVisibility;
 
-    public static DrawerBatchEntry bind(View container, Runnable open, Runnable confirm,
-            Runnable cancel) {
+    public static DrawerBatchEntry bind(View container, Runnable open, Runnable create,
+            Runnable confirm, Runnable cancel) {
         if (!(container instanceof FrameLayout)) return null;
         FrameLayout header = (FrameLayout) container;
         Object existing = header.getTag(R.id.drawer_batch_action);
@@ -32,14 +37,23 @@ public final class DrawerBatchEntry {
         if (!(child instanceof EditText) || child.getParent() != header
                 || !(child.getLayoutParams() instanceof FrameLayout.LayoutParams)) return null;
 
-        DrawerBatchEntry bound = new DrawerBatchEntry(header, (EditText) child, open, confirm, cancel);
+        DrawerBatchEntry bound = new DrawerBatchEntry(header, (EditText) child,
+                open, create, confirm, cancel);
         header.setTag(R.id.drawer_batch_action, bound);
         return bound;
     }
 
-    private DrawerBatchEntry(FrameLayout header, EditText input, Runnable open, Runnable confirm,
-            Runnable cancel) {
+    private DrawerBatchEntry(FrameLayout header, EditText input, Runnable open, Runnable create,
+            Runnable confirm, Runnable cancel) {
         field = input;
+        originalArt = field.getResources().getBoolean(R.bool.desktop_drawer_art);
+        folder = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        style(folder);
+        folder.setId(R.id.desktop_create_folder);
+        label(folder, R.string.desktop_create_folder, R.drawable.desktop_batch_folder);
+        folder.setOnClickListener(view -> {
+            if (!selecting) create.run();
+        });
         action = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle) {
             @Override protected void onVisibilityChanged(View changed, int visibility) {
                 super.onVisibilityChanged(changed, visibility);
@@ -48,7 +62,7 @@ public final class DrawerBatchEntry {
         };
         style(action);
         action.setId(R.id.drawer_batch_action);
-        action.setText(R.string.drawer_batch_add);
+        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps);
         action.setOnClickListener(view -> {
             if (selecting) confirm.run();
             else open.run();
@@ -59,7 +73,7 @@ public final class DrawerBatchEntry {
                 if (selecting) cancel.run();
             }
         });
-        int width = dp(header, 88);
+        int width = dp(header, originalArt ? 48 : 72);
         int buttonHeight = dp(header, 48);
         FrameLayout.LayoutParams fieldParams = (FrameLayout.LayoutParams) field.getLayoutParams();
         FrameLayout.LayoutParams actionParams = new FrameLayout.LayoutParams(
@@ -67,7 +81,11 @@ public final class DrawerBatchEntry {
         actionParams.setMarginEnd(fieldParams.getMarginEnd());
         actionParams.bottomMargin = Math.max(0,
                 fieldParams.bottomMargin + (fieldParams.height - buttonHeight) / 2);
-        fieldParams.setMarginEnd(fieldParams.getMarginEnd() + width);
+        FrameLayout.LayoutParams folderParams = new FrameLayout.LayoutParams(
+                width, buttonHeight, Gravity.END | Gravity.BOTTOM);
+        folderParams.setMarginEnd(fieldParams.getMarginEnd() + width);
+        folderParams.bottomMargin = actionParams.bottomMargin;
+        fieldParams.setMarginEnd(fieldParams.getMarginEnd() + 2 * width);
         field.setLayoutParams(fieldParams);
 
         selectionBar = new LinearLayout(header.getContext());
@@ -90,16 +108,39 @@ public final class DrawerBatchEntry {
         remaining.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         selectionBar.addView(remaining,
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        // Mode 16 edits a name, not a search term. A separate field avoids sending the title
+        // to the search watcher or allowing an asynchronous filter to hide selected rows.
+        folderName = new EditText(header.getContext());
+        folderName.setId(R.id.desktop_folder_name);
+        folderName.setSaveEnabled(false);
+        folderName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        folderName.setSingleLine(true);
+        folderName.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        folderName.setHint(R.string.desktop_folder_hint);
+        folderName.setSelectAllOnFocus(true);
+        folderName.setTextSize(14);
+        folderName.setTextColor(field.getCurrentTextColor());
+        folderName.setHintTextColor(field.getHintTextColors());
+        if (originalArt) {
+            folderName.setBackgroundResource(R.drawable.classic_drawer_search_box);
+            folderName.setCompoundDrawablesRelativeWithIntrinsicBounds(
+                    R.drawable.desktop_folder_mark, 0, 0, 0);
+            folderName.setCompoundDrawablePadding(dp(header, 8));
+        }
+        selectionBar.addView(folderName,
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
         FrameLayout.LayoutParams strip = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, buttonHeight, Gravity.BOTTOM);
         strip.setMarginStart(fieldParams.getMarginStart());
-        strip.setMarginEnd(fieldParams.getMarginEnd());
+        strip.setMarginEnd(folderParams.getMarginEnd());
         strip.bottomMargin = actionParams.bottomMargin;
         header.addView(selectionBar, strip);
+        header.addView(folder, folderParams);
         header.addView(action, actionParams);
     }
 
-    public void enter(int capacity) {
+    public void enter(int capacity, boolean createFolder) {
         selecting = true;
         fieldEnabled = field.isEnabled();
         fieldVisibility = field.getVisibility();
@@ -109,10 +150,18 @@ public final class DrawerBatchEntry {
         field.setText("");
         field.setEnabled(false);
         field.setVisibility(View.INVISIBLE);
-        action.setText(android.R.string.ok);
+        folder.setVisibility(View.GONE);
+        folderName.setVisibility(createFolder ? View.VISIBLE : View.GONE);
+        remaining.setVisibility(createFolder ? View.GONE : View.VISIBLE);
+        if (createFolder) folderName.setText(R.string.desktop_folder_default);
+        label(action, android.R.string.ok, R.drawable.desktop_batch_confirm);
         selectionBar.setVisibility(View.VISIBLE);
         showRemaining(capacity, false);
         cancelAction.requestFocus();
+    }
+
+    public String folderTitle() {
+        return folderName.getText().toString();
     }
 
     public void showRemaining(int count, boolean canConfirm) {
@@ -124,11 +173,29 @@ public final class DrawerBatchEntry {
     public void leave() {
         if (!selecting) return;
         selecting = false;
+        if (folderName.hasFocus()) {
+            InputMethodManager keyboard = field.getContext().getSystemService(InputMethodManager.class);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(folderName.getWindowToken(), 0);
+            folderName.clearFocus();
+        }
+        folderName.setText(null);
         selectionBar.setVisibility(View.GONE);
+        folder.setVisibility(View.VISIBLE);
         field.setEnabled(fieldEnabled);
         field.setVisibility(fieldVisibility);
-        action.setText(R.string.drawer_batch_add);
+        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps);
         action.setEnabled(true);
+    }
+
+    private void label(Button button, int text, int icon) {
+        if (!originalArt) {
+            button.setText(text);
+            return;
+        }
+        button.setContentDescription(button.getContext().getText(text));
+        button.setTooltipText(button.getContext().getText(text));
+        button.setForeground(button.getContext().getDrawable(icon));
+        button.setForegroundGravity(Gravity.CENTER);
     }
 
     private static void style(Button button) {

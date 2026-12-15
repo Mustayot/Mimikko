@@ -7,6 +7,8 @@ import android.widget.Toast;
 
 import com.android.launcher3.LauncherSettings.Favorites;
 import com.android.launcher3.allapps.DrawerBatchEntry;
+import com.android.launcher3.folder.FolderIcon;
+import com.android.launcher3.folder.FolderPagedView;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -37,12 +39,13 @@ final class DrawerBatchAdd {
     }
 
     void bind(View container) {
-        DrawerBatchEntry next = DrawerBatchEntry.bind(container, this::open, this::confirm, this::dismiss);
+        DrawerBatchEntry next = DrawerBatchEntry.bind(container, () -> open(false),
+                () -> open(true), this::confirm, this::dismiss);
         if (header != next) dismiss();
         header = next;
     }
 
-    private void open() {
+    private void open(boolean folder) {
         if (header == null || selection != null) return;
         long target = home.drawerBatchScreen();
         CellLayout current = target > 0 ? home.getWorkspace().getScreenWithId(target) : null;
@@ -56,8 +59,9 @@ final class DrawerBatchAdd {
         screen = target;
         page = current;
         visible.forEach((key, app) -> entryKeys.put(app, key));
-        selection = new DrawerBatchSelection(capacity);
-        header.enter(capacity);
+        selection = folder ? DrawerBatchSelection.folder(capacity, visible.size())
+                : new DrawerBatchSelection(capacity);
+        header.enter(capacity, folder);
         refreshRows();
     }
 
@@ -112,8 +116,10 @@ final class DrawerBatchAdd {
         long target = screen;
         CellLayout current = page;
         List<String> chosen = selection.ordered();
+        String title = selection.folderTitle(header.folderTitle(),
+                home.getString(R.string.desktop_folder_default));
         dismiss();
-        if (!submit(target, current, chosen)) unavailable();
+        if (!submit(target, current, chosen, title)) unavailable();
     }
 
     void dismiss() {
@@ -130,16 +136,25 @@ final class DrawerBatchAdd {
         home.getAppsView().refreshDrawerBatchRows();
     }
 
-    private boolean submit(long screen, CellLayout page, List<String> selected) {
+    private boolean submit(long screen, CellLayout page, List<String> selected, String title) {
         if (home.drawerBatchScreen() != screen || home.getWorkspace().getScreenWithId(screen) != page) {
             return false;
         }
 
         List<DrawerBatchPlan.Cell> cells = cells(page);
-        List<AppInfo> apps = DrawerBatchPlan.resolve(selected, liveApps.get(), cells.size());
+        Map<String, AppInfo> visible = liveApps.get();
+        List<AppInfo> apps = title == null
+                ? DrawerBatchPlan.resolve(selected, visible, cells.size())
+                : DrawerBatchPlan.resolveFolder(selected, visible, cells.size());
         if (apps.isEmpty()) return false;
         for (AppInfo app : apps) {
             if (!exactLaunchable.test(app) || home.getWorkspace().alreadyPinned(app)) return false;
+        }
+
+        if (title != null) {
+            placeFolder(screen, page, cells.get(0), apps, title);
+            closeDrawer.run();
+            return true;
         }
 
         // Inflate all previews before queuing a database operation. Use the same placement
@@ -162,6 +177,35 @@ final class DrawerBatchAdd {
         });
         closeDrawer.run();
         return true;
+    }
+
+    /** L3 ayr.i/j: insert the named parent, then the selected children in selection order. */
+    private void placeFolder(long screen, CellLayout page, DrawerBatchPlan.Cell cell,
+            List<AppInfo> selected, String title) {
+        FolderInfo folder = new FolderInfo();
+        folder.setTitle(title);
+        // Do not copy the fork's raw option 2: upstream uses that bit for work folders.
+        for (AppInfo app : selected) folder.add(app.makeShortcut(), false);
+
+        InvariantDeviceProfile profile = LauncherAppState.getIDP(home);
+        int pageSize = profile.numFolderColumns * profile.numFolderRows;
+        int[] shape = new int[2];
+        FolderPagedView.calculateGridSize(selected.size(), 0, 0, profile.numFolderColumns,
+                profile.numFolderRows, pageSize, shape);
+        home.getModelWriter().editPlacement(() -> {
+            home.getModelWriter().addItemToDatabase(folder, Favorites.CONTAINER_DESKTOP,
+                    screen, cell.x, cell.y);
+            for (int rank = 0; rank < folder.contents.size(); rank++) {
+                ShortcutInfo child = folder.contents.get(rank);
+                child.rank = rank;
+                int slot = rank % pageSize;
+                home.getModelWriter().addItemToDatabase(child, folder.id, 0,
+                        slot % shape[0], slot / shape[0]);
+            }
+            // Bind after assigning all IDs. Folder.bind also owns singleton dissolution.
+            FolderIcon icon = FolderIcon.fromXml(R.layout.folder_icon, home, page, folder);
+            home.getWorkspace().addInScreen(icon, folder);
+        });
     }
 
     private static List<DrawerBatchPlan.Cell> cells(CellLayout page) {

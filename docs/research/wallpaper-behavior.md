@@ -30,8 +30,9 @@ mark by digest.
   `dU/dV`; the original dark glyph color is `#444444`. This provisional route
   uses the existing public SYSTEM wallpaper color hint on API 31+ for both
   destinations, leaving navigation bars, inherited global theme, companion,
-  launcher cards and overscroll alone. OFF, a dark wallpaper, or a missing hint
-  retains the normal treatment. On earlier APIs the switch is unavailable.
+  launcher cards and overscroll alone. OFF, a dark wallpaper, a missing hint
+  or an unsupported API preserves the Workspace theme's inherited status glyphs
+  and does not activate Overview adaptation. On earlier APIs the switch is unavailable.
   No raw wallpaper pixels, hidden APIs, media permission, or fallback image
   are used. Independently classifying the two strips is not reproduced.
 
@@ -45,8 +46,11 @@ with independent saved values, unsupported API, missing hints, and detached
 or unfocused controls. The offset probe executes the patched interpolator
 with synthetic LTR/RTL pages and a fake wallpaper sink. It covers OFF/ON,
 queued frame revocation, detached token, custom/Edit/drag page roles and
-stable range rebuilds. These are host controls, not Android wallpaper or
-official 2.7.6 runtime evidence.
+stable range rebuilds. The separate `run-p7-contrast-probe.py` executes the
+patched Launcher method with the native UI-state bit handling. It checks
+inherited light and dark themes, explicit K35 with supported and unavailable
+hints, unrelated window flags, and the higher-priority All Apps state.
+These are host controls, not Android wallpaper or official 2.7.6 runtime evidence.
 
 Next on an isolated Android 31+ profile with a manually selected disposable
 light and dark test wallpaper: M150 → Lab → toggle each row independently,

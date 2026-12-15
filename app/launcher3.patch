@@ -815,7 +815,7 @@ index 7a43198..abb0f2a 100644
 +
 +        Point realSize = desktopDisplaySize;
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
-index 32af059..2577ce3 100644
+index 32af059..fb82059 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
 @@ -16,0 +17 @@
@@ -908,10 +908,10 @@ index 32af059..2577ce3 100644
 +        // Use the existing public system color seam, never read wallpaper pixels.
 +        boolean darkMarks = WallpaperBehaviorSettings.useDarkMarks(WallpaperBehaviorSettings.adapt(this),
 +                Build.VERSION.SDK_INT >= 31, WallpaperColorInfo.getInstance(this).supportsDarkText());
-+        int nav = Themes.getAttrBoolean(this, R.attr.isWorkspaceDarkText)
-+                ? SystemUiController.FLAG_LIGHT_NAV : SystemUiController.FLAG_DARK_NAV;
++        boolean inheritedDarkText = Themes.getAttrBoolean(this, R.attr.isWorkspaceDarkText);
++        int nav = inheritedDarkText ? SystemUiController.FLAG_LIGHT_NAV : SystemUiController.FLAG_DARK_NAV;
 +        getSystemUiController().updateUiState(SystemUiController.UI_STATE_BASE_WINDOW,
-+                nav | (darkMarks ? SystemUiController.FLAG_LIGHT_STATUS
++                nav | (inheritedDarkText || darkMarks ? SystemUiController.FLAG_LIGHT_STATUS
 +                        : SystemUiController.FLAG_DARK_STATUS));
 +        if (mOverviewHeader != null) mOverviewHeader.setWallpaperDarkMarks(darkMarks);
 +    }

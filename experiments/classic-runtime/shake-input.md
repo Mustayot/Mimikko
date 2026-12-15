@@ -42,19 +42,23 @@ to allow a hit area to animate into the original flick origin. This still
 needs an ownership check on a paired disposable device; there is no current
 qualified binding and no change to Workspace/CellLayout or #171.
 
-The future Workspace connector must observe only the actual unoccupied
-Companion-cell stream, using the bound underlay's local coordinates; it must
-not consume the DOWN, intercept, or suppress the launcher's existing menu or
-notes callbacks. It passes the eligible DOWN and MOVEs, and either an
-uncancelled post-dispatch UP or terminal CANCEL. Cancel on icon/widget
-ownership, paging, Overview, drawer, pointer changes, detachment or loss of
-the exact model window; never create a second simultaneous TextureView input
-stream. On that target, compare blank tap, blank menu hold, horizontal
+The B-side opt-in `setClassicWorkspaceTouchObserved(true)` makes direct
+TextureView touch handling yield. A launcher-owned adapter can then send
+`observeClassicWorkspaceTouch(homeLocal)` events and revoke them with
+`cancelClassicWorkspaceTouch()`. No B code registers that adapter, and there
+is no effect without qualified content. The connector must observe only the
+actual unoccupied Companion-cell stream in the bound underlay's local
+coordinates; it must not consume, intercept, or suppress launcher menus or
+notes. It passes an eligible DOWN and MOVEs, and either uncancelled
+post-dispatch UP or terminal CANCEL. Cancel on icon/widget ownership
+(including a foreign DOWN after UP), paging, Overview, drawer, pointer changes,
+native long press, detachment or exact model-window loss. Passive B does not
+schedule its own long press, and never runs a second simultaneous listener. On that target, compare blank tap, blank menu hold, horizontal
 page switch, app/icon open, drag and accessibility focus; then repeat
 with a moving model hit appearing at an initially blank origin, including a
 canceled stream and one real flick. Require unchanged launcher effects and
-no phantom companion sound or motion. C owns the connector and has no current
-MOVE/UP capture hook; no fake hit is added to force it through.
+no phantom companion sound or motion. C owns the separate launcher connector; use the above contract only after both
+sides are independently reviewed. No fake DOWN hit is added.
 
 See the [readable variant checklist](README.md#what-unlocks-one-real-variant).
 Focused host checks passed for magnetic pairing, strict score threshold,

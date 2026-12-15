@@ -58,11 +58,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private SurfaceTexture texture;
     private int width, height;
     private boolean released;
+    private boolean workspaceTouchObserved;
     private volatile boolean holdPresentation;
     private final ClassicMotionState motion = new ClassicMotionState();
     private ClassicGesture stroke;
     private ClassicGesture.Hit singleTap;
     private long tapDownTime;
+    private long strokeDownTime;
     private boolean doubleTap;
     private int pointer;
     private final Runnable hold = () -> {
@@ -206,7 +208,24 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return true;
     }
 
+    @Override public void setWorkspaceTouchObserved(boolean observed) {
+        if (workspaceTouchObserved == observed) return;
+        cancelGesture();
+        workspaceTouchObserved = observed;
+    }
+
+    @Override public void observeWorkspaceTouch(MotionEvent localEvent) {
+        if (workspaceTouchObserved) sampleTouch(localEvent);
+    }
+
+    @Override public void cancelWorkspaceTouch() { cancelGesture(); }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
+        // Exactly one producer. Passive input never makes this View the framework touch target.
+        return !workspaceTouchObserved && sampleTouch(event);
+    }
+
+    private boolean sampleTouch(MotionEvent event) {
         if (playback == null || !playback.touchable() || target == null) {
             cancelGesture();
             return false;
@@ -227,8 +246,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
                 return false;
             }
             pointer = event.getPointerId(0);
-            if (stroke.mayHold()) postDelayed(hold, ViewConfiguration.getLongPressTimeout());
-        } else if (stroke == null || event.getPointerId(0) != pointer) {
+            strokeDownTime = event.getDownTime();
+            // The Workspace owns its normal blank-cell long press when it supplies passive input.
+            if (!workspaceTouchObserved && stroke.mayHold()) {
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+            }
+        } else if (stroke == null || event.getDownTime() != strokeDownTime) {
+            return false; // A stale sample must not cancel a newer stream or a confirmed-tap timer.
+        } else if (event.getPointerId(0) != pointer) {
             cancelGesture();
             return false;
         } else if (action == MotionEvent.ACTION_MOVE) {

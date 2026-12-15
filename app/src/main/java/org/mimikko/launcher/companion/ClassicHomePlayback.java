@@ -5,6 +5,7 @@ import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.time.LocalTime;
@@ -20,6 +21,9 @@ final class ClassicHomePlayback {
         ClassicPack pack();
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
+        void setWorkspaceTouchObserved(boolean observed);
+        void observeWorkspaceTouch(MotionEvent localEvent);
+        void cancelWorkspaceTouch();
     }
 
     private final HomeCompanion home;
@@ -82,6 +86,12 @@ final class ClassicHomePlayback {
     void holdPresentation() { surface.holdPresentation(); }
 
     void acceptPresentation(BooleanSupplier presented) { surface.acceptPresentation(presented); }
+
+    void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
+
+    void observeWorkspaceTouch(MotionEvent localEvent) { surface.observeWorkspaceTouch(localEvent); }
+
+    void cancelWorkspaceTouch() { surface.cancelWorkspaceTouch(); }
 
     // Keep the gesture's original window and, for flick, the action observed on MOVE.
     boolean hit(ClassicGesture.Hit input) {

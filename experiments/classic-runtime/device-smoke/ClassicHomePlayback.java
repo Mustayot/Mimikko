@@ -1,5 +1,6 @@
 package org.mimikko.launcher.companion;
 
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.function.BooleanSupplier;
@@ -12,6 +13,9 @@ final class ClassicHomePlayback {
         ClassicPack pack();
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
+        void setWorkspaceTouchObserved(boolean observed);
+        void observeWorkspaceTouch(MotionEvent localEvent);
+        void cancelWorkspaceTouch();
     }
 
     private final ClassicPerformer performer;

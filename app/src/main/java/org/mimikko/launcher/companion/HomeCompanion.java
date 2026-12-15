@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.ViewGroup;
@@ -44,6 +45,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private AlertDialog wardrobeDialog;
     private boolean resumed;
     private boolean active;
+    private boolean workspaceTouchObserved;
     private boolean disposed;
 
     public HomeCompanion(Context context) {
@@ -369,6 +371,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             owner.playback = ClassicHomePlayback.create(this, surface, prepared.schedule(), prepared.l3Activities(),
                     live -> presented(owner, live), () -> post(() -> failAttachment(owner)));
             consumed = true;
+            owner.playback.setWorkspaceTouchObserved(workspaceTouchObserved);
             View view = owner.view();
             view.setVisibility(INVISIBLE);
             if (trial != null) {
@@ -457,6 +460,26 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         active = false;
         previous.release();
         voiceControls.refresh();
+    }
+
+    /** Owner-only opt-in after the launcher has installed a matching non-consuming observer. */
+    public void setClassicWorkspaceTouchObserved(boolean observed) {
+        if (disposed || workspaceTouchObserved == observed) return;
+        workspaceTouchObserved = observed;
+        if (classic != null) classic.playback.setWorkspaceTouchObserved(observed);
+        if (candidate != null) candidate.playback.setWorkspaceTouchObserved(observed);
+    }
+
+    /** Observe one post-arbitration blank Companion stream in Home view coordinates without owning it. */
+    public void observeClassicWorkspaceTouch(MotionEvent homeLocal) {
+        if (!workspaceTouchObserved || disposed || homeLocal == null || classic == null) return;
+        if (canUseClassicTouch(classic.view())) classic.playback.observeWorkspaceTouch(homeLocal);
+        else classic.playback.cancelWorkspaceTouch();
+    }
+
+    /** Revoke the stream and any delayed single-tap confirmation, including after UP. */
+    public void cancelClassicWorkspaceTouch() {
+        if (classic != null) classic.playback.cancelWorkspaceTouch();
     }
 
     boolean canReact() { return touchCharacter() && canPresentFixture(); }

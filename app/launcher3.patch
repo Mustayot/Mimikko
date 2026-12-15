@@ -2234,34 +2234,35 @@ index 37ee6d7..9ae4497 100644
 +    private final static long CUSTOM_CONTENT_SCREEN_ID = HomePages.SERVICE;
 @@ -230,0 +236 @@ public class Workspace extends PagedView
 +    private final float[] mPageTranslation = new float[2];
-@@ -239,0 +246,2 @@ public class Workspace extends PagedView
+@@ -239,0 +246,3 @@ public class Workspace extends PagedView
 +    private final WorkspacePageEffects mPageEffects = new WorkspacePageEffects();
 +    private final WorkspaceOverviewPinch mOverviewPinch = new WorkspaceOverviewPinch();
-@@ -355 +363 @@ public class Workspace extends PagedView
++    private final ClassicWorkspaceDock mClassicDock = new ClassicWorkspaceDock();
+@@ -355 +364 @@ public class Workspace extends PagedView
 -        setMotionEventSplittingEnabled(true);
 +        setMotionEventSplittingEnabled(false);
-@@ -527,2 +535,3 @@ public class Workspace extends PagedView
+@@ -527,2 +536,3 @@ public class Workspace extends PagedView
 -    private int getDefaultPage() {
 -        return numCustomPages();
 +    int getDefaultPage() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).defaultIndex(
 +                this::getPageIndexForScreenId, numCustomPages());
-@@ -759,0 +769,4 @@ public class Workspace extends PagedView
+@@ -759,0 +770,4 @@ public class Workspace extends PagedView
 +    private long preferredHomeForPrune() {
 +        return new HomePageChoice(mLauncher.getSharedPrefs()).preferred();
 +    }
 +
-@@ -772 +785,2 @@ public class Workspace extends PagedView
+@@ -772 +786,2 @@ public class Workspace extends PagedView
 -            if (indexOfChild(cl) == getChildCount() - 1) {
 +            if (indexOfChild(cl) == getChildCount() - 1
 +                    && !HomePages.keepWhenEmpty(getIdForScreen(cl), preferredHomeForPrune())) {
-@@ -777 +791 @@ public class Workspace extends PagedView
+@@ -777 +792 @@ public class Workspace extends PagedView
 -        // If this is the last item on the final screen
 +        // A protected final page cannot be recycled when its last item moves.
-@@ -803 +817 @@ public class Workspace extends PagedView
+@@ -803 +818 @@ public class Workspace extends PagedView
 -        if (finalScreenId == CUSTOM_CONTENT_SCREEN_ID) return;
 +        if (HomePages.keepWhenEmpty(finalScreenId, preferredHomeForPrune())) return;
-@@ -961,0 +976,13 @@ public class Workspace extends PagedView
+@@ -961,0 +977,13 @@ public class Workspace extends PagedView
 +    /** The worker has already removed this exact screen and its entries from the store. */
 +    void applyCommittedPageRemoval(long screen, long reveal) {
 +        CellLayout page = mWorkspaceScreens.get(screen);
@@ -2275,13 +2276,13 @@ index 37ee6d7..9ae4497 100644
 +        mLauncher.updateOverviewHomePage();
 +    }
 +
-@@ -974,0 +1002 @@ public class Workspace extends PagedView
+@@ -974,0 +1003 @@ public class Workspace extends PagedView
 +        long preferredHome = preferredHomeForPrune();
-@@ -980,2 +1008 @@ public class Workspace extends PagedView
+@@ -980,2 +1009 @@ public class Workspace extends PagedView
 -            // FIRST_SCREEN_ID can never be removed.
 -            if ((!FeatureFlags.QSB_ON_FIRST_SCREEN || id > FIRST_SCREEN_ID)
 +            if (!HomePages.keepWhenEmpty(id, preferredHome)
-@@ -1147,0 +1175,7 @@ public class Workspace extends PagedView
+@@ -1147,0 +1176,7 @@ public class Workspace extends PagedView
 +    public boolean isCompanionPageSettled() {
 +        return mState == State.NORMAL && !mIsSwitchingState && !isPageInTransition()
 +                && !mLauncher.isAllAppsVisible() && !mLauncher.mAllAppsController.isTransitioning()
@@ -2289,7 +2290,7 @@ index 37ee6d7..9ae4497 100644
 +                && getScreenIdForPageIndex(getCurrentPage()) == HomePages.COMPANION;
 +    }
 +
-@@ -1171,0 +1206,113 @@ public class Workspace extends PagedView
+@@ -1171,0 +1207,113 @@ public class Workspace extends PagedView
 +    @Override
 +    public boolean dispatchTouchEvent(MotionEvent event) {
 +        final int action = event.getActionMasked();
@@ -2403,25 +2404,25 @@ index 37ee6d7..9ae4497 100644
 +        return mOverviewPinch.isCaptured();
 +    }
 +
-@@ -1173,0 +1321 @@ public class Workspace extends PagedView
+@@ -1173,0 +1322 @@ public class Workspace extends PagedView
 +        if (updateOverviewPinch(ev, false)) return true;
-@@ -1184 +1332,2 @@ public class Workspace extends PagedView
+@@ -1184 +1333,2 @@ public class Workspace extends PagedView
 -                if (currentPage != null) {
 +                // Do not turn a child action into a second wallpaper command.
 +                if (currentPage != null && !HomePages.reserved(getIdForScreen(currentPage))) {
-@@ -1285,0 +1435 @@ public class Workspace extends PagedView
+@@ -1285,0 +1436 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -1286,0 +1437 @@ public class Workspace extends PagedView
+@@ -1286,0 +1438 @@ public class Workspace extends PagedView
 +        invalidate(); // Re-evaluate the settled companion even after the final scroll frame.
-@@ -1469,0 +1621,2 @@ public class Workspace extends PagedView
+@@ -1469,0 +1622,2 @@ public class Workspace extends PagedView
 +        // Return the previous page pose before another controller writes its alpha/translation.
 +        mPageEffects.reset();
-@@ -1470,0 +1624 @@ public class Workspace extends PagedView
+@@ -1470,0 +1625 @@ public class Workspace extends PagedView
 +        mPageTranslation[direction.ordinal()] = translation;
-@@ -1543,0 +1698,2 @@ public class Workspace extends PagedView
+@@ -1543,0 +1699,2 @@ public class Workspace extends PagedView
 +        mLauncher.rememberWorkspacePage();
 +        mLauncher.updateOverviewHomePage();
-@@ -1610,0 +1767,31 @@ public class Workspace extends PagedView
+@@ -1610,0 +1768,49 @@ public class Workspace extends PagedView
 +    @Override
 +    protected void snapToPage(int whichPage, int delta, int duration, boolean immediate,
 +            TimeInterpolator interpolator) {
@@ -2450,29 +2451,48 @@ index 37ee6d7..9ae4497 100644
 +    @Override
 +    protected void dispatchDraw(Canvas canvas) {
 +        mPageEffects.draw(this, canApplyPageEffect(isPageInTransition()));
++        updateClassicDock();
 +        super.dispatchDraw(canvas);
 +    }
 +
-@@ -1683,0 +1871 @@ public class Workspace extends PagedView
++    private void updateClassicDock() {
++        CellLayout service = mWorkspaceScreens.get(CUSTOM_CONTENT_SCREEN_ID);
++        if (mLauncher == null || service == null || service.getParent() != this
++                || mState != State.NORMAL || mIsSwitchingState || mLauncher.isAllAppsVisible()) {
++            mClassicDock.reset();
++            return;
++        }
++        float held = ClassicWorkspaceDock.coverage(getScrollX(), getViewportOffsetX(),
++                getViewportWidth(), service.getLeft(), service.getRight());
++        Hotseat hotseat = held > 0f ? mLauncher.findViewById(R.id.hotseat) : null;
++        if (hotseat == null) {
++            mClassicDock.reset();
++            return;
++        }
++        mClassicDock.update(hotseat.getLayout(), hotseat.getHeight(), held);
++    }
++
+@@ -1683,0 +1890 @@ public class Workspace extends PagedView
 +            if (scrollRange == 0) return; // The custom page may bind before layout.
-@@ -1731,0 +1920,2 @@ public class Workspace extends PagedView
+@@ -1731,0 +1939,3 @@ public class Workspace extends PagedView
 +        mOverviewPinch.reset();
 +        mPageEffects.reset();
-@@ -1736,0 +1927 @@ public class Workspace extends PagedView
++        mClassicDock.reset();
+@@ -1736,0 +1947 @@ public class Workspace extends PagedView
 +        mPageEffects.refresh(this);
-@@ -1741,0 +1933 @@ public class Workspace extends PagedView
+@@ -1741,0 +1953 @@ public class Workspace extends PagedView
 +        if (changed) mPageEffects.reset();
-@@ -1977,0 +2170 @@ public class Workspace extends PagedView
+@@ -1977,0 +2190 @@ public class Workspace extends PagedView
 +        mPageEffects.reset();
-@@ -2194 +2387,4 @@ public class Workspace extends PagedView
+@@ -2194 +2407,4 @@ public class Workspace extends PagedView
 -        dv.setIntrinsicIconScaleFactor(source.getIntrinsicIconScaleFactor());
 +        float intrinsicScale = source == mLauncher.getAppsView() && child instanceof BubbleTextView
 +                ? (float) ((BubbleTextView) child).getIconSize() / grid.iconSizePx
 +                : source.getIntrinsicIconScaleFactor();
 +        dv.setIntrinsicIconScaleFactor(intrinsicScale);
-@@ -2207,0 +2404 @@ public class Workspace extends PagedView
+@@ -2207,0 +2424 @@ public class Workspace extends PagedView
 +        if (alreadyPinned(d.dragInfo)) return false;
-@@ -2260,3 +2457,9 @@ public class Workspace extends PagedView
+@@ -2260,3 +2477,9 @@ public class Workspace extends PagedView
 -            mTargetCell = dropTargetLayout.performReorder((int) mDragViewVisualCenter[0],
 -                    (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 -                    null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
@@ -2485,7 +2505,7 @@ index 37ee6d7..9ae4497 100644
 +                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, spanX, spanY,
 +                        null, mTargetCell, resultSpan, CellLayout.MODE_ACCEPT_DROP);
 +            }
-@@ -2420,0 +2624,17 @@ public class Workspace extends PagedView
+@@ -2420,0 +2644,17 @@ public class Workspace extends PagedView
 +    /** Only drawer copies, never a move of a shortcut already on Home. */
 +    public boolean alreadyPinned(ItemInfo candidate) {
 +        if (!(candidate instanceof AppInfo)) return false;
@@ -2503,12 +2523,12 @@ index 37ee6d7..9ae4497 100644
 +        return found[0];
 +    }
 +
-@@ -2421,0 +2642,4 @@ public class Workspace extends PagedView
+@@ -2421,0 +2662,4 @@ public class Workspace extends PagedView
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
-@@ -3202,3 +3426,11 @@ public class Workspace extends PagedView
+@@ -3202,3 +3446,11 @@ public class Workspace extends PagedView
 -                mTargetCell = cellLayout.performReorder((int) mDragViewVisualCenter[0],
 -                        (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 -                        null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
@@ -2523,7 +2543,7 @@ index 37ee6d7..9ae4497 100644
 +                            (int) mDragViewVisualCenter[1], minSpanX, minSpanY, info.spanX, info.spanY,
 +                            null, mTargetCell, resultSpan, CellLayout.MODE_ON_DROP_EXTERNAL);
 +                }
-@@ -3239,4 +3470,0 @@ public class Workspace extends PagedView
+@@ -3239,4 +3490,0 @@ public class Workspace extends PagedView
 -            if (isWidget && ((PendingAddWidgetInfo) pendingInfo).info != null &&
 -                    ((PendingAddWidgetInfo) pendingInfo).getHandler().needsConfigure()) {
 -                animationStyle = ANIMATE_INTO_POSITION_AND_REMAIN;

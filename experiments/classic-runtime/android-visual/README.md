@@ -24,8 +24,10 @@ sh experiments/classic-runtime/android-visual/compile.sh \
 This compiles the existing synthetic smoke source and the pinned Java 2.0.06
 closure, then the isolated visual owner and runner. It performs no APK/device
 operation. The plain JVM `VisualSurfaceLeaseHost` can be compiled and run
-with `VisualSurfaceLease.java` to check both Update/return orders, early or
-zero producer timestamps, and deferred exact-once release after destruction.
+with `VisualSurfaceLease.java` and `VisualTrialPair.java` to check both
+Update/return orders, delayed timestamp latching and stale ownership, copy
+failure (including partial copies), deferred exact-once release and shared
+worker/snapshot semantics across trial and owner changes.
 
 ## Deliberate disposable Android procedure
 
@@ -73,11 +75,18 @@ The runner presents an actual hardware-accelerated, nonopaque TextureView
 at fixed 400×560 pixels. The same dedicated worker owns exactly one
 original GLES scene at a time; it queries and checks the actual EGL buffer
 dimensions, reads the framebuffer, swaps, closes the native window, and
-returns before a destroyed texture may be released. The UI requires a
-producer Update after the exact swap began, current view/surface identity
-and worker return. It separately calls `TextureView.getBitmap` and checks
+returns before a destroyed texture may be released. Before launch the runner reads one manifest, verifies its files, and retains
+one immutable geometry/transform snapshot for both phases. A single serial
+worker for the test process prevents recreated owners from overlapping in
+the legacy core. An Update is only a hint: after swap and worker return,
+the UI posts a bounded check for a new latched timestamp on the same live
+surface. Outside the listener it calls `TextureView.getBitmap` into two
+distinct opaque sentinel states and requires identical pixels from the same
+timestamp, so a failed copy that leaves its destination unchanged cannot
+pass ([Android 15 TextureView source](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/view/TextureView.java)).
+It then checks
 for mixed transparent/visible pixels. The second phase uses a fresh view
-and the same verified MOC and atlas files but uploads blank textures,
+and the same in-memory geometry but uploads blank textures,
 requiring zero visible pixels in **both** EGL and the updated TextureView.
 This control never modifies the supplied files. Neither phase plays a
 motion or voice, moves Home state or publishes a receipt.
@@ -90,9 +99,11 @@ parity. The archive, desktop readback and stock APK remain separate inputs.
 
 ## Evidence
 
-- Exact API 35 source-only compilation **PASS** with the 69-descriptor,
-  50 Java-source closure and the isolated Android owner. Three focused
-  JVM lifetime groups **PASS**; they do not simulate Android rendering.
+- The previous isolated owner at `fdbd68de` compiled against API 35 with
+  the 69-descriptor, 50 Java-source closure. This correction passed five
+  focused JVM control groups, five disposable Activity controls with host
+  doubles, and shell syntax checking. It was not compiled
+  against API 35 in the reset workspace; the SDK jar was not available.
 - The preceding work compiled the actual 2.0.06 Java decoder and loaded
   and updated the authorized 2480×3507 MOC on the host. The separate
   [Cubism JS/Mesa frame](../desktop-qualification/README.md) is not

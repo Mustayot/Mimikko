@@ -12,22 +12,17 @@ import java.util.Map;
 
 /** Fixed private manifest for the test package. No path is accepted in an Intent or argument. */
 final class VisualProbeSpec {
-    final Path appFiles;
-    final String release, skin, color;
-    final float[] placement;
+    final ClassicVisualPack geometry;
     final ClassicGaze.View view;
-    final Map<String, ClassicVerifiedFiles.Pin> pins;
+    private final float[] placement;
 
-    private VisualProbeSpec(Path root, String release, String skin, String color, float[] placement,
-            ClassicGaze.View view, Map<String, ClassicVerifiedFiles.Pin> pins) {
-        appFiles = root;
-        this.release = release;
-        this.skin = skin;
-        this.color = color;
-        this.placement = placement;
+    private VisualProbeSpec(ClassicVisualPack geometry, float[] placement, ClassicGaze.View view) {
+        this.geometry = geometry;
+        this.placement = placement.clone();
         this.view = view;
-        this.pins = pins;
     }
+
+    float[] placement() { return placement.clone(); }
 
     static VisualProbeSpec read(Path root) throws IOException {
         Path path = root.resolve("classic-visual-manifest.txt");
@@ -53,8 +48,10 @@ final class VisualProbeSpec {
             if (pin.length != 3 || pins.containsKey(pin[0])) throw new IOException("Bad test file pin");
             pins.put(pin[0], new ClassicVerifiedFiles.Pin(Integer.parseInt(pin[1]), pin[2]));
         }
-        return new VisualProbeSpec(root, release, skin, color, placement,
-                new ClassicGaze.View(gaze[0], gaze[1], gaze[2], gaze[3]), ClassicVerifiedFiles.pins(pins));
+        ClassicGaze.View view = new ClassicGaze.View(gaze[0], gaze[1], gaze[2], gaze[3]);
+        ClassicVisualPack geometry = ClassicVisualPack.prepare(
+                ClassicVerifiedFiles.read(root, release, pins), skin, color);
+        return new VisualProbeSpec(geometry, placement, view);
     }
 
     private static String value(String line, String key) throws IOException {

@@ -26,17 +26,20 @@ public final class VisualProbeRunner extends Instrumentation {
         VisualProbeActivity activity = null;
         int status = Activity.RESULT_CANCELED;
         try {
+            // Read the fixed private manifest and pin the actual bytes once, off the UI thread.
+            VisualTrialPair<VisualProbeSpec> pair = new VisualTrialPair<>(
+                    VisualProbeSpec.read(getTargetContext().getFilesDir().toPath()));
             Intent run = new Intent(getTargetContext(), VisualProbeActivity.class);
             run.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             activity = (VisualProbeActivity) startActivitySync(run);
-            VisualProbeActivity.Outcome original = trial(activity, false);
+            VisualProbeActivity.Outcome original = trial(activity, pair, false);
             Path image;
             try {
                 image = saveReadback(activity, original.image);
             } finally {
                 original.image.recycle();
             }
-            VisualProbeActivity.Outcome cleared = trial(activity, true);
+            VisualProbeActivity.Outcome cleared = trial(activity, pair, true);
             cleared.image.recycle();
             report.putString("stream", "\nCLASSIC_ANDROID_VISUAL=PASS\n"
                     + "EGL actual " + original.rendered.width + "x" + original.rendered.height
@@ -61,11 +64,11 @@ public final class VisualProbeRunner extends Instrumentation {
         }
     }
 
-    private VisualProbeActivity.Outcome trial(VisualProbeActivity activity, boolean clearAtlases)
-            throws Exception {
+    private VisualProbeActivity.Outcome trial(VisualProbeActivity activity,
+            VisualTrialPair<VisualProbeSpec> pair, boolean clearAtlases) throws Exception {
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<VisualProbeActivity.Outcome> observed = new AtomicReference<>();
-        runOnMainSync(() -> activity.start(clearAtlases, outcome -> {
+        runOnMainSync(() -> activity.start(pair, clearAtlases, outcome -> {
             observed.set(outcome);
             done.countDown();
         }));

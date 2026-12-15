@@ -5,19 +5,22 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.TextureView;
 import android.widget.FrameLayout;
 
 import java.io.IOException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /** Dedicated test activity. Never linked from Home or from the regular application manifest. */
 public final class VisualProbeActivity extends Activity {
     private static final int WIDTH = 400, HEIGHT = 560;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private static final int LATCH_TIMEOUT_MS = 3000, LATCH_POLL_MS = 16;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private VisualTrialPair<VisualProbeSpec> pair;
     private FrameLayout host;
     private Trial active;
     private boolean disposed;
@@ -29,10 +32,12 @@ public final class VisualProbeActivity extends Activity {
         setContentView(host);
     }
 
-    void start(boolean clearAtlases, Consumer<Outcome> done) {
-        if (disposed || (active != null && !active.delivered)) {
-            throw new IllegalStateException("A visual trial is already active or its owner has closed");
+    void start(VisualTrialPair<VisualProbeSpec> accepted, boolean clearAtlases, Consumer<Outcome> done) {
+        if (disposed || (pair != null && pair != accepted) || (active != null && !active.delivered)) {
+            done.accept(new Outcome(null, 0, null, new IOException("Visual trial owner unavailable")));
+            return;
         }
+        pair = accepted;
         if (active != null) host.removeView(active.view);
         Trial next = new Trial(clearAtlases, done);
         active = next;
@@ -40,11 +45,11 @@ public final class VisualProbeActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (active != null) active.fail(new IOException("Visual trial owner destroyed"));
         disposed = true;
         active = null;
         host.removeAllViews();
-        // Do not interrupt an EGL owner or release its SurfaceTexture until the worker returns.
-        worker.shutdown();
+        // No worker shutdown here: any owning trial must return and release its retained texture.
         super.onDestroy();
     }
 
@@ -85,16 +90,15 @@ public final class VisualProbeActivity extends Activity {
                 fail(new IOException("Expected a fixed hardware-accelerated TextureView"));
                 return;
             }
-            texture = surface;
             surface.setDefaultBufferSize(WIDTH, HEIGHT);
-            worker.execute(() -> {
+            lease.begin(surface.getTimestamp());
+            texture = surface;
+            pair.submit(snapshot -> {
                 ClassicAndroidVisualProbe.Result outcome = null;
                 Throwable error = null;
                 try {
-                    VisualProbeSpec spec = VisualProbeSpec.read(getFilesDir().toPath());
-                    outcome = ClassicAndroidVisualProbe.render(surface, WIDTH, HEIGHT, spec.appFiles,
-                            spec.release, spec.skin, spec.color, spec.pins, spec.placement, spec.view,
-                            clearAtlases, lease::beforeSwap);
+                    outcome = ClassicAndroidVisualProbe.render(
+                            surface, WIDTH, HEIGHT, snapshot, clearAtlases, lease::beforeSwap);
                 } catch (IOException | RuntimeException | LinkageError failure) {
                     error = failure;
                 }
@@ -111,7 +115,8 @@ public final class VisualProbeActivity extends Activity {
             if (error != null) fail(error);
             else {
                 result = readback;
-                inspectUpdatedTexture();
+                long deadline = SystemClock.uptimeMillis() + LATCH_TIMEOUT_MS;
+                ui.post(() -> awaitLatchedFrame(surface, deadline));
             }
         }
 
@@ -127,31 +132,60 @@ public final class VisualProbeActivity extends Activity {
         }
 
         @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
-            if (active != this || disposed || delivered || surface != texture) return;
-            lease.updated(surface.getTimestamp());
-            inspectUpdatedTexture();
+            // TextureView may only have queued its RenderThread update. Never copy from this listener.
+            if (isCurrent(surface)) lease.updated();
         }
 
-        private void inspectUpdatedTexture() {
-            if (result == null || !lease.inspectable() || delivered || !view.isAvailable()
-                    || view.getSurfaceTexture() != texture) return;
-            Bitmap image = view.getBitmap(WIDTH, HEIGHT);
-            if (image == null) {
-                fail(new IOException("Unable to read the updated TextureView"));
+        private boolean isCurrent(SurfaceTexture surface) {
+            return active == this && !disposed && !delivered && surface == texture
+                    && view.isAttachedToWindow() && view.isAvailable() && view.getSurfaceTexture() == surface;
+        }
+
+        private void awaitLatchedFrame(SurfaceTexture surface, long deadline) {
+            if (active != this || disposed || delivered) return;
+            if (SystemClock.uptimeMillis() >= deadline) {
+                fail(new IOException("No current post-swap TextureView latch"));
                 return;
             }
+            boolean current = isCurrent(surface);
+            long timestamp = current ? surface.getTimestamp() : 0;
+            if (!lease.inspectable(current, timestamp)) {
+                ui.postDelayed(() -> awaitLatchedFrame(surface, deadline), LATCH_POLL_MS);
+                return;
+            }
+            inspectLatchedFrame(surface, timestamp);
+        }
+
+        private void inspectLatchedFrame(SurfaceTexture surface, long timestamp) {
+            Bitmap image = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+            boolean successful = false;
+            try {
+                int[] first = copyPixels(image, VisualSurfaceLease.COPY_START_A);
+                int[] second = copyPixels(image, VisualSurfaceLease.COPY_START_B);
+                if (!isCurrent(surface) || surface.getTimestamp() != timestamp) {
+                    throw new IOException("TextureView changed during capture");
+                }
+                int visible = VisualSurfaceLease.copiedVisible(first, second);
+                if (clearAtlases ? visible != 0 : visible == 0 || visible == first.length) {
+                    throw new IOException(clearAtlases ? "Cleared atlases visibly rendered"
+                            : "No transparent figure in updated TextureView");
+                }
+                successful = true;
+                delivered = true;
+                done.accept(new Outcome(result, visible, image, null));
+            } catch (IOException | RuntimeException error) {
+                fail(error);
+            } finally {
+                if (!successful) image.recycle();
+            }
+        }
+
+        private int[] copyPixels(Bitmap image, int sentinel) throws IOException {
+            image.eraseColor(sentinel);
+            if (view.getBitmap(image) != image) throw new IOException("TextureView copy not available");
             int[] pixels = new int[WIDTH * HEIGHT];
             image.getPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
-            int visible = 0;
-            for (int pixel : pixels) if (Color.alpha(pixel) != 0) visible++;
-            if (clearAtlases ? visible != 0 : visible == 0 || visible == pixels.length) {
-                image.recycle();
-                fail(new IOException(clearAtlases ? "Cleared atlases visibly rendered"
-                        : "No transparent figure in updated TextureView"));
-                return;
-            }
-            delivered = true;
-            done.accept(new Outcome(result, visible, image, null));
+            return pixels;
         }
 
         private void fail(Throwable failure) {

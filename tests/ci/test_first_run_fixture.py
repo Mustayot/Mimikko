@@ -15,10 +15,14 @@ import first_run_fixture as f
 ORDER = (f.WELCOME, f.AGREEMENT, f.CAREER, f.DATE, f.NAME, f.HOME_CHOICE, f.CONFIRM, f.UNAVAILABLE)
 
 
-def maintained_initial_name():
+def maintained_string(name):
     strings = ROOT / "app/src/main/res/values/strings.xml"
-    (seed,) = ET.parse(strings).findall("./string[@name='guide_initial_name']")
-    return seed.text
+    (value,) = ET.parse(strings).findall(f"./string[@name='{name}']")
+    return value.text
+
+
+def maintained_initial_name():
+    return maintained_string("guide_initial_name")
 
 
 class Fixture:
@@ -40,6 +44,10 @@ class Fixture:
             self.keyboard = False
             return
         assert step in (["icon"], ["cold"])
+        if step == ["icon"] and self.page == "workspace":
+            if self.wrong == "forget-offline-session":
+                self.page = f.UNAVAILABLE
+            return
         if step == ["cold"]:
             self.cold += 1
         if self.cold == 1 and self.wrong == "persist-draft":
@@ -61,6 +69,8 @@ class Fixture:
             x = 20 + len(self.targets) * 50
             if target is not None:
                 self.targets[x + 10] = target
+            if "resource_id" in attrs:
+                attrs["resource-id"] = attrs.pop("resource_id")
             ET.SubElement(root, "node", package=f.PACKAGE, text=text,
                           bounds=f"[{x},0][{x+20},50]",
                           attrib={"class": "android.widget." + kind, "enabled": "true",
@@ -78,6 +88,18 @@ class Fixture:
                 node(label)
         if self.page == f.UNAVAILABLE:
             node("RETRY", "Button", "retry")
+            if self.wrong != "missing-offline-exit":
+                node(maintained_string("guide_offline").upper(), "Button", "offline-exit")
+            if self.wrong == "preparation-over-workspace":
+                node("", resource_id=f.PACKAGE + ":id/workspace")
+        elif self.page == "workspace":
+            node("", resource_id=f.PACKAGE + ":id/workspace")
+        elif self.page == "services":
+            if self.wrong != "broken-service":
+                node("", "Button", "service-toggle",
+                     resource_id=f.PACKAGE + ":id/service_fixture_toggle")
+        elif self.page == "fixture-menu":
+            node("", "Button", "return-home", resource_id=f.PACKAGE + ":id/bird_return")
         else:
             node("NEXT", "Button", "next")
         return root
@@ -90,6 +112,16 @@ class Fixture:
                 self.keyboard = True
             elif target in ("employed", "decline"):
                 self.selected = True
+            elif target == "offline-exit":
+                assert self.page == f.UNAVAILABLE
+                if self.wrong != "preparation-over-workspace":
+                    self.page = "workspace"
+            elif target == "service-toggle":
+                assert self.page == "services"
+                self.page = "fixture-menu"
+            elif target == "return-home":
+                assert self.page == "fixture-menu"
+                self.page = "workspace"
             elif target == "next":
                 if self.page == f.NAME and not self.entered and self.wrong != "accept-empty":
                     return
@@ -101,6 +133,9 @@ class Fixture:
                 self.selected = False
             else:
                 raise AssertionError("Unexpected action")
+        elif args == ("input", "swipe", "180", "720", "880", "720", "350"):
+            assert self.page == "workspace"
+            self.page = "services"
         elif args[:2] == ("input", "keyevent"):
             assert self.keyboard
             if args[2] != "KEYCODE_MOVE_END":
@@ -134,7 +169,11 @@ class FirstRunFixtureTest(unittest.TestCase):
         device = Fixture()
         with redirect_stdout(StringIO()) as report:
             f.FirstRun(device).replay()
-        self.assertEqual(report.getvalue().count("First-run checkpoint:"), 5)
+        self.assertEqual(report.getvalue().count("First-run checkpoint:"), 7)
+        self.assertEqual([action for action in device.actions
+                          if action in {"offline-exit", "service-toggle", "return-home"}],
+                         ["offline-exit", "service-toggle", "return-home"])
+        self.assertEqual(f.UNAVAILABLE, device.page)
         self.assertEqual(device.actions.count("decline"), 1)
         self.assertEqual(device.cold, 2)
         self.assertTrue(device.saved)
@@ -143,7 +182,11 @@ class FirstRunFixtureTest(unittest.TestCase):
         for wrong, stage in (("accept-empty", "blank-name"),
                              ("persist-draft", "discard-unconfirmed-name"),
                              ("granted-role", "confirm-without-home-role"),
-                             ("forget-completion", "cold-preparation")):
+                             ("forget-completion", "cold-preparation"),
+                             ("missing-offline-exit", "prep-offline-exit"),
+                             ("preparation-over-workspace", "prep-home-workspace"),
+                             ("broken-service", "prep-home-service-round-trip"),
+                             ("forget-offline-session", "warm-offline-home")):
             with self.subTest(wrong=wrong):
                 journey = f.FirstRun(Fixture(wrong))
                 with redirect_stdout(StringIO()), self.assertRaises(ValueError):

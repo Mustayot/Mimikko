@@ -6,7 +6,8 @@ import re
 import sys
 
 from companion_fixture import (
-    FixtureAssertion, Journey, PACKAGE, clickable, owned, require, require_state, verified_device,
+    FixtureAssertion, Journey, PACKAGE, clickable, owned, require, require_state, resource,
+    verified_device,
 )
 
 WELCOME = "Mimikko Home"
@@ -110,6 +111,33 @@ class FirstRun:
             return None
         self.ui.wait_for(unavailable, attempts=7)
 
+    def verify_home(self):
+        def workspace(root):
+            node = resource(root, "workspace")
+            if (node is not None and node.get("enabled") == "true"
+                    and self.ui.offline_button(root) is None and appears(root, UNAVAILABLE) is None):
+                return node
+            return None
+        self.ui.wait_for(workspace)
+
+    def use_offline_home(self):
+        def preparation_exit(root):
+            if appears(root, UNAVAILABLE) is None or control(root, "Retry") is None:
+                return None
+            return self.ui.offline_button(root)
+
+        self.stage = "prep-offline-exit"
+        self.ui.tap(self.ui.wait_for(preparation_exit))
+        self.stage = "prep-home-workspace"
+        self.verify_home()
+
+        # Exercise a real navigation round trip rather than accepting a background Workspace.
+        self.stage = "prep-home-service-round-trip"
+        self.device.shell("input", "swipe", "180", "720", "880", "720", "350")
+        self.ui.tap(self.ui.wait_for(lambda root: resource(root, "service_fixture_toggle")))
+        self.ui.tap(self.ui.scroll_to("bird_return"))
+        self.verify_home()
+
     def replay(self):
         self.open_name(cold=False)
         self.stage = "blank-name"
@@ -137,6 +165,14 @@ class FirstRun:
         self.next()
         self.verify_preparation()
         print("First-run checkpoint: completion entered unavailable preparation", flush=True)
+
+        self.use_offline_home()
+        print("First-run checkpoint: explicit offline exit reached usable Home", flush=True)
+
+        self.stage = "warm-offline-home"
+        self.device.act(PACKAGE, ["icon"])
+        self.verify_home()
+        print("First-run checkpoint: warm icon returned to offline Home without reopening preparation", flush=True)
 
         self.stage = "cold-preparation"
         self.device.act(PACKAGE, ["cold"])

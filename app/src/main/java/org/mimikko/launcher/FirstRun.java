@@ -438,7 +438,6 @@ public final class FirstRun {
 
     private void welcomeArt(View group, long now) {
         ImageView logo = group.findViewById(android.R.id.icon);
-        if (logo == null) return; // The ordinary build retains the text-only layout.
         ImageView version = group.findViewById(android.R.id.icon2);
         AnimationDrawable frames = (AnimationDrawable) logo.getDrawable();
         // Seek against the same uptime as the lift, including after a quick Back.
@@ -468,9 +467,18 @@ public final class FirstRun {
     }
 
     private void welcome(LinearLayout body, long now) {
-        View title = LayoutInflater.from(body.getContext()).inflate(R.layout.guide_welcome, body, false);
-        body.addView(title);
-        welcomeArt(title, now);
+        if (body.getResources().getBoolean(R.bool.guide_original_welcome)) {
+            View title = LayoutInflater.from(body.getContext()).inflate(R.layout.guide_welcome, body, false);
+            body.addView(title);
+            welcomeArt(title, now);
+        } else {
+            TextView title = new TextView(body.getContext());
+            title.setText(R.string.home_name);
+            title.setGravity(Gravity.CENTER);
+            body.addView(title, WRAP_CONTENT, WRAP_CONTENT);
+            title.setHeight(dp(150));
+            title.setTextSize(22);
+        }
         long lift = intro.untilLift(now);
         if (lift > -GuideWelcome.LIFT_MS) {
             // On a quick Career -> Agreement -> Welcome return the lift may be in flight.

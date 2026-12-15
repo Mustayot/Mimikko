@@ -70,7 +70,7 @@ A synthetic dispatch probe runs the actual SetupActivity and HomeEntry with reco
 
 ### Local Welcome resources
 
-**PROVISIONAL #40, M143.0.** The [local adapter](../../app/local-guide-art.gradle) runs under the existing offline settings-art build guard. It stages only the pinned `ez` group, `qk`, 18 xxhdpi images and the `m5` version vector from the frozen L3 reference into a temporary debug resource root. It maps the logo and version views to two scoped framework IDs and supplies the accessibility name from the candidate. The standard [text layout](../../app/src/main/res/layout/guide_welcome.xml) remains independent.
+**PROVISIONAL #40, M143.0.** The [local adapter](../../app/local-guide-art.gradle) runs under the existing offline settings-art build guard. It stages only the pinned `ez` group, `qk`, 18 xxhdpi images and the `m5` version vector from the frozen L3 reference into a temporary debug resource root. It maps the logo and version views to two scoped framework IDs and supplies the accessibility name from the candidate. The standard build keeps the existing programmatic TextView and measurement calls. Only the isolated debug overlay sets `guide_original_welcome` true. The [placeholder layout](../../app/src/main/res/layout/guide_welcome.xml) reserves the opt-in resource ID and is not inflated by the ordinary path.
 
 ```sh
 ./gradlew --offline --no-daemon --no-build-cache --no-configuration-cache --dependency-verification strict -PlocalSettingsArt=true :app:assembleDebug

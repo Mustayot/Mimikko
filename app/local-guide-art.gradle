@@ -60,7 +60,8 @@ def res = Files.createTempDirectory(parent.toPath(), 'guide-').toFile()
 def imageDir = new File(res, 'drawable-xxhdpi')
 def drawables = new File(res, 'drawable')
 def layouts = new File(res, 'layout')
-[imageDir, drawables, layouts].each { it.mkdir() }
+def values = new File(res, 'values')
+[imageDir, drawables, layouts, values].each { it.mkdir() }
 frames.each { key, hash ->
     new File(imageDir, 'guide_frame_' + key + '.png').bytes =
             original('drawable-xxhdpi/' + key + '.png', hash)
@@ -68,4 +69,6 @@ frames.each { key, hash ->
 new File(drawables, 'guide_frames.xml').setText(animation, 'UTF-8')
 new File(drawables, 'guide_version.xml').bytes = version
 new File(layouts, 'guide_welcome.xml').setText(group, 'UTF-8')
+new File(values, 'guide_welcome.xml').setText(
+        '<resources><bool name="guide_original_welcome">true</bool></resources>', 'UTF-8')
 android.sourceSets.debug.res.srcDir(res)

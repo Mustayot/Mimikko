@@ -86,12 +86,16 @@ final class ColdStartHomeProbe {
         final Playback playback=new Playback();
         final View view=new View();
         boolean resumed;
-        int releases, pauses;
+        int releases, pauses, generation;
         Runnable startupTimeout;
         long startupBy;
         View view(){return view;}
         void pause(boolean hide){resumed=false;pauses++;}
-        void resume(){resumed=true;}
+        void resume(){resumed=true;generation++;}
+        BooleanSupplier renderLease() {
+            int captured=generation;
+            return () -> resumed && captured==generation && !playback.session.closed;
+        }
         void release(){releases++;playback.session.closed=true;}
     }
     final class Figure {
@@ -204,6 +208,44 @@ after = """
                 "live first frame did not hand off exactly once");
         oldTimer.run();
         check(home.classic==first && first.releases==0, "older timeout retired the live original");
+
+        ColdStartHomeProbe modal=new ColdStartHomeProbe();
+        test=modal;
+        modal.prepareNow();
+        modal.onPreDraw();
+        ClassicAttachment sealed=modal.startup;
+        BooleanSupplier oldLease=sealed.renderLease();
+        Runnable modalTimer=sealed.startupTimeout;
+        long modalDeadline=sealed.startupBy;
+        modal.visible=false; // A same-window modal owns this instant; no preDraw saw the modal.
+        modal.presented(new ClassicAttachment(), ()->true);
+        modal.presented(sealed, ()->false);
+        check(sealed.resumed && sealed.startupTimeout==modalTimer,
+                "a foreign or dead receipt parked a valid current startup");
+        modal.presented(sealed, oldLease);
+        check(modal.startup==sealed && !sealed.resumed && sealed.startupTimeout==null
+                && !oldLease.getAsBoolean() && modal.figure.visible && modal.figure.playing && modal.errors==0,
+                "the sealed receipt under the transient modal did not park its generation");
+        modal.visible=true; // Modal clears before any frame/visibility observer can pause the owner.
+        SystemClock.now++;
+        modal.onPreDraw();
+        Runnable freshTimer=sealed.startupTimeout;
+        BooleanSupplier freshLease=sealed.renderLease();
+        check(sealed.resumed && sealed.generation==2 && freshTimer!=null && freshTimer!=modalTimer
+                && sealed.startupBy>modalDeadline && modal.classic==null && modal.figure.visible,
+                "eligible preDraw did not start a fresh bounded generation after transient modal");
+        modalTimer.run();
+        modal.visible=false;
+        modal.presented(sealed, oldLease);
+        check(sealed.resumed && sealed.startupTimeout==freshTimer && modal.errors==0
+                && modal.classic==null && modal.figure.visible,
+                "old timer or old receipt changed the fresh owner");
+        modal.visible=true;
+        modal.presented(sealed, freshLease);
+        modal.presented(sealed, freshLease);
+        check(modal.classic==sealed && modal.startup==null && sealed.playback.accepts==1
+                && !modal.figure.visible && modal.errors==0,
+                "fresh live generation did not take over the visible fallback exactly once");
 
         test=new ColdStartHomeProbe();
         test.prepareNow();

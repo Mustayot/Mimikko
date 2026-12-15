@@ -635,7 +635,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             cancelStartup();
             return;
         }
-        if (owner.startupTimeout == null || !canPresentCharacter() || !live.getAsBoolean()) return;
+        if (owner.startupTimeout == null || !live.getAsBoolean()) return;
+        if (!canPresentCharacter()) {
+            // The held window publishes only once. A modal can clear before the next predraw,
+            // so revoke this exact window now to allow a fresh receipt, rather than wait it out.
+            suspendStartup();
+            return;
+        }
         if (SystemClock.elapsedRealtime() >= owner.startupBy) {
             failAttachment(owner);
             return;

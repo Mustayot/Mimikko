@@ -76,6 +76,11 @@ public final class DesktopTools extends Activity {
         context.startActivity(intent);
     }
 
+    /** The local destination of the original New shortcut /eys_shield/settings. */
+    public static void openEyeComfort(Context context) {
+        context.startActivity(new Intent(context, DesktopTools.class).putExtra(HOME_TINT, true));
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         if (getIntent().getBooleanExtra(ABOUT, false)) {

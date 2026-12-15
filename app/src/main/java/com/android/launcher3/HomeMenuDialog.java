@@ -147,8 +147,12 @@ final class HomeMenuDialog extends AlertDialog {
 
     private void openItem(View view, int index) {
         if (index < 0 || closing) return;
-        if (version == HomeMenuVersion.SHORTCUT
-                && index < pinned.size() && shortcuts.launch(view, pinned.get(index))) dismiss();
+        if (version != HomeMenuVersion.SHORTCUT || index >= pinned.size()) return;
+        if (shortcuts.launch(view, pinned.get(index))) {
+            dismiss();
+        } else {
+            Toast.makeText(home, R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void bindOldRows() {

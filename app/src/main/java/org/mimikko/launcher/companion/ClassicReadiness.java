@@ -33,6 +33,9 @@ public final class ClassicReadiness {
             this.reason = reason;
         }
 
+        /** First Run accepts only a prepared original catalog binding, never a visual or fixture. */
+        public boolean isPreparedOriginal() { return wardrobe() != null; }
+
         ClassicWardrobe.Binding wardrobe() {
             return prepared instanceof ClassicWardrobe.Binding ? (ClassicWardrobe.Binding) prepared : null;
         }
@@ -66,6 +69,9 @@ public final class ClassicReadiness {
     }
 
     private ClassicReadiness() {}
+
+    /** Cheap build capability check, not a readiness or file check. */
+    public static boolean hasOriginalSource() { return ClassicRuntime.configured(); }
 
     /** UI thread. No disk access. */
     public static Snapshot current() { return Process.STATE.current; }

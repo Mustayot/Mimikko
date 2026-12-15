@@ -3,6 +3,7 @@ package org.mimikko.launcher;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -13,6 +14,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -62,7 +64,22 @@ public final class FirstRun {
     private EditText name;
     private Toast emptyNameToast;
     private ValueAnimator transition;
-    private final Preparation.Source source = Preparation.MISSING;
+    private final Preparation.Source source;
+    private boolean observingPreparation;
+    private final Application.ActivityLifecycleCallbacks preparationLifecycle =
+            new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityCreated(Activity a, Bundle saved) {}
+                @Override public void onActivityStarted(Activity a) {}
+                @Override public void onActivityResumed(Activity a) {}
+                @Override public void onActivityPaused(Activity a) {
+                    if (a == home && attempt != null) attempt.cancel();
+                }
+                @Override public void onActivityStopped(Activity a) {}
+                @Override public void onActivitySaveInstanceState(Activity a, Bundle out) {}
+                @Override public void onActivityDestroyed(Activity a) {
+                    if (a == home && observingPreparation) dispose();
+                }
+            };
     private Preparation attempt;
     private int preparationImageIndex;
     private boolean started;
@@ -70,6 +87,7 @@ public final class FirstRun {
 
     public FirstRun(Activity home) {
         this.home = home;
+        source = ClassicPreparation.forOwner(home);
         profile = new GuideProfile(home.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE));
         guide = new GuidePresenter(new GregorianCalendar(), home.getString(R.string.guide_initial_name));
     }
@@ -120,7 +138,13 @@ public final class FirstRun {
         cancelEmptyNameToast();
         callbacks.removeCallbacksAndMessages(null);
         if (transition != null) transition.cancel();
-        if (attempt != null) attempt.detach();
+        if (observingPreparation) {
+            observingPreparation = false;
+            home.getApplication().unregisterActivityLifecycleCallbacks(preparationLifecycle);
+        }
+        Preparation previous = attempt;
+        attempt = null;
+        if (previous != null) previous.detach();
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
@@ -354,6 +378,10 @@ public final class FirstRun {
     private void prepare() {
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();
+        if (!observingPreparation && source != Preparation.MISSING) {
+            home.getApplication().registerActivityLifecycleCallbacks(preparationLifecycle);
+            observingPreparation = true;
+        }
         attempt = new Preparation(source, profile::recordPackage, () -> showPreparation(recheck));
         source.prepare(attempt);
     }

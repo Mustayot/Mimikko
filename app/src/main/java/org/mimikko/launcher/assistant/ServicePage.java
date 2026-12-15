@@ -17,6 +17,7 @@ import android.widget.Toast;
 import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
+import com.android.launcher3.WallpaperSlotsActivity;
 
 import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
@@ -195,11 +196,19 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             // Same row type is reused across subtypes; always replace the previous mark.
             tile.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
         }
-        // Only the all-tasks route has a local task-list destination. Do not reinterpret
-        // wallpaper, bangumi or news as a desktop picker, planner or sample feed.
+        // Offline native routes retain their own owners; the other catalog tiles are unavailable.
         if ("/schedule/alltasks".equals(card.route)) {
             tile.setText(launcher.getString(R.string.service_grid_local, title));
             tile.setOnClickListener(v -> PlannerActivity.openRoster(launcher));
+        } else if (card == Card.WALLPAPER) {
+            tile.setText(title);
+            tile.setOnClickListener(v -> {
+                int current = holder.getAdapterPosition();
+                if (current != RecyclerView.NO_POSITION && cardAt(current) == Card.WALLPAPER
+                        && editorOwnerReady() && controls.hasWindowFocus() && !launcher.isWorkspaceLocked()) {
+                    WallpaperSlotsActivity.open(launcher);
+                }
+            });
         } else {
             tile.setText(launcher.getString(R.string.service_grid_blocked, title));
             tile.setOnClickListener(v -> unavailable(title));

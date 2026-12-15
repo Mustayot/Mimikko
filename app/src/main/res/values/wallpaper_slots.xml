@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_wallpaper_catalog_unavailable">Local wallpaper catalog is unavailable offline.</string>
+    <string name="local_wallpaper_settings">Wallpaper settings</string>
+    <string name="local_wallpaper_back">Back</string>
+    <string name="local_wallpaper_gallery">View local wallpapers</string>
+    <string name="local_wallpaper_gallery_unavailable">No Gallery app could be opened.</string>
+    <string name="local_wallpaper_weekly">Weekly wallpaper setup</string>
+    <string name="local_wallpaper_rotating">Rotating wallpaper setup</string>
+    <string name="local_wallpaper_position">%1$d</string>
+    <string name="local_wallpaper_today">Preview today’s slot</string>
+    <string name="local_wallpaper_next">Preview next slot</string>
+    <string name="local_wallpaper_scope">Automation is unavailable. Saved private copies can be previewed and explicitly set as the Android Home wallpaper.</string>
+    <string name="local_wallpaper_choose">Choose image</string>
+    <string name="local_wallpaper_change">Change image</string>
+    <string name="local_wallpaper_preview">Review wallpaper</string>
+    <string name="local_wallpaper_clear">Clear slot</string>
+    <string name="local_wallpaper_clear_prompt">Clear %1$s? The original image and current wallpaper will not be deleted.</string>
+    <string name="local_wallpaper_cleared">Slot cleared.</string>
+    <string name="local_wallpaper_save">Save to slot</string>
+    <string name="local_wallpaper_saved">Saved to this slot. The active wallpaper is unchanged.</string>
+    <string name="local_wallpaper_apply">Set Home wallpaper</string>
+    <string name="local_wallpaper_apply_prompt">This replaces the current Android Home wallpaper. No separate Lock screen change is requested.</string>
+    <string name="local_wallpaper_applied">Android accepted the Home wallpaper.</string>
+    <string name="local_wallpaper_applied_cursor_failed">Home wallpaper changed. The next rotation position could not be saved.</string>
+    <string name="local_wallpaper_apply_failed">Could not confirm a wallpaper change. Nothing will retry automatically.</string>
+    <string name="local_wallpaper_missing">This slot does not contain a usable image.</string>
+    <string name="local_wallpaper_picker_error">Could not use the selected image.</string>
+    <string name="local_wallpaper_state_error">Could not load or save local wallpaper settings.</string>
+    <string name="local_wallpaper_stale">Settings changed. Review the current slot again.</string>
+    <string name="local_wallpaper_interrupted">The operation was interrupted. Check local slots or Android Home before trying again.</string>
+    <string name="local_wallpaper_busy">Preparing wallpaper…</string>
+    <string name="local_wallpaper_retry">Try again</string>
+    <string-array name="local_wallpaper_days">
+        <item>Monday</item>
+        <item>Tuesday</item>
+        <item>Wednesday</item>
+        <item>Thursday</item>
+        <item>Friday</item>
+        <item>Saturday</item>
+        <item>Sunday</item>
+    </string-array>
+</resources>

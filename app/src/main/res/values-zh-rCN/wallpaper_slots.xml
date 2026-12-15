@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_wallpaper_catalog_unavailable">离线时无法查看原版壁纸目录。</string>
+    <string name="local_wallpaper_settings">壁纸设置</string>
+    <string name="local_wallpaper_back">返回</string>
+    <string name="local_wallpaper_gallery">查看本地壁纸</string>
+    <string name="local_wallpaper_gallery_unavailable">无法打开相册应用。</string>
+    <string name="local_wallpaper_weekly">一周壁纸设置</string>
+    <string name="local_wallpaper_rotating">划屏壁纸设置</string>
+    <string name="local_wallpaper_position">%1$d</string>
+    <string name="local_wallpaper_today">预览今天的壁纸</string>
+    <string name="local_wallpaper_next">预览下一张壁纸</string>
+    <string name="local_wallpaper_scope">此版本不会自动更换壁纸。你可以预览已保存的私有副本，并确认将其设为安卓桌面壁纸。</string>
+    <string name="local_wallpaper_choose">选择图片</string>
+    <string name="local_wallpaper_change">更换图片</string>
+    <string name="local_wallpaper_preview">预览壁纸</string>
+    <string name="local_wallpaper_clear">清空此位置</string>
+    <string name="local_wallpaper_clear_prompt">清空 %1$s？不会删除原始图片，也不会清除当前壁纸。</string>
+    <string name="local_wallpaper_cleared">已清空此位置。</string>
+    <string name="local_wallpaper_save">保存到此位置</string>
+    <string name="local_wallpaper_saved">图片已保存，当前壁纸未更改。</string>
+    <string name="local_wallpaper_apply">设为桌面壁纸</string>
+    <string name="local_wallpaper_apply_prompt">这将替换当前的安卓桌面壁纸，不会单独请求更换锁屏壁纸。</string>
+    <string name="local_wallpaper_applied">安卓已接受新的桌面壁纸。</string>
+    <string name="local_wallpaper_applied_cursor_failed">桌面壁纸已更换，但轮换位置未能保存。</string>
+    <string name="local_wallpaper_apply_failed">无法确认壁纸是否更换，不会自动重试。</string>
+    <string name="local_wallpaper_missing">这里没有可用的壁纸图片。</string>
+    <string name="local_wallpaper_picker_error">无法使用所选图片。</string>
+    <string name="local_wallpaper_state_error">无法读取或保存本地壁纸设置。</string>
+    <string name="local_wallpaper_stale">设置已改变，请重新查看当前位置。</string>
+    <string name="local_wallpaper_interrupted">操作已中断。再次尝试前请检查壁纸位置或安卓桌面。</string>
+    <string name="local_wallpaper_busy">正在准备壁纸…</string>
+    <string name="local_wallpaper_retry">重试</string>
+    <string-array name="local_wallpaper_days">
+        <item>周一</item>
+        <item>周二</item>
+        <item>周三</item>
+        <item>周四</item>
+        <item>周五</item>
+        <item>周六</item>
+        <item>周日</item>
+    </string-array>
+</resources>

@@ -1,0 +1,63 @@
+# Classic runtime recovery
+
+Question: can the L3 2.0.06 Java/GLES1 runtime used by the launcher, not an unrelated
+Cubism core, compile and issue draw commands without the rest of the APK? See
+[#32](https://github.com/Mustayot/Mimikko/issues/32) and
+[character qualification](../../docs/research/character-qualification.md).
+
+## Reproduce
+
+From the repository root in a disposable local workspace, with Python 3, JDK 17+
+and the Android API 35 compile jar:
+
+```sh
+set -eu
+out=$(mktemp -d)
+sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+python3 experiments/classic-runtime/stage.py . "$out/src"
+mkdir "$out/classes"
+find "$out/src" -name '*.java' > "$out/sources"
+javac -proc:none -source 8 -target 8 -encoding UTF-8 -cp "$sdk" -d "$out/classes" \
+    @"$out/sources" experiments/classic-runtime/RuntimeSmoke.java
+timeout 10 java -cp "$out/classes:$sdk" RuntimeSmoke
+```
+
+Keep the output local. Never add generated classes, staged reference copies or
+character media to Git. The script refuses an existing destination or a different
+reference source fingerprint. No extraction, network access, or device needed.
+
+## Result and limits
+
+[verified, host only] Starting at `0f89c96a`, the transitive descriptor walk from
+`def/btw`, MTN motion, queue, blink and hair covers 69 class descriptors and 50
+top-level source files. No Android native library or operator component is in this
+closure. Javac 21 targeting Java 8 with the API 35 jar succeeded after repair.
+The test rejects a truncated input, loads a synthetic in-memory triangular mesh,
+samples two body channels and an independent lip queue on three frames, checks
+completion and records three indexed draws and texture release via a **GL10 proxy**.
+No real EGL context, pixels, Android audio or original character were tested.
+
+The experiment repairs the missing packed switches in `def/buu.rf`, the missing
+end of draw walks in `jp/live2d/b`, the pivot walk in `def/bvb`, integer
+interpolation, GLES blend modes, checked stream failures and decompiler constant
+aliases. The broken MTN parser is replaced for this experiment with a bounded
+line/curve implementation; queue removal and skipped alternate parameters are
+repaired. This is not proof of every grammar, deformation, fade, physics or draw
+case. Unsupported records and malformed data must not qualify a model.
+
+[blocked, #41/#11] No complete readable original pair is present as loose files.
+The L3 ZIP directory identifies a C1.1 lead, **not** an L1 default. Under
+`skins/806f15b8-3783-4093-9fa4-20854e507a2b/` a readable matching
+`<skin>.moc`, `<skin>.physics.json`, `<skin>.hitarea.json` and color
+`0d941b2d-848e-4459-b572-e4a040768d2b/<color>.model.json` are needed.
+Its textures directory lists PNG stems `6f07aa36-f6d6-4e9a-baf4-a1d7f94cc14b`,
+`9ea17afd-bfc4-48fd-98e4-06babcf48c84`, `ab63aff6-3011-4959-bbfe-60600891dbac`;
+directory order is not binding order. Also missing as readable matched inputs:
+`meta.json`, `action_categories.json`, `actions.json` joining idle and tap to
+`motions/*.mimikko.mtn`, `sounds/*.mimikko.ogg` and the corresponding
+`lipsync/*.mimikko.mtn`. No inner payload was opened. Do not substitute the
+probe for a real selection or count it as a reference replay.
+
+Disposition: keep the repaired source local to experiments until the model,
+textures and actions can be validated together. Original Android draw, sound,
+return from another app, cold start and paired 2.7.6 replay are **NOT_RUN**.

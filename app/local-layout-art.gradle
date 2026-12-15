@@ -54,4 +54,13 @@ drawables.mkdir()
 new File(layouts, 'desktop_sizing_slider.xml').setText(slider, 'UTF-8')
 new File(layouts, 'drawer_grid_row.xml').setText(drawer, 'UTF-8')
 new File(drawables, 'layout_source_next.xml').bytes = arrow
+// j9 ordinary search foreground. Only this marker is imported; no batch-action icons.
+if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
+    def search = frozen('drawable/gr.xml', 'e14b1f60f55657216512cf856967f8187b5138a426e7280b3f035ac61910853e')
+    new File(drawables, 'classic_drawer_search_mark.xml').bytes = search
+    def values = new File(res, 'values')
+    values.mkdir()
+    new File(values, 'drawer-search.xml').text =
+            '<resources><bool name="local_drawer_search_art">true</bool></resources>'
+}
 android.sourceSets.debug.res.srcDir(res)

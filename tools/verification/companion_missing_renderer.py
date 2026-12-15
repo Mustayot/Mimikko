@@ -60,7 +60,8 @@ class MissingRendererJourney(Journey):
         self.wait_for(observed)
 
     def replay(self):
-        super().replay()  # Establish that a saved nondefault appearance survives a cold icon launch.
+        # Start from persisted teal without repeating the independent settings journey.
+        self.replay_appearance()
         self.stage = "missing-renderer-open-settings"
         previous_figure = self.wait_for(self.figure)
         self.open_services()

@@ -96,16 +96,215 @@ class AVD:
         pass
 
 
+class CharacterAVD(AVD):
+    def __init__(self, ignore_touch=False, reset_settings=False, still_drawn=None,
+                 linger_guide=False, wrong_service=False):
+        super().__init__()
+        self.show = True
+        self.touch = True
+        self.taps = 0
+        self.cold = 0
+        self.ignore_touch = ignore_touch
+        self.reset_settings = reset_settings
+        self.still_drawn = still_drawn
+        self.linger_guide = linger_guide
+        self.wrong_service = wrong_service
+        self.blank = frame()
+        self.hidden_samples = []
+
+    def act(self, package, action):
+        if action == ["cold"]:
+            self.cold += 1
+        # Starting the activity does not prove entry to Home, including the second cold start.
+        super().act(package, action)
+        if self.cold == 2 and self.reset_settings:
+            self.show = self.touch = True
+
+    def ui(self):
+        if self.screen == "services":
+            switch = {"checkable": "true", "class": "android.widget.CheckBox"}
+            settings = [control("companion_show_character", 850, **switch,
+                                checked=str(self.show).lower()),
+                        control("companion_touch_character", 1000, **switch,
+                                checked=str(self.touch).lower())]
+            return xml(control("service_fixture_toggle", 100), *settings)
+        if self.screen == "home":
+            workspace = {"resource-id": fixture.PACKAGE + ":id/workspace", "enabled": "true",
+                         "bounds": FIGURE["bounds"]}
+            if not self.show:
+                return xml(workspace)
+            return xml(workspace, {**FIGURE, "clickable": str(self.touch).lower(),
+                                  "content-desc": FIGURE["content-desc"] + f" · {self.taps} touches"})
+        return super().ui()
+
+    def shell(self, *command):
+        if (self.wrong_service and self.cold == 1 and self.screen == "home"
+                and command[:2] == ("input", "swipe")):
+            # Same package and a stable XML dump, but never the target service page.
+            return
+        if (self.linger_guide and self.cold == 2 and self.screen == "guide"
+                and command[:2] == ("input", "tap")):
+            self.events.append("offline-home-blocked")
+        elif command[:2] == ("input", "swipe") and self.screen == "services":
+            if command[2] == command[4]:
+                assert command[3] != command[5]
+            else:
+                assert command[2:6] == ("880", "720", "180", "720")
+                self.screen = "home"
+        elif command[:2] == ("input", "tap") and self.screen == "services" and command[3] == "900":
+            self.show = not self.show
+        elif command[:2] == ("input", "tap") and self.screen == "services" and command[3] == "1050":
+            self.touch = not self.touch
+        elif command[:2] == ("input", "tap") and self.screen == "home":
+            assert command[2] == "540" and 790 < int(command[3]) < 800
+            if self.touch or self.ignore_touch:
+                self.taps += 1
+        else:
+            super().shell(*command)
+
+    def run(self, *args):
+        if not self.show:
+            assert self.screen == "home" and args == ("exec-out", "screencap", "-p")
+            self.hidden_samples.append(self.cold)
+            if self.still_drawn == self.cold:
+                return self.teal if self.cold == 1 else self.plum
+            return self.blank
+        return super().run(*args)
+
+
 class FixtureControls(unittest.TestCase):
+    def test_teal_lookup_reports_exact_snapshot_without_new_device_commands(self):
+        class LocateAVD:
+            def __init__(self, states):
+                self.states = iter(states)
+                self.commands = []
+
+            def ui(self):
+                self.commands.append("read")
+                state = next(self.states)
+                if state == "root-unavailable":
+                    raise fixture.FixtureEvidenceError(fixture.Evidence.NULL_ROOT)
+                if state == "missing":
+                    return xml(control("service_fixture_toggle", 100))
+                return xml(control("bird_teal", 300, enabled=str(state == "ready").lower()))
+
+            def shell(self, *args):
+                assert args == ("input", "swipe", "540", "1520", "540", "620", "350")
+                self.commands.append("scroll")
+
+            def pause(self):
+                self.commands.append("settle")
+
+        cases = (
+            (["root-unavailable"], "read-1-after-toggle", ["read"]),
+            (["missing", "root-unavailable"], "read-2-after-scroll-missing",
+             ["read", "scroll", "settle", "read"]),
+            (["unavailable", "root-unavailable"], "read-2-after-scroll-unavailable",
+             ["read", "scroll", "settle", "read"]),
+        )
+        for states, suffix, commands in cases:
+            with self.subTest(suffix=suffix):
+                avd = LocateAVD(states)
+                journey = fixture.Journey(avd)
+                with self.assertRaises(fixture.FixtureEvidenceError) as error:
+                    journey.scroll_to("bird_teal", trace_teal=True)
+                self.assertIs(error.exception.evidence, fixture.Evidence.NULL_ROOT)
+                self.assertEqual(journey.stage, f"select-teal-locate-{suffix}")
+                self.assertEqual(avd.commands, commands)
+
+        for states, will_find in ((["missing", "ready"], True), (["missing"] * 5, False)):
+            command_logs = []
+            for trace in (False, True):
+                avd = LocateAVD(states)
+                journey = fixture.Journey(avd)
+                if will_find:
+                    self.assertTrue(fixture.clickable(journey.scroll_to("bird_teal", trace_teal=trace)))
+                else:
+                    with self.assertRaises(fixture.FixtureAssertion):
+                        journey.scroll_to("bird_teal", trace_teal=trace)
+                    if trace:
+                        self.assertEqual(journey.stage, "select-teal-locate-exhausted-missing")
+                command_logs.append(avd.commands)
+            self.assertEqual(*command_logs)
+
+    def test_character_preferences_and_ignored_touch(self):
+        avd = CharacterAVD()
+        fixture.Journey(avd).replay()
+        self.assertEqual((avd.cold, avd.taps, avd.show, avd.touch), (2, 1, True, True))
+        self.assertEqual(avd.events.count("offline-home"), 3)
+        self.assertEqual(avd.hidden_samples, [1, 1, 2, 2])
+
+    def test_character_rejects_visual_only_touch_setting(self):
+        journey = fixture.Journey(CharacterAVD(ignore_touch=True))
+        with self.assertRaisesRegex(fixture.FixtureAssertion, "still reacts"):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-disable-touch-fixture-inert")
+
+    def test_character_rejects_show_reset_on_cold_reopen(self):
+        journey = fixture.Journey(CharacterAVD(reset_settings=True))
+        with self.assertRaisesRegex(fixture.FixtureAssertion, "node or pixels"):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-hide-cold-still-rendered")
+
+    def test_character_rejects_hidden_node_but_drawn_pixels_before_or_after_cold(self):
+        for cold, stage in [(1, "warm"), (2, "cold")]:
+            with self.subTest(stage=stage):
+                journey = fixture.Journey(CharacterAVD(still_drawn=cold))
+                with self.assertRaisesRegex(fixture.FixtureAssertion, "node or pixels"):
+                    journey.replay()
+                self.assertEqual(journey.stage, "character-hide-" + stage + "-still-rendered")
+
+    def test_character_never_treats_guide_as_hidden_workspace(self):
+        avd = CharacterAVD(linger_guide=True)
+        journey = fixture.Journey(avd)
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-hide-cold-home")
+        self.assertEqual(avd.hidden_samples, [1, 1])
+
+    def test_character_never_scrolls_unproven_service_page(self):
+        journey = fixture.Journey(CharacterAVD(wrong_service=True))
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-disable-touch-service-ready")
+
+    def test_ui_observation_reports_only_fixed_failed_operation(self):
+        class FailedDevice(fixture.FixtureAVD):
+            def __init__(self, phase):
+                self.phase = phase
+
+            def dump(self, remote):
+                return fixture.observe(fixture.Evidence.DUMP, self.shell, "uiautomator", "dump", remote)
+
+            def shell(self, verb, *_):
+                if self.phase == {"uiautomator": "uiautomator-dump",
+                                  "rm": "uiautomator-cleanup"}[verb]:
+                    raise OSError("do not expose raw transport output")
+
+            def run(self, *_):
+                if self.phase == "uiautomator-pull":
+                    raise OSError("do not expose raw transport output")
+                if self.phase == "uiautomator-xml":
+                    return b"not XML"
+                owner = "org.example.other" if self.phase == "target-foreground" else fixture.PACKAGE
+                return f'<hierarchy rotation="0"><node package="{owner}" /></hierarchy>'.encode()
+
+        for phase in ("uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
+                      "uiautomator-cleanup", "target-foreground"):
+            with self.subTest(phase=phase), self.assertRaises(fixture.FixtureObservationBlocked) as error:
+                FailedDevice(phase).ui()
+            self.assertEqual(error.exception.phase, phase)
+            self.assertEqual(str(error.exception), phase)
+
     def test_requires_render_before_after_return_and_after_cold(self):
         avd = AVD()
-        fixture.Journey(avd).replay()
+        fixture.Journey(avd).replay_appearance()
         self.assertEqual(avd.events, ["icon", "offline-home", "services", "toggle", "choose-teal",
                                       "return", "cold", "offline-home"])
 
     def test_capitalized_android_button_reaches_home_on_both_icon_entries(self):
         avd = AVD(capitalize=True)
-        fixture.Journey(avd).replay()
+        fixture.Journey(avd).replay_appearance()
         self.assertEqual(avd.events.count("offline-home"), 2)
         self.assertEqual(avd.events[-2:], ["cold", "offline-home"])
 
@@ -122,20 +321,20 @@ class FixtureControls(unittest.TestCase):
         avd.teal = avd.plum
         journey = fixture.Journey(avd)
         with self.assertRaisesRegex(ValueError, "Expected state"):
-            journey.replay()
+            journey.replay_appearance()
         self.assertEqual(journey.stage, "return-teal")
 
     def test_color_reset_after_cold_is_not_a_pass(self):
         avd = AVD(persist=False)
         journey = fixture.Journey(avd)
         with self.assertRaisesRegex(ValueError, "Expected state"):
-            journey.replay()
+            journey.replay_appearance()
         self.assertEqual(journey.stage, "cold-reopen-teal")
 
     def test_ambiguous_checkbox_refuses_to_tap(self):
         avd = AVD(ambiguous=True)
         with self.assertRaisesRegex(ValueError, "Ambiguous fixture control"):
-            fixture.Journey(avd).replay()
+            fixture.Journey(avd).replay_appearance()
         self.assertNotIn("choose-teal", avd.events)
 
     def test_mixed_colors_and_wrong_owner_are_not_evidence(self):

@@ -212,7 +212,15 @@ class FirstRunFixtureTest(unittest.TestCase):
         self.assertNotIsInstance(raised.exception, f.FixtureAssertion)
         self.assertNotIn("decline", device.actions)
         self.assertEqual("home-resolution", f.evidence_failure(raised.exception))
+        for phase in ("uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
+                      "uiautomator-cleanup", "target-foreground"):
+            with self.subTest(phase=phase):
+                error = f.FixtureObservationBlocked(phase)
+                self.assertIsInstance(error, f.FixtureBoundaryError)
+                self.assertNotIsInstance(error, f.FixtureAssertion)
+                self.assertEqual(phase, f.evidence_failure(error))
         for error, category in (
+                (f.FixtureObservationBlocked("private raw observation"), "ui-observation"),
                 (f.FixtureBoundaryError("private"), "foreground"),
                 (f.subprocess.TimeoutExpired("private", 1), "adb-timeout"),
                 (f.subprocess.CalledProcessError(1, "private"), "adb-operation"),

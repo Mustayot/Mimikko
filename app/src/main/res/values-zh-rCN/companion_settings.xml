@@ -1,0 +1,5 @@
+<resources>
+    <string name="companion_other_settings">助手其他设置</string>
+    <string name="companion_show_character">是否展示角色</string>
+    <string name="companion_touch_character">触碰开关</string>
+</resources>

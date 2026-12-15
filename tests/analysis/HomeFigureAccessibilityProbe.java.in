@@ -22,13 +22,17 @@ final class HomeFigureAccessibilityProbe {
         HomeFigure figure = new HomeFigure(new Context(), home);
         int combinations = 0;
         for (boolean shown : new boolean[] {false, true})
-        for (boolean reacts : new boolean[] {false, true})
+        for (boolean visible : new boolean[] {false, true})
+        for (boolean touch : new boolean[] {false, true})
         for (boolean idle : new boolean[] {false, true}) {
             figure.shown = shown;
-            home.reacts = reacts;
+            home.visible = visible;
+            home.touch = touch;
             home.idle = idle;
-            boolean sleep = shown && reacts && idle;
-            boolean settings = shown && reacts;
+            figure.setTouchEnabled(touch);
+            if (figure.clickable != touch) throw new AssertionError("clickable disagrees");
+            boolean sleep = shown && visible && touch && idle;
+            boolean settings = shown && visible;
             offers(figure, sleep, settings);
             int taps = figure.taps;
             int jumps = home.jumps;
@@ -44,7 +48,12 @@ final class HomeFigureAccessibilityProbe {
 
         // Stale advertised actions cannot run after the acceptance gate changes.
         AccessibilityNodeInfo before = node(figure);
-        home.reacts = false;
+        home.touch = false;
+        if (figure.performAccessibilityAction(R.id.bird_sleep, null)) {
+            throw new AssertionError("touch-off still dispatched stale sleep");
+        }
+        offers(figure, false, true);
+        home.visible = false;
         if (!before.has(R.id.bird_sleep) || !before.has(R.id.bird_settings)
                 || figure.performAccessibilityAction(R.id.bird_sleep, null)
                 || figure.performAccessibilityAction(R.id.bird_settings, null)) {
@@ -53,7 +62,8 @@ final class HomeFigureAccessibilityProbe {
         offers(figure, false, false);
 
         // A rejected reaction is not successful merely because the action was offered.
-        home.reacts = true;
+        home.visible = true;
+        home.touch = true;
         figure.rejectTap = true;
         if (figure.performAccessibilityAction(R.id.bird_sleep, null)) {
             throw new AssertionError("rejected tap returned success");

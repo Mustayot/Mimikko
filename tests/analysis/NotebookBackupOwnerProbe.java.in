@@ -1,5 +1,6 @@
 package org.mimikko.launcher.planner;
 
+import java.io.File;
 import java.net.URI;
 import java.util.Arrays;
 import java.util.Locale;
@@ -12,6 +13,10 @@ final class NotebookBackupOwnerProbe {
 
     static final class Activity {
         static final int RESULT_OK = -1;
+        boolean focused = true;
+        int launches;
+        boolean hasWindowFocus() { return focused; }
+        void startActivity(Intent ignored) { launches++; }
         String getPackageName() { return "org.mimikko.fixture"; }
         Object getContentResolver() { return this; }
         String getString(int ignored, Object... args) { return Arrays.toString(args); }
@@ -46,13 +51,15 @@ final class NotebookBackupOwnerProbe {
         int getFlags() { return flags; }
         ClipData getClipData() { return clip; }
     }
+    static final class NotebookBackupHandoff {
+        static Intent chooser(Activity owner, File file) { return new Intent("content://mimikko.synthetic", 1, null); }
+    }
     static final class CancellationSignal { void throwIfCanceled() { } }
     static final class R {
         static final class string {
-            static final int notes_backup_bad=1, notes_backup_saved=2, notes_backup_write_failed=3,
-                    notes_backup_folder=4, notes_backup_copy_only=5, notes_backup_memo_target=6,
+            static final int notes_backup_bad=1, notes_backup_folder=4, notes_backup_copy_only=5, notes_backup_memo_target=6,
                     notes_backup_todo_target=7, notes_backup_preview=8, notes_backup_restore=9,
-                    notes_backup_restored=10, notes_backup_restore_failed=11;
+                    notes_backup_restored=10, notes_backup_restore_failed=11, notes_backup_share_failed=12;
         }
     }
 
@@ -74,13 +81,12 @@ final class NotebookBackupOwnerProbe {
     interface Action<T> { T run(CancellationSignal cancel) throws Exception; }
 
     static final class NotebookBackupDocuments {
-        static int reads, writes;
+        static int reads;
         static NotebookArchive read(Object resolver, Uri uri, CancellationSignal cancel) {
             reads++;
             return new NotebookArchive(Arrays.asList(
                     NotebookArchive.Entry.memo(Notebook.MEMOS, "test", NoteDocument.plain("text").encode())));
         }
-        static void create(Object resolver, Uri uri, byte[] bytes, CancellationSignal cancel) { writes++; }
 $DOCUMENT
     }
 
@@ -89,7 +95,6 @@ $DOCUMENT
         final Status status = new Status();
         final Planner planner = new Planner();
         int pending;
-        byte[] export;
         boolean alive = true;
         Runnable confirmation;
         boolean owns() { return alive; }
@@ -129,19 +134,27 @@ $ROUTE
         screen.result(25, -1, read);
         screen.confirmation.run();
         check(screen.planner.imports == 1);
+        // An extra grant in an import result does not create a separate dispatch path.
         screen.pending = 26;
-        screen.export = new byte[]{1};
-        screen.result(26, -1, read);
-        check(NotebookBackupDocuments.writes == 0); // create requires both grants
+        screen.result(26, -1, new Intent(file, 3, null));
+        screen.result(26, -1, new Intent(file, 3, null));
+        check(NotebookBackupDocuments.reads == 3 && screen.planner.imports == 1);
         screen.pending = 27;
-        screen.export = new byte[]{1};
-        screen.result(27, -1, new Intent(file, 3, null));
-        screen.result(27, -1, new Intent(file, 3, null));
-        check(NotebookBackupDocuments.writes == 1); // one owned write receipt
+        screen.result(27, -1, new Intent(file, 2, null));
+        check(NotebookBackupDocuments.reads == 3); // A write-only result never authorizes a read.
         screen.pending = 28;
+        screen.result(28, -1, new Intent(file, 1, new ClipData(new Uri(file), new Uri(file))));
+        check(NotebookBackupDocuments.reads == 3);
+        screen.pending = 29;
         screen.alive = false;
-        screen.result(28, -1, read);
-        check(NotebookBackupDocuments.reads == 2 && NotebookBackupDocuments.writes == 1);
+        screen.result(29, -1, read);
+        check(NotebookBackupDocuments.reads == 3 && screen.planner.imports == 1);
+        screen.activity.focused = false;
+        screen.handoff(new File("synthetic"));
+        check(screen.activity.launches == 0);
+        screen.activity.focused = true;
+        screen.handoff(new File("synthetic"));
+        check(screen.activity.launches == 1);
         System.out.println("Notes backup owner dispatch and confirmation: " + cases + " host controls passed");
     }
 }

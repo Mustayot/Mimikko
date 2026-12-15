@@ -20,15 +20,17 @@ with tempfile.TemporaryDirectory(prefix="mimikko-notes-owner-") as folder:
     docs = (PLANNER / "NotebookBackupDocuments.java").read_text()
     desktop = (ROOT / "app/src/main/java/com/android/launcher3/DesktopTools.java").read_text()
     assert desktop.count("() -> PlannerActivity.openNotesBackup(this)") == 1
-    assert "Intent.ACTION_OPEN_DOCUMENT" in flow and "Intent.ACTION_CREATE_DOCUMENT" in flow
+    assert "Intent.ACTION_OPEN_DOCUMENT" in flow
+    for source in (flow, docs):
+        assert "ACTION_CREATE_DOCUMENT" not in source and "FLAG_GRANT_WRITE_URI_PERMISSION" not in source
+        assert "openOutputStream" not in source and "AutoCloseOutputStream" not in source
     assert 'openFileDescriptor(uri, "r", cancel)' in docs
-    assert 'openFileDescriptor(uri, "rw", cancel)' in docs and 'channel.size() != 0' in docs
     assert "takePersistableUriPermission" not in docs and "deleteDocument" not in docs
     source = Path(folder, "NotebookBackupOwnerProbe.java")
     probe = HERE / "NotebookBackupOwnerProbe.java.in"
     source.write_text(probe.read_text().replace("$DOCUMENT", method(docs, "static Uri selected("))
                       .replace("$ROUTE", "\n".join(method(flow, sig) for sig in
-                                                  ("void result(", "private void showPreview("))), encoding="utf-8")
+                                                  ("void result(", "private void showPreview(", "private void handoff("))), encoding="utf-8")
     names = ("NotebookArchive", "Notebook", "NoteDocument", "TodoDocument", "Reminder",
              "FolderIndex", "Roster", "Recurrence")
     subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", folder,

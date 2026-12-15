@@ -17,6 +17,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
+import android.view.WindowManager;
 import android.view.animation.PathInterpolator;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -48,6 +49,7 @@ final class HomeFloatingButton extends FrameLayout {
     private final SharedPreferences companionVoice;
     private FloatingProxyMode proxyMode;
     private AlertDialog proxyMenu;
+    private boolean proxyIdlePending;
     private final SharedPreferences.OnSharedPreferenceChangeListener onCompanionVoiceChanged =
             (prefs, key) -> {
                 if (CompanionVoicePreference.affectsMaster(key)) refreshProxy();
@@ -75,11 +77,12 @@ final class HomeFloatingButton extends FrameLayout {
     private float downY;
     private ValueAnimator snap;
 
-    private final Runnable fade = () -> animate().alpha(.6f).setDuration(200).start();
+    private final Runnable fade = this::fadeIdle;
     private final Runnable hold = () -> {
         if (!tracking || dragging) return;
         release();
         performLongClick();
+        requestProxyIdle();
     };
 
     HomeFloatingButton(Launcher home, FrameLayout frame) {
@@ -186,10 +189,20 @@ final class HomeFloatingButton extends FrameLayout {
                 .create();
         proxyMenu = menu;
         menu.setOnDismissListener(source -> {
-            if (proxyMenu == source) proxyMenu = null;
+            if (proxyMenu != source) return;
+            proxyMenu = null;
+            resumeProxyIdle();
         });
-        menu.show();
-        return true;
+        try {
+            menu.show();
+            removeCallbacks(fade);
+            requestProxyIdle();
+            return true;
+        } catch (WindowManager.BadTokenException noWindow) {
+            proxyMenu = null;
+            requestProxyIdle();
+            return false;
+        }
     }
 
     private void refreshProxy() {
@@ -244,18 +257,27 @@ final class HomeFloatingButton extends FrameLayout {
         super.onVisibilityAggregated(visible);
         aggregatedVisible = visible;
         updateServantPlayback();
+        resumeProxyIdle();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) updateServantPlayback();
-        else stopServantPlayback();
+        if (focused) {
+            updateServantPlayback();
+            resumeProxyIdle();
+        } else {
+            stopServantPlayback();
+        }
     }
 
     @Override protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (visibility == VISIBLE) updateServantPlayback();
-        else stopServantPlayback();
+        if (visibility == VISIBLE) {
+            updateServantPlayback();
+            resumeProxyIdle();
+        } else {
+            stopServantPlayback();
+        }
     }
 
     void update(boolean available) {
@@ -374,12 +396,42 @@ final class HomeFloatingButton extends FrameLayout {
         setAlpha(1f);
     }
 
+    private boolean eligibleProxyIdle() {
+        return bounds != null && proxyMenu == null && !tracking && snap == null
+                && aggregatedVisible && isShown() && getWindowVisibility() == VISIBLE
+                && isAttachedToWindow() && hasWindowFocus();
+    }
+
+    private void requestProxyIdle() {
+        if (servant == null) return;
+        proxyIdlePending = true;
+        resumeProxyIdle();
+    }
+
+    private void resumeProxyIdle() {
+        if (!proxyIdlePending || !eligibleProxyIdle()) return;
+        proxyIdlePending = false;
+        idle();
+    }
+
+    private void fadeIdle() {
+        if (servant != null && !eligibleProxyIdle()) {
+            // A valid timer may expire while a dialog, focus loss, or visibility blocks Home.
+            if (bounds != null && !tracking && snap == null && isAttachedToWindow()) {
+                proxyIdlePending = true;
+            }
+            return;
+        }
+        animate().alpha(.6f).setDuration(200).start();
+    }
+
     private void idle() {
         removeCallbacks(fade);
         postDelayed(fade, 2000);
     }
 
     private void stop() {
+        proxyIdlePending = false;
         removeCallbacks(fade);
         animate().cancel();
         release();
@@ -391,7 +443,10 @@ final class HomeFloatingButton extends FrameLayout {
     }
 
     private void hide() {
-        if (proxyMenu != null) proxyMenu.dismiss();
+        proxyIdlePending = false;
+        AlertDialog menu = proxyMenu;
+        proxyMenu = null; // A dismissal queued by an old Home must not restart either mode.
+        if (menu != null) menu.dismiss();
         if (bounds == null) return;
         stop();
         bounds = null;
@@ -419,6 +474,7 @@ final class HomeFloatingButton extends FrameLayout {
 
     @Override protected void onDetachedFromWindow() {
         aggregatedVisible = false;
+        proxyIdlePending = false;
         stopServantPlayback();
         appearance.unregisterOnSharedPreferenceChangeListener(onAppearanceChanged);
         if (companionVoice != null) {

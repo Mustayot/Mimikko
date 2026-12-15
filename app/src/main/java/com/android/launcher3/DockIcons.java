@@ -59,13 +59,22 @@ final class DockIcons {
         if (encoded == null || encoded.length() != (IMAGE_BYTES + 2) / 3 * 4) return null;
         try {
             byte[] bytes = Base64.getDecoder().decode(encoded);
-            if (bytes.length == IMAGE_BYTES && IMAGES.equals(hex(sha256().digest(bytes)))) {
-                return new DockIcons(bytes);
-            }
+            return checked(bytes);
         } catch (IllegalArgumentException malformed) {
             return null;
         }
-        return null;
+    }
+
+    // The private comparison build supplies only the same four PNGs as the local picker.
+    static DockIcons fromBundle(InputStream source) throws IOException {
+        byte[] images = new byte[IMAGE_BYTES];
+        new DataInputStream(source).readFully(images);
+        return source.read() == -1 ? checked(images) : null;
+    }
+
+    private static DockIcons checked(byte[] bytes) {
+        if (bytes.length != IMAGE_BYTES || !IMAGES.equals(hex(sha256().digest(bytes)))) return null;
+        return new DockIcons(bytes);
     }
 
     // The exact L1 sample stores the four local ZIP records contiguously. Keep only

@@ -61,6 +61,13 @@ final class ClassicGles implements ClassicSurface.Model {
         return (pack, witnessedTap, matrix, view) -> binding(pack, matrix, timing, l3Activities, witnessedTap, view);
     }
 
+    // Only the isolated trial calls this. The pack was already pinned and row-checked.
+    static ClassicSurface trialSurface(Context context, ClassicPack pack, float[] placement,
+            ClassicGaze.View view, String witnessedTap, Consumer<BooleanSupplier> failed) {
+        float[] matrix = checkedTransform(placement);
+        return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view), failed);
+    }
+
     private static float[] checkedTransform(float[] viewTimesModel) {
         if (viewTimesModel.length != 16) throw new IllegalArgumentException("Missing transform");
         float[] matrix = viewTimesModel.clone();

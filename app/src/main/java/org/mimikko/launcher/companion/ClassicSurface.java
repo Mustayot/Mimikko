@@ -105,6 +105,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         setSurfaceTextureListener(this);
     }
 
+    /** Only an unbound rehearsal may probe coordinates on this exact presented surface. */
+    boolean rehearsalTap(ClassicPerformer performer, float x, float y) {
+        return playback == null && !released && !holdPresentation
+                && performer.hit(target, ClassicHitAreas.TAP, x, y);
+    }
+
     @Override public View view() { return this; }
     @Override public ClassicPack pack() { return pack; }
     @Override public void holdPresentation() { holdPresentation = true; }

@@ -1,0 +1,159 @@
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.media.AudioManager;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.LocalTime;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/**
+ * Local experiment only; deliberately has no path to ClassicReadiness or an approved catalog.
+ * The expected fingerprint describes the trial's approved inputs, not a successful attestation.
+ */
+final class ClassicPlaybackTrial {
+    static final class Expected {
+        private final String release;
+        private final ClassicAppearance look;
+        private final ClassicVoiceProfile profile;
+        private final Map<String, ClassicVerifiedFiles.Pin> pins;
+        private final float[] placement;
+        private final ClassicGaze.View view;
+        private final ClassicSession.Order idle;
+        private final String tapName;
+        private final ClassicSession.Order tap;
+
+        Expected(String release, ClassicAppearance look, ClassicVoiceProfile profile,
+                Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view,
+                ClassicSession.Order idle, String tapName, ClassicSession.Order tap,
+                String expectedFingerprint) throws IOException {
+            this.release = ClassicAppearance.checkedId(release);
+            this.look = Objects.requireNonNull(look);
+            this.profile = Objects.requireNonNull(profile);
+            this.pins = ClassicVerifiedFiles.pins(pins);
+            if (placement.length != 16) throw new IOException("Trial transform unavailable");
+            this.placement = placement.clone();
+            for (float coefficient : this.placement) {
+                if (!Float.isFinite(coefficient)) throw new IOException("Trial transform unavailable");
+            }
+            this.view = Objects.requireNonNull(view);
+            this.idle = idle;
+            this.tapName = ClassicAppearance.checkedId(tapName);
+            this.tap = tap;
+            if (!this.tapName.startsWith("tap_") || "tap_".equals(this.tapName)
+                    || !hasTracks(idle) || !hasTracks(tap) || tap.lip == null
+                    || !ClassicSession.usesLip(tap.voice) || !ClassicVerifiedFiles.validDigest(expectedFingerprint)
+                    || !expectedFingerprint.equals(ClassicPlaybackProof.fingerprint(
+                            this.release, this.look, this.profile, this.pins, this.placement, this.view,
+                            idle, tapName, tap))) {
+                throw new IOException("Trial does not match a complete independently named pair");
+            }
+        }
+
+        private boolean hasTracks(ClassicSession.Order order) {
+            return order != null && order.duration > 0 && order.body != null && pins.containsKey(order.body)
+                    && (order.voice == null || pins.containsKey(order.voice))
+                    && (order.lip == null || pins.containsKey(order.lip));
+        }
+
+        ClassicVerifiedFiles snapshot(Path appFiles) throws IOException {
+            String selected = new ClassicSelectionStore(
+                    appFiles.resolve("classic-playback-trial-selection")).read();
+            if (!(release + ":" + look.key()).equals(selected)) {
+                throw new IOException("Exact private trial selection unavailable");
+            }
+            return ClassicVerifiedFiles.read(appFiles, release, pins);
+        }
+
+        ClassicActions checkSelection(ClassicAppearance actual, ClassicVoiceProfile active,
+                ClassicActions actions) throws IOException {
+            if (!look.equals(actual) || !profile.equals(active) || !actions.matchesBasePair(idle, tapName, tap)) {
+                throw new IOException("Trial model, profile, or effective rows do not match");
+            }
+            return actions.guardSelection((request, category, selected) -> request.equals(category)
+                    && (("idle".equals(category) && ClassicPlaybackProof.sameOrder(idle, selected))
+                    || (tapName.equals(category) && ClassicPlaybackProof.sameOrder(tap, selected))));
+        }
+    }
+
+    private final Expected expected;
+    private final ClassicPack pack;
+    private final ClassicActions actions;
+    private boolean claimed;
+
+    private ClassicPlaybackTrial(Expected expected, ClassicPack pack, ClassicActions actions) {
+        this.expected = expected;
+        this.pack = pack;
+        this.actions = actions;
+    }
+
+    static ClassicPlaybackTrial open(Path appFiles, Expected expected, Random random) throws IOException {
+        ClassicPack pack = new ClassicPack(expected.snapshot(appFiles), expected.look.skin, expected.look.color,
+                expected.profile.language, expected.profile.level, expected.profile.salutation, random);
+        return new ClassicPlaybackTrial(expected, pack,
+                expected.checkSelection(pack.variant.appearance, pack.profile, pack.actions));
+    }
+
+    static final class Playback {
+        final ClassicSurface surface;
+        final ClassicSession session;
+        private final ClassicPerformer performer;
+
+        private Playback(ClassicSurface surface, ClassicSession session, ClassicPerformer performer) {
+            this.surface = surface;
+            this.session = session;
+            this.performer = performer;
+        }
+
+        /** Coordinate probe of the actual current frame, not a synthetic MotionEvent or a Home edit. */
+        boolean tap(float x, float y) { return surface.rehearsalTap(performer, x, y); }
+    }
+
+    Playback bind(Context context, SharedPreferences testOnlySettings, ClassicActionTiming timing,
+            Supplier<LocalTime> localTime, BooleanSupplier mayPresent,
+            Consumer<BooleanSupplier> presented, Consumer<BooleanSupplier> failed, Runnable onReleased) {
+        if (claimed || Looper.myLooper() != Looper.getMainLooper()) {
+            throw new IllegalStateException("Unavailable trial owner");
+        }
+        ClassicSurface surface = ClassicGles.trialSurface(context, pack, expected.placement,
+                expected.view, expected.tapName, failed);
+        Handler ui = new Handler(Looper.getMainLooper());
+        ClassicSession.Timer clock = new ClassicSession.Timer() {
+            @Override public long now() { return SystemClock.elapsedRealtime(); }
+            @Override public boolean schedule(Runnable work, long delay) { return ui.postDelayed(work, delay); }
+            @Override public void cancel(Runnable work) { ui.removeCallbacks(work); }
+        };
+        // Rendering, metadata and MediaDataSource retain the very same verified bytes.
+        ClassicVoice voice = new ClassicVoice(pack, context.getSystemService(AudioManager.class),
+                Objects.requireNonNull(testOnlySettings));
+        boolean bound = false;
+        try {
+            ClassicPerformer performer = new ClassicPerformer(actions, timing, clock, localTime,
+                    mayPresent, source -> ClassicVoice.allows(testOnlySettings, source), surface, voice);
+            ClassicSession session = new ClassicSession(performer, clock, Objects.requireNonNull(onReleased));
+            performer.bind(session);
+            performer.onWindowPresented(Objects.requireNonNull(presented));
+            claimed = true;
+            bound = true;
+            return new Playback(surface, session, performer);
+        } finally {
+            if (!bound) {
+                try {
+                    voice.release();
+                } finally {
+                    surface.release();
+                }
+            }
+        }
+    }
+}

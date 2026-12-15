@@ -3,4 +3,5 @@
     <string name="my_assistant_settings">Assistant settings</string>
     <string name="my_assistant_done">Done</string>
     <string name="my_assistant_back">Back</string>
+    <string name="my_assistant_wardrobe_home">Check outfit and color availability from My Assistant on Home.</string>
 </resources>

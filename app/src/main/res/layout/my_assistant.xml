@@ -25,6 +25,15 @@
         android:minHeight="48dp"
         android:text="@string/classic_wardrobe_color" />
 
+    <TextView
+        android:id="@+id/my_assistant_wardrobe_home"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="4dp"
+        android:paddingBottom="8dp"
+        android:text="@string/my_assistant_wardrobe_home"
+        android:visibility="gone" />
+
     <Button
         android:id="@+id/my_assistant_settings"
         style="?android:attr/borderlessButtonStyle"

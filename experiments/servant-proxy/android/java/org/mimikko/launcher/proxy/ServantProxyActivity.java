@@ -8,10 +8,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
+import org.mimikko.launcher.assistant.MyAssistantRoute;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 /** Local-only destination of the original-art floating control. Not a Live2D replacement. */
 public final class ServantProxyActivity extends Activity {
+    private MyAssistantRoute assistant;
+    private boolean started;
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         LinearLayout content = new LinearLayout(this);
@@ -29,20 +33,41 @@ public final class ServantProxyActivity extends Activity {
         content.addView(message, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
-        // The original activity routes to /servant/my, /bangumi/main and /schedule/alltasks.
-        // Do not substitute fixture wardrobe or another discovery page for absent routes.
-        action(content, R.string.floating_servant_my_unavailable, null);
+        // /servant/my uses the existing offline settings route, not a second character owner.
+        // No substitute for the unavailable /bangumi/main destination.
+        assistant = MyAssistantRoute.forLocalProxy(this, content);
+        action(content, R.string.service_grid_mine, assistant::open);
         action(content, R.string.floating_servant_bangumi_unavailable, null);
         action(content, R.string.service_grid_schedule, () -> PlannerActivity.openRoster(this));
         action(content, R.string.floating_servant_exit, this::finish);
         setContentView(content);
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        started = true;
+    }
+
+    @Override protected void onStop() {
+        started = false;
+        if (assistant != null) assistant.dismiss();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        started = false;
+        if (assistant != null) assistant.dispose();
+        assistant = null;
+        super.onDestroy();
+    }
+
     private void action(LinearLayout content, int label, Runnable route) {
         Button button = new Button(this);
         button.setText(label);
         button.setEnabled(route != null);
-        if (route != null) button.setOnClickListener(view -> route.run());
+        if (route != null) button.setOnClickListener(view -> {
+            if (started && !isFinishing() && view.isAttachedToWindow() && view.hasWindowFocus()) route.run();
+        });
         content.addView(button);
     }
 }

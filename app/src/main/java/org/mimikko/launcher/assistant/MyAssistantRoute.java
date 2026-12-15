@@ -14,7 +14,7 @@ import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 /** P9 My assistant reaches the M123 settings without a server or a second playback owner. */
-final class MyAssistantRoute implements View.OnAttachStateChangeListener {
+public final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final Context context;
     private final View servicePage;
     private final ClassicWardrobeEntry wardrobe;
@@ -30,7 +30,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         servicePage.addOnAttachStateChangeListener(this);
     }
 
-    void open() {
+    /** The private floating page may edit local settings, but cannot own a Home wardrobe. */
+    public static MyAssistantRoute forLocalProxy(Context context, View page) {
+        return new MyAssistantRoute(context, page, null);
+    }
+
+    public void open() {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
         AlertDialog prompt = new AlertDialog.Builder(context).setTitle(R.string.service_grid_mine)
@@ -38,10 +43,16 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         menu = prompt;
         content.findViewById(R.id.my_assistant_settings)
                 .setOnClickListener(v -> openSettings(prompt));
-        content.findViewById(R.id.my_assistant_outfit)
-                .setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.OUTFIT));
-        content.findViewById(R.id.my_assistant_color)
-                .setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.COLOR));
+        View outfit = content.findViewById(R.id.my_assistant_outfit);
+        View color = content.findViewById(R.id.my_assistant_color);
+        if (wardrobe == null) {
+            outfit.setEnabled(false);
+            color.setEnabled(false);
+            content.findViewById(R.id.my_assistant_wardrobe_home).setVisibility(View.VISIBLE);
+        } else {
+            outfit.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.OUTFIT));
+            color.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.COLOR));
+        }
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });
@@ -157,7 +168,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         close(); // The same service page can reattach, but never reopens its old dialogs.
     }
 
-    void dispose() {
+    public void dismiss() { close(); }
+
+    public void dispose() {
         disposed = true;
         servicePage.removeOnAttachStateChangeListener(this);
         close();

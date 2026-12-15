@@ -14,7 +14,7 @@ The [L3 activity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_lau
 
 The [L3 default-launcher action](../../archived/decoded/smali_classes3/def/axh.smali#L2397-L2426) uses its resolver. The candidate opens Android's own choice, never forces the role, and stays put if Android cannot open the action. It does not reproduce the M157 flow. The separate snapshot screen does not restore M159–M161's original list/editor; it reuses the current document and confirmation boundaries without changing any data or format.
 
-Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/developer options and update checks are not represented as settings rows in this slice. The App heading identifies this build, not a claim that it is version 2.7.6. The previous personalization, Planner, Photo studio and generic Android app manager remain reachable in a separate Desktop tools footer destination. Nothing is opened on entry.
+Float provider, Home lock, eye shield, Home Wi-Fi, lab, the notification-listener notice, developer options and update checks are not represented as settings rows in this slice. The App heading identifies this build, not a claim that it is version 2.7.6. The previous personalization, Planner, Photo studio and generic Android app manager remain reachable in a separate Desktop tools footer destination. Nothing is opened on entry.
 
 ## Settings surface and shared container
 
@@ -25,6 +25,34 @@ Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/deve
 [provisional] Use the [shared shell](../../app/src/main/res/layout/launcher_settings_shell.xml), [category](../../app/src/main/res/layout/launcher_settings_category.xml) and [rows](../../app/src/main/res/layout/launcher_setting_row.xml) in the maintained private activity instead of the legacy skin, router, support fragments and elastic recycler. Keep one focusable button role per row, stable IDs, line wrapping instead of marquee, conditional actions absent and the separate tools footer. Summaries describe supported local behavior, not unavailable services. Back is explicit even at the root; the navigation glyph is a platform fallback unless original art is enabled. Child controllers still own their writes. M167 now has its own page on this path; P6 keeps its in-menu dialog for return to the live layer.
 
 [provisional, local only] [Optional art](../../app/README.md#private-settings-art-comparison) uses the eleven matched 28 dp vector XMLs and the db navigation vector from the existing L3 archive, plus the qualified drawer inputs below. This is neither L1 equivalence nor new distribution permission. Default builds leave the icon slots collapsed. Do not add the disabled floating provider as an unconditional setting. Next compare M150 section/row order, toolbar, focus, large text, system and toolbar Back, nested M162/M163/M165/M167, optional providers and the original entry layers before accepting any screen.
+
+## Default Home reminder
+
+[verified, L3 static] [axh.onResume](../../archived/decoded/smali_classes3/def/axh.smali#L3004-L3019)
+refreshes [afw](../../archived/decoded/smali_classes3/def/axh.smali#L1611-L1805).
+[au](../../archived/decoded/res/layout/au.xml) puts ff between the toolbar and content;
+[g5](../../archived/decoded/res/layout/g5.xml) supplies the pink surface, title and summary
+(pj/pi, including the original wording), white icon and separate close action.
+Closing writes only settings_key_never_show_launcher_default (initially false).
+A held role hides the tip without dismissing it. The Huawei exception in
+[avq.df](../../archived/decoded/smali_classes3/def/avq.smali) tests
+[API 27 or greater](../../archived/decoded/smali_classes3/def/avr.smali#L30-L51).
+
+[provisional] [DefaultHomeNotice](../../app/src/main/java/com/android/launcher3/DefaultHomeNotice.java)
+rechecks the guide's HomeChoice on resume and taps; the ordinary row and notice use
+the same explicit Home settings and offline fallback. A canceled trip is not a grant.
+No automatic handoff, role mutation or dismissal on resume. Large targets and ordinary-build
+artwork differ. Private comparison uses the original verified tip and close vectors.
+ColorOS, Vivo and YunOS exceptions remain unqualified. The second ff slot is intentionally
+absent: [afx/afy/afz](../../archived/decoded/smali_classes3/def/axh.smali#L1806-L2070)
+concern notification **listener** access, not posting reminders. No listener exists
+in the maintained manifest. Do not request unrelated access.
+
+[verified, host] [Replay](../../tests/ci/test_settings_home_notice.py) checks binding, dismissal,
+role return, reentry and stale actions against doubles. Focused AAPT2 links for ordinary
+and private resources and API 35 Java compilation of the notice and HomeChoice passed.
+Android, picker, rotation, small-window layout and paired L1 are NOT_RUN. No current
+classic replay checkpoint covers this path.
 
 ## Drawer icon
 

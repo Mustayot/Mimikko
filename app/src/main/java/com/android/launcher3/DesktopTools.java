@@ -59,6 +59,7 @@ public final class DesktopTools extends Activity {
     private LinearLayout body;
     private BackupShelfView backupShelf;
     private SettingsThemeSurface themeSurface;
+    private DefaultHomeNotice homeNotice;
     private SettingsThemePanel themePanel;
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
@@ -156,6 +157,7 @@ public final class DesktopTools extends Activity {
         super.onResume();
         if (backupShelf != null) backupShelf.resume();
         if (themeSurface != null) themeSurface.refresh();
+        if (homeNotice != null) homeNotice.refresh();
     }
 
     @Override protected void onPause() {
@@ -232,6 +234,8 @@ public final class DesktopTools extends Activity {
         if (!localTools && !snapshotPanel) {
             dockChooser = new DockChooser(this);
             LauncherSettingsMenu.bind(this, body, this::openSetting);
+            homeNotice = new DefaultHomeNotice(this,
+                    () -> openSetting(LauncherSettingsMenu.Action.DEFAULT_HOME));
             return;
         }
 

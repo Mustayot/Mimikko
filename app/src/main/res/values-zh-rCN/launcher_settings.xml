@@ -21,4 +21,7 @@
     <string name="launcher_summary_backup">备份并恢复部分桌面设置。</string>
     <string name="launcher_summary_application_info">在系统设置中查看应用信息。</string>
     <string name="launcher_summary_about">了解更多兽耳桌面的信息。</string>
+    <string name="launcher_home_notice_title">请阁下把「兽耳桌面」为默认桌面吧</string>
+    <string name="launcher_home_notice_summary">点击将「兽耳桌面」设置为默认桌面，以便我们能够更好的为阁下服务~</string>
+    <string name="launcher_home_notice_close">不再显示设为默认桌面的提示</string>
 </resources>

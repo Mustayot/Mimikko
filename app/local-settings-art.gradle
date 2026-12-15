@@ -13,6 +13,8 @@ if (start.projectProperties[classic ? 'localClassic' : 'localSettingsArt'] != 't
 
 // Reviewed L3 vector XMLs only. A missing, altered or redirected source fails the opt-in build.
 def approved = [
+        ic_launcher_setting_tip_28dp: '6d93fd1c5afa007f57779ffd685108ffb6c3bff4805ebb3fcb6df13b2d1b16a8',
+        ic_launcher_tip_btn_delete_14dp: 'fde9696d3dba93ae9bc3ea141f4edbe26c8e284050d7be514ea337b87e9c4a54',
         m7: '9e83ffcf2892240855a030700ac5f8d71c63ed6c7769ad6156e085de0681912a',
         m9: '4434a2505b8e1281b43d8e4a47276ea30eb670800b133b1f7afcea8f9e33fe59',
         d1: '4b9a6796caf5bf691f6d6e2fc6bed0eb9fa3dffdee4f29a0734fd25263b414f4',

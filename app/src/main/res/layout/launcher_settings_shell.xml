@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- au / bq + db: fixed toolbar above the settings content. No dormant tip stubs. -->
+<!-- au / bq + db: fixed toolbar above the settings content. Only the M150 root inflates the Home notice. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -35,6 +35,12 @@
             android:textColor="#333333"
             android:textSize="16sp" />
     </FrameLayout>
+
+    <ViewStub
+        android:id="@+id/launcher_home_notice_stub"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout="@layout/launcher_home_notice" />
 
     <ScrollView
         android:id="@id/launcher_settings_scroll_area"

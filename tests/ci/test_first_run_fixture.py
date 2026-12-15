@@ -105,6 +105,15 @@ class Fixture:
         return root
 
     def shell(self, *args):
+        if args == ("cmd", "package", "resolve-activity", "--brief",
+                    "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME"):
+            if self.wrong == "invalid-home":
+                return "No activity found"
+            if self.wrong == "silent-grant" and self.page == f.CONFIRM:
+                return f.PACKAGE + "/.Launcher"
+            if self.wrong == "changed-fallback" and self.cold == 2:
+                return "other/.Home"
+            return "priority=0\nandroid/com.android.internal.app.ResolverActivity"
         if args[:2] == ("input", "tap"):
             target = self.targets[int(args[2])]
             self.actions.append(target)
@@ -182,6 +191,9 @@ class FirstRunFixtureTest(unittest.TestCase):
         for wrong, stage in (("accept-empty", "blank-name"),
                              ("persist-draft", "discard-unconfirmed-name"),
                              ("granted-role", "confirm-without-home-role"),
+                             ("invalid-home", "home-before-decline"),
+                             ("silent-grant", "confirm-without-home-role"),
+                             ("changed-fallback", "home-after-cold-preparation"),
                              ("forget-completion", "cold-preparation"),
                              ("missing-offline-exit", "prep-offline-exit"),
                              ("preparation-over-workspace", "prep-home-workspace"),
@@ -192,6 +204,23 @@ class FirstRunFixtureTest(unittest.TestCase):
                 with redirect_stdout(StringIO()), self.assertRaises(ValueError):
                     journey.replay()
                 self.assertEqual(journey.stage, stage)
+
+    def test_evidence_failures_are_bounded_and_not_functional_failures(self):
+        device = Fixture("invalid-home")
+        with redirect_stdout(StringIO()), self.assertRaises(ValueError) as raised:
+            f.FirstRun(device).replay()
+        self.assertNotIsInstance(raised.exception, f.FixtureAssertion)
+        self.assertNotIn("decline", device.actions)
+        self.assertEqual("home-resolution", f.evidence_failure(raised.exception))
+        for error, category in (
+                (f.FixtureBoundaryError("private"), "foreground"),
+                (f.subprocess.TimeoutExpired("private", 1), "adb-timeout"),
+                (f.subprocess.CalledProcessError(1, "private"), "adb-operation"),
+                (ET.ParseError("private"), "ui-xml"),
+                (ValueError("private"), "invalid-evidence"),
+                (ValueError("Ambiguous fixture control"), "ambiguous-control"),
+                (RuntimeError("private"), "execution")):
+            self.assertEqual(category, f.evidence_failure(error))
 
     def test_reject_foreign_duplicate_or_disabled_controls(self):
         root = Fixture().ui()

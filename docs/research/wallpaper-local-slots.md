@@ -36,8 +36,8 @@ slot using Android's normal document picker. The app uses a single
 read-only result owned by that view and exact slot generation, with no
 persisted URI, metadata or storage permission. Its existing bounded
 Photo decoder orients the image and a new normalized JPEG is kept only
-after preview and **Save**. The source is never altered, read after
-the draft closes, or removed. Committed copies live in private
+after preview and **Save**. No source URI is retained or reopened after the draft,
+and the source is never changed or removed. Committed copies live in private
 no-backup storage and survive ordinary reopen. Clearing a slot asks
 confirmation, removes only its now-unreferenced managed copy and
 does not change the active wallpaper.
@@ -62,7 +62,12 @@ preview setting may still cover the system wallpaper in Mimikko.
 ## Evidence
 
 [Host fixtures](../../tests/ci/test_wallpaper_slots.py) use generated
-miniature images and Android method doubles only. The exact system
+miniature images and Android method doubles only: 22 state, 23 private
+store, 20 Android transport, and seven result/preview receipt controls.
+The P9 owner harness separately checks exact dispatch and stale,
+locked, unfocused and disposed tiles. Scoped Java compilation used the
+real wallpaper, Photo and P9 sources against API 35 with Launcher
+seams; AAPT2 compiled both locales. The exact system
 effect, picker/denied-provider behavior, launcher-versus-system visuals,
 focus and paired 2.7.6 comparison remain **NOT_RUN**. Verify these with
 isolated synthetic imagery before acceptance. No historic catalog,

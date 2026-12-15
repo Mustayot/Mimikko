@@ -64,7 +64,8 @@ class WallpaperSlotsTest(unittest.TestCase):
             return source[first:source.index("\n    }", first) + len("\n    }")]
 
         route = "\n".join(extract(signature) for signature in ("    private static final class Pick",
-                          "    @Override protected void onActivityResult(", "    private static final class Imported"))
+                          "    @Override protected void onActivityResult(", "    private static final class Imported",
+                          "    private void preview(Bitmap"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exact = root / "WallpaperSlotsPlatform.java"
@@ -82,5 +83,6 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     "-d", tmp, *sources, exact, platform_probe, owner_probe], check=True, timeout=30)
             for harness, count in (("WallpaperPlatformProbe", 20), ("WallpaperOwnerRouteProbe", 7)):
                 result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3." + harness],
-                                        check=True, text=True, capture_output=True, timeout=30)
+                                        text=True, capture_output=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{count} host controls passed", result.stdout)

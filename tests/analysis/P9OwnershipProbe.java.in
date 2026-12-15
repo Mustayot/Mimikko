@@ -95,21 +95,23 @@ $RESOURCES
         }
     }
     static class Launcher {
-        boolean destroyed, finishing, checkIn = true;
-        int mine, settings, sign, roster, guest;
+        boolean destroyed, finishing, workspaceLocked, checkIn = true;
+        int mine, settings, sign, roster, guest, wallpaper;
         CharSequence getText(int label) { return String.valueOf(label); }
         String getString(int label) { return String.valueOf(label); }
         String getString(int label, String title) { return label + ":" + title; }
         boolean openServiceCheckIn() { sign++; return checkIn; }
         boolean isDestroyed() { return destroyed; }
+        boolean isWorkspaceLocked() { return workspaceLocked; }
         boolean isFinishing() { return finishing; }
     }
     static class DesktopTools { static void open(Launcher host) { host.settings++; } }
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
+    static class WallpaperSlotsActivity { static void open(Launcher host) { host.wallpaper++; } }
     static class LocalMineActivity {
         static void open(Launcher host) { host.guest++; }
     }
-    static class ServiceHeading { ServiceHeading(View title) { } }
+    static class ServiceHeading { ServiceHeading(View title, BooleanSupplier owns) { } }
     static final class ViewTreeObserver {
         interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
         final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
@@ -122,9 +124,12 @@ $RESOURCES
         ServiceEditor(Runnable dismissListener) { this.dismissListener = dismissListener; }
         void dismiss() { dismisses++; dismissListener.run(); }
     }
+    static class RecyclerView { static final int NO_POSITION = -1; }
     static class Holder {
         final View itemView;
+        int adapterPosition;
         Holder(View view) { itemView = view; }
+        int getAdapterPosition() { return adapterPosition; }
     }
     static class ListView {
         Object adapter = new Object();
@@ -284,12 +289,32 @@ $HOME
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
             check(service.launcher.roster == 1, "All tasks must reach roster");
-            service.card = Card.WALLPAPER;
+            service.card = Card.BANGUMI;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
             check(service.launcher.roster == 1 && service.unavailable.size() == 4,
                     "recycled unavailable tile retained a live schedule callback");
+            service.card = Card.WALLPAPER;
+            service.onBindViewHolder(tile, 0);
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 1 && service.launcher.roster == 1
+                    && service.unavailable.size() == 4, "Wallpaper must enter only its private offline section");
+            tile.adapterPosition = RecyclerView.NO_POSITION;
+            tile.itemView.tap();
+            tile.adapterPosition = 0;
+            service.card = Card.NEWS;
+            tile.itemView.tap();
+            service.card = Card.WALLPAPER;
+            service.launcher.workspaceLocked = true;
+            tile.itemView.tap();
+            service.launcher.workspaceLocked = false;
+            service.controls.focus = false;
+            tile.itemView.tap();
+            service.controls.focus = true;
+            check(service.launcher.wallpaper == 1, "stale, locked or unfocused tile cannot open Wallpaper");
             service.dispose();
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 1, "disposed P9 cannot open Wallpaper");
             login.tap();
             panel.findViewById(R.id.service_mine).tap();
             check(service.list.adapter == null && service.launcher.guest == 2

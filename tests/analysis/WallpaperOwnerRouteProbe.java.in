@@ -25,11 +25,13 @@ final class WallpaperOwnerRouteProbe {
         activity.pending = new Owner.Pick(23, 3, WallpaperSlots.Mode.WEEKLY, 6);
         activity.onActivityResult(23, -1, new Intent(selected, null, 0));
         check(activity.io == 0 && activity.message == R.string.local_wallpaper_picker_error);
+        activity.renders = 0;
         activity.pending = new Owner.Pick(24, 3, WallpaperSlots.Mode.WEEKLY, 6);
         activity.onActivityResult(24, -1, result);
         activity.onActivityResult(24, -1, result);
         check(activity.io == 1 && activity.previews == 1 && activity.files.saved == 0
-                && activity.resolver.received == selected && activity.resolver.fd.closed);
+                && activity.resolver.received == selected && activity.resolver.fd.closed
+                && activity.renders == 1); // Clear busy / re-enable the underlying screen before its preview.
         activity.confirmation.run();
         check(activity.files.saved == 1 && activity.files.revision == 3 && activity.files.slot == 6
                 && activity.files.deck == WallpaperSlots.Mode.WEEKLY);
@@ -59,19 +61,23 @@ final class WallpaperOwnerRouteProbe {
         static final int RESULT_OK = -1;
         final ContentResolver resolver = new ContentResolver();
         final Store files = new Store();
-        int message, io, previews;
+        int message, io, previews, renders;
         boolean alive = true;
         Runnable confirmation;
         Pick pending;
         ContentResolver getContentResolver() { return resolver; }
         String getPackageName() { return "org.fixture"; }
         boolean owns() { return alive; }
-        void render() { }
+        void render() { renders++; }
         void updated(WallpaperSlots state, int message) { }
-        void preview(Bitmap image, int accept, Runnable action) {
-            if (accept != R.string.local_wallpaper_save) throw new AssertionError();
+        boolean ready() { return alive; }
+        int dp(int dimension) { return dimension; }
+        LinearLayout column() { return new LinearLayout(); }
+        void text(LinearLayout content, int label, int size) { }
+        void confirm(AlertDialog choice, Runnable accepted, Runnable redraw) {
+            if (choice.accept != R.string.local_wallpaper_save) throw new AssertionError();
             previews++;
-            confirmation = action;
+            confirmation = () -> { redraw.run(); accepted.run(); };
         }
         static final class Ticket {
             final CancellationSignal cancel = new CancellationSignal();
@@ -88,7 +94,31 @@ $ACTIVITY
     static final class R {
         static final class string {
             static final int local_wallpaper_picker_error=1, local_wallpaper_save=2,
-                    local_wallpaper_saved=3, local_wallpaper_state_error=4;
+                    local_wallpaper_saved=3, local_wallpaper_state_error=4, local_wallpaper_preview=5,
+                    local_wallpaper_apply=6, local_wallpaper_apply_prompt=7;
+        }
+    }
+    static final class android {
+        static final class R { static final class string { static final int cancel=1; } }
+    }
+    static final class LinearLayout { void addView(ImageView image, int w, int h) { } }
+    static final class ImageView {
+        enum ScaleType { FIT_CENTER }
+        ImageView(Owner activity) { }
+        void setScaleType(ScaleType scale) { }
+        void setImageBitmap(Bitmap image) { }
+        void setImageDrawable(Object drawable) { }
+    }
+    static final class AlertDialog {
+        int accept;
+        static final class Builder {
+            final AlertDialog alert = new AlertDialog();
+            Builder(Owner activity) { }
+            Builder setTitle(int title) { return this; }
+            Builder setView(LinearLayout view) { return this; }
+            Builder setNegativeButton(int title, Object listener) { return this; }
+            Builder setPositiveButton(int title, Object listener) { alert.accept=title; return this; }
+            AlertDialog create() { return alert; }
         }
     }
 }

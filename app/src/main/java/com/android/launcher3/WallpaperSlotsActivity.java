@@ -96,7 +96,7 @@ public final class WallpaperSlotsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        if (settings && state == null && pending == null && work == null) reload(message);
+        if (settings && pending == null && work == null && dialog == null) reload(message);
     }
 
     @Override protected void onPause() {
@@ -366,6 +366,8 @@ public final class WallpaperSlotsActivity extends Activity {
 
     private void preview(Bitmap bitmap, int accept, Runnable confirmed) {
         if (!ready()) { bitmap.recycle(); return; }
+        // The asynchronous read disabled the underlying controls. Restore them before the modal.
+        render();
         ImageView image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
         image.setImageBitmap(bitmap);

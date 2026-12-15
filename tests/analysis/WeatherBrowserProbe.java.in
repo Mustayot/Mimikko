@@ -1,0 +1,131 @@
+package org.mimikko.launcher.assistant;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+final class WeatherBrowserProbe {
+    static class View {
+        static final int GONE = 8, VISIBLE = 0;
+        int visibility;
+        boolean focused = true;
+        void setVisibility(int value) {visibility = value;}
+        boolean hasWindowFocus() {return focused;}
+    }
+    static final class Text extends View {
+        String value = "";
+        int resource;
+        String getText() {return value;}
+        void setText(int resource) {this.resource = resource;}
+    }
+    static final class ListView {
+        int selection = -1;
+        int top = -1;
+        void setSelection(int position) {selection = position;}
+        void setSelectionFromTop(int position, int offset) {top = position;}
+        int getHeaderViewsCount() {return 1;}
+        void setOnItemClickListener(Object ignored) {}
+    }
+    static final class Rows {
+        List<WeatherCityIndex.City> source = Collections.emptyList();
+        boolean showSections;
+        void notifyDataSetChanged() {}
+        int getCount() {return source.size();}
+    }
+    static final class R {
+        static final class string {
+            static final int weather_city_index_loading = 1;
+            static final int weather_city_index_unavailable = 2;
+        }
+    }
+
+    private final View view = new View(), clear = new View(), letters = new View(),
+            popular = new View(), empty = new View();
+    private final Text query = new Text(), status = new Text();
+    private final ListView list = new ListView();
+    private final Rows rows = new Rows();
+    private boolean loading = true;
+    private boolean active = true;
+    private WeatherCityIndex index = WeatherCityIndex.fallback();
+    private void populateBrowse() {}
+
+$BROWSER
+
+$ASSET
+
+    private static void expect(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        WeatherBrowserProbe picker = new WeatherBrowserProbe();
+        picker.renderQuery();
+        expect(picker.popular.visibility == View.VISIBLE && picker.rows.source.isEmpty()
+                && picker.letters.visibility == View.GONE, "popular-only during index load");
+        picker.query.value = "wangguu";
+        picker.renderQuery();
+        expect(picker.status.resource == R.string.weather_city_index_loading
+                && picker.empty.visibility == View.GONE, "pending index must not report definitive no match");
+        picker.updateIndex(WeatherCityIndex.fallback());
+        expect(picker.status.resource == R.string.weather_city_index_unavailable
+                && picker.empty.visibility == View.VISIBLE && picker.clear.visibility == View.VISIBLE,
+                "failed index is visible and unmatched filtered query stays clearable");
+        List<String[]> catalog = new ArrayList<>();
+        for (WeatherCities city : WeatherCities.values()) catalog.add(new String[]{city.name, city.key});
+        catalog.add(new String[]{"望乡", "wangguu"});
+        WeatherCityIndex complete = WeatherCityIndex.fromRows(catalog, catalog.size());
+        picker.updateIndex(complete);
+        expect(picker.rows.source.size() == 1 && picker.rows.source.get(0).name.equals("望乡")
+                && picker.query.value.equals("wangguu") && picker.status.visibility == View.GONE
+                && picker.popular.visibility == View.GONE && !picker.rows.showSections,
+                "asynchronous ready resolves the current query without losing text");
+        picker.jump('W');
+        expect(picker.list.top == -1, "letter cannot steal scrolling while search owns results");
+        picker.query.value = "";
+        picker.renderQuery();
+        expect(picker.rows.source == complete.all() && picker.rows.showSections
+                && picker.popular.visibility == View.VISIBLE && picker.letters.visibility == View.VISIBLE
+                && picker.clear.visibility == View.GONE && picker.empty.visibility == View.GONE,
+                "search clear returns to popular and original alphabetic browse");
+        picker.view.focused = false;
+        picker.jump('W');
+        expect(picker.list.top == -1, "not the focused owner");
+        picker.view.focused = true;
+        picker.jump('U');
+        expect(picker.list.top == -1, "unknown section cannot scroll");
+        picker.jump('W');
+        expect(picker.list.top == complete.section('W') + 1, "exact section plus nonselectable header");
+        picker.close();
+        picker.updateIndex(WeatherCityIndex.fallback());
+        expect(picker.index == complete, "retired browser ignores queued rebind");
+        if (args.length > 0) {
+            byte[] original = Files.readAllBytes(Path.of(args[0]));
+            File temp = File.createTempFile("city-verify", ".db");
+            try {
+                expect(copyQualified(new ByteArrayInputStream(original), temp)
+                        && Arrays.equals(Files.readAllBytes(temp.toPath()), original), "pinned source bytes");
+                expect(!copyQualified(new ByteArrayInputStream(Arrays.copyOf(original, original.length - 1)), temp),
+                        "truncation falls back");
+                expect(!copyQualified(new ByteArrayInputStream(Arrays.copyOf(original, original.length + 1)), temp),
+                        "oversize falls back");
+                byte[] changed = original.clone();
+                changed[0] ^= 1;
+                expect(!copyQualified(new ByteArrayInputStream(changed), temp), "same length/different digest falls back");
+            } finally {
+                temp.delete();
+            }
+        }
+        System.out.println("M309 browser: loading/unavailable, query/clear, section/jump and retired owner PASS");
+        if (args.length > 0) System.out.println("M309 asset: exact copy, truncated, oversized and changed byte PASS");
+    }
+}

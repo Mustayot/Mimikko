@@ -1,57 +1,84 @@
 # M309 local weather city setup
 
-This **provisional** #13 slice recovers manual city setup and return without
-restoring the original widget provider or a forecast source.
+This **provisional** #13 journey recovers manual city browse, search, pick
+and return without restoring the original widget provider or forecasting.
 
 ## Source and entry boundary
 
-- [M309 CityPickerActivity](../../reference/source/com/mimikko/mimikkoui/city_picker/CityPickerActivity.java)
-  initializes browse/search/clear/empty views, and returns a picked city only on
+- [CityPickerActivity](../../reference/source/com/mimikko/mimikkoui/city_picker/CityPickerActivity.java)
+  initializes a browse list and a separate search list, clears back to browse,
+  jumps using the first pinyin letter, and returns a picked city only on
   selection. Back returns without one. [HotCityGridAdapter](../../reference/source/def/HotCityGridAdapter.java)
-  defines the nine popular city names and their exact order. The original
-  [DBManager](../../reference/source/def/DBManager.java) searches a wider
-  bundled index by name and pinyin. The maintained picker uses only the nine
-  source-defined rows, with searchable names and conventional pinyin aliases;
-  it does not copy or load the city database.
+  defines the nine popular city names and their exact order.
+- [DBManager](../../reference/source/def/DBManager.java) reads the source
+  [city index](../../archived/decoded/assets/china_cities.db), searches name
+  and pinyin and compares the first pinyin letter when sorting. The exact
+  archived input has 374 distinct city names and pinyin keys, grouped into
+  22 sections. The maintained browser keeps the source alphabetical groups
+  and stable ID order within each group; its letter strip is horizontal
+  rather than a claim of original sidebar geometry. Search matches literal
+  substrings instead of treating user-entered punctuation as wildcards.
 - [WeatherPluginProvider](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/provider/WeatherPluginProvider.java)
-  launches the original M309 for a pending plugin, receives its result and
-  requests a refresh. The original default P9 grid is not that route. In the
-  maintained app, the visible **Services → Weather settings** footer is a
-  provisional, app-owned entry outside the persisted P9 card grid and outside
-  the debug sample deck. No default card, card key/order, widget configuration
-  flow or Android provider lifetime changes.
+  launches the original M309 for a pending plugin, consumes its result and
+  requests a refresh. The normal P9 grid is not that route. **Services →
+  Weather settings** remains a provisional app-owned entry outside the
+  persisted P9 card grid and debug sample deck. Existing M147 editor
+  order, add/remove, visibility and return are separate; no live
+  provider, default order, widget configuration or Android provider lifetime
+  changes here.
 
-## Local result
+## Qualified input and local result
 
-Open from a settled Services page, choose a city, and return to the same
-settings window. Browse/clear returns to the nine source-ordered favorites;
-a nonmatching search reports no result. Selecting a city saves its recognized
-key, changing cities replaces it, and explicit Clear removes it. Cancel,
-Back, dismissed owners and a late result do not write. Reopening or cold
-starting reads the same private choice; a missing, unrecognized or malformed
-key does not select a default. Both dialogs are retired on Services detach
-or disposal. The two development/sample preference keys are separate and are
-never read by this route.
+The explicit local Classic debug profile can include the single frozen
+13,312-byte city database from the existing archive, verified by SHA-256
+`4300e196d13a6e13805ab11e67eb484e4d95362f2ab153491e0f57eda45c358d`.
+The opt-in Gradle rule writes only generated debug build inputs. It never
+adds a maintained payload or an archive copy to Git. Runtime verifies the
+same bytes in an app-private temporary file, opens SQLite read-only, loads
+only name and pinyin, then closes and removes the temporary file. Nothing
+queries the legacy service or location. Missing or unqualified data keeps
+just the nine source popular cities, with the limited coverage shown
+explicitly. The exact catalog is not combined with separately invented rows.
 
-Current location is not used and no location permission is requested. No
-forecast, invented temperatures, last-update time, cache population, online
-refresh or historical city coverage is claimed. A real data route requires a
-separately qualified provider and provenance; no network, legacy backend
-or fixture data is used here. The picker uses the existing native dialog
-theme and narrower/scaled views list cities in order instead of squeezing
-the three-column browse row.
+On a settled Services page, the picker shows the popular cities and, with
+the qualified index, the original names by letter and a quick way to jump to
+each actual section. Typing filters by Han name or pinyin, Clear restores the
+browse sections, and an empty search result is separate from a still-loading
+or unavailable index. The original list is recycled during scrolling. The
+native dialog and compact hot-city grid remain provisional presentation,
+with an ordered list on narrower/scaled screens.
 
-## Evidence and pending runtime comparison
+Each accepted selection returns to the same settings window and persists
+only its exact key. Existing popular-city keys still work. Cold reload
+resolves original indexed keys through the same qualified dataset. When
+that asset is missing, the settings row states the saved choice is
+unavailable, retains it by default, and still offers explicit Clear. Back,
+Cancel, stale picks, retired dialogs and index completion do not write.
+No default city is inferred; the development sample preferences remain
+separate. No forecast, temperature, last-update state, location permission,
+cache population, backend or provider availability is implied.
 
-The focused `run-weather-cities-probe.py` and `run-weather-owner-probe.py`
-controls exercise exact production search/key rules and the settings
-write, clear, dismissal and owner guards. Source comparison uses only the
-existing Java/text resource evidence. Actual Android picker rendering, IME,
-Back/focus and process restart, and paired official 2.7.6 remain **NOT_RUN**.
+## Evidence and runtime gaps
 
-On an authorized disposable Android profile, open Services → Weather settings
-with location denied. Check unsaved Back, clear query, no match, explicit
-pick/replace/clear, settings return, and cold reopen. Remove or rebind the
-Services owner while the picker is open and check it cannot save through the
-retired window. Verify that the six P9 cards and the development deck are
-unchanged, no sample is shown, and there is no provider or network action.
+- `python3 -B tests/analysis/run-weather-index-probe.py --original`
+  checks the exact catalog, nonfavorite search/selection and cold identity,
+  first-letter order/jump, missing/invalid input and late query behavior.
+  The original switch requires the already available Git blob and uses
+  disposable host files; omit it to run the synthetic/fallback controls
+  alone.
+- `run-weather-owner-probe.py` checks actual production method guards with
+  isolated JVM doubles: current picker ownership, Back/Cancel, storage,
+  stale catalog clicks, cold restore, explicit clear and detach. Scoped
+  API 35 Java and AAPT2 resource compilation target only the M309 slice.
+- Actual Gradle profile packaging, Android rendering/IME, keyboard focus,
+  Android cold process restart, and paired official visual comparison
+  remain **NOT_RUN**.
+
+On an authorized disposable Android profile, open Services → Weather
+settings with location denied. On a local Classic package, jump to X from
+browse, search for `西安` or `xian`, clear back to browse, pick, return and
+cold-reopen. Back from a new query must not change the saved choice.
+Compare an ordinary package for truthful nine-city fallback, and leave or
+rebind Services with the picker active: no retired callback may persist
+a selection. The six P9 cards and development deck should remain unchanged,
+with no sample data or new widget/network action.

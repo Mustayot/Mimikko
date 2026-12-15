@@ -1,3 +1,6 @@
+package org.mimikko.launcher.assistant;
+
+import java.util.ArrayList;
 import java.util.HashMap;
 
 final class WeatherOwnerProbe {
@@ -37,15 +40,13 @@ final class WeatherOwnerProbe {
             }
         }
     }
-    enum WeatherCities {
-        BEIJING("beijing"), WUHAN("wuhan");
-        final String key;
-        WeatherCities(String key) {this.key = key;}
-        static WeatherCities read(String key) {
-            for (WeatherCities city : values()) if (city.key.equals(key)) return city;
-            return null;
-        }
+    static final class WeatherCityBrowser {
+        int updates;
+        int closes;
+        void updateIndex(WeatherCityIndex resolved) {updates++;}
+        void close() {closes++;}
     }
+
     static final class Prefs {
         final HashMap<String, Object> values = new HashMap<>();
         String changed;
@@ -66,6 +67,10 @@ final class WeatherOwnerProbe {
     final View page = new View();
     final Prefs prefs;
     AlertDialog picker, settings;
+    WeatherCityBrowser browser;
+    WeatherCityIndex index = WeatherCityIndex.fallback();
+    boolean indexReady;
+    long settingsEpoch;
     Object selectedCity = new Object(), clearCity = new Object();
     boolean disposed;
     int repaints;
@@ -77,8 +82,9 @@ $METHODS
     AlertDialog openPicker() {
         final AlertDialog child = new AlertDialog();
         child.dismissed = () -> {
-            if (picker == child) picker = null;
+            if (picker == child) { browser.close(); browser = null; picker = null; }
         };
+        browser = new WeatherCityBrowser();
         picker=child;
         return child;
     }
@@ -93,27 +99,27 @@ $METHODS
         AlertDialog first = owner.openPicker();
         first.dismiss(); // real Dialog Back/Cancel callback can retire this picker, never write.
         AlertDialog active = owner.openPicker();
-        owner.choose(owner.settings, first, WeatherCities.BEIJING);
+        owner.choose(owner.settings, first, owner.index.find("beijing"));
         expect(prefs.writes == 0 && active.isShowing(), "cancelled or stale picker cannot write");
         owner.home.workspace.next = 1;
-        owner.choose(owner.settings, active, WeatherCities.BEIJING);
+        owner.choose(owner.settings, active, owner.index.find("beijing"));
         expect(prefs.writes == 0, "transitioning page cannot write");
         owner.home.workspace.next = 0;
         active.window.view.focused = false;
-        owner.choose(owner.settings, active, WeatherCities.BEIJING);
+        owner.choose(owner.settings, active, owner.index.find("beijing"));
         active.window.view.focused = true;
         expect(prefs.writes == 0, "unfocused dialog cannot write");
-        owner.choose(owner.settings, active, WeatherCities.WUHAN);
-        expect(owner.selected() == WeatherCities.WUHAN && prefs.writes == 1
+        owner.choose(owner.settings, active, owner.index.find("wuhan"));
+        expect(owner.selected() == owner.index.find("wuhan") && prefs.writes == 1
                 && owner.settings.isShowing() && !active.isShowing() && owner.picker == null
                 && owner.repaints == 1, "selection saves once and returns to the same settings");
-        owner.choose(owner.settings, active, WeatherCities.BEIJING);
+        owner.choose(owner.settings, active, owner.index.find("beijing"));
         expect(prefs.writes == 1, "duplicate callback cannot replace valid selection");
         var reopened = new WeatherOwnerProbe(prefs);
-        expect(reopened.selected() == WeatherCities.WUHAN, "recreation reads only saved choice");
+        expect(reopened.selected() == owner.index.find("wuhan"), "recreation reads only saved choice");
         reopened.settings = new AlertDialog();
         AlertDialog same = reopened.openPicker();
-        reopened.choose(reopened.settings, same, WeatherCities.WUHAN);
+        reopened.choose(reopened.settings, same, owner.index.find("wuhan"));
         expect(prefs.writes == 1 && !same.isShowing(), "picking the same city returns without rewriting");
         AlertDialog changing = reopened.openPicker();
         reopened.clearSelection(reopened.settings);
@@ -125,11 +131,52 @@ $METHODS
         AlertDialog staleChild = reopened.openPicker();
         reopened.page.attached = false;
         reopened.close();
-        reopened.choose(staleParent, staleChild, WeatherCities.BEIJING);
+        reopened.choose(staleParent, staleChild, owner.index.find("beijing"));
         expect(prefs.writes == 2 && !staleParent.isShowing() && !staleChild.isShowing()
                 && reopened.settings == null && reopened.picker == null, "detach retires both windows");
         prefs.values.put(CITY, 1);
         expect(reopened.selected() == null, "wrong preference type falls back to unset");
-        System.out.println("M309 window ownership: Back/cancel, stale/transition/focus, save/reopen/clear and detach passed");
+
+        var fresh = new WeatherOwnerProbe(new Prefs());
+        fresh.settings = new AlertDialog();
+        AlertDialog loadingChild = fresh.openPicker();
+        var obsoleteCity = fresh.index.find("wuhan");
+        var rows = new ArrayList<String[]>();
+        for (WeatherCities city : WeatherCities.values()) rows.add(new String[]{city.name, city.key});
+        rows.add(new String[]{"望乡", "wangguu"});
+        var complete = WeatherCityIndex.fromRows(rows, rows.size());
+        fresh.applyIndex(complete);
+        expect(fresh.browser.updates == 1 && fresh.prefs.writes == 0 && fresh.indexReady,
+                "qualified late data updates the live picker but never writes");
+        fresh.choose(fresh.settings, loadingChild, obsoleteCity);
+        expect(fresh.prefs.writes == 0 && loadingChild.isShowing(), "stale catalog view cannot select");
+        fresh.choose(fresh.settings, loadingChild, complete.find("index:wangguu"));
+        expect(fresh.selected().name.equals("望乡") && fresh.prefs.writes == 1
+                && fresh.settings.isShowing(), "indexed selection commits once and returns to parent");
+        var restart = new WeatherOwnerProbe(fresh.prefs);
+        restart.settings = new AlertDialog();
+        expect(restart.selected() == null && restart.savedKey().equals("index:wangguu"),
+                "cold pending index never guesses the saved city");
+        restart.clearSelection(restart.settings);
+        expect(restart.prefs.writes == 1, "pending qualified data has not cleared the saved city");
+        restart.applyIndex(complete);
+        expect(restart.selected().name.equals("望乡"), "cold reload recovers the same index identity");
+        var without = new WeatherOwnerProbe(restart.prefs);
+        without.settings = new AlertDialog();
+        without.applyIndex(WeatherCityIndex.fallback());
+        expect(without.selected() == null && without.savedKey().equals("index:wangguu"),
+                "missing asset retains the unresolvable saved row");
+        without.clearSelection(without.settings);
+        expect(without.savedKey() == null && without.prefs.writes == 2, "explicit clear still works");
+        var old = new WeatherOwnerProbe(new Prefs());
+        old.settings = new AlertDialog();
+        old.openPicker();
+        var disposedBrowser = old.browser;
+        old.disposed = true;
+        old.close();
+        old.applyIndex(complete);
+        expect(disposedBrowser.closes == 1 && disposedBrowser.updates == 0 && old.prefs.writes == 0,
+                "retired picker cannot observe late results");
+        System.out.println("M309 owners: Back/cancel, stale/focus/detach, late index, cold restore and clear PASS");
     }
 }

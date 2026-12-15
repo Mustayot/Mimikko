@@ -14,4 +14,9 @@
     <string name="weather_city_hot">Popular cities</string>
     <string name="weather_location_unavailable">Current location is not used. Choose a city manually.</string>
     <string name="weather_city_empty">No matching supported city. Clear the search to see the nine popular cities.</string>
+    <string name="weather_city_index_loading">Loading the city list…</string>
+    <string name="weather_city_index_unavailable">The full city list is unavailable. You can still choose a popular city.</string>
+    <string name="weather_city_saved_unavailable">Your saved city is outside the city list available in this build.</string>
+    <string name="weather_city_jump_letter">Jump to %1$s</string>
+    <item type="id" name="weather_city_results" />
 </resources>

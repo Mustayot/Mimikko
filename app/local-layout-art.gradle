@@ -118,3 +118,21 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
             '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
 android.sourceSets.debug.res.srcDir(res)
+
+// The local Classic profile alone may use the pinned M309 city table. Keep
+// ordinary/dev-fixture packages independent of archival data and copy nothing
+// to maintained source or the repository. A partial checkout keeps the hot list.
+if (classic) {
+    def index = rootProject.file('archived/decoded/assets/china_cities.db')
+    if (index.isFile() && index.canonicalFile == index.absoluteFile && index.length() == 13312) {
+        byte[] data = index.bytes
+        def sha = MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString()
+        if (sha == '4300e196d13a6e13805ab11e67eb484e4d95362f2ab153491e0f57eda45c358d') {
+            def assets = Files.createTempDirectory(parent.toPath(), 'm309-assets-').toFile()
+            def directory = new File(assets, 'm309_original')
+            directory.mkdir()
+            new File(directory, 'china_cities.db').bytes = data
+            android.sourceSets.debug.assets.srcDir(assets)
+        }
+    }
+}

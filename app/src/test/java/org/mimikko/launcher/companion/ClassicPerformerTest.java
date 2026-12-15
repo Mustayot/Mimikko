@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import java.util.function.BooleanSupplier;
 
 import org.junit.Test;
 
@@ -21,6 +22,8 @@ public final class ClassicPerformerTest {
     private final ClassicFrame displayed = new ClassicFrame(frame, new float[] {
             0.125f, 0, 0, 0, 0, -0.125f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 16, 16);
     private ClassicPerformer.Presentation screen;
+    private boolean presentable = true;
+    private BooleanSupplier voiceWindow;
     private boolean muted;
     private boolean touch = true;
     private boolean failBody;
@@ -31,7 +34,7 @@ public final class ClassicPerformerTest {
                     row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
             new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
                     LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
-            clock, () -> local, () -> muted, () -> touch, new Scene(), new Speech());
+            clock, () -> local, () -> presentable, () -> muted, () -> touch, new Scene(), new Speech());
     private final ClassicSession session = new ClassicSession(performer, clock,
             () -> calls.add("detached"));
 
@@ -44,7 +47,7 @@ public final class ClassicPerformerTest {
 
     @Test public void oneClockAcrossQueuesAndOnlyAcceptedHitSupersedesIdle() {
         assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
-        session.resume();
+        resumeVisible();
         Runnable initial = clock.task;
         assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 19, 19));
         assertSame(initial, clock.task);
@@ -59,7 +62,7 @@ public final class ClassicPerformerTest {
     }
 
     @Test public void touchSettingAndMuteOnlyAffectSpeech() {
-        session.resume();
+        resumeVisible();
         touch = false;
         assertTrue(performer.request("tap_face"));
         expect("resume", "stop", "l-tap_face_day:10", "b-tap_face_day:2000:70:10");
@@ -74,7 +77,7 @@ public final class ClassicPerformerTest {
 
     @Test public void nightWakeResetsSleepDelayAndDayRestoresOrdinaryIdle() {
         local = LocalTime.of(23, 0);
-        session.resume();
+        resumeVisible();
         clock.advance();
         assertTrue(calls.contains("sleeping:10:100"));
         clock.now = 20_010;
@@ -93,25 +96,24 @@ public final class ClassicPerformerTest {
     }
 
     @Test public void delayedFramesAndOldGesturesCannotCrossPresentations() {
-        session.resume();
+        resumeVisible();
         ClassicPerformer.Presentation old = screen;
         session.pause();
         session.resume();
-        screen.present(null);
-        old.present(displayed);
+        old.present(displayed, () -> true);
         assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
-        screen.present(displayed);
+        screen.present(displayed, () -> true);
         assertFalse(performer.hit(old, ClassicHitAreas.TAP, 1, 2));
         assertTrue(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
     }
 
     @Test public void pausedOrReleasedPresentationCannotReviveQueuedMedia() {
-        session.resume();
+        resumeVisible();
         Runnable stale = clock.task;
         session.pause();
         stale.run();
         assertFalse(performer.request("tap_face"));
-        session.resume();
+        resumeVisible();
         failBody = true;
         clock.advance();
         assertTrue(session.closed());
@@ -119,6 +121,104 @@ public final class ClassicPerformerTest {
         session.release();
         expect("resume", "stop", "pause", "resume", "stop", "idle:10:100", "l-idle:10",
                 "stop", "pause", "release voice", "release surface", "detached");
+    }
+
+    @Test public void delayedWindowOrUnsettledHomeCannotAdvanceActionsOrVoice() {
+        session.resume();
+        assertNull(clock.task);
+        assertFalse(performer.request("tap_face"));
+        assertFalse(session.submit(1, row("tap_face", 3).order, true));
+        presentable = false;
+        screen.present(displayed, () -> true);
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        assertNull(clock.task);
+        screen.lost();
+        presentable = true;
+        screen.present(null, () -> true); // A successful swap need not carry any active hit region.
+        clock.advance();
+        assertFalse(screen.acceptsTap(1, 2));
+        expect("resume", "stop", "stop", "idle:10:100", "l-idle:10", "b-idle:2000:70:10");
+    }
+
+    @Test public void temporaryWindowLossStopsSpeechAndReplacementDoesNotRestartItsClock() {
+        resumeVisible();
+        assertTrue(performer.request("tap_face"));
+        Runnable stillAdmitted = clock.task;
+        calls.clear();
+        clock.now = 44;
+        BooleanSupplier staleVoice = voiceWindow;
+        assertTrue(staleVoice.getAsBoolean());
+        screen.lost();
+        assertFalse(staleVoice.getAsBoolean());
+        assertFalse(performer.request("tap_face"));
+        assertSame(stillAdmitted, clock.task);
+        expect("stop");
+        screen.present(displayed, () -> true);
+        assertSame(stillAdmitted, clock.task);
+        assertFalse(staleVoice.getAsBoolean());
+        assertTrue(voiceWindow.getAsBoolean());
+        expect("tap_face_day:10:100");
+        screen.lost();
+        clock.now = 110;
+        screen.present(displayed, () -> true);
+        expect("stop");
+        clock.advance();
+        clock.advance();
+        assertTrue(calls.stream().anyMatch(s -> s.startsWith("idle:")));
+    }
+
+    @Test public void muteOrTouchPolicyRevokesSpeechWithoutLosingAdmittedMotion() {
+        for (boolean master : new boolean[] {true, false}) {
+            resumeVisible();
+            assertTrue(performer.request("tap_face"));
+            Runnable stillAdmitted = clock.task;
+            calls.clear();
+            screen.lost();
+            if (master) muted = true; else touch = false;
+            performer.voicePolicyChanged();
+            screen.present(displayed, () -> true);
+            assertSame(stillAdmitted, clock.task);
+            expect("stop", "stop");
+            screen.lost();
+            if (master) muted = false; else touch = true;
+            screen.present(displayed, () -> true);
+            expect("stop"); // Turning speech back on is not an instruction to replay an old clip.
+            session.pause();
+            calls.clear();
+        }
+    }
+
+    @Test public void supersedingSilentTapCannotGainSpeechOnRecreation() {
+        resumeVisible();
+        clock.advance(); // An older admitted idle voice.
+        BooleanSupplier window = voiceWindow;
+        touch = false;
+        assertTrue(performer.request("tap_face"));
+        expect("resume", "stop", "idle:10:100", "l-idle:10", "b-idle:2000:70:10",
+                "stop", "l-tap_face_day:13", "b-tap_face_day:2000:70:13");
+        screen.lost();
+        assertFalse(window.getAsBoolean());
+        touch = true;
+        screen.present(displayed, () -> true);
+        expect("stop");
+    }
+
+    @Test public void expiredOrderWhileWindowAbsentWaitsForReplacementBeforeIdling() {
+        resumeVisible();
+        assertTrue(performer.request("tap_face"));
+        calls.clear();
+        screen.lost();
+        clock.advance();
+        assertNull(clock.task);
+        expect("stop");
+        screen.present(displayed, () -> true);
+        clock.advance();
+        expect("stop", "idle:123:100", "l-idle:123", "b-idle:2000:70:123");
+    }
+
+    private void resumeVisible() {
+        session.resume();
+        screen.present(displayed, () -> true);
     }
 
     private void expect(String... expected) {
@@ -153,21 +253,22 @@ public final class ClassicPerformerTest {
     private final class Scene implements ClassicPerformer.Surface {
         @Override public void resume(ClassicPerformer.Presentation target) {
             screen = target;
-            screen.present(displayed);
             calls.add("resume");
         }
         @Override public void pause() { calls.add("pause"); }
         @Override public void release() { calls.add("release surface"); }
         @Override public void idle() { calls.add("rest"); }
-        @Override public void lip(String key, long start) { calls.add(key + ":" + start); }
-        @Override public void body(String key, int in, int out, long start) {
+        @Override public void lip(String key, long start, int duration) { calls.add(key + ":" + start); }
+        @Override public void body(String key, int in, int out, long start, int duration) {
             if (failBody) throw new IllegalStateException();
             calls.add(key + ":" + in + ":" + out + ":" + start);
         }
     }
 
     private final class Speech implements ClassicPerformer.Speaker {
-        @Override public void play(String key, long start, int duration) {
+        @Override public void play(String key, long start, int duration, boolean touchOnly,
+                BooleanSupplier currentWindow) {
+            voiceWindow = currentWindow;
             calls.add(key + ":" + start + ":" + duration);
             clock.now += 3;
         }

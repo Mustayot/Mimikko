@@ -24,7 +24,9 @@ timeout 10 java -cp "$out/classes:$sdk" RuntimeSmoke
 
 Keep the output local. Never add generated classes, staged reference copies or
 character media to Git. The script refuses an existing destination or a different
-reference source fingerprint. No extraction, network access, or device needed.
+reference source fingerprint. The two directory-lifecycle controls run with
+`python3 -B -m unittest discover -s experiments/classic-runtime -p test_stage.py -v`.
+No extraction, network access, or device needed.
 
 ## Result and limits
 
@@ -103,12 +105,25 @@ per EGL window. The caller supplies the **qualified** view × model transform
 and time bands, not a guessed layout. Home consumes `PreparedSurface` through
 the existing underlay and media owner. GL commands, publications, window
 failure callbacks and release remain associated with their original presentation.
-79 host companion tests passed with the API 35 jar and Launcher3/service/resource
-stand-ins, including cancellation, repeated pause and stale draw/failure cases.
+87 host companion tests passed with the API 35 jar and Launcher3/service/resource
+stand-ins. These cover validity after the first successful swap; a failed window
+between graphics and deferred Home delivery; first-draw body/lip restore against
+the original elapsed timestamps; and stale gestures, speech, and timers on loss
+and pause. Same-presentation window recreation can re-seek an admitted,
+unexpired voice after a swap if policy still permits it. This is provisional,
+not evidence of 2.7.6 behavior. A real Home pause cancels rather than restarts
+the old order.
+
+[verified, debug build only] The integration checkout at `6798441c` used
+`03ac3908` to build the opt-in profile offline both from an empty output and
+on repeat. The repeat staged all 50 Java files in a new `src`, and the
+signature-valid APK had the same SHA-256 on both runs. The recovered classes
+appeared only in the opt-in runtime APK; no original character media or native
+library was added. These checks do not exercise the rendering lifecycle on Android.
 
 [blocked] No qualified original pack or known L1 transform exists in this
 checkout. Consequently `ClassicRuntime.load` intentionally publishes no binding
 even in this profile. `ClassicGles.binding` is a typed handoff for a verified
 pair, **not** qualification itself. No automatic file discovery, external model
-selection or synthetic ready state. Gradle integration, Android image capture,
-audio-focus playback and actual pixel/hit alignment require separate checks.
+selection or synthetic ready state. Android execution, image capture, audio-focus
+playback and actual pixel/hit alignment require separate checks.

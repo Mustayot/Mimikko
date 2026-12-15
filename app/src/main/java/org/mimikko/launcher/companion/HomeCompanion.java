@@ -33,6 +33,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private HomeFigure figure;
     private View classicSurface;
     private ClassicSession classic;
+    private ClassicHomePlayback classicPlayback;
     private ClassicReadiness.Request preparation;
     private ClassicReadiness.Snapshot attached;
     private Object surfaceToken;
@@ -93,6 +94,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     boolean isMuted() { return CompanionVoiceControls.muted(settings); }
 
     private void refreshFigureVoice() {
+        if (classicPlayback != null) classicPlayback.voicePolicyChanged();
         if (figure == null) return;
         figure.setMuted(isMuted());
         figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));
@@ -168,12 +170,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             ClassicHomePlayback.PreparedSurface surface = null;
             try {
                 Object token = new Object();
-                surface = snapshot.prepared.create(getContext(), () -> post(() -> {
-                    if (surfaceToken == token) failClassic(snapshot);
-                }));
+                surface = snapshot.prepared.create(getContext(), ClassicWindowFailure.defer(this::post,
+                        () -> surfaceToken == token, () -> failClassic(snapshot)));
                 ClassicHomePlayback playback = ClassicHomePlayback.attach(this, surface,
                         snapshot.prepared.schedule());
                 if (playback == null) return;
+                classicPlayback = playback;
                 attached = snapshot;
                 surfaceToken = token;
                 surface = null; // Owned by ClassicSession from this point on.
@@ -232,6 +234,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicSession previous = classic;
         View surface = classicSurface;
         classic = null;
+        classicPlayback = null;
         attached = null;
         surfaceToken = null;
         classicSurface = null;
@@ -243,13 +246,17 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     boolean canReact() { return touchCharacter() && canPresentFixture(); }
 
     boolean canUseClassicTouch() {
-        return touchCharacter() && active && classic != null && !classic.closed()
-                && canPresentCharacter();
+        return touchCharacter() && canDispatchClassic();
     }
 
     boolean canPresentFixture() {
         return classic == null && bound != null && figure != null && canPresentCharacter()
                 && !com.android.launcher3.DesktopStore.hideBird(launcher);
+    }
+
+    boolean canDispatchClassic() {
+        return active && classic != null && !classic.closed() && canPresentCharacter()
+                && attached != null && attached == ClassicReadiness.current();
     }
 
     private boolean canPresentCharacter() { return showCharacter() && canPresent(); }
@@ -342,6 +349,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 active = true;
                 classicSurface.setVisibility(VISIBLE);
                 classic.resume();
+            } else if (classicPlayback != null) {
+                classicPlayback.refreshPresentation();
             }
         } else if (!canPresentFixture()) {
             stop();

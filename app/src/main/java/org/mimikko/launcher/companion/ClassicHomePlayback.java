@@ -42,8 +42,8 @@ final class ClassicHomePlayback {
         boolean attached = false;
         try {
             ClassicPerformer performer = new ClassicPerformer(pack.actions, timing, clock,
-                    LocalTime::now, home::isMuted, () -> CompanionVoiceControls.touchEnabled(settings),
-                    surface, voice);
+                    LocalTime::now, home::canDispatchClassic, home::isMuted,
+                    () -> CompanionVoiceControls.touchEnabled(settings), surface, voice);
             ClassicHomePlayback playback = new ClassicHomePlayback(home, performer);
             surface.bind(playback);
             ClassicSession session = home.attachClassic(view, performer);
@@ -66,7 +66,11 @@ final class ClassicHomePlayback {
         return home.canUseClassicTouch() && performer.hit(source, gesture, x, y);
     }
 
-    boolean touchable() { return home.canUseClassicTouch(); }
+    boolean touchable() { return home.canUseClassicTouch() && performer.canDispatch(); }
+
+    void refreshPresentation() { performer.refreshPresentation(); }
+
+    void voicePolicyChanged() { performer.voicePolicyChanged(); }
 
     void hold() { if (touchable()) home.editPage(); }
 }

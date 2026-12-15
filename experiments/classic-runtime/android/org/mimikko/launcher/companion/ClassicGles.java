@@ -25,6 +25,8 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import javax.microedition.khronos.opengles.GL10;
 import javax.microedition.khronos.opengles.GL11;
@@ -57,7 +59,8 @@ final class ClassicGles implements ClassicSurface.Model {
         }
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
         return new ClassicReadiness.Prepared() {
-            @Override public ClassicHomePlayback.PreparedSurface create(Context context, Runnable failed) {
+            @Override public ClassicHomePlayback.PreparedSurface create(Context context,
+                    Consumer<BooleanSupplier> failed) {
                 return new ClassicSurface(context, pack, () -> new ClassicGles(matrix), failed);
             }
             @Override public List<ClassicActionTiming.Band> schedule() { return timing; }

@@ -1,5 +1,6 @@
 package org.mimikko.launcher.companion;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** Serial GL owner. UI invalidates the token immediately, never waits on a draw. */
@@ -30,10 +31,11 @@ final class ClassicRenderLoop {
     }
 
     /** UI calls. Changing owner retires any preceding Home, even across Activity recreation. */
-    void start(ClassicPerformer.Presentation target, Scene scene, Runnable onError) {
+    void start(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
+            Consumer<BooleanSupplier> onError) {
         Run last = current;
         if (last != null) stop(last.target);
-        Run run = new Run(target, scene, onError);
+        Run run = new Run(target, scene, restore, onError);
         current = run;
         gl.post(run);
     }
@@ -42,7 +44,7 @@ final class ClassicRenderLoop {
         Run run = current;
         if (run == null || run.target != target) return;
         current = null;
-        target.present(null);
+        target.lost();
         gl.post(run::dispose);
     }
 
@@ -50,7 +52,7 @@ final class ClassicRenderLoop {
         Run run = current;
         if (run == null || run.target != target) return;
         gl.post(() -> {
-            if (run != current || owner != run) return;
+            if (run != current || owner != run || run.failed) return;
             try {
                 command.accept(run.scene);
             } catch (RuntimeException | LinkageError failure) {
@@ -62,11 +64,15 @@ final class ClassicRenderLoop {
     private final class Run implements Runnable {
         final ClassicPerformer.Presentation target;
         final Scene scene;
-        final Runnable onError;
+        final Consumer<Scene> restore;
+        final Consumer<BooleanSupplier> onError;
+        final BooleanSupplier liveWindow = this::live;
 
-        Run(ClassicPerformer.Presentation target, Scene scene, Runnable onError) {
+        Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
+                Consumer<BooleanSupplier> onError) {
             this.target = target;
             this.scene = scene;
+            this.restore = restore;
             this.onError = onError;
         }
 
@@ -76,12 +82,14 @@ final class ClassicRenderLoop {
                 if (owner != this) {
                     owner = this;
                     scene.open();
+                    if (this != current) return;
+                    restore.accept(scene);
                 }
                 if (this != current) return;
                 ClassicFrame frame = scene.draw();
                 // Publish on UI so a concurrent resize/pause cannot be undone by this draw.
                 ui.accept(() -> {
-                    if (this == current && !failed) target.present(frame);
+                    if (live()) target.present(frame, liveWindow);
                 });
                 gl.nextFrame(this);
             } catch (RuntimeException | LinkageError failure) {
@@ -91,13 +99,16 @@ final class ClassicRenderLoop {
 
         private volatile boolean failed;
 
+        private boolean live() { return this == current && !failed; }
+
         void fail() {
             failed = true;
             dispose();
             ui.accept(() -> {
                 if (this != current) return;
-                stop(target);
-                onError.run();
+                // Retain the failed run identity until the deferred Home handler or replacement.
+                target.lost();
+                onError.accept(() -> this == current);
             });
         }
 

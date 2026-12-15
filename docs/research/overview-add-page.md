@@ -24,5 +24,10 @@ Companion and Services pages stay reserved.
 
 Host coverage checks the exact mutable page order, reserved and transient IDs,
 two repeated arrivals of a click, stale ownership, failed allocation and
-a clean exit. Android layout animation/focus, dragging, and official 2.7.6
-runtime comparison were not run.
+a clean exit. The pager refreshes the Overview clamp from valid laid-out page
+offsets before restoring selection; hierarchy callbacks can still see old
+offsets. The host free-scroll probe executes the pinned pager methods in LTR
+and RTL through first and second Add, a count-neutral layout rebuild, and
+return to the selected ordinary page. It controls for invalid layout and
+non-free-scroll reordering. Android layout animation/focus, dragging, and
+official 2.7.6 runtime comparison were not run.

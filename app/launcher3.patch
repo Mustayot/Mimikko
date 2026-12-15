@@ -2387,50 +2387,58 @@ index 87f62eb..871d33d 100644
 @@ -312 +312,0 @@ public class LauncherSettings {
 -        public static final String METHOD_REMOVE_GHOST_WIDGETS = "remove_ghost_widgets";
 diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
-index 87f3dda..69f2071 100644
+index 87f3dda..2091dc2 100644
 --- a/src/com/android/launcher3/PagedView.java
 +++ b/src/com/android/launcher3/PagedView.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -1488 +1489,5 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -869,0 +871,7 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++        // Hierarchy callbacks can only see the previous layout's page offsets.
++        // Refresh the Overview clamp before restoring selection from the new offsets.
++        if (mFreeScroll && right > left && bottom > top
++                && getViewportWidth() > 0 && getViewportHeight() > 0) {
++            updateFreescrollBounds();
++        }
++
+@@ -1488 +1496,5 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                final int pageUnderPointIndex = getNearestHoverOverPageIndex();
 +                final int pageUnderPointIndex = handleReorderingDrop(mDragView, ev, false)
 +                        ? -1 : getNearestHoverOverPageIndex();
 +                if (pageUnderPointIndex != mSidePageHoverIndex) {
 +                    cancelPendingReorderingHover();
 +                }
-@@ -1493 +1498 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1493 +1505 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                    getFreeScrollPageRange(mTempVisiblePagesRange);
 +                    getReorderingPageRange(mTempVisiblePagesRange);
-@@ -1496,0 +1502 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1496,0 +1509 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                        cancelPendingReorderingHover();
-@@ -1500,0 +1507,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1500,0 +1514,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                                if (mSidePageHoverRunnable != this) return;
 +                                mSidePageHoverRunnable = null;
 +
-@@ -1545,2 +1554 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1545,2 +1561 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                    removeCallbacks(mSidePageHoverRunnable);
 -                    mSidePageHoverIndex = -1;
 +                    cancelPendingReorderingHover();
-@@ -1645,0 +1654 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1645,0 +1661 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                handleReorderingDrop(mDragView, ev, true);
-@@ -1652,2 +1661 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1652,2 +1668 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -            // Remove the callback to wait for the side page hover timeout
 -            removeCallbacks(mSidePageHoverRunnable);
 +            cancelPendingReorderingHover();
-@@ -1662,0 +1671,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1662,0 +1678,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +            if (mTouchState == TOUCH_STATE_REORDERING) {
 +                cancelPendingReorderingHover();
 +                cancelReorderingDrop();
 +            }
-@@ -1665,0 +1678,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1665,0 +1685,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +        case MotionEvent.ACTION_POINTER_DOWN:
 +            if (mTouchState == TOUCH_STATE_REORDERING) cancelReorderingDrop();
 +            break;
 +
-@@ -1900,0 +1917 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1900,0 +1924 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +        if (this instanceof Workspace && DesktopStore.fast() && !immediate) duration = 100;
-@@ -2022,0 +2040,17 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2022,0 +2047,17 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +    protected void getReorderingPageRange(int[] range) {
 +        getFreeScrollPageRange(range);
 +    }
@@ -2448,14 +2456,14 @@ index 87f3dda..69f2071 100644
 +        if (hover != null) removeCallbacks(hover);
 +    }
 +
-@@ -2031,2 +2065 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2031,2 +2072 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        getFreeScrollPageRange(mTempVisiblePagesRange);
 -        mReorderingStarted = true;
 +        getReorderingPageRange(mTempVisiblePagesRange);
-@@ -2034 +2067 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2034 +2074 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        // Check if we are within the reordering range
 +        // A rejected start must not run endReordering() with no owned page.
-@@ -2036,0 +2070,2 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2036,0 +2077,2 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +            cancelPendingReorderingHover();
 +            mReorderingStarted = true;
 diff --git a/src/com/android/launcher3/SettingsActivity.java b/src/com/android/launcher3/SettingsActivity.java

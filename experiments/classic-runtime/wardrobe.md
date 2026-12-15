@@ -89,7 +89,11 @@ offers a local Retry. Retry cannot discover new data, go online, or set readines
 by itself. Cancel closes only that explicit Home request; cancellation, pause,
 detach, hiding and newer attempts cannot make an old completion replace the current
 attachment. The callback rechecks the exact owning dialog and whether it is
-still shown before creating a renderer, even if dismissal notification is queued. When the exact current prepared catalog is attached it opens the
+still shown before creating a renderer, even if dismissal notification is queued.
+Home checks, whether automatic or started by Retry, expire after 10 seconds of
+elapsed time. An expired result cannot attach while waiting on the UI queue.
+The timeout lets the user retry, cancels only Home's ticket, and does not cancel
+another consumer's shared load or change the saved appearance. When the exact current prepared catalog is attached it opens the
 ordered original choices, not the fixture deck. Closing the dialog chain queues
 focus restoration only to the same entry on the same page of the same live
 launcher; Apply returns to the character page instead. This is a contract for a
@@ -106,3 +110,7 @@ The bounded snapshot and playback-receipt follow-up passed 34 focused host JVM
 cases (synthetic inputs and platform signature stubs). API 35 Android-source,
 production media/EGL, native settings focus and paired original replay were
 **NOT_RUN** on this tranche. No device was accessed.
+
+The Home deadline follow-up passed 11 focused retry and coalesced-readiness
+JVM cases. Official Android source compile and native dialog/presentation remain
+**NOT_RUN**; no APK or device was used.

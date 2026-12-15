@@ -5,7 +5,8 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class ClassicWardrobeStatusTest {
-    private final ClassicWardrobeStatus gate = new ClassicWardrobeStatus();
+    private long now;
+    private final ClassicWardrobeStatus gate = new ClassicWardrobeStatus(() -> now);
 
     @Test public void disabledNeverOffersCheckingOrNormalWardrobeAccess() {
         assertNull(gate.start(false, new Object(), true));
@@ -67,5 +68,33 @@ public final class ClassicWardrobeStatusTest {
         assertTrue(gate.accepts(next, replacement, true));
         assertTrue(gate.finish(next, false));
         assertFalse(gate.accepts(next, replacement, true));
+    }
+
+    @Test public void delayedSuccessAtDeadlineNoLongerAuthorizesAttachment() {
+        Object dialog = new Object();
+        ClassicWardrobeStatus.Attempt waiting = gate.start(true, dialog, false);
+        now = ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS - 1;
+        assertFalse(gate.expired(waiting));
+        assertTrue(gate.accepts(waiting, dialog, true));
+        now++;
+        assertTrue(gate.expired(waiting));
+        assertFalse(gate.finish(waiting, false));
+        assertTrue(gate.timeout(waiting));
+        assertEquals(ClassicWardrobeStatus.Status.ERROR, gate.status(true, false, false));
+        assertNull(gate.start(true, null, false)); // Timeouts never create background retries.
+    }
+
+    @Test public void timedOutAutomaticCheckDoesNotOwnReplacementRetry() {
+        ClassicWardrobeStatus.Attempt old = gate.start(true, null, false);
+        now = ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+        assertTrue(gate.timeout(old));
+        Object dialog = new Object();
+        ClassicWardrobeStatus.Attempt fresh = gate.start(true, dialog, false);
+        assertFalse(gate.timeout(old));
+        assertFalse(gate.finish(old, true));
+        assertEquals(ClassicWardrobeStatus.Status.PREPARING, gate.status(true, false, false));
+        assertTrue(gate.accepts(fresh, dialog, true));
+        assertTrue(gate.finish(fresh, false));
+        assertEquals(ClassicWardrobeStatus.Status.READY, gate.status(true, true, false));
     }
 }

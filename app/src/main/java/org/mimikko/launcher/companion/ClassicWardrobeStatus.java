@@ -1,23 +1,35 @@
 package org.mimikko.launcher.companion;
 
+import java.util.function.LongSupplier;
+
 /** UI-owned preparation ticket. Window, binding and lifecycle ownership are checked by Home. */
 final class ClassicWardrobeStatus {
+    static final long PREPARATION_TIMEOUT_MS = 10_000;
+
     enum Status { DISABLED, PREPARING, UNAVAILABLE, ERROR, APPLYING, READY }
 
     static final class Attempt {
         private final Object dialog;
 
-        private Attempt(Object dialog) { this.dialog = dialog; }
+        private final long startedAt;
+
+        private Attempt(Object dialog, long startedAt) {
+            this.dialog = dialog;
+            this.startedAt = startedAt;
+        }
     }
 
+    private final LongSupplier time;
     private Attempt pending;
     private boolean attempted;
     private boolean error;
 
+    ClassicWardrobeStatus(LongSupplier time) { this.time = time; }
+
     Attempt start(boolean eligible, Object dialog, boolean cachedReady) {
         if (!eligible || pending != null || (attempted && dialog == null && !cachedReady)) return null;
         attempted = true;
-        return pending = new Attempt(dialog);
+        return pending = new Attempt(dialog, time.getAsLong());
     }
 
     boolean accepts(Attempt attempt, Object dialog, boolean showing) {
@@ -27,8 +39,20 @@ final class ClassicWardrobeStatus {
 
     Attempt pending() { return pending; }
 
+    boolean expired(Attempt attempt) {
+        return pending != null && pending == attempt
+                && time.getAsLong() - attempt.startedAt >= PREPARATION_TIMEOUT_MS;
+    }
+
+    boolean timeout(Attempt attempt) {
+        if (!expired(attempt)) return false;
+        pending = null;
+        error = true;
+        return true;
+    }
+
     boolean finish(Attempt attempt, boolean failed) {
-        if (pending == null || pending != attempt) return false;
+        if (pending == null || pending != attempt || expired(attempt)) return false;
         pending = null;
         error = failed;
         return true;

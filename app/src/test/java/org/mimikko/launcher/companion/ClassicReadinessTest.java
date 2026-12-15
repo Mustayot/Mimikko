@@ -76,4 +76,23 @@ public final class ClassicReadinessTest {
         assertTrue(state.current().ready);
         assertTrue(first.generation < state.current().generation);
     }
+
+    @Test public void aTimedOutHomeTicketDoesNotCancelACoalescedFirstRunLoad() {
+        long[] now = {0};
+        ClassicWardrobeStatus gate = new ClassicWardrobeStatus(() -> now[0]);
+        Object dialog = new Object();
+        ClassicWardrobeStatus.Attempt attempt = gate.start(true, dialog, false);
+        List<ClassicReadiness.Snapshot> home = new ArrayList<>();
+        ClassicReadiness.Request ticket = state.prepare(() -> prepared, home::add);
+        state.prepare(() -> { throw new AssertionError("Must share the existing load"); }, results::add);
+        worker.remove().run(); // Completed on worker, but no result delivered to Home yet.
+        now[0] = ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+        assertTrue(gate.timeout(attempt));
+        ticket.cancel();
+        ui.remove().run();
+        assertTrue(home.isEmpty());
+        assertEquals(1, results.size());
+        assertTrue(results.get(0).ready);
+        assertEquals(ClassicWardrobeStatus.Status.ERROR, gate.status(true, false, false));
+    }
 }

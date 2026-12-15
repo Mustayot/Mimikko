@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
@@ -40,8 +41,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private HomeFigure figure;
     private ClassicAttachment classic;
     private ClassicAttachment candidate;
-    private final ClassicWardrobeStatus wardrobeStatus = new ClassicWardrobeStatus();
+    private final ClassicWardrobeStatus wardrobeStatus = new ClassicWardrobeStatus(SystemClock::elapsedRealtime);
     private ClassicReadiness.Request preparation;
+    private Runnable preparationDeadline;
     private ClassicWardrobeStatus.Attempt manualPreparation;
     private ClassicReadiness.Request wardrobeRequest;
     private Object wardrobeOwner;
@@ -244,15 +246,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         preparation = ClassicReadiness.prepare(getContext(), snapshot -> {
             // Dismissal can precede OnDismiss delivery. A queued success is not allowed
             // to attach to that already-closed dialog or to any later dialog instance.
-            AlertDialog activeDialog = wardrobeStatusDialog;
-            boolean showing = activeDialog != null && activeDialog == wardrobeDialog && activeDialog.isShowing();
-            if (!wardrobeStatus.accepts(attempt, activeDialog, showing)) {
+            if (!acceptsPreparation(attempt)) {
                 cancelPreparation(attempt, false);
                 return;
             }
-            if (!wardrobeStatus.finish(attempt, "error".equals(snapshot.reason))) return;
-            preparation = null;
-            if (manualPreparation == attempt) manualPreparation = null;
+            if (!wardrobeStatus.finish(attempt, "error".equals(snapshot.reason))) {
+                preparationTimedOut(attempt);
+                return;
+            }
+            clearPreparation(attempt, false);
             if (canPrepareClassic() && classic == null && snapshot.ready
                     && snapshot == ClassicReadiness.current()) {
                 try {
@@ -268,7 +270,28 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             }
             refreshWardrobeStatus();
         });
+        preparationDeadline = () -> preparationTimedOut(attempt);
+        if (!postDelayed(preparationDeadline, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
+            cancelPreparation(attempt, false);
+            wardrobeStatus.markError();
+        }
         refreshWardrobeStatus();
+    }
+
+    private boolean acceptsPreparation(ClassicWardrobeStatus.Attempt attempt) {
+        AlertDialog dialog = wardrobeStatusDialog;
+        return wardrobeStatus.accepts(attempt, dialog,
+                dialog != null && dialog == wardrobeDialog && dialog.isShowing());
+    }
+
+    private void preparationTimedOut(ClassicWardrobeStatus.Attempt attempt) {
+        if (!acceptsPreparation(attempt)) {
+            cancelPreparation(attempt, false);
+        } else if (wardrobeStatus.timeout(attempt)) {
+            // Cancel only Home's ticket. First Run or other callers sharing the worker keep theirs.
+            clearPreparation(attempt, true);
+            refreshWardrobeStatus();
+        }
     }
 
     /** True only for the attached original catalog. The fixture deck is not a wardrobe. */
@@ -589,10 +612,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void cancelPreparation() { cancelPreparation(wardrobeStatus.pending(), true); }
 
     private void cancelPreparation(ClassicWardrobeStatus.Attempt attempt, boolean retryOnResume) {
-        if (!wardrobeStatus.cancel(attempt, retryOnResume)) return;
-        if (preparation != null) preparation.cancel();
+        if (wardrobeStatus.cancel(attempt, retryOnResume)) clearPreparation(attempt, true);
+    }
+
+    private void clearPreparation(ClassicWardrobeStatus.Attempt attempt, boolean cancel) {
+        if (preparationDeadline != null) removeCallbacks(preparationDeadline);
+        preparationDeadline = null;
+        ClassicReadiness.Request pending = preparation;
         preparation = null;
         if (manualPreparation == attempt) manualPreparation = null;
+        if (cancel && pending != null) pending.cancel();
     }
 
     private void detachClassic() {

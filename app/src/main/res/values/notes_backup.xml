@@ -16,7 +16,7 @@
     <string name="notes_backup_todo_target">Checklists → %1$s</string>
     <string name="notes_backup_restore">Restore as new copies</string>
     <string name="notes_backup_restored">Notes restored as new copies.</string>
-    <string name="notes_backup_restore_failed">Notes could not be restored. The existing Notebook was not changed by this restore. Open the file again to refresh the preview.</string>
+    <string name="notes_backup_restore_failed">Restore could not be confirmed. Check Notebook before opening the file again.</string>
     <string name="notes_backup_busy">Preparing Notes backup…</string>
     <string name="notes_backup_interrupted">The previous backup operation was interrupted. Nothing will be retried automatically. Check the selected document or Notebook before trying again.</string>
 </resources>

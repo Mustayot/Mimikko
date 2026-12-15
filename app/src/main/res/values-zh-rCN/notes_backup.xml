@@ -1,5 +1,5 @@
 <resources>
-    <string name="notes_backup_title">便签备份与恢复</string>
+    <string name="notes_backup_title">备忘录备份与恢复</string>
     <string name="notes_backup_scope">仅包含普通便签的文件夹、备忘录和待办。桌面、设置和壁纸另行处理。不支持旧版或受保护的便签。</string>
     <string name="notes_backup_save">保存便签备份</string>
     <string name="notes_backup_load">打开便签备份</string>
@@ -16,7 +16,7 @@
     <string name="notes_backup_todo_target">待办 → %1$s</string>
     <string name="notes_backup_restore">恢复为新副本</string>
     <string name="notes_backup_restored">已恢复便签的新副本。</string>
-    <string name="notes_backup_restore_failed">无法恢复便签，本次恢复未改动原有便签。请重新打开文件查看。</string>
+    <string name="notes_backup_restore_failed">无法确认恢复结果，请先检查备忘录，再重新打开备份文件。</string>
     <string name="notes_backup_busy">正在准备便签备份…</string>
     <string name="notes_backup_interrupted">上次备份操作已中断，不会自动重试。再次操作前请检查已选文档或便签。</string>
 </resources>

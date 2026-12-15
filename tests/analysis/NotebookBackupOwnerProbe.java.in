@@ -1,0 +1,147 @@
+package org.mimikko.launcher.planner;
+
+import java.net.URI;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+final class NotebookBackupOwnerProbe {
+    static int cases;
+
+    static void check(boolean pass) { cases++; if (!pass) throw new AssertionError("case " + cases); }
+
+    static final class Activity {
+        static final int RESULT_OK = -1;
+        String getPackageName() { return "org.mimikko.fixture"; }
+        Object getContentResolver() { return this; }
+        String getString(int ignored, Object... args) { return Arrays.toString(args); }
+    }
+
+    static final class Uri {
+        final URI value;
+        Uri(String from) { value = URI.create(from); }
+        String getScheme() { return value.getScheme(); }
+        String getEncodedAuthority() { return value.getRawAuthority(); }
+        String getEncodedQuery() { return value.getRawQuery(); }
+        String getEncodedFragment() { return value.getRawFragment(); }
+        @Override public String toString() { return value.toString(); }
+        @Override public boolean equals(Object rhs) { return rhs instanceof Uri && value.equals(((Uri) rhs).value); }
+    }
+
+    static final class ClipData {
+        final Uri[] value;
+        ClipData(Uri... value) { this.value = value; }
+        int getItemCount() { return value.length; }
+        ClipData getItemAt(int index) { return new ClipData(value[index]); }
+        Uri getUri() { return value[0]; }
+    }
+
+    static final class Intent {
+        static final int FLAG_GRANT_READ_URI_PERMISSION=1, FLAG_GRANT_WRITE_URI_PERMISSION=2;
+        final Uri uri;
+        final int flags;
+        final ClipData clip;
+        Intent(String uri, int flags, ClipData clip) { this.uri = new Uri(uri); this.flags = flags; this.clip = clip; }
+        Uri getData() { return uri; }
+        int getFlags() { return flags; }
+        ClipData getClipData() { return clip; }
+    }
+    static final class CancellationSignal { void throwIfCanceled() { } }
+    static final class R {
+        static final class string {
+            static final int notes_backup_bad=1, notes_backup_saved=2, notes_backup_write_failed=3,
+                    notes_backup_folder=4, notes_backup_copy_only=5, notes_backup_memo_target=6,
+                    notes_backup_todo_target=7, notes_backup_preview=8, notes_backup_restore=9,
+                    notes_backup_restored=10, notes_backup_restore_failed=11;
+        }
+    }
+
+    static final class NotebookBackupStore {
+        static final class Offer {
+            final NotebookArchive archive;
+            final String memoFolder = "Copies", checklistFolder = null;
+            Offer(NotebookArchive archive) { this.archive = archive; }
+        }
+    }
+    static final class Planner {
+        int imports;
+        NotebookBackupStore.Offer notesBackupPreview(NotebookArchive archive, String ignored) {
+            return new NotebookBackupStore.Offer(archive);
+        }
+        void restoreNotesCopies(NotebookBackupStore.Offer offer) { imports++; }
+    }
+    static final class Status { void setText(int ignored) { } }
+    interface Action<T> { T run(CancellationSignal cancel) throws Exception; }
+
+    static final class NotebookBackupDocuments {
+        static int reads, writes;
+        static NotebookArchive read(Object resolver, Uri uri, CancellationSignal cancel) {
+            reads++;
+            return new NotebookArchive(Arrays.asList(
+                    NotebookArchive.Entry.memo(Notebook.MEMOS, "test", NoteDocument.plain("text").encode())));
+        }
+        static void create(Object resolver, Uri uri, byte[] bytes, CancellationSignal cancel) { writes++; }
+$DOCUMENT
+    }
+
+    static final class Screen {
+        final Activity activity = new Activity();
+        final Status status = new Status();
+        final Planner planner = new Planner();
+        int pending;
+        byte[] export;
+        boolean alive = true;
+        Runnable confirmation;
+        boolean owns() { return alive; }
+        void controls() { }
+        void confirm(int title, String message, int positive, Runnable action) { confirmation = action; }
+        <T> void perform(Action<T> task, Consumer<T> next, int failure) {
+            try { next.accept(task.run(new CancellationSignal())); }
+            catch (Exception unexpected) { throw new AssertionError(unexpected); }
+        }
+        String counts(NotebookArchive archive) { return "" + archive.memos; }
+$ROUTE
+    }
+
+    public static void main(String[] ignored) {
+        Screen screen = new Screen();
+        String file = "content://local.documents/document/test";
+        Intent read = new Intent(file, 1, null);
+        screen.pending = 21;
+        screen.result(20, -1, read);
+        check(screen.pending == 21 && NotebookBackupDocuments.reads == 0);
+        screen.result(21, 0, read);
+        screen.result(21, -1, read);
+        check(screen.pending == 0 && NotebookBackupDocuments.reads == 0 && screen.confirmation == null);
+        screen.pending = 22;
+        screen.result(22, -1, new Intent(file, 1, new ClipData(new Uri("content://other.documents/document/test"))));
+        check(NotebookBackupDocuments.reads == 0 && screen.confirmation == null);
+        screen.pending = 23;
+        screen.result(23, -1, new Intent("content://org.mimikko.fixture.backup/private", 1, null));
+        check(NotebookBackupDocuments.reads == 0);
+        screen.pending = 24;
+        screen.result(24, -1, read);
+        check(NotebookBackupDocuments.reads == 1 && screen.confirmation != null && screen.planner.imports == 0);
+        screen.confirmation = null; // user closes the preview
+        screen.result(24, -1, read);
+        check(screen.planner.imports == 0 && NotebookBackupDocuments.reads == 1);
+        screen.pending = 25;
+        screen.result(25, -1, read);
+        screen.confirmation.run();
+        check(screen.planner.imports == 1);
+        screen.pending = 26;
+        screen.export = new byte[]{1};
+        screen.result(26, -1, read);
+        check(NotebookBackupDocuments.writes == 0); // create requires both grants
+        screen.pending = 27;
+        screen.export = new byte[]{1};
+        screen.result(27, -1, new Intent(file, 3, null));
+        screen.result(27, -1, new Intent(file, 3, null));
+        check(NotebookBackupDocuments.writes == 1); // one owned write receipt
+        screen.pending = 28;
+        screen.alive = false;
+        screen.result(28, -1, read);
+        check(NotebookBackupDocuments.reads == 2 && NotebookBackupDocuments.writes == 1);
+        System.out.println("Notes backup owner dispatch and confirmation: " + cases + " host controls passed");
+    }
+}

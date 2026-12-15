@@ -47,6 +47,9 @@ final class NotebookArchiveProbe {
         rejects(() -> new NotebookArchive(Arrays.asList(folder, folder)));
         rejects(() -> new NotebookArchive(Arrays.asList(NotebookArchive.Entry.folder(Notebook.DIARY, "diary"))));
         rejects(() -> NotebookArchive.Entry.memo(Notebook.MEMOS, "memo", "unknown format"));
+        rejects(() -> NotebookArchive.Entry.memo(Notebook.MEMOS, "memo", NoteDocument.plain("　").encode()));
+        rejects(() -> NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "space only",
+                Arrays.asList(new NotebookArchive.Task("　", false))));
         rejects(() -> NotebookArchive.Entry.folder(Notebook.MEMOS, "  "));
         rejects(() -> NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "empty",
                 Arrays.asList(new NotebookArchive.Task("", false))));

@@ -65,9 +65,9 @@ final class NotebookArchive {
         }
 
         static Entry memo(int parent, String title, String document) {
-            if (document == null || !NoteDocument.decode(document).encode().equals(document)) {
-                throw new IllegalArgumentException();
-            }
+            if (document == null) throw new IllegalArgumentException();
+            NoteDocument note = NoteDocument.decode(document);
+            if (note.title().isEmpty() || !note.encode().equals(document)) throw new IllegalArgumentException();
             return new Entry(MEMO, parent, title, document, Collections.emptyList());
         }
 
@@ -76,14 +76,15 @@ final class NotebookArchive {
                 throw new IllegalArgumentException();
             }
             int chars = 0;
-            boolean meaningful = false;
+            TodoDocument checklist = new TodoDocument();
+            checklist.title = title;
             for (Task task : tasks) {
                 if (task == null || (chars += task.text.length()) > TodoDocument.MAX_CHARS) {
                     throw new IllegalArgumentException();
                 }
-                if (!task.text.trim().isEmpty()) meaningful = true;
+                checklist.rows.add(new TodoDocument.Row(task.text, task.done, 1));
             }
-            if (!meaningful) throw new IllegalArgumentException();
+            checklist.displayTitle(); // Same blank/title checks as the maintained editor.
             return new Entry(CHECKLIST, parent, title, null, Collections.unmodifiableList(new ArrayList<>(tasks)));
         }
     }

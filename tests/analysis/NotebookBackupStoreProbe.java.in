@@ -1,0 +1,118 @@
+package org.mimikko.launcher.planner;
+
+import android.content.ContentValues;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+
+final class Planner {
+    static final class StaleEdit extends IllegalStateException { }
+}
+
+final class NotebookBackupStoreProbe {
+    private static int assertions;
+
+    private static void require(boolean value) {
+        assertions++;
+        if (!value) throw new AssertionError("SQLite check " + assertions);
+    }
+
+    private static void refuse(Runnable operation) {
+        try { operation.run(); }
+        catch (RuntimeException expected) { assertions++; return; }
+        throw new AssertionError("Expected no restore");
+    }
+
+    private static int count(SQLiteDatabase db, String table) {
+        try (Cursor row = db.rawQuery("SELECT count(*) FROM " + table, null)) {
+            require(row.moveToNext());
+            return row.getInt(0);
+        }
+    }
+
+    private static int titleId(SQLiteDatabase db, String table, String column, String title) {
+        try (Cursor row = db.rawQuery("SELECT id FROM " + table + " WHERE " + column + "=?", new String[]{title})) {
+            return row.moveToNext() ? row.getInt(0) : 0;
+        }
+    }
+
+    private static long put(SQLiteDatabase db, String title, String kind, int parent, String memo, String todo) {
+        ContentValues item = new ContentValues();
+        item.put("kind", kind);
+        item.put("body", title);
+        item.put("version", 1);
+        item.put("state", "LOCAL");
+        item.put("due", 0);
+        item.put("note_parent", parent);
+        item.put("note_document", memo);
+        item.put("todo_document", todo);
+        return db.insertOrThrow("entries", null, item);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path file = Paths.get(args[0]);
+        byte[] snapshot;
+        try (SQLiteDatabase db = SQLiteDatabase.open(file)) {
+            db.execSQL($SCHEMA);
+            FolderStore.create(db);
+            db.execSQL("PRAGMA user_version=8");
+            db.execSQL("INSERT INTO note_folders(version,parent,title,updated) VALUES"
+                    + "(1,-100,'Source',1),(1,1,'Nested',2),(1,-100,'Restored Notes',3)");
+            String memo = NoteDocument.plain("Synthetic memo\ncharacters").color(0, 9, 3).encode();
+            put(db, "Existing memo", "NOTE", 2, memo, null);
+            TodoDocument todo = new TodoDocument();
+            todo.title = "Existing checklist";
+            todo.rows.add(new TodoDocument.Row("Test item", true, 9));
+            put(db, todo.title, "TODO", Notebook.CHECKLISTS, null, TodoCodec.encode(todo));
+            put(db, "Unrelated event", "ALARM", Notebook.MEMOS, null, null);
+            NotebookBackupStore store = new NotebookBackupStore(db);
+            NotebookArchive archive = store.snapshot();
+            snapshot = archive.encode();
+            require(archive.memos == 1 && archive.checklists == 1 && archive.folders == 3);
+            NotebookBackupStore.Offer offered = store.preview(archive, "Restored Notes");
+            require(!"Restored Notes".equals(offered.memoFolder) && offered.checklistFolder.equals("Restored Notes"));
+            require(count(db, "entries") == 3 && count(db, "note_folders") == 3);
+            db.execSQL("UPDATE entries SET version=version+1 WHERE id=1");
+            refuse(() -> store.restoreCopies(offered));
+            require(count(db, "entries") == 3 && count(db, "note_folders") == 3);
+
+            NotebookBackupStore.Offer broken = store.preview(archive, "Restored Notes");
+            db.execSQL("CREATE TRIGGER deny_synthetic_row BEFORE INSERT ON entries WHEN NEW.kind='TODO' "
+                    + "BEGIN SELECT RAISE(ABORT,'synthetic transaction failure'); END");
+            refuse(() -> store.restoreCopies(broken));
+            require(count(db, "entries") == 3 && count(db, "note_folders") == 3);
+            db.execSQL("DROP TRIGGER deny_synthetic_row");
+            refuse(() -> store.restoreCopies(broken));
+
+            NotebookBackupStore.Offer fresh = store.preview(archive, "Restored Notes");
+            store.restoreCopies(fresh);
+            require(count(db, "entries") == 5 && count(db, "note_folders") == 8);
+            refuse(() -> store.restoreCopies(fresh));
+            require(titleId(db, "note_folders", "title", "Source") == 1);
+            try (Cursor rows = db.rawQuery("SELECT id,note_document,note_parent FROM entries WHERE kind='NOTE' ORDER BY id",
+                                          null)) {
+                require(rows.moveToNext() && rows.getLong(0) == 1 && rows.getInt(2) == 2);
+                require(rows.moveToNext() && rows.getLong(0) != 1 && rows.getString(1).equals(memo)
+                        && rows.getInt(2) != 2);
+                require(!rows.moveToNext());
+            }
+            try (Cursor rows = db.rawQuery("SELECT todo_document,note_parent FROM entries WHERE kind='TODO' ORDER BY id", null)) {
+                require(rows.moveToNext() && rows.getInt(1) == Notebook.CHECKLISTS);
+                require(rows.moveToNext() && rows.getInt(1) > 0
+                        && TodoCodec.decode("copy", rows.getString(0)).rows.get(0).completed);
+            }
+            require(count(db, "entries") == 5 && !Arrays.equals(snapshot, store.snapshot().encode()));
+        }
+        try (SQLiteDatabase db = SQLiteDatabase.open(file)) {
+            require(count(db, "entries") == 5 && count(db, "note_folders") == 8);
+            db.execSQL("PRAGMA user_version=9");
+            refuse(() -> new NotebookBackupStore(db));
+        } finally {
+            Files.deleteIfExists(file);
+        }
+        System.out.println("Notebook SQLite append, stale, rollback and reopen: " + assertions + " controls passed");
+    }
+}

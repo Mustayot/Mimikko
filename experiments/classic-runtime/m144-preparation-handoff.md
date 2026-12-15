@@ -18,9 +18,18 @@ ticket; other consumers can continue the shared local worker. No work is
 requested from the account service, no Home role or wardrobe selection is
 written, and no default variant is inferred.
 
-The host tests use a synthetic typed catalog binding and actual readiness
-scheduler. Android lifecycle, installed guide interaction, original content
-and official parity are **NOT_RUN**. See [the explicit original export
+The API 35 scoped source compile covers `FirstRun`, the adapter and the
+actual companion loader and scheduler. The unchanged carousel and generated
+resource IDs were isolated with compile-time stand-ins. The 27 JVM tests
+include the original M144 preparation controls, readiness and wardrobe
+regressions, and six new adapter cases. The latter exercise the real
+readiness batch/ticket state with a synthetic typed catalog binding: no source,
+failed or non-catalog input; entity admission and Enter recheck; pause with
+another live consumer, cached Retry, stale/canceled callbacks and disposal
+during the first render. Test readiness is not an original playback receipt.
+
+Actual Android lifecycle, installed guide interaction, original content and
+official parity are **NOT_RUN**. See [the explicit original export
 handoff](wardrobe.md#explicit-original-export-handoff) for the remaining
 off-device evidence and provider boundary. This checkpoint contains no
 approved local input or activation.

@@ -40,6 +40,9 @@ public final class DesktopTools extends Activity {
     private static final String DESKTOP_SIZING = "desktop_sizing";
     private static final String QUICK_MENU = "quick_menu";
     private static final String ABOUT = "launcher_about";
+    private static final String DEFAULT_HELP = "default_home_help";
+    private static final String FLOAT_CONTROLS = "float_controls";
+    private static final String PROFILE_DRAFT = "local_profile_draft";
     // Save request codes are the selected section mask. The open request is disjoint.
     private static final int LOAD = 10;
     private static final int DOCK_ART = 11;
@@ -57,7 +60,7 @@ public final class DesktopTools extends Activity {
     private NewBackupForm newBackup;
     private boolean working;
     private HomeMenuSettings quickMenu;
-    private AlertDialog profile;
+    private LauncherInfoEditor profile;
 
     public static void open(Context context) {
         Intent intent = new Intent(context, DesktopTools.class);
@@ -80,27 +83,18 @@ public final class DesktopTools extends Activity {
                     ? (NewBackupForm.ExportJob) retained : null);
             return;
         }
-        if (!getIntent().getBooleanExtra(SNAPSHOT_PANEL, false)) {
-            setContentView(R.layout.launcher_settings_shell);
-            ImageButton back = findViewById(R.id.launcher_settings_back);
-            if (getResources().getBoolean(R.bool.launcher_settings_original_art)) {
-                back.setImageResource(R.drawable.launcher_settings_up);
-            }
-            back.setOnClickListener(view -> finish());
-            body = findViewById(R.id.launcher_settings_content);
-            render();
-            return;
+        setContentView(R.layout.launcher_settings_shell);
+        ImageButton back = findViewById(R.id.launcher_settings_back);
+        if (getResources().getBoolean(R.bool.launcher_settings_original_art)) {
+            back.setImageResource(R.drawable.launcher_settings_up);
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.setId(R.id.launcher_settings_scroll_area);
-        scroll.setFitsSystemWindows(true);
-        body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        int gap = Math.round(24 * getResources().getDisplayMetrics().density);
-        body.setPadding(gap, gap * 2, gap, gap * 2);
-        scroll.addView(body);
-        setContentView(scroll);
+        back.setOnClickListener(view -> finish());
+        body = findViewById(R.id.launcher_settings_content);
         render();
+        if (saved != null && getIntent().getBooleanExtra(LOCAL_TOOLS, false)) {
+            Bundle draft = saved.getBundle(PROFILE_DRAFT);
+            if (draft != null) editProfile(draft);
+        }
     }
 
     @Override protected void onDestroy() {
@@ -165,21 +159,16 @@ public final class DesktopTools extends Activity {
         boolean localTools = getIntent().getBooleanExtra(LOCAL_TOOLS, false);
         boolean snapshotPanel = getIntent().getBooleanExtra(SNAPSHOT_PANEL, false);
         boolean quick = getIntent().getBooleanExtra(QUICK_MENU, false);
-        TextView heading;
-        if (snapshotPanel) {
-            applyBackground();
-            heading = new TextView(this);
-            heading.setTextSize(26);
-            heading.setTextColor(0xff45243d);
-            body.addView(heading);
-        } else {
-            heading = findViewById(R.id.launcher_settings_heading);
-        }
+        boolean defaultHelp = getIntent().getBooleanExtra(DEFAULT_HELP, false);
+        boolean floating = getIntent().getBooleanExtra(FLOAT_CONTROLS, false);
+        TextView heading = findViewById(R.id.launcher_settings_heading);
         heading.setText(quick ? R.string.home_menu_settings_title
                 : drawer ? R.string.drawer_layout_title
                 : effects ? R.string.scroll_settings
                 : sizing ? R.string.desktop_sizing_title
                 : snapshotPanel ? R.string.launcher_settings_backups
+                : defaultHelp ? R.string.launcher_settings_default_home
+                : floating ? R.string.floating_settings_title
                 : localTools ? R.string.desktop_tools : R.string.launcher_settings_title);
         LauncherSettingsMenu.markHeading(heading);
         if (quick) return; // Rebind the live preview on each start.
@@ -198,6 +187,21 @@ public final class DesktopTools extends Activity {
             return;
         }
 
+        if (defaultHelp) {
+            TextView help = new TextView(this);
+            help.setText(R.string.home_unavailable);
+            int padding = Math.round(16 * getResources().getDisplayMetrics().density);
+            help.setPadding(padding, padding, padding, padding);
+            body.addView(help);
+            tool(R.string.shell_default_settings, this::openDefaultApps);
+            return;
+        }
+
+        if (floating) {
+            FloatingControlSettings.bind(this, body);
+            return;
+        }
+
         if (!localTools && !snapshotPanel) {
             dockChooser = new DockChooser(this);
             LauncherSettingsMenu.bind(this, body, this::openSetting);
@@ -205,6 +209,7 @@ public final class DesktopTools extends Activity {
         }
 
         if (snapshotPanel) {
+            applyBackground();
             button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
             button(R.string.desktop_load, () -> pickLocalDocument(LOAD));
             backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
@@ -215,10 +220,10 @@ public final class DesktopTools extends Activity {
         // Keep the maintained footer separate from M150. Reuse the same toolbar and
         // kb/kg row structure rather than replacing it with a second settings design.
         group(R.string.launcher_settings_home);
-        tool(R.string.launcher_info, this::editProfile);
+        tool(R.string.launcher_info, () -> editProfile(null));
         tool(R.string.style_title, this::settings);
         tool(R.string.tint_title, () -> HomeTintSettings.open(this));
-        tool(R.string.floating_settings_title, () -> FloatingControlSettings.open(this));
+        tool(R.string.floating_settings_title, () -> openPanel(FLOAT_CONTROLS));
         group(R.string.plan_title);
         tool(R.string.book_title, () -> PlannerActivity.openNotebook(this));
         tool(R.string.roster_title, () -> PlannerActivity.openRoster(this));
@@ -228,11 +233,11 @@ public final class DesktopTools extends Activity {
         tool(R.string.task_settings, () -> openSystem(new Intent(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS)));
     }
 
-    private void editProfile() {
+    private void editProfile(Bundle draft) {
         if (profile != null) return;
-        AlertDialog editor = LauncherInfoEditor.open(this, ForkJoinPool.commonPool());
+        LauncherInfoEditor editor = LauncherInfoEditor.open(this, ForkJoinPool.commonPool(), draft);
         if (editor == null) {
-            message(R.string.shell_profile_missing);
+            message(draft == null ? R.string.shell_profile_missing : R.string.launcher_info_stale);
             return;
         }
         profile = editor;
@@ -296,7 +301,7 @@ public final class DesktopTools extends Activity {
                 startActivity(settings);
                 break;
             case DEFAULT_HOME:
-                openSystem(new Intent(Settings.ACTION_HOME_SETTINGS));
+                openDefaultHome();
                 break;
             case BACKUPS:
                 openPanel(SNAPSHOT_PANEL);
@@ -318,12 +323,27 @@ public final class DesktopTools extends Activity {
         startActivity(new Intent(this, DesktopTools.class).putExtra(panel, true));
     }
 
-    private void openSystem(Intent intent) {
+    private void openDefaultHome() {
+        // The offline M157 analogue is a separate back-stack entry, never an automatic retry.
+        if (!launchSystem(new Intent(Settings.ACTION_HOME_SETTINGS))) openPanel(DEFAULT_HELP);
+    }
+
+    private void openDefaultApps() {
+        if (!launchSystem(new Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                && !launchSystem(new Intent(Settings.ACTION_SETTINGS))) message(R.string.tool_unavailable);
+    }
+
+    private boolean launchSystem(Intent intent) {
         try {
             startActivity(intent);
+            return true;
         } catch (ActivityNotFoundException | SecurityException unavailable) {
-            message(R.string.tool_unavailable);
+            return false;
         }
+    }
+
+    private void openSystem(Intent intent) {
+        if (!launchSystem(intent)) message(R.string.tool_unavailable);
     }
 
     private void button(int title, Runnable action) {
@@ -360,6 +380,10 @@ public final class DesktopTools extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         if (newBackup == null) state.putInt(PICKER, pending);
         else newBackup.save(state);
+        if (profile != null) {
+            Bundle draft = profile.saveDraft();
+            if (draft != null) state.putBundle(PROFILE_DRAFT, draft);
+        }
         super.onSaveInstanceState(state);
     }
 

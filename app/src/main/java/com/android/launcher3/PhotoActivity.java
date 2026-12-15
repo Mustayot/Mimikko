@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -27,18 +28,19 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.concurrent.ForkJoinPool;
 
-/** One ephemeral image. No gallery scan, persisted grant or write to the input URI. */
+import static com.android.launcher3.PhotoSession.Request.CAMERA;
+import static com.android.launcher3.PhotoSession.Request.COPY;
+import static com.android.launcher3.PhotoSession.Request.PICK;
+
+/** One confirmed ephemeral image at a time, with an explicit gallery preview before editing. */
 public final class PhotoActivity extends Activity {
-    private static final int PICK = 1;
-    private static final int CAMERA = 2;
-    private static final int COPY = 3;
+    private static final String REQUEST = "photo.pending.request";
     private static final String CAPTURE = "photo.pending.capture";
     private File pending;
     private ImageView preview;
     private LinearLayout body;
-    private Bitmap original, base, shown;
-    private AlertDialog crop;
-    private Uri selected;
+    private final PhotoSession<Bitmap, Uri> session = new PhotoSession<>();
+    private AlertDialog crop, gallery;
     private boolean busy;
 
     @Override protected void onCreate(Bundle state) {
@@ -46,14 +48,18 @@ public final class PhotoActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (state != null) {
             String name = state.getString(CAPTURE);
-            if (name != null) {
+            int request = state.getInt(REQUEST);
+            if (request == 0 && name != null) request = CAMERA.code; // Older in-flight capture.
+            session.restorePending(request);
+            if (request == CAMERA.code) {
                 try {
-                    pending = CaptureFile.find(getCacheDir(), name);
+                    if (name != null) pending = CaptureFile.find(getCacheDir(), name);
                 } catch (IOException | RuntimeException unavailable) {
                     // Never accept an alternative output supplied by a caller.
                 }
                 if (pending == null) {
-                    CameraProvider.revoke(this, name);
+                    session.finish(CAMERA.code);
+                    if (name != null) CameraProvider.revoke(this, name);
                     message(R.string.tool_failed);
                 }
             }
@@ -83,13 +89,13 @@ public final class PhotoActivity extends Activity {
                 .setType("image/*"), PICK));
         button(R.string.photo_capture, this::capture);
         button(R.string.photo_square, () -> {
-            if (shown == null) {
+            Bitmap source = session.shown();
+            if (source == null) {
                 message(R.string.photo_empty);
                 return;
             }
-            crop = SquareCropView.open(this, shown, result -> {
-                base = result;
-                display(result);
+            crop = SquareCropView.open(this, source, result -> {
+                if (session.crop(source, result)) display();
             }, dismissed -> {
                 if (crop == dismissed) crop = null;
             });
@@ -97,11 +103,11 @@ public final class PhotoActivity extends Activity {
         button(R.string.photo_gray, () -> filter(false));
         button(R.string.photo_warm, () -> filter(true));
         button(R.string.photo_reset, () -> {
-            base = original;
-            display(original);
+            session.reset();
+            display();
         });
         button(R.string.photo_copy, () -> {
-            if (shown == null) {
+            if (session.shown() == null) {
                 message(R.string.photo_empty);
                 return;
             }
@@ -115,6 +121,7 @@ public final class PhotoActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (crop != null) crop.dismiss();
+        if (gallery != null) gallery.dismiss();
         if (isFinishing()) CameraProvider.discard(this, pending);
         pending = null;
         super.onDestroy();
@@ -122,14 +129,17 @@ public final class PhotoActivity extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle state) {
         if (pending != null) state.putString(CAPTURE, pending.getName());
+        state.putInt(REQUEST, session.pendingCode());
         super.onSaveInstanceState(state);
     }
 
     private void capture() {
+        if (!session.begin(CAMERA)) return;
         try {
             pending = CaptureFile.create(getCacheDir());
-            startActivityForResult(CameraProvider.request(this, pending), CAMERA);
+            startActivityForResult(CameraProvider.request(this, pending), CAMERA.code);
         } catch (IOException | RuntimeException unavailable) {
+            session.finish(CAMERA.code);
             CameraProvider.discard(this, pending);
             pending = null;
             message(R.string.tool_unavailable);
@@ -154,11 +164,7 @@ public final class PhotoActivity extends Activity {
                 } finally {
                     file.delete();
                 }
-                runOnUiThread(() -> {
-                    base = original = image;
-                    selected = null;
-                    display(image);
-                });
+                runOnUiThread(() -> review(image, null));
             });
         } catch (IOException | RuntimeException | OutOfMemoryError failed) {
             CameraProvider.discard(this, file);
@@ -169,47 +175,49 @@ public final class PhotoActivity extends Activity {
     private void button(int title, Runnable action) {
         Button button = new Button(this);
         button.setText(title);
-        button.setOnClickListener(v -> { if (!busy && pending == null) action.run(); });
+        button.setOnClickListener(v -> {
+            if (!busy && pending == null && crop == null && session.available()) action.run();
+        });
         body.addView(button);
     }
 
-    private void start(Intent intent, int code) {
+    private void start(Intent intent, PhotoSession.Request request) {
+        if (!session.begin(request)) return;
         try {
-            startActivityForResult(intent, code);
+            startActivityForResult(intent, request.code);
         } catch (RuntimeException unavailable) {
+            session.finish(request.code);
             message(R.string.tool_unavailable);
         }
     }
 
     @Override protected void onActivityResult(int code, int result, Intent intent) {
         super.onActivityResult(code, result, intent);
-        if (code == CAMERA) {
+        PhotoSession.Handoff<Bitmap, Uri> returned = session.finish(code);
+        if (returned == null) return;
+        if (returned.request == CAMERA) {
             captured(result);
             return;
         }
-        if (result != RESULT_OK || pending != null) return;
+        if (result != RESULT_OK || isFinishing() || isDestroyed()) return;
         try {
-            if (intent == null) throw new IllegalArgumentException();
-            Uri uri = intent.getData();
+            Uri uri = selectedUri(intent);
             if (!DesktopTools.external(uri)) throw new IllegalArgumentException();
-            if (code == PICK) {
+            if (returned.request == PICK) {
                 work(() -> {
                     Bitmap image;
                     try (InputStream input = getContentResolver().openInputStream(uri)) {
                         image = decode(input);
                     }
-                    runOnUiThread(() -> {
-                        base = original = image;
-                        selected = uri;
-                        display(image);
-                    });
+                    runOnUiThread(() -> review(image, uri));
                 });
-            } else if (code == COPY) {
-                if (shown == null || uri.equals(selected)) throw new IllegalArgumentException();
-                Bitmap copy = shown;
+            } else if (returned.request == COPY) {
+                // A recreated picker has no write snapshot. Never write into the input URI.
+                PhotoSession.Selection<Bitmap, Uri> copy = returned.copy;
+                if (copy == null || uri.equals(copy.source)) throw new IllegalArgumentException();
                 work(() -> {
                     try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (out == null || !copy.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                        if (out == null || !copy.image.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                             throw new IOException();
                         }
                     }
@@ -217,6 +225,46 @@ public final class PhotoActivity extends Activity {
                 });
             }
         } catch (RuntimeException | OutOfMemoryError unavailable) {
+            message(R.string.tool_failed);
+        }
+    }
+
+    private static Uri selectedUri(Intent intent) {
+        if (intent == null) throw new IllegalArgumentException();
+        ClipData clip = intent.getClipData();
+        int count = clip == null ? 0 : clip.getItemCount();
+        Uri item = count == 1 ? clip.getItemAt(0).getUri() : null;
+        return PhotoSession.singleSource(intent.getData(), count, item);
+    }
+
+    private void review(Bitmap image, Uri source) {
+        busy = false;
+        if (isDestroyed() || isFinishing()) return;
+        PhotoSession.Selection<Bitmap, Uri> candidate = session.stage(image, source);
+        if (candidate == null) return;
+        ImageView sample = new ImageView(this);
+        sample.setAdjustViewBounds(true);
+        sample.setMaxHeight(Math.round(360 * getResources().getDisplayMetrics().density));
+        sample.setImageBitmap(candidate.image);
+        sample.setContentDescription(getString(R.string.photo_review_title));
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.photo_review_title)
+                .setView(sample).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.photo_review_use, (owner, which) -> {
+                    if (!isDestroyed() && !isFinishing() && gallery == owner && session.confirm(candidate)) {
+                        display();
+                    }
+                }).create();
+        gallery = dialog;
+        try {
+            dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+            dialog.setOnDismissListener(closed -> {
+                session.cancel(candidate);
+                if (gallery == closed) gallery = null;
+            });
+            dialog.show();
+        } catch (RuntimeException unavailable) {
+            session.cancel(candidate);
+            gallery = null;
             message(R.string.tool_failed);
         }
     }
@@ -263,7 +311,7 @@ public final class PhotoActivity extends Activity {
     }
 
     private void filter(boolean warm) {
-        Bitmap source = base;
+        Bitmap source = session.base();
         if (source == null) {
             message(R.string.photo_empty);
             return;
@@ -274,7 +322,11 @@ public final class PhotoActivity extends Activity {
             source.getPixels(pixels, 0, width, 0, 0, width, height);
             for (int i = 0; i < pixels.length; i++) pixels[i] = PhotoFilter.apply(pixels[i], warm);
             Bitmap output = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
-            runOnUiThread(() -> display(output));
+            runOnUiThread(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                if (session.filter(source, output)) display();
+                else busy = false;
+            });
         });
     }
 
@@ -291,16 +343,18 @@ public final class PhotoActivity extends Activity {
         });
     }
 
-    private void display(Bitmap image) {
+    private void display() {
         busy = false;
         if (isDestroyed() || isFinishing()) return;
-        shown = image;
+        Bitmap image = session.shown();
         preview.setImageBitmap(image);
         if (image == null) message(R.string.photo_empty);
     }
 
     private void message(int label) {
         busy = false;
-        Toast.makeText(getApplicationContext(), label, Toast.LENGTH_LONG).show();
+        if (!isDestroyed() && !isFinishing()) {
+            Toast.makeText(getApplicationContext(), label, Toast.LENGTH_LONG).show();
+        }
     }
 }

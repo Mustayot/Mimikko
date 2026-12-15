@@ -11,6 +11,8 @@ final class ClassicSession {
         void pause();
         void release();
         void idle();
+        // One timestamp for all requested queues, even if rendering or decoding starts later.
+        default void begin(long elapsedMillis, int duration) {}
         void voice(String key);
         // Replace the lip queue. A null key means clear only.
         void lip(String key, int fadeIn, int fadeOut);
@@ -95,6 +97,7 @@ final class ClassicSession {
         lastClient = client;
         audible = soundAllowed && order.voice != null;
         try {
+            backend.begin(timer.now(), order.duration);
             // Manager.a and aud.eS: mute affects audio, not the existence of a lip track.
             if (audible) backend.voice(order.voice);
             if (order.voice != null) {

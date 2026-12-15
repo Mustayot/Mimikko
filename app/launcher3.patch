@@ -811,7 +811,7 @@ index 7a43198..abb0f2a 100644
 +
 +        Point realSize = desktopDisplaySize;
 diff --git a/src/com/android/launcher3/Launcher.java b/src/com/android/launcher3/Launcher.java
-index 32af059..6ef6528 100644
+index 32af059..3b2a705 100644
 --- a/src/com/android/launcher3/Launcher.java
 +++ b/src/com/android/launcher3/Launcher.java
 @@ -16,0 +17 @@
@@ -1199,7 +1199,7 @@ index 32af059..6ef6528 100644
 +
 @@ -1063,0 +1037,7 @@ public class Launcher extends BaseActivity
 +        mWorkspaceMenu.dismiss();
-+        cancelOverviewPageDrop();
++        interruptOverviewPageDrop();
 +        if (mWorkspacePageRemoval != null) mWorkspacePageRemoval.cancel();
 +        mHomeResumed = false;
 +        mDesktopGridActivityResumed = false;
@@ -1207,7 +1207,7 @@ index 32af059..6ef6528 100644
 +        if (mHomeCompanion != null) mHomeCompanion.setResumed(false);
 @@ -1169,0 +1150,9 @@ public class Launcher extends BaseActivity
 +        if (!hasFocus) {
-+            cancelOverviewPageDrop();
++            interruptOverviewPageDrop();
 +            if (mWorkspaceMenu != null) {
 +                mWorkspaceMenu.touch.cancel();
 +                mWorkspaceMenu.drawerBatchAdd().dismiss();
@@ -1348,7 +1348,7 @@ index 32af059..6ef6528 100644
 +        mOverviewRemovePageButton.setOnClickListener(view ->
 +                mWorkspacePageRemoval.request(removableOverviewPage()));
 +        updateOverviewHomePage();
-@@ -1366,0 +1435,140 @@ public class Launcher extends BaseActivity
+@@ -1366,0 +1435,146 @@ public class Launcher extends BaseActivity
 +        allAppsButton.setOnLongClickListener(this::showWorkspaceMenu);
 +    }
 +
@@ -1421,6 +1421,12 @@ index 32af059..6ef6528 100644
 +        mWorkspace.post(mPendingOverviewDrop);
 +    }
 +
++    private void interruptOverviewPageDrop() {
++        // Lifecycle exits must also revoke native reordering callbacks before rebuilding pages.
++        if (mWorkspace != null) mWorkspace.cancelPendingReorderingHover();
++        cancelOverviewPageDrop();
++    }
++
 +    void cancelOverviewPageDrop() {
 +        mOverviewPageDrop.cancel();
 +        if (mOverviewHeader != null) mOverviewHeader.showTarget(false);
@@ -1489,7 +1495,7 @@ index 32af059..6ef6528 100644
 +
 +    public boolean showWorkspaceMenu(View source) {
 +        return mWorkspaceMenu.show(source);
-@@ -1493,37 +1701 @@ public class Launcher extends BaseActivity
+@@ -1493,37 +1707 @@ public class Launcher extends BaseActivity
 -    /**
 -     * Add a widget to the workspace.
 -     *
@@ -1528,39 +1534,39 @@ index 32af059..6ef6528 100644
 -
 -    private void prepareAppWidget(AppWidgetHostView hostView, LauncherAppWidgetInfo item) {
 +    void prepareAppWidget(AppWidgetHostView hostView, LauncherAppWidgetInfo item) {
-@@ -1540,0 +1713 @@ public class Launcher extends BaseActivity
+@@ -1540,0 +1719 @@ public class Launcher extends BaseActivity
 +                closeNotesDrawer();
-@@ -1589,0 +1763 @@ public class Launcher extends BaseActivity
+@@ -1589,0 +1769 @@ public class Launcher extends BaseActivity
 +        closeNotesDrawer();
-@@ -1698,0 +1873,3 @@ public class Launcher extends BaseActivity
-+            cancelOverviewPageDrop();
+@@ -1698,0 +1879,3 @@ public class Launcher extends BaseActivity
++            interruptOverviewPageDrop();
 +            closeNotesDrawer();
 +            if (mWorkspaceMenu != null) mWorkspaceMenu.dismiss();
-@@ -1795 +1972 @@ public class Launcher extends BaseActivity
+@@ -1795 +1978 @@ public class Launcher extends BaseActivity
 -            mWorkspace.restoreInstanceStateForChild(page);
 +            mWorkspace.restoreInstanceStateForChild(page + mWorkspace.numCustomPages());
-@@ -1800,0 +1978 @@ public class Launcher extends BaseActivity
+@@ -1800,0 +1984 @@ public class Launcher extends BaseActivity
 +        if (mFirstRun != null) mFirstRun.saveState(outState);
-@@ -1802,2 +1980,2 @@ public class Launcher extends BaseActivity
+@@ -1802,2 +1986,2 @@ public class Launcher extends BaseActivity
 -            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN,
 -                    mWorkspace.getCurrentPageOffsetFromCustomContent());
 +            outState.putLong(HOME_PAGE_ID, mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage()));
 +            outState.putInt(RUNTIME_STATE_CURRENT_SCREEN, getCurrentWorkspaceScreen());
-@@ -1826,0 +2005,3 @@ public class Launcher extends BaseActivity
+@@ -1826,0 +2011,3 @@ public class Launcher extends BaseActivity
 +        if (mWorkspaceMenu != null) mWorkspaceMenu.closeBottomPanel();
 +        if (mFirstRun != null) mFirstRun.dispose();
 +        if (mHomeCompanion != null) mHomeCompanion.dispose();
-@@ -1844,0 +2026,4 @@ public class Launcher extends BaseActivity
+@@ -1844,0 +2032,4 @@ public class Launcher extends BaseActivity
 +        if (isFinishing() && mPendingRequestArgs != null
 +                && HostedWidgets.handles(mPendingRequestArgs.getRequestCode())) {
 +            mHostedWidgets.abandon(mPendingRequestArgs);
 +        }
-@@ -1980 +2165 @@ public class Launcher extends BaseActivity
+@@ -1980 +2171 @@ public class Launcher extends BaseActivity
 -        return mWorkspaceLoading || mPendingRequestArgs != null;
 +        return mWorkspaceLoading || mPendingRequestArgs != null || WorkspacePageRemoval.pending();
-@@ -2003,0 +2189 @@ public class Launcher extends BaseActivity
+@@ -2003,0 +2195 @@ public class Launcher extends BaseActivity
 +        if (mHomeCompanion != null) mHomeCompanion.invalidate();
-@@ -2009,26 +2194,0 @@ public class Launcher extends BaseActivity
+@@ -2009,26 +2200,0 @@ public class Launcher extends BaseActivity
 -    void addAppWidgetFromDropImpl(int appWidgetId, ItemInfo info, AppWidgetHostView boundWidget,
 -            WidgetAddFlowHandler addFlowHandler) {
 -        if (LOGD) {
@@ -1587,10 +1593,10 @@ index 32af059..6ef6528 100644
 -        }
 -    }
 -
-@@ -2055 +2215 @@ public class Launcher extends BaseActivity
+@@ -2055 +2221 @@ public class Launcher extends BaseActivity
 -                addAppWidgetFromDrop((PendingAddWidgetInfo) info);
 +                mHostedWidgets.begin((PendingAddWidgetInfo) info);
-@@ -2076,35 +2235,0 @@ public class Launcher extends BaseActivity
+@@ -2076,35 +2241,0 @@ public class Launcher extends BaseActivity
 -    /**
 -     * Process a widget drop.
 -     */
@@ -1626,7 +1632,7 @@ index 32af059..6ef6528 100644
 -        }
 -    }
 -
-@@ -2172,11 +2296,0 @@ public class Launcher extends BaseActivity
+@@ -2172,11 +2302,0 @@ public class Launcher extends BaseActivity
 -        final LauncherAppWidgetHost appWidgetHost = getAppWidgetHost();
 -        if (appWidgetHost != null && !widgetInfo.isCustomWidget() && widgetInfo.isWidgetIdAllocated()) {
 -            // Deleting an app widget ID is a void call but writes to disk before returning
@@ -1638,17 +1644,17 @@ index 32af059..6ef6528 100644
 -                }
 -            }.executeOnExecutor(Utilities.THREAD_POOL_EXECUTOR);
 -        }
-@@ -2183,0 +2298 @@ public class Launcher extends BaseActivity
+@@ -2183,0 +2304 @@ public class Launcher extends BaseActivity
 +        mHostedWidgets.reconcile();
-@@ -2192,0 +2308,2 @@ public class Launcher extends BaseActivity
+@@ -2192,0 +2314,2 @@ public class Launcher extends BaseActivity
 +        cancelNotesDrawerTouch();
 +        mWorkspaceMenu.touch.cancel();
-@@ -2219,0 +2337,4 @@ public class Launcher extends BaseActivity
+@@ -2219,0 +2343,4 @@ public class Launcher extends BaseActivity
 +            if (drawerBatchAdd() != null && drawerBatchAdd().active()) {
 +                drawerBatchAdd().dismiss();
 +                return;
 +            }
-@@ -2303,28 +2424 @@ public class Launcher extends BaseActivity
+@@ -2303,28 +2430 @@ public class Launcher extends BaseActivity
 -        if (mIsSafeModeEnabled) {
 -            Toast.makeText(this, R.string.safemode_widget_error, Toast.LENGTH_SHORT).show();
 -            return;
@@ -1678,34 +1684,34 @@ index 32af059..6ef6528 100644
 -            onClickPendingAppItem(v, packageName, info.installProgress >= 0);
 -        }
 +        Toast.makeText(this, R.string.widget_unavailable, Toast.LENGTH_LONG).show();
-@@ -2521 +2615 @@ public class Launcher extends BaseActivity
+@@ -2521 +2621 @@ public class Launcher extends BaseActivity
 -        } catch (ActivityNotFoundException e) {
 +        } catch (ActivityNotFoundException | SecurityException e) {
-@@ -2533,2 +2627 @@ public class Launcher extends BaseActivity
+@@ -2533,2 +2633 @@ public class Launcher extends BaseActivity
 -        Intent intent = new Intent(Intent.ACTION_APPLICATION_PREFERENCES)
 -                .setPackage(getPackageName());
 +        Intent intent = new Intent(this, SettingsActivity.class);
-@@ -2691,0 +2785,6 @@ public class Launcher extends BaseActivity
+@@ -2691,0 +2791,6 @@ public class Launcher extends BaseActivity
 +            } else if (item != null && item.itemType == Favorites.ITEM_TYPE_APPLICATION) {
 +                if (!org.mimikko.launcher.AppLaunch.start(this, intent.getComponent(), user,
 +                        intent.getSourceBounds(), optsBundle)) {
 +                    Toast.makeText(this, R.string.activity_not_found, Toast.LENGTH_SHORT).show();
 +                    return false;
 +                }
-@@ -2702 +2801 @@ public class Launcher extends BaseActivity
+@@ -2702 +2807 @@ public class Launcher extends BaseActivity
 -            Log.e(TAG, "Unable to launch. tag=" + item + " intent=" + intent, e);
 +            Log.w(TAG, "Activity no longer available");
-@@ -2875,0 +2975,3 @@ public class Launcher extends BaseActivity
+@@ -2875,0 +2981,3 @@ public class Launcher extends BaseActivity
 +        mWorkspaceMenu.touch.cancel();
 +        cancelNotesDrawerTouch();
 +        updateOverviewHomePage();
-@@ -2951,0 +3054,2 @@ public class Launcher extends BaseActivity
+@@ -2951,0 +3060,2 @@ public class Launcher extends BaseActivity
 +        mWorkspaceMenu.touch.cancel();
 +        cancelNotesDrawerTouch();
-@@ -3151 +3255 @@ public class Launcher extends BaseActivity
+@@ -3151 +3261 @@ public class Launcher extends BaseActivity
 -            return mWorkspace.getCurrentPage();
 +            return Math.max(0, mWorkspace.getCurrentPageOffsetFromCustomContent());
-@@ -3156,0 +3261,14 @@ public class Launcher extends BaseActivity
+@@ -3156,0 +3267,14 @@ public class Launcher extends BaseActivity
 +    @Override
 +    public LauncherModel.WorkspaceBindPage getWorkspaceBindPage(List<Long> orderedScreenIds,
 +            int requestedPage) {
@@ -1720,26 +1726,26 @@ index 32af059..6ef6528 100644
 +        return new LauncherModel.WorkspaceBindPage(index, reveal);
 +    }
 +
-@@ -3184,0 +3303,5 @@ public class Launcher extends BaseActivity
-+        cancelOverviewPageDrop();
+@@ -3184,0 +3309,5 @@ public class Launcher extends BaseActivity
++        interruptOverviewPageDrop();
 +        mWorkspaceMenu.closeBottomPanel();
 +        closeNotesDrawer();
 +        mWorkspaceMenu.touch.cancel();
 +        mWorkspaceMenu.drawerBatchAdd().dismiss();
-@@ -3185,0 +3309,5 @@ public class Launcher extends BaseActivity
+@@ -3185,0 +3315,5 @@ public class Launcher extends BaseActivity
 +        if (mHomeCompanion != null) {
 +            mHomePageId = mWorkspace.getScreenIdForPageIndex(mWorkspace.getNextPage());
 +            mHomeCompanion.dispose();
 +            mHomeCompanion = null;
 +        }
-@@ -3197,0 +3326,6 @@ public class Launcher extends BaseActivity
+@@ -3197,0 +3332,6 @@ public class Launcher extends BaseActivity
 +        bindScreens(orderedScreenIds, getWorkspaceBindPage(orderedScreenIds,
 +                PagedView.INVALID_RESTORE_PAGE).revealScreenId);
 +    }
 +
 +    @Override
 +    public void bindScreens(ArrayList<Long> orderedScreenIds, long revealScreenId) {
-@@ -3215,0 +3350,11 @@ public class Launcher extends BaseActivity
+@@ -3215,0 +3356,11 @@ public class Launcher extends BaseActivity
 +        if (mWorkspace.getScreenWithId(HomePages.COMPANION) != null) {
 +            HomePageChoice choice = new HomePageChoice(mSharedPrefs);
 +            choice.forgetMissing(mWorkspace::getPageIndexForScreenId);
@@ -1751,7 +1757,7 @@ index 32af059..6ef6528 100644
 +            mWorkspace.setCurrentPage(page);
 +            mHomePageId = mWorkspace.getScreenIdForPageIndex(page);
 +        }
-@@ -3396,141 +3541 @@ public class Launcher extends BaseActivity
+@@ -3396,141 +3547 @@ public class Launcher extends BaseActivity
 -        if (mIsSafeModeEnabled) {
 -            PendingAppWidgetHostView view =
 -                    new PendingAppWidgetHostView(this, item, mIconCache, true);
@@ -1894,29 +1900,29 @@ index 32af059..6ef6528 100644
 -        getModelWriter().updateItemInDatabase(info);
 -        return info;
 +        return mHostedWidgets.inflate(item, mIsSafeModeEnabled);
-@@ -3603,0 +3609,2 @@ public class Launcher extends BaseActivity
+@@ -3603,0 +3615,2 @@ public class Launcher extends BaseActivity
 +        // Only sweep candidates captured before any newly returned drop is processed.
 +        if (mPendingRequestArgs == null) mHostedWidgets.reconcile();
-@@ -3671 +3678 @@ public class Launcher extends BaseActivity
+@@ -3671 +3684 @@ public class Launcher extends BaseActivity
 -            mAppsView.setApps(apps);
 +            mWorkspaceMenu.update(apps, true, false);
-@@ -3711 +3718 @@ public class Launcher extends BaseActivity
+@@ -3711 +3724 @@ public class Launcher extends BaseActivity
 -            mAppsView.addOrUpdateApps(apps);
 +            mWorkspaceMenu.update(apps, false, false);
-@@ -3803,0 +3811 @@ public class Launcher extends BaseActivity
+@@ -3803,0 +3817 @@ public class Launcher extends BaseActivity
 +        mHostedWidgets.checkBindings();
-@@ -3819 +3827 @@ public class Launcher extends BaseActivity
+@@ -3819 +3833 @@ public class Launcher extends BaseActivity
 -            mAppsView.removeApps(appInfos);
 +            mWorkspaceMenu.update(appInfos, false, true);
-@@ -3856,0 +3865 @@ public class Launcher extends BaseActivity
+@@ -3856,0 +3871 @@ public class Launcher extends BaseActivity
 +        mHostedWidgets.checkBindings();
-@@ -3963,0 +3973,2 @@ public class Launcher extends BaseActivity
+@@ -3963,0 +3979,2 @@ public class Launcher extends BaseActivity
 +            shortcutInfos.add(new KeyboardShortcutInfo(getString(R.string.home_menu_open),
 +                    KeyEvent.KEYCODE_M, KeyEvent.META_CTRL_ON));
-@@ -3970 +3981 @@ public class Launcher extends BaseActivity
+@@ -3970 +3987 @@ public class Launcher extends BaseActivity
 -        if (currentFocus.getTag() instanceof ItemInfo
 +        if (currentFocus != null && currentFocus.getTag() instanceof ItemInfo
-@@ -3985,0 +3997,2 @@ public class Launcher extends BaseActivity
+@@ -3985,0 +4003,2 @@ public class Launcher extends BaseActivity
 +                case KeyEvent.KEYCODE_M:
 +                    return event.getRepeatCount() == 0 && openHomeMenu();
 diff --git a/src/com/android/launcher3/LauncherAppState.java b/src/com/android/launcher3/LauncherAppState.java
@@ -2329,29 +2335,40 @@ index 87f62eb..871d33d 100644
 @@ -312 +312,0 @@ public class LauncherSettings {
 -        public static final String METHOD_REMOVE_GHOST_WIDGETS = "remove_ghost_widgets";
 diff --git a/src/com/android/launcher3/PagedView.java b/src/com/android/launcher3/PagedView.java
-index 87f3dda..c1a9a47 100644
+index 87f3dda..69f2071 100644
 --- a/src/com/android/launcher3/PagedView.java
 +++ b/src/com/android/launcher3/PagedView.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -1488 +1489,6 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1488 +1489,5 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                final int pageUnderPointIndex = getNearestHoverOverPageIndex();
 +                final int pageUnderPointIndex = handleReorderingDrop(mDragView, ev, false)
 +                        ? -1 : getNearestHoverOverPageIndex();
 +                if (pageUnderPointIndex != mSidePageHoverIndex) {
-+                    removeCallbacks(mSidePageHoverRunnable);
-+                    mSidePageHoverIndex = -1;
++                    cancelPendingReorderingHover();
 +                }
-@@ -1493 +1499 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1493 +1498 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -                    getFreeScrollPageRange(mTempVisiblePagesRange);
 +                    getReorderingPageRange(mTempVisiblePagesRange);
-@@ -1496,0 +1503 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
-+                        removeCallbacks(mSidePageHoverRunnable);
-@@ -1645,0 +1653 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -1496,0 +1502 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++                        cancelPendingReorderingHover();
+@@ -1500,0 +1507,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++                                if (mSidePageHoverRunnable != this) return;
++                                mSidePageHoverRunnable = null;
++
+@@ -1545,2 +1554 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+-                    removeCallbacks(mSidePageHoverRunnable);
+-                    mSidePageHoverIndex = -1;
++                    cancelPendingReorderingHover();
+@@ -1645,0 +1654 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +                handleReorderingDrop(mDragView, ev, true);
+@@ -1652,2 +1661 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+-            // Remove the callback to wait for the side page hover timeout
+-            removeCallbacks(mSidePageHoverRunnable);
++            cancelPendingReorderingHover();
 @@ -1662,0 +1671,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +            if (mTouchState == TOUCH_STATE_REORDERING) {
-+                removeCallbacks(mSidePageHoverRunnable);
++                cancelPendingReorderingHover();
 +                cancelReorderingDrop();
 +            }
 @@ -1665,0 +1678,4 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
@@ -2361,7 +2378,7 @@ index 87f3dda..c1a9a47 100644
 +
 @@ -1900,0 +1917 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +        if (this instanceof Workspace && DesktopStore.fast() && !immediate) duration = 100;
-@@ -2022,0 +2040,10 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2022,0 +2040,17 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 +    protected void getReorderingPageRange(int[] range) {
 +        getFreeScrollPageRange(range);
 +    }
@@ -2372,16 +2389,22 @@ index 87f3dda..c1a9a47 100644
 +
 +    protected void cancelReorderingDrop() { }
 +
-@@ -2031,2 +2058 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++    void cancelPendingReorderingHover() {
++        Runnable hover = mSidePageHoverRunnable;
++        mSidePageHoverRunnable = null;
++        mSidePageHoverIndex = -1;
++        if (hover != null) removeCallbacks(hover);
++    }
++
+@@ -2031,2 +2065 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        getFreeScrollPageRange(mTempVisiblePagesRange);
 -        mReorderingStarted = true;
 +        getReorderingPageRange(mTempVisiblePagesRange);
-@@ -2034 +2060 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
+@@ -2034 +2067 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
 -        // Check if we are within the reordering range
 +        // A rejected start must not run endReordering() with no owned page.
-@@ -2036,0 +2063,3 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
-+            removeCallbacks(mSidePageHoverRunnable);
-+            mSidePageHoverIndex = -1;
+@@ -2036,0 +2070,2 @@ public abstract class PagedView extends ViewGroup implements ViewGroup.OnHierarc
++            cancelPendingReorderingHover();
 +            mReorderingStarted = true;
 diff --git a/src/com/android/launcher3/SettingsActivity.java b/src/com/android/launcher3/SettingsActivity.java
 index d40ac8f..adbc4ba 100644

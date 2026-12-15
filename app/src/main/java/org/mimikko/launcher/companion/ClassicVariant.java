@@ -25,11 +25,15 @@ final class ClassicVariant {
     private final String servant;
     private final List<ClassicActions.Row> rows = new ArrayList<>();
 
+    static String settingKey(String skin, String color) {
+        return "skins/" + id(skin) + "/" + id(color) + "/" + color + ".model.json";
+    }
+
     ClassicVariant(Map<String, ?> pack, String skin, String color) {
         servant = text(object(pack.get("meta.json")), "id");
         String root = "skins/" + id(skin) + "/";
         String palette = root + id(color) + "/";
-        Map<?, ?> setting = object(pack.get(palette + color + ".model.json"));
+        Map<?, ?> setting = object(pack.get(settingKey(skin, color)));
         model = shared(pack, setting, "model", root, skin + ".moc");
         physics = shared(pack, setting, "physics", root, skin + ".physics.json");
         hitAreas = shared(pack, setting, "hit_areas", root, skin + ".hitarea.json");

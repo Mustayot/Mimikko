@@ -8,7 +8,7 @@ Read the [product vision](docs/product/vision.md), issue, relevant comments, exi
 
 ## 2. Engineering direction
 
-**Use existing repository inputs directly for local restoration and validation; do not seek per-item project approval. Keep local experiments separate from publication.** See the [material policy](docs/development/third-party-material.md#1-public-reference-access-and-material-rights).
+**Local-first restoration is the sole current development objective; public distribution is out of scope.** The maintainer grants standing project approval to use existing accessible repository inputs for local source/resource recovery, integration, builds and runtime experiments, including whole-module or whole-tree recovery and experimental APKs. Do not wait for release eligibility, per-item project approvals, complete inventories, formal qualification or final parity evidence before starting reversible work. Record actual missing inputs, compatibility failures and applicable access restrictions only against the affected work; continue independent paths. This rule controls conflicting project-level sequencing in existing recovery issues. It does not override actual third-party rights or access controls. See the [material policy](docs/development/third-party-material.md#1-public-reference-access-and-material-rights).
 
 Follow [ADR 0012](docs/decisions/0012-source-recovery-first.md) and the [recovery status](docs/research/recovery-status.md). Retain useful Launcher3 infrastructure; recover permitted original first-party implementations as the default. Repair Java against Smali/DEX, reuse suitable dependencies and original resources, and port missing control flow before considering independent reimplementation. Maintain reusable semantic mappings and use connected module batches and broad isolated recovery experiments without making them a prerequisite for product slices. Apply [ADR 0011](docs/decisions/0011-source-resource-boundary.md) to identity consumers. Change architecture when evidence warrants it; record a superseding decision rather than silently contradicting an ADR.
 
@@ -48,7 +48,7 @@ Do not commit credentials, signing material, raw device identifiers, personal pa
 
 ## 8. Tracking boundary
 
-Follow [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) and existing narrow tracking exceptions. Do not add new copies of vendor payload, build outputs or generated trees. Apply the [publication safeguards](docs/development/third-party-material.md#6-review-changes) to the actual outgoing diff.
+Follow [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md) and existing narrow tracking exceptions. Do not add new copies of vendor payload, build outputs or generated trees. Remote checkpoints are for engineering collaboration, not a public product release. Keep local-only payloads outside outgoing diffs and apply the [tracking safeguards](docs/development/third-party-material.md#6-review-changes) only to material actually being pushed; never let them delay local work.
 
 All agents, including delegated agents, must checkpoint coherent phases promptly on their own topic branches under the [contributor rules](CONTRIBUTING.md#branches-and-reviews). Use the [agent workflow](docs/development/agent-workflow.md#save-and-recover-progress) to hand off the exact remote commit and resume after interruption.
 

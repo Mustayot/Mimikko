@@ -140,7 +140,13 @@ public final class DesktopTools extends Activity {
         if (newBackup == null || !newBackup.busy()) super.onBackPressed();
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        if (backupShelf != null) backupShelf.resume();
+    }
+
     @Override protected void onPause() {
+        if (backupShelf != null) backupShelf.pause();
         if (desktopSizing != null) desktopSizing.saveChanges();
         super.onPause();
     }

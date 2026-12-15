@@ -10,4 +10,7 @@
     <string name="snapshot_device_delete">Delete backup</string>
     <string name="snapshot_device_delete_confirm">Delete “%1$s” from backups on this device? This does not change your desktop.</string>
     <string name="snapshot_device_action_failed">Could not manage this backup. Check the refreshed list.</string>
+    <string name="snapshot_device_share">Share backup</string>
+    <string name="snapshot_device_share_confirm">Choose who can receive %1$s in Android. The saved Home layout can reveal pinned apps.</string>
+    <string name="snapshot_device_share_failed">Could not open sharing for this backup. Check the refreshed list.</string>
 </resources>

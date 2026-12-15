@@ -62,9 +62,19 @@ final class LocalBackupShelf {
             requireDirectory();
             Path path = directory.resolve(title);
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException();
-            try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-                return DesktopSnapshot.read(input);
-            }
+            return readBackup(path);
+        }
+    }
+
+    DesktopSnapshot read(Entry record) throws IOException {
+        synchronized (LOCK) {
+            return readBackup(requireMatching(record));
+        }
+    }
+
+    private static DesktopSnapshot readBackup(Path path) throws IOException {
+        try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            return DesktopSnapshot.read(input);
         }
     }
 

@@ -2,14 +2,18 @@ package com.android.launcher3;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Intent;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.Toast;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 final class BackupShelfActionsProbe {
@@ -58,16 +62,20 @@ final class BackupShelfActionsProbe {
         List<String> restores = new ArrayList<>();
         LinearLayout parent = new LinearLayout(activity);
         BackupShelfView view = new BackupShelfView(activity, parent, restores::add);
+        view.resume();
         view.refresh();
         activity.deliver();
 
         row(parent, "Valid.mmd").click();
         require(restores.equals(java.util.Arrays.asList("Valid.mmd")), "tap must keep restore route");
-        options(activity, row(parent, "Keep.mmd"), 2).choose(0);
+        AlertDialog valid = options(activity, row(parent, "Keep.mmd"), 3);
+        require(String.valueOf(R.string.snapshot_device_share).contentEquals(valid.items[1]),
+                "validated record is missing Share");
+        valid.choose(0);
         require(restores.equals(java.util.Arrays.asList("Valid.mmd", "Keep.mmd")),
                 "row action must keep restore route");
 
-        options(activity, row(parent, "Valid.mmd"), 2).choose(1);
+        options(activity, row(parent, "Valid.mmd"), 3).choose(2);
         AlertDialog canceled = activity.dialog;
         require(canceled.message.contains("Valid.mmd"), "confirmation must identify exact backup");
         canceled.cancel();
@@ -84,7 +92,7 @@ final class BackupShelfActionsProbe {
         require(java.util.Arrays.equals(keep, shelf.read("Keep.mmd").encode()), "sibling bytes changed");
         require(shelf.list().contains("Valid.mmd"), "first confirmation removed another file");
 
-        options(activity, row(parent, "Valid.mmd"), 2).choose(1);
+        options(activity, row(parent, "Valid.mmd"), 3).choose(2);
         AlertDialog stale = activity.dialog;
         shelf.remove(entry(shelf, "Valid.mmd"));
         save(shelf, "Valid", DesktopSnapshot.SETTINGS);
@@ -96,12 +104,138 @@ final class BackupShelfActionsProbe {
         require(java.util.Arrays.equals(keep, shelf.read("Keep.mmd").encode()), "neighbor changed");
         require(restores.size() == 2, "delete/cancel should never invoke Restore");
 
-        options(activity, row(parent, "Valid.mmd"), 2).choose(1);
+        options(activity, row(parent, "Valid.mmd"), 3).choose(2);
         activity.dialog.confirm();
         activity.deliver();
         activity.deliver();
         require(shelf.list().equals(java.util.Arrays.asList("Keep.mmd")),
                 "confirmation did not remove exactly the current selection");
-        System.out.println("tap/long press, cancel, corrupt, stale replacement and exact removal passed");
+        share();
+        boundedCache();
+        System.out.println("managed backup: restore, delete, share and cache controls passed");
+    }
+    private static void share() throws Exception {
+        Path root = Files.createDirectory(Paths.get("synthetic-share"));
+        Path cache = Files.createDirectory(root.resolve("cache"));
+        Activity activity = new Activity(root.toFile());
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        DesktopSnapshot contents = new DesktopSnapshot(DesktopSnapshot.WARM, true);
+        contents.add(new DesktopSnapshot.Spot("synthetic.test/Mock", 1, 2, 3));
+        shelf.save(new LocalBackupRequest("Share this", DesktopSnapshot.BOTH), contents);
+        save(shelf, "Leave this", DesktopSnapshot.SETTINGS);
+
+        ArrayDeque<Runnable> worker = new ArrayDeque<>();
+        LinearLayout parent = new LinearLayout(activity);
+        BackupShelfView view = new BackupShelfView(activity, parent,
+                item -> { throw new AssertionError("sharing must never open Restore"); }, worker::add);
+        view.resume();
+        view.refresh();
+        flush(activity, worker);
+
+        Button selected = row(parent, "Share this.mmd");
+        AlertDialog prompt = sharePrompt(activity, selected, worker);
+        require(prompt.message.contains("Share this.mmd"), "confirmation does not identify the file");
+        require(activity.last == null && !Files.exists(cache.resolve("backup-share")),
+                "chooser or copy before confirmation");
+        prompt.cancel();
+        require(activity.last == null && worker.isEmpty(), "cancel launched or staged a backup");
+
+        prompt = sharePrompt(activity, selected, worker);
+        prompt.confirm();
+        prompt.confirm();
+        require(worker.size() == 1, "double confirmation staged more than one copy");
+        flush(activity, worker);
+        Intent chooser = activity.last;
+        require(activity.launches == 1 && Intent.ACTION_CHOOSER.equals(chooser.action),
+                "did not launch exactly one Android chooser");
+        Intent send = chooser.target;
+        require(Intent.ACTION_SEND.equals(send.action) && send.mime.equals("application/octet-stream"),
+                "chooser didn't offer the backup document");
+        require(chooser.flags == Intent.FLAG_GRANT_READ_URI_PERMISSION
+                && send.flags == Intent.FLAG_GRANT_READ_URI_PERMISSION
+                && send.clip.uri == send.stream && chooser.clip.uri == send.stream,
+                "share must grant exact read access only");
+        Path offered = send.stream.file.toPath();
+        require(send.stream.authority.equals("org.mimikko.synthetic.backup_share")
+                && offered.startsWith(cache.resolve("backup-share"))
+                && offered.getFileName().toString().equals("Share this.mmd"),
+                "offered URI does not name a staged copy of the selected record");
+        byte[] first = shelf.read("Share this.mmd").encode();
+        require(Arrays.equals(Files.readAllBytes(offered), first),
+                "chooser received a different file");
+        require(shelf.list().size() == 2 && Arrays.equals(first, contents.encode()),
+                "source shelf changed on chooser launch");
+        // Android owns its chooser; app return does not mean a recipient accepted the file.
+        view.pause();
+        view.resume();
+        require(activity.launches == 1 && Files.exists(offered), "return launched again or removed a live copy");
+
+        AlertDialog stale = sharePrompt(activity, selected, worker);
+        shelf.remove(entry(shelf, "Share this.mmd"));
+        save(shelf, "Share this", DesktopSnapshot.SETTINGS);
+        stale.confirm();
+        flush(activity, worker); // Refusal, then a fresh list.
+        flush(activity, worker);
+        require(activity.launches == 1 && Arrays.equals(Files.readAllBytes(offered), first),
+                "replacement authorized by the old selection or overwrote old copy");
+
+        prompt = sharePrompt(activity, row(parent, "Share this.mmd"), worker);
+        prompt.confirm();
+        worker.remove().run(); // Work complete, but Activity stops before the ready callback.
+        view.pause();
+        activity.deliver();
+        worker.remove().run(); // Unoffered cache copy deleted.
+        view.resume();
+        require(activity.launches == 1 && slots(cache) == 1, "paused owner launched or kept a queued share");
+
+        prompt = sharePrompt(activity, row(parent, "Share this.mmd"), worker);
+        activity.unavailable = true;
+        prompt.confirm();
+        flush(activity, worker); // Chooser launch failure.
+        flush(activity, worker); // Refreshed list, then copy cleanup.
+        worker.remove().run();
+        require(activity.launches == 1 && slots(cache) == 1,
+                "failed chooser launch kept the unoffered copy or reported success");
+        require(shelf.read("Share this.mmd").sections == DesktopSnapshot.SETTINGS
+                && shelf.read("Leave this.mmd").sections == DesktopSnapshot.SETTINGS, "failure changed live data");
+    }
+
+    private static AlertDialog sharePrompt(Activity activity, Button selected, ArrayDeque<Runnable> worker)
+            throws Exception {
+        require(selected.longClick(), "share options did not open");
+        flush(activity, worker);
+        activity.dialog.choose(1);
+        return activity.dialog;
+    }
+
+    private static void flush(Activity activity, ArrayDeque<Runnable> worker) throws Exception {
+        worker.remove().run();
+        activity.deliver();
+    }
+
+    private static long slots(Path cache) throws IOException {
+        try (java.util.stream.Stream<Path> list = Files.list(cache.resolve("backup-share"))) {
+            return list.count();
+        }
+    }
+
+    private static void boundedCache() throws Exception {
+        Path root = Files.createDirectory(Paths.get("synthetic-cache"));
+        Path cache = Files.createDirectory(root.resolve("cache"));
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Keep", DesktopSnapshot.HOME);
+        LocalBackupShelf.Entry entry = entry(shelf, "Keep.mmd");
+        long now = 2_000_000_000_000L;
+        for (int i = 0; i < 16; i++) BackupShare.prepare(cache.toFile(), shelf, entry, now);
+        try {
+            BackupShare.prepare(cache.toFile(), shelf, entry, now);
+            throw new AssertionError("unbounded share copies");
+        } catch (IOException bounded) {
+            require(slots(cache) == 16, "recent copies should not be removed");
+        }
+        BackupShare.Copy later = BackupShare.prepare(cache.toFile(), shelf, entry, now + 86_400_001);
+        require(slots(cache) == 1 && shelf.list().size() == 1, "expired cleanup touched a managed record");
+        later.discard();
+        require(slots(cache) == 0, "discard left an unoffered copy");
     }
 }

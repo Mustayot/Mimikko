@@ -56,12 +56,19 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         worker.post(() -> open(request, key, start, duration));
     }
 
+    static boolean allows(SharedPreferences settings, ClassicPerformer.VoiceSource source) {
+        if (CompanionVoiceControls.muted(settings)) return false;
+        switch (source) {
+            case TOUCH: return CompanionVoiceControls.touchEnabled(settings);
+            case SHAKE: return CompanionVoiceControls.shakeEnabled(settings);
+            case BATTERY: return CompanionVoiceControls.systemNoticesEnabled(settings)
+                    && CompanionVoiceControls.batteryEnabled(settings);
+            default: return true;
+        }
+    }
+
     private boolean allowed(Request request) {
-        return current == request && request.window.getAsBoolean() && !CompanionVoiceControls.muted(settings)
-                && (request.source != ClassicPerformer.VoiceSource.TOUCH
-                        || CompanionVoiceControls.touchEnabled(settings))
-                && (request.source != ClassicPerformer.VoiceSource.SHAKE
-                        || CompanionVoiceControls.shakeEnabled(settings));
+        return current == request && request.window.getAsBoolean() && allows(settings, request.source);
     }
 
     private void open(Request request, String key, long start, int duration) {

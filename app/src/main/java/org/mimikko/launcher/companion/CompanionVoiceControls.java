@@ -12,12 +12,16 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private static final String MUTED = "muted";
     private static final String TOUCH_VOICE = "touch_voice";
     private static final String SHAKE_VOICE = "key_servant_gravity_notice";
+    private static final String BATTERY_VOICE = "key_servant_battery_notice";
+    private static final String NOTICES = "key_servant_notice";
+    private static final String SYSTEM_NOTICES = "key_servant_system_notice";
 
     private final SharedPreferences settings;
     private final CheckBox master;
     private final CheckBox touch;
     private final CheckBox shake;
-    private final BooleanSupplier showShake;
+    private final CheckBox battery;
+    private final BooleanSupplier showActivities;
     private final BooleanSupplier visibleOwner;
     private final Runnable onRefresh;
     private boolean observing;
@@ -38,18 +42,28 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         return settings.getBoolean(SHAKE_VOICE, true);
     }
 
+    static boolean systemNoticesEnabled(SharedPreferences settings) {
+        return settings.getBoolean(NOTICES, true) && settings.getBoolean(SYSTEM_NOTICES, true);
+    }
+
+    static boolean batteryEnabled(SharedPreferences settings) {
+        return settings.getBoolean(BATTERY_VOICE, true);
+    }
+
     public CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
-        this(settings, master, touch, null, () -> false, visibleOwner, onRefresh);
+        this(settings, master, touch, null, null, () -> false, visibleOwner, onRefresh);
     }
 
     CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
-            CheckBox shake, BooleanSupplier showShake, BooleanSupplier visibleOwner, Runnable onRefresh) {
+            CheckBox shake, CheckBox battery, BooleanSupplier showActivities,
+            BooleanSupplier visibleOwner, Runnable onRefresh) {
         this.settings = settings;
         this.master = master;
         this.touch = touch;
         this.shake = shake;
-        this.showShake = showShake;
+        this.battery = battery;
+        this.showActivities = showActivities;
         this.visibleOwner = visibleOwner;
         this.onRefresh = onRefresh;
         master.setOnClickListener(v -> {
@@ -67,16 +81,23 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
                 refresh();
             }
         });
-        if (shake != null) shake.setOnClickListener(v -> {
+        bindActivityVoice(shake, SHAKE_VOICE);
+        bindActivityVoice(battery, BATTERY_VOICE);
+        render();
+    }
+
+    private void bindActivityVoice(CheckBox control, String key) {
+        if (control == null) return;
+        control.setOnClickListener(v -> {
             if (!active()) return;
-            boolean requested = shake.isChecked();
-            if (showShake.getAsBoolean() && !muted(settings) && shakeEnabled(settings) != requested) {
-                settings.edit().putBoolean(SHAKE_VOICE, requested).apply();
+            boolean requested = control.isChecked();
+            if (showActivities.getAsBoolean() && !muted(settings)
+                    && settings.getBoolean(key, true) != requested) {
+                settings.edit().putBoolean(key, requested).apply();
             } else {
                 refresh();
             }
         });
-        render();
     }
 
     public void attach() {
@@ -98,7 +119,8 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
 
     @Override public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
         if (preferences == settings && (key == null || MUTED.equals(key) || TOUCH_VOICE.equals(key)
-                || SHAKE_VOICE.equals(key))) {
+                || SHAKE_VOICE.equals(key) || BATTERY_VOICE.equals(key)
+                || NOTICES.equals(key) || SYSTEM_NOTICES.equals(key))) {
             refresh();
         }
     }
@@ -114,11 +136,15 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         master.setChecked(!muted);
         touch.setChecked(touchEnabled(settings));
         touch.setEnabled(!muted);
-        if (shake != null) {
-            boolean shown = showShake.getAsBoolean();
-            shake.setVisibility(shown ? View.VISIBLE : View.GONE);
-            shake.setChecked(shakeEnabled(settings));
-            shake.setEnabled(shown && !muted);
-        }
+        boolean shown = showActivities.getAsBoolean();
+        renderActivityVoice(shake, SHAKE_VOICE, shown, muted);
+        renderActivityVoice(battery, BATTERY_VOICE, shown, muted);
+    }
+
+    private void renderActivityVoice(CheckBox control, String key, boolean shown, boolean muted) {
+        if (control == null) return;
+        control.setVisibility(shown ? View.VISIBLE : View.GONE);
+        control.setChecked(settings.getBoolean(key, true));
+        control.setEnabled(shown && !muted);
     }
 }

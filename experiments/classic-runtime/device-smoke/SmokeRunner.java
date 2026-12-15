@@ -197,8 +197,10 @@ public final class SmokeRunner extends Instrumentation {
         };
         performer = new ClassicPerformer(pack.actions, new ClassicActionTiming(Collections.emptyList()),
                 timer, () -> LocalTime.NOON, activity::hasWindowFocus,
-                () -> CompanionVoiceControls.muted(prefs),
-                () -> CompanionVoiceControls.touchEnabled(prefs), () -> false, surface, voice);
+                source -> !CompanionVoiceControls.muted(prefs)
+                        && (source == ClassicPerformer.VoiceSource.REGULAR
+                                || source == ClassicPerformer.VoiceSource.TOUCH && CompanionVoiceControls.touchEnabled(prefs)),
+                surface, voice);
         session = new ClassicSession(performer, timer, () -> {});
         performer.bind(session);
         surface.bind(new ClassicHomePlayback(performer));

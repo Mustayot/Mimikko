@@ -44,7 +44,7 @@ public final class ClassicReadiness {
         List<ClassicActionTiming.Band> schedule();
         default ClassicAppearance appearance() { return null; }
         default ClassicVoiceProfile voiceProfile() { return null; }
-        default boolean l3Shake() { return false; }
+        default boolean l3Activities() { return false; }
     }
 
     interface Loader {

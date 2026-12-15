@@ -27,15 +27,17 @@ public final class ClassicPerformerTest {
     private boolean muted;
     private boolean touch = true;
     private boolean shakeVoice = true;
+    private boolean powerVoice = true;
     private boolean failBody;
     private LocalTime local = LocalTime.NOON;
     private final ClassicPerformer performer = new ClassicPerformer(
             new ClassicActions(Arrays.asList(row("idle", 1), row("tap_face", 3),
-                    row("tap_face_day", 4), row("shake", 6), row("sleeping", 1), row("awake", 5),
+                    row("tap_face_day", 4), row("shake", 6), row("charging", 5), row("charged", 4), row("lowpower", 7),
+                    row("sleeping", 1), row("awake", 5),
                     row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
             new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
                     LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
-            clock, () -> local, () -> presentable, () -> muted, () -> touch, () -> shakeVoice, new Scene(), new Speech());
+            clock, () -> local, () -> presentable, this::allowsVoice, new Scene(), new Speech());
     private final ClassicSession session = new ClassicSession(performer, clock,
             () -> calls.add("detached"));
 
@@ -225,7 +227,7 @@ public final class ClassicPerformerTest {
                         row("flick_bell_morning", 7), row("sleeping_latenight", 1),
                         row("awake", 5)), "s", "zh", 1, "", new Random(1)),
                 new ClassicActionTiming(ClassicActionTiming.l3NamedActionBands()),
-                clock, () -> local, () -> presentable, () -> muted, () -> touch, () -> shakeVoice, new Scene(), new Speech());
+                clock, () -> local, () -> presentable, this::allowsVoice, new Scene(), new Speech());
         ClassicSession owner = new ClassicSession(original, clock, () -> {});
         original.bind(owner);
         owner.resume();
@@ -302,6 +304,43 @@ public final class ClassicPerformerTest {
         shakeVoice = false;
         assertTrue(performer.shake());
         expect("resume", "stop", "l-sleep_idle:10", "b-sleep_idle:2000:70:10");
+    }
+
+    @Test public void batteryEdgesUseTheirOwnSpeechGateAndNormalInterruptionRules() {
+        assertFalse(performer.power(ClassicPower.Action.CHARGING));
+        resumeVisible();
+        touch = false;
+        shakeVoice = false;
+        assertTrue(performer.power(ClassicPower.Action.CHARGING));
+        expect("resume", "stop", "charging:10:100", "l-charging:10", "b-charging:2000:70:10");
+        Runnable replaced = clock.task;
+        assertFalse(performer.power(ClassicPower.Action.CHARGED)); // Original priority/deadline.
+        powerVoice = false;
+        performer.voicePolicyChanged();
+        assertTrue(performer.power(ClassicPower.Action.LOW_POWER));
+        Runnable current = clock.task;
+        replaced.run();
+        assertSame(current, clock.task);
+        expect("stop", "stop", "l-lowpower:13", "b-lowpower:2000:70:13");
+        powerVoice = true;
+        screen.lost();
+        screen.present(displayed, () -> true);
+        expect("stop"); // Sound that was not admitted is not replayed.
+        session.pause();
+        assertFalse(performer.power(ClassicPower.Action.CHARGING));
+    }
+
+    @Test public void chargingAtNightDoesNotInventAnAwakeRequest() {
+        local = LocalTime.of(23, 30);
+        resumeVisible();
+        assertTrue(performer.power(ClassicPower.Action.CHARGING));
+        expect("resume", "stop", "sleep_idle:10:100", "l-sleep_idle:10", "b-sleep_idle:2000:70:10");
+    }
+
+    private boolean allowsVoice(ClassicPerformer.VoiceSource source) {
+        return !muted && (source != ClassicPerformer.VoiceSource.TOUCH || touch)
+                && (source != ClassicPerformer.VoiceSource.SHAKE || shakeVoice)
+                && (source != ClassicPerformer.VoiceSource.BATTERY || powerVoice);
     }
 
     private void resumeVisible() {

@@ -61,7 +61,7 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
-            List<ClassicActionTiming.Band> bands, boolean l3Shake) {
+            List<ClassicActionTiming.Band> bands, boolean l3Activities) {
         if (viewTimesModel.length != 16) throw new IllegalArgumentException("Missing transform");
         float[] matrix = viewTimesModel.clone();
         for (float value : matrix) {
@@ -71,7 +71,7 @@ final class ClassicGles implements ClassicSurface.Model {
         return new ClassicReadiness.Prepared() {
             @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
             @Override public ClassicVoiceProfile voiceProfile() { return pack.profile; }
-            @Override public boolean l3Shake() { return l3Shake; }
+            @Override public boolean l3Activities() { return l3Activities; }
 
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {

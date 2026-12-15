@@ -59,9 +59,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         CheckBox touchVoice = controls.findViewById(R.id.bird_touch_voice);
         CheckBox show = controls.findViewById(R.id.companion_show_character);
         CheckBox touch = controls.findViewById(R.id.companion_touch_character);
-        CheckBox shakeVoice = addShakeVoiceRow(touch);
-        voiceControls = new CompanionVoiceControls(settings, voice, touchVoice, shakeVoice,
-                this::showShakeVoice, () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
+        CheckBox shakeVoice = addActivityVoiceRow(touch, R.layout.classic_shake_voice);
+        CheckBox batteryVoice = addActivityVoiceRow(shakeVoice == null ? touch : shakeVoice,
+                R.layout.classic_battery_voice);
+        voiceControls = new CompanionVoiceControls(settings, voice, touchVoice, shakeVoice, batteryVoice,
+                this::showActivityVoice, () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
         show.setChecked(showCharacter());
         touch.setChecked(touchCharacter());
         show.setOnCheckedChangeListener((button, checked) -> {
@@ -99,18 +101,18 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.start();
     }
 
-    private CheckBox addShakeVoiceRow(CheckBox beside) {
+    private CheckBox addActivityVoiceRow(CheckBox beside, int layout) {
         if (!(beside.getParent() instanceof ViewGroup)) return null;
         ViewGroup parent = (ViewGroup) beside.getParent();
         CheckBox row = (CheckBox) launcher.getLayoutInflater()
-                .inflate(R.layout.classic_shake_voice, parent, false);
+                .inflate(layout, parent, false);
         parent.addView(row, parent.indexOfChild(beside) + 1);
         return row;
     }
 
-    private boolean showShakeVoice() {
+    private boolean showActivityVoice() {
         return classic != null && classic.snapshot == ClassicReadiness.current()
-                && !classic.playback.session.closed() && classic.playback.usesL3Shake();
+                && !classic.playback.session.closed() && classic.playback.usesL3Activities();
     }
 
     boolean isMuted() { return CompanionVoiceControls.muted(settings); }
@@ -364,7 +366,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     || !surface.pack().profile.equals(prepared.voiceProfile()))) {
                 throw new IllegalArgumentException("Classic surface pack does not match selection");
             }
-            owner.playback = ClassicHomePlayback.create(this, surface, prepared.schedule(), prepared.l3Shake(),
+            owner.playback = ClassicHomePlayback.create(this, surface, prepared.schedule(), prepared.l3Activities(),
                     live -> presented(owner, live), () -> post(() -> failAttachment(owner)));
             consumed = true;
             View view = owner.view();

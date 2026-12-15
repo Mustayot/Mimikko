@@ -1,0 +1,232 @@
+import java.util.ArrayList;
+import java.util.List;
+
+class DrawerDragSourceProbe {
+    static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
+    static final class ItemInfo {}
+    interface DragSource {}
+    static final class DropTarget {
+        static final class DragObject {
+            DragSource dragSource;
+            ItemInfo dragInfo;
+        }
+    }
+    static final class DragOptions {
+        interface PreDragCondition {
+            void onPreDragEnd(DropTarget.DragObject drag, boolean started);
+        }
+        PreDragCondition preDragCondition;
+    }
+    static class Animation {
+        void setDuration(long duration) {}
+        void setFillAfter(boolean fillAfter) {}
+    }
+    static final class AlphaAnimation extends Animation {
+        AlphaAnimation(float from, float to) {
+            expect(from == 0 && to == 0, "an owned mask should hide drawing");
+        }
+    }
+    static class View {
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        ItemInfo tag;
+        int visibility = VISIBLE;
+        boolean attached = true;
+        Animation animation;
+        List<OnAttachStateChangeListener> listeners = new ArrayList<>();
+        Object getTag() { return tag; }
+        int getVisibility() { return visibility; }
+        void setVisibility(int v) { visibility = v; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return attached && visibility == VISIBLE; }
+        boolean painted() { return isShown() && !(animation instanceof AlphaAnimation); }
+        void startAnimation(Animation value) { animation = value; }
+        Animation getAnimation() { return animation; }
+        void clearAnimation() { animation = null; }
+        void invalidate() {}
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { listeners.add(l); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) { listeners.remove(l); }
+        void detach() {
+            attached = false;
+            for (var l : new ArrayList<>(listeners)) l.onViewDetachedFromWindow(this);
+        }
+    }
+    static final class BubbleTextView extends View {
+        // Pinned applyFromApplicationInfo updates its tag and paint, not View visibility.
+        void applyFromApplicationInfo(AppInfo info) { tag = info.item; }
+    }
+    static final class AppInfo {
+        final ItemInfo item = new ItemInfo();
+    }
+    static final class AdapterItem {
+        final AppInfo appInfo;
+        AdapterItem(AppInfo item) { this.appInfo = item; }
+    }
+    static final class Apps {
+        final ArrayList<AdapterItem> items = new ArrayList<>();
+        List<AdapterItem> getAdapterItems() { return items; }
+    }
+    static final class ViewHolder {
+        final View itemView;
+        ViewHolder(View v) { itemView = v; }
+    }
+    static final class AllAppsGridAdapter {
+        final Launcher mLauncher;
+        final Apps mApps = new Apps();
+        AllAppsGridAdapter(Launcher home) { mLauncher = home; }
+        void bindIcon(ViewHolder holder, AppInfo next) {
+            mApps.items.clear();
+            mApps.items.add(new AdapterItem(next));
+            int position = 0;
+$BIND
+        }
+    }
+    static final class DragController {
+        interface DragListener {
+            void onDragStart(DropTarget.DragObject d, DragOptions options);
+            void onDragEnd();
+        }
+        final List<DragListener> mListeners = new ArrayList<>();
+        DragOptions mOptions;
+        DropTarget.DragObject mDragObject;
+        boolean mIsInPreDrag, active;
+        void addDragListener(DragListener l) { mListeners.add(l); }
+        void removeDragListener(DragListener l) { mListeners.remove(l); }
+        boolean isDragging() { return active; }
+        void begin(DragSource source, ItemInfo data, DragOptions options, boolean pending) {
+            active = true;
+            mOptions = options;
+            mIsInPreDrag = pending;
+            mDragObject = new DropTarget.DragObject();
+            mDragObject.dragSource = source;
+            mDragObject.dragInfo = data;
+            if (!pending) callOnDragStart();
+        }
+        void finish() { active = false; callOnDragEnd(); }
+$START
+$END
+    }
+    static final class DragPreviewProvider { DragPreviewProvider(View v) {} }
+    static final class Workspace {
+        final Launcher home;
+        boolean pending, fail, switching;
+        int starts;
+        Workspace(Launcher home) { this.home = home; }
+        boolean isSwitchingState() { return switching; }
+        void beginDragShared(View v, DragSource source, ItemInfo info,
+                DragPreviewProvider preview, DragOptions options) {
+            if (fail) return;
+            starts++;
+            home.drag.begin(source, info, options, pending);
+        }
+$WORKSPACE
+    }
+    static final class Launcher {
+        final DragController drag = new DragController();
+        final Workspace workspace = new Workspace(this);
+        final AllAppsContainerView apps = new AllAppsContainerView(this);
+        final AllAppsGridAdapter adapter = new AllAppsGridAdapter(this);
+        boolean drawer = true, allowed = true;
+        boolean isAppsViewVisible() { return drawer; }
+        boolean isDraggingEnabled() { return allowed; }
+        Workspace getWorkspace() { return workspace; }
+        DragController getDragController() { return drag; }
+        AllAppsContainerView getAppsView() { return apps; }
+    }
+    static final class AllAppsContainerView implements DragSource {
+        final Launcher mLauncher;
+        AllAppsContainerView(Launcher home) { mLauncher = home; }
+$LONG
+$OWNER
+    }
+
+    static void expect(boolean condition, String detail) {
+        if (!condition) throw new AssertionError(detail);
+    }
+    static BubbleTextView tile(Launcher home, AppInfo data) {
+        BubbleTextView icon = new BubbleTextView();
+        home.adapter.bindIcon(new ViewHolder(icon), data);
+        return icon;
+    }
+
+    public static void main(String[] unused) {
+        Launcher home = new Launcher();
+        BubbleTextView icon = tile(home, new AppInfo());
+        home.apps.onLongClick(icon);
+        expect(home.drag.active && !icon.painted(), "actual drag needs one visible preview, not source + preview");
+        DragController.DragListener retiredListener = home.drag.mListeners.get(0);
+        AppInfo replacement = new AppInfo();
+        home.adapter.bindIcon(new ViewHolder(icon), replacement);
+        expect(icon.getTag() == replacement.item && icon.painted(),
+                "recycled icon remains hidden after pinned native binding");
+        icon.setVisibility(GONE);
+        home.drag.finish();
+        expect(icon.getVisibility() == GONE && home.drag.mListeners.isEmpty(),
+                "old termination rewrote a new tile or retained a callback");
+
+        BubbleTextView cancel = tile(home, new AppInfo());
+        home.apps.onLongClick(cancel);
+        expect(!cancel.painted(), "normal drag source visible");
+        retiredListener.onDragStart(home.drag.mDragObject, home.drag.mOptions);
+        retiredListener.onDragEnd();
+        expect(!cancel.painted() && home.drag.mListeners.size() == 1,
+                "retired callbacks released a newer drag");
+        home.drag.callOnDragEnd();
+        expect(!cancel.painted(), "deferred predecessor end cleared a still-active drag");
+        home.drag.finish();
+        expect(cancel.painted() && home.drag.mListeners.isEmpty(), "cancel did not restore ordinary source");
+
+        BubbleTextView failed = tile(home, new AppInfo());
+        home.workspace.fail = true;
+        home.apps.onLongClick(failed);
+        expect(failed.painted() && home.drag.mListeners.isEmpty(), "no-start left a listener for a foreign drag");
+        home.workspace.fail = false;
+        failed.tag = null;
+        home.apps.onLongClick(failed);
+        expect(failed.painted() && home.drag.mListeners.isEmpty(), "invalid source entered native drag");
+        home.drag.begin(new DragSource() {}, new ItemInfo(), new DragOptions(), false);
+        expect(failed.painted(), "unrelated drag took a stale drawer source");
+        home.drag.finish();
+
+        BubbleTextView pending = tile(home, new AppInfo());
+        home.workspace.pending = true;
+        home.apps.onLongClick(pending);
+        expect(pending.painted(), "a pre-drag prematurely hid its source");
+        home.drag.finish();
+        expect(pending.painted() && home.drag.mListeners.isEmpty(), "pre-drag cancel lost the source");
+        home.apps.onLongClick(pending);
+        home.drag.callOnDragStart();
+        expect(!pending.painted(), "real start after pre-drag did not acquire");
+        Animation other = new Animation();
+        pending.startAnimation(other);
+        pending.detach();
+        home.drag.finish();
+        expect(pending.getAnimation() == other && home.drag.mListeners.isEmpty(),
+                "drawer teardown cleared a rival animation");
+        BubbleTextView alien = tile(home, new AppInfo());
+        home.apps.onLongClick(alien);
+        home.drag.mDragObject.dragSource = new DragSource() {};
+        home.drag.mDragObject.dragInfo = new ItemInfo();
+        home.drag.callOnDragStart();
+        expect(alien.painted() && home.drag.mListeners.isEmpty(),
+                "different source used the drawer's pending lease");
+        home.drag.finish();
+        home.workspace.pending = false;
+
+        BubbleTextView stale = tile(home, new AppInfo());
+        home.drawer = false;
+        home.apps.onLongClick(stale);
+        expect(!home.drag.active && stale.painted(), "off-drawer source admitted");
+        home.drawer = true;
+        home.workspace.switching = true;
+        home.apps.onLongClick(stale);
+        expect(!home.drag.active && stale.painted(), "transition source admitted");
+        home.workspace.switching = false;
+        home.allowed = false;
+        home.apps.onLongClick(stale);
+        expect(!home.drag.active && stale.painted(), "disallowed drag admitted");
+        System.out.println("Pinned drawer start/pre-drag/end, native recycled bind, failed start and rivalry PASS");
+    }
+}

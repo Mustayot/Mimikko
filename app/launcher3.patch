@@ -3161,30 +3161,33 @@ index 29dd95c..7c271ca 100644
 @@ -56,0 +60 @@ public class OverviewAccessibilityDelegate extends AccessibilityDelegate {
 +        if (action == R.string.home_menu_open) return launcher.openHomeMenu();
 diff --git a/src/com/android/launcher3/allapps/AllAppsContainerView.java b/src/com/android/launcher3/allapps/AllAppsContainerView.java
-index 4eba5c6..0dec849 100644
+index 4eba5c6..aab6f5e 100644
 --- a/src/com/android/launcher3/allapps/AllAppsContainerView.java
 +++ b/src/com/android/launcher3/allapps/AllAppsContainerView.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
 @@ -23,0 +25 @@ import android.support.v7.widget.LinearLayoutManager;
 +import android.support.v7.widget.RecyclerView;
-@@ -55,0 +58,2 @@ import com.android.launcher3.util.PackageUserKey;
+@@ -29,0 +32 @@ import android.view.View;
++import android.view.animation.AlphaAnimation;
+@@ -55,0 +59,2 @@ import com.android.launcher3.util.PackageUserKey;
 +import java.util.ArrayList;
 +import java.util.HashSet;
-@@ -72,0 +77,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -72,0 +78,3 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    private DrawerSectionRail mSectionRail;
++    private DrawerDragOrigin mDrawerDragOrigin;
 +    private final Runnable mRefreshSections = this::refreshSections;
-@@ -128,0 +135 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -128,0 +137 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSearchUiManager.refreshSearchResult();
-@@ -167,0 +175,3 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -167,0 +177,3 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        if (mSectionRail.isShown() &&
 +                mLauncher.getDragLayer().isEventOverView(mSectionRail, ev)) return false;
 +
-@@ -174 +184,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -174 +186,2 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        if (mAppsRecyclerView.getScrollBar().shouldBlockIntercept(point[0], point[1])) {
 +        if (mAppsRecyclerView.getScrollBar().isShown()
 +                && mAppsRecyclerView.getScrollBar().shouldBlockIntercept(point[0], point[1])) {
-@@ -225,0 +237,15 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -225,0 +239,15 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSectionRail = findViewById(R.id.drawer_section_rail);
 +        ClassicDrawerSearchChrome.bind(findViewById(R.id.search_container_all_apps));
 +        mSectionRail.bind(this::jumpToSection);
@@ -3200,7 +3203,7 @@ index 4eba5c6..0dec849 100644
 +                highlightVisibleSections();
 +            }
 +        });
-@@ -236,0 +263,44 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -236,0 +265,44 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    public void refreshDrawerBatchRows() {
 +        // Refresh the actual recycled cells, not a second catalog or selection list.
 +        for (int i = 0; i < mAppsRecyclerView.getChildCount(); i++) {
@@ -3245,7 +3248,7 @@ index 4eba5c6..0dec849 100644
 +        if (mNumAppsPerRow != DrawerLayoutSettings.columns(getContext())) requestLayout();
 +    }
 +
-@@ -245,0 +316,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -245,0 +318,17 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +    @Override
 +    protected boolean containsContentTouch(float x, float y) {
 +        // Recycler, search and rail are siblings. Use the content-relative bounds for all three.
@@ -3263,7 +3266,7 @@ index 4eba5c6..0dec849 100644
 +        return x >= left && x < left + child.getWidth() && y >= top && y < top + child.getHeight();
 +    }
 +
-@@ -249,7 +336,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -249,7 +338,5 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 -        // Update the number of items in the grid before we measure the view
 -        grid.updateAppsViewNumCols();
 -
@@ -3276,8 +3279,106 @@ index 4eba5c6..0dec849 100644
 +        grid.allAppsNumCols = grid.allAppsNumPredictiveCols = columns;
 +        if (mNumAppsPerRow != columns || mNumPredictedAppsPerRow != columns) {
 +            mNumAppsPerRow = mNumPredictedAppsPerRow = columns;
-@@ -337,0 +423 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+@@ -279,6 +366,48 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+-        // Start the drag
+-        final DragController dragController = mLauncher.getDragController();
+-        dragController.addDragListener(new DragController.DragListener() {
+-            @Override
+-            public void onDragStart(DropTarget.DragObject dragObject, DragOptions options) {
+-                v.setVisibility(INVISIBLE);
++        Object tag = v.getTag();
++        if (!(tag instanceof ItemInfo) || !v.isAttachedToWindow() || !v.isShown()) return false;
++
++        if (mDrawerDragOrigin != null) mDrawerDragOrigin.retire();
++        DragController controller = mLauncher.getDragController();
++        DragOptions options = new DragOptions();
++        DrawerDragOrigin origin = new DrawerDragOrigin(v, (ItemInfo) tag, controller, options);
++        mDrawerDragOrigin = origin;
++        v.addOnAttachStateChangeListener(origin);
++        controller.addDragListener(origin);
++        boolean handedOff = false;
++        try {
++            mLauncher.getWorkspace().beginDragShared(v, this, options);
++            handedOff = controller.isDragging();
++        } finally {
++            if (!handedOff) origin.retire();
++        }
++        return false;
++    }
++
++    void onDrawerIconWillBind(View icon) {
++        // RecyclerView can bind a different app to the same attached source view.
++        if (mDrawerDragOrigin != null && mDrawerDragOrigin.icon == icon) {
++            mDrawerDragOrigin.retire();
++        }
++    }
++
++    private final class DrawerDragOrigin implements DragController.DragListener,
++            View.OnAttachStateChangeListener {
++        private final View icon;
++        private final ItemInfo item;
++        private final DragController controller;
++        private final DragOptions options;
++        private AlphaAnimation mask;
++
++        DrawerDragOrigin(View icon, ItemInfo item, DragController controller, DragOptions options) {
++            this.icon = icon;
++            this.item = item;
++            this.controller = controller;
++            this.options = options;
++        }
++
++        @Override public void onDragStart(DropTarget.DragObject drag, DragOptions started) {
++            if (mDrawerDragOrigin != this) return;
++            if (started != options || drag.dragSource != AllAppsContainerView.this
++                    || drag.dragInfo != item || icon.getTag() != item || !icon.isAttachedToWindow()) {
++                retire();
++                return;
+@@ -285,0 +415,7 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
++            // Own only the draw mask, not visibility or another animation used by the popup.
++            if (icon.getAnimation() != null) return;
++            mask = new AlphaAnimation(0f, 0f);
++            mask.setDuration(0);
++            mask.setFillAfter(true);
++            icon.startAnimation(mask);
++        }
+@@ -287,4 +423,18 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+-            @Override
+-            public void onDragEnd() {
+-                v.setVisibility(VISIBLE);
+-                dragController.removeDragListener(this);
++        @Override public void onDragEnd() {
++            if (!controller.isDragging()) retire();
++        }
++
++        @Override public void onViewAttachedToWindow(View view) {}
++
++        @Override public void onViewDetachedFromWindow(View view) {
++            retire();
++        }
++
++        void retire() {
++            if (mDrawerDragOrigin != this) return;
++            mDrawerDragOrigin = null;
++            controller.removeDragListener(this);
++            icon.removeOnAttachStateChangeListener(this);
++            if (mask != null && icon.getAnimation() == mask) {
++                icon.clearAnimation();
++                icon.invalidate();
+@@ -292,3 +442 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
+-        });
+-        mLauncher.getWorkspace().beginDragShared(v, this, new DragOptions());
+-        return false;
++        }
+@@ -337,0 +486 @@ public class AllAppsContainerView extends BaseContainerView implements DragSourc
 +        mSectionRail.setPadding(0, 0, 0, insets.bottom);
+diff --git a/src/com/android/launcher3/allapps/AllAppsGridAdapter.java b/src/com/android/launcher3/allapps/AllAppsGridAdapter.java
+index 1f60fcc..52b11d1 100644
+--- a/src/com/android/launcher3/allapps/AllAppsGridAdapter.java
++++ b/src/com/android/launcher3/allapps/AllAppsGridAdapter.java
+@@ -338,0 +339,2 @@ public class AllAppsGridAdapter extends RecyclerView.Adapter<AllAppsGridAdapter.
++                AllAppsContainerView drawer = mLauncher.getAppsView();
++                if (drawer != null) drawer.onDrawerIconWillBind(icon);
 diff --git a/src/com/android/launcher3/allapps/AllAppsTransitionController.java b/src/com/android/launcher3/allapps/AllAppsTransitionController.java
 index 743b16e..1a21c83 100644
 --- a/src/com/android/launcher3/allapps/AllAppsTransitionController.java

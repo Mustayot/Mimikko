@@ -97,7 +97,8 @@ class AVD:
 
 
 class CharacterAVD(AVD):
-    def __init__(self, ignore_touch=False, reset_settings=False):
+    def __init__(self, ignore_touch=False, reset_settings=False, still_drawn=None,
+                 linger_guide=False, wrong_service=False):
         super().__init__()
         self.show = True
         self.touch = True
@@ -105,35 +106,46 @@ class CharacterAVD(AVD):
         self.cold = 0
         self.ignore_touch = ignore_touch
         self.reset_settings = reset_settings
+        self.still_drawn = still_drawn
+        self.linger_guide = linger_guide
+        self.wrong_service = wrong_service
+        self.blank = frame()
+        self.hidden_samples = []
 
     def act(self, package, action):
         if action == ["cold"]:
             self.cold += 1
-        if self.cold < 2:
-            super().act(package, action)
-        else:
-            assert package == fixture.PACKAGE
-            self.events.append(action[0])
-            self.screen = "home"
-            if self.reset_settings:
-                self.show = self.touch = True
+        # Starting the activity does not prove entry to Home, including the second cold start.
+        super().act(package, action)
+        if self.cold == 2 and self.reset_settings:
+            self.show = self.touch = True
 
     def ui(self):
         if self.screen == "services":
-            settings = [control("companion_show_character", 850, checkable="true",
+            switch = {"checkable": "true", "class": "android.widget.CheckBox"}
+            settings = [control("companion_show_character", 850, **switch,
                                 checked=str(self.show).lower()),
-                        control("companion_touch_character", 1000, checkable="true",
+                        control("companion_touch_character", 1000, **switch,
                                 checked=str(self.touch).lower())]
             return xml(control("service_fixture_toggle", 100), *settings)
         if self.screen == "home":
+            workspace = {"resource-id": fixture.PACKAGE + ":id/workspace", "enabled": "true",
+                         "bounds": FIGURE["bounds"]}
             if not self.show:
-                return xml()
-            return xml({**FIGURE, "clickable": str(self.touch).lower(),
-                        "content-desc": FIGURE["content-desc"] + f" · {self.taps} touches"})
+                return xml(workspace)
+            return xml(workspace, {**FIGURE, "clickable": str(self.touch).lower(),
+                                  "content-desc": FIGURE["content-desc"] + f" · {self.taps} touches"})
         return super().ui()
 
     def shell(self, *command):
-        if command[:2] == ("input", "swipe") and self.screen == "services":
+        if (self.wrong_service and self.cold == 1 and self.screen == "home"
+                and command[:2] == ("input", "swipe")):
+            # Same package and a stable XML dump, but never the target service page.
+            return
+        if (self.linger_guide and self.cold == 2 and self.screen == "guide"
+                and command[:2] == ("input", "tap")):
+            self.events.append("offline-home-blocked")
+        elif command[:2] == ("input", "swipe") and self.screen == "services":
             if command[2] == command[4]:
                 assert command[3] != command[5]
             else:
@@ -151,7 +163,12 @@ class CharacterAVD(AVD):
             super().shell(*command)
 
     def run(self, *args):
-        assert self.show
+        if not self.show:
+            assert self.screen == "home" and args == ("exec-out", "screencap", "-p")
+            self.hidden_samples.append(self.cold)
+            if self.still_drawn == self.cold:
+                return self.teal if self.cold == 1 else self.plum
+            return self.blank
         return super().run(*args)
 
 
@@ -160,18 +177,67 @@ class FixtureControls(unittest.TestCase):
         avd = CharacterAVD()
         fixture.Journey(avd).replay()
         self.assertEqual((avd.cold, avd.taps, avd.show, avd.touch), (2, 1, True, True))
+        self.assertEqual(avd.events.count("offline-home"), 3)
+        self.assertEqual(avd.hidden_samples, [1, 1, 2, 2])
 
     def test_character_rejects_visual_only_touch_setting(self):
         journey = fixture.Journey(CharacterAVD(ignore_touch=True))
-        with self.assertRaisesRegex(ValueError, "still reacts"):
+        with self.assertRaisesRegex(fixture.FixtureAssertion, "still reacts"):
             journey.replay()
-        self.assertEqual(journey.stage, "character-disable-touch")
+        self.assertEqual(journey.stage, "character-disable-touch-fixture-inert")
 
     def test_character_rejects_show_reset_on_cold_reopen(self):
         journey = fixture.Journey(CharacterAVD(reset_settings=True))
-        with self.assertRaisesRegex(ValueError, "reappeared after cold"):
+        with self.assertRaisesRegex(fixture.FixtureAssertion, "node or pixels"):
             journey.replay()
-        self.assertEqual(journey.stage, "character-hide-and-cold-reopen")
+        self.assertEqual(journey.stage, "character-hide-cold-still-rendered")
+
+    def test_character_rejects_hidden_node_but_drawn_pixels_before_or_after_cold(self):
+        for cold, stage in [(1, "warm"), (2, "cold")]:
+            with self.subTest(stage=stage):
+                journey = fixture.Journey(CharacterAVD(still_drawn=cold))
+                with self.assertRaisesRegex(fixture.FixtureAssertion, "node or pixels"):
+                    journey.replay()
+                self.assertEqual(journey.stage, "character-hide-" + stage + "-still-rendered")
+
+    def test_character_never_treats_guide_as_hidden_workspace(self):
+        avd = CharacterAVD(linger_guide=True)
+        journey = fixture.Journey(avd)
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-hide-cold-home")
+        self.assertEqual(avd.hidden_samples, [1, 1])
+
+    def test_character_never_scrolls_unproven_service_page(self):
+        journey = fixture.Journey(CharacterAVD(wrong_service=True))
+        with self.assertRaises(fixture.FixtureBoundaryError):
+            journey.replay()
+        self.assertEqual(journey.stage, "character-disable-touch-service-ready")
+
+    def test_ui_observation_reports_only_fixed_failed_operation(self):
+        class FailedDevice(fixture.FixtureAVD):
+            def __init__(self, phase):
+                self.phase = phase
+
+            def shell(self, verb, *_):
+                if self.phase == {"uiautomator": "uiautomator-dump",
+                                  "rm": "uiautomator-cleanup"}[verb]:
+                    raise OSError("do not expose raw transport output")
+
+            def run(self, *_):
+                if self.phase == "uiautomator-pull":
+                    raise OSError("do not expose raw transport output")
+                if self.phase == "uiautomator-xml":
+                    return b"not XML"
+                owner = "org.example.other" if self.phase == "target-foreground" else fixture.PACKAGE
+                return f'<hierarchy rotation="0"><node package="{owner}" /></hierarchy>'.encode()
+
+        for phase in ("uiautomator-dump", "uiautomator-pull", "uiautomator-xml",
+                      "uiautomator-cleanup", "target-foreground"):
+            with self.subTest(phase=phase), self.assertRaises(fixture.FixtureObservationBlocked) as error:
+                FailedDevice(phase).ui()
+            self.assertEqual(error.exception.phase, phase)
+            self.assertEqual(str(error.exception), phase)
 
     def test_requires_render_before_after_return_and_after_cold(self):
         avd = AVD()

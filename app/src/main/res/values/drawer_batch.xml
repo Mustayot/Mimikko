@@ -2,7 +2,9 @@
 <resources>
     <item type="id" name="drawer_batch_action" />
     <string name="drawer_batch_add">Add apps</string>
-    <string name="drawer_batch_capacity">Add apps (%1$d free spaces)</string>
-    <string name="drawer_batch_entry">%1$s\n%2$s</string>
+    <plurals name="drawer_batch_remaining">
+        <item quantity="one">%d space left</item>
+        <item quantity="other">%d spaces left</item>
+    </plurals>
     <string name="drawer_batch_unavailable">Apps could not be added to this page. Check available space.</string>
 </resources>

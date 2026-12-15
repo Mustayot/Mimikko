@@ -16,6 +16,17 @@ Follow [ADR 0012](docs/decisions/0012-source-recovery-first.md) and the [recover
 
 Require 1:1 user-visible restoration of official classic 2.7.6. Use the [reference ledger](docs/research/classic-reference.md) before defining behavior. Keep v19, fixtures and implementation choices separate. Missing official observations block acceptance, not implementation. Use authorized static evidence for reversible PROVISIONAL work, record the source and unresolved cases, test the behavior and replace provisional choices when paired observations arrive. Do not expand substitute content as product work, infer defaults from the candidate, or pass a gap without a scoped maintainer decision. Evaluate changes against the product vision; avoid narrowing the feature scope to fit the current implementation. Preserve core operation without original services or AI. For a changed journey, update [feature coverage](docs/research/recovery-status.md#feature-coverage) with its ledger keys, owner, reference defaults, gaps and [runtime evidence](docs/development/build-and-test.md#product-runtime-evidence). Do not copy v19 workarounds or require a vendor service merely because the archive contains them.
 
+## Product-first batch recovery — controlling execution mode
+
+The current milestone is one installable, everyday-usable application substantially indistinguishable from official classic 2.7.6, not a collection of independently polished slices. Final 1:1 acceptance remains unchanged. A fixture-only launcher, absent original companion or disconnected screens is not this milestone.
+
+- Maintain three continuing workstreams: first-run/navigation/settings and remaining journeys; original character/runtime/assets/motion/voice; desktop/drawer/widgets/gestures. Coordinate overlapping changes through one integrator. Reuse existing branches, original code and resources; pursue large connected recovery batches.
+- Use workstream branch commits for recoverable checkpoints, not a new PR for each control, screen, fix or commit. Do not require full CI, independent review or maintainer approval at each checkpoint. Continue independent work while existing PRs, reference observations or validation are pending. Use targeted local build and smoke checks at meaningful integration points.
+- Consolidate existing work into a broad integration candidate; track non-blocking defects for batch repair rather than halting development. Prioritize real original companion, complete user journeys and an installable APK over isolated polish. Fix crashes, data loss and core journey blockers promptly; do not stop unrelated work.
+- Request one combined review and run full applicable CI at the broad integrated milestone, then repeat for consolidated repair batches. Merge to main only after applicable checks, combined review and maintainer authorization; the integration branch may contain explicitly marked WIP. Final device and paired-reference acceptance remains under #18/#7. Report missing evidence as NOT_RUN, not PASS. Do not weaken tests or misstate fidelity.
+
+This mode supersedes conflicting per-slice sequencing rules and older issue work-order language. It does not alter baseline protection, sensitive-data or tracking boundaries, or final product scope.
+
 ## 3. Repository ownership
 
 - `archived/decoded/`, `baseline/`, `upstream/` and `dependencies/framework/`: preserved legacy reference and inputs.
@@ -38,7 +49,7 @@ See [ADR 0007](docs/decisions/0007-reconstruction-work-layout.md) and [ADR 0009]
 
 Use the [build and test matrix](docs/development/build-and-test.md). Prefer targeted checks backed by a combined-tree review. Run the baseline comparison when changing build inputs or packaging. For new source, compile and test the affected behavior, and record whether device testing occurred. A skipped or unavailable check is not a pass.
 
-For every changed interaction, identify which [classic replay](docs/development/classic-replay.md) checkpoints cover it and list uncovered states in the PR. Keep observed expectations tied to the pinned official sample. Never regenerate them from the current implementation. Preserve existing assertions and add negative controls when changing the comparator. A first-run smoke run cannot qualify other journeys.
+At the integrated milestone, for every changed interaction, identify which [classic replay](docs/development/classic-replay.md) checkpoints cover it and list uncovered states in the PR. Keep observed expectations tied to the pinned official sample. Never regenerate them from the current implementation. Preserve existing assertions and add negative controls when changing the comparator. A first-run smoke run cannot qualify other journeys.
 
 ## 6. Evidence and documentation
 
@@ -68,7 +79,7 @@ The reference contains Windows reserved-name adaptations; resolve class identity
 
 ## 12. Reporting
 
-Report actual commands, exits, meaningful results, skipped checks and unresolved blockers. Preserve historical evidence without presenting it as fresh. Open a PR for review, and do not merge without maintainer authorization.
+Report actual commands, exits, meaningful results, skipped checks and unresolved blockers. Preserve historical evidence without presenting it as fresh. Open or update a broad milestone PR for combined review, not a checkpoint PR; do not merge without maintainer authorization.
 
 ## Sources
 

@@ -7,6 +7,16 @@ evidenced, or that reads before it can be verified, is worse than no document.
 This standard is normative for `docs/**`, the root policy files, `data/**/README.md`
 and the comment blocks in `tools/` and `tests/`.
 
+The root project landing pages, `README.md` and `README.zh-CN.md`, are a
+deliberate presentation exception, not engineering documents. They may use
+English or Simplified Chinese, first-person narrative, literary quotations,
+HTML alignment and headings, version badges and a closing navigation footer
+instead of a Sources section. Each must still have exactly one H1 (Markdown
+or HTML), valid UTF-8 without BOM, LF line endings, a final newline and
+resolvable local Markdown and HTML links. Both remain subject to repository
+hygiene and material-tracking rules. This exception does not extend to other
+README files or engineering documentation.
+
 ## 1. Language
 
 English is authoritative for active engineering prose, issues, PRs, commits, code comments and handoffs. Direct maintainer communication may use their preferred language.

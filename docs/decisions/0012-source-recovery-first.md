@@ -21,9 +21,13 @@ The controlling [local-first workflow](../development/third-party-material.md#1-
 5. Use a narrow mixed-source/bytecode or runtime bridge when evidence supports it, subject to ADR 0011 resource reconciliation and applicable material permissions. A larger architectural change is permitted if measured compatibility, fidelity or maintenance benefits justify it. Preserve the baseline and existing useful work; no automatic rollback or parallel competing launcher.
 6. Deliver coherent working product batches following the priorities and dependencies in #7. Independent unblocked work need not wait for #40 or any other open acceptance row. Use L1 official observations/static inputs first; use v19 static leads provisionally with explicit version and retest records. Missing device/reference evidence blocks the affected final acceptance, not supported reversible implementation. Use the [standing local-use rule](../development/third-party-material.md#1-public-reference-access-and-material-rights). Scope any unavailable input or actual rights restriction to the work that depends on it.
 
+## Product-first execution clarification (2026-12-15)
+
+The [controlling batch mode](../../AGENTS.md#product-first-batch-recovery--controlling-execution-mode) supersedes per-slice review and full-validation cadence. Recover and integrate large connected groups first; maintain branch checkpoints and targeted local checks; use full CI, independent review and paired device validation at broad integrated milestones. Evidence and final 1:1 acceptance remain unchanged.
+
 ## Verification and promotion
 
-For #40, recover at least one original class or method where feasible and restore one missing/decompiler-failed behavior from its bytecode where the evidence supports it. Record the descriptor/signature, original version, relevant branch/resource references, repair method, build/test result and unresolved differences. Use this actual product slice to evaluate recovery cost and fidelity; do not stop at a route report. Compare original and candidate runtime when available. Compile and test each integration, including negative branches, and preserve the #31 ledger and #18 final acceptance gates. A successful build, fixture or mapping count is not parity.
+For #40, recover at least one original class or method where feasible and restore one missing/decompiler-failed behavior from its bytecode where the evidence supports it. Record the descriptor/signature, original version, relevant branch/resource references, repair method, build/test result and unresolved differences. Use this actual product slice to evaluate recovery cost and fidelity; do not stop at a route report. Compare original and candidate runtime when available. Compile and test broad integrations, including negative branches, and preserve the #31 ledger and #18 final acceptance gates. A successful build, fixture or mapping count is not parity.
 
 ## Boundaries
 

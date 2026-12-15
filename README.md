@@ -1,53 +1,84 @@
-# Mimikko
+<br>
 
-Mimikko is a public, non-commercial Android reconstruction project dedicated to restoring and preserving the classic Mimikko home-screen replacement and Live2D character companion. The minimum is **1:1 user-visible restoration of official classic 2.7.6**, with non-commercial operation, modern Android support and independence from the original services. Optional AI capabilities extend the original character experience; the reconstruction is valuable without them.
+<div align="center">
 
-Start with the [product vision](docs/product/vision.md) for what to restore and the [feature inventory](docs/research/recovery-status.md#feature-coverage) for what remains unproven. The [reference ledger](docs/research/classic-reference.md) separates the official target from patched v19 and development fixtures. The first useful comparison is a [round trip from Home](docs/research/recovery-status.md#first-useful-comparison): interact with the character, open an app, come back and restart, all offline.
+<h1>M I M I K K O</h1>
 
-The archived implementation and research are reference inputs. The [recovery-first route](docs/decisions/0012-source-recovery-first.md) retains useful AOSP Launcher3 infrastructure, repairs and recovers permitted original first-party implementation, and uses evidence-backed ports or hybrid integration where necessary. Independent reimplementation is a fallback, not the default.
+<p><em>An endeavor to reclaim the past</em></p>
 
-## Current state
+<p>
+  <strong>English</strong>
+  &nbsp;·&nbsp;
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-- The legacy apktool project, reference APK, required legacy payload and one generated Java reference tree are tracked under [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
-- [reported] Previous work records a payload-equivalent legacy rebuild, a Gradle probe APK and a hybrid DEX integration experiment. These are historical engineering results, not evidence of a reconstructed application running on a device.
-- [verified] The [maintained Android target](app/README.md) builds a separate debug Home on pinned AOSP Launcher3. Selection, icon placement and return on a device remain NOT_RUN. The [Gradle recovery experiment](experiments/gradle-recovery/README.md) is not the product.
-- The [archived v19 build](archived/README.md) contains patches. Compare it separately from the original experience and document [known limitations](docs/development/known-limitations.md).
+<p>
+  <img src="https://img.shields.io/badge/version-2.7.6-756392?style=flat-square&labelColor=35323b" alt="Version">
+</p>
 
-## Repository map
+<br>
 
-| Path | Responsibility |
-| --- | --- |
-| `archived/decoded/`, `baseline/`, `upstream/`, `dependencies/framework/` | Preserved legacy implementation and comparison inputs |
-| `reference/` | Generated, non-authoritative Java reading aid and symbol annotations |
-| `docs/product/` | Product requirements, priorities and acceptance outcomes |
-| `docs/architecture/` | Legacy architecture and integration evidence |
-| `docs/research/` | Findings, experiments and feature recovery status |
-| `docs/decisions/` | Architectural and engineering decisions |
-| `data/` | Derived mappings and contracts |
-| `experiments/` | Explicitly bounded source-recovery experiments |
-| `app/` | Maintained standalone Home, separate from the hybrid experiment |
-| `tools/`, `tests/` | Reusable tooling and verification |
+<p><em>"Not everything that belongs to the past must remain there."</em></p>
 
-## Development
+</div>
 
-For the application, see [build, install and restore Home](app/README.md) and the [source-only ID boundary](docs/decisions/0011-source-resource-boundary.md). The commands below check the repository and historical baseline.
+<br>
 
-On Windows, with Python 3.9+ and Windows PowerShell 5.1, run from the repository root:
+---
 
-```powershell
-python tools/verification/repo-hygiene.py
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/build/run-all.ps1
-```
+### Ⅰ. Origins
 
-See the [build and test matrix](docs/development/build-and-test.md) for scope-specific checks, including baseline reproduction with JDK 17 and experimental Android builds. The legacy build procedure is in the [build guide](docs/development/build-guide.md).
+I have used Mimikko Launcher for nearly eight years—Mimikko Launcher, specifically, rather than Mimikko Assistant. After version 2.7.6, it was rebranded as Mimikko Assistant, and I have never updated it since.
 
-Read [AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md) and the [development index](docs/development/README.md) before changing the repository. See [architecture overview](docs/architecture/overview.md) for legacy behavior and the [runtime evidence guide](docs/development/build-and-test.md#product-runtime-evidence) for new behavior.
+By today's standards, Mimikko Launcher is hardly a novel product. Whether for app-drawer launchers or Live2D companions, there is no shortage of more modern alternatives.
 
-## Material and distribution
+Yet, I suppose, I have simply grown accustomed to it.
 
-This is a public working repository containing third-party reference material. The maintainer authorizes research, comparison and lawful local restoration using publicly obtainable original APKs and assets. Public availability does not grant third-party redistribution rights. Preserve upstream notices and keep credentials and private device evidence outside Git. Use original inputs rather than substitutes wherever lawful; separate material-distribution decisions from development and fidelity acceptance. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [SECURITY.md](SECURITY.md) and [ADR 0009](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
+Even as many features in 2.7.6 have ceased to function, and even as the distance between it and modern Android grows ever wider, the thought of switching to another launcher has never crossed my mind.
 
-## Sources
+And so, I set out to restore Mimikko Launcher for the modern era.
 
-- [Reconstruction layout](docs/decisions/0007-reconstruction-work-layout.md), [route](docs/decisions/0012-source-recovery-first.md) and [tracking decision](docs/decisions/0009-track-the-build-inputs-in-the-private-remote.md).
-- [Legacy build record](archived/README.md), [recovery status](docs/research/recovery-status.md) and [experiment](experiments/gradle-recovery/README.md).
+---
+
+### Ⅱ. Vision
+
+The minimum objective of **Mimikko** is to restore the classic Mimikko Launcher in its entirety, free it from its dependence on the original services, and allow it to live on modern Android devices.
+
+Building upon that foundation, I also hope to explore new capabilities—such as integrating large language models and speech synthesis—to give those familiar characters richer ways to interact.
+
+In my view, Mimikko Technology has spent recent years coasting on its past achievements, while many users continue to voice a longing for both new capabilities and that classic experience.
+
+Of course, I did not start this project to promote the software, nor do I have any intention of profiting from it.
+
+My wish is simple: if one day the official 2.7.6 release can no longer run on future versions of Android beyond 16, at least I will still have that familiar launcher.
+
+---
+
+### Ⅲ. Epilogue
+
+Gabriel García Márquez once wrote in *One Hundred Years of Solitude*:
+
+*“…que el pasado era mentira, que la memoria era un camino sin retorno…”*
+
+Still, I suppose I am a nostalgic person at heart.
+
+I know that restoring an old piece of software cannot take me back to the era when I first used it. Neither those experiences, nor those feelings, nor the person I once was can be restored.
+
+Yet I believe that not everything that belongs to the past must remain there.
+
+**Albeit with no way back to yesterday, let us carry a fragment of it into tomorrow.**
+
+<br>
+
+---
+
+<div align="center">
+  <sub>
+    <a href="docs/product/vision.md">Product Vision</a> ·
+    <a href="docs/architecture/">Architecture</a> ·
+    <a href="app/README.md">Getting Started</a> ·
+    <a href="THIRD_PARTY_NOTICES.md">Third-Party Notices</a>
+  </sub>
+</div>
+
+<br>

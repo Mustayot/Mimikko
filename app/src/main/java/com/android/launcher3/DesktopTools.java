@@ -40,6 +40,7 @@ public final class DesktopTools extends Activity {
     private static final String SCROLL_EFFECTS = "scroll_effects";
     private static final String DESKTOP_SIZING = "desktop_sizing";
     private static final String QUICK_MENU = "quick_menu";
+    private static final String WALLPAPER_BEHAVIOR = "wallpaper_behavior";
     private static final String ABOUT = "launcher_about";
     private static final String DEFAULT_HELP = "default_home_help";
     private static final String HOME_TINT = "home_tint";
@@ -185,6 +186,7 @@ public final class DesktopTools extends Activity {
         boolean localTools = getIntent().getBooleanExtra(LOCAL_TOOLS, false);
         boolean snapshotPanel = getIntent().getBooleanExtra(SNAPSHOT_PANEL, false);
         boolean quick = getIntent().getBooleanExtra(QUICK_MENU, false);
+        boolean wallpaper = getIntent().getBooleanExtra(WALLPAPER_BEHAVIOR, false);
         boolean defaultHelp = getIntent().getBooleanExtra(DEFAULT_HELP, false);
         boolean tint = getIntent().getBooleanExtra(HOME_TINT, false);
         boolean floating = getIntent().getBooleanExtra(FLOAT_CONTROLS, false);
@@ -192,6 +194,7 @@ public final class DesktopTools extends Activity {
         TextView heading = findViewById(R.id.launcher_settings_heading);
         heading.setText(theme ? R.string.settings_theme_title
                 : quick ? R.string.home_menu_settings_title
+                : wallpaper ? R.string.desktop_wallpaper_lab
                 : drawer ? R.string.drawer_layout_title
                 : effects ? R.string.scroll_settings
                 : sizing ? R.string.desktop_sizing_title
@@ -209,6 +212,11 @@ public final class DesktopTools extends Activity {
         if (quick) return; // Rebind the live preview on each start.
         if (drawer) {
             DrawerLayoutSettings.addRow(this, body);
+            return;
+        }
+
+        if (wallpaper) {
+            WallpaperBehaviorSettings.bind(this, body);
             return;
         }
 
@@ -351,6 +359,9 @@ public final class DesktopTools extends Activity {
                 break;
             case BACKUPS:
                 openPanel(SNAPSHOT_PANEL);
+                break;
+            case LAB:
+                openPanel(WALLPAPER_BEHAVIOR);
                 break;
             case APP_INFO:
                 openSystem(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)

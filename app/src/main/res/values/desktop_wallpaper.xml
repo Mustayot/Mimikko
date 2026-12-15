@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="desktop_wallpaper_lab_entry" />
+    <item type="id" name="desktop_wallpaper_scroll" />
+    <item type="id" name="desktop_wallpaper_adapt" />
+    <item type="drawable" name="desktop_wallpaper_lab_mark">@android:color/transparent</item>
+    <string name="desktop_wallpaper_lab">Launcher Lab</string>
+    <string name="desktop_wallpaper_lab_summary">Wallpaper behavior</string>
+    <string name="desktop_wallpaper_scroll">Allow wallpaper scrolling</string>
+    <string name="desktop_wallpaper_adapt">Adapt to light wallpaper</string>
+    <string name="desktop_wallpaper_adapt_limit">Status icons and the Overview header use Android’s system wallpaper contrast hint, when available. This does not read the wallpaper image.</string>
+</resources>

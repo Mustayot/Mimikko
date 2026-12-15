@@ -50,6 +50,8 @@ final class LauncherSettingsMenu {
                 R.string.launcher_summary_default_desktop, R.drawable.ic_launcher_setting_default_desktop_28dp),
         BACKUPS(Section.SYSTEM, R.id.launcher_settings_backups, R.string.launcher_settings_backups,
                 R.string.launcher_summary_backup, R.drawable.ic_launcher_setting_backup_28dp),
+        LAB(Section.SYSTEM, R.id.desktop_wallpaper_lab_entry, R.string.desktop_wallpaper_lab,
+                R.string.desktop_wallpaper_lab_summary, R.drawable.desktop_wallpaper_lab_mark),
         APP_INFO(Section.APP, R.id.launcher_settings_app_info, R.string.launcher_settings_app_info,
                 R.string.launcher_summary_application_info, R.drawable.ic_launcher_setting_application_info_28dp),
         ABOUT(Section.APP, R.id.launcher_settings_about, R.string.launcher_about_title,

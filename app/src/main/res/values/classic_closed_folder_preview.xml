@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="classic_closed_folder_inset">5dp</dimen>
+    <dimen name="classic_closed_folder_gap">1dp</dimen>
+    <dimen name="classic_closed_folder_corner">13dp</dimen>
+</resources>

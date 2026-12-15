@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Exercise the closed-folder overlay with the exact pinned Launcher3 folder sources."""
+import argparse
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+PREFIX = "src/com/android/launcher3/folder/"
+OVERLAY_FILES = ("FolderIcon", "FolderIconPreviewVerifier", "PreviewBackground", "PreviewItemManager")
+
+
+def method(text, signature):
+    start = text.index(signature)
+    end = text.index("{", start) + 1
+    depth = 1
+    while depth:
+        depth += (text[end] == "{") - (text[end] == "}")
+        end += 1
+    return text[start:end]
+
+
+def methods(text, names):
+    return "\n".join(method(text, name) for name in names)
+
+
+def check_retained_consumers(native):
+    folder = (native / "Folder.java").read_text(encoding="utf-8")
+    grid = (native / "FolderPagedView.java").read_text(encoding="utf-8")
+    animator = (native / "FolderAnimationManager.java").read_text(encoding="utf-8")
+    assert "textView.setOnClickListener(mFolder);" in grid
+    assert "mLauncher.onClick(v);" in method(folder, "public void onClick(View v)")
+    assert "getItemsInReadingOrder()" in method(folder, "public List<BubbleTextView> getItemsOnPage")
+    restore = method(folder, "public void onDropCompleted(final View target")
+    # Keep the real failed-drag return path ahead of the existing batch rank write.
+    stages = [restore.index(call) for call in ("views.add(info.rank, icon);",
+              "mContent.arrangeChildren(views, views.size());", "mFolderIcon.onDrop(d);",
+              "updateItemLocationsInDatabaseBatch();")]
+    assert stages == sorted(stages)
+    anim = method(animator, "private void addPreviewItemAnimators")
+    for call in ("getPreviewItemsOnPage(", "rule.scaleForItem(", "rule.computePreviewItemDrawingParams("):
+        assert call in anim
+
+
+def run():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("launcher3", type=Path, help="unmodified pinned Launcher3 source root")
+    args = parser.parse_args()
+    native = args.launcher3.resolve() / PREFIX
+    check_retained_consumers(native)
+    patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+    sections = re.split(r"(?=^diff --git )", patch, flags=re.M)
+    wanted = {PREFIX + name + ".java" for name in OVERLAY_FILES}
+
+    with tempfile.TemporaryDirectory(prefix="closed-folder-preview-") as tmp:
+        work = Path(tmp)
+        for name in OVERLAY_FILES:
+            path = work / PREFIX / (name + ".java")
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((native / path.name).read_bytes())
+        targeted = "".join(section for section in sections if section
+                           and section.splitlines()[0].split(" b/")[-1] in wanted)
+        (work / "preview.patch").write_text(targeted, encoding="utf-8")
+        subprocess.run(["git", "apply", "--unidiff-zero", "--ignore-space-change", "preview.patch"],
+                       cwd=work, check=True)
+        sources = {name: (work / PREFIX / (name + ".java")).read_text(encoding="utf-8")
+                   for name in OVERLAY_FILES}
+        icon = sources["FolderIcon"]
+        background = sources["PreviewBackground"]
+        manager = sources["PreviewItemManager"]
+        interface = method(icon, "interface PreviewLayoutRule")
+        cap = re.search(r"public static final int NUM_ITEMS_IN_PREVIEW =.+?;", icon, re.S).group()
+        fixture = Path(__file__).with_name("ClosedFolderPreviewProbe.java.in").read_text(encoding="utf-8")
+        nested_click = method((native / "Folder.java").read_text(encoding="utf-8"), "public void onClick(View v)")
+        fixture = (fixture.replace("$FOLDER_CLICK", nested_click).replace("$ICON_CAP", cap)
+                   .replace("$RULE_INTERFACE", interface)
+                   .replace("$ICON_METHODS", methods(icon, (
+                       "private void init()", "protected void dispatchDraw(Canvas canvas)",
+                       "public List<BubbleTextView> getPreviewItems()",
+                       "public List<BubbleTextView> getPreviewItemsOnPage", "private float getLocalCenterForIndex",
+                       "private void onDrop(final ShortcutInfo", "public void onFolderClose(int currentPage)"
+                   )))
+                   .replace("$BACKGROUND_METHODS", methods(background, (
+                        "public void setup(Launcher", "int getRadius()", "int getScaledRadius()",
+                        "int getOffsetX()", "int getOffsetY()", "public int getBgColor()",
+                        "public void drawBackgroundStroke", "public void drawLeaveBehind",
+                        "private void drawPreviewShape", "private float classicCorner", "public Path getClipPath()"
+                   )))
+                   .replace("$MANAGER_METHODS", methods(manager, (
+                        "public void hidePreviewItem", "PreviewItemDrawingParams computePreviewItemDrawingParams",
+                        "void buildParamsForPage", "void onFolderClose(", "void updateItemDrawingParams",
+                        "private void computePreviewDrawingParams"
+                   ))))
+        compiled = work / "compiled"
+        compiled.mkdir()
+        files = {
+            PREFIX + "ClosedFolderPreviewProbe.java": fixture,
+            PREFIX + "FolderIconPreviewVerifier.java": sources["FolderIconPreviewVerifier"],
+            PREFIX + "ClassicFolderPreviewLayoutRule.java": (
+                ROOT / "app/src/main/java/com/android/launcher3/folder/ClassicFolderPreviewLayoutRule.java"
+            ).read_text(encoding="utf-8"),
+            "src/com/android/launcher3/config/FeatureFlags.java": """
+                package com.android.launcher3.config;
+                public final class FeatureFlags {
+                    public static boolean LAUNCHER3_LEGACY_FOLDER_ICON;
+                    public static boolean LAUNCHER3_NEW_FOLDER_ANIMATION = true;
+                }""",
+            "src/com/android/launcher3/FolderInfo.java": """
+                package com.android.launcher3;
+                public final class FolderInfo {
+                    public final java.util.List<Object> contents = new java.util.ArrayList<>();
+                }""",
+            "src/com/android/launcher3/InvariantDeviceProfile.java": """
+                package com.android.launcher3;
+                public final class InvariantDeviceProfile { public int numFolderRows = 3, numFolderColumns = 3; }
+                """,
+        }
+        for name, text in files.items():
+            path = work / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        res = (ROOT / "app/src/main/res/values/classic_closed_folder_preview.xml").read_text(encoding="utf-8")
+        dims = dict(re.findall(r'<dimen name="classic_closed_folder_(\w+)">(\d+)dp</dimen>', res))
+        assert dims == {"inset": "5", "gap": "1", "corner": "13"}
+        subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8",
+                        "-target", "8", "-Xlint:-options", "-d", str(compiled),
+                        *(str(work / name) for name in files)], check=True)
+        command = ["java", "-cp", str(compiled), "com.android.launcher3.folder.ClosedFolderPreviewProbe"]
+        subprocess.run(command, check=True)
+        subprocess.run([*command, "legacy"], check=True)
+
+
+if __name__ == "__main__":
+    run()

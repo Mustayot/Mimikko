@@ -3799,18 +3799,47 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
  
          // If we are coming from All Apps space, we defer removing the extra empty screen
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
-index 8339bc5..78b4e6c 100644
+index 8339bc5..0f07640 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
 +++ b/src/com/android/launcher3/folder/FolderIcon.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -473,2 +474 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -87 +88 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+-            ClippedFolderIconLayoutRule.MAX_NUM_ITEMS_IN_PREVIEW;
++            ClassicFolderPreviewLayoutRule.MAX_ITEMS;
+@@ -151 +152,3 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+-                new ClippedFolderIconLayoutRule();
++                new ClassicFolderPreviewLayoutRule(
++                        getResources().getDimensionPixelSize(R.dimen.classic_closed_folder_inset),
++                        getResources().getDimensionPixelSize(R.dimen.classic_closed_folder_gap));
+@@ -471,4 +474,6 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+-
+-        if (canvas.isHardwareAccelerated()) {
 -            saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null,
 -                    Canvas.HAS_ALPHA_LAYER_SAVE_FLAG | Canvas.CLIP_TO_LAYER_SAVE_FLAG);
++        // The old hardware shader is circular. The recovered rounded preview
++        // uses its actual path on both hardware and software canvases.
++        boolean useNativeMask = canvas.isHardwareAccelerated()
++                && !ClassicFolderPreviewLayoutRule.usesGrid();
++        if (useNativeMask) {
 +            saveCount = canvas.saveLayer(0, 0, getWidth(), getHeight(), null);
-@@ -476 +476 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+@@ -476 +481 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -            saveCount = canvas.save(Canvas.CLIP_SAVE_FLAG);
 +            saveCount = canvas.save();
+@@ -484 +489 @@ public class FolderIcon extends FrameLayout implements FolderListener {
+-        if (mPreviewLayoutRule.clipToBackground() && canvas.isHardwareAccelerated()) {
++        if (mPreviewLayoutRule.clipToBackground() && useNativeMask) {
+diff --git a/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java b/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java
+index d054a5d..b333ae3 100644
+--- a/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java
++++ b/src/com/android/launcher3/folder/FolderIconPreviewVerifier.java
+@@ -63 +63 @@ public class FolderIconPreviewVerifier {
+-     * @return True iff the icon is in the 2x2 upper left quadrant of the Folder.
++     * @return Whether this physical page rank participates in the active preview.
+@@ -65,0 +66,3 @@ public class FolderIconPreviewVerifier {
++        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
++            return ClassicFolderPreviewLayoutRule.isPreviewRank(rank);
++        }
 diff --git a/src/com/android/launcher3/folder/FolderPagedView.java b/src/com/android/launcher3/folder/FolderPagedView.java
 --- a/src/com/android/launcher3/folder/FolderPagedView.java
 +++ b/src/com/android/launcher3/folder/FolderPagedView.java
@@ -3824,17 +3853,79 @@ diff --git a/src/com/android/launcher3/folder/FolderPagedView.java b/src/com/and
          textView.setOnClickListener(mFolder);
          textView.setOnLongClickListener(mFolder);
 diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
-index eba5d98..34a5231 100644
+index eba5d98..5cf412c 100644
 --- a/src/com/android/launcher3/folder/PreviewBackground.java
 +++ b/src/com/android/launcher3/folder/PreviewBackground.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -227 +228 @@ public class PreviewBackground {
+@@ -40,0 +42 @@ import com.android.launcher3.LauncherAnimUtils;
++import com.android.launcher3.R;
+@@ -73,0 +76 @@ public class PreviewBackground {
++    private int mClassicCornerRadius;
+@@ -137,2 +140,3 @@ public class PreviewBackground {
+-        final int previewSize = grid.folderIconSizePx;
+-        final int previewPadding = grid.folderIconPreviewPadding;
++        final boolean classic = ClassicFolderPreviewLayoutRule.usesGrid();
++        final int previewSize = classic ? grid.iconSizePx : grid.folderIconSizePx;
++        final int previewPadding = classic ? 0 : grid.folderIconPreviewPadding;
+@@ -143 +147 @@ public class PreviewBackground {
+-        basePreviewOffsetY = previewPadding + grid.folderBackgroundOffset + topPadding;
++        basePreviewOffsetY = previewPadding + (classic ? 0 : grid.folderBackgroundOffset) + topPadding;
+@@ -147,0 +152,8 @@ public class PreviewBackground {
++        if (classic) {
++            mClassicCornerRadius = launcher.getResources().getDimensionPixelOffset(
++                    R.dimen.classic_closed_folder_corner);
++            mShadowShader = null; // L3's rounded preview does not draw a circular shadow.
++            invalidate();
++            return;
++        }
++
+@@ -207 +219 @@ public class PreviewBackground {
+-        drawCircle(canvas, 0 /* deltaRadius */);
++        drawPreviewShape(canvas, 0 /* deltaRadius */);
+@@ -227 +239 @@ public class PreviewBackground {
 -                    null, Canvas.CLIP_TO_LAYER_SAVE_FLAG | Canvas.HAS_ALPHA_LAYER_SAVE_FLAG);
 +                    null);
-@@ -230 +231 @@ public class PreviewBackground {
+@@ -230 +242 @@ public class PreviewBackground {
 -            saveCount = canvas.save(Canvas.CLIP_SAVE_FLAG);
 +            saveCount = canvas.save();
+@@ -283,0 +296 @@ public class PreviewBackground {
++        if (ClassicFolderPreviewLayoutRule.usesGrid()) return;
+@@ -287 +300 @@ public class PreviewBackground {
+-        drawCircle(canvas, 1 /* deltaRadius */);
++        drawPreviewShape(canvas, 1 /* deltaRadius */);
+@@ -296 +309 @@ public class PreviewBackground {
+-        drawCircle(canvas, 0 /* deltaRadius */);
++        drawPreviewShape(canvas, 0 /* deltaRadius */);
+@@ -301 +314 @@ public class PreviewBackground {
+-    private void drawCircle(Canvas canvas,float deltaRadius) {
++    private void drawPreviewShape(Canvas canvas, float deltaRadius) {
+@@ -303,2 +316,13 @@ public class PreviewBackground {
+-        canvas.drawCircle(radius + getOffsetX(), radius + getOffsetY(),
+-                radius - deltaRadius, mPaint);
++        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
++            float corner = classicCorner(radius);
++            float left = getOffsetX(), top = getOffsetY();
++            canvas.drawRoundRect(left, top, left + radius * 2, top + radius * 2,
++                    corner, corner, mPaint);
++        } else {
++            canvas.drawCircle(radius + getOffsetX(), radius + getOffsetY(),
++                    radius - deltaRadius, mPaint);
++        }
++    }
++
++    private float classicCorner(float radius) {
++        return Math.min(radius, (int) (mScale * mClassicCornerRadius));
+@@ -310 +334,8 @@ public class PreviewBackground {
+-        mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
++        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
++            float left = getOffsetX(), top = getOffsetY();
++            float corner = classicCorner(r);
++            mPath.addRoundRect(left, top, left + r * 2, top + r * 2,
++                    corner, corner, Path.Direction.CW);
++        } else {
++            mPath.addCircle(r + getOffsetX(), r + getOffsetY(), r, Path.Direction.CW);
++        }
 diff --git a/src/com/android/launcher3/folder/PreviewItemManager.java b/src/com/android/launcher3/folder/PreviewItemManager.java
 index 2d979a6..1c2d94e 100644
 --- a/src/com/android/launcher3/folder/PreviewItemManager.java

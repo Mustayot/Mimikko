@@ -6,6 +6,7 @@
     <item type="id" name="desktop_create_folder" />
     <item type="id" name="desktop_folder_name" />
     <bool name="desktop_drawer_art">false</bool>
+    <bool name="drawer_classic_pinyin_source">false</bool>
     <item type="drawable" name="desktop_hidden_checked">@android:color/transparent</item>
     <item type="drawable" name="desktop_hidden_unchecked">@android:color/transparent</item>
     <item type="drawable" name="desktop_hidden_mode">@android:color/transparent</item>

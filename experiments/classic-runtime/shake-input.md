@@ -53,7 +53,11 @@ notes. It passes an eligible DOWN and MOVEs, and either uncancelled
 post-dispatch UP or terminal CANCEL. Cancel on icon/widget ownership
 (including a foreign DOWN after UP), paging, Overview, drawer, pointer changes,
 native long press, detachment or exact model-window loss. Passive B does not
-schedule its own long press, and never runs a second simultaneous listener. On that target, compare blank tap, blank menu hold, horizontal
+schedule its own long press, and never runs a second simultaneous listener.
+Raw terminal events must match the current stroke or pending tap by DOWN
+time; a genuine launcher owner revoke uses the explicit, unconditional
+`cancelClassicWorkspaceTouch()` callback. An ignored stale cancel or pointer
+change must not erase the later stroke or delayed confirmation. On that target, compare blank tap, blank menu hold, horizontal
 page switch, app/icon open, drag and accessibility focus; then repeat
 with a moving model hit appearing at an initially blank origin, including a
 canceled stream and one real flick. Require unchanged launcher effects and

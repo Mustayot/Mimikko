@@ -226,16 +226,23 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     private boolean sampleTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        long downTime = event.getDownTime();
+        boolean activeStroke = stroke != null && downTime == strokeDownTime;
+        boolean pendingTap = singleTap != null && downTime == tapDownTime;
+        boolean newStroke = action == MotionEvent.ACTION_DOWN && event.getPointerCount() == 1;
+        // Do not translate an old producer's terminal event into a hard revoke of the current
+        // stroke or a newer tap awaiting confirmation. Explicit owner revoke remains independent.
+        if (!newStroke && !activeStroke && !pendingTap) return false;
         if (playback == null || !playback.touchable() || target == null) {
             cancelGesture();
             return false;
         }
-        final int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
             cancelGesture();
             return true;
         }
-        if (action == MotionEvent.ACTION_DOWN) {
+        if (newStroke) {
             removeCallbacks(hold);
             if (stroke != null) stroke.cancel();
             singleTap = null;
@@ -251,8 +258,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (!workspaceTouchObserved && stroke.mayHold()) {
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
             }
-        } else if (stroke == null || event.getDownTime() != strokeDownTime) {
-            return false; // A stale sample must not cancel a newer stream or a confirmed-tap timer.
+        } else if (!activeStroke) {
+            return false; // A regular sample cannot change a tap already awaiting confirmation.
         } else if (event.getPointerId(0) != pointer) {
             cancelGesture();
             return false;

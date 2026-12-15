@@ -89,6 +89,9 @@ return from another app, cold start and paired 2.7.6 replay are **NOT_RUN**.
 
 ## What unlocks one real variant
 
+See the [first-frame handoff](first-original-frame.md) for the precise
+readable input, minimal comparison, and distinction from product readiness.
+
 The next usable input is an **ordinary, unpacked, already readable export** with
 a variant-level manifest for one matched release/character/skin/color. No
 protected archive contents, unpublished source from another workspace or
@@ -100,7 +103,7 @@ documented in [wardrobe](wardrobe.md#explicit-original-export-handoff):
 | Part | Required readable input |
 | --- | --- |
 | Identity and profile | A manifest tying release, servant ID, skin ID, color ID, language, level and salutation to this exact set. L1 provenance is required for an official 2.7.6 claim. |
-| Geometry and rendering | Parent skin `.moc` (compatible Cubism 2), matching physics and hit-area JSON; color-local `.model.json` whose `model`, `physics` and `hit_areas` reference that parent and whose `textures` array names every readable atlas in slot order. Preserve atlas dimensions and alpha. |
+| Geometry and rendering | Parent skin `.moc` (compatible Cubism 2), matching physics and hit-area JSON, or the same-release [fixed original geometry defaults](first-original-frame.md) only for bindings omitted by the descriptor; color-local `.model.json` whose `model`, `physics` and `hit_areas` reference that parent and whose `textures` array names every readable atlas in slot order. Preserve atlas dimensions and alpha. |
 | View and hits | The eligible variant's original view × model placement and separate unprojected view scale/translation for [gaze](gaze.md), zoom/placement defaults and an expected idle frame and hit/miss from the same release, not values inferred from a patched preview. |
 | Idle and one voiced tap | `meta.json`, `action_categories.json` and `actions.json`, with matching IDs/priority, profile, duration and fade values and real hit-to-tap mapping. Resolve idle and tap `motionPath` to readable `motions/*.mimikko.mtn`; tap `soundPath` to readable `sounds/<name>.mimikko.ogg` and its matching `lipsync/<name>.mimikko.mtn`. Record any intentional optional absence separately. |
 | Independent proof | Reconcile exact file digests and paths outside Git; parse both settings and tracks; load/draw through the same EGL adapter and hear the selected tap; check body and lips, return to idle, return from another app, and cold reopen at the same persisted selection. |

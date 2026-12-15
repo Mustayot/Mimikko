@@ -18,6 +18,7 @@ import java.util.regex.Pattern;
  */
 final class ClassicVariant {
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]+");
+    private static final String BUILTIN_GEOMETRY = "assets/servants/servant_model";
     final ClassicAppearance appearance;
     final String model;
     final String physics;
@@ -35,8 +36,10 @@ final class ClassicVariant {
         String palette = root + id(color) + "/";
         Map<?, ?> setting = object(pack.get(settingKey(skin, color)));
         model = shared(pack, setting, "model", root, skin + ".moc");
-        physics = shared(pack, setting, "physics", root, skin + ".physics.json");
-        hitAreas = shared(pack, setting, "hit_areas", root, skin + ".hitarea.json");
+        physics = geometry(pack, setting, "physics", root, skin + ".physics.json",
+                BUILTIN_GEOMETRY + ".physics.json");
+        hitAreas = geometry(pack, setting, "hit_areas", root, skin + ".hitarea.json",
+                BUILTIN_GEOMETRY + ".hitarea.json");
         List<String> slots = new ArrayList<>();
         for (Object slot : list(setting.get("textures"))) {
             slots.add(require(pack, palette + local(slot, "textures/", ".png")));
@@ -80,6 +83,15 @@ final class ClassicVariant {
 
     ClassicActions actions(String language, int level, String nickname, Random random) {
         return new ClassicActions(rows, appearance.servant, language, level, nickname, random);
+    }
+
+    private static String geometry(Map<String, ?> pack, Map<?, ?> setting, String field,
+            String root, String name, String originalDefault) {
+        // The L3 helper supplies a built-in geometry file if the setting does not name one.
+        // Only accept the exact default from the same pinned snapshot. A declared but missing,
+        // malformed or unpinned field is an incomplete export, not an invitation to substitute.
+        if (!setting.containsKey(field)) return require(pack, originalDefault);
+        return shared(pack, setting, field, root, name);
     }
 
     private static String shared(Map<String, ?> pack, Map<?, ?> setting, String field,

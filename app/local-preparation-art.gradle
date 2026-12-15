@@ -1,0 +1,44 @@
+// Companion to the existing isolated offline debug settings-art guard.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def frozen = { String path, String expected ->
+    def input = rootProject.file('archived/decoded/res/' + path)
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 131072) {
+        throw new GradleException('Missing or redirected preparation image: ' + path)
+    }
+    byte[] bytes = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != expected) {
+        throw new GradleException('Unexpected preparation image: ' + path)
+    }
+    return bytes
+}
+
+// NewFeaturesActivity$a binds features_page1 through features_page7 in this order.
+def cards = [
+        ['u6', 'c4f4788893b1583f580b53cdb56ef38151425883ffd5db400eaa575ffa436d79'],
+        ['u7', 'f350061ba6d0632484526e443ee3a3491a18c6c618910b8eda445e957c9ac466'],
+        ['u8', 'ae4f9fbb0954ad9d5ea19a5bcb9c14af140dc192382a73559c0df570c2ad7839'],
+        ['u9', '4285e50d4ec804f482354a3d7fd059ab0c55eba1a8ba9401f4f71c967df622de'],
+        ['u_', '2fcfbef481e5e8566a79c8b7a94499f9c739c1c7a302e36046625c3da7bf54c8'],
+        ['ua', '9600ee6090dead9c7915902ea78c259d39c99a5e697920f1fd0621ba2c7c23b3'],
+        ['ub', '14c503045263cc5346cf2cd48df6efa248dca4b8b198091959deb6b57772abe7'],
+]
+def base = layout.buildDirectory.dir('local-inputs').get().asFile
+def resources = Files.createTempDirectory(base.toPath(), 'preparation-').toFile()
+def drawables = new File(resources, 'drawable')
+def images = new File(resources, 'drawable-xxhdpi')
+def values = new File(resources, 'values')
+[drawables, images, values].each { it.mkdir() }
+cards.eachWithIndex { card, index ->
+    new File(images, 'preparation_card_' + (index + 1) + '.png').bytes =
+            frozen('drawable-xxhdpi/' + card[0] + '.png', card[1])
+}
+
+// pw is ui_panel_aero_light. Scope ak to its checked-in unqualified color.
+def panel = new String(frozen('drawable/pw.xml',
+        '130da001e991be8d58d34c2958a31b70a97f77e5f6ac12b3a1b94306a1818c49'), 'UTF-8').replace('@color/ak', '#44ffffff')
+new File(drawables, 'preparation_card_panel.xml').setText(panel, 'UTF-8')
+new File(values, 'preparation_cards.xml').setText(
+        '<resources><bool name="guide_original_features">true</bool></resources>', 'UTF-8')
+android.sourceSets.debug.res.srcDir(resources)

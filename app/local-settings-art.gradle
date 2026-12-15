@@ -107,3 +107,4 @@ new File(values, 'settings.xml').text =
 android.sourceSets.debug.res.srcDir(res)
 
 apply from: 'local-guide-art.gradle'
+apply from: 'local-preparation-art.gradle'

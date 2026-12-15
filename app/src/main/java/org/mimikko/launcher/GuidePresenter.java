@@ -20,7 +20,8 @@ final class GuidePresenter {
     static final int NAME_LIMIT = 8;
     static final int TRANSITION_MS = 800;
     static final int FINISH_MS = 5000;
-    static final int LOGO_MS = logoDuration(40, 18);
+    static final int LOGO_FRAME_MS = 40;
+    static final int LOGO_MS = logoDuration(LOGO_FRAME_MS, 18);
 
     private Page page = Page.WELCOME;
     private Career career = Career.STUDENT;

@@ -178,9 +178,7 @@ public final class DesktopTools extends Activity {
         LauncherSettingsMenu.markHeading(heading);
         if (quick) return; // Rebind the live preview on each start.
         if (drawer) {
-            Button drawerLayout = new Button(this);
-            DrawerLayoutSettings.bind(drawerLayout);
-            body.addView(drawerLayout);
+            DrawerLayoutSettings.addRow(this, body);
             return;
         }
 
@@ -191,7 +189,6 @@ public final class DesktopTools extends Activity {
 
         if (sizing) {
             desktopSizing = new DesktopSizingSettings(this, body);
-            button(android.R.string.ok, this::finish);
             return;
         }
 

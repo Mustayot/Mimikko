@@ -11,6 +11,11 @@ final class ClassicPerformer implements ClassicSession.Backend {
     static final class Presentation {
         private volatile ClassicFrame frame;
 
+        boolean acceptsTap(float x, float y) {
+            ClassicFrame visible = frame;
+            return visible != null && visible.actionAt(ClassicHitAreas.TAP, x, y) != null;
+        }
+
         // Publish null immediately on loss, resize or when the model is not touchable.
         void present(ClassicFrame current) { frame = current; }
     }

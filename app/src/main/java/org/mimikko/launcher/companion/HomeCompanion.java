@@ -33,6 +33,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private HomeFigure figure;
     private View classicSurface;
     private ClassicSession classic;
+    private ClassicReadiness.Request preparation;
+    private ClassicReadiness.Snapshot attached;
+    private Object surfaceToken;
     private boolean resumed;
     private boolean active;
     private boolean disposed;
@@ -56,7 +59,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         touch.setChecked(touchCharacter());
         show.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(SHOW_CHARACTER, checked).apply();
-            if (!checked) stop();
+            if (!checked) {
+                cancelPreparation();
+                stop();
+            } else {
+                prepareClassic();
+            }
             invalidate();
         });
         touch.setOnCheckedChangeListener((button, checked) -> {
@@ -68,7 +76,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         omit.setChecked(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
         omit.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(OMIT, checked).apply();
+            if (checked) {
+                cancelPreparation();
+                detachClassic();
+            }
             bindFigure(!checked);
+            if (!checked) prepareClassic();
         });
         cards = new ServiceCards(launcher, controls);
         controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
@@ -140,10 +153,53 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     void editPage() {
         CellLayout page = workspace.getScreenWithId(HomePages.COMPANION);
-        if (canReact() && page != null) page.performLongClick();
+        if ((canReact() || canUseClassicTouch()) && page != null) page.performLongClick();
     }
 
-    /** Only for a separately qualified, already prepared surface. No production provider yet. */
+    private void prepareClassic() {
+        if (disposed || preparation != null || classic != null || !isAttachedToWindow()
+                || !resumed || !showCharacter() || (BuildConfig.DEBUG && settings.getBoolean(OMIT, false))) {
+            return;
+        }
+        preparation = ClassicReadiness.prepare(getContext(), snapshot -> {
+            preparation = null;
+            if (disposed || !isAttachedToWindow() || !resumed || !showCharacter()
+                    || classic != null || !snapshot.ready || snapshot != ClassicReadiness.current()) return;
+            ClassicHomePlayback.PreparedSurface surface = null;
+            try {
+                Object token = new Object();
+                surface = snapshot.prepared.create(getContext(), () -> post(() -> {
+                    if (surfaceToken == token) failClassic(snapshot);
+                }));
+                ClassicHomePlayback playback = ClassicHomePlayback.attach(this, surface,
+                        snapshot.prepared.schedule());
+                if (playback == null) return;
+                attached = snapshot;
+                surfaceToken = token;
+                surface = null; // Owned by ClassicSession from this point on.
+                invalidate();
+            } catch (RuntimeException | LinkageError unavailable) {
+                ClassicReadiness.failed(snapshot);
+                detachClassic();
+            } finally {
+                if (surface != null) surface.release();
+            }
+        });
+    }
+
+    private void failClassic(ClassicReadiness.Snapshot snapshot) {
+        if (attached != snapshot || disposed) return;
+        ClassicReadiness.failed(snapshot);
+        detachClassic();
+        invalidate();
+    }
+
+    private void cancelPreparation() {
+        if (preparation != null) preparation.cancel();
+        preparation = null;
+    }
+
+    /** Only a separately qualified, already prepared surface may replace the fixture. */
     ClassicSession attachClassic(View surface, ClassicSession.Backend backend) {
         if (disposed || classic != null || backend == null || surface == null
                 || surface.getParent() != null || surface == this) return null;
@@ -162,7 +218,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             surface.setVisibility(INVISIBLE);
             // A failed resume may occur during pre-draw. Remove outside dispatch.
             post(() -> {
-                if (classicSurface == surface && classic.closed()) detachClassic();
+                if (classicSurface == surface && classic.closed()) {
+                    if (attached != null) ClassicReadiness.failed(attached);
+                    detachClassic();
+                }
             });
         });
         return classic;
@@ -173,6 +232,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicSession previous = classic;
         View surface = classicSurface;
         classic = null;
+        attached = null;
+        surfaceToken = null;
         classicSurface = null;
         active = false;
         previous.release();
@@ -211,8 +272,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public void setResumed(boolean value) {
         resumed = value;
         if (value) cards.refreshWeather();
-        if (!value) stop();
-        else invalidate();
+        if (!value) {
+            cancelPreparation();
+            stop();
+        } else {
+            prepareClassic();
+            invalidate();
+        }
     }
 
     private void stop() {
@@ -230,12 +296,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (!disposed) voiceControls.attach();
+        if (!disposed) {
+            voiceControls.attach();
+            prepareClassic();
+        }
         getViewTreeObserver().addOnPreDrawListener(this);
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        cancelPreparation();
         voiceControls.detach();
         getViewTreeObserver().removeOnPreDrawListener(this);
         stop();
@@ -262,7 +332,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
         // Never schedule a frame here: idle Home has no playback loop.
         if (classic != null) {
-            if (!canPresentCharacter() || classic.closed()) {
+            if (attached != null && attached != ClassicReadiness.current()) {
+                stop();
+                ClassicReadiness.Snapshot stale = attached;
+                post(() -> failClassic(stale));
+            } else if (!canPresentCharacter() || classic.closed()) {
                 stop();
             } else if (!active) {
                 active = true;
@@ -283,6 +357,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.dispose();
         stop();
         disposed = true;
+        cancelPreparation();
         voiceControls.detach();
         detachClassic();
         cards.dispose();

@@ -1,7 +1,7 @@
 package org.mimikko.launcher.companion;
 
 /**
- * One already-prepared client surface. UI thread only. No backend is supplied by this build.
+ * One already-prepared client surface. UI thread only.
  * The owner resolves inputs and service policy before dispatch; this class opens no files.
  */
 final class ClassicSession {

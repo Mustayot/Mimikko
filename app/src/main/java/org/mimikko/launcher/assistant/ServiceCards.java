@@ -49,7 +49,12 @@ public final class ServiceCards {
         // The local classic build and non-debug Home never expose the separate demo deck.
         boolean development = BuildConfig.DEBUG && !page.getResources().getBoolean(R.bool.shell_original_scene);
         toggle.setVisibility(development ? View.VISIBLE : View.GONE);
-        if (development) toggle.setOnClickListener(v -> fixtures.setVisibility(
+        if (!development) {
+            fixtures.setVisibility(View.GONE);
+            deck = null;
+            return; // No sample state reads, render passes or expiry callbacks on ordinary Home.
+        }
+        toggle.setOnClickListener(v -> fixtures.setVisibility(
                 fixtures.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         deck = new CardDeck(prefs.getString("order", null), prefs.getString("city", null),
                 prefs.getLong("sample", 0));
@@ -206,7 +211,7 @@ public final class ServiceCards {
     /** Re-evaluate wall time after suspension; never schedule a repeating refresh. */
     public void refreshWeather() {
         handler.removeCallbacks(expiry);
-        if (disposed || weather == null) return;
+        if (disposed || deck == null || weather == null) return;
         City city = deck.city();
         long now = System.currentTimeMillis();
         CardDeck.State state = deck.state(now);
@@ -226,7 +231,7 @@ public final class ServiceCards {
     public void dispose() {
         disposed = true;
         service.dispose();
-        deck.cancel();
+        if (deck != null) deck.cancel();
         handler.removeCallbacksAndMessages(null);
         if (dialog != null) dialog.dismiss();
     }

@@ -46,6 +46,7 @@ public final class WorkspaceMenu {
     private final DrawerCatalog<AppInfo> catalog;
     private final HiddenAppsUi hider;
     private final HomeShortcutPool shortcuts;
+    private final DrawerBatchAdd batchAdd;
     private AlertDialog dialog;
     final HomeMenuTouch touch;
 
@@ -60,6 +61,8 @@ public final class WorkspaceMenu {
         hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
         shortcuts = new HomeShortcutPool(home, this::availableApps, this::key, this::isExactLaunchable);
+        batchAdd = new DrawerBatchAdd(home, this::batchApps, this::isExactLaunchable,
+                () -> home.showWorkspace(true));
         WorkspaceMenu previous = current.get();
         current = new WeakReference<>(this);
         if (previous != null) previous.refreshPreview();
@@ -97,6 +100,19 @@ public final class WorkspaceMenu {
         List<AppInfo> apps = catalog.visible();
         apps.removeIf(app -> !available.computeIfAbsent(app.user, this::profileAvailable));
         return apps;
+    }
+
+    private Map<String, AppInfo> batchApps() {
+        Map<String, AppInfo> visible = new java.util.LinkedHashMap<>();
+        for (AppInfo app : orderedApps()) {
+            String key = key(app);
+            if (key != null) visible.put(key, app);
+        }
+        return visible;
+    }
+
+    void showDrawerBatchAdd() {
+        batchAdd.open();
     }
 
     private boolean profileAvailable(UserHandle user) {
@@ -175,6 +191,7 @@ public final class WorkspaceMenu {
     }
 
     void dismiss() {
+        batchAdd.dismiss();
         touch.cancel();
         discovery.dismiss();
         hider.dismiss();

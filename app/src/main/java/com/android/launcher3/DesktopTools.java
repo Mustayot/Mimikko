@@ -49,9 +49,12 @@ public final class DesktopTools extends Activity {
     private DesktopSizingSettings desktopSizing;
     private NewBackupForm newBackup;
     private boolean working;
+    private AlertDialog quickMenu;
 
     public static void open(Context context) {
-        context.startActivity(new Intent(context, DesktopTools.class));
+        Intent intent = new Intent(context, DesktopTools.class);
+        WorkspaceMenu.attachPreview(context, intent);
+        context.startActivity(intent);
     }
 
     @Override protected void onCreate(Bundle saved) {
@@ -93,6 +96,10 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onStop() {
+        if (quickMenu != null) {
+            quickMenu.dismiss();
+            quickMenu = null;
+        }
         if (newBackup != null) newBackup.stop();
         super.onStop();
     }
@@ -200,7 +207,7 @@ public final class DesktopTools extends Activity {
                 openPanel(SCROLL_EFFECTS);
                 break;
             case SHORTCUTS:
-                HomeMenuSettings.open(this, () -> {});
+                quickMenu = WorkspaceMenu.openSettings(this);
                 break;
             case DEFAULT_HOME:
                 openSystem(new Intent(Settings.ACTION_HOME_SETTINGS));

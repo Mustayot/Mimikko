@@ -3,6 +3,8 @@ package com.android.launcher3;
 import static com.android.launcher3.DesktopSnapshot.*;
 
 import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
@@ -18,14 +20,22 @@ import com.android.launcher3.compat.UserManagerCompat;
 import org.mimikko.launcher.companion.HomePages;
 import org.mimikko.launcher.discover.Discovery;
 
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
 public final class WorkspaceMenu {
     private static final String HIDDEN = "drawer.hidden.v1";
+    // Only the launching Home may lend its bound rows to the private Settings activity.
+    private static final String PREVIEW = "home.menu.preview";
+    private static WeakReference<WorkspaceMenu> current = new WeakReference<>(null);
+    private final String session = UUID.randomUUID().toString();
+    private WeakReference<AlertDialog> preview = new WeakReference<>(null);
+    private boolean bound;
     private HomeFloatingButton floating;
     private final ViewTreeObserver.OnPreDrawListener checkFloating = this::updateFloating;
 
@@ -49,7 +59,54 @@ public final class WorkspaceMenu {
         catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
         hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
-        shortcuts = new HomeShortcutPool(home, catalog::visible, this::key, this::isExactLaunchable);
+        shortcuts = new HomeShortcutPool(home, this::availableApps, this::key, this::isExactLaunchable);
+        WorkspaceMenu previous = current.get();
+        if (previous != null) previous.closePreview();
+        current = new WeakReference<>(this);
+    }
+
+    static void attachPreview(Context caller, Intent intent) {
+        WorkspaceMenu owner = current.get();
+        if (owner != null && owner.home == caller) intent.putExtra(PREVIEW, owner.session);
+    }
+
+    static AlertDialog openSettings(DesktopTools tools) {
+        WorkspaceMenu owner = current.get();
+        if (owner == null || !owner.bound || owner.home.isFinishing() || owner.home.isDestroyed()
+                || !owner.session.equals(tools.getIntent().getStringExtra(PREVIEW))) {
+            // A cold or restored Settings activity has no authoritative Home catalog.
+            return HomeMenuSettings.open(tools, () -> {});
+        }
+        owner.closePreview();
+        HomeMenuPreferences settings = new HomeMenuPreferences(Utilities.getPrefs(tools));
+        AlertDialog panel = HomeMenuSettings.open(tools, () -> {}, selected ->
+                HomeMenuDialog.previewRows(selected, settings.showsLabels(),
+                        selected == HomeMenuVersion.QUICK ? owner.orderedApps() : Collections.emptyList(),
+                        owner.shortcuts));
+        owner.preview = new WeakReference<>(panel);
+        return panel;
+    }
+
+    private List<AppInfo> availableApps() {
+        // Home can be paused behind Settings. Check once per profile before binding rows.
+        Map<UserHandle, Boolean> available = new HashMap<>();
+        List<AppInfo> apps = catalog.visible();
+        apps.removeIf(app -> !available.computeIfAbsent(app.user, this::profileAvailable));
+        return apps;
+    }
+
+    private boolean profileAvailable(UserHandle user) {
+        try {
+            return !users.isQuietModeEnabled(user) && users.isUserUnlocked(user);
+        } catch (SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    private void closePreview() {
+        AlertDialog panel = preview.get();
+        if (panel != null) panel.dismiss();
+        preview.clear();
     }
 
     public static boolean reverse(Launcher launcher) {
@@ -92,7 +149,10 @@ public final class WorkspaceMenu {
 
     void update(List<AppInfo> apps, boolean reset, boolean removed) {
         dismiss(); // Do not keep stale profile labels or a stale multi-choice snapshot on screen.
-        if (reset) catalog.clear();
+        if (reset) {
+            catalog.clear();
+            bound = true;
+        }
         Map<UserHandle, Boolean> available = new HashMap<>();
         for (AppInfo app : apps) {
             String key = key(app);
@@ -105,6 +165,7 @@ public final class WorkspaceMenu {
     }
 
     private void publish() {
+        closePreview();
         // Filter before binding: predictions, fast scroll and search share the same visible map.
         home.getAppsView().setApps(catalog.visible());
     }
@@ -125,12 +186,16 @@ public final class WorkspaceMenu {
 
     private void showSelected(HomeMenuGesture.Decision direction) {
         dismiss();
-        List<AppInfo> apps = catalog.visible();
+        dialog = new HomeMenuDialog(home, orderedApps(), shortcuts, direction);
+        dialog.show();
+    }
+
+    private List<AppInfo> orderedApps() {
+        List<AppInfo> apps = availableApps();
         apps.removeIf(app -> app.intent == null || app.isDisabled != 0);
         Collections.sort(apps, new AppInfoComparator(home));
         if (reverse(home)) Collections.reverse(apps);
-        dialog = new HomeMenuDialog(home, apps, shortcuts, direction);
-        dialog.show();
+        return apps;
     }
 
     public boolean show(View source) {
@@ -215,11 +280,7 @@ public final class WorkspaceMenu {
     private boolean canShowHiddenApp(AppInfo app) {
         if (app.componentName == null || app.user == null || app.isDisabled != 0
                 || app instanceof PromiseAppInfo) return false;
-        try {
-            return !users.isQuietModeEnabled(app.user) && users.isUserUnlocked(app.user);
-        } catch (SecurityException unavailable) {
-            return false;
-        }
+        return profileAvailable(app.user);
     }
 
     private boolean isExactLaunchable(AppInfo app) {

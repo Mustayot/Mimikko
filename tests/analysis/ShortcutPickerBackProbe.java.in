@@ -1,0 +1,133 @@
+
+// SOURCE android/annotation/TargetApi.java
+package android.annotation;
+public @interface TargetApi { int value(); }
+// SOURCE android/os/Build.java
+package android.os;
+public class Build {
+    public static final class VERSION { public static int SDK_INT; }
+    public static final class VERSION_CODES { public static final int TIRAMISU = 33; }
+}
+// SOURCE android/window/OnBackInvokedCallback.java
+package android.window;
+public interface OnBackInvokedCallback { void onBackInvoked(); }
+// SOURCE android/window/OnBackInvokedDispatcher.java
+package android.window;
+public class OnBackInvokedDispatcher {
+    public static final int PRIORITY_DEFAULT = 0;
+    public OnBackInvokedCallback active;
+    public void registerOnBackInvokedCallback(int priority, OnBackInvokedCallback callback) { active = callback; }
+    public void unregisterOnBackInvokedCallback(OnBackInvokedCallback callback) {
+        if (active == callback) active = null;
+    }
+}
+// SOURCE android/view/Window.java
+package android.view;
+public class Window {
+    public boolean focused = true;
+    public Window getDecorView() { return this; }
+    public boolean hasWindowFocus() { return focused; }
+}
+// SOURCE android/view/KeyEvent.java
+package android.view;
+public class KeyEvent {
+    public static final int KEYCODE_BACK = 4, ACTION_DOWN = 0, ACTION_UP = 1;
+    private final int action, device, repeats;
+    private final long epoch;
+    private final boolean cancelled;
+    public KeyEvent(int action, long epoch, int device, int repeats, boolean cancelled) {
+        this.action = action; this.epoch = epoch; this.device = device;
+        this.repeats = repeats; this.cancelled = cancelled;
+    }
+    public int getAction() { return action; }
+    public long getDownTime() { return epoch; }
+    public int getDeviceId() { return device; }
+    public int getRepeatCount() { return repeats; }
+    public boolean isCanceled() { return cancelled; }
+}
+// SOURCE android/app/AlertDialog.java
+package android.app;
+import android.view.KeyEvent;
+import android.view.Window;
+import android.window.OnBackInvokedDispatcher;
+public class AlertDialog {
+    public interface Listener { boolean onKey(AlertDialog owner, int code, KeyEvent event); }
+    private Listener listener;
+    private final Window window = new Window();
+    private final OnBackInvokedDispatcher dispatcher = new OnBackInvokedDispatcher();
+    private boolean showing = true;
+    public Window getWindow() { return window; }
+    public boolean isShowing() { return showing; }
+    public void setOnKeyListener(Listener l) { listener = l; }
+    public boolean key(int code, KeyEvent event) { return listener != null && listener.onKey(this, code, event); }
+    public OnBackInvokedDispatcher getOnBackInvokedDispatcher() { return dispatcher; }
+    public void dismiss() { showing = false; }
+    public void cancel() { dismiss(); }
+}
+// SOURCE com/android/launcher3/ShortcutPickerBackProbe.java
+package com.android.launcher3;
+import android.app.AlertDialog;
+import android.os.Build;
+import android.view.KeyEvent;
+
+public class ShortcutPickerBackProbe {
+    static void check(boolean ok, String label) {
+        if (!ok) throw new AssertionError(label);
+    }
+
+    static boolean key(AlertDialog owner, int action, long epoch, int device, boolean cancelled) {
+        return owner.key(KeyEvent.KEYCODE_BACK, new KeyEvent(action, epoch, device, 0, cancelled));
+    }
+
+    public static void main(String[] args) {
+        int[] writes = {0};
+        Runnable apply = () -> writes[0]++;
+        Build.VERSION.SDK_INT = 28;
+        AlertDialog legacy = new AlertDialog();
+        ShortcutPickerBack.attach(legacy, apply);
+        check(legacy.getOnBackInvokedDispatcher().active == null, "no platform callback on legacy");
+        key(legacy, KeyEvent.ACTION_UP, 1, 3, false);
+        key(legacy, KeyEvent.ACTION_DOWN, 2, 3, false);
+        key(legacy, KeyEvent.ACTION_UP, 2, 4, false);
+        key(legacy, KeyEvent.ACTION_DOWN, 3, 3, false);
+        key(legacy, KeyEvent.ACTION_UP, 3, 3, true);
+        check(writes[0] == 0, "unpaired, different-device or canceled key never commits");
+        key(legacy, KeyEvent.ACTION_DOWN, 4, 3, false);
+        key(legacy, KeyEvent.ACTION_UP, 4, 3, false);
+        check(writes[0] == 1 && !legacy.isShowing(), "legacy explicit Back commits and exits");
+
+        Build.VERSION.SDK_INT = 33;
+        AlertDialog nativeBack = new AlertDialog();
+        ShortcutPickerBack.attach(nativeBack, apply);
+        var callback = nativeBack.getOnBackInvokedDispatcher().active;
+        nativeBack.getWindow().focused = false;
+        callback.onBackInvoked();
+        check(writes[0] == 1 && nativeBack.isShowing(), "foreign window cannot commit");
+        nativeBack.getWindow().focused = true;
+        callback.onBackInvoked();
+        callback.onBackInvoked();
+        check(writes[0] == 2 && !nativeBack.isShowing() && nativeBack.getOnBackInvokedDispatcher().active == null,
+                "platform Back once, callback retired immediately");
+
+        for (int kind = 0; kind < 3; kind++) {
+            var owner = new AlertDialog();
+            var binding = ShortcutPickerBack.attach(owner, apply);
+            callback = owner.getOnBackInvokedDispatcher().active;
+            if (kind == 0) owner.cancel();
+            if (kind == 1) owner.dismiss();
+            if (kind == 2) binding.close();
+            callback.onBackInvoked();
+            key(owner, KeyEvent.ACTION_DOWN, 5, 1, false);
+            key(owner, KeyEvent.ACTION_UP, 5, 1, false);
+            check(writes[0] == 2, "generic cancel/dismiss/parent close plus late events cannot commit");
+            binding.close();
+        }
+        AlertDialog compat = new AlertDialog();
+        ShortcutPickerBack.attach(compat, apply);
+        key(compat, KeyEvent.ACTION_DOWN, 6, 1, false);
+        key(compat, KeyEvent.ACTION_UP, 6, 1, false);
+        check(writes[0] == 3 && compat.getOnBackInvokedDispatcher().active == null,
+                "legacy key path remains valid on newer OS with predictive Back opted out");
+        System.out.println("ShortcutPickerBackProbe: legacy/native explicit Back once, close/cancel/dismiss non-writing");
+    }
+}

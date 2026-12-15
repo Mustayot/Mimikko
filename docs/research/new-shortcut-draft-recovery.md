@@ -8,8 +8,10 @@ returns to edit. ShortcutMenuAdapter's akK provides the edit-only Add tile
 below its 16-span limit. The mode-2 gear opens the same M167 settings.
 
 The maintained path uses its existing four-column editor and a native choice
-dialog with an icon/name preview. Back or OK applies the final preview once;
-explicit Cancel, parent pause/dismissal and outside touches cannot save. The pool
+dialog with an icon/name preview. Explicit Back or OK applies the final preview once. Legacy Back requires a
+matching uncanceled key release. API 33+ uses a callback on the picker window
+when platform predictive Back is enabled, with the existing key fallback when
+it is not. Generic cancel, parent dismissal and outside touches cannot save. The pool
 rechecks the ordered saved slots, exact component/profile and fresh
 launchability before a write. The virtual Add tile cannot become a drag source,
 drop target or persisted slot. Disabled/missing configured slots are not

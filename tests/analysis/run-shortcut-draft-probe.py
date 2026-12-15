@@ -26,7 +26,8 @@ assert "offered.stage(" in clicked and "pool.finish(" not in clicked and "dismis
 assert ".setNegativeButton(android.R.string.cancel, null)" in stage
 assert ".setPositiveButton(android.R.string.ok, (owner, which) -> finishDraft(owner, offered))" in stage
 assert "dialog.setCanceledOnTouchOutside(false);" in editor
-assert "dialog.setOnCancelListener(owner -> finishDraft(owner, offered));" in editor
+assert "showPicker(dialog, () -> finishDraft(dialog, offered));" in editor
+assert "setOnCancelListener" not in editor
 finish = editor.split("private void finishDraft(", 1)[1].split("\n    }", 1)[0]
 assert finish.index("owner != picker") < finish.index("pool.finish(offered)")
 assert finish.index("draft = null;") < finish.index("pool.finish(offered)")

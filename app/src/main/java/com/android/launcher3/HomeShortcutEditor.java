@@ -33,6 +33,7 @@ final class HomeShortcutEditor {
     private List<Item<AppInfo>> visible;
     private AlertDialog panel;
     private AlertDialog picker;
+    private ShortcutPickerBack pickerBack;
     private AlertDialog settings;
     private ShortcutDraft<AppInfo> draft;
     private boolean closed;
@@ -111,6 +112,7 @@ final class HomeShortcutEditor {
         grid.close();
         if (draft != null) draft.cancel();
         draft = null;
+        retirePickerBack();
         AlertDialog previous = picker;
         picker = null;
         if (previous != null) previous.dismiss();
@@ -275,23 +277,33 @@ final class HomeShortcutEditor {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (owner, which) -> finishDraft(owner, offered))
                 .create();
-        // Native Back cancels this dialog, but L3 commits the staged slot on that return.
-        // Outside taps and parent dismissal are not Back and never consume the draft.
+        // L3 commits on the real Back action. Generic cancel and owner dismissal only discard.
         dialog.setCanceledOnTouchOutside(false);
-        dialog.setOnCancelListener(owner -> finishDraft(owner, offered));
-        showPicker(dialog);
+        showPicker(dialog, () -> finishDraft(dialog, offered));
     }
 
     private void showPicker(AlertDialog owner) {
+        showPicker(owner, null);
+    }
+
+    private void showPicker(AlertDialog owner, Runnable confirmedBack) {
         picker = owner;
         owner.setOnDismissListener(dialog -> {
             if (picker != owner) return;
+            retirePickerBack();
             picker = null;
             if (draft != null) draft.cancel();
             draft = null;
             if (!closed) render();
         });
         owner.show();
+        if (confirmedBack != null) pickerBack = ShortcutPickerBack.attach(owner, confirmedBack);
+    }
+
+    private void retirePickerBack() {
+        ShortcutPickerBack handler = pickerBack;
+        pickerBack = null;
+        if (handler != null) handler.close();
     }
 
     private void updatePreview(TextView preview, ShortcutDraft<AppInfo> offered) {
@@ -305,7 +317,7 @@ final class HomeShortcutEditor {
     }
 
     private void finishDraft(DialogInterface owner, ShortcutDraft<AppInfo> offered) {
-        if (closed || owner != picker || draft != offered) return;
+        if (closed || owner != picker || draft != offered || !picker.isShowing()) return;
         draft = null;
         Item<AppInfo> result = offered.preview();
         ShortcutDraft.Result status = pool.finish(offered);

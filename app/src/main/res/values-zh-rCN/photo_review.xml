@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="photo_review_title">预览照片</string>
+  <string name="photo_review_preview">所选照片预览</string>
+  <string name="photo_review_previous">上一张</string>
+  <string name="photo_review_next">下一张</string>
+  <string name="photo_review_use">编辑这张照片</string>
+  <string name="photo_review_position">第 %1$d 张，共 %2$d 张</string>
+  <string name="photo_review_loading">正在读取第 %1$d 张，共 %2$d 张…</string>
+  <string name="photo_review_unavailable">无法打开第 %1$d 张，共 %2$d 张</string>
+  <string name="photo_review_rejected">请从选择器选取最多八张可访问的照片。</string>
+</resources>

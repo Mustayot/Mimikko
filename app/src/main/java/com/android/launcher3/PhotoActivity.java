@@ -25,26 +25,30 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.concurrent.ForkJoinPool;
 
-/** One ephemeral image. No gallery scan, persisted grant or write to the input URI. */
+/** Review explicitly selected sources, then edit one ephemeral image. */
 public final class PhotoActivity extends Activity {
     private static final int PICK = 1;
     private static final int CAMERA = 2;
     private static final int COPY = 3;
+    private static final String PICKING = "photo.pending.picker";
     private static final String CAPTURE = "photo.pending.capture";
     private File pending;
     private ImageView preview;
     private LinearLayout body;
     private Bitmap original, base, shown;
     private AlertDialog crop;
+    private PhotoReviewDialog review;
     private Uri selected;
-    private boolean busy;
+    private boolean busy, picking;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         if (state != null) {
+            picking = state.getBoolean(PICKING);
             String name = state.getString(CAPTURE);
             if (name != null) {
                 try {
@@ -76,11 +80,13 @@ public final class PhotoActivity extends Activity {
         body.addView(preview);
         if (Build.VERSION.SDK_INT >= 33) {
             button(R.string.photo_pick, () -> start(new Intent(MediaStore.ACTION_PICK_IMAGES)
+                    .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, PhotoReviewSelection.LIMIT)
+                    .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     .setType("image/*"), PICK));
         }
         button(R.string.photo_file, () -> start(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
-                .setType("image/*"), PICK));
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true).setType("image/*"), PICK));
         button(R.string.photo_capture, this::capture);
         button(R.string.photo_square, () -> {
             if (shown == null) {
@@ -115,12 +121,14 @@ public final class PhotoActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (crop != null) crop.dismiss();
+        if (review != null) review.close();
         if (isFinishing()) CameraProvider.discard(this, pending);
         pending = null;
         super.onDestroy();
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        if (picking) state.putBoolean(PICKING, true);
         if (pending != null) state.putString(CAPTURE, pending.getName());
         super.onSaveInstanceState(state);
     }
@@ -169,14 +177,18 @@ public final class PhotoActivity extends Activity {
     private void button(int title, Runnable action) {
         Button button = new Button(this);
         button.setText(title);
-        button.setOnClickListener(v -> { if (!busy && pending == null) action.run(); });
+        button.setOnClickListener(v -> {
+            if (!busy && !picking && pending == null && review == null) action.run();
+        });
         body.addView(button);
     }
 
     private void start(Intent intent, int code) {
+        if (code == PICK) picking = true;
         try {
             startActivityForResult(intent, code);
         } catch (RuntimeException unavailable) {
+            if (code == PICK) picking = false;
             message(R.string.tool_unavailable);
         }
     }
@@ -187,41 +199,57 @@ public final class PhotoActivity extends Activity {
             captured(result);
             return;
         }
-        if (result != RESULT_OK || pending != null) return;
+        if (code == PICK) {
+            boolean expected = picking;
+            picking = false;
+            if (expected && result == RESULT_OK && !busy && pending == null && review == null
+                    && !isFinishing() && !isDestroyed()) openReview(intent);
+            return;
+        }
+        if (code != COPY || result != RESULT_OK || pending != null) return;
         try {
             if (intent == null) throw new IllegalArgumentException();
             Uri uri = intent.getData();
-            if (!DesktopTools.external(uri)) throw new IllegalArgumentException();
-            if (code == PICK) {
-                work(() -> {
-                    Bitmap image;
-                    try (InputStream input = getContentResolver().openInputStream(uri)) {
-                        image = decode(input);
-                    }
-                    runOnUiThread(() -> {
-                        base = original = image;
-                        selected = uri;
-                        display(image);
-                    });
-                });
-            } else if (code == COPY) {
-                if (shown == null || uri.equals(selected)) throw new IllegalArgumentException();
-                Bitmap copy = shown;
-                work(() -> {
-                    try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
-                        if (out == null || !copy.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                            throw new IOException();
-                        }
-                    }
-                    runOnUiThread(() -> message(R.string.tool_saved));
-                });
+            if (!DesktopTools.external(uri) || shown == null || uri.equals(selected)) {
+                throw new IllegalArgumentException();
             }
+            Bitmap copy = shown;
+            work(() -> {
+                try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                    if (out == null || !copy.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                        throw new IOException();
+                    }
+                }
+                runOnUiThread(() -> message(R.string.tool_saved));
+            });
         } catch (RuntimeException | OutOfMemoryError unavailable) {
             message(R.string.tool_failed);
         }
     }
 
-    private Bitmap decode(InputStream in) throws IOException {
+    private void openReview(Intent result) {
+        try {
+            List<Uri> sources = PhotoReviewSelection.read(result);
+            PhotoReviewDialog current = new PhotoReviewDialog(this, sources, source -> {
+                try (InputStream input = getContentResolver().openInputStream(source)) {
+                    return decode(input);
+                }
+            }, (source, image) -> {
+                base = original = image;
+                selected = source;
+                display(image);
+            }, dismissed -> {
+                if (review == dismissed) review = null;
+            });
+            review = current;
+            current.show();
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            if (review != null) review.close();
+            message(R.string.photo_review_rejected);
+        }
+    }
+
+    static Bitmap decode(InputStream in) throws IOException {
         // Bound the encoded bytes and decode the very same bytes checked for dimensions.
         byte[] data = new byte[12 * 1024 * 1024 + 1];
         int size = 0;

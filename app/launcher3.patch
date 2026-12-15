@@ -116,6 +116,59 @@ index d1ac56c..893faaf 100644
 +        android:textColor="?attr/workspaceTextColor"
 +        android:textSize="12sp" />
 +</LinearLayout>
+diff --git a/res/layout/user_folder.xml b/res/layout/user_folder.xml
+--- a/res/layout/user_folder.xml
++++ b/res/layout/user_folder.xml
+@@ -18,8 +18,7 @@
+     xmlns:launcher="http://schemas.android.com/apk/res-auto"
+     android:layout_width="wrap_content"
+     android:layout_height="wrap_content"
+-    android:background="@drawable/round_rect_primary"
+-    android:elevation="5dp"
++    android:background="@drawable/classic_open_folder_background"
+     android:orientation="vertical" >
+ 
+     <com.android.launcher3.folder.FolderPagedView
+@@ -27,8 +26,8 @@
+         android:clipToPadding="false"
+         android:layout_width="match_parent"
+         android:layout_height="match_parent"
+-        android:paddingLeft="8dp"
+-        android:paddingRight="8dp"
++        android:paddingLeft="12dp"
++        android:paddingRight="12dp"
+         android:paddingTop="16dp"
+         launcher:pageIndicator="@+id/folder_page_indicator" />
+ 
+@@ -52,22 +51,20 @@
+             android:gravity="center_horizontal"
+             android:hint="@string/folder_hint_text"
+             android:imeOptions="flagNoExtractUi"
+-            android:paddingBottom="@dimen/folder_label_padding_bottom"
+-            android:paddingTop="@dimen/folder_label_padding_top"
++            android:paddingBottom="12dp"
++            android:paddingTop="4dp"
+             android:singleLine="true"
+-            android:textColor="?android:attr/textColorTertiary"
++            android:textColor="@android:color/white"
+             android:includeFontPadding="false"
+             android:textColorHighlight="?android:attr/colorControlHighlight"
+-            android:textColorHint="?android:attr/textColorHint"
+-            android:textSize="@dimen/folder_label_text_size" />
++            android:textColorHint="@android:color/white"
++            android:textSize="14sp" />
+ 
+         <com.android.launcher3.pageindicators.PageIndicatorDots
+             android:id="@+id/folder_page_indicator"
+             android:layout_gravity="center_vertical"
+             android:layout_width="wrap_content"
+-            android:layout_height="wrap_content"
+-            android:elevation="1dp"
+-            />
++            android:layout_height="wrap_content" />
+ 
+     </LinearLayout>
+ 
 diff --git a/res/values-land/dimens.xml b/res/values-land/dimens.xml
 index 92420a2..259140b 100644
 --- a/res/values-land/dimens.xml
@@ -3083,33 +3136,77 @@ index cc0e0be..b0fd8c5 100644
 -    }
 -
 diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
-index 85792d4..efdd047 100644
 --- a/src/com/android/launcher3/folder/Folder.java
 +++ b/src/com/android/launcher3/folder/Folder.java
-@@ -16,0 +17 @@
+@@ -14,6 +14,7 @@
+  * limitations under the License.
+  */
+ 
 +// Modified for the independent Mimikko Home port.
-@@ -827,0 +829 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+ package com.android.launcher3.folder;
+ 
+ import android.animation.Animator;
+@@ -225,6 +226,7 @@
+         mContent.setFolder(this);
+ 
+         mPageIndicator = (PageIndicatorDots) findViewById(R.id.folder_page_indicator);
++        mPageIndicator.setDotColors(0xffffffff, 0x34ffffff);
+         mFolderName = (ExtendedEditText) findViewById(R.id.folder_name);
+         mFolderName.setOnBackKeyListener(this);
+         mFolderName.setOnFocusChangeListener(this);
+@@ -825,6 +827,7 @@
+     }
+ 
+     public boolean acceptDrop(DragObject d) {
 +        if (mLauncher.getWorkspace().alreadyPinned(d.dragInfo)) return false;
-@@ -881 +883 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         final ItemInfo item = d.dragInfo;
+         final int itemType = item.itemType;
+         return ((itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION ||
+@@ -878,7 +881,7 @@
+ 
+             if (d.stateAnnouncer != null) {
+                 d.stateAnnouncer.announce(getContext().getString(R.string.move_to_position,
 -                        mTargetRank + 1));
 +                        String.valueOf(mTargetRank + 1)));
-@@ -1088 +1090,2 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+             }
+         }
+ 
+@@ -1085,7 +1088,8 @@
+             items.add(info);
+         }
+ 
 -        mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0);
 +        mLauncher.getModelWriter().editPlacement(
 +                () -> mLauncher.getModelWriter().moveItemsInDatabase(items, mInfo.id, 0));
-@@ -1284,0 +1288 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+     }
+ 
+     public void notifyDrop() {
+@@ -1282,11 +1286,12 @@
+                 }
+             }
+         };
 +        Runnable dissolve = () -> mLauncher.getModelWriter().editPlacement(onCompleteRunnable);
-@@ -1287 +1291 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         View finalChild = mContent.getLastItem();
+         if (finalChild != null) {
 -            mFolderIcon.performDestroyAnimation(onCompleteRunnable);
 +            mFolderIcon.performDestroyAnimation(dissolve);
-@@ -1289 +1293 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         } else {
 -            onCompleteRunnable.run();
 +            dissolve.run();
-@@ -1332,0 +1337,4 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         }
+         mDestroyed = true;
+     }
+@@ -1330,6 +1335,10 @@
+     }
+ 
+     public void onDrop(DragObject d) {
 +        mLauncher.getModelWriter().editPlacement(() -> placeDrop(d));
 +    }
 +
 +    private void placeDrop(DragObject d) {
+         Runnable cleanUpRunnable = null;
+ 
+         // If we are coming from All Apps space, we defer removing the extra empty screen
 diff --git a/src/com/android/launcher3/folder/FolderIcon.java b/src/com/android/launcher3/folder/FolderIcon.java
 index 8339bc5..78b4e6c 100644
 --- a/src/com/android/launcher3/folder/FolderIcon.java
@@ -3123,6 +3220,18 @@ index 8339bc5..78b4e6c 100644
 @@ -476 +476 @@ public class FolderIcon extends FrameLayout implements FolderListener {
 -            saveCount = canvas.save(Canvas.CLIP_SAVE_FLAG);
 +            saveCount = canvas.save();
+diff --git a/src/com/android/launcher3/folder/FolderPagedView.java b/src/com/android/launcher3/folder/FolderPagedView.java
+--- a/src/com/android/launcher3/folder/FolderPagedView.java
++++ b/src/com/android/launcher3/folder/FolderPagedView.java
+@@ -248,6 +248,8 @@
+         final BubbleTextView textView = (BubbleTextView) mInflater.inflate(
+                 R.layout.folder_application, null, false);
+         textView.applyFromShortcutInfo(item);
++        textView.setTextColor(0xffffffff);
++        textView.setIncludeFontPadding(false);
+         textView.setHapticFeedbackEnabled(false);
+         textView.setOnClickListener(mFolder);
+         textView.setOnLongClickListener(mFolder);
 diff --git a/src/com/android/launcher3/folder/PreviewBackground.java b/src/com/android/launcher3/folder/PreviewBackground.java
 index eba5d98..34a5231 100644
 --- a/src/com/android/launcher3/folder/PreviewBackground.java
@@ -3828,6 +3937,34 @@ index ed900bf..1239a35 100644
 +                } catch (RuntimeException unavailable) {
 +                    Log.w(TAG, "Skipping unavailable widget provider");
 +                }
+diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorDots.java b/src/com/android/launcher3/pageindicators/PageIndicatorDots.java
+--- a/src/com/android/launcher3/pageindicators/PageIndicatorDots.java
++++ b/src/com/android/launcher3/pageindicators/PageIndicatorDots.java
+@@ -75,8 +75,8 @@
+ 
+     private final Paint mCirclePaint;
+     private final float mDotRadius;
+-    private final int mActiveColor;
+-    private final int mInActiveColor;
++    private int mActiveColor;
++    private int mInActiveColor;
+     private final boolean mIsRtl;
+ 
+     private int mActivePage;
+@@ -213,6 +213,13 @@
+         animSet.start();
+     }
+ 
++    /** Use folder-specific colors without affecting the workspace page indicator. */
++    public void setDotColors(int active, int inactive) {
++        mActiveColor = active;
++        mInActiveColor = inactive;
++        invalidate();
++    }
++
+     @Override
+     public void setActiveMarker(int activePage) {
+         if (mActivePage != activePage) {
 diff --git a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java b/src/com/android/launcher3/provider/LossyScreenMigrationTask.java
 index 51890d1..fa05fd2 100644
 --- a/src/com/android/launcher3/provider/LossyScreenMigrationTask.java

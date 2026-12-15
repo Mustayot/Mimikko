@@ -65,6 +65,14 @@
 
 [verified] The candidate patch rejects already-pinned drawer copies by user and component and wraps folder moves, drops and dissolution callbacks in placement batches. [unverified] This does not establish visual timing, naming behavior or crash-atomicity of a whole drag. Use the [paired procedure](../development/build-and-test.md#isolated-reference-passes) and [Home return checks](core-screen-parity.md#home-and-app-return). Use only disposable, permitted inputs; leave unavailable matches blocked rather than installing third-party packages or collecting an app inventory.
 
+### Open folder presentation (P3.folder)
+
+[verified, L3 static] [Folder](../../reference/source/com/android/launcher3/folder/Folder.java) inflates `user_folder`, joined through [the original resource table](../../archived/decoded/res/values/public.xml) to [ln](../../archived/decoded/res/layout/ln.xml). The background [as](../../archived/decoded/res/drawable/as.xml) is 13 dp rounded with `f7` (#33ffffff), rather than stock opaque 2 dp. The content is padded 12 dp horizontally and 16 dp at the top; the footer has a 14 sp condensed white name and hint with 4 dp top and 12 dp bottom padding. The separate [ek](../../archived/decoded/res/layout/ek.xml) row specifies white app titles without extra font padding. In [PageIndicatorDots](../../reference/source/com/android/launcher3/pageindicators/PageIndicatorDots.java), `white` is #ffffffff and `contentBackgroundCustom` joins to `d_` (#34ffffff). These are marker colors, not a different paging algorithm.
+
+[provisional] The [Launcher3 patch](../../app/launcher3.patch) adapts the original geometry, [surface](../../app/src/main/res/drawable/classic_open_folder_background.xml), title, bound app labels and folder-only marker palette onto the real inflated folder. It preserves the normal Launcher3 content/view IDs, system selection highlight, existing name field and IME, 3×3 cap, color and paging behavior outside the folder, and model/placement transactions. Workspace and closed-folder appearance, widget touch ownership and the rename persistence implementation are unchanged. No independent folder database or recreated overlay.
+
+[unverified] Compare a short and a 10-item folder on matched Android profiles, including swipe and indicator progression, labels over bright and dark wallpapers, blank title, rename via Done and focus loss, return and cold reopen. L1 pairing and the complete isolated Android Launcher route are NOT_RUN.
+
 ## Sources
 
 - [Reference pins](classic-reference.md#reference-pins) and [lineage](version-lineage.md) lines 234–238, 284–310. Paths below use `archived/decoded/` with A = `smali/com/android/launcher3/` and L = `smali_classes2/com/mimikko/mimikkoui/launcher3/`.

@@ -22,16 +22,12 @@ final class HomeMenuSettings {
     private final HomeMenuPreview preview;
     private AlertDialog picker;
 
-    static AlertDialog open(Context context, Runnable changed) {
-        return open(context, changed, null);
-    }
-
     static AlertDialog open(Context context, Runnable changed,
             Function<HomeMenuVersion, BaseAdapter> previewSource) {
         return new HomeMenuSettings(context, changed, previewSource).show();
     }
 
-    private HomeMenuSettings(Context context, Runnable changed,
+    HomeMenuSettings(Context context, Runnable changed,
             Function<HomeMenuVersion, BaseAdapter> previewSource) {
         this.context = context;
         this.changed = changed;
@@ -46,14 +42,16 @@ final class HomeMenuSettings {
                 context.getString(R.string.home_menu_speed_high)};
     }
 
-    private AlertDialog show() {
+    LinearLayout controls(boolean page) {
         LinearLayout controls = new LinearLayout(context);
         controls.setOrientation(LinearLayout.VERTICAL);
         int pad = Math.round(16 * context.getResources().getDisplayMetrics().density);
-        controls.setPadding(pad, pad, pad, pad);
+        if (!page) controls.setPadding(pad, pad, pad, pad);
         if (preview != null) {
             android.util.DisplayMetrics display = context.getResources().getDisplayMetrics();
-            int height = Math.min(Math.round(400 * display.density), display.heightPixels / 3);
+            int height = Math.round(400 * display.density);
+            if (page) preview.setBackgroundColor(0xff919191);
+            else height = Math.min(height, display.heightPixels / 3);
             controls.addView(preview, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, height));
         }
@@ -77,11 +75,18 @@ final class HomeMenuSettings {
             prefs.setLabels(checked);
             refresh();
         });
+        return controls;
+    }
+
+    void stop() {
+        if (picker != null) picker.dismiss();
+        picker = null;
+    }
+
+    private AlertDialog show() {
         AlertDialog panel = new AlertDialog.Builder(context).setTitle(R.string.home_menu_settings_title)
-                .setView(controls).setPositiveButton(android.R.string.ok, null).create();
-        panel.setOnDismissListener(d -> {
-            if (picker != null) picker.dismiss();
-        });
+                .setView(controls(false)).setPositiveButton(android.R.string.ok, null).create();
+        panel.setOnDismissListener(d -> stop());
         panel.show();
         return panel;
     }

@@ -10,6 +10,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -27,8 +28,11 @@ public final class DrawerBatchEntry {
     private final boolean originalArt;
     private final LinearLayout selectionBar;
     private final TextView remaining;
+    private final ImageView selectionMark;
     private final Button cancelAction;
+    private final Runnable cancelSelection;
     private boolean selecting;
+    private boolean folderSelecting;
     private boolean fieldEnabled;
     private int fieldVisibility;
 
@@ -83,12 +87,14 @@ public final class DrawerBatchEntry {
         FrameLayout.LayoutParams fieldParams = (FrameLayout.LayoutParams) field.getLayoutParams();
         FrameLayout.LayoutParams actionParams = new FrameLayout.LayoutParams(
                 width, buttonHeight, Gravity.END | Gravity.BOTTOM);
-        actionParams.setMarginEnd(fieldParams.getMarginEnd());
+        // L3 j9: the adjacent slot (right_icon) starts Add apps, while the
+        // outer slot (batch_add_icon) starts Create folder, despite its ID.
+        actionParams.setMarginEnd(fieldParams.getMarginEnd() + width);
         actionParams.bottomMargin = Math.max(0,
                 fieldParams.bottomMargin + (fieldParams.height - buttonHeight) / 2);
         FrameLayout.LayoutParams folderParams = new FrameLayout.LayoutParams(
                 width, buttonHeight, Gravity.END | Gravity.BOTTOM);
-        folderParams.setMarginEnd(fieldParams.getMarginEnd() + width);
+        folderParams.setMarginEnd(fieldParams.getMarginEnd());
         folderParams.bottomMargin = actionParams.bottomMargin;
         fieldParams.setMarginEnd(fieldParams.getMarginEnd() + 2 * width);
         field.setLayoutParams(fieldParams);
@@ -123,12 +129,16 @@ public final class DrawerBatchEntry {
         cancelAction = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
         style(cancelAction);
         cancelAction.setText(android.R.string.cancel);
-        cancelAction.setOnClickListener(view -> {
-            cancel.run();
-            if (action.isShown()) action.requestFocus();
-        });
+        cancelAction.setOnClickListener(view -> cancelFromUser());
+        cancelSelection = cancel;
         selectionBar.addView(cancelAction,
                 new LinearLayout.LayoutParams(dp(header, 68), buttonHeight));
+        selectionMark = new ImageView(header.getContext());
+        selectionMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        selectionMark.setVisibility(originalArt ? View.VISIBLE : View.GONE);
+        LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(header, 20), dp(header, 20));
+        markParams.setMarginEnd(dp(header, 8));
+        selectionBar.addView(selectionMark, markParams);
         remaining = new TextView(header.getContext());
         remaining.setTextColor(field.getCurrentTextColor());
         remaining.setTextSize(14);
@@ -152,21 +162,19 @@ public final class DrawerBatchEntry {
         folderName.setHintTextColor(field.getHintTextColors());
         if (originalArt) {
             folderName.setBackgroundResource(R.drawable.classic_drawer_search_box);
-            folderName.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                    R.drawable.desktop_folder_mark, 0, 0, 0);
-            folderName.setCompoundDrawablePadding(dp(header, 8));
+            folderName.setPaddingRelative(dp(header, 8), 0, dp(header, 8), 0);
         }
         selectionBar.addView(folderName,
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
         FrameLayout.LayoutParams strip = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, buttonHeight, Gravity.BOTTOM);
         strip.setMarginStart(fieldParams.getMarginStart());
-        strip.setMarginEnd(folderParams.getMarginEnd());
+        strip.setMarginEnd(actionParams.getMarginEnd() + width);
         strip.bottomMargin = actionParams.bottomMargin;
         header.addView(selectionBar, strip);
-        header.addView(folder, folderParams);
-        header.addView(action, actionParams);
         header.addView(clearSearch, clearParams);
+        header.addView(action, actionParams);
+        header.addView(folder, folderParams);
         updateClearSearch();
     }
 
@@ -191,7 +199,9 @@ public final class DrawerBatchEntry {
     }
 
     public void enter(int capacity, boolean createFolder) {
+        if (selecting) return;
         selecting = true;
+        folderSelecting = createFolder;
         fieldEnabled = field.isEnabled();
         fieldVisibility = field.getVisibility();
         InputMethodManager keyboard = field.getContext().getSystemService(InputMethodManager.class);
@@ -201,7 +211,9 @@ public final class DrawerBatchEntry {
         field.setEnabled(false);
         field.setVisibility(View.INVISIBLE);
         updateClearSearch();
-        folder.setVisibility(View.GONE);
+        folder.setVisibility(View.INVISIBLE);
+        if (originalArt) selectionMark.setImageResource(createFolder
+                ? R.drawable.desktop_folder_mark : R.drawable.desktop_batch_mode);
         folderName.setVisibility(createFolder ? View.VISIBLE : View.GONE);
         remaining.setVisibility(createFolder ? View.GONE : View.VISIBLE);
         if (createFolder) folderName.setText(R.string.desktop_folder_default);
@@ -221,9 +233,24 @@ public final class DrawerBatchEntry {
         action.setEnabled(canConfirm);
     }
 
+    public void cancelFromUser() {
+        if (!selecting) return;
+        Button source = folderSelecting ? folder : action;
+        boolean restoreFocus = canReturnFocus();
+        cancelSelection.run();
+        if (restoreFocus && !selecting && source.isShown() && canReturnFocus()) {
+            source.requestFocus();
+        }
+    }
+
+    private boolean canReturnFocus() {
+        return field.isAttachedToWindow() && field.hasWindowFocus() && !action.isInTouchMode();
+    }
+
     public void leave() {
         if (!selecting) return;
         selecting = false;
+        folderSelecting = false;
         if (folderName.hasFocus()) {
             InputMethodManager keyboard = field.getContext().getSystemService(InputMethodManager.class);
             if (keyboard != null) keyboard.hideSoftInputFromWindow(folderName.getWindowToken(), 0);

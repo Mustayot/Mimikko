@@ -71,4 +71,16 @@ new File(drawables, 'guide_version.xml').bytes = version
 new File(layouts, 'guide_welcome.xml').setText(group, 'UTF-8')
 new File(values, 'guide_welcome.xml').setText(
         '<resources><bool name="guide_original_welcome">true</bool></resources>', 'UTF-8')
+// Depends on the local Welcome debug guard. Never stage lz/m2 Agreement controls.
+def navigation = [
+        e2: ['guide_nav_left', 'f8b7e0d92b1ffd4a597cbdb0ccb8642330ef7291ee172fda86e3a8c68d815389'],
+        eb: ['guide_nav_right', 'efe2f2eb5381e8eb4f78904e56d4198b2967a21ca97f3ca85b6ed6a6425f8e64'],
+        m0: ['guide_nav_back', '841935a45899c14a265659d98f7eaccda0153acc93937f889d1c03f95dc4e3c3'],
+        m3: ['guide_nav_next', '1bea071a73f0288eb4a592b8eab6138ed53bf0396f2a5280050deffeba70a196'],
+        m4: ['guide_nav_confirm_back', '4969b76e643279b2b641aeb089950af33850b3cb0aa8196a8c3011e4a41a51e9'],
+        m1: ['guide_nav_confirm_next', '96215a09e8515cc77fb04b1883f5f067e8657db537d26edf47b52beddfe88709'],
+]
+navigation.each { key, spec ->
+    new File(drawables, spec[0] + '.xml').bytes = original('drawable/' + key + '.xml', spec[1])
+}
 android.sourceSets.debug.res.srcDir(res)

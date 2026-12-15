@@ -17,11 +17,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -46,6 +44,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private btw model;
     private ClassicPack pack;
     private long opened;
+    private long atlasPixels;
 
     private ClassicGles(float[] matrix, String witnessedTap) {
         transform = matrix.clone();
@@ -53,23 +52,9 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     /** The pinned owner takes this path after qualifying the exact export and transform. */
-    static ClassicExport.Backend exportBackend(float[] viewTimesModel,
-            List<ClassicActionTiming.Band> bands, boolean l3Activities) {
-        float[] matrix = checkedTransform(viewTimesModel);
+    static ClassicExport.Backend exportBackend(List<ClassicActionTiming.Band> bands, boolean l3Activities) {
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
-        return (pack, witnessedTap) -> binding(pack, matrix, timing, l3Activities, witnessedTap);
-    }
-
-    /** Only for a qualified export paired with the recovered L3 named-action schedule. */
-    static ClassicReadiness.Prepared l3Binding(ClassicPack pack, float[] viewTimesModel) {
-        return binding(pack, viewTimesModel, ClassicActionTiming.l3NamedActionBands(), true, null);
-    }
-
-    // This factory is not readiness evidence. Only publish a binding after actual
-    // model, texture, action and playback qualification of this exact export.
-    static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
-            List<ClassicActionTiming.Band> bands) {
-        return binding(pack, viewTimesModel, bands, false, null);
+        return (pack, witnessedTap, matrix) -> binding(pack, matrix, timing, l3Activities, witnessedTap);
     }
 
     private static float[] checkedTransform(float[] viewTimesModel) {
@@ -104,17 +89,18 @@ final class ClassicGles implements ClassicSurface.Model {
         Live2D.init();
         Live2D.getError();
         ClassicVariant variant = pack.variant;
-        try (FileInputStream stream = new FileInputStream(pack.file(variant.model))) {
+        try (InputStream stream = pack.open(variant.model)) {
             model = btw.F(stream);
-            if (!(model.getCanvasWidth() > 0 && model.getCanvasHeight() > 0)) {
+            if (!dimension(model.getCanvasWidth()) || !dimension(model.getCanvasHeight())) {
                 throw new IllegalArgumentException("Empty canvas");
             }
             model.d(gl);
             model.gs(true);
             for (int i = 0; i < variant.textures.size(); i++) {
-                upload(i, pack.file(variant.textures.get(i)));
+                upload(i, variant.textures.get(i));
             }
             JSONArray areas = metadata(variant.hitAreas).getJSONArray("hitareas");
+            if (areas.length() > 128) throw new IllegalArgumentException("Unsupported hit count");
             for (int i = 0; i < areas.length(); i++) {
                 JSONObject row = areas.getJSONObject(i);
                 int part = model.mK(row.getString("areaId"));
@@ -132,6 +118,7 @@ final class ClassicGles implements ClassicSurface.Model {
                 if (!matched) throw new IllegalArgumentException("Original tap does not resolve to the model");
             }
             JSONArray physics = metadata(variant.physics).getJSONArray("physics_hair");
+            if (physics.length() > 128) throw new IllegalArgumentException("Unsupported physics count");
             for (int i = 0; i < physics.length(); i++) addHair(physics.getJSONObject(i));
             opened = SystemClock.elapsedRealtime();
             model.aLf();
@@ -141,16 +128,33 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private JSONObject metadata(String key) throws IOException, JSONException {
-        byte[] bytes = Files.readAllBytes(pack.file(key).toPath());
+        byte[] bytes = new byte[pack.size(key)];
+        if (pack.readAt(key, 0, bytes, 0, bytes.length) != bytes.length) throw new IOException("Incomplete JSON");
         return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
     }
 
-    private void upload(int slot, File file) throws IOException {
+    private static boolean dimension(float value) { return value > 0 && value <= 4096; }
+
+    private void upload(int slot, String key) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = pack.open(key)) {
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (!"image/png".equals(bounds.outMimeType) || !dimension(bounds.outWidth)
+                || !dimension(bounds.outHeight)) {
+            throw new IOException("Unsupported atlas format or dimensions");
+        }
+        atlasPixels += (long) bounds.outWidth * bounds.outHeight;
+        if (atlasPixels > 24L * 1024 * 1024) throw new IOException("Unsupported total atlas size");
         int[] id = new int[1];
-        try (FileInputStream input = new FileInputStream(file)) {
+        try (InputStream input = pack.open(key)) {
             Bitmap image = BitmapFactory.decodeStream(input);
             if (image == null) throw new IOException("Invalid atlas");
             try {
+                if (image.getWidth() != bounds.outWidth || image.getHeight() != bounds.outHeight) {
+                    throw new IOException("Atlas dimensions unavailable");
+                }
                 gl.glGenTextures(1, id, 0);
                 if (id[0] == 0) throw new IOException("No GL texture");
                 model.co(slot, id[0]);
@@ -223,7 +227,7 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private void queue(d channel, String key, int fadeIn, int fadeOut, long start) {
-        try (FileInputStream input = new FileInputStream(pack.file(key))) {
+        try (InputStream input = pack.open(key)) {
             b motion = b.H(input);
             motion.rh(fadeIn);
             motion.ri(fadeOut);

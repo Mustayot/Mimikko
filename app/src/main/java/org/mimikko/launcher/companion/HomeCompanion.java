@@ -231,15 +231,25 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && !(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
     }
 
-    private void prepareClassic() { prepareClassic(false); }
+    private void prepareClassic() { prepareClassic(null); }
 
-    private void prepareClassic(boolean manual) {
+    private void prepareClassic(AlertDialog explicitOwner) {
         if (classic != null || preparation != null) return;
-        ClassicWardrobeStatus.Attempt attempt = wardrobeStatus.start(canPrepareClassic(), manual,
+        if (explicitOwner != null && (wardrobeDialog != explicitOwner
+                || wardrobeStatusDialog != explicitOwner || !explicitOwner.isShowing())) return;
+        ClassicWardrobeStatus.Attempt attempt = wardrobeStatus.start(canPrepareClassic(), explicitOwner,
                 ClassicReadiness.current().ready);
         if (attempt == null) return;
-        if (manual) manualPreparation = attempt;
+        if (explicitOwner != null) manualPreparation = attempt;
         preparation = ClassicReadiness.prepare(getContext(), snapshot -> {
+            // Dismissal can precede OnDismiss delivery. A queued success is not allowed
+            // to attach to that already-closed dialog or to any later dialog instance.
+            AlertDialog activeDialog = wardrobeStatusDialog;
+            boolean showing = activeDialog != null && activeDialog == wardrobeDialog && activeDialog.isShowing();
+            if (!wardrobeStatus.accepts(attempt, activeDialog, showing)) {
+                cancelPreparation(attempt, false);
+                return;
+            }
             if (!wardrobeStatus.finish(attempt, "error".equals(snapshot.reason))) return;
             preparation = null;
             if (manualPreparation == attempt) manualPreparation = null;
@@ -325,7 +335,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     break;
                 case ERROR:
                 case UNAVAILABLE:
-                    prepareClassic(true);
+                    prepareClassic(dialog);
                     break;
                 default:
                     break;

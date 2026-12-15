@@ -5,17 +5,24 @@ final class ClassicWardrobeStatus {
     enum Status { DISABLED, PREPARING, UNAVAILABLE, ERROR, APPLYING, READY }
 
     static final class Attempt {
-        private Attempt() {}
+        private final Object dialog;
+
+        private Attempt(Object dialog) { this.dialog = dialog; }
     }
 
     private Attempt pending;
     private boolean attempted;
     private boolean error;
 
-    Attempt start(boolean eligible, boolean explicit, boolean cachedReady) {
-        if (!eligible || pending != null || (attempted && !explicit && !cachedReady)) return null;
+    Attempt start(boolean eligible, Object dialog, boolean cachedReady) {
+        if (!eligible || pending != null || (attempted && dialog == null && !cachedReady)) return null;
         attempted = true;
-        return pending = new Attempt();
+        return pending = new Attempt(dialog);
+    }
+
+    boolean accepts(Attempt attempt, Object dialog, boolean showing) {
+        return pending != null && pending == attempt
+                && (pending.dialog == null || (pending.dialog == dialog && showing));
     }
 
     Attempt pending() { return pending; }

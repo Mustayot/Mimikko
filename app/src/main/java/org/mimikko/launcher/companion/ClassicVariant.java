@@ -41,6 +41,7 @@ final class ClassicVariant {
         for (Object slot : list(setting.get("textures"))) {
             slots.add(require(pack, palette + local(slot, "textures/", ".png")));
         }
+        if (slots.size() > 16) throw new IllegalArgumentException("Unsupported atlas count");
         textures = Collections.unmodifiableList(slots);
 
         Map<String, Map<?, ?>> categories = new HashMap<>();

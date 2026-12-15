@@ -3,43 +3,41 @@ package org.mimikko.launcher.companion;
 import android.util.JsonReader;
 import android.util.JsonToken;
 
-import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
-/** One qualified local export. This is not an archive reader, asset finder or model downloader. */
+/** Bounded metadata and playback input. Not by itself qualification or readiness. */
 final class ClassicPack {
     final ClassicVariant variant;
     final ClassicActions actions;
     final ClassicVoiceProfile profile;
-    private final Map<String, File> files;
+    private final ClassicVerifiedFiles files;
 
-    // Off-thread only. Owner supplies a verified, immutable-on-disk snapshot of authorized files.
-    ClassicPack(Map<String, File> approved, String skin, String color, String language, int level,
+    // Verified immutable inputs only. Budget every JSON document before native or GL decoding.
+    ClassicPack(ClassicVerifiedFiles approved, String skin, String color, String language, int level,
             String nickname, Random random) throws IOException {
-        files = Collections.unmodifiableMap(new HashMap<>(approved));
+        files = approved;
         Map<String, Object> index = new HashMap<>();
-        for (Map.Entry<String, File> item : files.entrySet()) {
-            File file = item.getValue();
-            if (file == null || !file.isFile() || !file.canRead()) {
-                throw new IOException("Incomplete character export");
+        int[] remaining = {100_000};
+        String setting = ClassicVariant.settingKey(skin, color);
+        for (String key : files.keys()) {
+            if (!key.endsWith(".json")) {
+                index.put(key, Boolean.TRUE);
+                continue;
             }
-            index.put(item.getKey(), file);
-        }
-        for (String key : new String[] {"meta.json", "action_categories.json", "actions.json",
-                ClassicVariant.settingKey(skin, color)}) {
             try (JsonReader reader = new JsonReader(new InputStreamReader(
-                    new FileInputStream(file(key)), StandardCharsets.UTF_8))) {
-                index.put(key, decode(reader));
+                    open(key), StandardCharsets.UTF_8))) {
+                Object value = decode(reader, 0, remaining);
                 if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException("Trailing input");
+                boolean binding = key.equals(setting) || key.equals("meta.json")
+                        || key.equals("action_categories.json") || key.equals("actions.json");
+                index.put(key, binding ? value : Boolean.TRUE);
             }
         }
         variant = new ClassicVariant(index, skin, color);
@@ -47,34 +45,42 @@ final class ClassicPack {
         actions = variant.actions(profile.language, profile.level, profile.salutation, random);
     }
 
-    File file(String key) {
-        File file = files.get(key);
-        if (file == null) throw new IllegalArgumentException("Unknown export key");
-        return file;
+    InputStream open(String key) { return files.open(key); }
+
+    int size(String key) { return files.size(key); }
+
+    int readAt(String key, long position, byte[] destination, int offset, int count) {
+        return files.readAt(key, position, destination, offset, count);
     }
 
-    private static Object decode(JsonReader reader) throws IOException {
+    private static String bounded(String value) throws IOException {
+        if (value.length() > 8192) throw new IOException("Original JSON field too long");
+        return value;
+    }
+
+    private static Object decode(JsonReader reader, int depth, int[] remaining) throws IOException {
+        if (depth > 24 || --remaining[0] < 0) throw new IOException("Original JSON exceeds supported limits");
         switch (reader.peek()) {
             case BEGIN_OBJECT:
                 Map<String, Object> fields = new HashMap<>();
                 reader.beginObject();
                 while (reader.hasNext()) {
-                    String name = reader.nextName();
+                    String name = bounded(reader.nextName());
                     if (fields.containsKey(name)) throw new IOException("Repeated field");
-                    fields.put(name, decode(reader));
+                    fields.put(name, decode(reader, depth + 1, remaining));
                 }
                 reader.endObject();
                 return fields;
             case BEGIN_ARRAY:
-                List<Object> elements = new ArrayList<>();
+                ArrayList<Object> elements = new ArrayList<>();
                 reader.beginArray();
-                while (reader.hasNext()) elements.add(decode(reader));
+                while (reader.hasNext()) elements.add(decode(reader, depth + 1, remaining));
                 reader.endArray();
                 return elements;
             case STRING:
-                return reader.nextString();
+                return bounded(reader.nextString());
             case NUMBER:
-                String value = reader.nextString();
+                String value = bounded(reader.nextString());
                 try {
                     return Long.valueOf(value);
                 } catch (NumberFormatException fractional) {

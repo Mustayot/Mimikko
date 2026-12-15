@@ -93,7 +93,9 @@ The next usable input is an **ordinary, unpacked, already readable export** with
 a variant-level manifest for one matched release/character/skin/color. No
 protected archive contents, unpublished source from another workspace or
 guessed joins are part of this input. The C1.1 identifiers above are a lead
-only. Supply this set in a disposable directory outside Git:
+only. Qualify the set in an authorized disposable environment outside Git. The dormant
+product provider would consume it only through the app-private, bounded handoff
+documented in [wardrobe](wardrobe.md#explicit-original-export-handoff):
 
 | Part | Required readable input |
 | --- | --- |
@@ -144,8 +146,9 @@ library was added. These checks do not exercise the rendering lifecycle on Andro
 [blocked] No qualified original pack or known L1 transform exists in this
 checkout. Consequently `ClassicRuntime.load` intentionally publishes no binding
 even in this profile. The [wardrobe handoff](wardrobe.md#explicit-original-export-handoff)
-connects a pinned readable fileset to `ClassicExport.catalog` and
-`ClassicGles.exportBackend` with a validated transform and exact voice profile.
-It is a typed handoff for an independently verified pair, **not** qualification itself. No automatic file discovery, external model
+connects immutable, scoped files to `ClassicExport.catalog` and
+`ClassicGles.exportBackend` only with a pinned independent replay receipt for
+the exact digests, transform, profile and selected original rows. This handoff
+does **not** award qualification itself. No automatic file discovery, external model
 selection or synthetic ready state. Android execution, image capture, audio-focus
 playback and actual pixel/hit alignment require separate checks.

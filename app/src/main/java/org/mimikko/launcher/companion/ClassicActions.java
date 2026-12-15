@@ -79,19 +79,22 @@ final class ClassicActions {
         return pick(action, admits);
     }
 
-    // Match the effective named pools, not an unrelated language/level/salutation row.
-    // This checks one independently witnessed plain idle/tap chain without consuming the RNG.
-    boolean hasQualificationTracks(String witnessedTap) {
-        return witnessedTap.startsWith("tap_")
-                && hasTracks("idle", false) && hasTracks(witnessedTap, true);
-    }
-
-    private boolean hasTracks(String name, boolean voiced) {
-        Category group = categories.get(name);
-        if (group == null) return false;
-        for (ClassicSession.Order order : effective(group)) {
-            if (order.duration > 0 && order.body != null
-                    && (!voiced || (order.voice != null && order.lip != null))) return true;
+    // Membership of the exact witnessed rows in the non-timecoded effective profile pools.
+    // Does not choose a random row or confer anything about rendering/audio by itself.
+    boolean matchesPlaybackProof(ClassicPlaybackProof proof) {
+        Category idle = categories.get("idle");
+        Category tap = categories.get(proof.tapName);
+        if (idle == null || tap == null) return false;
+        boolean matched = false;
+        for (ClassicSession.Order row : effective(idle)) {
+            if (ClassicPlaybackProof.sameOrder(proof.idle, row)) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return false;
+        for (ClassicSession.Order row : effective(tap)) {
+            if (ClassicPlaybackProof.sameOrder(proof.tap, row)) return true;
         }
         return false;
     }

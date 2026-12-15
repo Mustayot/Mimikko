@@ -8,18 +8,18 @@ public final class ClassicWardrobeStatusTest {
     private final ClassicWardrobeStatus gate = new ClassicWardrobeStatus();
 
     @Test public void disabledNeverOffersCheckingOrNormalWardrobeAccess() {
-        assertNull(gate.start(false, true, true));
+        assertNull(gate.start(false, new Object(), true));
         assertEquals(ClassicWardrobeStatus.Status.DISABLED, gate.status(false, true, false));
     }
 
     @Test public void missingDoesNotAutoLoopAndUserCanRetryTheSameOwnedRoute() {
-        ClassicWardrobeStatus.Attempt first = gate.start(true, false, false);
+        ClassicWardrobeStatus.Attempt first = gate.start(true, null, false);
         assertNotNull(first);
         assertEquals(ClassicWardrobeStatus.Status.PREPARING, gate.status(true, false, false));
         assertTrue(gate.finish(first, false));
         assertEquals(ClassicWardrobeStatus.Status.UNAVAILABLE, gate.status(true, false, false));
-        assertNull(gate.start(true, false, false));
-        ClassicWardrobeStatus.Attempt user = gate.start(true, true, false);
+        assertNull(gate.start(true, null, false));
+        ClassicWardrobeStatus.Attempt user = gate.start(true, new Object(), false);
         assertNotNull(user);
         assertEquals(ClassicWardrobeStatus.Status.PREPARING, gate.status(true, false, false));
         assertTrue(gate.finish(user, false));
@@ -30,27 +30,42 @@ public final class ClassicWardrobeStatusTest {
     }
 
     @Test public void lateCancelledResultCannotReplaceAnExplicitRetryOrItsError() {
-        ClassicWardrobeStatus.Attempt first = gate.start(true, true, false);
+        ClassicWardrobeStatus.Attempt first = gate.start(true, new Object(), false);
         assertTrue(gate.cancel(first, false));
-        assertNull(gate.start(true, false, false));
-        ClassicWardrobeStatus.Attempt replacement = gate.start(true, true, false);
+        assertNull(gate.start(true, null, false));
+        ClassicWardrobeStatus.Attempt replacement = gate.start(true, new Object(), false);
         assertNotNull(replacement);
         assertFalse(gate.finish(first, false));
         assertFalse(gate.cancel(first, false));
         assertEquals(ClassicWardrobeStatus.Status.PREPARING, gate.status(true, false, false));
         assertTrue(gate.finish(replacement, true));
         assertEquals(ClassicWardrobeStatus.Status.ERROR, gate.status(true, false, false));
-        assertNull(gate.start(true, false, false));
+        assertNull(gate.start(true, null, false));
     }
 
     @Test public void interruptedAutomaticPreparationCanResumeButNeverRevivesOldAttempt() {
-        ClassicWardrobeStatus.Attempt first = gate.start(true, false, false);
+        ClassicWardrobeStatus.Attempt first = gate.start(true, null, false);
         assertTrue(gate.cancel(first, true));
-        ClassicWardrobeStatus.Attempt next = gate.start(true, false, false);
+        ClassicWardrobeStatus.Attempt next = gate.start(true, null, false);
         assertNotNull(next);
         assertFalse(gate.finish(first, false));
         assertTrue(gate.finish(next, true));
-        assertNull(gate.start(true, false, false));
-        assertNotNull(gate.start(true, false, true)); // Another existing consumer prepared real content.
+        assertNull(gate.start(true, null, false));
+        assertNotNull(gate.start(true, null, true)); // Another existing consumer prepared real content.
+    }
+
+    @Test public void explicitResultRequiresItsOwnShowingDialogAtFinalDelivery() {
+        Object initiating = new Object();
+        Object replacement = new Object();
+        ClassicWardrobeStatus.Attempt first = gate.start(true, initiating, false);
+        assertNotNull(first);
+        assertFalse(gate.accepts(first, initiating, false)); // Dismissed; callback still queued.
+        assertFalse(gate.accepts(first, replacement, true));
+        assertTrue(gate.cancel(first, false));
+        ClassicWardrobeStatus.Attempt next = gate.start(true, replacement, false);
+        assertFalse(gate.accepts(first, replacement, true));
+        assertTrue(gate.accepts(next, replacement, true));
+        assertTrue(gate.finish(next, false));
+        assertFalse(gate.accepts(next, replacement, true));
     }
 }

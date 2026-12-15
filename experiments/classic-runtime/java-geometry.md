@@ -81,10 +81,11 @@ separate in-memory C4.1 negative controls, wrong parent MOC and hit file,
 duplicate or non-local atlas references, omitted fourth slot and a
 nonexistent hit mesh all failed. No original was modified.
 
-The faint rectangular backing is still unresolved. For example, the
-C2.1 and C4.1 neutral sample at (302, 77) has alpha 1/255. These counts
-include even minimally nonzero alpha. Do not normalize it away or compare
-raw coverage to the JS test, which also uses different placement.
+The [per-draw backing diagnostic](atlas-backing.md) subsequently traced
+two of the faint samples in C1.2 and C4.1 to retained low-alpha atlas
+texels from the `tap_head` and `tap_leg` meshes. These counts include
+even minimally nonzero alpha; do not compare raw coverage to the JS
+test, which also uses different placement. Official alpha parity is open.
 This experiment does not run Android's bitmap uploader, GL11 mipmaps,
 physics, TextureView, gesture delivery, first-run/Home, or a selected
 [authored action and voice](first-original-action.md). Those checks and

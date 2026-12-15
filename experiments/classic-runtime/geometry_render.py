@@ -57,7 +57,8 @@ def read_export(setting):
     return request, images
 
 
-def draw(lines, images, blank):
+def draw(lines, images, blank, *, observer=None, omit=(), mipmaps=False):
+    """Replay without changes unless the separate backing experiment opts in."""
     version = function("glGetString", c.c_char_p, U)(0x1F02)
     require(version and b"Compatibility Profile" in version, "desktop GL compatibility")
     error = function("glGetError", U)
@@ -69,20 +70,27 @@ def draw(lines, images, blank):
     bind = function("glBindTexture", None, U, U)
     parameter = function("glTexParameteri", None, U, U, I)
     upload = function("glTexImage2D", None, U, I, I, I, I, I, U, U, P)
+    generate_mipmaps = function("glGenerateMipmap", None, U) if mipmaps else None
     live = set(range(1, len(images) + 1))
     for tex, ((width, height), data) in zip(ids, images):
         bind(TEX, tex)
         for name in (0x2800, 0x2801):
             parameter(TEX, name, 0x2601)
+        if mipmaps:
+            parameter(TEX, 0x2801, 0x2703)  # GL_LINEAR_MIPMAP_LINEAR
         for name in (0x2802, 0x2803):
             parameter(TEX, name, 0x812F)
         upload(TEX, 0, RGBA, width, height, 0, RGBA, 0x1401, bytes(len(data)) if blank else data)
+        if generate_mipmaps:
+            generate_mipmaps(TEX)
         require(error() == 0, "atlas upload")
     calls = {"glFrontFace": (U,), "glEnable": (U,), "glDisable": (U,),
              "glEnableClientState": (U,), "glBlendFunc": (U, U), "glColor4f": (F, F, F, F)}
     used = set()
     draws = 0
     bound = None
+    blend = None
+    hit_meshes = []
     projected = False
     for line in lines:
         name, *args = line.split()
@@ -95,11 +103,16 @@ def draw(lines, images, blank):
             function("glOrthof", None, F, F, F, F, F, F)(0, width, height, 0, -1, 1)
             if not blank:
                 print("Canvas, resolved hits/declared, face/miss samples:", *args)
+        elif name == "hitmesh":
+            require(len(args) == 1 and observer is not None, "diagnostic hit mesh")
+            hit_meshes.append(args[0])
         elif name in calls:
             types = calls[name]
             require(len(types) == len(args), "call signature")
             values = [float(n) if t is F else int(n) for n, t in zip(args, types)]
             function(name, None, *types)(*values)
+            if name == "glBlendFunc":
+                blend = tuple(values)
         elif name == "glBindTexture":
             target, bound = map(int, args)
             require(target == TEX and bound in live, "slot")
@@ -116,8 +129,12 @@ def draw(lines, images, blank):
             function("glVertexPointer", None, I, U, I, P)(2, 5126, 0, xy)
             function("glTexCoordPointer", None, I, U, I, P)(2, 5126, 0, uv)
             index_buffer = (c.c_ushort * count)(*indices)
-            function("glDrawElements", None, U, I, U, P)(4, count, 5123, index_buffer)
             draws += 1
+            if draws not in omit:
+                function("glDrawElements", None, U, I, U, P)(4, count, 5123, index_buffer)
+            if observer is not None:
+                observer(draws, bound, blend, tuple(hit_meshes), (width, height), indices, xy, uv)
+                hit_meshes.clear()
             used.add(bound)
         elif name == "glDeleteTextures":
             slot = int(args[0])
@@ -132,9 +149,19 @@ def draw(lines, images, blank):
     require(error() == 0, "pixel readback")
     frame = Image.frombytes("RGBa", (W, H), bytes(pixels)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     visible = W * H - frame.getchannel(3).histogram()[0]
-    print("Draws, bound slots, nonzero alpha:", draws, sorted(used), visible)
+    submitted = draws - len({n for n in omit if 1 <= n <= draws})
+    print("Draws, bound slots, nonzero alpha:", submitted, sorted(used), visible)
     require(0 < visible < W * H if not blank else not any(pixels), "RGBA coverage")
     return frame.convert("RGBA")
+
+
+def model_trace(classes, android, request, mode=None):
+    cp = os.pathsep.join(map(str, (classes, android)))
+    argv = ["java", "-Xmx256m", "-cp", cp,
+            "org.mimikko.launcher.companion.ClassicGeometryTrace"]
+    result = subprocess.run(argv + ([mode] if mode else []), input=request,
+                            stdout=subprocess.PIPE, check=True, timeout=20)
+    return result.stdout.decode().splitlines()
 
 
 def main():
@@ -146,14 +173,10 @@ def main():
     repo = Path(__file__).resolve().parents[2]
     for path in (args.setting, args.output):
         require(repo not in path.resolve().parents, "private paths outside the repository")
-    cp = os.pathsep.join(map(str, (args.classes, args.android)))
     request, images = read_export(args.setting)
     frames = []
-    for extra in ([], ["pose"]):
-        result = subprocess.run(["java", "-Xmx256m", "-cp", cp,
-                                 "org.mimikko.launcher.companion.ClassicGeometryTrace", *extra],
-                                input=request, stdout=subprocess.PIPE, check=True, timeout=20)
-        lines = result.stdout.decode().splitlines()
+    for pose in (False, True):
+        lines = model_trace(args.classes, args.android, request, "pose" if pose else None)
         frames.append(with_context(W, H, True, lambda: draw(lines, images, False)))
         with_context(W, H, True, lambda: draw(lines, images, True))
     diff = ImageChops.difference(*[frame.convert("RGB") for frame in frames])

@@ -15,6 +15,30 @@ import javax.microedition.khronos.opengles.GL10;
 public final class ClassicGeometryTrace {
     private FloatBuffer uv;
     private FloatBuffer xy;
+    private final List<HitMesh> hitMeshes = new ArrayList<>();
+
+    private static final class HitMesh {
+        final String action;
+        final float[] positions;
+        final short[] indices;
+
+        HitMesh(String action, float[] positions, short[] indices) {
+            this.action = action;
+            this.positions = positions;
+            this.indices = indices;
+        }
+
+        boolean matches(FloatBuffer xy, ShortBuffer drawn, int count) {
+            if (indices == null || positions == null || indices.length != count) return false;
+            for (int i = 0; i < count; i++) {
+                if (indices[i] != drawn.get(i)) return false;
+                int offset = 2 * Short.toUnsignedInt(indices[i]);
+                if (offset + 1 >= positions.length || xy.get(offset) != positions[offset]
+                        || xy.get(offset + 1) != positions[offset + 1]) return false;
+            }
+            return true;
+        }
+    }
 
     private static void check(boolean ok) {
         if (!ok) throw new IllegalStateException("Unexpected model or GL10 state");
@@ -48,6 +72,9 @@ public final class ClassicGeometryTrace {
                         check(Float.isFinite(n));
                         line.append(' ').append(n);
                     }
+                }
+                for (HitMesh hit : hitMeshes) {
+                    if (hit.matches(xy, indices, count)) System.out.println("hitmesh " + hit.action);
                 }
                 xy = uv = null;
                 break;
@@ -84,7 +111,8 @@ public final class ClassicGeometryTrace {
         float w = model.getCanvasWidth(), h = model.getCanvasHeight();
         check(w > 0 && w <= 4096 && h > 0 && h <= 4096);
         boolean pose = args.length == 1 && args[0].equals("pose");
-        check(args.length == 0 || pose);
+        boolean inspect = args.length == 1 && args[0].equals("hitmeshes");
+        check(args.length == 0 || pose || inspect);
         if (pose) model.d("PARAM_ANGLE_X", 20);
         model.update();
         check(Live2D.getError() == 0);
@@ -100,6 +128,7 @@ public final class ClassicGeometryTrace {
                     gesture, name, w, h, model.qT(part));
             check(region != null);
             regions.add(region);
+            if (inspect) trace.hitMeshes.add(new HitMesh(name, model.qT(part), model.qU(part)));
         }
         check(in.read() == -1);
         ClassicFrame frame = new ClassicFrame(new ClassicHitAreas(regions),

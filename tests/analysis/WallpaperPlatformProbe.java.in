@@ -48,19 +48,26 @@ final class WallpaperPlatformProbe {
         Context context = new Context();
         WallpaperManager manager = context.wallpaper;
         manager.supported = false;
-        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE));
+        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }));
         check(manager.calls == 0);
         manager.supported = true;
         manager.allowed = false;
-        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE));
+        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }));
         check(manager.calls == 0);
         manager.allowed = true;
-        check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE) == 82
+        boolean[] pausedDuringPolicy = {false};
+        manager.policyHook = () -> pausedDuringPolicy[0] = true;
+        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> {
+            if (pausedDuringPolicy[0]) throw new WallpaperSlotStore.Interrupted();
+        }));
+        check(pausedDuringPolicy[0] && manager.calls == 0);
+        manager.policyHook = () -> { };
+        check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }) == 82
                 && manager.calls == 1 && manager.which == WallpaperManager.FLAG_SYSTEM
                 && manager.crop == null && !manager.backup
                 && Arrays.equals(manager.received, Bitmap.FIXTURE));
         manager.result = 0;
-        check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE) == 0);
+        check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }) == 0);
         System.out.println("Wallpaper picker and Android transport: " + checks + " host controls passed");
     }
 }
@@ -146,10 +153,11 @@ final class WallpaperManager {
     int calls, which, result=82;
     Object crop;
     boolean backup, allowed=true, supported=true;
+    Runnable policyHook = () -> { };
     byte[] received;
     static WallpaperManager getInstance(Context context) { return context.wallpaper; }
     boolean isWallpaperSupported() { return supported; }
-    boolean isSetWallpaperAllowed() { return allowed; }
+    boolean isSetWallpaperAllowed() { policyHook.run(); return allowed; }
     int setStream(InputStream input, Object crop, boolean backup, int which) throws IOException {
         calls++;
         this.which=which;

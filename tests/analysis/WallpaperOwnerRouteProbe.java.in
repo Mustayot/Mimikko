@@ -46,7 +46,9 @@ final class WallpaperOwnerRouteProbe {
         long revision;
         int slot, saved;
         WallpaperSlots.Mode deck;
-        WallpaperSlots save(long generation, WallpaperSlots.Mode deck, int slot, byte[] image) {
+        WallpaperSlots save(long generation, WallpaperSlots.Mode deck, int slot, byte[] image,
+                WallpaperSlotStore.MutationFence fence) throws IOException {
+            fence.check();
             this.revision = generation;
             this.deck = deck;
             this.slot = slot;
@@ -74,16 +76,20 @@ final class WallpaperOwnerRouteProbe {
         int dp(int dimension) { return dimension; }
         LinearLayout column() { return new LinearLayout(); }
         void text(LinearLayout content, int label, int size) { }
-        void confirm(AlertDialog choice, Runnable accepted, Runnable redraw) {
+        void confirm(AlertDialog choice, Consumer<AlertDialog> accepted, Runnable redraw) {
             if (choice.accept != R.string.local_wallpaper_save) throw new AssertionError();
             previews++;
-            confirmation = () -> { redraw.run(); accepted.run(); };
+            confirmation = () -> { redraw.run(); accepted.accept(choice); };
         }
         static final class Ticket {
             final CancellationSignal cancel = new CancellationSignal();
             void check() { }
+            void checkMutation() { }
         }
         interface Action<T> { T run(Ticket ticket) throws IOException; }
+        <T> void performWrite(AlertDialog choice, Action<T> job, Consumer<T> accepted, int failure) {
+            perform(job, accepted, failure);
+        }
         <T> void perform(Action<T> job, Consumer<T> accepted, int failure) {
             io++;
             try { accepted.accept(job.run(new Ticket())); }

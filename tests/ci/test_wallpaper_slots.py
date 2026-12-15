@@ -38,7 +38,7 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperSlotStoreProbe", tmp],
                                     check=True, text=True, capture_output=True, timeout=30)
-            self.assertIn("23 controls passed", result.stdout)
+            self.assertIn("32 controls passed", result.stdout)
 
     def test_activity_receipt_and_explicit_android_transport(self):
         manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")
@@ -81,7 +81,7 @@ class WallpaperSlotsTest(unittest.TestCase):
             sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java")]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
                                     "-d", tmp, *sources, exact, platform_probe, owner_probe], check=True, timeout=30)
-            for harness, count in (("WallpaperPlatformProbe", 20), ("WallpaperOwnerRouteProbe", 7)):
+            for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 7)):
                 result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3." + harness],
                                         text=True, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)

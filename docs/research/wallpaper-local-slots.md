@@ -54,16 +54,24 @@ original view's enabled switches are not represented as working
 automation. For the explicit rotating operation the cursor advances only
 on Android's nonzero acceptance ID; this intentionally does not advance
 on an unsupported/failed application. Configuration changes invalidate
-stale drafts and confirmations, and the date/slot choice is checked again
-before applying. A confirmed call already in progress may finish after
-leaving; nothing is retried automatically. The independent scene
-preview setting may still cover the system wallpaper in Mimikko.
+stale drafts and confirmations. Each confirmed write requires its own focused, attached settings or confirmation
+window and an unlocked foreground owner at the point of publication or
+system handoff. Pausing, losing that window's focus or detaching retires
+the grant permanently. The document picker and read-only preview do not
+inherit a write grant. The date/slot is rechecked again before apply.
+A call already submitted to Android can finish after leaving and cannot
+be recalled: an acknowledged wallpaper change is reported as such,
+even when a retired grant prevents saving the rotation cursor. A
+confirmed local record that already committed is not rolled back.
+Nothing is retried automatically. The independent scene preview setting
+may still cover the system wallpaper in Mimikko.
 
 ## Evidence
 
 [Host fixtures](../../tests/ci/test_wallpaper_slots.py) use generated
-miniature images and Android method doubles only: 22 state, 23 private
-store, 20 Android transport, and seven result/preview receipt controls.
+miniature images and Android method doubles only: 22 state, 32 private
+store, 22 Android transport, and seven result/preview receipt controls. The exact queued Activity owner probe
+adds 16 pause, focus, lock, cancel, fresh re-entry and receipt controls.
 The P9 owner harness separately checks exact dispatch and stale,
 locked, unfocused and disposed tiles. Scoped Java compilation used the
 real wallpaper, Photo and P9 sources against API 35 with Launcher

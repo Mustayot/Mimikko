@@ -12,6 +12,7 @@ import javax.imageio.ImageIO;
 
 final class WallpaperSlotStoreProbe {
     static int checks, sends;
+    static final WallpaperSlotStore.MutationFence LIVE = () -> { };
     private interface Attempt { void run() throws Exception; }
     static void check(boolean value) {
         if (!value) throw new AssertionError("M234 store " + (checks+1));
@@ -36,50 +37,85 @@ final class WallpaperSlotStoreProbe {
         byte[] first = jpeg(0xff8844), second = jpeg(0x3488ee);
         WallpaperSlots.Mode weekly = WallpaperSlots.Mode.WEEKLY, cycle = WallpaperSlots.Mode.ROTATING;
         Instant sunday = Instant.parse("2026-12-13T15:59:59Z"), monday = sunday.plusSeconds(1);
-        refuse(() -> files.save(0, weekly, 0, new byte[]{0}));
+        refuse(() -> files.save(0, weekly, 0, new byte[]{0}, LIVE));
         check(!Files.exists(privateDir.resolve("wallpaper-slots")) && files.load().generation == 0);
 
-        WallpaperSlots saved = files.save(0, weekly, 0, first);
+        WallpaperSlots saved = files.save(0, weekly, 0, first, LIVE);
         check(saved.mode == WallpaperSlots.Mode.OFF && saved.get(weekly, 0) != null);
-        refuse(() -> files.save(0, weekly, 0, second));
+        refuse(() -> files.save(0, weekly, 0, second, LIVE));
         WallpaperSlotStore.Offer original = files.offer(saved.generation, weekly, 0);
         check(Arrays.equals(files.preview(original), first));
-        WallpaperSlots withSunday = files.save(saved.generation, weekly, 6, second);
-        refuse(() -> files.apply(original, monday, bytes -> ++sends));
+        WallpaperSlots withSunday = files.save(saved.generation, weekly, 6, second, LIVE);
+        refuse(() -> files.apply(original, monday, LIVE, bytes -> ++sends));
         check(sends == 0 && withSunday.get(weekly, 0).equals(saved.get(weekly,0)));
 
-        WallpaperSlots configured = files.mode(withSunday.generation, weekly);
+        WallpaperSlots configured = files.mode(withSunday.generation, weekly, LIVE);
         WallpaperSlotStore.Offer oldDay = files.next(configured.generation, sunday);
         check(oldDay.slot == 6 && Arrays.equals(files.preview(oldDay), second));
-        refuse(() -> files.apply(oldDay, monday, bytes -> ++sends));
+        refuse(() -> files.apply(oldDay, monday, LIVE, bytes -> ++sends));
         check(sends == 0);
         WallpaperSlotStore.Offer freshDay = files.next(configured.generation, monday);
-        check(freshDay.slot == 0 && files.apply(freshDay, monday, bytes -> {
+        check(freshDay.slot == 0 && files.apply(freshDay, monday, LIVE, bytes -> {
             if (!Arrays.equals(first, bytes)) throw new IOException();
             return ++sends;
         }).cursorRecorded);
-        refuse(() -> files.apply(freshDay, monday, bytes -> ++sends));
+        refuse(() -> files.apply(freshDay, monday, LIVE, bytes -> ++sends));
         check(sends == 1 && files.load().generation == configured.generation);
 
-        WallpaperSlots rotatingPhoto = files.save(configured.generation, cycle, 3, first);
-        WallpaperSlots rotatingMode = files.mode(rotatingPhoto.generation, cycle);
+        WallpaperSlots rotatingPhoto = files.save(configured.generation, cycle, 3, first, LIVE);
+        WallpaperSlots rotatingMode = files.mode(rotatingPhoto.generation, cycle, LIVE);
         WallpaperSlotStore.Offer denied = files.next(rotatingMode.generation, monday);
-        refuse(() -> files.apply(denied, monday, bytes -> 0));
-        refuse(() -> files.apply(denied, monday, bytes -> ++sends));
+        refuse(() -> files.apply(denied, monday, LIVE, bytes -> 0));
+        refuse(() -> files.apply(denied, monday, LIVE, bytes -> ++sends));
         check(files.load().cursor == -1 && sends == 1);
         WallpaperSlotStore.Offer rotation = files.next(rotatingMode.generation, monday);
         check(rotation.slot == 3);
-        check(files.apply(rotation, monday, bytes -> ++sends).cursorRecorded);
+        check(files.apply(rotation, monday, LIVE, bytes -> ++sends).cursorRecorded);
         WallpaperSlots reopened = new WallpaperSlotStore(privateDir).load();
         check(reopened.cursor == 3 && reopened.mode == cycle && reopened.get(weekly,6).equals(withSunday.get(weekly,6)));
-        WallpaperSlots cleared = files.clear(reopened.generation, weekly, 6);
+        WallpaperSlots cleared = files.clear(reopened.generation, weekly, 6, LIVE);
         Path root = privateDir.resolve("wallpaper-slots");
         check(!Files.exists(root.resolve(reopened.get(weekly,6)+".jpg"))
                 && Files.exists(root.resolve(reopened.get(weekly,0)+".jpg")));
         check(cleared.get(weekly,6) == null && cleared.get(cycle,3).equals(reopened.get(cycle,3)));
 
+        // Lose foreground only at publication, after writing a new private asset.
+        int[] edge = {0};
+        refuse(() -> files.save(cleared.generation, weekly, 0, second, () -> {
+            if (++edge[0] == 4) throw new WallpaperSlotStore.Interrupted();
+        }));
+        try (java.util.stream.Stream<Path> paths = Files.list(root)) {
+            check(edge[0] == 4 && paths.count() == 3); // The existing record and two photos; no orphan.
+        }
+        check(files.load().generation == cleared.generation
+                && Arrays.equals(files.preview(files.offer(cleared.generation, weekly, 0)), first));
+        // A paused mode or clear may not publish even if its staged record was written earlier.
+        for (int operation = 0; operation < 2; operation++) {
+            final boolean modeEdit = operation == 0;
+            int[] checksToPause = {0};
+            WallpaperSlotStore.MutationFence paused = () -> {
+                if (++checksToPause[0] == 2) throw new WallpaperSlotStore.Interrupted();
+            };
+            refuse(() -> {
+                if (modeEdit) files.mode(cleared.generation, weekly, paused);
+                else files.clear(cleared.generation, weekly, 0, paused);
+            });
+            check(files.load().generation == cleared.generation);
+        }
+
+        // A positive OS receipt is still true after foreground loss, but may not advance the cursor.
+        WallpaperSlots pending = files.save(cleared.generation, cycle, 4, second, LIVE);
+        WallpaperSlotStore.Offer willApply = files.next(pending.generation, monday);
+        boolean[] pausedAfterOs = {false};
+        WallpaperSlotStore.Applied acknowledged = files.apply(willApply, monday, () -> {
+            if (pausedAfterOs[0]) throw new WallpaperSlotStore.Interrupted();
+        }, bytes -> { pausedAfterOs[0] = true; return ++sends; });
+        check(pausedAfterOs[0] && !acknowledged.cursorRecorded && acknowledged.state.cursor == 3
+                && files.load().cursor == 3 && files.load().generation == pending.generation);
+        refuse(() -> files.apply(willApply, monday, LIVE, bytes -> ++sends));
+
         Files.write(root.resolve("slots"), new byte[]{0});
-        refuse(() -> files.clear(cleared.generation, weekly, 0));
+        refuse(() -> files.clear(cleared.generation, weekly, 0, LIVE));
         check(Arrays.equals(Files.readAllBytes(root.resolve("slots")), new byte[]{0}));
         System.out.println("Wallpaper private slot store: " + checks + " controls passed");
     }

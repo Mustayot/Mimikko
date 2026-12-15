@@ -24,11 +24,16 @@ final class WallpaperSlotStore {
     private static final Object LOCK = new Object();
     private final Path root, record;
 
+    interface MutationFence {
+        void check() throws IOException;
+    }
+
     interface HomeEffect {
         int apply(byte[] checkedJpeg) throws IOException;
     }
 
     static final class Stale extends IOException { }
+    static final class Interrupted extends IOException { }
 
     static final class Offer {
         final WallpaperSlots.Mode deck;
@@ -48,7 +53,11 @@ final class WallpaperSlotStore {
 
     static final class Applied {
         final boolean cursorRecorded;
-        private Applied(boolean cursorRecorded) { this.cursorRecorded = cursorRecorded; }
+        final WallpaperSlots state;
+        private Applied(boolean cursorRecorded, WallpaperSlots state) {
+            this.cursorRecorded = cursorRecorded;
+            this.state = state;
+        }
     }
 
     WallpaperSlotStore(Path noBackupFiles) {
@@ -75,28 +84,31 @@ final class WallpaperSlotStore {
         }
     }
 
-    WallpaperSlots mode(long expected, WallpaperSlots.Mode mode) throws IOException {
+    WallpaperSlots mode(long expected, WallpaperSlots.Mode mode, MutationFence fence) throws IOException {
         synchronized (LOCK) {
             WallpaperSlots previous = current(expected);
-            return publish(previous, previous.mode(mode));
+            return publish(previous, previous.mode(mode), fence);
         }
     }
 
-    WallpaperSlots save(long expected, WallpaperSlots.Mode deck, int slot, byte[] jpeg) throws IOException {
+    WallpaperSlots save(long expected, WallpaperSlots.Mode deck, int slot, byte[] jpeg,
+            MutationFence fence) throws IOException {
         checkJpeg(jpeg);
         synchronized (LOCK) {
             WallpaperSlots previous = current(expected);
             String id = UUID.randomUUID().toString().replace("-", "");
             WallpaperSlots changed = previous.replace(deck, slot, id);
+            fence.check();
             directory();
             Path asset = root.resolve(id + ".jpg");
             boolean added = false;
             try {
+                fence.check();
                 try (FileChannel output = FileChannel.open(asset, CREATE_NEW, WRITE, NOFOLLOW_LINKS)) {
                     added = true;
                     write(output, jpeg);
                 }
-                return publish(previous, changed);
+                return publish(previous, changed, fence);
             } catch (IOException | RuntimeException unavailable) {
                 if (added) removePrivate(asset);
                 throw unavailable;
@@ -104,10 +116,10 @@ final class WallpaperSlotStore {
         }
     }
 
-    WallpaperSlots clear(long expected, WallpaperSlots.Mode deck, int slot) throws IOException {
+    WallpaperSlots clear(long expected, WallpaperSlots.Mode deck, int slot, MutationFence fence) throws IOException {
         synchronized (LOCK) {
             WallpaperSlots previous = current(expected);
-            return publish(previous, previous.replace(deck, slot, null));
+            return publish(previous, previous.replace(deck, slot, null), fence);
         }
     }
 
@@ -136,23 +148,24 @@ final class WallpaperSlotStore {
         }
     }
 
-    Applied apply(Offer offer, Instant now, HomeEffect ownedAndroid) throws IOException {
+    Applied apply(Offer offer, Instant now, MutationFence fence, HomeEffect ownedAndroid) throws IOException {
         synchronized (LOCK) {
             WallpaperSlots state = current(offer.generation);
             if (offer.taken || (offer.fromNext && state.next(now, this::readable) != offer.slot)) throw new Stale();
             offer.taken = true;
             byte[] jpeg = image(offer.id);
             // An OS ID > 0 is its acceptance receipt; never guess success or retry.
+            fence.check();
             if (ownedAndroid.apply(jpeg) <= 0) throw new IOException("Android did not confirm wallpaper");
             if (offer.fromNext && offer.deck == WallpaperSlots.Mode.ROTATING) {
                 try {
-                    publish(state, state.rotated(offer.slot));
+                    return new Applied(true, publish(state, state.rotated(offer.slot), fence));
                 } catch (IOException | RuntimeException notRecorded) {
                     // Android already accepted the system effect. This is not rollback or permission to retry.
-                    return new Applied(false);
+                    return new Applied(false, state);
                 }
             }
-            return new Applied(true);
+            return new Applied(true, state);
         }
     }
 
@@ -162,7 +175,9 @@ final class WallpaperSlotStore {
         return state;
     }
 
-    private WallpaperSlots publish(WallpaperSlots previous, WallpaperSlots changed) throws IOException {
+    private WallpaperSlots publish(WallpaperSlots previous, WallpaperSlots changed, MutationFence fence)
+            throws IOException {
+        fence.check();
         if (previous == changed) return previous;
         directory();
         Path pending = Files.createTempFile(root, "state-", ".pending");
@@ -170,11 +185,12 @@ final class WallpaperSlotStore {
             try (FileChannel output = FileChannel.open(pending, WRITE, NOFOLLOW_LINKS)) {
                 write(output, changed.encode());
             }
+            fence.check();
             Files.move(pending, record, ATOMIC_MOVE, REPLACE_EXISTING);
         } finally {
             removePrivate(pending);
         }
-        prune(changed);
+        prune(changed, fence);
         return changed;
     }
 
@@ -183,18 +199,19 @@ final class WallpaperSlotStore {
         if (!Files.isDirectory(root, NOFOLLOW_LINKS)) throw new IOException();
     }
 
-    private void prune(WallpaperSlots kept) {
+    private void prune(WallpaperSlots kept, MutationFence fence) {
         try (DirectoryStream<Path> paths = Files.newDirectoryStream(root)) {
             for (Path path : paths) {
                 String name = path.getFileName().toString();
                 if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) continue;
-                if (name.matches("state-[A-Za-z0-9_-]+\\.pending")) removePrivate(path);
-                else if (name.matches("[a-f0-9]{32}\\.jpg") && !kept.references(name.substring(0, 32))) {
+                if (name.matches("state-[A-Za-z0-9_-]+\\.pending")
+                        || (name.matches("[a-f0-9]{32}\\.jpg") && !kept.references(name.substring(0, 32)))) {
+                    fence.check();
                     removePrivate(path);
                 }
             }
         } catch (IOException | RuntimeException unavailable) {
-            // A committed reference is usable even when an app-private orphan cannot be reaped.
+            // The record already committed. Leave deferred cleanup to another owned operation.
         }
     }
 

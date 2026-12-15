@@ -38,6 +38,35 @@ public final class HiddenAppPresentationTest {
         assertFalse(labels.needsProfile("app/.A"));
     }
 
+    @Test public void measuredLabelWidthRatherThanUniqueTitleOrCharacterCountControlsFit() {
+        // Fixture widths represent results supplied by the native TextPaint path.
+        assertTrue(HiddenAppPresentation.fitsCompact("Notes", 56, 29, 33.2f, 15));
+        assertFalse(HiddenAppPresentation.fitsCompact("Long Unique Application Name",
+                56, 29, 153.2f, 15));
+        assertTrue(HiddenAppPresentation.fitsCompact("Long Unique Application Name",
+                165, 29, 153.2f, 15));
+        assertFalse(HiddenAppPresentation.fitsCompact("WWW", 25, 29, 31f, 15));
+        assertTrue(HiddenAppPresentation.fitsCompact("iii", 25, 29, 9f, 15));
+    }
+
+    @Test public void roundedWidthsAndActualLineMetricsMustBothFit() {
+        assertTrue(HiddenAppPresentation.fitsCompact("App", 28, 18, 28f, 18));
+        assertFalse(HiddenAppPresentation.fitsCompact("App", 28, 18, 28.01f, 18));
+        assertFalse(HiddenAppPresentation.fitsCompact("App", 28, 18, 24f, 19));
+        assertFalse(HiddenAppPresentation.fitsCompact("App", 0, 18, 24f, 14));
+        assertFalse(HiddenAppPresentation.fitsCompact("App", 28, 0, 24f, 14));
+    }
+
+    @Test public void unknownOrMultilineMeasurementUsesFullWidth() {
+        for (float width : new float[]{Float.NaN, Float.NEGATIVE_INFINITY, 0, -1}) {
+            assertFalse(HiddenAppPresentation.fitsCompact("App", 100, 100, width, 20));
+        }
+        assertFalse(HiddenAppPresentation.fitsCompact("App", 100, 100, 20, 0));
+        for (String label : new String[]{null, "", "App\nName", "App\tName", "App\u2028Name"}) {
+            assertFalse(HiddenAppPresentation.fitsCompact(label, 100, 100, 20, 20));
+        }
+    }
+
     @Test public void drawerColumnPreferenceIsBoundedByMeasuredSpaceAndFontSize() {
         assertEquals(5, HiddenAppPresentation.pickerColumns(5, 400, 1));
         assertEquals(3, HiddenAppPresentation.pickerColumns(3, 400, 1));

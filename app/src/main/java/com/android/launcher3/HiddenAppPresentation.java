@@ -34,6 +34,20 @@ final class HiddenAppPresentation {
         return Math.max(1, Math.min(preferredCount, availableDp / minimum));
     }
 
+    /** Unknown measurements and multiline labels fail closed to the full-width row. */
+    static boolean fitsCompact(CharSequence title, int widthPx, int heightPx,
+            float shapedWidthPx, int lineHeightPx) {
+        if (title == null || title.length() == 0 || widthPx <= 0 || heightPx <= 0
+                || !Float.isFinite(shapedWidthPx) || shapedWidthPx <= 0 || lineHeightPx <= 0) {
+            return false;
+        }
+        for (int i = 0; i < title.length(); i++) {
+            char c = title.charAt(i);
+            if (Character.isISOControl(c) || c == '\u2028' || c == '\u2029') return false;
+        }
+        return Math.ceil(shapedWidthPx) <= widthPx && lineHeightPx <= heightPx;
+    }
+
     private static String normalizedTitle(CharSequence title) {
         if (title == null) return "";
         return Normalizer.normalize(title, Normalizer.Form.NFKC)

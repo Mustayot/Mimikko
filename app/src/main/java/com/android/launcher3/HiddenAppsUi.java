@@ -12,6 +12,8 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.InsetDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.graphics.Paint;
+import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.RelativeSizeSpan;
@@ -325,7 +327,8 @@ final class HiddenAppsUi {
             // Use the manager's measured width. No extra drawer instance or private-app data
             // enters Launcher3's normal recycler. Narrow or magnified panels keep list rows.
             float density = home.getResources().getDisplayMetrics().density;
-            int widthDp = (int) (body.getWidth() / density);
+            int widthPx = body.getWidth() - body.getPaddingLeft() - body.getPaddingRight();
+            int widthDp = (int) (widthPx / density);
             boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
             int preferred = DrawerColumns.normalize(prefs.getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
             int columns = originalArt ? HiddenAppPresentation.pickerColumns(preferred, widthDp,
@@ -354,6 +357,10 @@ final class HiddenAppsUi {
                 AppInfo app = option.getValue();
                 boolean compact = columns > 1 && !labels.needsDetail(app.title);
                 CheckBox check = pickerCell(app, labels, compact);
+                if (compact && !fitsCompactLabel(check, widthPx / columns)) {
+                    compact = false;
+                    check = pickerCell(app, labels, false);
+                }
                 check.setOnCheckedChangeListener((view, checked) -> {
                     if (shown != surface || picker != selection) return;
                     selection.choose(key, checked);
@@ -392,8 +399,23 @@ final class HiddenAppsUi {
         row.addView(remainder, new LinearLayout.LayoutParams(0, 0, columns - used));
     }
 
+    /** The bound CheckBox supplies the actual font, size, padding, and app-icon decoration. */
+    private boolean fitsCompactLabel(CheckBox cell, int columnWidthPx) {
+        int availableWidth = columnWidthPx - cell.getCompoundPaddingLeft()
+                - cell.getCompoundPaddingRight() - dp(2); // Round down with a small edge reserve.
+        int availableHeight = cell.getMinHeight() - cell.getCompoundPaddingTop()
+                - cell.getCompoundPaddingBottom();
+        Paint.FontMetricsInt metrics = cell.getPaint().getFontMetricsInt();
+        int lineHeight = Math.max(cell.getLineHeight(), metrics.bottom - metrics.top);
+        CharSequence label = cell.getText();
+        float desiredWidth = Layout.getDesiredWidth(label, cell.getPaint());
+        return HiddenAppPresentation.fitsCompact(label, availableWidth, availableHeight,
+                desiredWidth, lineHeight);
+    }
+
     private CheckBox pickerCell(AppInfo app, HiddenAppPresentation labels, boolean compact) {
         CheckBox check = new CheckBox(home);
+        check.setAllCaps(false);
         check.setText(display(label(app, labels)));
         check.setContentDescription(description(app, labels));
         check.setTextColor(0xff666666);

@@ -1,6 +1,8 @@
 package com.android.launcher3.allapps;
 
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -16,6 +18,9 @@ import com.android.launcher3.R;
 /** The original inline mode uses the same drawer header and does not create another app list. */
 public final class DrawerBatchEntry {
     private final EditText field;
+    private final Button clearSearch;
+    private final int searchEndPadding;
+    private final int clearWidth;
     private final Button action;
     private final Button folder;
     private final EditText folderName;
@@ -87,6 +92,29 @@ public final class DrawerBatchEntry {
         folderParams.bottomMargin = actionParams.bottomMargin;
         fieldParams.setMarginEnd(fieldParams.getMarginEnd() + 2 * width);
         field.setLayoutParams(fieldParams);
+        // Ordinary-search only. Leave one real query in the existing controller and use
+        // its TextWatcher to clear results. Mode 4/16 cannot receive this action.
+        searchEndPadding = field.getPaddingEnd();
+        clearWidth = dp(header, 44);
+        clearSearch = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
+        style(clearSearch);
+        clearSearch.setId(R.id.desktop_clear_search);
+        clearSearch.setText("×");
+        clearSearch.setTextSize(22);
+        clearSearch.setTextColor(field.getCurrentTextColor());
+        clearSearch.setContentDescription(header.getContext().getText(R.string.desktop_clear_search));
+        clearSearch.setTooltipText(clearSearch.getContentDescription());
+        clearSearch.setVisibility(View.GONE);
+        clearSearch.setOnClickListener(view -> clearSearch());
+        FrameLayout.LayoutParams clearParams = new FrameLayout.LayoutParams(
+                clearWidth, buttonHeight, Gravity.END | Gravity.BOTTOM);
+        clearParams.setMarginEnd(fieldParams.getMarginEnd());
+        clearParams.bottomMargin = actionParams.bottomMargin;
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable text) { updateClearSearch(); }
+        });
 
         selectionBar = new LinearLayout(header.getContext());
         selectionBar.setOrientation(LinearLayout.HORIZONTAL);
@@ -138,6 +166,28 @@ public final class DrawerBatchEntry {
         header.addView(selectionBar, strip);
         header.addView(folder, folderParams);
         header.addView(action, actionParams);
+        header.addView(clearSearch, clearParams);
+        updateClearSearch();
+    }
+
+    private boolean canClearSearch() {
+        return !selecting && field.isEnabled() && field.length() > 0;
+    }
+
+    private void clearSearch() {
+        if (!canClearSearch()) return;
+        field.requestFocus();
+        field.setText("");
+    }
+
+    private void updateClearSearch() {
+        boolean show = canClearSearch();
+        clearSearch.setVisibility(show ? View.VISIBLE : View.GONE);
+        int end = searchEndPadding + (show ? clearWidth : 0);
+        if (field.getPaddingEnd() != end) {
+            field.setPaddingRelative(field.getPaddingStart(), field.getPaddingTop(), end,
+                    field.getPaddingBottom());
+        }
     }
 
     public void enter(int capacity, boolean createFolder) {
@@ -150,6 +200,7 @@ public final class DrawerBatchEntry {
         field.setText("");
         field.setEnabled(false);
         field.setVisibility(View.INVISIBLE);
+        updateClearSearch();
         folder.setVisibility(View.GONE);
         folderName.setVisibility(createFolder ? View.VISIBLE : View.GONE);
         remaining.setVisibility(createFolder ? View.GONE : View.VISIBLE);
@@ -183,6 +234,7 @@ public final class DrawerBatchEntry {
         folder.setVisibility(View.VISIBLE);
         field.setEnabled(fieldEnabled);
         field.setVisibility(fieldVisibility);
+        updateClearSearch();
         label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps);
         action.setEnabled(true);
     }

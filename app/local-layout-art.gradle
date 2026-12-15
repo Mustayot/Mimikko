@@ -70,6 +70,8 @@ if (rootProject.file('archived/decoded/res/drawable/gr.xml').exists()) {
         desktop_service_bangumi: ['em', '7aa7219e21f39ec3ac2646193a9ed2a0b26a94cc47ddff1b52a7693a92a62635'],
         desktop_service_schedule: ['ep', 'b1676808bad83d1880560359c3ac9879f479215dfd1ce907f8421b85b385c4b0'],
         desktop_service_games: ['en', '23f8aede90fcbd6c7707519e03a8dab7258d86cc924edfaeaa6d625031824105'],
+        desktop_hidden_mode: ['gq', '8c548f31dfa4b86548cd7664a81422dc25ffe642021689cc56916bbb35ae51fc'],
+        desktop_hidden_add: ['d4', '44b053f45a8a17ce63f5ebe8c9d4eefdbeb4a68f452a2c4b40b912a3f816093a'],
         desktop_batch_apps: ['df', '9fb33b2b9cbb98c8fea82227856b91d3e84ee54bd29a491b99852393bef17afa'],
         desktop_batch_folder: ['l3', '509509508c4ebb8583262cd705f853ed5fc4334ea1930be7ae3696021a41a5f5'],
         desktop_batch_confirm: ['go', '173a888debfb51cfb9e29019992afb401f5f702871c18694e2070f19adba68f2'],

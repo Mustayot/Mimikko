@@ -6,11 +6,17 @@ import static com.android.launcher3.HiddenAppSession.State.*;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Build;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -20,6 +26,8 @@ import com.android.launcher3.allapps.AppInfoComparator;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
@@ -46,7 +54,10 @@ final class HiddenAppsUi {
     private final HiddenAppCredential.Store store;
 
     private AlertDialog dialog;
+    private LinearLayout panel;
+    private ScrollView scroll;
     private LinearLayout body;
+    private HiddenAppPicker picker;
     private HiddenAppSwipeRow currentRow;
     private HiddenAppSession session;
     private boolean busy;
@@ -74,28 +85,34 @@ final class HiddenAppsUi {
         dismiss();
         buttonsOnly = false;
         session = new HiddenAppSession(store);
-        ScrollView scroll = new ScrollView(home);
+        panel = new LinearLayout(home);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        scroll = new ScrollView(home);
         body = new LinearLayout(home);
         body.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
         body.setPadding(pad, pad, pad, pad);
         scroll.addView(body);
+        panel.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         AlertDialog opened = new AlertDialog(home) {
             @Override @SuppressWarnings("deprecation")
             public void onBackPressed() {
-                if (currentRow != null && currentRow.hasAction()) closeRow();
+                if (picker != null) cancelPicker();
+                else if (currentRow != null && currentRow.hasAction()) closeRow();
                 else super.onBackPressed();
             }
         };
-        opened.setTitle(R.string.menu_hidden);
-        opened.setView(scroll);
+        opened.setView(panel);
         dialog = opened;
         opened.setOnDismissListener(d -> {
             if (dialog == opened) dismiss();
         });
-        if (opened.getWindow() != null) {
-            opened.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if (opened.getWindow() == null) {
+            dismiss();
+            return;
         }
+        opened.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         renderGate(0);
         opened.show();
     }
@@ -103,6 +120,8 @@ final class HiddenAppsUi {
     void dismiss() {
         AlertDialog closing = dialog;
         dialog = null;
+        if (picker != null) picker.cancel();
+        picker = null;
         currentRow = null;
         surface++;
         if (session != null) session.close();
@@ -110,6 +129,10 @@ final class HiddenAppsUi {
         clearInput();
         busy = false;
         if (closing != null) closing.dismiss();
+        if (body != null) body.removeAllViews();
+        body = null;
+        panel = null;
+        scroll = null;
     }
 
     private void renderGate(int feedback) {
@@ -122,6 +145,7 @@ final class HiddenAppsUi {
             button(R.string.hider_close, this::dismiss);
             return;
         }
+        info(R.string.menu_hidden);
         int label;
         switch (state) {
             case SETUP: label = R.string.hider_setup; break;
@@ -252,13 +276,15 @@ final class HiddenAppsUi {
     private void manage() {
         guarded(() -> {
             newSurface();
-            button(R.string.hider_add, this::addApps);
+            View add = header(R.string.menu_hidden, R.string.hider_close, this::dismiss,
+                    R.string.hider_add, R.drawable.desktop_hidden_add, false, this::addApps);
+            if (!add.isInTouchMode()) add.requestFocus();
             int shown = surface;
             List<AppInfo> apps = listing(true);
             if (apps.isEmpty()) info(R.string.hider_empty);
             for (AppInfo app : apps) {
                 String key = exactKey.apply(app);
-                HiddenAppSwipeRow row = new HiddenAppSwipeRow(home, title(app),
+                HiddenAppSwipeRow row = new HiddenAppSwipeRow(home, app.title, title(app), icon(app),
                         next -> {
                             if (shown != surface || currentRow == next) return;
                             closeRow();
@@ -270,13 +296,12 @@ final class HiddenAppsUi {
                         }, () -> {
                             if (shown != surface) return;
                             guarded(() -> {
-                                apply(java.util.Collections.singleton(key), false);
-                                manage();
+                                if (apply(java.util.Collections.singleton(key), false)) manage();
                             });
                         });
                 body.addView(row);
+                divider();
             }
-            button(R.string.hider_close, this::dismiss);
         });
     }
 
@@ -290,26 +315,127 @@ final class HiddenAppsUi {
         guarded(() -> {
             newSurface();
             int shown = surface;
-            List<AppInfo> apps = listing(false);
-            Set<String> choices = new HashSet<>();
-            if (apps.isEmpty()) info(R.string.menu_empty);
-            for (AppInfo app : apps) {
-                String key = exactKey.apply(app);
+            Map<String, AppInfo> offered = new LinkedHashMap<>();
+            for (AppInfo app : listing(false)) offered.put(exactKey.apply(app), app);
+            HiddenAppPicker selection = new HiddenAppPicker(offered.keySet());
+            picker = selection;
+            // L3 mode 8: select ordinary visible apps, commit through the confirm action,
+            // then return to the same hidden-app manager. Keep the selection in this secure
+            // Window instead of lending an unlocked session to the background drawer.
+            View confirm = header(R.string.hider_add, android.R.string.cancel, this::cancelPicker,
+                    android.R.string.ok, R.drawable.desktop_batch_confirm, true, () -> guarded(() -> {
+                        if (picker == selection && selection.canConfirm()
+                                && apply(selection.selection(), true)) manage();
+                    }));
+            updateConfirm(confirm, selection);
+            if (offered.isEmpty()) info(R.string.menu_empty);
+            offered.forEach((key, app) -> {
                 CheckBox check = new CheckBox(home);
-                check.setText(title(app));
+                check.setText(app.title);
+                check.setContentDescription(title(app));
+                check.setTextColor(0xff666666);
+                check.setTextSize(14);
+                check.setMinHeight(dp(72));
+                check.setPaddingRelative(dp(12), dp(13), dp(12), dp(13));
+                Drawable icon = icon(app);
+                if (icon != null) {
+                    icon.setBounds(0, 0, dp(46), dp(46));
+                    check.setCompoundDrawablesRelative(icon, null, null, null);
+                    check.setCompoundDrawablePadding(dp(16));
+                }
                 check.setOnCheckedChangeListener((v, checked) -> {
-                    if (shown != surface) return;
-                    if (checked) choices.add(key);
-                    else choices.remove(key);
+                    if (shown != surface || picker != selection) return;
+                    selection.choose(key, checked);
+                    updateConfirm(confirm, selection);
                 });
                 body.addView(check);
-            }
-            button(android.R.string.ok, () -> guarded(() -> {
-                apply(choices, true);
-                manage();
-            }));
-            button(android.R.string.cancel, this::manage);
+                divider();
+            });
         });
+    }
+
+    private static void updateConfirm(View confirm, HiddenAppPicker selection) {
+        boolean ready = selection.canConfirm();
+        confirm.setEnabled(ready);
+        confirm.setAlpha(ready ? 1f : 0.38f);
+    }
+
+    private void cancelPicker() {
+        if (picker != null) manage();
+    }
+
+    private Drawable icon(AppInfo app) {
+        return app.iconBitmap == null ? null : new BitmapDrawable(home.getResources(), app.iconBitmap);
+    }
+
+    private void divider() {
+        View divider = new View(home);
+        divider.setBackgroundColor(0xffeeeeee);
+        body.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+    }
+
+    private View header(int label, int backLabel, Runnable back, int actionLabel,
+            int actionIcon, boolean picking, Runnable action) {
+        body.setPadding(0, 0, 0, 0);
+        body.setBackgroundColor(Color.WHITE);
+        LinearLayout bar = new LinearLayout(home);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(0xff79618d);
+        panel.addView(bar, 0, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        Button goBack = new Button(home, null, android.R.attr.borderlessButtonStyle);
+        goBack.setText(backLabel);
+        goBack.setTextColor(Color.WHITE);
+        goBack.setAllCaps(false);
+        goBack.setMinHeight(dp(48));
+        bar.addView(goBack, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
+        if (originalArt && picking) {
+            android.widget.ImageView mode = new android.widget.ImageView(home);
+            mode.setImageResource(R.drawable.desktop_hidden_mode);
+            mode.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams mark = new LinearLayout.LayoutParams(dp(20), dp(20));
+            mark.setMarginEnd(dp(8));
+            bar.addView(mode, mark);
+        }
+        TextView title = new TextView(home);
+        title.setText(label);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(16);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) title.setAccessibilityHeading(true);
+        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        View control;
+        if (originalArt) {
+            ImageButton mark = new ImageButton(home, null, android.R.attr.borderlessButtonStyle);
+            mark.setImageResource(actionIcon);
+            mark.setPadding(dp(11), dp(11), dp(11), dp(11));
+            mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            mark.setContentDescription(home.getText(actionLabel));
+            mark.setTooltipText(home.getText(actionLabel));
+            bar.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            control = mark;
+        } else {
+            Button button = new Button(home, null, android.R.attr.borderlessButtonStyle);
+            button.setText(actionLabel);
+            button.setTextColor(Color.WHITE);
+            button.setAllCaps(false);
+            button.setMinHeight(dp(48));
+            bar.addView(button);
+            control = button;
+        }
+        int shown = surface;
+        goBack.setOnClickListener(view -> {
+            if (surface == shown && dialog != null) back.run();
+        });
+        control.setOnClickListener(view -> {
+            if (surface == shown && dialog != null) action.run();
+        });
+        if (picking && !goBack.isInTouchMode()) goBack.requestFocus();
+        return control;
     }
 
     private List<AppInfo> listing(boolean hidden) {
@@ -323,7 +449,7 @@ final class HiddenAppsUi {
         return apps;
     }
 
-    private void apply(Set<String> changes, boolean hide) {
+    private boolean apply(Set<String> changes, boolean hide) {
         Set<String> previous = catalog.snapshot();
         Set<String> desired = new HashSet<>(previous);
         Set<String> unresolved = new HashSet<>(changes);
@@ -338,17 +464,18 @@ final class HiddenAppsUi {
         if (!unresolved.isEmpty()) {
             android.widget.Toast.makeText(home, R.string.activity_not_found,
                     android.widget.Toast.LENGTH_SHORT).show();
-            return;
+            return false;
         }
-        if (desired.equals(previous)) return;
+        if (desired.equals(previous)) return true;
         if (!prefs.edit().putStringSet(hiddenKey, desired).commit()) {
             prefs.edit().putStringSet(hiddenKey, previous).apply();
             android.widget.Toast.makeText(home, R.string.tool_failed, android.widget.Toast.LENGTH_SHORT).show();
-            return;
+            return false;
         }
         for (String key : desired) if (!previous.contains(key)) catalog.hide(key, true);
         for (String key : previous) if (!desired.contains(key)) catalog.hide(key, false);
         publish.run();
+        return true;
     }
 
     private void launch(String key) {
@@ -378,9 +505,16 @@ final class HiddenAppsUi {
     }
 
     private void newSurface() {
+        if (picker != null) picker.cancel();
+        picker = null;
         currentRow = null;
         surface++;
         body.removeAllViews();
+        if (panel.getChildCount() > 1) panel.removeViewAt(0);
+        scroll.scrollTo(0, 0);
+        body.setBackground(null);
+        int inset = dp(16);
+        body.setPadding(inset, inset, inset, inset);
     }
 
     private void button(int label, Runnable action) {

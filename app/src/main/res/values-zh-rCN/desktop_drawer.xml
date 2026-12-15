@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="desktop_clear_search">清除应用搜索</string>
     <string name="desktop_create_folder">创建文件夹</string>
     <string name="desktop_folder_default">默认文件夹</string>
     <string name="desktop_folder_hint">请输入文件夹名称</string>

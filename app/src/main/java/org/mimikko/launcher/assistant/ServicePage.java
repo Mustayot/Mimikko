@@ -151,7 +151,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     void dispose() {
-        myAssistant.close();
+        myAssistant.dispose();
         if (editor != null) editor.dismiss();
         list.setAdapter(null);
     }

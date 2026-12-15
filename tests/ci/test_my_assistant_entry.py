@@ -12,7 +12,58 @@ ASSISTANT = ROOT / "app/src/main/java/org/mimikko/launcher/assistant"
 
 DOUBLES = {
     "Context.java": """package android.content;
-        public final class Context { }
+        public final class Context {
+            public static final int MODE_PRIVATE = 0;
+            public final SharedPreferences prefs = new SharedPreferences();
+            public SharedPreferences getSharedPreferences(String name, int mode) {
+                if (!"home_bird".equals(name) || mode != MODE_PRIVATE) throw new AssertionError(name);
+                return prefs;
+            }
+        }
+    """,
+    "SharedPreferences.java": """package android.content;
+        import java.util.ArrayList;
+        import java.util.LinkedHashMap;
+        import java.util.LinkedHashSet;
+        import java.util.Map;
+        import java.util.Set;
+        public class SharedPreferences {
+            public interface OnSharedPreferenceChangeListener {
+                void onSharedPreferenceChanged(SharedPreferences prefs, String key);
+            }
+            private final Map<String, Boolean> values = new LinkedHashMap<>();
+            private final Set<OnSharedPreferenceChangeListener> listeners = new LinkedHashSet<>();
+            public int writes;
+            public boolean deferNotification;
+            public void dispatch(String key) {
+                for (OnSharedPreferenceChangeListener listener : new ArrayList<>(listeners)) {
+                    listener.onSharedPreferenceChanged(this, key);
+                }
+            }
+            public boolean getBoolean(String key, boolean fallback) {
+                return values.getOrDefault(key, fallback);
+            }
+            public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {
+                listeners.add(l);
+            }
+            public void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {
+                listeners.remove(l);
+            }
+            public int observers() { return listeners.size(); }
+            public Editor edit() { return new Editor(); }
+            public class Editor {
+                private String key;
+                private boolean value;
+                public Editor putBoolean(String key, boolean value) {
+                    this.key = key; this.value = value; return this;
+                }
+                public void apply() {
+                    writes++;
+                    Boolean old = values.put(key, value);
+                    if (!deferNotification && (old == null || old != value)) dispatch(key);
+                }
+            }
+        }
     """,
     "R.java": """package com.android.launcher3;
         public final class R {
@@ -30,11 +81,31 @@ DOUBLES = {
         }
     """,
     "View.java": """package android.view;
+        import java.util.ArrayList;
         import java.util.HashMap;
+        import java.util.List;
         import java.util.Map;
         public class View {
             public interface OnClickListener { void onClick(View view); }
+            public interface OnAttachStateChangeListener {
+                void onViewAttachedToWindow(View view);
+                void onViewDetachedFromWindow(View view);
+            }
             public boolean attached = true;
+            private final List<OnAttachStateChangeListener> lifecycle = new ArrayList<>();
+            public void addOnAttachStateChangeListener(OnAttachStateChangeListener value) {
+                lifecycle.add(value);
+            }
+            public void removeOnAttachStateChangeListener(OnAttachStateChangeListener value) {
+                lifecycle.remove(value);
+            }
+            public void attach(boolean value) {
+                attached = value;
+                for (OnAttachStateChangeListener listener : new ArrayList<>(lifecycle)) {
+                    if (value) listener.onViewAttachedToWindow(this);
+                    else listener.onViewDetachedFromWindow(this);
+                }
+            }
             private boolean enabled = true;
             protected OnClickListener click;
             private final Map<Integer, View> children = new HashMap<>();
@@ -128,11 +199,20 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertNotRegex(source, r"for \(int id : new int\[\]\{[^}]*R\.id\.service_mine")
         for name in ("service_login", "service_store", "service_skin"):
             self.assertRegex(source, rf"for \(int id : new int\[\]\{{[^}}]*R\.id\.{name}")
-        self.assertRegex(source, r"void dispose\(\)\s*\{\s*myAssistant\.close\(\);")
+        self.assertRegex(source, r"void dispose\(\)\s*\{\s*myAssistant\.dispose\(\);")
+
+    def test_home_shares_the_binding_with_its_playback_callback(self):
+        home = (ASSISTANT.parent / "companion/HomeCompanion.java").read_text(encoding="utf-8")
+        self.assertIn("this::refreshFigureVoice", home)
+        self.assertIn("if (!disposed) voiceControls.attach();", home)
+        self.assertRegex(home, r"void onDetachedFromWindow\(\)\s*\{\s*voiceControls\.detach\(\);")
+        self.assertIn("figure.setMuted(isMuted());", home)
+        self.assertIn("figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));", home)
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
+        binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -148,14 +228,14 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, harness] + files,
+                            "-d", work, actual, binding, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("17 Android-signature host assertions passed", result.stdout)
+            self.assertIn("29 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

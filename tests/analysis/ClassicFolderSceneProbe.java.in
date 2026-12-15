@@ -1,0 +1,254 @@
+package com.android.launcher3.folder;
+
+import android.view.View;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public final class ClassicFolderSceneProbe {
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        Launcher l = new Launcher();
+        Scene folder = new Scene(l);
+        ClassicFolderPreviewLayoutRule.enabled = true;
+        folder.centerAboutIcon();
+        require(folder.lp.x == 144 && folder.lp.y == 291, "Classic open folder not display centered");
+        require(folder.pivotX == -86 && folder.pivotY == 363, "source icon lost as animation origin");
+        require(folder.mFolderIconPivotX == -26 && folder.mFolderIconPivotY == 98,
+                "scaled source icon pivot bookkeeping changed");
+        require(folder.lp.width == 112 && folder.lp.height == 118, "folder size changed");
+
+        l.profile.widthPx = 255;
+        l.profile.heightPx = 301;
+        folder.centerAboutIcon();
+        require(folder.lp.x == 71 && folder.lp.y == 91, "short viewport or odd rounding no longer centered");
+        require(folder.pivotX == -13 && folder.pivotY == 563, "short viewport pivot lost icon origin");
+        ClassicFolderPreviewLayoutRule.enabled = false;
+        folder.centerAboutIcon();
+        require(folder.lp.x == 20 && folder.lp.y == 534, "explicit native legacy anchor changed");
+        require(folder.lp.width == 112 && folder.lp.height == 118, "legacy size changed");
+        System.out.println("PASS pinned centered placement and source pivot; fallback preserves native bounds");
+        /* SCENE_BEGIN */
+        underlayLifecycle(l, folder);
+        /* SCENE_END */
+    }
+
+    /* SCENE_BEGIN */
+    private static boolean masked(View v) {
+        Animation a = v.getAnimation();
+        return a instanceof AlphaAnimation && a.fillAfter && a.duration == 0
+                && ((AlphaAnimation) a).from == 0f && ((AlphaAnimation) a).to == 0f;
+    }
+
+    private static void underlayLifecycle(Launcher l, Scene folder) {
+        Workspace w = l.workspace;
+        View ordinary = w.pages.get(0).shortcuts, service = w.pages.get(1).shortcuts;
+        View second = w.pages.get(2).shortcuts, companion = w.pages.get(0).underlay;
+        l.top = folder;
+        ordinary.alpha = .45f;
+        w.indicator.visibility = View.INVISIBLE;
+        l.dock.alpha = .72f;
+        second.startAnimation(new Animation());
+        Animation other = second.getAnimation();
+        ClassicFolderPreviewLayoutRule.enabled = true;
+
+        require(folder.canUseClassicFolderUnderlay(), "settled normal source not eligible");
+        folder.startClassicUnderlay(true);
+        require(masked(ordinary) && masked(l.dock), "ordinary underlay stays visible");
+        require(w.indicator.visibility == View.INVISIBLE && !masked(w.indicator),
+                "previously invisible page indicator acquired a mask");
+        w.indicator.visibility = View.VISIBLE;
+        folder.getViewTreeObserver().frame();
+        require(masked(w.indicator), "visible page indicator was not picked up");
+        require(!masked(service) && !masked(companion) && !masked(w), "service, surface or wallpaper owner masked");
+        require(second.getAnimation() == other, "pre-existing animation overridden");
+        require(ordinary.alpha == .45f && l.dock.visibility == View.VISIBLE && l.dock.alpha == .72f,
+                "scene mutated a native alpha/visibility channel");
+
+        folder.mDragController.dragging = true;
+        folder.getViewTreeObserver().frame();
+        require(!masked(ordinary) && !masked(l.dock), "spring-loaded targets remained masked");
+        w.state = Workspace.State.SPRING_LOADED;
+        folder.mDragController.dragging = false;
+        folder.getViewTreeObserver().frame();
+        require(!masked(ordinary), "non-normal workspace claimed");
+        w.state = Workspace.State.NORMAL;
+        folder.getViewTreeObserver().frame();
+        require(masked(ordinary), "cancel/return did not restore same folder scene");
+
+        folder.onWindowVisibilityChanged(View.INVISIBLE);
+        require(!masked(ordinary), "background interrupted draw mask leaked");
+        folder.onWindowVisibilityChanged(View.VISIBLE);
+        require(masked(ordinary), "same focused folder did not reacquire on return");
+
+        CellLayout replacement = new CellLayout();
+        w.pages.set(0, replacement);
+        folder.getViewTreeObserver().frame();
+        require(!masked(ordinary) && masked(replacement.shortcuts), "rebind reused the wrong underlay");
+
+        l.top = new Scene(l);
+        folder.getViewTreeObserver().frame();
+        require(!masked(replacement.shortcuts), "old folder masked a replacement owner");
+        l.top = folder;
+        folder.getViewTreeObserver().frame();
+        require(masked(replacement.shortcuts), "current folder did not reacquire");
+        replacement.shortcuts.startAnimation(other);
+        l.dock.visibility = View.GONE;
+        folder.handleClose(true);
+        require(replacement.shortcuts.getAnimation() == other && l.dock.visibility == View.GONE
+                && !masked(w.indicator), "close cleared native owner or defaulted visibility");
+        require(folder.getViewTreeObserver().listeners.isEmpty(), "close left a pending draw callback");
+        require(folder.wasAnimated && folder.nameEdits == 0, "close routing changed or wrote an inactive name");
+
+        w.pages.get(0).shortcuts.clearAnimation();
+        folder.mIsOpen = true;
+        folder.startClassicUnderlay(false);
+        require(!masked(replacement.shortcuts), "spring/legacy open armed mask");
+        folder.startClassicUnderlay(true);
+        require(masked(replacement.shortcuts), "reopen didn't acquire fresh owner");
+        folder.onDetachedFromWindow();
+        require(!masked(replacement.shortcuts) && folder.getViewTreeObserver().listeners.isEmpty(),
+                "detach left overlay state on the next Home");
+        System.out.println("PASS native open/close seam, interruption, drag, window, rebind, replacement and channel ownership");
+    }
+
+    /* SCENE_END */
+
+    static final class Scene extends View {
+        final Launcher mLauncher;
+        final FolderIcon mFolderIcon = new FolderIcon();
+        final DragLayer.LayoutParams lp = new DragLayer.LayoutParams();
+        final DragController mDragController = new DragController();
+        /* SCENE_BEGIN */
+        final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
+        /* SCENE_END */
+        boolean mIsOpen = true, mDragInProgress, wasAnimated;
+        static final int STATE_OPEN = 2;
+        int mState = STATE_OPEN, nameEdits;
+        float pivotX, pivotY, mFolderIconPivotX, mFolderIconPivotY;
+        static final Rect sTempRect = new Rect();
+        final Name mFolderName = new Name(this);
+
+        Scene(Launcher launcher) { mLauncher = launcher; parent = launcher.dragLayer; }
+        Object getLayoutParams() { return lp; }
+        int getFolderWidth() { return 112; }
+        int getFolderHeight() { return 118; }
+        int getPaddingLeft() { return 12; }
+        void setPivotX(float px) { pivotX = px; }
+        void setPivotY(float py) { pivotY = py; }
+        boolean isEditingName() { return false; }
+        void animateClosed() { wasAnimated = true; }
+        void closeComplete(boolean value) { wasAnimated = value; }
+        static Scene getTopOpenView(Launcher l) { return l.top; }
+
+        /* NATIVE METHODS */
+    }
+
+    static final class Rect {
+        int left, top, right, bottom;
+        void set(int l, int t, int r, int b) { left=l; top=t; right=r; bottom=b; }
+        int centerX() { return (left + right) / 2; }
+        int centerY() { return (top + bottom) / 2; }
+        int width() { return right - left; }
+        int height() { return bottom - top; }
+    }
+
+    static final class DeviceProfile {
+        int widthPx = 400, heightPx = 700, availableWidthPx = 390;
+        boolean isPhone;
+        Rect getAbsoluteOpenFolderBounds() {
+            Rect r = new Rect();
+            r.set(0, 0, 384, 682);
+            return r;
+        }
+    }
+
+    static final class CellLayout extends View {
+        final View shortcuts = new View(), underlay = new View();
+        CellLayout() { shortcuts.parent = this; underlay.parent = this; }
+        View getShortcutsAndWidgets() { return shortcuts; }
+    }
+
+    static final class Workspace extends View {
+        enum State { NORMAL, SPRING_LOADED, OVERVIEW }
+        State state = State.NORMAL;
+        final ArrayList<CellLayout> pages = new ArrayList<>();
+        final View indicator = new View();
+        Workspace() {
+            pages.add(new CellLayout()); pages.add(new CellLayout()); pages.add(new CellLayout());
+            indicator.parent = this;
+        }
+        State getState() { return state; }
+        int getCurrentPage() { return 0; }
+        int getNextPage() { return 0; }
+        boolean isSwitchingState() { return false; }
+        int getPageCount() { return pages.size(); }
+        View getChildAt(int index) { return pages.get(index); }
+        long getScreenIdForPageIndex(int index) { return index == 1 ? -301 : index; }
+        int getPaddingLeft() { return 6; }
+        void getPageAreaRelativeToDragLayer(Rect rect) { rect.set(20, 22, 380, 652); }
+        View getPageIndicator() { return indicator; }
+    }
+
+    static final class DragLayer extends View {
+        static final class LayoutParams { int x, y, width, height; }
+        float getDescendantRectRelativeToSelf(FolderIcon icon, Rect r) { r.set(34, 636, 82, 672); return 1f; }
+        void sendAccessibilityEvent(int event) {}
+    }
+
+    static final class FolderIcon extends View {
+        int getMeasuredWidth() { return 34; }
+        int getMeasuredHeight() { return 32; }
+        void clearLeaveBehindIfExists() {}
+        void shrinkAndFadeIn(boolean animate) {}
+    }
+
+    static final class DragController {
+        boolean dragging;
+        boolean isDragging() { return dragging; }
+    }
+
+    static final class Name {
+        final Scene folder;
+        Name(Scene folder) { this.folder = folder; }
+        void dispatchBackKey() { folder.nameEdits++; }
+    }
+
+    static final class Launcher {
+        final Workspace workspace = new Workspace();
+        final DragLayer dragLayer = new DragLayer();
+        final DeviceProfile profile = new DeviceProfile();
+        final View dock = new View();
+        Scene top;
+        Launcher() { dock.parent = dragLayer; }
+        DeviceProfile getDeviceProfile() { return profile; }
+        DragLayer findViewById(int id) { return dragLayer; }
+        DragLayer getDragLayer() { return dragLayer; }
+        Workspace getWorkspace() { return workspace; }
+        View getHotseat() { return dock; }
+        boolean isAppsViewVisible() { return false; }
+        boolean isWidgetsViewVisible() { return false; }
+    }
+
+    static final class ClassicFolderPreviewLayoutRule {
+        static boolean enabled;
+        static boolean usesGrid() { return enabled; }
+    }
+
+    static final class R {
+        static final class id { static final int drag_layer = 1; }
+    }
+
+    static final class AccessibilityEvent {
+        static final int TYPE_WINDOW_STATE_CHANGED = 32;
+    }
+
+    static final class FeatureFlags {
+        static final boolean LAUNCHER3_NEW_FOLDER_ANIMATION = true;
+    }
+}

@@ -3706,6 +3706,7 @@ index cc0e0be..b0fd8c5 100644
 -    }
 -
 diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/launcher3/folder/Folder.java
+index 85792d4..0076b30 100644
 --- a/src/com/android/launcher3/folder/Folder.java
 +++ b/src/com/android/launcher3/folder/Folder.java
 @@ -14,6 +14,7 @@
@@ -3716,15 +3717,24 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
  package com.android.launcher3.folder;
  
  import android.animation.Animator;
-@@ -150,6 +151,7 @@
+@@ -64,6 +65,7 @@ import com.android.launcher3.R;
+ import com.android.launcher3.ShortcutInfo;
+ import com.android.launcher3.UninstallDropTarget.DropTargetSource;
+ import com.android.launcher3.Utilities;
++import com.android.launcher3.Workspace;
+ import com.android.launcher3.Workspace.ItemOperator;
+ import com.android.launcher3.accessibility.AccessibleDragListenerAdapter;
+ import com.android.launcher3.anim.AnimationLayerSet;
+@@ -150,6 +152,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      @Thunk FolderPagedView mContent;
      public ExtendedEditText mFolderName;
      private PageIndicatorDots mPageIndicator;
 +    private ClassicFolderAppearance mClassicAppearance;
++    private final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
  
      private View mFooter;
      private int mFooterHeight;
-@@ -226,6 +228,7 @@
+@@ -226,6 +230,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
  
          mPageIndicator = (PageIndicatorDots) findViewById(R.id.folder_page_indicator);
          mFolderName = (ExtendedEditText) findViewById(R.id.folder_name);
@@ -3732,7 +3742,35 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
          mFolderName.setOnBackKeyListener(this);
          mFolderName.setOnFocusChangeListener(this);
  
-@@ -507,6 +510,12 @@
+@@ -324,6 +329,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+             }
+         }
+         mDragInProgress = true;
++        mClassicUnderlay.refresh();
+         mItemAddedBackToSelfViaIcon = false;
+     }
+ 
+@@ -408,6 +414,19 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         super.onAttachedToWindow();
+     }
+ 
++    @Override
++    protected void onWindowVisibilityChanged(int visibility) {
++        super.onWindowVisibilityChanged(visibility);
++        // The IME can own window focus while the visible folder still owns Home.
++        mClassicUnderlay.refresh();
++    }
++
++    @Override
++    protected void onDetachedFromWindow() {
++        mClassicUnderlay.stop();
++        super.onDetachedFromWindow();
++    }
++
+     @Override
+     public boolean dispatchPopulateAccessibilityEvent(AccessibilityEvent event) {
+         // When the folder gets focus, we don't want to announce the list of items.
+@@ -507,6 +526,12 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      }
  
      private void startAnimation(final AnimatorSet a) {
@@ -3745,7 +3783,107 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
          if (mCurrentAnimator != null && mCurrentAnimator.isRunning()) {
              mCurrentAnimator.cancel();
          }
-@@ -825,6 +834,7 @@
+@@ -586,6 +611,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+      * is played.
+      */
+     public void animateOpen() {
++        mClassicUnderlay.stop();
+         Folder openFolder = getOpen(mLauncher);
+         if (openFolder != null && openFolder != this) {
+             // Close any open folder before opening a folder.
+@@ -619,6 +645,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         mDeleteFolderOnDropCompleted = false;
+ 
+         final Runnable onCompleteRunnable;
++        final boolean classicOpen = ClassicFolderPreviewLayoutRule.usesGrid();
++        final boolean ordinaryOpen = canUseClassicFolderUnderlay();
+         centerAboutIcon();
+ 
+         AnimatorSet anim = FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION
+@@ -631,6 +659,13 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+             }
+         };
+         anim.addListener(new AnimatorListenerAdapter() {
++            private boolean canceled;
++
++            @Override
++            public void onAnimationCancel(Animator animation) {
++                canceled = true;
++            }
++
+             @Override
+             public void onAnimationStart(Animator animation) {
+                 if (FeatureFlags.LAUNCHER3_NEW_FOLDER_ANIMATION) {
+@@ -647,10 +682,16 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+             }
+             @Override
+             public void onAnimationEnd(Animator animation) {
++                if (classicOpen && (canceled || !mIsOpen || !isAttachedToWindow()
++                        || getParent() != mLauncher.getDragLayer()
++                        || getTopOpenView(mLauncher) != Folder.this)) {
++                    return;
++                }
+                 mState = STATE_OPEN;
+ 
+                 onCompleteRunnable.run();
+                 mContent.setFocusOnFirstChild();
++                startClassicUnderlay(ordinaryOpen);
+             }
+         });
+ 
+@@ -704,6 +745,43 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         dragLayer.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+     }
+ 
++    private boolean canUseClassicFolderUnderlay() {
++        Workspace workspace = mLauncher.getWorkspace();
++        return ClassicFolderPreviewLayoutRule.usesGrid()
++                && getParent() == mLauncher.getDragLayer() && isAttachedToWindow()
++                && getWindowVisibility() == VISIBLE
++                && !mDragInProgress && !mDragController.isDragging()
++                && !mLauncher.isAppsViewVisible() && !mLauncher.isWidgetsViewVisible()
++                && workspace.getState() == Workspace.State.NORMAL && !workspace.isSwitchingState()
++                && workspace.getCurrentPage() == workspace.getNextPage()
++                && workspace.getScreenIdForPageIndex(workspace.getCurrentPage()) >= 0;
++    }
++
++    private List<View> classicUnderlayTargets() {
++        if (!mIsOpen || mState != STATE_OPEN || !canUseClassicFolderUnderlay()
++                || getTopOpenView(mLauncher) != this) {
++            return Collections.emptyList();
++        }
++        Workspace workspace = mLauncher.getWorkspace();
++        ArrayList<View> targets = new ArrayList<>();
++        for (int i = 0; i < workspace.getPageCount(); i++) {
++            if (workspace.getScreenIdForPageIndex(i) >= 0
++                    && workspace.getChildAt(i) instanceof CellLayout) {
++                // Companion and special pages are not in this ordinary shortcuts container.
++                targets.add(((CellLayout) workspace.getChildAt(i)).getShortcutsAndWidgets());
++            }
++        }
++        targets.add(mLauncher.getHotseat());
++        targets.add(workspace.getPageIndicator());
++        return targets;
++    }
++
++    private void startClassicUnderlay(boolean ordinaryOpen) {
++        if (ordinaryOpen && isAttachedToWindow() && getParent() == mLauncher.getDragLayer()) {
++            mClassicUnderlay.start(this, this::classicUnderlayTargets);
++        }
++    }
++
+     public void beginExternalDrag() {
+         mEmptyCellRank = mContent.allocateRankForNewItem();
+         mIsExternalDrag = true;
+@@ -722,6 +800,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+     @Override
+     protected void handleClose(boolean animate) {
+         mIsOpen = false;
++        mClassicUnderlay.stop();
+ 
+         if (isEditingName()) {
+             mFolderName.dispatchBackKey();
+@@ -825,6 +904,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      }
  
      public boolean acceptDrop(DragObject d) {
@@ -3753,7 +3891,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
          final ItemInfo item = d.dragInfo;
          final int itemType = item.itemType;
          return ((itemType == LauncherSettings.Favorites.ITEM_TYPE_APPLICATION ||
-@@ -878,7 +888,7 @@
+@@ -878,7 +958,7 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
  
              if (d.stateAnnouncer != null) {
                  d.stateAnnouncer.announce(getContext().getString(R.string.move_to_position,
@@ -3762,7 +3900,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
              }
          }
  
-@@ -1085,7 +1095,8 @@
+@@ -1085,7 +1165,8 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
              items.add(info);
          }
  
@@ -3772,7 +3910,75 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
      }
  
      public void notifyDrop() {
-@@ -1282,11 +1293,12 @@
+@@ -1119,33 +1200,41 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
+         int centeredLeft = centerX - width / 2;
+         int centeredTop = centerY - height / 2;
+ 
+-        // We need to bound the folder to the currently visible workspace area
+-        mLauncher.getWorkspace().getPageAreaRelativeToDragLayer(sTempRect);
+-        int left = Math.min(Math.max(sTempRect.left, centeredLeft),
+-                sTempRect.right- width);
+-        int top = Math.min(Math.max(sTempRect.top, centeredTop),
+-                sTempRect.bottom - height);
+-
+-        int distFromEdgeOfScreen = mLauncher.getWorkspace().getPaddingLeft() + getPaddingLeft();
+-
+-        if (grid.isPhone && (grid.availableWidthPx - width) < 4 * distFromEdgeOfScreen) {
+-            // Center the folder if it is very close to being centered anyway, by virtue of
+-            // filling the majority of the viewport. ie. remove it from the uncanny valley
+-            // of centeredness.
+-            left = (grid.availableWidthPx - width) / 2;
+-        } else if (width >= sTempRect.width()) {
+-            // If the folder doesn't fit within the bounds, center it about the desired bounds
+-            left = sTempRect.left + (sTempRect.width() - width) / 2;
+-        }
+-        if (height >= sTempRect.height()) {
+-            // Folder height is greater than page height, center on page
+-            top = sTempRect.top + (sTempRect.height() - height) / 2;
++        int left;
++        int top;
++        if (ClassicFolderPreviewLayoutRule.usesGrid()) {
++            // Classic uses the profile's full window; the icon remains the animation origin.
++            left = (grid.widthPx - width) / 2;
++            top = (grid.heightPx - height) / 2;
+         } else {
+-            // Folder height is less than page height, so bound it to the absolute open folder
+-            // bounds if necessary
+-            Rect folderBounds = grid.getAbsoluteOpenFolderBounds();
+-            left = Math.max(folderBounds.left, Math.min(left, folderBounds.right - width));
+-            top = Math.max(folderBounds.top, Math.min(top, folderBounds.bottom - height));
++            // We need to bound the folder to the currently visible workspace area
++            mLauncher.getWorkspace().getPageAreaRelativeToDragLayer(sTempRect);
++            left = Math.min(Math.max(sTempRect.left, centeredLeft),
++                    sTempRect.right- width);
++            top = Math.min(Math.max(sTempRect.top, centeredTop),
++                    sTempRect.bottom - height);
++
++            int distFromEdgeOfScreen = mLauncher.getWorkspace().getPaddingLeft() + getPaddingLeft();
++
++            if (grid.isPhone && (grid.availableWidthPx - width) < 4 * distFromEdgeOfScreen) {
++                // Center the folder if it is very close to being centered anyway, by virtue of
++                // filling the majority of the viewport. ie. remove it from the uncanny valley
++                // of centeredness.
++                left = (grid.availableWidthPx - width) / 2;
++            } else if (width >= sTempRect.width()) {
++                // If the folder doesn't fit within the bounds, center it about the desired bounds
++                left = sTempRect.left + (sTempRect.width() - width) / 2;
++            }
++            if (height >= sTempRect.height()) {
++                // Folder height is greater than page height, center on page
++                top = sTempRect.top + (sTempRect.height() - height) / 2;
++            } else {
++                // Folder height is less than page height, so bound it to the absolute open folder
++                // bounds if necessary
++                Rect folderBounds = grid.getAbsoluteOpenFolderBounds();
++                left = Math.max(folderBounds.left, Math.min(left, folderBounds.right - width));
++                top = Math.max(folderBounds.top, Math.min(top, folderBounds.bottom - height));
++            }
+         }
+ 
+         int folderPivotX = width / 2 + (centeredLeft - left);
+@@ -1282,11 +1371,12 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
                  }
              }
          };
@@ -3787,7 +3993,7 @@ diff --git a/src/com/android/launcher3/folder/Folder.java b/src/com/android/laun
          }
          mDestroyed = true;
      }
-@@ -1330,6 +1342,10 @@
+@@ -1330,6 +1420,10 @@ public class Folder extends AbstractFloatingView implements DragSource, View.OnC
      }
  
      public void onDrop(DragObject d) {

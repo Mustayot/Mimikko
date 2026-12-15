@@ -21,20 +21,23 @@ read access or an unavailable preview leave the previous edits intact.
 Only the current preview can commit. The app runs no gallery scan, requests
 no bulk or persistent grant and does not enumerate other album items.
 
-Every external result belongs to one pending request. A single consistent
-data URI or a single matching clip URI is accepted; conflicting or multiple
-results do not become editor input. The camera continues to accept only the
+In ordinary Android result delivery, a pending request accepts its matching
+request code once. This is not a unique identity between separate launches of
+the same picker. A single consistent data URI or a single matching clip URI is
+accepted; conflicting or multiple results do not become editor input. The camera continues to accept only the
 previously allocated private capture file. System and camera results are
 decoded under the existing byte and dimension limits outside the UI thread.
 
 Crop changes the confirmed base, filters change its displayed copy and Reset
 returns to the confirmed original. Saving a PNG uses the particular edited
 bitmap captured when the user opened the destination chooser. It cannot
-overwrite the same input URI, and a duplicate or unrelated return cannot
-initiate the write. Do not persist an image, URI or write snapshot for process
-recreation. The recreation can consume its rightful result, but a copy
-without the original in-memory bitmap writes nothing; the user must reopen
-the source and choose the output again.
+overwrite the same input URI. A return with a different request code, or a
+return after the pending result has already been consumed, does not write. Do not persist an image, URI or write snapshot for process
+recreation. A recreated owner can recognize the pending request, but a
+copy without the original in-memory bitmap writes nothing. The document
+provider may already have left an empty destination. To make a copy, reopen
+the photo, repeat any desired edit and explicitly start a new export. The app
+does not resume the old write or discard its destination automatically.
 
 ## Checks and limits
 

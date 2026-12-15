@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="schedule_form_label">提醒内容</string>
+    <string name="schedule_form_time">时间：%1$s</string>
+    <string name="schedule_form_date">日期：%1$s</string>
+    <string name="schedule_form_save">保存提醒</string>
+    <string name="schedule_form_need_label">请输入提醒内容</string>
+    <string name="schedule_form_past">请选择未来的时间。</string>
+    <string name="schedule_form_clock_gap">所选日期不存在这个本地时间，请另选时间。</string>
+    <string name="schedule_form_zone_changed">保存前时区发生变化。请核对时间后再保存。</string>
+    <string name="schedule_form_stale">任务已在别处更改，请返回列表后重新打开。</string>
+    <string name="schedule_form_unconfirmed">无法确认是否保存成功。请先检查任务列表再试。</string>
+</resources>

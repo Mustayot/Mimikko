@@ -1,0 +1,62 @@
+package org.mimikko.launcher.planner;
+
+import org.mimikko.launcher.planner.AlarmTone.Mode;
+
+public final class AlarmToneProbe {
+    private static final String OURS = "org.mimikko.launcher";
+    private static final String A = "content://media.documents/document/audio%3A42";
+    private static final String B = "content://media.documents/document/audio%3A93";
+    private static int cases;
+
+    static void check(boolean value, String caseName) {
+        cases++;
+        if (!value) throw new AssertionError(caseName);
+    }
+
+    static void rejects(String uri) {
+        check(AlarmTone.custom(uri, OURS) == null, "invalid selected URI");
+    }
+
+    public static void main(String[] args) {
+        check(Mode.COMPANION.code == 0 && Mode.SYSTEM.code == 1
+                && Mode.CUSTOM.code == 2 && Mode.VIBRATE.code == 3, "source RingType ordering");
+        check(AlarmTone.restore(-1, null, OURS).mode == Mode.UNCHANGED, "v7 migration remains unchanged");
+        check(AlarmTone.restore(0, null, OURS).mode == Mode.COMPANION, "companion mode identity");
+        check(AlarmTone.restore(1, null, OURS).mode == Mode.SYSTEM, "default mode identity");
+        check(AlarmTone.restore(3, null, OURS).mode == Mode.VIBRATE, "vibrate mode identity");
+        check(AlarmTone.restore(42, null, OURS).mode == Mode.UNAVAILABLE, "unknown mode fails closed");
+        check(AlarmTone.restore(1, A, OURS).mode == Mode.UNAVAILABLE, "wrong mode must not use a URI");
+        check(AlarmTone.restore(2, null, OURS).mode == Mode.UNAVAILABLE, "lost custom source does not fallback");
+        check(AlarmTone.restore(2, A, OURS).equals(AlarmTone.custom(A, OURS)), "exact private round trip");
+        rejects(null);
+        rejects("file:///storage/emulated/0/example.mp3");
+        rejects("https://example.invalid/audio.mp3");
+        rejects("content://");
+        rejects("content://9@media.documents/document/audio%3A42");
+        rejects("content://org.mimikko.launcher/entry");
+        rejects("content://org.mimikko.launcher.capture/entry");
+        rejects("content://media.documents");
+        rejects("content://media.documents/document/audio%3A42#new");
+        rejects("content://media.documents/document/audio%3A42\n");
+        check(A.equals(AlarmTone.selected(A, null, OURS)), "data-only receipt");
+        check(B.equals(AlarmTone.selected(null, new String[]{B}, OURS)), "single clip-only receipt");
+        check(A.equals(AlarmTone.selected(A, new String[]{A}, OURS)), "two representations agree");
+        check(AlarmTone.selected(A, new String[]{B}, OURS) == null, "conflicting receipt rejected");
+        check(AlarmTone.selected(A, new String[]{A,A}, OURS) == null, "duplicate multi receipt rejected");
+        check(AlarmTone.selected(A, new String[]{null}, OURS) == null, "empty selected clip not ignored");
+        AlarmTone.Draft draft = new AlarmTone.Draft(AlarmTone.restore(1, null, OURS));
+        AlarmTone.Request first = draft.request();
+        AlarmTone.Request second = draft.request();
+        check(!draft.complete(first,AlarmTone.custom(A,OURS)), "retired listen result rejected");
+        check(draft.complete(second,null) && draft.current().mode == Mode.SYSTEM, "cancel retains previous signal");
+        check(!draft.complete(second,AlarmTone.custom(A,OURS)), "single-use picker receipt");
+        AlarmTone.Request third = draft.request();
+        check(draft.complete(third,AlarmTone.custom(B,OURS)), "owned validated selection is staged");
+        check(draft.current().source.equals(B), "staged identity");
+        AlarmTone.Request last = draft.request();
+        draft.retire();
+        check(!draft.complete(last,AlarmTone.custom(A,OURS)), "discarded owner cannot overwrite");
+        check(!draft.select(AlarmTone.restore(1,null,OURS)), "retired choice cannot write");
+        System.out.println("Planner alarm-tone ownership and mode controls: " + cases);
+    }
+}

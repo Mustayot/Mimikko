@@ -1,0 +1,111 @@
+package com.android.launcher3;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.Objects;
+import java.util.function.Predicate;
+
+/** Local M234 slot state. Selection is pure; storage and Android acknowledge effects separately. */
+final class WallpaperSlots {
+    static final int COUNT = 7;
+    static final int MAX_RECORD_BYTES = 2048;
+    private static final String MAGIC = "MWS1";
+    private static final ZoneId ORIGINAL_WEEK = ZoneId.of("Asia/Shanghai");
+
+    enum Mode { OFF, WEEKLY, ROTATING }
+
+    final long generation;
+    final Mode mode;
+    final int cursor;
+    private final String[] slots;
+
+    private WallpaperSlots(long generation, Mode mode, int cursor, String[] slots) {
+        if (generation < 0 || cursor < -1 || cursor >= COUNT || slots.length != COUNT * 2) {
+            throw new IllegalArgumentException();
+        }
+        for (String id : slots) if (id != null && !validId(id)) throw new IllegalArgumentException();
+        this.generation = generation;
+        this.mode = Objects.requireNonNull(mode);
+        this.cursor = cursor;
+        this.slots = slots;
+    }
+
+    static WallpaperSlots empty() {
+        return new WallpaperSlots(0, Mode.OFF, -1, new String[2 * COUNT]);
+    }
+
+    static boolean validId(String id) {
+        return id != null && id.matches("[a-f0-9]{32}");
+    }
+
+    private static int offset(Mode deck, int slot) {
+        if (deck == null || deck == Mode.OFF || slot < 0 || slot >= COUNT) throw new IllegalArgumentException();
+        return slot + (deck == Mode.WEEKLY ? 0 : COUNT);
+    }
+
+    String get(Mode deck, int slot) {
+        return slots[offset(deck, slot)];
+    }
+
+    boolean references(String id) {
+        if (!validId(id)) return false;
+        for (String photo : slots) if (id.equals(photo)) return true;
+        return false;
+    }
+
+    WallpaperSlots replace(Mode deck, int slot, String id) {
+        int index = offset(deck, slot);
+        if (Objects.equals(slots[index], id)) return this;
+        String[] updated = slots.clone();
+        updated[index] = id;
+        return new WallpaperSlots(Math.incrementExact(generation), mode, cursor, updated);
+    }
+
+    WallpaperSlots mode(Mode chosen) {
+        if (mode == chosen) return this;
+        return new WallpaperSlots(Math.incrementExact(generation), chosen, cursor, slots);
+    }
+
+    int next(Instant now, Predicate<String> readable) {
+        if (mode == Mode.WEEKLY) {
+            int day = now.atZone(ORIGINAL_WEEK).getDayOfWeek().getValue() - 1;
+            String id = get(mode, day);
+            return id != null && readable.test(id) ? day : -1;
+        }
+        if (mode == Mode.ROTATING) {
+            // bmo.hG is a cursor; it inspects up to six of the seven slots.
+            for (int jump = 1; jump < COUNT; jump++) {
+                int index = (cursor + jump) % COUNT;
+                String id = get(mode, index);
+                if (id != null && readable.test(id)) return index;
+            }
+        }
+        return -1;
+    }
+
+    WallpaperSlots rotated(int slot) {
+        if (mode != Mode.ROTATING || get(mode, slot) == null) throw new IllegalStateException();
+        return new WallpaperSlots(Math.incrementExact(generation), mode, slot, slots);
+    }
+
+    byte[] encode() {
+        StringBuilder row = new StringBuilder(MAGIC).append('\n').append(generation).append('\n')
+                .append(mode.name()).append('\n').append(cursor).append('\n');
+        for (String id : slots) row.append(id == null ? "-" : id).append('\n');
+        return row.toString().getBytes(StandardCharsets.US_ASCII);
+    }
+
+    static WallpaperSlots decode(byte[] bytes) {
+        if (bytes == null || bytes.length > MAX_RECORD_BYTES) throw new IllegalArgumentException();
+        String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\\n", -1);
+        if (lines.length != 2 * COUNT + 5 || !MAGIC.equals(lines[0]) || !lines[lines.length - 1].isEmpty()
+                || !lines[1].matches("0|[1-9][0-9]{0,18}") || !lines[3].matches("-1|[0-6]")) {
+            throw new IllegalArgumentException();
+        }
+        String[] slots = new String[COUNT * 2];
+        for (int i = 0; i < slots.length; i++) slots[i] = "-".equals(lines[4 + i]) ? null : lines[4 + i];
+        return new WallpaperSlots(Long.parseLong(lines[1]), Mode.valueOf(lines[2]),
+                Integer.parseInt(lines[3]), slots);
+    }
+}

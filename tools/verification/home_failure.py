@@ -136,6 +136,49 @@ def gradle_hint(matches, http_details):
     return "no recognized failure marker; reproduce locally for the full diagnostic"
 
 
+
+# Temporary #161 diagnostic. Every printable symbol/file and category is allowlisted.
+BATCH_JAVA_ERROR = re.compile(
+    r"^(?:[^\r\n]*[\\/])?app[\\/](?:src[\\/]main[\\/]java|\.launcher3[\\/]src)"
+    r"[\\/]com[\\/]android[\\/]launcher3[\\/](?:allapps[\\/])?"
+    r"(DrawerBatchAdd|DrawerBatchEntry|DrawerBatchPlan|WorkspaceMenu|Launcher|Workspace|ModelWriter)"
+    r"\.java:([1-9][0-9]{0,4}): error: (.+)$"
+)
+BATCH_JAVA_SYMBOLS = frozenset((
+    "makeShortcut", "createShortcut", "createDrawerBatchShortcut", "showWorkspace",
+    "drawerBatchScreen", "findViewById", "addItemToDatabase", "addInScreen",
+    "editPlacement", "getChildAt", "getCountX", "getCountY", "setMinWidth",
+    "setMinimumWidth", "getMarginEnd", "setMarginEnd", "DrawerBatchEntry",
+    "DrawerBatchAdd", "search_container_all_apps", "search_box_input", "mHomeResumed",
+    "isTouchActive", "isInAccessibleDrag", "drawer_batch_action", "mWorkspaceMenu",
+    "isAllAppsVisible", "getScreenIdForPageIndex", "showDrawerBatchAdd",
+))
+BATCH_SYMBOL_LINE = re.compile(r"^\s{1,24}symbol:\s+(?:method|variable|class)\s+([A-Za-z_]\w*)\b")
+
+
+def batch_java_kind(message):
+    if message.startswith("cannot find symbol"):
+        return "unresolved symbol"
+    if "has private access" in message or "is not public" in message:
+        return "inaccessible API"
+    if (message.startswith("incompatible types") or "cannot be applied to given types" in message
+            or message.startswith("no suitable method found")):
+        return "signature or type mismatch"
+    if message.startswith("non-static ") or message.startswith("reference to "):
+        return "method resolution"
+    return "compiler error"
+
+
+def batch_java_hint(error):
+    cache = ""
+    if error is not None:
+        file, number, kind, symbol = error
+        cache = f" ({file}.java:{int(number)}; {kind}"
+        if symbol:
+            cache += f"; {symbol}"
+        cache += ")"
+    return cache
+
 def classify(lines, stage):
     """Classify markers, not root causes. All returned strings are hard-coded."""
     matches = set()
@@ -144,12 +187,29 @@ def classify(lines, stage):
     task_name = None
     conflicting_task_names = False
     fetch_category = None
+    batch_java_error = None
+    remaining_symbol_lines = 0
     markers = (
         ("prepare", PREPARE), ("inputs", INPUT_VALIDATION), ("patch", PATCH),
         ("network", NETWORK), ("wrapper", WRAPPER), ("deps", DEPENDENCIES), ("sdk", SDK),
         *GRADLE_MARKERS,
     )
     for line in lines:
+        if batch_java_error is None:
+            found = BATCH_JAVA_ERROR.match(line.rstrip("\r\n"))
+            if found:
+                file, number, detail = found.groups()
+                name = re.match(r"^(?:method |reference to )?([A-Za-z_]\w*)\b", detail)
+                symbol = name.group(1) if name and name.group(1) in BATCH_JAVA_SYMBOLS else ""
+                batch_java_error = [file, number, batch_java_kind(detail), symbol]
+                remaining_symbol_lines = 4 if not symbol else 0
+        elif remaining_symbol_lines:
+            remaining_symbol_lines -= 1
+            symbol = BATCH_SYMBOL_LINE.match(line)
+            if symbol:
+                if symbol.group(1) in BATCH_JAVA_SYMBOLS:
+                    batch_java_error[3] = symbol.group(1)
+                remaining_symbol_lines = 0
         matches.update(label for label, pattern in markers if pattern.search(line))
         http = HTTP_REPLY.match(line)
         if http:
@@ -176,6 +236,8 @@ def classify(lines, stage):
     if task_category is not None:
         if task_category == "Android app task" and not conflicting_task_names:
             return DETAIL_APP_TASK_CATEGORIES.get(task_name, task_category)
+        if task_category == TASK_CATEGORIES["compileDebugJavaWithJavac"] and not conflicting_task_names:
+            return task_category + batch_java_hint(batch_java_error)
         return task_category
     if "prepare" in matches:
         if fetch_category is not None:

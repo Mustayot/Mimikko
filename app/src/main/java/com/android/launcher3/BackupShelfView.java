@@ -23,6 +23,7 @@ final class BackupShelfView {
     private final Consumer<String> open;
     private final Executor worker;
     private boolean resumed;
+    private boolean refreshOnResume;
     private AlertDialog actions;
     private int generation;
     private int action;
@@ -48,6 +49,7 @@ final class BackupShelfView {
 
     void resume() {
         resumed = true;
+        if (refreshOnResume) refresh();
     }
 
     void pause() {
@@ -58,6 +60,7 @@ final class BackupShelfView {
     }
 
     void refresh() {
+        refreshOnResume = false;
         final int display = ++generation;
         rows.removeAllViews();
         notice(R.string.snapshot_device_loading);
@@ -196,15 +199,20 @@ final class BackupShelfView {
                     worker.execute(() -> {
                         try {
                             shelf.remove(entry);
-                            owner.runOnUiThread(() -> {
-                                if (current(display) && removal == action) refresh();
-                            });
+                            owner.runOnUiThread(this::removalCommitted);
                         } catch (IOException | SecurityException unavailable) {
                             owner.runOnUiThread(() -> showFailure(display, removal));
                         }
                     });
                 })
                 .show();
+    }
+
+    private void removalCommitted() {
+        if (owner.isFinishing() || owner.isDestroyed()) return;
+        // A confirmed delete has already changed disk. Refresh the list, not the action.
+        if (resumed) refresh();
+        else refreshOnResume = true;
     }
 
     private void showFailure(int display, int selected) {

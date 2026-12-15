@@ -110,10 +110,87 @@ final class BackupShelfActionsProbe {
         activity.deliver();
         require(shelf.list().equals(java.util.Arrays.asList("Keep.mmd")),
                 "confirmation did not remove exactly the current selection");
+        pausedDeletion(false, false);
+        pausedDeletion(true, false);
+        pausedDeletion(false, true);
+        destroyedDuringDeletion();
         share();
         boundedCache();
         System.out.println("managed backup: restore, delete, share and cache controls passed");
     }
+    private static void pausedDeletion(boolean resumeBeforeCallback, boolean startRefresh)
+            throws Exception {
+        Path root = Files.createTempDirectory(Paths.get("."), "paused-deletion");
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Remove me", DesktopSnapshot.HOME);
+        save(shelf, "Keep me", DesktopSnapshot.SETTINGS);
+        Activity activity = new Activity(root.toFile());
+        LinearLayout parent = new LinearLayout(activity);
+        ArrayDeque<Runnable> worker = new ArrayDeque<>();
+        BackupShelfView view = new BackupShelfView(activity, parent,
+                item -> { throw new AssertionError("refresh started Restore"); }, worker::add);
+        view.resume();
+        view.refresh();
+        flush(activity, worker);
+        startDelete(activity, parent, worker);
+        view.pause();
+        worker.remove().run();
+        require(shelf.list().equals(Arrays.asList("Keep me.mmd")), "paused explicit Delete did not commit");
+        if (resumeBeforeCallback) view.resume();
+        activity.deliver();
+        if (!resumeBeforeCallback) {
+            require(worker.isEmpty() && row(parent, "Remove me.mmd") != null,
+                    "paused owner refreshed before becoming visible");
+            if (startRefresh) view.refresh(); // DesktopTools.onStart before onResume.
+            view.resume();
+        }
+        require(worker.size() == 1, "same shelf did not schedule exactly one refresh after paused Delete");
+        flush(activity, worker);
+        LinearLayout rows = (LinearLayout) parent.children.get(1);
+        require(rows.children.size() == 1 && rows.children.get(0) == row(parent, "Keep me.mmd"),
+                "committed deletion still visible after resume");
+        view.pause();
+        view.resume();
+        require(worker.isEmpty() && activity.launches == 0 && shelf.list().size() == 1,
+                "another resume replayed a completed delete or share");
+    }
+
+    private static void destroyedDuringDeletion() throws Exception {
+        Path root = Files.createTempDirectory(Paths.get("."), "destroyed-deletion");
+        LocalBackupShelf shelf = new LocalBackupShelf(root.toFile());
+        save(shelf, "Remove me", DesktopSnapshot.HOME);
+        Activity old = new Activity(root.toFile());
+        ArrayDeque<Runnable> worker = new ArrayDeque<>();
+        LinearLayout parent = new LinearLayout(old);
+        BackupShelfView original = new BackupShelfView(old, parent, item -> {}, worker::add);
+        original.resume();
+        original.refresh();
+        flush(old, worker);
+        startDelete(old, parent, worker);
+        original.pause();
+        worker.remove().run();
+        old.destroyed = true;
+
+        Activity replacement = new Activity(root.toFile());
+        LinearLayout replacementParent = new LinearLayout(replacement);
+        BackupShelfView fresh = new BackupShelfView(replacement, replacementParent, item -> {}, worker::add);
+        fresh.refresh();
+        fresh.resume();
+        flush(replacement, worker);
+        old.deliver();
+        require(worker.isEmpty() && shelf.list().isEmpty() && replacement.dialog == null && old.launches == 0,
+                "destroyed shelf passed its command to a replacement");
+    }
+
+    private static void startDelete(Activity activity, LinearLayout parent, ArrayDeque<Runnable> worker)
+            throws Exception {
+        require(row(parent, "Remove me.mmd").longClick(), "missing Delete menu");
+        flush(activity, worker);
+        activity.dialog.choose(2);
+        activity.dialog.confirm();
+        require(worker.size() == 1, "Delete did not queue exactly one command");
+    }
+
     private static void share() throws Exception {
         Path root = Files.createDirectory(Paths.get("synthetic-share"));
         Path cache = Files.createDirectory(root.resolve("cache"));

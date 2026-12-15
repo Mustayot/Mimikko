@@ -40,7 +40,10 @@ record, replacing it or lacking a stable key fails closed and refreshes the list
 A different save or removal conservatively invalidates delayed selections.
 This extra confirmation is a candidate safety choice; the original remove action
 did not use this confirmation. Removal does not change the backup format,
-restore data, active settings or external grants.
+restore data, active settings or external grants. If a confirmed deletion
+finishes while the same shelf is paused, the visible shelf refreshes once on
+return. A replacement owner loads the current list without replaying the
+action.
 
 [verified, host] The [private shelf test](../../app/src/test/java/com/android/launcher3/LocalBackupShelfTest.java)
 uses synthetic root directories for valid/damaged records, stale replacement,

@@ -86,7 +86,7 @@ DOUBLES = {
             private final LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
             public android.content.Intent last;
             public int launches;
-            public boolean unavailable;
+            public boolean unavailable, destroyed;
             public AlertDialog dialog;
             public Activity(File root) { this.root = root; }
             public File getFilesDir() { return root; }
@@ -97,7 +97,7 @@ DOUBLES = {
                 launches++;
             }
             public boolean isFinishing() { return false; }
-            public boolean isDestroyed() { return false; }
+            public boolean isDestroyed() { return destroyed; }
             public void runOnUiThread(Runnable r) { ui.add(r); }
             public void deliver() throws InterruptedException {
                 Runnable r = ui.poll(5, TimeUnit.SECONDS);

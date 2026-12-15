@@ -18,6 +18,7 @@ final class ClassicExport {
         final ClassicAppearance look;
         final String outfit;
         final String color;
+        private final Integer swatchArgb;
         private final Map<String, ClassicVerifiedFiles.Pin> pins;
         private final float[] placement;
         private final ClassicGaze.View view;
@@ -27,9 +28,17 @@ final class ClassicExport {
         Variant(ClassicAppearance look, String outfit, String color,
                 Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view,
                 ClassicPlaybackProof proof, Backend backend) {
+            this(look, outfit, color, null, pins, placement, view, proof, backend);
+        }
+
+        // Reviewed presentation metadata for this exact row, not proof of the model or its color.
+        Variant(ClassicAppearance look, String outfit, String color, Integer swatchArgb,
+                Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view,
+                ClassicPlaybackProof proof, Backend backend) {
             this.look = Objects.requireNonNull(look);
             this.outfit = outfit;
             this.color = color;
+            this.swatchArgb = swatchArgb;
             this.pins = ClassicVerifiedFiles.pins(pins);
             if (placement.length != 16) throw new IllegalArgumentException("Expected a 4x4 transform");
             this.placement = placement.clone();
@@ -63,7 +72,8 @@ final class ClassicExport {
         List<ClassicWardrobe.Choice> choices = new ArrayList<>();
         for (Variant variant : variants) {
             variant.proof.verify(release, variant.look, profile, variant.pins, variant.placement, variant.view);
-            choices.add(new ClassicWardrobe.Choice(variant.look, variant.outfit, variant.color, () -> {
+            choices.add(new ClassicWardrobe.Choice(variant.look, variant.outfit, variant.color,
+                    variant.swatchArgb, () -> {
                 ClassicVerifiedFiles files = ClassicVerifiedFiles.read(appFiles, release, variant.pins);
                 ClassicPack pack = new ClassicPack(files, variant.look.skin, variant.look.color,
                         profile.language, profile.level, profile.salutation, new Random());

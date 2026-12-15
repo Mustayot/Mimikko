@@ -23,12 +23,19 @@ final class ClassicWardrobe {
         final ClassicAppearance look;
         final String outfit;
         final String color;
+        final Integer swatchArgb;
         private final ClassicReadiness.Loader loader;
 
         Choice(ClassicAppearance look, String outfit, String color, ClassicReadiness.Loader loader) {
+            this(look, outfit, color, null, loader);
+        }
+
+        Choice(ClassicAppearance look, String outfit, String color, Integer swatchArgb,
+                ClassicReadiness.Loader loader) {
             this.look = Objects.requireNonNull(look);
             this.outfit = label(outfit);
             this.color = label(color);
+            this.swatchArgb = swatchArgb;
             this.loader = Objects.requireNonNull(loader);
         }
 

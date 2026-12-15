@@ -16,6 +16,7 @@ import android.widget.Toast;
 
 import org.mimikko.launcher.assistant.ServiceCards;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -452,31 +453,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private void openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,
             List<ClassicWardrobe.Choice> colors) {
         if (colors.isEmpty()) return;
-        String[] labels = new String[colors.size()];
+        List<ClassicWardrobeColorSheet.Row<ClassicWardrobe.Choice>> rows = new ArrayList<>();
         int checked = -1;
-        for (int i = 0; i < colors.size(); i++) {
-            labels[i] = colors.get(i).color;
-            if (colors.get(i).look.equals(binding.appearance())) checked = i;
+        for (ClassicWardrobe.Choice color : colors) {
+            if (color.look.equals(binding.appearance())) checked = rows.size();
+            rows.add(new ClassicWardrobeColorSheet.Row<>(color, color.color, color.swatchArgb));
         }
-        int current = checked;
-        int[] selected = {checked < 0 && colors.size() == 1 ? 0 : checked};
-        AlertDialog dialog = new AlertDialog.Builder(getContext())
-                .setTitle(R.string.classic_wardrobe_color)
-                .setSingleChoiceItems(labels, selected[0], (shown, index) -> {
-                    if (!ownsWardrobeDialog(shown)) return;
-                    selected[0] = index;
-                    ((AlertDialog) shown).getButton(AlertDialog.BUTTON_POSITIVE)
-                            .setEnabled(index != current);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.classic_wardrobe_apply, (shown, action) -> {
-                    if (ownsWardrobeDialog(shown) && selected[0] >= 0 && selected[0] != current) {
-                        selectClassic(base, colors.get(selected[0]));
-                    }
-                }).create();
-        showWardrobeDialog(dialog);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                .setEnabled(selected[0] >= 0 && selected[0] != current);
+        // A row click requests the existing trial; only the eligible first frame can commit it.
+        showWardrobeDialog(ClassicWardrobeColorSheet.create(getContext(), rows, checked,
+                (shown, choice) -> ownsWardrobeDialog(shown) && hasClassicWardrobe()
+                        && base == classic.snapshot && selectClassic(base, choice)));
     }
 
     private void showWardrobeDialog(AlertDialog dialog) {

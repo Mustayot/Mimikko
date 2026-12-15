@@ -19,6 +19,12 @@
             android:nestedScrollingEnabled="false"
             android:overScrollMode="never" />
         <Button
+            android:id="@id/service_weather_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/weather_settings_title" />
+        <Button
             android:id="@+id/service_fixture_toggle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

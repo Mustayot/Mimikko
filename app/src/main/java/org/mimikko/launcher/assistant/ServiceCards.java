@@ -30,6 +30,7 @@ public final class ServiceCards {
     private final Launcher launcher;
     private final SharedPreferences prefs;
     private final ServicePage service;
+    private final WeatherSettingsEntry weatherSettings;
     private final CardDeck deck;
     private final LinearLayout container;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -44,6 +45,7 @@ public final class ServiceCards {
         container = page.findViewById(R.id.service_cards);
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
         service = new ServicePage(launcher, page, prefs);
+        weatherSettings = new WeatherSettingsEntry(launcher, page);
         View fixtures = page.findViewById(R.id.service_fixtures);
         View toggle = page.findViewById(R.id.service_fixture_toggle);
         // The local classic build and non-debug Home never expose the separate demo deck.
@@ -230,6 +232,7 @@ public final class ServiceCards {
 
     public void dispose() {
         disposed = true;
+        weatherSettings.dispose();
         service.dispose();
         if (deck != null) deck.cancel();
         handler.removeCallbacksAndMessages(null);

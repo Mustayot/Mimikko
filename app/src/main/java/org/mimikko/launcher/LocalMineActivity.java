@@ -9,6 +9,7 @@ import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.android.launcher3.FeedbackDraftActivity;
 import com.android.launcher3.R;
 
 import java.time.Year;
@@ -50,6 +51,9 @@ public final class LocalMineActivity extends Activity {
         unavailable = findViewById(R.id.local_mine_missing);
         findViewById(R.id.local_mine_back).setOnClickListener(v -> finish());
         profile.setOnClickListener(v -> edit(null));
+        findViewById(R.id.local_mine_feedback).setOnClickListener(v -> {
+            if (alive()) FeedbackDraftActivity.open(this);
+        });
         refresh();
         Bundle draft = saved == null ? null : saved.getBundle(DRAFT);
         if (draft != null) edit(draft);

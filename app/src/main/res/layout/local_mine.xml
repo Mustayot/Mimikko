@@ -142,6 +142,21 @@
                         android:visibility="gone" />
                 </LinearLayout>
 
+                <Button
+                    android:id="@+id/local_mine_feedback"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/mine_card_surface"
+                    android:foreground="?android:attr/selectableItemBackground"
+                    android:gravity="start|center_vertical"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="16dp"
+                    android:text="@string/feedback_title"
+                    android:textAllCaps="false"
+                    android:textSize="14sp" />
+
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"

@@ -50,6 +50,10 @@ $RESOURCES
             return true;
         }
     }
+    static final class FeedbackDraftActivity {
+        static void open(Activity owner) { owner.startActivity(new Intent(owner, FeedbackDraftActivity.class)); }
+    }
+
     static class Context {
         static final int MODE_PRIVATE = 0;
         SharedPreferences file = new SharedPreferences();
@@ -69,7 +73,7 @@ $RESOURCES
         void setContentView(int layout) {
             check(layout == R.layout.local_mine, "wrong window");
             views.put(R.id.local_mine_name, new TextView());
-            for (int id : new int[]{R.id.local_mine_edit, R.id.local_mine_missing, R.id.local_mine_back}) {
+            for (int id : new int[]{R.id.local_mine_edit, R.id.local_mine_missing, R.id.local_mine_back, R.id.local_mine_feedback}) {
                 views.put(id, new View());
             }
         }
@@ -156,6 +160,9 @@ $RESOURCES
                 "only private Mine target, with duplicate-tap protection");
         LocalMineActivity guest = enter(disk, null);
         check(!guest.profile.enabled && guest.unavailable.visibility == View.VISIBLE, "missing profile is explicit");
+        guest.findViewById(R.id.local_mine_feedback).tap();
+        check(guest.launched.target == FeedbackDraftActivity.class && guest.editor == null,
+                "feedback is a separate guest/local route");
         guest.profile.tap();
         check(guest.editor == null && disk.writes == 0, "blocked editor created a profile");
         guest.onStop();
@@ -199,6 +206,8 @@ $RESOURCES
                 "crossed into account or companion");
         reopened.findViewById(R.id.local_mine_back).tap();
         reopened.profile.tap();
+        reopened.findViewById(R.id.local_mine_feedback).tap();
+        check(reopened.launched == null, "retired Mine dispatched feedback");
         check(reopened.editor == null, "finishing Mine still owned editor");
         reopened.onStop();
         reopened.onDestroy();

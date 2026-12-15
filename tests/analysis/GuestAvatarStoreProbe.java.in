@@ -1,0 +1,70 @@
+package org.mimikko.launcher;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import javax.imageio.ImageIO;
+
+final class GuestAvatarStoreProbe {
+    private interface Action { void run() throws Exception; }
+    private static int checks;
+    static void check(boolean ok) { if (!ok) throw new AssertionError("Guest avatar " + (checks+1)); checks++; }
+    static void refuse(Action action) throws Exception {
+        try { action.run(); } catch (IOException expected) { checks++; return; }
+        throw new AssertionError("Expected no avatar mutation");
+    }
+    static byte[] png(int w, int h, int color) throws IOException {
+        BufferedImage image = new BufferedImage(w,h,BufferedImage.TYPE_INT_ARGB);
+        for (int x=0; x<w; x++) for (int y=0; y<h; y++) image.setRGB(x,y,color);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (!ImageIO.write(image, "png", out)) throw new IOException();
+        return out.toByteArray();
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path directory = Files.createDirectory(Paths.get(args[0]).resolve("ordinary-app-private"));
+        Path unrelated = Files.write(directory.resolve("separate-profile"), new byte[]{5,0,7});
+        GuestAvatarStore store = new GuestAvatarStore(directory);
+        GuestAvatarStore.Fence active = () -> { };
+        byte[] first = png(200, 200, 0xff226688), second = png(70, 70, 0xffee8833);
+        check(store.read().generation == 0 && store.read().png() == null);
+        refuse(() -> store.replace(0, new byte[]{1,2}, active));
+        refuse(() -> store.replace(0, png(120, 140, 0xff66ff99), active));
+        refuse(() -> store.replace(0, png(201, 201, 0xff66ff99), active));
+        check(store.read().generation == 0 && Arrays.equals(Files.readAllBytes(unrelated), new byte[]{5,0,7}));
+        GuestAvatarStore.Snapshot saved = store.replace(0, first, active);
+        check(saved.generation == 1 && Arrays.equals(saved.png(), first));
+        saved.png()[0] = 0; // No caller receives the underlying stored buffer.
+        check(Arrays.equals(store.read().png(), first));
+
+        refuse(() -> store.replace(0, second, active));
+        refuse(() -> store.clear(0, active));
+        check(Arrays.equals(store.read().png(), first));
+        int[] edge = {0};
+        refuse(() -> store.replace(1, second, () -> {
+            if (++edge[0] >= 2) throw new GuestAvatarStore.Interrupted();
+        }));
+        check(Arrays.equals(store.read().png(), first) && store.read().generation == 1);
+
+        GuestAvatarStore.Snapshot smaller = store.replace(1, second, active);
+        check(smaller.generation == 2 && Arrays.equals(smaller.png(), second)); // Source limits size without upsampling.
+        GuestAvatarStore other = new GuestAvatarStore(directory);
+        check(other.read().generation == 2 && Arrays.equals(other.read().png(), second));
+        check(other.clear(2, active).png() == null && new GuestAvatarStore(directory).read().generation == 3);
+        refuse(() -> store.replace(2, first, active));
+        check(other.read().png() == null && Arrays.equals(Files.readAllBytes(unrelated), new byte[]{5,0,7}));
+
+        Path record = directory.resolve("guest-avatar");
+        byte[] corrupt = Files.readAllBytes(record);
+        corrupt[0]=0;
+        Files.write(record, corrupt);
+        refuse(() -> store.read());
+        refuse(() -> store.replace(3, first, active));
+        check(Arrays.equals(Files.readAllBytes(record), corrupt));
+        System.out.println("Private guest avatar state: " + checks + " host controls passed");
+    }
+}

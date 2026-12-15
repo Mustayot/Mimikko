@@ -59,7 +59,7 @@ public final class ClassicHeldFrameMesa implements AutoCloseable {
         return data;
     }
 
-    private void open() throws Throwable {
+    private boolean open(boolean wide) throws Throwable {
         display = (MemorySegment) egl("eglGetDisplay", ADDRESS, ADDRESS).invokeWithArguments(MemorySegment.NULL);
         check(!display.equals(MemorySegment.NULL), "No Mesa display");
         check((int) egl("eglInitialize", JAVA_INT, ADDRESS, ADDRESS, ADDRESS)
@@ -67,10 +67,15 @@ public final class ClassicHeldFrameMesa implements AutoCloseable {
         check((int) egl("eglBindAPI", JAVA_INT, JAVA_INT).invokeWithArguments(0x30a2) != 0, "desktop GL API");
         MemorySegment selected = arena.allocate(ADDRESS);
         MemorySegment count = ints(0);
-        MemorySegment format = ints(0x3033, 1, 0x3040, 8, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, EGL_NONE);
-        check((int) egl("eglChooseConfig", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
-                .invokeWithArguments(display, format, selected, 1, count) != 0 && count.get(JAVA_INT, 0) == 1,
-                "No desktop GL RGBA8 pbuffer config");
+        // Wider optional target uses EGL_EXT_pixel_format_float.
+        MemorySegment format = wide
+                ? ints(0x3033, 1, 0x3040, 8, 0x3024, 16, 0x3023, 16, 0x3022, 16, 0x3021, 16,
+                        0x3339, 0x333B, EGL_NONE)
+                : ints(0x3033, 1, 0x3040, 8, 0x3024, 8, 0x3023, 8, 0x3022, 8, 0x3021, 8, EGL_NONE);
+        boolean found = (int) egl("eglChooseConfig", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, JAVA_INT, ADDRESS)
+                .invokeWithArguments(display, format, selected, 1, count) != 0 && count.get(JAVA_INT, 0) == 1;
+        if (wide && !found) return false;
+        check(found, "No desktop GL RGBA8 pbuffer config");
         MemorySegment config = selected.get(ADDRESS, 0);
         surface = (MemorySegment) egl("eglCreatePbufferSurface", ADDRESS, ADDRESS, ADDRESS, ADDRESS)
                 .invokeWithArguments(display, config, ints(0x3057, WIDTH, 0x3056, HEIGHT, EGL_NONE));
@@ -81,6 +86,7 @@ public final class ClassicHeldFrameMesa implements AutoCloseable {
         check((int) egl("eglMakeCurrent", JAVA_INT, ADDRESS, ADDRESS, ADDRESS, ADDRESS)
                 .invokeWithArguments(display, surface, surface, context) != 0, "eglMakeCurrent");
         gl("glViewport", null, JAVA_INT, JAVA_INT, JAVA_INT, JAVA_INT).invokeWithArguments(0, 0, WIDTH, HEIGHT);
+        return true;
     }
 
     private GL10 api() {
@@ -192,14 +198,27 @@ public final class ClassicHeldFrameMesa implements AutoCloseable {
 
         injectReadError = false;
         before = reads;
-        for (int bits : new int[] {0, 2, 16}) {
+        for (int bits : new int[] {0, 2, 7}) {
             injectedAlphaBits = bits;
             reject(() -> ClassicHeldFrame.mask(gl, WIDTH, HEIGHT, WIDTH, HEIGHT),
-                    "Classic trial requires an 8-bit alpha framebuffer",
+                    "Classic trial requires at least 8 alpha bits for byte readback",
                     "unknown/unsupported alpha width accepted: " + bits);
         }
         check(reads == before, "unsupported alpha format triggered a read");
-        System.out.println("GL10 query negatives: alpha widths 0/2/16 rejected before any read");
+        System.out.println("GL10 query negatives: alpha widths 0/2/7 rejected before any read");
+    }
+
+    private void verifyWide() {
+        GL10 gl = api();
+        int[] bits = {0};
+        gl.glGetIntegerv(GL10.GL_ALPHA_BITS, bits, 0);
+        check(bits[0] >= 16, "wider EGL buffer did not expose its alpha plane");
+        gl.glClearColor(.25f, .5f, .75f, 1f / 255f);
+        gl.glClear(GL10.GL_COLOR_BUFFER_BIT);
+        check(pixels(gl, 0, 0, 1, 1).get(3) == 1, "wide target did not yield the expected byte alpha");
+        ClassicHeldFrame.mask(gl, WIDTH, HEIGHT, WIDTH, HEIGHT);
+        check(pixels(gl, 0, 0, 1, 1).get(3) == 0, "wider EGL target was not masked");
+        System.out.println("Mesa desktop GL: actual " + bits[0] + "-bit alpha target accepted via RGBA byte read");
     }
 
     @Override public void close() throws Exception {
@@ -224,8 +243,12 @@ public final class ClassicHeldFrameMesa implements AutoCloseable {
 
     public static void main(String[] args) throws Throwable {
         try (ClassicHeldFrameMesa fixture = new ClassicHeldFrameMesa()) {
-            fixture.open();
+            fixture.open(false);
             fixture.verify();
+        }
+        try (ClassicHeldFrameMesa fixture = new ClassicHeldFrameMesa()) {
+            if (fixture.open(true)) fixture.verifyWide();
+            else System.out.println("Mesa desktop GL: wider pbuffer configuration unavailable");
         }
     }
 }

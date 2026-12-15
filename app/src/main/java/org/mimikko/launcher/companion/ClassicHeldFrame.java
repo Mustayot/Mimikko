@@ -22,8 +22,10 @@ final class ClassicHeldFrame {
         int[] alphaBits = {0};
         gl.glGetIntegerv(GL10.GL_ALPHA_BITS, alphaBits, 0);
         requireClean(gl, "Classic trial alpha framebuffer query failed");
-        if (alphaBits[0] != 8) {
-            throw new IllegalStateException("Classic trial requires an 8-bit alpha framebuffer");
+        // EGL requests a minimum, not an exact channel width. Use the actual byte readback
+        // to test the wider formats too, and fail closed if the GL conversion is unsupported.
+        if (alphaBits[0] < 8) {
+            throw new IllegalStateException("Classic trial requires at least 8 alpha bits for byte readback");
         }
         int[] previousPack = {0};
         gl.glGetIntegerv(GL10.GL_PACK_ALIGNMENT, previousPack, 0);

@@ -5,6 +5,8 @@ import android.content.Context;
 import org.junit.Test;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +17,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+
+import javax.microedition.khronos.opengles.GL10;
 
 /** Invented identifiers and prepared markers only: no production catalog or rendering. */
 public final class ClassicWardrobeTest {
@@ -417,6 +421,100 @@ public final class ClassicWardrobeTest {
         draws.remove().run(); // The second draw may fail only after acceptance.
         p.flush();
         check(!exactWindow.getAsBoolean() && p.state.current().ready, "Stale failure replaced accepted snapshot");
+    }
+
+    @Test public void blankOrUnreadableHeldFrameKeepsThePreviousCommittedAppearance() {
+        heldFrameCase(0, false);
+        heldFrameCase(1, true);
+    }
+
+    @Test public void alphaOneHeldFrameCanSettleOnceAndRegularDrawsDoNotReadBack() {
+        heldFrameCase(1, false);
+    }
+
+    private static void heldFrameCase(int alpha, boolean readFails) {
+        Probe p = new Probe();
+        ClassicReadiness.Snapshot saved = p.state.commit(p.trial(p.b), () -> true);
+        check(saved != null && p.store.writes == 1, "previous committed color unavailable");
+        ClassicReadiness.Trial candidate = p.trial(p.c);
+        ArrayDeque<Runnable> drawWork = new ArrayDeque<>();
+        ArrayDeque<Runnable> frames = new ArrayDeque<>();
+        ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
+            @Override public void post(Runnable work) { drawWork.add(work); }
+            @Override public void nextFrame(Runnable work) { frames.add(work); }
+        }, p.ui::add);
+        ClassicPerformer.Presentation target = new ClassicPerformer.Presentation((owner, visible) -> {});
+        int[] pack = {8}, glError = {0}, reads = {0}, swaps = {0}, failures = {0};
+        boolean[] held = {true};
+        GL10 api = (GL10) Proxy.newProxyInstance(GL10.class.getClassLoader(),
+                new Class<?>[] {GL10.class}, (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "glGetError":
+                            int nextError = glError[0];
+                            glError[0] = 0;
+                            return nextError;
+                        case "glGetIntegerv":
+                            ((int[]) args[1])[(int) args[2]] = (int) args[0] == GL10.GL_ALPHA_BITS ? 8 : pack[0];
+                            return null;
+                        case "glPixelStorei":
+                            pack[0] = (int) args[1];
+                            return null;
+                        case "glReadPixels":
+                            reads[0]++;
+                            ByteBuffer bytes = (ByteBuffer) args[6];
+                            bytes.put(0, (byte) 255); // Hidden RGB is not proof of coverage.
+                            bytes.put(3, (byte) alpha);
+                            if (readFails) glError[0] = GL10.GL_INVALID_OPERATION;
+                            return null;
+                        case "glDisable":
+                        case "glColorMask":
+                        case "glClearColor":
+                        case "glClear":
+                            return null;
+                        default: throw new AssertionError("Unexpected GL10 action " + method.getName());
+                    }
+                });
+        loop.start(target, new ClassicRenderLoop.Scene() {
+            @Override public void open() {}
+            @Override public void idle() {}
+            @Override public void body(String key, int fadeIn, int fadeOut, long start) {}
+            @Override public void lip(String key, long start) {}
+            @Override public ClassicFrame draw() {
+                if (held[0]) ClassicHeldFrame.mask(api, 1, 1, 1, 1);
+                swaps[0]++;
+                return null;
+            }
+            @Override public void close() {}
+        }, scene -> {}, current -> {
+            check(current.getAsBoolean(), "failure was not attributed to the exact pending window");
+            failures[0]++;
+            candidate.cancel();
+        }, true);
+        drawWork.remove().run();
+        p.flush();
+        check(reads[0] == 1 && pack[0] == 8 && frames.isEmpty(),
+                "held frame read more than once, lost pack state or scheduled another draw");
+        check(p.store.writes == 1 && p.state.current() == saved
+                        && "r2:servant:coat:rose".equals(p.store.record),
+                "a candidate wrote or retired the previous committed selection before admission");
+        BooleanSupplier presented = target.lease();
+        if (alpha == 0 || readFails) {
+            check(failures[0] == 1 && swaps[0] == 0 && !presented.getAsBoolean()
+                            && p.state.commit(candidate, presented) == null,
+                    "blank or failed read published an eligible receipt or attempted a swap");
+        } else {
+            check(failures[0] == 0 && swaps[0] == 1 && presented.getAsBoolean(),
+                    "one alpha unit did not reach the existing held receipt");
+            check(p.state.commit(candidate, presented) != null && p.store.writes == 2
+                            && "r2:servant:robe:rose".equals(p.store.record),
+                    "valid held receipt did not settle the existing transaction");
+            held[0] = false;
+            check(loop.accept(target, presented), "accepted candidate could not enter regular drawing");
+            drawWork.remove().run();
+            p.flush();
+            check(swaps[0] == 2 && reads[0] == 1 && frames.size() == 1,
+                    "regular frame repeated the held coverage diagnostic");
+        }
     }
 
     @Test public void atomicStorePersistsOnlyTheExpectedRecordAndRejectsCorruption() throws Exception {

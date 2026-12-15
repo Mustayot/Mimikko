@@ -27,8 +27,6 @@ import com.android.launcher3.Workspace;
 
 /** One underlay for one bound desktop. The service page contains controls, not a second renderer. */
 public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener {
-    private static final String SHOW_CHARACTER = "key_servant_enable";
-    private static final String TOUCH_CHARACTER = "key_servant_touchable";
     private static final String OMIT = "debug_omit_figure";
 
     private final Launcher launcher;
@@ -37,6 +35,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private final SharedPreferences settings;
     private final CompanionPanel panel;
     private final CompanionVoiceControls voiceControls;
+    private final CompanionDisplayControls displayControls;
     private BirdSelection.Look bound;
     private HomeFigure figure;
     private ClassicAttachment classic;
@@ -75,25 +74,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 R.layout.classic_battery_voice);
         voiceControls = new CompanionVoiceControls(settings, voice, touchVoice, shakeVoice, batteryVoice,
                 this::showActivityVoice, () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
-        show.setChecked(showCharacter());
-        touch.setChecked(touchCharacter());
-        show.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(SHOW_CHARACTER, checked).apply();
-            if (!checked) {
-                cancelPreparation();
-                wardrobeStatus.reset();
-                cancelWardrobe();
-                stop();
-            } else {
-                prepareClassic();
-            }
-            invalidate();
-        });
-        touch.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(TOUCH_CHARACTER, checked).apply();
-            if (figure != null) figure.setTouchEnabled(checked);
-            if (!checked && classic != null) classic.playback.cancelWorkspaceTouch();
-        });
+        displayControls = new CompanionDisplayControls(settings, show, touch,
+                () -> !disposed && isAttachedToWindow(), this::displayPolicyChanged);
         CheckBox omit = controls.findViewById(R.id.bird_omit);
         omit.setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
         omit.setChecked(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
@@ -138,9 +120,26 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));
     }
 
-    private boolean showCharacter() { return settings.getBoolean(SHOW_CHARACTER, true); }
+    private void displayPolicyChanged(boolean show, boolean touch, boolean displayChanged, boolean touchChanged) {
+        if (displayChanged && !show) {
+            cancelPreparation();
+            wardrobeStatus.reset();
+            cancelWardrobe();
+            stop();
+        }
+        if (touchChanged) {
+            if (figure != null) figure.setTouchEnabled(touch);
+            if (!touch && classic != null) classic.playback.cancelWorkspaceTouch();
+        }
+        if (displayChanged) {
+            if (show) prepareClassic();
+            invalidate();
+        }
+    }
 
-    private boolean touchCharacter() { return settings.getBoolean(TOUCH_CHARACTER, true); }
+    private boolean showCharacter() { return CompanionDisplayControls.showsCharacter(settings); }
+
+    private boolean touchCharacter() { return CompanionDisplayControls.allowsTouch(settings); }
 
     boolean hasFigure() { return figure != null; }
 
@@ -720,6 +719,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         super.onAttachedToWindow();
         if (!disposed) {
             voiceControls.attach();
+            displayControls.attach();
             prepareClassic();
         }
         getViewTreeObserver().addOnPreDrawListener(this);
@@ -731,6 +731,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         wardrobeOrigin = null;
         cancelPreparation();
         cancelWardrobe();
+        displayControls.detach();
         voiceControls.detach();
         getViewTreeObserver().removeOnPreDrawListener(this);
         stop();
@@ -794,6 +795,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         disposed = true;
         cancelPreparation();
         cancelWardrobe();
+        displayControls.detach();
         voiceControls.detach();
         detachClassic();
         cards.dispose();

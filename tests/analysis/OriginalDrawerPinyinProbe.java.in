@@ -1,0 +1,113 @@
+package com.android.launcher3.allapps.search;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.ArrayList;
+
+final class OriginalDrawerPinyinProbe {
+    static final class AppInfo {
+        final String key;
+        final String title;
+        AppInfo(String key, String title) { this.key = key; this.title = title; }
+        String toComponentKey() { return key; }
+    }
+
+$CATALOG
+
+    // The direct matcher is a fixture oracle; the result order, alias branch
+    // and component-key handling are copied from the active launcher patch.
+    static List<String> search(DrawerSearchAliases mAliases, String query, List<AppInfo> visible) {
+$BUCKETS
+        for (AppInfo info : visible) {
+            if (info.title.toLowerCase(Locale.ROOT).startsWith(query.toLowerCase(Locale.ROOT)) && !query.isEmpty()) {
+$ADD
+            }
+        }
+$RESULT
+    }
+
+    static void expect(boolean value, String note) {
+        if (!value) throw new AssertionError(note);
+    }
+
+    public static void main(String[] args) throws Exception {
+        byte[] data = Files.readAllBytes(Path.of(args[0]));
+        OriginalPinyinTable table = OriginalPinyinTable.read(new ByteArrayInputStream(data));
+        List<String> expected = Files.readAllLines(Path.of(args[1]));
+        expect(expected.size() == 20902, "original range size");
+        for (int i = 0; i < expected.size(); i++) {
+            expect(table.romanize(String.valueOf((char) (0x4e00 + i))).equals(expected.get(i)),
+                    "exact original reading at U+" + Integer.toHexString(0x4e00 + i));
+        }
+        expect(table.romanize("〇，A+𠀀").equals("LING，A+𠀀"), "special zero and unmapped text");
+        for (byte[] invalid : new byte[][] {Arrays.copyOf(data, data.length + 1),
+                Arrays.copyOf(data, data.length - 1), data.clone()}) {
+            if (invalid.length == data.length) invalid[invalid.length - 1] ^= 1;
+            try {
+                OriginalPinyinTable.read(new ByteArrayInputStream(invalid));
+                throw new AssertionError("unqualified asset accepted");
+            } catch (IOException expectedFailure) {
+                // Normal local build fallback.
+            }
+        }
+
+        int[] opened = {0, 0};
+        DrawerSearchAliases aliases = new DrawerSearchAliases(28, () -> true,
+                () -> { opened[0]++; return table::romanize; },
+                () -> { opened[1]++; return value -> "unexpected"; });
+        String prefix = DrawerSearchAliases.query(" ZHoNg q ");
+        expect(prefix.equals("zhongq") && aliases.alias("Chrome").isEmpty() && opened[0] == 0,
+                "ASCII query normalization and lazy approval only for titles containing Han");
+        expect(aliases.alias("重庆").equals("zhongqing") && aliases.alias("小红书").equals("xiaohongshu"),
+                "original base readings on API 28");
+        expect(opened[0] == 1 && opened[1] == 0, "one exact-table open, no substitution");
+
+        DrawerCatalog<AppInfo> catalog = new DrawerCatalog<>(Set.of("0:private/.Main"));
+        catalog.update("0:private/.Main", new AppInfo("0:private/.Main", "重庆 Private"));
+        catalog.update("0:sample/.Main", new AppInfo("0:sample/.Main", "重庆 Personal"));
+        catalog.update("10:sample/.Main", new AppInfo("10:sample/.Main", "重庆 Work"));
+        catalog.update("0:ascii/.Main", new AppInfo("0:ascii/.Main", "Zhongqing Tools"));
+        catalog.update("12:quiet/.Main", new AppInfo("12:quiet/.Main", "重庆 Quiet"));
+        catalog.update("12:quiet/.Main", null);
+        expect(search(aliases, "zhongq", catalog.visible())
+                .equals(List.of("0:ascii/.Main", "0:sample/.Main", "10:sample/.Main")),
+                "direct before alias with both observed profile identities; hidden and unavailable excluded");
+        expect(search(aliases, "ZHoNg Q", catalog.visible())
+                .equals(List.of("0:sample/.Main", "10:sample/.Main")), "ASCII spaces in alias branch only");
+        expect(search(aliases, "zq", catalog.visible())
+                .equals(List.of("0:sample/.Main", "10:sample/.Main")), "ordered alias subsequence");
+        expect(search(aliases, "zhongq?", catalog.visible()).isEmpty(), "punctuation remains literal");
+        expect(search(aliases, "不见", catalog.visible()).isEmpty(), "non-ASCII query stays direct-only");
+        expect(search(aliases, "", catalog.visible()).isEmpty(), "clear resets every alias result");
+        catalog.hide("0:sample/.Main", true);
+        expect(search(aliases, "zhongq", catalog.visible())
+                .equals(List.of("0:ascii/.Main", "10:sample/.Main")),
+                "reopen never uses a stale remembered title");
+
+        DrawerSearchAliases oldOrdinary = new DrawerSearchAliases(28, () -> null);
+        DrawerSearchAliases missing = new DrawerSearchAliases(28, () -> true, () -> null,
+                () -> { throw new AssertionError("API 28 must not open ICU"); });
+        for (DrawerSearchAliases fallback : List.of(oldOrdinary, missing)) {
+            expect(search(fallback, "zhongq", catalog.visible()).equals(List.of("0:ascii/.Main"))
+                    && !fallback.supportsAliases(), "ordinary or missing-source API 28 is title-only");
+        }
+        DrawerSearchAliases modern = new DrawerSearchAliases(35, () -> true,
+                () -> table::romanize, () -> { throw new AssertionError("original before ICU"); });
+        expect(modern.alias("重庆").equals("zhongqing"), "qualified original on modern SDK");
+        DrawerSearchAliases platform = new DrawerSearchAliases(35, () -> true, () -> null,
+                () -> title -> "Chong Qing");
+        expect(platform.alias("重庆").equals("chongqing"), "missing Classic input keeps platform fallback");
+        System.out.println("P4 exact map: all 20,902 characters, boundaries, original/ICU/title fallback, ordering/profile/hide/clear PASS");
+    }
+}

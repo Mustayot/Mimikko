@@ -4,6 +4,7 @@ import android.annotation.TargetApi;
 import android.os.Build;
 
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -11,21 +12,31 @@ import java.util.function.Supplier;
 final class DrawerSearchAliases {
     private static final int FIRST_ICU_SDK = 29;
     private final int sdk;
-    private final Supplier<Function<String, String>> open;
+    private final BooleanSupplier originalConfigured;
+    private final Supplier<Function<String, String>> openOriginal;
+    private final Supplier<Function<String, String>> openIcu;
     private Function<String, String> romanize;
     private boolean attempted;
 
     DrawerSearchAliases() {
-        this(Build.VERSION.SDK_INT, DrawerSearchAliases::openAndroidRomanizer);
+        this(Build.VERSION.SDK_INT, ClassicDrawerPinyin::configured,
+                ClassicDrawerPinyin::open, DrawerSearchAliases::openAndroidRomanizer);
     }
 
     DrawerSearchAliases(int sdk, Supplier<Function<String, String>> open) {
+        this(sdk, () -> false, () -> null, open);
+    }
+
+    DrawerSearchAliases(int sdk, BooleanSupplier originalConfigured,
+            Supplier<Function<String, String>> openOriginal, Supplier<Function<String, String>> openIcu) {
         this.sdk = sdk;
-        this.open = open;
+        this.originalConfigured = originalConfigured;
+        this.openOriginal = openOriginal;
+        this.openIcu = openIcu;
     }
 
     boolean supportsAliases() {
-        return sdk >= FIRST_ICU_SDK && (!attempted || romanize != null);
+        return attempted ? romanize != null : sdk >= FIRST_ICU_SDK || originalConfigured.getAsBoolean();
     }
 
     String alias(String title) {
@@ -33,7 +44,8 @@ final class DrawerSearchAliases {
         try {
             if (!attempted) {
                 attempted = true;
-                romanize = open.get();
+                romanize = originalConfigured.getAsBoolean() ? openOriginal.get() : null;
+                if (romanize == null && sdk >= FIRST_ICU_SDK) romanize = openIcu.get();
             }
             if (romanize == null) return "";
             String value = romanize.apply(title);

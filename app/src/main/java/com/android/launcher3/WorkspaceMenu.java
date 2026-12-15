@@ -20,6 +20,7 @@ import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import com.android.launcher3.allapps.AppInfoComparator;
+import com.android.launcher3.allapps.search.ClassicDrawerPinyin;
 import com.android.launcher3.compat.UserManagerCompat;
 
 import org.mimikko.launcher.companion.HomePages;
@@ -63,6 +64,7 @@ public final class WorkspaceMenu {
 
     WorkspaceMenu(Launcher home) {
         this.home = home;
+        ClassicDrawerPinyin.configure(home);
         touch = new HomeMenuTouch(home, this::showSelected);
         discovery = new Discovery(home);
         org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);

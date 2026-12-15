@@ -117,4 +117,27 @@ if (classic || rootProject.file('archived/decoded/res/drawable/gr.xml').exists()
             '<resources><bool name="local_drawer_search_art">true</bool>' +
             '<bool name="desktop_drawer_art">true</bool><bool name="desktop_service_art">true</bool><bool name="desktop_overview_art">true</bool></resources>'
 }
+// The original P4 table is projected from already frozen Smali only in
+// the explicit local Classic profile. Ordinary builds do not read it.
+if (classic) {
+    def source = rootProject.file('archived/decoded/smali/def')
+    def inputs = ['zc.smali', 'zd.smali', 'ze.smali', 'zf.smali'].collect { new File(source, it) }
+    if (inputs.every { it.isFile() && it.canonicalFile == it.absoluteFile }) {
+        def assets = Files.createTempDirectory(parent.toPath(), 'p4-pinyin-').toFile()
+        def original = new File(assets, 'p4_original')
+        original.mkdir()
+        def output = new File(original, 'pinyin.mpy')
+        def windows = System.getProperty('os.name').toLowerCase(Locale.ROOT).startsWith('windows')
+        def java = new File(System.getProperty('java.home'), windows ? 'bin/java.exe' : 'bin/java')
+        def builder = rootProject.file('tools/build/PrepareDrawerPinyin.java')
+        providers.exec {
+            commandLine java.absolutePath, builder.absolutePath, source.absolutePath, output.absolutePath
+        }.result.get().assertNormalExitValue()
+        android.sourceSets.debug.assets.srcDir(assets)
+        def values = new File(res, 'values')
+        values.mkdirs()
+        new File(values, 'drawer-original-pinyin.xml').text =
+                '<resources><bool name="drawer_classic_pinyin_source">true</bool></resources>'
+    }
+}
 android.sourceSets.debug.res.srcDir(res)

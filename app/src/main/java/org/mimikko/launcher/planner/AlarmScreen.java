@@ -1,0 +1,163 @@
+package org.mimikko.launcher.planner;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.android.launcher3.R;
+
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+/** M222 detail in the existing private planner, opened only by an explicit tap. */
+final class AlarmScreen {
+    private static final Executor WORK = Executors.newSingleThreadExecutor();
+    private final Activity owner;
+    private final Planner journal;
+    private final AlarmTarget target;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final TextView type;
+    private final TextView label;
+    private final TextView status;
+    private final View clock;
+    private final Button snooze;
+    private final Button clear;
+    private boolean visible;
+    private boolean busy;
+    private boolean resolved;
+    private long reads;
+    private Reminder entry;
+
+    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
+        this.owner = owner;
+        this.journal = journal;
+        this.target = target;
+        View surface = owner.getLayoutInflater().inflate(R.layout.planner_alarm_alert, host, false);
+        type = surface.findViewById(R.id.alarm_alert_type);
+        label = surface.findViewById(R.id.alarm_alert_label);
+        status = surface.findViewById(R.id.alarm_alert_status);
+        clock = surface.findViewById(R.id.alarm_alert_clock);
+        snooze = surface.findViewById(R.id.alarm_alert_snooze);
+        clear = surface.findViewById(R.id.alarm_alert_clear);
+        snooze.setOnClickListener(v -> submit(AlarmAction.SNOOZE));
+        clear.setOnClickListener(v -> submit(AlarmAction.CLEAR));
+        surface.findViewById(R.id.alarm_alert_back).setOnClickListener(v -> owner.finish());
+        host.addView(surface);
+        showStatus(R.string.alarm_alert_checking);
+    }
+
+    void resume() {
+        visible = true;
+        refresh();
+    }
+
+    void pause() {
+        visible = false;
+        entry = null;
+        reads++;
+        hideDetails();
+    }
+
+    void refresh() {
+        if (!visible || busy || resolved) return;
+        if (target == null) {
+            showStatus(R.string.alarm_alert_unavailable);
+            return;
+        }
+        final long generation = ++reads;
+        WORK.execute(() -> {
+            Reminder found = null;
+            boolean failed = false;
+            try {
+                found = target.find(journal.entries());
+            } catch (RuntimeException unavailable) {
+                failed = true;
+            }
+            Reminder current = found;
+            boolean error = failed;
+            main.post(() -> {
+                if (!visible || busy || resolved || generation != reads || owner.isFinishing()) return;
+                if (current == null) showStatus(error ? R.string.plan_error : R.string.alarm_alert_unavailable);
+                else show(current);
+            });
+        });
+    }
+
+    private void show(Reminder current) {
+        entry = current;
+        if (current.template == null) {
+            type.setText(current.kind == Reminder.Kind.ALARM ? R.string.plan_alarm : R.string.plan_event);
+        } else {
+            String[] names = owner.getResources().getStringArray(R.array.roster_templates);
+            type.setText(names[current.template.ordinal()]);
+        }
+        label.setText(current.text);
+        label.setVisibility(View.VISIBLE);
+        clock.setVisibility(View.VISIBLE);
+        status.setVisibility(View.GONE);
+        snooze.setVisibility(View.VISIBLE);
+        clear.setVisibility(View.VISIBLE);
+        snooze.setEnabled(true);
+        clear.setEnabled(true);
+    }
+
+    private void hideDetails() {
+        label.setText(null);
+        label.setVisibility(View.GONE);
+        clock.setVisibility(View.GONE);
+        snooze.setVisibility(View.GONE);
+        clear.setVisibility(View.GONE);
+    }
+
+    private void showStatus(int text) {
+        entry = null;
+        type.setText(R.string.plan_title);
+        hideDetails();
+        status.setText(text);
+        status.setVisibility(View.VISIBLE);
+    }
+
+    private void submit(AlarmAction action) {
+        if (!visible || entry == null || busy || resolved) return;
+        busy = true;
+        snooze.setEnabled(false);
+        clear.setEnabled(false);
+        WORK.execute(() -> {
+            Planner.ActionResult result;
+            try {
+                result = journal.act(target.id, target.version, action);
+            } catch (RuntimeException unavailable) {
+                result = null;
+            }
+            Planner.ActionResult answer = result;
+            main.post(() -> complete(answer));
+        });
+    }
+
+    private void complete(Planner.ActionResult result) {
+        busy = false;
+        if (!visible || owner.isFinishing() || owner.isDestroyed()) return;
+        if (result == Planner.ActionResult.CLEARED || result == Planner.ActionResult.DELAY_REQUESTED) {
+            if (result == Planner.ActionResult.DELAY_REQUESTED) {
+                Toast.makeText(owner, R.string.alarm_alert_requested, Toast.LENGTH_SHORT).show();
+            }
+            resolved = true;
+            owner.finish();
+        } else if (result == Planner.ActionResult.DELAY_BLOCKED) {
+            resolved = true;
+            showStatus(R.string.alarm_alert_blocked);
+        } else if (result == Planner.ActionResult.STALE) {
+            showStatus(R.string.alarm_alert_unavailable);
+        } else {
+            // A platform/database failure may have occurred after committing. Re-read the
+            // exact generation so a second gesture cannot repeat an already-committed action.
+            Toast.makeText(owner, R.string.plan_error, Toast.LENGTH_LONG).show();
+            refresh();
+        }
+    }
+}

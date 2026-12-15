@@ -7,6 +7,7 @@ import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -41,6 +42,7 @@ public final class PlannerActivity extends Activity {
     private RosterView rosterView;
     private NotebookActions actions;
     private NotebookView notebook;
+    private AlarmScreen alarmScreen;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable refresh = () -> guard(this::render);
     private final Runnable journalChanged = () -> {
@@ -61,6 +63,16 @@ public final class PlannerActivity extends Activity {
         context.startActivity(new Intent(context, PlannerActivity.class).putExtra(DUTY_ROSTER, true));
     }
 
+    static Intent alertIntent(Context context, Reminder item) {
+        AlarmTarget target = new AlarmTarget(item.id, item.version);
+        return new Intent(context, PlannerActivity.class).setAction(AlarmTarget.ACTION)
+                .setData(Uri.parse(target.uri()));
+    }
+
+    private void openAlert(Reminder item) {
+        startActivity(alertIntent(this, item));
+    }
+
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -73,7 +85,14 @@ public final class PlannerActivity extends Activity {
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         int gap = Math.round(20 * getResources().getDisplayMetrics().density);
-        if (!roster) list.setPadding(gap, gap * 2, gap, gap * 2);
+        boolean alert = AlarmTarget.ACTION.equals(getIntent().getAction());
+        if (!roster && !alert) list.setPadding(gap, gap * 2, gap, gap * 2);
+        if (alert) {
+            scroll.setBackgroundColor(0xff181619);
+            scroll.setFillViewport(true);
+            alarmScreen = new AlarmScreen(this, list, planner,
+                    AlarmTarget.parse(getIntent().getDataString()));
+        }
         scroll.addView(list);
         setContentView(scroll);
     }
@@ -81,6 +100,11 @@ public final class PlannerActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         planner.observe(journalChanged);
+        if (alarmScreen != null) {
+            // Opening or inspecting a live alert is not a scheduler reconciliation.
+            alarmScreen.resume();
+            return;
+        }
         guard(() -> {
             planner.reconcile();
             render();
@@ -91,6 +115,7 @@ public final class PlannerActivity extends Activity {
         // Removal serializes with worker enqueues. No queued render can retain a paused host.
         planner.unobserve(journalChanged);
         main.removeCallbacks(refresh);
+        if (alarmScreen != null) alarmScreen.pause();
         actions.save();
         super.onPause();
     }
@@ -113,6 +138,10 @@ public final class PlannerActivity extends Activity {
 
     private void render() {
         main.removeCallbacks(refresh);
+        if (alarmScreen != null) {
+            alarmScreen.refresh();
+            return;
+        }
         if (notebook != null) {
             notebook.refresh();
             return;
@@ -120,7 +149,7 @@ public final class PlannerActivity extends Activity {
         list.removeAllViews();
         if (roster) {
             if (rosterView == null) {
-                rosterView = new RosterView(this, this::newTask, this::options, this::toggle);
+                rosterView = new RosterView(this, this::newTask, this::options, this::toggle, this::openAlert);
             }
             rosterView.render(list, planner.entries());
             notificationControls();
@@ -148,6 +177,7 @@ public final class PlannerActivity extends Activity {
                     + (entry.week == 0 ? "" : " · " + WeekPicker.summary(this, entry.week)) + "\n" + entry.text;
             if (entry.snoozeUntil != 0) label += "\n" + delayLabel(this, entry);
             button(label, () -> options(entry));
+            if (entry.alertOpen) button(getString(R.string.alarm_alert_open, entry.text), () -> openAlert(entry));
             if (entry.snoozeUntil != 0) {
                 button(getString(R.string.alarm_cancel), () -> cancelDelay(entry));
             }

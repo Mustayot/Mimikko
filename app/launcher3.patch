@@ -2190,7 +2190,7 @@ index a906b00..173fdd1 100644
 +            // It will be disabled in Launcher#finishBindingItems.
 +            InstallShortcutReceiver.enableInstallQueue(InstallShortcutReceiver.FLAG_LOADER_RUNNING);
 diff --git a/src/com/android/launcher3/LauncherProvider.java b/src/com/android/launcher3/LauncherProvider.java
-index b31df98..73d6513 100644
+index b31df98..561ea1b 100644
 --- a/src/com/android/launcher3/LauncherProvider.java
 +++ b/src/com/android/launcher3/LauncherProvider.java
 @@ -16,0 +17 @@
@@ -2354,25 +2354,34 @@ index b31df98..73d6513 100644
 -
 -        return new DefaultLayoutParser(getContext(), widgetHost,
 -                mOpenHelper, getContext().getResources(), defaultLayout);
-@@ -625,0 +518,4 @@ public class LauncherProvider extends ContentProvider {
-+            createWorkspaceTables(db, !RestoreDbTask.isPending(mContext));
+@@ -572,0 +465 @@ public class LauncherProvider extends ContentProvider {
++        private boolean mFirstCreationEligible;
+@@ -577,0 +471,4 @@ public class LauncherProvider extends ContentProvider {
++            // The named helper is also used by restore. Only the production constructor
++            // opening a not-yet-created database can donate first-creation provenance.
++            mFirstCreationEligible = !context.getDatabasePath(LauncherFiles.LAUNCHER_DB).exists()
++                    && !RestoreDbTask.isPending(context);
+@@ -625,0 +523,6 @@ public class LauncherProvider extends ContentProvider {
++            boolean genuine = mFirstCreationEligible && !RestoreDbTask.isPending(mContext);
++            mFirstCreationEligible = false;
++            createWorkspaceTables(db, genuine);
 +        }
 +
 +        private void createWorkspaceTables(SQLiteDatabase db, boolean genuineFirstCreation) {
-@@ -635,0 +532 @@ public class LauncherProvider extends ContentProvider {
+@@ -635,0 +539 @@ public class LauncherProvider extends ContentProvider {
 +            if (genuineFirstCreation) DesktopGridStore.markFirstCreation(db);
-@@ -645 +542,5 @@ public class LauncherProvider extends ContentProvider {
+@@ -645 +549,5 @@ public class LauncherProvider extends ContentProvider {
 -                newLauncherWidgetHost().deleteHost();
 +                try {
 +                    newLauncherWidgetHost().deleteHost();
 +                } catch (RuntimeException unavailable) {
 +                    Log.w(TAG, "Host reset unavailable; retry cleanup after loading");
 +                }
-@@ -857 +758,2 @@ public class LauncherProvider extends ContentProvider {
+@@ -857 +765,2 @@ public class LauncherProvider extends ContentProvider {
 -                onCreate(db);
 +                DesktopGridStore.clearFirstCreation(db);
 +                createWorkspaceTables(db, false);
-@@ -862,40 +763,0 @@ public class LauncherProvider extends ContentProvider {
+@@ -862,40 +770,0 @@ public class LauncherProvider extends ContentProvider {
 -        /**
 -         * Removes widgets which are registered to the Launcher's host, but are not present
 -         * in our model.

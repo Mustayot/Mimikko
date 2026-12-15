@@ -14,23 +14,25 @@ final class ClassicAndroidVisualProbe {
 
     static final class Result {
         final int width, height, visiblePixels;
+        final int[] physicsReadback;
         final String renderer;
 
-        Result(int width, int height, int visiblePixels, String renderer) {
+        Result(int width, int height, int visiblePixels, String renderer, int[] physicsReadback) {
             this.width = width;
             this.height = height;
             this.visiblePixels = visiblePixels;
             this.renderer = renderer;
+            this.physicsReadback = physicsReadback;
         }
     }
 
     /**
      * Worker only. A disposable instrumentation owner supplies its own attached TextureView's
-     * current SurfaceTexture and keeps that lease until this call returns. Both phases receive
+     * current SurfaceTexture and keeps that lease until this call returns. All phases receive
      * the same already verified geometry snapshot from the test runner.
      */
     static Result render(SurfaceTexture texture, int width, int height, VisualProbeSpec snapshot,
-            boolean clearAtlases, Runnable beforeSwap) throws IOException {
+            VisualProbePhase phase, Runnable beforeSwap) throws IOException {
         if (Looper.myLooper() == Looper.getMainLooper()) throw new IllegalStateException("Worker only");
         if (texture == null || width < 1 || width > 1024 || height < 1 || height > 1024) {
             throw new IllegalArgumentException("Unsupported visual qualification window");
@@ -43,9 +45,10 @@ final class ClassicAndroidVisualProbe {
                 throw new IOException("EGL buffer does not match the fixed TextureView");
             }
             ClassicGles model = ClassicGles.openVisualProbe(
-                    gl, snapshot.geometry, snapshot.placement(), snapshot.view, clearAtlases);
+                    gl, snapshot.geometry, snapshot.placement(), snapshot.view, phase.clear);
             try {
-                model.draw(surfaceWidth, surfaceHeight);
+                if (phase.physics) model.drawPhysicsProbe(surfaceWidth, surfaceHeight, phase.simulate);
+                else model.draw(surfaceWidth, surfaceHeight);
                 ByteBuffer pixels = ByteBuffer.allocateDirect(surfaceWidth * surfaceHeight * 4);
                 gl.glReadPixels(0, 0, surfaceWidth, surfaceHeight, GL10.GL_RGBA, GL10.GL_UNSIGNED_BYTE, pixels);
                 if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IOException("Visual readback failed");
@@ -53,13 +56,17 @@ final class ClassicAndroidVisualProbe {
                 for (int alpha = 3; alpha < pixels.capacity(); alpha += 4) {
                     if (pixels.get(alpha) != 0) visible++;
                 }
-                if (clearAtlases ? visible != 0 : visible == 0 || visible == surfaceWidth * surfaceHeight) {
-                    throw new IOException(clearAtlases ? "Cleared atlases drew visible pixels" : "Expected transparent figure");
+                if (phase.clear ? visible != 0 : visible == 0 || visible == surfaceWidth * surfaceHeight) {
+                    throw new IOException(phase.clear ? "Cleared atlases drew visible pixels" : "Expected transparent figure");
+                }
+                int[] physicsReadback = phase.physics ? new int[surfaceWidth * surfaceHeight] : null;
+                if (physicsReadback != null) {
+                    for (int i = 0; i < physicsReadback.length; i++) physicsReadback[i] = pixels.getInt(i * 4);
                 }
                 String renderer = gl.glGetString(GL10.GL_RENDERER);
                 beforeSwap.run();
                 window.swap();
-                return new Result(surfaceWidth, surfaceHeight, visible, renderer);
+                return new Result(surfaceWidth, surfaceHeight, visible, renderer, physicsReadback);
             } finally {
                 model.release();
             }

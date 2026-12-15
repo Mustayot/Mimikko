@@ -7,6 +7,7 @@ import android.opengl.GLUtils;
 import android.os.SystemClock;
 
 import def.btw;
+import def.buy;
 import def.bvl;
 import jp.live2d.Live2D;
 import jp.live2d.motion.b;
@@ -22,7 +23,11 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -48,6 +53,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private long opened;
     private long atlasPixels;
     private boolean clearProbeAtlases;
+    private boolean physicsProbeUsed;
 
     private ClassicGles(float[] matrix, String witnessedTap, ClassicGaze.View view) {
         transform = matrix.clone();
@@ -317,6 +323,88 @@ final class ClassicGles implements ClassicSurface.Model {
         } finally {
             bvl.aMr();
         }
+        return drawUpdatedModel(width, height);
+    }
+
+    /** Private visual owner only. A new verified model is required for every phase. */
+    void drawPhysicsProbe(int width, int height, boolean simulate) throws IOException {
+        if (pack != null || visual == null || model == null || physicsProbeUsed) {
+            throw new IOException("Physics probe requires a fresh visual-only model");
+        }
+        physicsProbeUsed = true;
+        Set<String> targets = physicsProbeTargets();
+        Map<String, Float> baseline = new HashMap<>();
+        model.aLe();
+        for (String target : targets) baseline.put(target, finiteParameter(target));
+        VisualPhysicsPulse.run((elapsed, headX, headZ, bodyX) -> {
+            bvl.di(elapsed);
+            try {
+                model.aLe();
+                model.d("PARAM_ANGLE_X", headX);
+                model.d("PARAM_ANGLE_Z", headZ);
+                model.d("PARAM_BODY_ANGLE_X", bodyX);
+                if (simulate) for (PhysicsHair strand : hair) strand.a(model, elapsed);
+                model.update();
+                if (Live2D.getError() != 0) throw new IOException("Physics model update failed");
+                for (String target : targets) finiteParameter(target);
+            } finally {
+                bvl.aMr();
+            }
+        });
+        boolean displaced = false;
+        for (String target : targets) {
+            if (Math.abs(finiteParameter(target) - baseline.get(target)) > .001f) displaced = true;
+        }
+        if (displaced != simulate) throw new IOException("Unexpected post-pulse physics response");
+        drawUpdatedModel(width, height);
+    }
+
+    private float finiteParameter(String id) throws IOException {
+        float value = model.mG(id);
+        if (!Float.isFinite(value)) throw new IOException("Non-finite physics channel");
+        return value;
+    }
+
+    private Set<String> physicsProbeTargets() throws IOException {
+        String key = visual.geometry.physics;
+        // A fallback geometry profile is not the sidecar declared by the selected original.
+        if (!key.startsWith("skins/") || hair.isEmpty()) throw new IOException("No explicit authored physics");
+        Set<String> parameters = new HashSet<>();
+        for (Object item : model.aLd().getParamDefSet().getParamDefFloatList()) {
+            parameters.add(((buy) item).getParamID().toString());
+        }
+        if (!parameters.contains("PARAM_ANGLE_X") || !parameters.contains("PARAM_ANGLE_Z")
+                || !parameters.contains("PARAM_BODY_ANGLE_X")) {
+            throw new IOException("Physics stimulus is not bound to the original model");
+        }
+        Set<String> targets = new HashSet<>();
+        try {
+            JSONArray rows = metadata(key).getJSONArray("physics_hair");
+            for (int i = 0; i < rows.length(); i++) {
+                JSONObject row = rows.getJSONObject(i);
+                JSONObject setup = row.getJSONObject("setup");
+                if (value(setup, "length") <= 0 || value(setup, "mass") <= 0) {
+                    throw new IOException("Invalid authored strand");
+                }
+                for (String field : new String[] {"src", "targets"}) {
+                    JSONArray bindings = row.getJSONArray(field);
+                    if (bindings.length() < 1 || bindings.length() > 128) {
+                        throw new IOException("Unbounded authored physics binding");
+                    }
+                    for (int j = 0; j < bindings.length(); j++) {
+                        String id = bindings.getJSONObject(j).getString("id");
+                        if (!parameters.contains(id)) throw new IOException("Unbound authored physics channel");
+                        if ("targets".equals(field)) targets.add(id);
+                    }
+                }
+            }
+        } catch (JSONException failure) {
+            throw new IOException("Invalid authored physics metadata", failure);
+        }
+        return targets;
+    }
+
+    private ClassicFrame drawUpdatedModel(int width, int height) {
         float[] matrix = transform.clone();
         for (int j = 0; j < 16; j += 4) {
             matrix[j + 1] *= (float) width / height;

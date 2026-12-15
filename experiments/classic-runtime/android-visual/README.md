@@ -97,6 +97,54 @@ inspection of the original readback, not a repository upload. A marker,
 nonzero alpha or a successful swap is not evidence of official visual
 parity. The archive, desktop readback and stock APK remain separate inputs.
 
+## Opt-in authored-physics rehearsal
+
+Omit mode arguments to keep the existing shape and cleared-atlas test.
+On a separately approved disposable target with the same private manifest
+procedure, select the optional pulse mode explicitly:
+
+```sh
+adb -s "$approved_serial" shell am instrument -w -e mode physics \
+  org.mimikko.classicvisualprobe/org.mimikko.launcher.companion.VisualProbeRunner
+```
+
+The private mode still reads the same retained immutable visual snapshot, not an
+action pack. It requires an explicitly declared skin physics sidecar (no
+built-in fallback), supported nonempty strands, finite channels and real MOC
+parameter identities for every source and target. It exercises the existing
+Cubism Java 2.0.06 `PhysicsHair` and GLES renderer, not a substitute simulator.
+The fixed 31-step clock supplies a diagnostic head/body pulse at steps 10–29;
+all drive inputs have returned to zero when the model is drawn. These are
+simulated monotonic times and do not establish real frame rate.
+
+Fresh serial EGL/TextureView phases compare the same model with the solver
+disabled, the authored solver enabled, and the enabled solver with clear
+atlases. All use the same deterministic input and checked transform. The
+solver must still displace a real target after the pulse, and the two
+textured finals must differ on both EGL readback and the actual newly
+latched TextureView. The known-zero atlas phase must have fully zero RGBA
+in both readbacks. Require `CLASSIC_ANDROID_PHYSICS=PASS` and successful
+instrumentation completion, and visually review the final private image.
+The marker would establish one pulse response, not continuous display
+animation, device/official parity, original idle/tap MTN, audio or lips.
+No catalog, role, readiness, receipt or permission is added.
+
+The [host clock and comparison controls](VisualPhysicsHost.java) run after
+the source compile (replace the output with the directory used above):
+
+```sh
+javac -cp "$new_output/classes" -d "$new_output/classes" \
+  experiments/classic-runtime/android-visual/VisualPhysicsHost.java
+java -cp "$new_output/classes" org.mimikko.launcher.companion.VisualPhysicsHost
+```
+
+API 35 source-only compile with the existing staged closure and the 11 pulse,
+mode and comparison controls passed. Actual EGL/TextureView pulse, APK and
+installed Android are **NOT_RUN** for this checkpoint. The separate
+[host authoring result](../physics-timeline.md) supplies real desktop evidence
+for the same bounded diagnostic; it is not a substitute for the optional
+Android sample.
+
 ## Evidence
 
 - The previous isolated owner at `fdbd68de` compiled against API 35 with

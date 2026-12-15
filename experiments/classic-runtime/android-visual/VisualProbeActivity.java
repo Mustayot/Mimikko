@@ -32,14 +32,14 @@ public final class VisualProbeActivity extends Activity {
         setContentView(host);
     }
 
-    void start(VisualTrialPair<VisualProbeSpec> accepted, boolean clearAtlases, Consumer<Outcome> done) {
+    void start(VisualTrialPair<VisualProbeSpec> accepted, VisualProbePhase phase, Consumer<Outcome> done) {
         if (disposed || (pair != null && pair != accepted) || (active != null && !active.delivered)) {
             done.accept(new Outcome(null, 0, null, new IOException("Visual trial owner unavailable")));
             return;
         }
         pair = accepted;
         if (active != null) host.removeView(active.view);
-        Trial next = new Trial(clearAtlases, done);
+        Trial next = new Trial(phase, done);
         active = next;
         host.addView(next.view, new FrameLayout.LayoutParams(WIDTH, HEIGHT, Gravity.CENTER));
     }
@@ -71,14 +71,14 @@ public final class VisualProbeActivity extends Activity {
     private final class Trial implements TextureView.SurfaceTextureListener {
         final TextureView view = new TextureView(VisualProbeActivity.this);
         final VisualSurfaceLease lease = new VisualSurfaceLease();
-        final boolean clearAtlases;
+        final VisualProbePhase phase;
         final Consumer<Outcome> done;
         SurfaceTexture texture;
         ClassicAndroidVisualProbe.Result result;
         boolean delivered;
 
-        Trial(boolean clearAtlases, Consumer<Outcome> done) {
-            this.clearAtlases = clearAtlases;
+        Trial(VisualProbePhase phase, Consumer<Outcome> done) {
+            this.phase = phase;
             this.done = done;
             view.setOpaque(false);
             view.setSurfaceTextureListener(this);
@@ -98,7 +98,7 @@ public final class VisualProbeActivity extends Activity {
                 Throwable error = null;
                 try {
                     outcome = ClassicAndroidVisualProbe.render(
-                            surface, WIDTH, HEIGHT, snapshot, clearAtlases, lease::beforeSwap);
+                            surface, WIDTH, HEIGHT, snapshot, phase, lease::beforeSwap);
                 } catch (IOException | RuntimeException | LinkageError failure) {
                     error = failure;
                 }
@@ -166,8 +166,8 @@ public final class VisualProbeActivity extends Activity {
                     throw new IOException("TextureView changed during capture");
                 }
                 int visible = VisualSurfaceLease.copiedVisible(first, second);
-                if (clearAtlases ? visible != 0 : visible == 0 || visible == first.length) {
-                    throw new IOException(clearAtlases ? "Cleared atlases visibly rendered"
+                if (phase.clear ? visible != 0 : visible == 0 || visible == first.length) {
+                    throw new IOException(phase.clear ? "Cleared atlases visibly rendered"
                             : "No transparent figure in updated TextureView");
                 }
                 successful = true;

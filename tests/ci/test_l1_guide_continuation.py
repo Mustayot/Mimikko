@@ -89,6 +89,32 @@ class Observation(unittest.TestCase):
                                      lambda _: None, emitted.append)
         return result, emitted
 
+    def test_diagnostic_flags_do_not_change_or_replace_the_oracle(self):
+        xml = screen(agreement("private", "do not print"))
+        self.assertEqual("ids=1001011 web=1110 back=111 forward=111", probe.shape(xml))
+        anonymous = xml.replace(APP + ":id/af2", "")
+        self.assertEqual("ids=1000011 web=1010 back=111 forward=111", probe.shape(anonymous))
+        self.assertEqual(probe.Screen.UNOBSERVABLE, probe.observe(anonymous)[0])
+        self.assertEqual("foreign-or-invalid", probe.shape(screen(agreement(""), package="android")))
+        d = SyntheticDevice()
+        emitted = []
+        status = probe.observe_guide(d, {"profile": PROFILE},
+                                     lambda d: d.dump().replace(APP + ":id/af2", ""),
+                                     lambda _: None, emitted.append)
+        self.assertEqual(probe.Stage.AGREEMENT, status)
+        self.assertEqual(["welcome-next"], d.actions)
+        self.assertEqual(5, sum(line.startswith("L1 SHAPE ") for line in emitted))
+        self.assertNotIn(d.consent, " ".join(emitted))
+
+    def test_capture_fault_never_prints_exception_text(self):
+        d = SyntheticDevice()
+        emitted = []
+        status = probe.observe_guide(d, {"profile": PROFILE}, lambda _: "<private>",
+                                     lambda _: None, emitted.append)
+        self.assertEqual(probe.Stage.WELCOME, status)
+        self.assertEqual("L1 CAPTURE blocked-xml", emitted[-1])
+        self.assertEqual([], d.actions)
+
     def test_match_granular_controls_and_report_symbols_not_terms(self):
         state, point, label = probe.observe(screen(next_button()))
         self.assertEqual((probe.Screen.WELCOME, (540, 1700), None), (state, point, label))

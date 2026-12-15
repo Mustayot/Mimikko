@@ -46,6 +46,36 @@ def nav_box(node):
     return ((left + right) // 2, (top + bottom) // 2)
 
 
+def shape(xml):
+    """Fixed flags only, never control names, labels, coordinates, images or free text."""
+    package = PACKAGES["l1"]
+    window = root_for(xml, package)
+    if window is None:
+        return "foreign-or-invalid"
+    nodes = [n for n in window.iter("node") if n.get("package") == package]
+
+    def identified(key):
+        return [n for n in nodes if n.get("resource-id") == f"{package}:id/{key}"]
+
+    # aej, e_, t6, af2, a26, c4, c5 in that order; 2 means ambiguous.
+    counts = "".join(str(min(2, len(identified(key))))
+                     for key in ("aej", "e_", "t6", "af2", "a26", "c4", "c5"))
+    views = [n for n in nodes if n.get("class") == "android.webkit.WebView"]
+
+    def nav_flags(key):
+        match = identified(key)
+        if len(match) != 1:
+            return "000"
+        n = match[0]
+        return "".join("1" if b else "0" for b in
+                       (n.get("enabled") == "true", n.get("clickable") == "true", nav_box(n)))
+
+    flags = [bool(views), any(v in identified("af2") for v in views),
+             any(len(v) > 0 for v in views), any(n.get("scrollable") == "true" for n in nodes)]
+    web = "".join("1" if b else "0" for b in flags)
+    return f"ids={counts} web={web} back={nav_flags('c4')} forward={nav_flags('c5')}"
+
+
 def observe(xml):
     # Source: b0 (aej), ez (e_), er (af2, c4, c5); L1 static resource match is
     # recorded in docs/research/classic-reference.md. Require observed UI too.
@@ -147,6 +177,8 @@ def observe_guide(device, track_record, capture=sample, pause=sleep, start=print
 
     def ui_state(allowed):
         def choose(xml):
+            if phase in (Stage.AGREEMENT, Stage.REENTRY):
+                start("L1 SHAPE " + phase.value + " " + shape(xml))
             state, point, signal = observe(xml)
             return (state, point, signal) if state in allowed else None
         return settled(device, choose, capture, pause)
@@ -190,7 +222,11 @@ def observe_guide(device, track_record, capture=sample, pause=sleep, start=print
         if device.profile() != track_record["profile"]:
             return Stage.CLASSIC_PROFILE
         return Stage.AUTHORITY
-    except (OSError, subprocess.SubprocessError, ValueError, ET.ParseError, TimeoutError):
+    except (OSError, subprocess.SubprocessError, ValueError, ET.ParseError, TimeoutError) as error:
+        kind = ("xml" if isinstance(error, ET.ParseError) else
+                "adb" if isinstance(error, subprocess.SubprocessError) else
+                "value" if isinstance(error, ValueError) else "io")
+        start("L1 CAPTURE blocked-" + kind)
         return phase
 
 

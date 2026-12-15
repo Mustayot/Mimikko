@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   observe:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/observe/40-l1-after-classic' && github.event.before == '8d964c4e0df196db53917216f06828f3b058baf2' && github.event.after == github.sha
+    if: github.event_name == 'push' && github.ref == 'refs/heads/observe/40-l1-after-classic' && github.event.before == 'e7a2967fc3952a274d2a545e1130a14f43eb4c10' && github.event.after == github.sha
     name: Continue the isolated official first run
     runs-on: ubuntu-24.04
     timeout-minutes: 18
@@ -31,7 +31,7 @@ jobs:
           log="$RUNNER_TEMP/l1-continuation-private.log"
           status=0
           bash tests/parity/replay.sh observe-first-run > "$log" 2>&1 || status=$?
-          grep -Ex 'Preparing Android SDK|Enabling KVM|Starting isolated official pass|Waiting for isolated boot|Isolated boot completed|Disabling guest radios|Installing single track|Replaying l1 step [0-3] \((icon|back|cold)\)|Captured\. No additional fixed trace configured\.|L1 OBSERVED (same-profile-classic-continuation|welcome|agreement|agreement-consent-(explicit-signal|onward-unconfirmed)|original-fallback-home|warm-icon-(agreement|welcome))|L1 BLOCKED (classic-record-or-profile|welcome-control|agreement-observation|normal-home-fallback|warm-icon-reentry|original-agreement-consent)|L1 original first-run-to-M56 NOT ESTABLISHED|BLOCKED emulator boot deadline; timed-out ADB probes: [0-9]+|BLOCKED emulator exited before boot|BLOCKED isolated ADB server startup failed|Isolated ADB profile phase: [a-z_-]+|BLOCKED isolated ADB operation failed \(exit [0-9]+\)|BLOCKED guest radios or routes before (unroot|install) \(offline-check=[a-z0-9_-]+\)|BLOCKED adb (root|unroot) transition' "$log" || true
+          grep -Ex 'Preparing Android SDK|Enabling KVM|Starting isolated official pass|Waiting for isolated boot|Isolated boot completed|Disabling guest radios|Installing single track|Replaying l1 step [0-3] \((icon|back|cold)\)|Captured\. No additional fixed trace configured\.|L1 CAPTURE blocked-(xml|adb|value|io)|L1 SHAPE (agreement-observation|warm-icon-reentry) (foreign-or-invalid|ids=[012]{7} web=[01]{4} back=[01]{3} forward=[01]{3})|L1 OBSERVED (same-profile-classic-continuation|welcome|agreement|agreement-consent-(explicit-signal|onward-unconfirmed)|original-fallback-home|warm-icon-(agreement|welcome))|L1 BLOCKED (classic-record-or-profile|welcome-control|agreement-observation|normal-home-fallback|warm-icon-reentry|original-agreement-consent)|L1 original first-run-to-M56 NOT ESTABLISHED|BLOCKED emulator boot deadline; timed-out ADB probes: [0-9]+|BLOCKED emulator exited before boot|BLOCKED isolated ADB server startup failed|Isolated ADB profile phase: [a-z_-]+|BLOCKED isolated ADB operation failed \(exit [0-9]+\)|BLOCKED guest radios or routes before (unroot|install) \(offline-check=[a-z0-9_-]+\)|BLOCKED adb (root|unroot) transition' "$log" || true
           if ! grep -Eq '^L1 BLOCKED [a-z-]+$' "$log"; then
             printf 'L1 BLOCKED standard-isolated-capture\n'
             printf 'L1 original first-run-to-M56 NOT ESTABLISHED\n'

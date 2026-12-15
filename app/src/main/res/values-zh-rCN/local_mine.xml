@@ -1,0 +1,11 @@
+<resources>
+    <string name="local_mine_title">我的</string>
+    <string name="local_mine_open">打开游客资料</string>
+    <string name="local_mine_guest">游客 · 仅本机</string>
+    <string name="local_mine_guest_named">游客 · %1$s</string>
+    <string name="local_mine_launcher_only">本机桌面名称</string>
+    <string name="local_mine_no_name">暂无桌面资料</string>
+    <string name="local_mine_edit">个人中心</string>
+    <string name="local_mine_missing">无法读取本机桌面资料。若尚未完成设置，请先完成初始引导。</string>
+    <string name="local_mine_account_unavailable">尚未登录。这个本机版本不提供账号登录、账号安全、奖励和分享。</string>
+</resources>

@@ -66,7 +66,10 @@ $RESOURCES
     }
     static class ImageView extends View {
         ImageView(Object context) { }
-        void setImageResource(int ignored) { }
+        int image;
+        void setImageResource(int id) { image = id; }
+        enum ScaleType { CENTER_INSIDE }
+        void setScaleType(ScaleType ignored) { }
     }
     static class TextView extends View {
         String text;
@@ -85,25 +88,15 @@ $RESOURCES
             for (int id : new int[]{R.id.service_login, R.id.service_heading, R.id.service_settings,
                     R.id.service_sign, R.id.service_mine, R.id.service_store, R.id.service_skin}) {
                 TextView view = new TextView();
-                view.setText(id);
+                view.setText(id == R.id.service_login ? R.string.local_mine_guest : id);
                 panel.children.put(id, view);
             }
             return panel;
         }
     }
-    static class AlertDialog {
-        Consumer<AlertDialog> dismiss;
-        boolean open = true;
-        void setOnDismissListener(Consumer<AlertDialog> listener) { dismiss = listener; }
-        void dismiss() {
-            if (!open) return;
-            open = false;
-            if (dismiss != null) dismiss.accept(this);
-        }
-    }
     static class Launcher {
         boolean destroyed, finishing, checkIn = true;
-        int mine, settings, sign, roster, editor;
+        int mine, settings, sign, roster, guest;
         CharSequence getText(int label) { return String.valueOf(label); }
         String getString(int label) { return String.valueOf(label); }
         String getString(int label, String title) { return label + ":" + title; }
@@ -113,12 +106,8 @@ $RESOURCES
     }
     static class DesktopTools { static void open(Launcher host) { host.settings++; } }
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
-    static class LauncherInfoEditor {
-        static boolean present;
-        static AlertDialog open(Launcher host, Object worker) {
-            host.editor++;
-            return present ? new AlertDialog() : null;
-        }
+    static class LocalMineActivity {
+        static void open(Launcher host) { host.guest++; }
     }
     static class ServiceHeading { ServiceHeading(View title) { } }
     static final class ViewTreeObserver {
@@ -161,12 +150,10 @@ $RESOURCES
         }
         final boolean originalArt;
         static final int CUSTOM = 0;
-        static final Object PROFILE_WRITES = new Object();
         Card card;
         boolean disposed, returnEditorFocus;
         int returnEditorFocusVersion;
         ServiceEditor editor;
-        AlertDialog profile;
         ViewTreeObserver restoreFocusObserver;
         final ViewTreeObserver.OnWindowFocusChangeListener restoreFocus = ignored -> {};
 $EDITOR_OWNER
@@ -178,6 +165,9 @@ $EDITOR_OWNER
         void decorate(TextView view, int icon) { }
         Card cardAt(int position) { return card; }
         int label(Card c) { return c.ordinal(); }
+        boolean editorOwnerReady() {
+            return !disposed && controls.attached && !launcher.destroyed && !launcher.finishing;
+        }
         void customize(View anchor) { throw new AssertionError("wrong route"); }
         void unavailable(CharSequence title) { unavailable.add(title); }
 
@@ -256,12 +246,12 @@ $HOME
             Service service = new Service(art);
             View panel = service.onCreateViewHolder(new ViewGroup(), Card.USER.type).itemView;
             View login = panel.findViewById(R.id.service_login);
-            check(((TextView) login).getText().equals(String.valueOf(R.string.launcher_info)),
-                    "profile must be labeled as local launcher info");
+            check(((TextView) login).getText().equals(String.valueOf(R.string.local_mine_guest)),
+                    "P9 starts explicitly signed out");
             for (int id : new int[]{R.id.service_mine, R.id.service_settings, R.id.service_sign,
                     R.id.service_store, R.id.service_skin}) panel.findViewById(id).tap();
             check(service.launcher.mine == 1 && service.launcher.settings == 1
-                    && service.launcher.sign == 1 && service.launcher.editor == 0,
+                    && service.launcher.sign == 1 && service.launcher.guest == 0,
                     "Mine, Settings and check-in must use their distinct entry points");
             check(service.unavailable.equals(java.util.Arrays.asList(String.valueOf(R.id.service_store),
                     String.valueOf(R.id.service_skin))), "store/skin must remain offline");
@@ -269,12 +259,6 @@ $HOME
             panel.findViewById(R.id.service_sign).tap();
             check(service.unavailable.get(2).equals(String.valueOf(R.string.service_grid_sign)),
                     "a rejected check-in must be honest");
-            LauncherInfoEditor.present = false;
-            login.tap();
-            check(service.launcher.editor == 1 && service.profile == null
-                    && service.unavailable.get(3).equals(String.valueOf(R.string.launcher_info)),
-                    "missing local profile must not open a dialog or take a remote route");
-            LauncherInfoEditor.present = true;
             service.controls.attached = false;
             login.tap();
             service.controls.attached = true;
@@ -287,19 +271,14 @@ $HOME
             service.launcher.destroyed = true;
             login.tap();
             service.launcher.destroyed = false;
-            check(service.launcher.editor == 1, "inactive owner opened a profile");
-            View avatar = panel.findViewById(R.id.desktop_profile);
-            check((avatar != null) == art, "avatar staging leaked across profiles");
-            (art ? avatar : login).tap();
-            AlertDialog dialog = service.profile;
+            check(service.launcher.guest == 0, "inactive owner opened Mine");
+            ImageView avatar = panel.findViewById(R.id.desktop_profile);
+            check(avatar != null && avatar.image == (art ? R.drawable.desktop_service_avatar
+                    : R.drawable.mine_default_avatar), "ordinary and private avatar bindings");
+            avatar.tap();
             login.tap();
-            check(dialog != null && dialog.open && service.profile == dialog
-                    && service.launcher.editor == 2, "valid profile did not open exactly once");
-            dialog.dismiss();
-            login.tap();
-            check(service.profile != dialog && service.launcher.editor == 3,
-                    "local editor not reusable after dismissal");
-            AlertDialog second = service.profile;
+            check(service.launcher.guest == 2 && service.launcher.mine == 1,
+                    "avatar and guest label must enter Mine without triggering My Assistant");
             Holder tile = service.onCreateViewHolder(new ViewGroup(), Card.SCHEDULE.type);
             service.card = Card.SCHEDULE;
             service.onBindViewHolder(tile, 0);
@@ -308,14 +287,14 @@ $HOME
             service.card = Card.WALLPAPER;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
-            check(service.launcher.roster == 1 && service.unavailable.size() == 5,
+            check(service.launcher.roster == 1 && service.unavailable.size() == 4,
                     "recycled unavailable tile retained a live schedule callback");
             service.dispose();
             login.tap();
             panel.findViewById(R.id.service_mine).tap();
-            check(!second.open && service.profile == null && service.list.adapter == null
-                    && service.launcher.editor == 3 && service.launcher.mine == 1,
-                    "dispose must dismiss and invalidate profile and assistant callbacks");
+            check(service.list.adapter == null && service.launcher.guest == 2
+                    && service.launcher.mine == 1,
+                    "dispose must invalidate both Mine and My Assistant callbacks");
         }
     }
 

@@ -46,11 +46,13 @@
             android:layout_height="wrap_content"
             android:paddingStart="103dp"
             android:paddingEnd="10dp">
-            <TextView
+            <org.mimikko.launcher.ServiceIdentityLabel
                 android:id="@+id/service_login"
                 style="@style/ServiceAction"
                 android:textSize="13sp"
-                android:text="@string/service_grid_login" />
+                android:maxLines="2"
+                android:ellipsize="end"
+                android:text="@string/local_mine_guest" />
             <TextView
                 android:id="@+id/service_settings"
                 style="@style/ServiceAction"

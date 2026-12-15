@@ -1,0 +1,14 @@
+<resources>
+    <string name="local_mine_title">Mine</string>
+    <string name="local_mine_open">Open guest profile</string>
+    <string name="local_mine_guest">Guest · Local only</string>
+    <string name="local_mine_guest_named">Guest · %1$s</string>
+    <string name="local_mine_launcher_only">Launcher name on this device</string>
+    <string name="local_mine_no_name">No launcher profile</string>
+    <string name="local_mine_edit">Personal info</string>
+    <string name="local_mine_missing">Launcher info is unavailable. If you have not completed setup, finish the guide first.</string>
+    <string name="local_mine_account_unavailable">You’re not signed in. Account sign-in, security, rewards, and sharing aren’t available in this local build.</string>
+    <item type="drawable" name="mine_profile_icon">@android:drawable/ic_menu_edit</item>
+    <item type="drawable" name="mine_default_avatar">@android:drawable/ic_menu_myplaces</item>
+    <item type="drawable" name="mine_header_art">@android:color/transparent</item>
+</resources>

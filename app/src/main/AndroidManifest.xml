@@ -74,6 +74,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
+            android:name="org.mimikko.launcher.LocalMineActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name="org.mimikko.launcher.planner.PlannerActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

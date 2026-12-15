@@ -207,7 +207,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             return source[start.start():end].replace("@Override ", "").replace("    @Override\n", "")
 
         service_methods = "\n\n".join(method(service, name) for name in
-            ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyPanelArt", "quickIcon",
+            ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyAvatar", "applyPanelArt", "quickIcon",
              "stopEditor", "clearReturnFocus", "removeFocusObserver", "dispose"))
         editor_owner = re.search(
             r"(?ms)^    private final View\.OnAttachStateChangeListener editorOwner = .*?^    };", service)

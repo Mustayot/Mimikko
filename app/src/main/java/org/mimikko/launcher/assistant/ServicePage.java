@@ -1,6 +1,5 @@
 package org.mimikko.launcher.assistant;
 
-import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.support.v7.widget.GridLayoutManager;
@@ -19,18 +18,15 @@ import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
-import org.mimikko.launcher.LauncherInfoEditor;
+import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.EnumSet;
 import java.util.List;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 
 /** L3 servicepage/a and ServicePageImpl. Provider views are private to this Home binding. */
 final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
-    private static final Executor PROFILE_WRITES = Executors.newSingleThreadExecutor();
     private static final int CUSTOM = -2;
     private final Launcher launcher;
     private final View controls;
@@ -39,7 +35,6 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private final ServiceGrid grid;
     private List<Card> display;
     private ServiceEditor editor;
-    private AlertDialog profile;
     private boolean disposed;
     private boolean returnEditorFocus;
     private int returnEditorFocusVersion;
@@ -108,10 +103,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         if (type == Card.USER.type) {
             FrameLayout panel = (FrameLayout) inflater.inflate(R.layout.service_user, parent, false);
-            // Local identity only; no legacy login, public profile or fabricated account state.
-            TextView identity = panel.findViewById(R.id.service_login);
-            identity.setText(R.string.launcher_info);
-            identity.setOnClickListener(v -> openProfile());
+            panel.findViewById(R.id.service_login).setOnClickListener(v -> openProfile());
+            applyAvatar(panel);
             if (originalArt) applyPanelArt(panel);
             new ServiceHeading(panel.findViewById(R.id.service_heading));
             panel.findViewById(R.id.service_settings).setOnClickListener(v -> DesktopTools.open(launcher));
@@ -148,25 +141,18 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     private void openProfile() {
-        if (disposed || profile != null || !controls.isAttachedToWindow()
-                || !controls.hasWindowFocus() || launcher.isDestroyed() || launcher.isFinishing()) return;
-        AlertDialog current = LauncherInfoEditor.open(launcher, PROFILE_WRITES);
-        if (current == null) {
-            unavailable(launcher.getText(R.string.launcher_info));
-            return;
-        }
-        profile = current;
-        current.setOnDismissListener(dialog -> {
-            if (profile == current) profile = null;
-        });
+        if (!editorOwnerReady() || !controls.hasWindowFocus()) return;
+        LocalMineActivity.open(launcher);
     }
 
     /** d3: a 73dp avatar straddles the top edge of the user panel. */
-    private void applyPanelArt(FrameLayout panel) {
+    private void applyAvatar(FrameLayout panel) {
         ImageView avatar = new ImageView(panel.getContext());
         avatar.setId(R.id.desktop_profile);
-        avatar.setImageResource(R.drawable.desktop_service_avatar);
-        avatar.setContentDescription(launcher.getText(R.string.launcher_info));
+        avatar.setImageResource(originalArt ? R.drawable.desktop_service_avatar
+                : R.drawable.mine_default_avatar);
+        avatar.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        avatar.setContentDescription(launcher.getText(R.string.local_mine_open));
         avatar.setFocusable(true);
         avatar.setOnClickListener(v -> openProfile());
         int size = dp(panel, 73);
@@ -174,6 +160,9 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         frame.topMargin = dp(panel, 79);
         frame.setMarginStart(dp(panel, 29));
         panel.addView(avatar, frame);
+    }
+
+    private void applyPanelArt(FrameLayout panel) {
         decorate(panel.findViewById(R.id.service_mine), R.drawable.desktop_service_mine);
         decorate(panel.findViewById(R.id.service_store), R.drawable.desktop_service_store);
         decorate(panel.findViewById(R.id.service_sign), R.drawable.desktop_service_sign);
@@ -311,8 +300,6 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         disposed = true;
         controls.removeOnAttachStateChangeListener(editorOwner);
         stopEditor();
-        if (profile != null) profile.dismiss();
-        profile = null;
         myAssistant.dispose();
         list.setAdapter(null);
     }

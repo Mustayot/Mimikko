@@ -245,6 +245,17 @@ For [fidelity work](https://github.com/Mustayot/Mimikko/issues/11), obtain a sep
 | Expand development controls, reorder and hide demo cards, restart, remove all and re-add; choose a city offline with location denied | Retained order and menu placement, no location prompt. Check empty, cached and expired labels on reopen. Change city or remove the card during its delay; no stale result | NOT_RUN |
 | Official 2.7.6 and patched v19 separately | Compare widget support, assistant layout, interactions and weather. Original plugins, card content, city coverage and live data remain missing | NOT_RUN for each |
 
+## Mine and local identity
+
+[PROVISIONAL P9 → M213 → M188](../docs/research/launcher-user-info.md#p9-and-local-mine).
+Tap the avatar or **Guest** label on the Services card to open **Mine**. The page
+distinguishes your saved launcher name from a signed-in account. **Personal info**
+edits only the launcher name, occupation and birthday set by the guide. Confirm
+the picker before saving; Back lets you discard unsaved edits. Returning to the
+card and reopening Mine read the saved profile. **My Assistant** is still a
+separate shortcut. Account access and rewards are unavailable. Android and
+paired official interaction have not been verified.
+
 ## Desktop tools
 
 [Partial #14](https://github.com/Mustayot/Mimikko/issues/14). Hold the Apps button → **Desktop tools**, or expand service-page development controls and tap **Desktop tools** in the demo quick-menu card. The same card also opens **Planner** directly. Hiding or removing the card must not remove the Apps route. No weather provider, account or AI is required.

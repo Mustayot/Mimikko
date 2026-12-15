@@ -39,9 +39,14 @@ Default alarm sound stages Android's configured alarm tone. **Local
 music** opens a single system audio document picker with a local-only
 request; its provider owns the actual document surface. Only a
 single consistent explicit external content URI with a read and
-persistable grant can stage. Back, cancel, wrong request codes,
-duplicates and retired owners cannot overwrite a selection. Picking
-does not commit. An Activity recreation may abandon an in-flight
+persistable grant can stage. [L3 request 768](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/ScheduleEditActivity.smali)
+returns to SERVANT on cancel only when the previous custom path is
+empty. The candidate displays that as unavailable assistant voice;
+there is no substitute playback or grant. A known prior custom source
+stays selected, even when merely staged. Unknown stored sources,
+malformed OK results, wrong request codes, and retired owners are
+not treated as a cancel with a known-empty path. Picking or canceling
+the document does not commit. An Activity recreation may abandon an in-flight
 picker result; it cannot move it to another draft.
 
 Save writes the time, recurrence and chosen mode in a single SQLite
@@ -50,7 +55,8 @@ unchanged. A custom document read grant is acquired only on Save,
 and failure leaves the editor open. A private Planner-only ownership
 journal retires unused grants after replacement/deletion or a stopped
 process between acquisition and Save. Two tasks can share a source.
-The app stores no document bytes, filenames or write permission.
+The app stores the selected URI, which may contain a provider filename,
+but stores no separate filename, audio copy or write permission.
 
 An explicitly opened and focused M222 screen can use the selected
 foreground signal once, with a 30-second cap. The exact alert

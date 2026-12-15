@@ -1,5 +1,7 @@
 package org.mimikko.launcher.planner;
 
+import org.mimikko.launcher.planner.AlarmTone.Mode;
+
 public final class AlarmToneDocumentProbe {
     static final String SOURCE = "content://media.documents/document/audio%3A19";
     static int count;
@@ -30,7 +32,9 @@ public final class AlarmToneDocumentProbe {
     static final class Editor {
         static final int READ_AND_PERSIST = 3;
         final Activity owner = new Activity();
-        final AlarmTone.Draft draft = new AlarmTone.Draft(AlarmTone.restore(1, null, "fixture"));
+        final AlarmTone.Draft draft;
+        Editor() { this(AlarmTone.restore(1, null, "fixture")); }
+        Editor(AlarmTone initial) { draft = new AlarmTone.Draft(initial); }
         boolean visible = true;
         int code, updated, errors;
         String incomingGrant;
@@ -50,7 +54,8 @@ $BINDINGS
         editor.result(9, -1, right);
         check(editor.request != null && editor.incomingGrant == null);
         editor.result(10, 0, right);
-        check(editor.updated == 0 && editor.draft.current().mode == AlarmTone.Mode.SYSTEM);
+        check(editor.updated == 1 && editor.draft.current().mode == AlarmTone.Mode.COMPANION
+                && editor.incomingGrant == null);
         editor.result(10, -1, right);
         check(editor.incomingGrant == null);
         editor.begin(11);
@@ -58,14 +63,32 @@ $BINDINGS
         check(editor.errors == 1 && editor.incomingGrant == null);
         editor.begin(12);
         editor.result(12, -1, new Intent(3, uri, new ClipData(uri, uri)));
-        check(editor.errors == 2 && editor.updated == 0);
+        check(editor.errors == 2 && editor.updated == 1);
         editor.begin(13);
         editor.result(13, -1, right);
-        check(editor.updated == 1 && SOURCE.equals(editor.incomingGrant));
+        check(editor.updated == 2 && SOURCE.equals(editor.incomingGrant));
+        editor.begin(15);
+        editor.result(15, 0, null);
+        check(editor.updated == 2 && SOURCE.equals(editor.incomingGrant)
+                && SOURCE.equals(editor.draft.current().source));
         editor.begin(14);
         editor.visible = false;
         editor.result(14, -1, new Intent(3, new Uri("content://elsewhere/document/2"), null));
-        check(editor.updated == 1 && SOURCE.equals(editor.draft.current().source));
+        check(editor.updated == 2 && SOURCE.equals(editor.draft.current().source));
+        Editor stored = new Editor(AlarmTone.custom(SOURCE, "fixture"));
+        stored.begin(17);
+        stored.result(17, 0, null);
+        check(stored.updated == 0 && stored.incomingGrant == null && SOURCE.equals(stored.draft.current().source));
+        Editor unknown = new Editor(AlarmTone.restore(2, "not a supported URI", "fixture"));
+        unknown.begin(18);
+        unknown.result(18, 0, null);
+        check(unknown.updated == 0 && unknown.incomingGrant == null
+                && unknown.draft.current().mode == AlarmTone.Mode.UNAVAILABLE);
+        Editor malformed = new Editor();
+        malformed.begin(19);
+        malformed.result(19, -1, null);
+        check(malformed.errors == 1 && malformed.updated == 0 && malformed.incomingGrant == null
+                && malformed.draft.current().mode == AlarmTone.Mode.SYSTEM);
         System.out.println("M218 platform result: " + count + " controls passed");
     }
 }

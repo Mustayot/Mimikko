@@ -133,12 +133,21 @@ final class AlarmToneEditor {
             draft.complete(owned, null);
             return;
         }
-        AlarmTone value = resultCode == Activity.RESULT_OK ? read(data) : null;
+        boolean accepted = resultCode == Activity.RESULT_OK;
+        AlarmTone previous = draft.current();
+        // The original request 768 reverts to SERVANT on a non-OK result only
+        // when its previous custom path is empty. An unrecognized record is
+        // not evidence of an empty path. Neither branch writes before Save.
+        boolean empty = previous.source == null && previous.mode != Mode.UNAVAILABLE;
+        AlarmTone value = accepted ? read(data) : null;
+        if (!accepted && empty && previous.mode != Mode.COMPANION) {
+            value = AlarmTone.restore(Mode.COMPANION.code, null, owner.getPackageName());
+        }
         if (!draft.complete(owned, value)) return;
         if (value != null) {
-            incomingGrant = value.source;
+            incomingGrant = accepted ? value.source : null;
             refresh.run();
-        } else if (resultCode == Activity.RESULT_OK) {
+        } else if (accepted) {
             failed.accept(R.string.schedule_tone_unavailable);
         }
     }

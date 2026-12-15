@@ -44,7 +44,6 @@ def drawer = new String(frozen('layout/kc.xml',
         .replace('app:tp="@drawable/dk"', 'android:src="@drawable/layout_source_next"')
         .replace(' android:layout_height="fill_parent" android:paddingStart', ' android:layout_height="wrap_content" android:paddingStart')
 
-def gridIcon = frozen('drawable/hp.xml', 'f0ed349c86febb618837f988779298fa4e8fe9631c5e4153f6b7559a9549ede4')
 def arrow = frozen('drawable/dk.xml', '357b4ee185c5b821a40e35e93daf163e963a29c42369ca1553239703baf108a1')
 def parent = new File(layout.buildDirectory.get().asFile, 'local-inputs')
 def res = Files.createTempDirectory(parent.toPath(), 'layout-res-').toFile()
@@ -54,6 +53,5 @@ layouts.mkdir()
 drawables.mkdir()
 new File(layouts, 'desktop_sizing_slider.xml').setText(slider, 'UTF-8')
 new File(layouts, 'drawer_grid_row.xml').setText(drawer, 'UTF-8')
-new File(drawables, 'desktop_grid_source_icon.xml').bytes = gridIcon
 new File(drawables, 'layout_source_next.xml').bytes = arrow
 android.sourceSets.debug.res.srcDir(res)

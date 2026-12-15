@@ -11,6 +11,5 @@
     <string name="desktop_grid_unchanged">Could not change the grid without disturbing the saved layout.</string>
     <string name="desktop_grid_description">Set how apps are arranged on the desktop.</string>
     <string name="desktop_sizing_percent" translatable="false">%1$d%%</string>
-    <item type="drawable" name="desktop_grid_source_icon">@android:color/transparent</item>
     <item type="drawable" name="layout_source_next">@android:color/transparent</item>
 </resources>

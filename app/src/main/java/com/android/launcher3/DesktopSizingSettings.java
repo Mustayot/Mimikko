@@ -3,7 +3,6 @@ package com.android.launcher3;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.view.View;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -31,10 +30,6 @@ final class DesktopSizingSettings {
 
         layout = context.getLayoutInflater().inflate(R.layout.desktop_grid_row, body, false);
         gridValue = layout.findViewById(R.id.desktop_grid_value);
-        if (context.getResources().getBoolean(R.bool.launcher_settings_original_art)) {
-            ImageView image = layout.findViewById(R.id.desktop_grid_icon);
-            image.setVisibility(View.VISIBLE);
-        }
         LayoutPreference.markAction(layout);
         layout.setOnClickListener(view -> chooseGrid());
         Runnable gridStatus = this::updateGridRow;

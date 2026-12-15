@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ordinary document chooser; the local comparison overlays the same two view IDs. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:gravity="center_horizontal"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingEnd="0dp"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp"
+    android:importantForAccessibility="no">
+
+    <ImageView
+        android:id="@id/launcher_dock_art"
+        android:layout_width="67dp"
+        android:layout_height="67dp"
+        android:importantForAccessibility="no" />
+
+    <CheckBox
+        android:id="@id/launcher_dock_indicator"
+        android:layout_width="30dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="10dp" />
+</LinearLayout>

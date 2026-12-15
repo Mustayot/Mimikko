@@ -23,7 +23,7 @@ probe=experiments/classic-runtime
 app=app/src/main/java/org/mimikko/launcher/companion
 javac -proc:none -source 8 -target 8 -encoding UTF-8 \
     -cp "$out/classes:$sdk" -d "$out/classes" "$probe/ClassicGeometryTrace.java" \
-    "$app/ClassicFrame.java" "$app/ClassicHitAreas.java"
+    "$probe/ClassicPhysicsTimeline.java" "$app/ClassicFrame.java" "$app/ClassicHitAreas.java"
 python3 -B "$probe/geometry_render.py" "$out/classes" "$sdk" \
     "$private_color_setting" "$new_private_frame"
 ```
@@ -90,3 +90,6 @@ This experiment does not run Android's bitmap uploader, GL11 mipmaps,
 physics, TextureView, gesture delivery, first-run/Home, or a selected
 [authored action and voice](first-original-action.md). Those checks and
 official paired parity remain **NOT_RUN** here.
+
+The [authored physics experiment](physics-timeline.md) uses the same replay
+to compare sampled frames after a controlled head/body pulse.

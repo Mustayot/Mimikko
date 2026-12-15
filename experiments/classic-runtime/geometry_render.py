@@ -155,11 +155,11 @@ def draw(lines, images, blank, *, observer=None, omit=(), mipmaps=False):
     return frame.convert("RGBA")
 
 
-def model_trace(classes, android, request, mode=None):
+def model_trace(classes, android, request, *mode):
     cp = os.pathsep.join(map(str, (classes, android)))
     argv = ["java", "-Xmx256m", "-cp", cp,
             "org.mimikko.launcher.companion.ClassicGeometryTrace"]
-    result = subprocess.run(argv + ([mode] if mode else []), input=request,
+    result = subprocess.run(argv + list(mode), input=request,
                             stdout=subprocess.PIPE, check=True, timeout=20)
     return result.stdout.decode().splitlines()
 
@@ -176,7 +176,7 @@ def main():
     request, images = read_export(args.setting)
     frames = []
     for pose in (False, True):
-        lines = model_trace(args.classes, args.android, request, "pose" if pose else None)
+        lines = model_trace(args.classes, args.android, request, *(["pose"] if pose else []))
         frames.append(with_context(W, H, True, lambda: draw(lines, images, False)))
         with_context(W, H, True, lambda: draw(lines, images, True))
     diff = ImageChops.difference(*[frame.convert("RGB") for frame in frames])

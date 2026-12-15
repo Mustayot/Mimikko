@@ -112,11 +112,16 @@ public final class ClassicGeometryTrace {
         check(w > 0 && w <= 4096 && h > 0 && h <= 4096);
         boolean pose = args.length == 1 && args[0].equals("pose");
         boolean inspect = args.length == 1 && args[0].equals("hitmeshes");
-        check(args.length == 0 || pose || inspect);
+        boolean physics = args.length == 2 && (args[0].equals("physics-on")
+                || args[0].equals("physics-off") || args[0].equals("physics-still"));
+        check(args.length == 0 || pose || inspect || physics);
         if (pose) model.d("PARAM_ANGLE_X", 20);
-        model.update();
+        if (!physics) model.update();
         check(Live2D.getError() == 0);
         List<ClassicHitAreas.Region> regions = new ArrayList<>();
+        List<Integer> parts = new ArrayList<>();
+        List<Integer> gestures = new ArrayList<>();
+        List<String> actions = new ArrayList<>();
         int hits = in.readInt();
         check(hits > 0 && hits <= 128);
         for (int i = 0; i < hits; i++) {
@@ -124,17 +129,26 @@ public final class ClassicGeometryTrace {
             int gesture = in.readInt();
             String name = in.readUTF();
             check(part >= 0);
+            parts.add(part);
+            gestures.add(gesture);
+            actions.add(name);
+        }
+        if (physics) ClassicPhysicsTimeline.sample(model, in, args[0], Integer.parseInt(args[1]));
+        for (int i = 0; i < hits; i++) {
+            int part = parts.get(i);
+            String name = actions.get(i);
+            float[] vertices = model.qT(part);
             ClassicHitAreas.Region region = ClassicHitAreas.Region.fromVertices(
-                    gesture, name, w, h, model.qT(part));
+                    gestures.get(i), name, w, h, vertices);
             check(region != null);
             regions.add(region);
-            if (inspect) trace.hitMeshes.add(new HitMesh(name, model.qT(part), model.qU(part)));
+            if (inspect) trace.hitMeshes.add(new HitMesh(name, vertices, model.qU(part)));
         }
         check(in.read() == -1);
         ClassicFrame frame = new ClassicFrame(new ClassicHitAreas(regions),
                 new float[] {2 / w, 0, 0, 0, 0, -2 / h, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 640, 900);
         // Test points on this diagnostic projection only, not an official Android placement.
-        if (!pose) {
+        if (!pose && !physics) {
             check("tap_face".equals(frame.actionAt(ClassicHitAreas.TAP, 300.5f, 200.5f)));
             check(frame.actionAt(ClassicHitAreas.FLICK, 300.5f, 200.5f) == null);
             check(frame.actionAt(ClassicHitAreas.TAP, .5f, .5f) == null);

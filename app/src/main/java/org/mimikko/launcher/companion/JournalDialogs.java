@@ -31,7 +31,7 @@ final class JournalDialogs {
         this.history = history;
     }
 
-    AlertDialog board(Journal journal, String result) {
+    AlertDialog board(Journal journal, String result, Runnable makeup) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         LinearLayout box = new LinearLayout(builder.getContext());
         box.setOrientation(LinearLayout.VERTICAL);
@@ -45,14 +45,18 @@ final class JournalDialogs {
         mission(dialog, box, R.string.journal_visits, journal.visits, journal.visitGoal);
         mission(dialog, box, R.string.journal_plays, journal.plays, journal.playGoal);
         DateTimeFormatter date = DateTimeFormatter.ofPattern("EEE · yyyy-MM-dd");
-        for (int i = 0; i < Journal.WINDOW; i++) {
-            Entry entry = journal.stamp(i);
-            boolean open = journal.eligible(entry);
-            int label = !open ? R.string.journal_done
-                    : i == 0 ? R.string.journal_today : R.string.journal_makeup;
-            action(dialog, box, context.getString(label, journal.today.minusDays(i).format(date)),
-                    entry, open);
-        }
+        Entry today = journal.stamp(0);
+        boolean open = journal.eligible(today);
+        int label = open ? R.string.journal_today : R.string.journal_done;
+        action(dialog, box, context.getString(label, journal.today.format(date)), today, open);
+        Button calendar = new Button(box.getContext());
+        calendar.setText(R.string.journal_makeup_title);
+        calendar.setOnClickListener(v -> {
+            calendar.setEnabled(false);
+            dialog.dismiss();
+            makeup.run();
+        });
+        box.addView(calendar);
         note(box, context.getString(R.string.journal_rules));
         dialog.show();
         return dialog;

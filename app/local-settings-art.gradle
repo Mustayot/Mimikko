@@ -12,6 +12,8 @@ if (start.projectProperties['localSettingsArt'] != 'true' ||
 
 // Reviewed L3 vector XMLs only. A missing, altered or redirected source fails the opt-in build.
 def approved = [
+        m7: '9e83ffcf2892240855a030700ac5f8d71c63ed6c7769ad6156e085de0681912a',
+        m9: '4434a2505b8e1281b43d8e4a47276ea30eb670800b133b1f7afcea8f9e33fe59',
         d1: '4b9a6796caf5bf691f6d6e2fc6bed0eb9fa3dffdee4f29a0734fd25263b414f4',
         ic_launcher_setting_about_28dp: 'd4d253ddde0511410cd201fbbf4cd0f62dc407b588b0c86e70a078b183ba805d',
         ic_launcher_setting_application_info_28dp: '4a13df7ef475bba92ee49b73a0cedcba1b9b77533d074f811582c601cca8fd56',
@@ -39,6 +41,45 @@ approved.each { name, digest ->
     verified[name] = data
 }
 
+// Keep the picker and the first Home bind on the same verified ut/uu/uv/uw bytes.
+// Concatenation order is not the Docks enum order. Never pass these through PNG crunching.
+def pngs = new ByteArrayOutputStream()
+['ut', 'uu', 'uv', 'uw'].each { name ->
+    def input = rootProject.file('archived/decoded/res/drawable-xxhdpi/' + name + '.png')
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 8192) {
+        throw new GradleException('Original drawer button unavailable: ' + name)
+    }
+    pngs.write(input.bytes)
+}
+def bundle = pngs.toByteArray()
+if (bundle.length != 14528 || MessageDigest.getInstance('SHA-256').digest(bundle).encodeHex().toString()
+        != '115e33d2854f8271fcbbc7cb8614d30ddbdec673f196209f7e8d54b386467953') {
+    throw new GradleException('Unexpected original drawer button images.')
+}
+
+// ft and cd are the original two-column cell and its checked-state selector.
+// Map only the verified local references; do not copy an entire resource namespace.
+def dockXml = { String path, String digest ->
+    def input = rootProject.file('archived/decoded/res/' + path)
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 4096) {
+        throw new GradleException('Original drawer choice XML unavailable.')
+    }
+    byte[] data = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() != digest) {
+        throw new GradleException('Unexpected original drawer choice XML.')
+    }
+    return new String(data, 'UTF-8')
+}
+def cell = dockXml('layout/ft.xml', 'b0e46836e299eef5fd7263903dfc022e6ce588ff57b12246b58f90717d086bb3')
+        .replace('?sh"', '?android:attr/selectableItemBackground"')
+        .replace('@id/qo"', '@id/launcher_dock_art"')
+        .replace('@id/em"', '@id/launcher_dock_indicator"')
+        .replace('@color/lj"', '#00ffffff"')
+        .replace('@drawable/cd"', '@drawable/launcher_dock_state"')
+def selector = dockXml('drawable/cd.xml', '4d73e6f8f4f66afe1fbbeb3b4c871299947ae5050337892b087f3538e1ad0845')
+        .replace('@drawable/m7"', '@drawable/launcher_dock_checked"')
+        .replace('@drawable/m9"', '@drawable/launcher_dock_unchecked"')
+
 // Never write to app/src, the standard APK directory or a shared resource cache.
 def localBuild = rootProject.file('build/private-settings-preview')
 layout.buildDirectory.set(localBuild)
@@ -49,8 +90,16 @@ def drawables = new File(res, 'drawable')
 def values = new File(res, 'values')
 drawables.mkdir()
 values.mkdir()
+def layouts = new File(res, 'layout')
+layouts.mkdir()
+new File(layouts, 'launcher_dock_choice.xml').setText(cell, 'UTF-8')
+new File(drawables, 'launcher_dock_state.xml').setText(selector, 'UTF-8')
+def raw = new File(res, 'raw')
+raw.mkdir()
+new File(raw, 'launcher_dock_icons.bin').bytes = bundle
+def symbols = [d1: 'launcher_settings_up', m7: 'launcher_dock_checked', m9: 'launcher_dock_unchecked']
 verified.each { name, data ->
-    def symbol = name == 'd1' ? 'launcher_settings_up' : name
+    def symbol = symbols.get(name) ?: name
     new File(drawables, symbol + '.xml').bytes = data
 }
 new File(values, 'settings.xml').text =

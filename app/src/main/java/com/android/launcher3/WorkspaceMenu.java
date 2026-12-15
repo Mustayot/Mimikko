@@ -34,7 +34,7 @@ public final class WorkspaceMenu {
     private static final String PREVIEW = "home.menu.preview";
     private static WeakReference<WorkspaceMenu> current = new WeakReference<>(null);
     private final String session = UUID.randomUUID().toString();
-    private WeakReference<AlertDialog> preview = new WeakReference<>(null);
+    private WeakReference<DesktopTools> preview = new WeakReference<>(null);
     private boolean bound;
     private HomeFloatingButton floating;
     private final ViewTreeObserver.OnPreDrawListener checkFloating = this::updateFloating;
@@ -61,8 +61,8 @@ public final class WorkspaceMenu {
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
         shortcuts = new HomeShortcutPool(home, this::availableApps, this::key, this::isExactLaunchable);
         WorkspaceMenu previous = current.get();
-        if (previous != null) previous.closePreview();
         current = new WeakReference<>(this);
+        if (previous != null) previous.refreshPreview();
     }
 
     static void attachPreview(Context caller, Intent intent) {
@@ -70,21 +70,25 @@ public final class WorkspaceMenu {
         if (owner != null && owner.home == caller) intent.putExtra(PREVIEW, owner.session);
     }
 
-    static AlertDialog openSettings(DesktopTools tools) {
+    static void copyPreview(Intent source, Intent target) {
+        String session = source.getStringExtra(PREVIEW);
+        if (session != null) target.putExtra(PREVIEW, session);
+    }
+
+    static HomeMenuSettings settingsFor(DesktopTools tools) {
         WorkspaceMenu owner = current.get();
-        if (owner == null || !owner.bound || owner.home.isFinishing() || owner.home.isDestroyed()
+        if (owner == null || owner.home.isFinishing() || owner.home.isDestroyed()
                 || !owner.session.equals(tools.getIntent().getStringExtra(PREVIEW))) {
             // A cold or restored Settings activity has no authoritative Home catalog.
-            return HomeMenuSettings.open(tools, () -> {});
+            return new HomeMenuSettings(tools, () -> {}, null);
         }
-        owner.closePreview();
+        owner.preview = new WeakReference<>(tools);
+        if (!owner.bound) return new HomeMenuSettings(tools, () -> {}, null);
         HomeMenuPreferences settings = new HomeMenuPreferences(Utilities.getPrefs(tools));
-        AlertDialog panel = HomeMenuSettings.open(tools, () -> {}, selected ->
+        return new HomeMenuSettings(tools, () -> {}, selected ->
                 HomeMenuDialog.previewRows(selected, settings.showsLabels(),
                         selected == HomeMenuVersion.QUICK ? owner.orderedApps() : Collections.emptyList(),
                         owner.shortcuts));
-        owner.preview = new WeakReference<>(panel);
-        return panel;
     }
 
     private List<AppInfo> availableApps() {
@@ -103,10 +107,10 @@ public final class WorkspaceMenu {
         }
     }
 
-    private void closePreview() {
-        AlertDialog panel = preview.get();
-        if (panel != null) panel.dismiss();
+    private void refreshPreview() {
+        DesktopTools tools = preview.get();
         preview.clear();
+        if (tools != null) tools.refreshQuickMenu();
     }
 
     public static boolean reverse(Launcher launcher) {
@@ -165,7 +169,7 @@ public final class WorkspaceMenu {
     }
 
     private void publish() {
-        closePreview();
+        refreshPreview();
         // Filter before binding: predictions, fast scroll and search share the same visible map.
         home.getAppsView().setApps(catalog.visible());
     }

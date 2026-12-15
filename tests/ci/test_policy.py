@@ -23,6 +23,37 @@ class EngineeringDocumentTests(unittest.TestCase):
                 self.check(text)
 
 
+class ProjectReadmeTests(unittest.TestCase):
+    def test_bilingual_landing_pages(self):
+        for path in ci.PROJECT_READMES:
+            other = next(iter(ci.PROJECT_READMES - {path}))
+            with self.subTest(path=path):
+                text = (f'<div align="center">\n<h1>M I M I K K O</h1>\n'
+                        f'<a href="{other}">Language</a>\n'
+                        '<img src="https://example.org/badge" alt="Version">\n'
+                        '<a href="docs/architecture/">Architecture</a>\n</div>\n### Origins\n')
+                ci.check_document(path, text.encode(),
+                                  ci.PROJECT_READMES | {"docs/architecture/overview.md"})
+                ci.check_document(path, b"# Mimikko\n", ci.PROJECT_READMES)
+
+    def test_landing_pages_reject_invalid_documents(self):
+        for path in ci.PROJECT_READMES:
+            for text in ('<p>Missing title</p>\n', '<h1>Title</h1>\n# Duplicate\n',
+                         '<h1>Title</h1>\n<h1>Duplicate</h1>\n',
+                         '<h1>Title</h1>\n<a href="missing.md">Link</a>\n',
+                         '<h1>Title</h1>\n<img src="missing.png">\n',
+                         '<h1>Title</h1>\n[x](missing.md)\n',
+                         '<h1>Title</h1>\r\n', '<h1>Title</h1>', '\ufeff<h1>Title</h1>\n'):
+                with self.subTest(path=path, text=text), self.assertRaises(SystemExit):
+                    ci.check_document(path, text.encode(), ci.PROJECT_READMES)
+
+    def test_engineering_rules_are_unchanged(self):
+        for path in ('AGENTS.md', 'docs/development/README.md'):
+            for text in ('<h1>Title</h1>\n## Sources\n', '# Title\n'):
+                with self.subTest(path=path, text=text), self.assertRaises(SystemExit):
+                    ci.check_document(path, text.encode(), ci.PROJECT_READMES)
+
+
 class StagingTests(unittest.TestCase):
     def test_only_selected_text_changes_in_the_temporary_copy(self):
         with TemporaryDirectory() as temp:

@@ -78,6 +78,10 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
+            android:name="com.android.launcher3.GuestAvatarActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name="com.android.launcher3.FeedbackDraftActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

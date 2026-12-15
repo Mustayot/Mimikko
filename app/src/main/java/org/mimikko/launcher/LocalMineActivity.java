@@ -6,10 +6,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.FeedbackDraftActivity;
+import com.android.launcher3.GuestAvatarActivity;
 import com.android.launcher3.R;
 
 import java.time.Year;
@@ -51,6 +53,11 @@ public final class LocalMineActivity extends Activity {
         unavailable = findViewById(R.id.local_mine_missing);
         findViewById(R.id.local_mine_back).setOnClickListener(v -> finish());
         profile.setOnClickListener(v -> edit(null));
+        ImageView avatar = findViewById(R.id.local_mine_avatar);
+        GuestAvatarDisplay.observe(avatar, R.drawable.mine_default_avatar);
+        avatar.setOnClickListener(v -> {
+            if (alive() && editor == null && v.hasWindowFocus()) GuestAvatarActivity.open(this);
+        });
         findViewById(R.id.local_mine_feedback).setOnClickListener(v -> {
             if (alive()) FeedbackDraftActivity.open(this);
         });

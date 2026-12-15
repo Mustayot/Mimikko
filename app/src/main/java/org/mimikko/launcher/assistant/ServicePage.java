@@ -18,6 +18,7 @@ import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.GuestAvatarDisplay;
 import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.planner.PlannerActivity;
@@ -150,8 +151,9 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private void applyAvatar(FrameLayout panel) {
         ImageView avatar = new ImageView(panel.getContext());
         avatar.setId(R.id.desktop_profile);
-        avatar.setImageResource(originalArt ? R.drawable.desktop_service_avatar
-                : R.drawable.mine_default_avatar);
+        int fallback = originalArt ? R.drawable.desktop_service_avatar : R.drawable.mine_default_avatar;
+        avatar.setImageResource(fallback);
+        GuestAvatarDisplay.observe(avatar, fallback);
         avatar.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         avatar.setContentDescription(launcher.getText(R.string.local_mine_open));
         avatar.setFocusable(true);

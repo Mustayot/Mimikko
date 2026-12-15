@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_avatar_title">Local guest avatar</string>
+    <string name="guest_avatar_back">Back</string>
+    <string name="guest_avatar_scope">This avatar is shown in Services and Mine on this device. It does not change any account or launcher display name and is never uploaded.</string>
+    <string name="guest_avatar_current">Current local guest avatar</string>
+    <string name="guest_avatar_choose">Choose an image</string>
+    <string name="guest_avatar_clear">Remove local avatar</string>
+    <string name="guest_avatar_loading">Loading current avatar…</string>
+    <string name="guest_avatar_interrupted">The previous edit was interrupted. Check the current avatar before trying again.</string>
+    <string name="guest_avatar_store_error">Could not read or save the local avatar. The last saved image is kept where possible.</string>
+    <string name="guest_avatar_idle">Choose a photo to change the guest avatar.</string>
+    <string name="guest_avatar_picker_error">Could not open the selected image. The current avatar is unchanged.</string>
+    <string name="guest_avatar_confirm">Confirm local guest avatar</string>
+    <string name="guest_avatar_clear_prompt">Remove the private avatar copy and use the default guest image again? The original photo will not be deleted.</string>
+    <string name="guest_avatar_preview">Cropped local avatar preview</string>
+    <string name="guest_avatar_save">Save local avatar</string>
+    <string name="guest_avatar_saved">Local avatar updated.</string>
+    <string name="guest_avatar_stale">The avatar changed during editing. Review the current image and choose again.</string>
+</resources>

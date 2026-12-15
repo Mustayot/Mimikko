@@ -53,6 +53,40 @@ process recreation and the persisted values separately. Also repeat
 widget cancellation and malformed widget-result handling on the same Home.
 These states are outside the four automated entry checkpoints.
 
+### Package and host checks
+
+[verified] Integrated source [86bb416f](https://github.com/Mustayot/Mimikko/commit/86bb416f58f1248edfb39a4fd607648fbef74dc8)
+includes the [private staging fix](../../app/classic-runtime.gradle) at
+`03ac3908` and [drawer key guard](../../tests/analysis/run-drawer-key-probe.py)
+at `a5525d89`. Linux, JDK 21, Gradle 8.11.1, Android SDK 35, strict dependency
+verification with a provisioned local mirror, offline with
+build and configuration caches disabled:
+
+- `python3 -B tools/build/prepare_home.py` and
+  `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` passed.
+  454 tests, none skipped; lint reported 301 warnings and no errors.
+  [Home audit](../../tools/verification/home.py) passed on the ordinary APK.
+  [Widget return](../../tests/analysis/run-widget-result-probe.py) and drawer
+  host probes passed 37 and 15 controls respectively. These use doubles.
+- The two private commands above built from empty profile outputs. Signatures
+  verified for all three debug APKs. Ordinary had no staged welcome frames,
+  preparation cards or sky images. Both private APKs contained 18, 7 and 13
+  respectively. Only the runtime profile packaged ClassicGles and the recovered
+  closure (69 source descriptors from 50 files, plus two synthetic lambdas in
+  DEX). No native libraries, model, motion or voice files in these packages.
+- The runtime flag alone, classic with each of the settings-only, fixture or
+  proxy flags, classic release and a second requested task all failed as
+  required. For successive builds use distinct Gradle project cache directories
+  (for example `--project-cache-dir .gradle/checkpoint-classic` for classic).
+  With shared task history the ordinary APK was absent after switching profiles.
+  Rebuild the desired profile before checking its APK. The
+  output paths are separate, but the Android application ID is the same.
+
+[unverified] Build and signature checks do not establish install, first visible
+frame, live keyboard focus, cold reopen, original character loading, audio or
+2.7.6 parity. In particular the Java/GLES packaging experiment has no qualified
+original media pairing. Keep all private outputs local.
+
 ## Replay matrix
 
 Use [separate reference passes](../development/build-and-test.md#isolated-reference-passes) with a synthetic profile, fixed date (2024-02-29), offline, portrait zh-CN, no account. Start with a disposable API 28 x86 image supporting 32-bit applications and a known working fallback Home. Repeat candidate on API 29+ (role) and API 35 (insets, gesture Back), en and rotated layouts. Restore clean state between tracks, not between steps of one journey. Capture timestamps, focus, frames, final role, writes and cold state privately. Do not infer timing tolerances before repeated L1 measurements.

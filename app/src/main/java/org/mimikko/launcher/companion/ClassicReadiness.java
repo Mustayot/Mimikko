@@ -188,6 +188,16 @@ public final class ClassicReadiness {
 
         Request selectFromColorSheet(Snapshot expected, ClassicWardrobe.Choice choice,
                 Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
+            ClassicWardrobe.Binding source = expected == current ? expected.wardrobe() : null;
+            // Validate object identity before a color-sheet request can retire another trial.
+            // The worker independently validates membership when it stages the exact choice.
+            if (source == null || choice == null || source.catalog.option(choice.look) != choice) {
+                boolean[] live = {true};
+                ui.execute(() -> {
+                    if (live[0]) callback.accept(null);
+                });
+                return () -> live[0] = false;
+            }
             return select(expected, choice, callback, clock, aborted, true);
         }
 

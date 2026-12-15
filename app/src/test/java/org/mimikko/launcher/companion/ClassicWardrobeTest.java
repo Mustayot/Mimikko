@@ -64,8 +64,9 @@ public final class ClassicWardrobeTest {
         long time;
         Runnable pending;
         boolean canSchedule = true;
+        int clockReads;
 
-        @Override public long now() { return time; }
+        @Override public long now() { clockReads++; return time; }
 
         @Override public boolean schedule(Runnable callback, long delay) {
             check(delay == ClassicReadiness.WARDROBE_TIMEOUT_MS, "Deadline started too late");
@@ -177,6 +178,68 @@ public final class ClassicWardrobeTest {
         check(p.results.size() == 3 && p.results.get(2) == null && p.state.current() == next
                 && p.store.writes == 1 && p.deadline.pending == null,
                 "Old dialog's current-row click disturbed newer generation");
+    }
+
+    @Test public void forgedCheckedRowCannotRetireAnActiveLegitimateTrial() {
+        Probe p = new Probe();
+        p.state.selectFromColorSheet(p.initial, p.a, p.results::add, p.deadline, () -> p.aborts++);
+        p.worker.remove().run(); // Genuine trial staged; result is queued to the owner thread.
+        Runnable originalDeadline = p.deadline.pending;
+        int clockReads = p.deadline.clockReads;
+        ClassicWardrobe.Choice forged = new ClassicWardrobe.Choice(A, "Coat", "Amber",
+                p.a.swatchArgb, () -> { throw new AssertionError("Counterfeit loader ran"); });
+        p.state.selectFromColorSheet(p.initial, forged, p.results::add, p.deadline, () -> p.aborts++);
+        check(p.deadline.pending == originalDeadline && p.deadline.clockReads == clockReads
+                        && p.worker.isEmpty(),
+                "A forged same-look object replaced the genuine trial or armed a new deadline");
+        p.flush();
+        check(p.results.size() == 2 && p.results.get(0) != null && p.results.get(1) == null
+                && p.aborts == 0 && p.store.writes == 0 && p.state.current() == p.initial,
+                "Counterfeit choice aborted, loaded or changed the genuine staged result");
+        check(p.state.commit(p.results.get(0), () -> true) != null && p.store.writes == 1
+                && "r2:servant:coat:amber".equals(p.store.record),
+                "The legitimate active owner could not finish after a rejected request");
+    }
+
+    @Test public void genuineSecondColorSheetChoiceStillSupersedesItsOwnActiveTrial() {
+        Probe p = new Probe();
+        p.state.selectFromColorSheet(p.initial, p.a, p.results::add, p.deadline, () -> p.aborts++);
+        p.worker.remove().run();
+        Runnable firstDeadline = p.deadline.pending;
+        p.state.selectFromColorSheet(p.initial, p.b, p.results::add, p.deadline, () -> p.aborts++);
+        check(p.deadline.pending != null && p.deadline.pending != firstDeadline,
+                "An eligible second choice did not replace the original deadline");
+        p.flush();
+        check(p.results.size() == 1 && p.results.get(0) != null
+                && B.equals(p.results.get(0).prepared().appearance()) && p.aborts == 1
+                && p.store.writes == 0 && p.state.current() == p.initial,
+                "Legitimate replacement did not supersede exactly the first trial");
+        check(p.state.commit(p.results.get(0), () -> true) != null && p.store.writes == 1
+                && "r2:servant:coat:rose".equals(p.store.record),
+                "Replacement could not finish through its own first frame");
+    }
+
+    @Test public void malformedAndStaleColorRequestsCannotExtendAnActiveTrialDeadline() {
+        Probe p = new Probe();
+        ClassicReadiness.Snapshot next = p.state.commit(p.trial(p.b), () -> true);
+        check(next != null, "Could not establish the new owner generation");
+        p.state.selectFromColorSheet(next, p.c, p.results::add, p.deadline, () -> p.aborts++);
+        Runnable originalDeadline = p.deadline.pending;
+        int clockReads = p.deadline.clockReads;
+        p.state.selectFromColorSheet(p.initial, p.a, p.results::add, p.deadline, () -> p.aborts++);
+        p.state.selectFromColorSheet(next, null, p.results::add, p.deadline, () -> p.aborts++);
+        ClassicReadiness.Request unowned = p.state.selectFromColorSheet(null, p.a,
+                p.results::add, p.deadline, () -> p.aborts++);
+        unowned.cancel();
+        check(p.deadline.pending == originalDeadline && p.deadline.clockReads == clockReads
+                        && p.worker.size() == 1,
+                "Malformed or stale requests touched the active clock or worker");
+        p.deadline.expire();
+        p.flush();
+        check(p.results.size() == 3 && p.results.get(1) == null && p.results.get(2) == null
+                && p.aborts == 1 && p.deadline.pending == null
+                && p.state.current() == next && p.store.writes == 1,
+                "A rejected request published data, sent a canceled callback, or delayed the real timeout");
     }
 
     @Test public void cancelledOrSupersededLoadingCannotPublishOrPersist() {

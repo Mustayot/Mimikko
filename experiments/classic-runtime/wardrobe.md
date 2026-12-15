@@ -131,7 +131,10 @@ marks the matching color and sends an explicit single tap straight to the
 wardrobe trial, without an additional Apply button. An explicit same-row
 tap uses that same trial; ordinary non-sheet requests still ignore the
 current appearance. A retired dialog or stale snapshot cannot stage a
-choice, and no click writes selection or switches the foreground rendered
+choice. The private sheet also requires exact catalog-object identity
+before it can replace another choice's active trial or arm a timeout;
+an unowned request cannot use the worker to invalidate that legitimate trial.
+No click writes selection or switches the foreground rendered
 figure before the existing eligible first frame and atomic selection check.
 
 Only an already reviewed exact export row can supply an ARGB swatch. The
@@ -146,8 +149,10 @@ from the eight readable patched L3 fallback rows solely as a draw/transport
 control, not an L1 catalog or a receipt. Deliberately suppressing a tap on
 the checked row failed the host regression as expected. The scoped
 `ClassicWardrobeTest`, `ClassicWardrobeStatusTest`, and `ClassicExportTest`
-passed 23 JVM tests, including explicit same-row first-frame admission and
-rejection of forged or old-generation rows. The inherited My Assistant/M266
+passed 26 JVM tests, including explicit same-row first-frame admission,
+rejection of forged or old-generation rows before preemption, malformed
+input not touching the active clock, and intentional replacement with a
+second legitimate row. The inherited My Assistant/M266
 host contract passed six methods and 69 assertions. Sixty companion Java
 sources compiled against API 35 with adjacent Launcher and resource
 signatures. No Android dialog drawing, TalkBack, qualified original model

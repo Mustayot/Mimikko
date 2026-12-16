@@ -106,6 +106,12 @@ final class WeatherCityBrowser {
         renderQuery();
     }
 
+    /** The full-screen widget route has no dialog to size against. */
+    void fillWindow() {
+        list.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        view.setFitsSystemWindows(true);
+    }
+
     void updateIndex(WeatherCityIndex resolved) {
         if (!active) return;
         index = resolved;

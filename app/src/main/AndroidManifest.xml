@@ -91,6 +91,24 @@
             android:exported="false"
             android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
+            android:name="org.mimikko.launcher.assistant.WeatherClockPicker"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name="org.mimikko.launcher.assistant.WeatherClock"
+            android:exported="false"
+            android:label="@string/weather_clock_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/weather_clock" />
+        </receiver>
         <receiver
             android:name="org.mimikko.launcher.planner.ReminderReceiver"
             android:exported="false">

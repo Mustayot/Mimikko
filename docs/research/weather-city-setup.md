@@ -1,7 +1,8 @@
 # M309 local weather city setup
 
 This **provisional** #13 journey recovers manual city browse, search, pick
-and return without restoring the original widget provider or forecasting.
+and return. The Home clock uses the same browser but owns a separate
+choice per widget. Forecasting is not available.
 
 ## Source and entry boundary
 
@@ -26,6 +27,35 @@ and return without restoring the original widget provider or forecasting.
   order, add/remove, visibility and return are separate; no live
   provider, default order, widget configuration or Android provider lifetime
   changes here.
+
+## P8 weather and time
+
+[verified, L3 static] `WeatherPluginProvider` binds an instance and routes
+its city tap to M309. [LauncherWeatherTimePlugin](../../reference/source/def/LauncherWeatherTimePlugin.java)
+binds the time, date, weekday and city in [m0](../../archived/decoded/res/layout/m0.xml);
+[qg](../../archived/decoded/res/drawable/qg.xml) defines a white 36 dp radius panel.
+[AbsWeatherPluginPresenter](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/AbsWeatherPluginPresenter.java)
+uses local HH:mm and MM月dd日; the launcher presenter supplies the weekday.
+
+[provisional] **Widgets → Weather and time** adds a standard Android
+Home widget, not the old private plugin bridge. TextClock displays local
+time and date without polling. Tap the panel to choose or replace the
+city. The picker holds the exact installed widget and revision, ignores
+superseded rows, and saves only a selected public city name and its
+Romanized label. Back leaves the choice alone. Removing an instance
+retires its choice. No city is copied to or from Services. The remote
+layout adapts the original panel to two text columns; the forecast is
+explicitly unavailable, not a sample. Night art, temperature, condition
+art and other plugin variants are not restored.
+
+[verified, isolated] `python3 -m unittest discover -s tests/ci -p test_weather_clock.py`
+checks the resource and manifest wiring and runs provider and picker
+code with Android doubles. Controls include two instances, a changed
+index, stale picker revisions, pause/detach, deletion and ID reuse.
+API 35 signature compilation uses generated resource constants.
+[unverified] Exercise the actual Widgets picker, grant and refusal, city
+choice, locale and timezone changes, rebind after restart and removal on
+Android. Neither host controls nor static L3 evidence establishes L1 parity.
 
 ## Qualified input and local result
 

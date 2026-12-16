@@ -1,0 +1,78 @@
+package org.mimikko.launcher.assistant;
+
+import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.Context;
+import android.os.Bundle;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import com.android.launcher3.R;
+
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+
+/** The M309 picker for one installed P8 instance; Back never mutates the choice. */
+public final class WeatherClockPicker extends Activity {
+    private static final Executor LOADER = Executors.newSingleThreadExecutor();
+    private WeatherCityBrowser browser;
+    private WeatherCityIndex index = WeatherCityIndex.fallback();
+    private int id;
+    private String revision;
+    private boolean resumed;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+        revision = getIntent().getStringExtra(WeatherClock.REVISION);
+        if (!current()) {
+            finish();
+            return;
+        }
+        browser = new WeatherCityBrowser(this, index, true, this::select);
+        browser.fillWindow();
+        TextView title = new TextView(this);
+        title.setText(R.string.weather_clock_setup);
+        title.setTextSize(18);
+        browser.view.addView(title, 0, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(browser.view);
+        Context app = getApplicationContext();
+        LOADER.execute(() -> {
+            WeatherCityIndex loaded = WeatherCityAsset.load(app);
+            runOnUiThread(() -> {
+                if (browser == null || !current()) return;
+                index = loaded;
+                browser.updateIndex(loaded);
+            });
+        });
+    }
+
+    private boolean current() {
+        return !isFinishing() && !isDestroyed() && WeatherClock.current(this, id, revision);
+    }
+
+    private void select(WeatherCityIndex.City city) {
+        if (!resumed || browser == null || !browser.view.isAttachedToWindow()
+                || !browser.view.hasWindowFocus() || !current() || index.find(city.key) != city) return;
+        resumed = false;
+        WeatherClock.select(this, id, revision, city);
+        finish();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = current();
+        if (!resumed) finish();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (browser != null) browser.close();
+        browser = null;
+        super.onDestroy();
+    }
+}

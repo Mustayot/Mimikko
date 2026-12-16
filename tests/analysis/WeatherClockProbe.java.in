@@ -1,0 +1,240 @@
+package org.mimikko.launcher.assistant;
+
+import java.util.*;
+import java.util.concurrent.Executor;
+import java.util.function.Consumer;
+
+// The two production classes are appended unchanged except package/import/public.
+final class WeatherClockProbe {
+    static int checks;
+
+    static void check(boolean condition) {
+        if (!condition) throw new AssertionError("P8 assertion " + (checks + 1));
+        checks++;
+    }
+
+    static WeatherClockPicker tap(int id) {
+        WeatherClockPicker owner = new WeatherClockPicker();
+        owner.intent = AppWidgetManager.views.get(id).tap.intent;
+        owner.onCreate(null);
+        owner.onResume();
+        return owner;
+    }
+
+    public static void main(String[] args) {
+        Context context = new Context();
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        WeatherClock provider = new WeatherClock();
+        manager.ids = new int[] {12, 49};
+        provider.onUpdate(context, manager, new int[] {12, 49, 22});
+        var views = AppWidgetManager.views;
+        check(views.size() == 2 && !views.containsKey(22));
+        check(views.get(12).city.equals("Choose city"));
+        check(views.get(12).tap.id == 12 && views.get(49).tap.id == 49);
+        check(views.get(12).tap.flags == (PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT));
+        var abandoned = tap(12);
+        abandoned.onPause();
+        abandoned.onDestroy();
+        Executors.run();
+        check(abandoned.view.closed && !abandoned.view.loaded);
+        check(views.get(12).city.equals("Choose city"));
+
+        var first = tap(12);
+        var second = tap(12);
+        var old = first.view.index.find("wuhan");
+        Executors.run();
+        check(first.view.loaded && second.view.loaded);
+        first.view.pick.accept(old);
+        check(views.get(12).city.equals("Choose city"));
+        var wuhan = first.view.index.find("wuhan");
+        first.onPause();
+        first.view.pick.accept(wuhan);
+        first.onResume();
+        first.view.view.focused = false;
+        first.view.pick.accept(wuhan);
+        first.view.view.focused = true;
+        first.view.view.attached = false;
+        first.view.pick.accept(wuhan);
+        check(!first.finished && views.get(12).city.equals("Choose city"));
+        first.view.view.attached = true;
+        first.view.pick.accept(wuhan);
+        check(first.finished && views.get(12).city.equals("Wuhan"));
+        check(views.get(49).city.equals("Choose city"));
+        second.view.pick.accept(second.view.index.find("beijing"));
+        check(views.get(12).city.equals("Wuhan"));
+        second.onResume();
+        check(second.finished);
+
+        Context.locale = Locale.CHINA;
+        new WeatherClock().onUpdate(context, manager, manager.ids);
+        check(views.get(12).city.equals("武汉"));
+        var another = tap(49);
+        another.view.pick.accept(another.view.index.find("beijing"));
+        check(views.get(49).city.equals("北京") && views.get(12).city.equals("武汉"));
+        Executors.run();
+        check(!another.view.loaded);
+        var stale = tap(12);
+        manager.ids = new int[] {49};
+        stale.view.pick.accept(stale.view.index.find("tianjin"));
+        check(views.get(12).city.equals("武汉"));
+        provider.onDeleted(context, new int[] {12});
+        manager.ids = new int[] {12, 49};
+        provider.onUpdate(context, manager, manager.ids);
+        stale.view.pick.accept(stale.view.index.find("shenzhen"));
+        check(views.get(12).city.equals("Choose city"));
+        check(views.get(49).city.equals("北京"));
+        var retired = new WeatherClockPicker();
+        retired.intent = stale.intent;
+        retired.onCreate(null);
+        check(retired.finished && retired.view == null);
+        manager.ids = new int[0];
+        provider.onDisabled(context);
+        check(Context.stored.map.isEmpty());
+        System.out.println("P8 local widget and city owner controls: " + checks);
+    }
+}
+
+class Context {
+    static final int MODE_PRIVATE = 0;
+    static Locale locale = Locale.US;
+    static SharedPreferences stored = new SharedPreferences();
+    SharedPreferences getSharedPreferences(String file, int mode) {
+        if (!file.equals("weather_clock.v1") || mode != 0) throw new AssertionError();
+        return stored;
+    }
+    Context getApplicationContext() { return this; }
+    String getPackageName() { return "candidate"; }
+    Context getResources() { return this; }
+    Context getConfiguration() { return this; }
+    List<Locale> getLocales() { return List.of(locale); }
+    String getString(int id) { return "Choose city"; }
+}
+class SharedPreferences {
+    final Map<String, String> map = new HashMap<>();
+    String getString(String key, String other) { return map.getOrDefault(key, other); }
+    Editor edit() { return new Editor(); }
+    class Editor {
+        Editor putString(String k, String v) { map.put(k, v); return this; }
+        Editor remove(String k) { map.remove(k); return this; }
+        Editor clear() { map.clear(); return this; }
+        void apply() {}
+    }
+}
+class AppWidgetManager {
+    static final String EXTRA_APPWIDGET_ID = "id";
+    static final AppWidgetManager instance = new AppWidgetManager();
+    static final Map<Integer, RemoteViews> views = new HashMap<>();
+    int[] ids;
+    static AppWidgetManager getInstance(Context c) { return instance; }
+    int[] getAppWidgetIds(ComponentName type) { return ids; }
+    void updateAppWidget(int id, RemoteViews view) { views.put(id, view); }
+}
+class AppWidgetProvider {
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {}
+    public void onDeleted(Context c, int[] ids) {}
+    public void onDisabled(Context c) {}
+}
+class ComponentName {
+    ComponentName(Context owner, Class<?> type) {
+        if (type != WeatherClock.class) throw new AssertionError();
+    }
+}
+class Intent {
+    Map<String, Object> extras = new HashMap<>();
+    Intent(Context c, Class<?> type) {
+        if (type != WeatherClockPicker.class) throw new AssertionError();
+    }
+    Intent putExtra(String k, Object v) { extras.put(k, v); return this; }
+    int getIntExtra(String k, int other) { return (int) extras.getOrDefault(k, other); }
+    String getStringExtra(String k) { return (String) extras.get(k); }
+}
+class PendingIntent {
+    static final int FLAG_IMMUTABLE = 1, FLAG_CANCEL_CURRENT = 2;
+    Intent intent;
+    int id, flags;
+    static PendingIntent getActivity(Context c, int id, Intent i, int flags) {
+        var action = new PendingIntent();
+        action.id = id;
+        action.intent = i;
+        action.flags = flags;
+        return action;
+    }
+}
+class RemoteViews {
+    String city;
+    PendingIntent tap;
+    RemoteViews(String app, int layout) {
+        if (layout != R.layout.weather_clock) throw new AssertionError();
+    }
+    void setTextViewText(int id, String label) {
+        if (id != R.id.weather_clock_city) throw new AssertionError();
+        city = label;
+    }
+    void setOnClickPendingIntent(int id, PendingIntent action) {
+        if (id != R.id.weather_clock_panel) throw new AssertionError();
+        tap = action;
+    }
+}
+class R {
+    static class layout { static final int weather_clock = 1; }
+    static class id { static final int weather_clock_panel = 2, weather_clock_city = 3; }
+    static class string { static final int weather_select_city = 4, weather_clock_setup = 5; }
+}
+class Bundle {}
+class Activity extends Context {
+    Intent intent;
+    WeatherCityBrowser view;
+    boolean finished;
+    Intent getIntent() { return intent; }
+    void finish() { finished = true; }
+    boolean isFinishing() { return finished; }
+    boolean isDestroyed() { return false; }
+    void runOnUiThread(Runnable task) { task.run(); }
+    void setContentView(LinearLayout root) {}
+    protected void onCreate(Bundle state) {}
+    protected void onResume() {}
+    protected void onPause() {}
+    protected void onDestroy() {}
+}
+class LinearLayout {
+    boolean focused = true, attached = true;
+    boolean hasWindowFocus() { return focused; }
+    boolean isAttachedToWindow() { return attached; }
+    static class LayoutParams { LayoutParams(int w, int h) {} }
+    void addView(TextView title, int index, LayoutParams params) {}
+}
+class TextView {
+    TextView(Context c) {}
+    void setText(int id) {}
+    void setTextSize(int size) {}
+}
+class Executors {
+    static final List<Runnable> queue = new ArrayList<>();
+    static Executor newSingleThreadExecutor() { return queue::add; }
+    static void run() { queue.forEach(Runnable::run); queue.clear(); }
+}
+class WeatherCityAsset {
+    static WeatherCityIndex load(Context context) {
+        List<String[]> cities = new ArrayList<>();
+        for (var c : WeatherCities.values()) cities.add(new String[] {c.name, c.key});
+        return WeatherCityIndex.fromRows(cities, cities.size());
+    }
+}
+class WeatherCityBrowser {
+    Consumer<WeatherCityIndex.City> pick;
+    WeatherCityIndex index;
+    final LinearLayout view = new LinearLayout();
+    boolean loaded, closed;
+    WeatherCityBrowser(Activity owner, WeatherCityIndex source, boolean loading,
+            Consumer<WeatherCityIndex.City> callback) {
+        owner.view = this;
+        pick = callback;
+        index = source;
+    }
+    void fillWindow() {}
+    void updateIndex(WeatherCityIndex replacement) { index = replacement; loaded = true; }
+    void close() { closed = true; }
+    static String label(WeatherCityIndex.City city, boolean chinese) {
+        return chinese ? city.name : WeatherCities.read(city.key).romanized;
+    }
+}

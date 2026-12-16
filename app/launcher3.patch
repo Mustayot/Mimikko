@@ -5267,13 +5267,49 @@ index 3ffb6c9..c11261c 100644
 +    // Workspace owns the classic two-finger Overview gesture in this variant.
 +    public static final boolean LAUNCHER3_DISABLE_PINCH_TO_OVERVIEW = true;
 diff --git a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
-index ddf6e58..8a2bcf9 100644
+index ddf6e58..3f85719 100644
 --- a/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
 +++ b/src/com/android/launcher3/allapps/search/AppsSearchContainerLayout.java
 @@ -15,0 +16 @@
-+// Modified to isolate inline folder naming from the drawer's type-to-search buffer.
-@@ -154,0 +156 @@ public class AppsSearchContainerLayout extends FrameLayout
++// Modified for Classic drawer sizing and isolated inline folder naming.
+@@ -55,0 +57 @@ public class AppsSearchContainerLayout extends FrameLayout
++    private boolean mClassicSearchRow;
+@@ -116,0 +119,18 @@ public class AppsSearchContainerLayout extends FrameLayout
++    /** Local j6 includes j9 with wrap_content, not its standalone fixed height. */
++    public void useClassicSearchRow(int fieldHeight, int inset, int buttonHeight) {
++        MarginLayoutParams bar = (MarginLayoutParams) getLayoutParams();
++        bar.height = MarginLayoutParams.WRAP_CONTENT;
++        bar.bottomMargin = 0;
++        setLayoutParams(bar);
++        mDivider.setVisibility(GONE);
++        setPadding(0, 0, 0, 0);
++        // Keep the full accessible action targets. The invisible input still measures
++        // during Add and Create, so changing modes cannot move the first drawer row.
++        LayoutParams field = (LayoutParams) mSearchInput.getLayoutParams();
++        int extra = Math.max(2 * inset, buttonHeight - fieldHeight);
++        field.topMargin = (extra + 1) / 2;
++        field.bottomMargin = extra / 2;
++        mSearchInput.setLayoutParams(field);
++        mClassicSearchRow = true;
++    }
++
+@@ -119 +139,6 @@ public class AppsSearchContainerLayout extends FrameLayout
+-        if (!mLauncher.getDeviceProfile().isVerticalBarLayout()) {
++        if (mClassicSearchRow) {
++            // In vertical-bar layouts the outer drawer already owns the status inset.
++            int top = mLauncher.getDeviceProfile().isVerticalBarLayout()
++                    ? 0 : mLauncher.getDragLayer().getInsets().top;
++            if (getPaddingTop() != top) setPadding(0, top, 0, 0);
++        } else if (!mLauncher.getDeviceProfile().isVerticalBarLayout()) {
+@@ -154,0 +180 @@ public class AppsSearchContainerLayout extends FrameLayout
 +        if (!mSearchInput.isEnabled()) return;
+@@ -217,2 +243,4 @@ public class AppsSearchContainerLayout extends FrameLayout
+-                    int searchTopMargin = insets.top + (mMinHeight - mSearchBoxHeight)
+-                            + ((MarginLayoutParams) getLayoutParams()).bottomMargin;
++                    int searchTopMargin = insets.top + (mClassicSearchRow
++                            ? ((MarginLayoutParams) mSearchInput.getLayoutParams()).topMargin
++                            : mMinHeight - mSearchBoxHeight
++                                    + ((MarginLayoutParams) getLayoutParams()).bottomMargin);
 diff --git a/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java
 index edb0b16..94e07c5 100644
 --- a/src/com/android/launcher3/accessibility/OverviewScreenAccessibilityDelegate.java

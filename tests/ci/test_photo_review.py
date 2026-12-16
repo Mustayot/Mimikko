@@ -11,8 +11,66 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 SOURCES = ("PhotoActivity", "PhotoSession", "PhotoReviewDialog", "PhotoReviewLoad",
-           "PhotoReviewSelection", "PhotoFilter", "PhotoOrientation")
+           "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation")
 DOUBLES = {
+    "MotionEvent": """package android.view;
+        public class MotionEvent {
+            public static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
+            private final int action, x, y, fingers;
+            public MotionEvent(int action, int x, int y, int fingers) {
+                this.action=action; this.x=x; this.y=y; this.fingers=fingers;
+            }
+            public int getActionMasked(){ return action; }
+            public int getPointerCount(){ return fingers; }
+            public float getX(){ return x; }
+            public float getY(){ return y; }
+        }""",
+    "ViewConfiguration": """package android.view;
+        public class ViewConfiguration {
+            public static ViewConfiguration get(android.content.Context c){ return new ViewConfiguration(); }
+            public int getScaledPagingTouchSlop(){ return 18; }
+        }""",
+    "GestureDetector": """package android.view;
+        public class GestureDetector {
+            public static class SimpleOnGestureListener {
+                public boolean onDown(MotionEvent e){ return false; }
+                public boolean onDoubleTap(MotionEvent e){ return false; }
+            }
+            public GestureDetector(android.content.Context c, SimpleOnGestureListener l) {}
+            public void setIsLongpressEnabled(boolean b) {}
+            public boolean onTouchEvent(MotionEvent e){ return false; }
+        }""",
+    "ScaleGestureDetector": """package android.view;
+        public class ScaleGestureDetector {
+            public static class SimpleOnScaleGestureListener {
+                public boolean onScale(ScaleGestureDetector d){ return false; }
+            }
+            private final SimpleOnScaleGestureListener listener;
+            public ScaleGestureDetector(android.content.Context c, SimpleOnScaleGestureListener l){ listener=l; }
+            public void setQuickScaleEnabled(boolean b) {}
+            public float getScaleFactor(){ return 2; }
+            public float getFocusX(){ return 150; }
+            public float getFocusY(){ return 100; }
+            public boolean onTouchEvent(MotionEvent e){ return e.getPointerCount()>1 && listener.onScale(this); }
+        }""",
+    "ValueAnimator": """package android.animation;
+        public class ValueAnimator {
+            private float value;
+            private java.util.function.Consumer<ValueAnimator> listener;
+            public static ValueAnimator ofFloat(float from, float to) {
+                ValueAnimator v = new ValueAnimator(); v.value=to; return v;
+            }
+            public ValueAnimator setDuration(long ms){ return this; }
+            public void addUpdateListener(java.util.function.Consumer<ValueAnimator> l){ listener=l; }
+            public void cancel() {}
+            public void start(){ listener.accept(this); }
+            public Object getAnimatedValue(){ return value; }
+        }""",
+    "Drawable": """package android.graphics.drawable;
+        public class Drawable {
+            public int getIntrinsicWidth(){ return 100; }
+            public int getIntrinsicHeight(){ return 100; }
+        }""",
     "Context": """package android.content;
         public class Context {
             public Context getApplicationContext() { return this; }
@@ -241,7 +299,17 @@ DOUBLES = {
         public class ImageView extends android.view.View {
             public android.graphics.Bitmap image;
             public ImageView(android.content.Context c) { super(c); }
-            public enum ScaleType { FIT_CENTER }
+            public enum ScaleType { FIT_CENTER, MATRIX }
+            public int getWidth(){ return 300; }
+            public int getHeight(){ return 200; }
+            public ImageView getParent(){ return this; }
+            public void requestDisallowInterceptTouchEvent(boolean b) {}
+            public boolean onTouchEvent(android.view.MotionEvent event){ return false; }
+            public void setImageMatrix(android.graphics.Matrix m) {}
+            protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
+            public android.graphics.drawable.Drawable getDrawable(){
+                return image == null ? null : new android.graphics.drawable.Drawable();
+            }
             public void setScaleType(ScaleType style) {}
             public void setImageBitmap(android.graphics.Bitmap bitmap) { image = bitmap; }
             public void setAdjustViewBounds(boolean value) {}
@@ -355,6 +423,8 @@ DOUBLES = {
     "Matrix": """package android.graphics;
         public class Matrix {
             public void preRotate(float angle) {}
+            public void setScale(float x,float y) {}
+            public void postTranslate(float x,float y) {}
             public void postScale(float x,float y) {}
         }""",
     "ExifInterface": """package android.media;
@@ -432,3 +502,14 @@ class PhotoReview(unittest.TestCase):
             ):
                 result = subprocess.run(command, cwd=work, capture_output=True, text=True, timeout=45)
                 self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class GalleryGesturesTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_fit_zoom_pan_and_page_ownership(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp, "PhotoReviewViewportProbe.java")
+            source.write_bytes((ROOT / "tests/analysis/PhotoReviewViewportProbe.java.in").read_bytes())
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
+                            APP / "PhotoReviewViewport.java", source], check=True)
+            subprocess.run(["java", "-cp", tmp, "com.android.launcher3.PhotoReviewViewportProbe"], check=True)

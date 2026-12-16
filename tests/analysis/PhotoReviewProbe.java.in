@@ -10,6 +10,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
 import android.view.View;
+import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.widget.Button;
 
@@ -28,8 +29,8 @@ final class PhotoReviewProbe {
         if (!condition) throw new AssertionError(message);
     }
 
-    private static Object field(PhotoActivity editor, String field) throws Exception {
-        Field value = PhotoActivity.class.getDeclaredField(field);
+    private static Object field(Object editor, String field) throws Exception {
+        Field value = editor.getClass().getDeclaredField(field);
         value.setAccessible(true);
         return value.get(editor);
     }
@@ -169,6 +170,50 @@ final class PhotoReviewProbe {
         require(editor.resolver.writes.isEmpty(), "source URI was writable through copy");
     }
 
+    private static void swipe(PhotoReviewImage image, int dx, boolean cancel) {
+        image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+        image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150 + dx, 80, 1));
+        image.onTouchEvent(new MotionEvent(cancel ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP,
+                150 + dx, 80, 1));
+    }
+
+    private static void pageHandoff() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] before = snapshot(editor);
+        AlertDialog dialog = select(editor, many(B, C));
+        editor.drain();
+        PhotoReviewImage view = (PhotoReviewImage) field(field(editor, "pickerReview"), "preview");
+        swipe(view, 90, false);
+        swipe(view, -90, true);
+        require(dialog.positive.enabled && editor.resolver.reads.size() == 2, "boundary/cancel page read");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150, 80, 2));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 25, 80, 1));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 25, 80, 1));
+        PhotoReviewViewport zoomed = (PhotoReviewViewport) field(view, "viewport");
+        require(zoomed.zoom() == 2 && dialog.positive.enabled, "pinch handed off a page");
+        swipe(view, -54, false);
+        require(dialog.positive.enabled && zoomed.left() == -100, "zoomed drag changed page");
+        view.tap();
+        require(zoomed.zoom() == 3, "accessible zoom");
+        view.tap();
+        require(zoomed.zoom() == 1, "return to fit");
+        swipe(view, -90, false);
+        require(!dialog.positive.enabled && view.image == null, "old preview remained selectable");
+        editor.drain();
+        swipe(view, -90, false);
+        require(dialog.positive.enabled && editor.resolver.reads.size() == 3, "after-last page read");
+        require(field(view, "viewport") != zoomed, "new page inherited old transform");
+        swipe(view, 90, false);
+        editor.drain();
+        require(editor.resolver.reads.equals(Arrays.asList(A, B, C, B)), "gesture order");
+        dialog.dismiss();
+        swipe(view, -90, false);
+        require(view.image == null && editor.resolver.reads.size() == 4
+                && Arrays.equals(before, snapshot(editor)), "dismissed touch reopened or edited a photo");
+    }
+
     private static void gatesAndRecreate() throws Exception {
         PhotoActivity source = editor();
         AlertDialog previous = AlertDialog.latest;
@@ -276,6 +321,7 @@ final class PhotoReviewProbe {
     public static void main(String[] args) throws Exception {
         cancelAndFail();
         pagingAndConfirm();
+        pageHandoff();
         gatesAndRecreate();
         pendingCopyAndCamera();
         System.out.println(assertions + " photo review controls passed");

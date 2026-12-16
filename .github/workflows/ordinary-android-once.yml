@@ -1,0 +1,251 @@
+name: Ordinary Android setup smoke (one shot)
+'on':
+  push:
+    branches: ['qualification/ordinary-android-0e93047d-once-20261216']
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    if: >-
+      github.repository == 'Mustayot/Mimikko' &&
+      github.repository_owner == 'Mustayot' &&
+      github.actor == github.repository_owner &&
+      github.ref == 'refs/heads/qualification/ordinary-android-0e93047d-once-20261216' &&
+      github.event.created && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Select reviewed ordinary tree only
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          ref: 0e93047d1108e0b3c698c317f915add13cc4f4dd
+          persist-credentials: false
+          sparse-checkout: |
+            app
+            gradle
+            tests/device
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Verify source and build standalone debug only
+        id: ordinary
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 0e93047d1108e0b3c698c317f915add13cc4f4dd
+          test "$(git rev-parse 'HEAD^{tree}')" = 6bd01a4ccd8c7d87d069372d884b9236e04568db
+          git rev-parse HEAD 'HEAD^{tree}'
+          python3 -B tools/build/ci_compiler.py
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1 || {
+            echo "SDK preparation failed"; exit 1
+          }
+          ./gradlew --no-daemon --dependency-verification strict clean :app:assembleDebug > "$RUNNER_TEMP/ordinary.log" 2>&1 || {
+            python3 -B tools/verification/home_failure.py gradle "$?" "$RUNNER_TEMP/ordinary.log" || true
+            exit 1
+          }
+          python3 -B tools/verification/home.py
+          /usr/bin/python3 -I -S -B - <<'PY'
+          import hashlib, os, zipfile
+          from pathlib import Path
+          p = Path("app/build/outputs/apk/debug/app-debug.apk")
+          if not p.is_file() or p.is_symlink() or p.resolve() != Path.cwd() / p:
+              raise SystemExit("invalid APK path")
+          with zipfile.ZipFile(p) as z:
+              names = z.namelist()
+              assets = {n for n in names if n.startswith("assets/") and not n.endswith("/")}
+              if assets != {"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}:
+                  raise SystemExit("unexpected asset inventory")
+              if z.testzip() or len(names) != len(set(names)) or any(
+                  n.lower().endswith((".apk", ".moc", ".moc3", ".mtn", ".ogg", ".mp3", ".wav",
+                                      ".flac", ".aac", ".mp4", ".mpg", ".zip", ".so", ".jks"))
+                  for n in names):
+                  raise SystemExit("APK integrity or ordinary payload violation")
+          digest = hashlib.sha256(p.read_bytes()).hexdigest()
+          print("standalone APK SHA-256:", digest)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("digest=" + digest, file=out)
+          PY
+      - name: One App Automate session, read-only SetupActivity assertions and cleanup
+        shell: /usr/bin/python3 -I -S -B {0}
+        env:
+          APK_DIGEST: ${{ steps.ordinary.outputs.digest }}
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: |
+          import base64
+          import hashlib
+          import http.client
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import secrets
+          import ssl
+          import time
+
+          API = "api-cloud.browserstack.com"
+          HUB = "hub-cloud.browserstack.com"
+          PACKAGE = "org.mimikko.launcher"
+          ACTIVITY = PACKAGE + ".SetupActivity"
+          BUILD = "ordinary-0e93047d-" + os.environ["GITHUB_RUN_ID"]
+          MODEL, VERSION = "Samsung Galaxy S24", "14.0"
+          APK = Path("app/build/outputs/apk/debug/app-debug.apk")
+
+          class Failure(Exception):
+              pass
+
+          def require(condition, what):
+              if not condition:
+                  raise Failure(what)
+
+          def request(host, method, path, data=None, media="application/json"):
+              require(host in (API, HUB), "origin")
+              conn = http.client.HTTPSConnection(host, timeout=180 if path == "/wd/hub/session" else 60,
+                                                 context=ssl.create_default_context())
+              headers = {"Authorization": authorization, "Accept": "application/json"}
+              if data is not None:
+                  headers["Content-Type"] = media
+                  if not isinstance(data, bytes):
+                      data = json.dumps(data).encode()
+              try:
+                  # No redirects, retries, raw responses, log URLs or HTTP debug output.
+                  conn.request(method, path, data, headers)
+                  response = conn.getresponse()
+                  raw = response.read(2_000_001)
+                  if not 200 <= response.status < 300:
+                      kind = "service"
+                      for tag, pattern in (
+                          ("auth", b"unauthorized|authentication failed|invalid credentials"),
+                          ("entitlement", b"upgrade|subscription|trial|plan does not|not entitled"),
+                          ("capacity", b"parallel limit|queue limit|device not available"),
+                          ("capabilities", b"capabilit|invalid argument|unsupported device"),
+                          ("activity", b"appactivity|activity never started|cannot start the"),
+                          ("element", b"no such element")):
+                          if re.search(pattern, raw, re.I):
+                              kind = tag
+                              break
+                      raise Failure("HTTP-" + str(response.status) + "-" + kind)
+                  require(len(raw) <= 2_000_000, "response-size")
+                  result = json.loads(raw) if raw else {}
+                  require(isinstance(result, dict), "response-shape")
+                  if isinstance(result.get("value"), dict):
+                      require(not result["value"].get("error"), "webdriver-error")
+                  require(not result.get("error"), "api-error")
+                  return result
+              finally:
+                  conn.close()
+
+          def check_view(base):
+              for suffix in ("home_status", "home_action", "home_settings"):
+                  row = request(HUB, "POST", base + "/element",
+                                {"using": "id", "value": PACKAGE + ":id/" + suffix})["value"]
+                  ref = row.get("element-6066-11e4-a52e-4f735466cecf") or row.get("ELEMENT")
+                  require(re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", ref or ""), "invalid-element")
+                  element = base + "/element/" + ref
+                  require(request(HUB, "GET", element + "/displayed").get("value") is True, "hidden-" + suffix)
+                  label = request(HUB, "GET", element + "/text").get("value")
+                  require(isinstance(label, str) and label.strip(), "empty-" + suffix)
+                  print("visible, labeled:", suffix)
+
+          def summary(sid):
+              info = request(API, "GET", "/app-automate/sessions/" + sid + ".json")["automation_session"]
+              require(info.get("build_name") == BUILD and info.get("hashed_id") == sid, "metadata-identity")
+              require(info.get("os", "").lower() == "android" and info.get("device") == MODEL
+                      and str(info["os_version"]) in ("14", VERSION), "device-mismatch")
+              print("device-confirmed:", MODEL, "Android", VERSION)
+              for key in ("logs", "appium_logs_url", "browser_url", "public_url"):
+                  match = re.search(r"/builds/([a-fA-F0-9]{40})/sessions/" + re.escape(sid), info.get(key) or "")
+                  if match:
+                      print("build-id:", match[1])
+                      return
+              print("build-id-unavailable; build-name:", BUILD)
+
+          def category(exc):
+              return str(exc) if isinstance(exc, Failure) else type(exc).__name__
+
+          stage = "configuration"
+          uploaded = session = None
+          passed = False
+          try:
+              username = os.environ.pop("BROWSERSTACK_USERNAME", "")
+              key = os.environ.pop("BROWSERSTACK_ACCESS_KEY", "")
+              require(username and key, "missing-BROWSERSTACK_USERNAME-or-BROWSERSTACK_ACCESS_KEY")
+              authorization = "Basic " + base64.b64encode((username + ":" + key).encode()).decode()
+              del username, key
+              stage = "apk-binding"
+              apk = APK.read_bytes()
+              require(hashlib.sha256(apk).hexdigest() == os.environ["APK_DIGEST"], "content-changed")
+              stage = "upload"
+              boundary = "mimikko" + secrets.token_hex(16)
+              body = (("--" + boundary + "\r\n" +
+                       'Content-Disposition: form-data; name="file"; filename="ordinary.apk"\r\n' +
+                       "Content-Type: application/vnd.android.package-archive\r\n\r\n").encode()
+                      + apk + ("\r\n--" + boundary + "--\r\n").encode())
+              result = request(API, "POST", "/app-automate/upload", body,
+                               "multipart/form-data; boundary=" + boundary)
+              app = re.fullmatch(r"bs://([0-9a-fA-F]{40})", result.get("app_url", ""))
+              require(app, "unconfirmed-upload-id")
+              uploaded = app[1]
+              stage = "appium-create"
+              print("starting single session:", BUILD, MODEL, VERSION)
+              options = {
+                  "platformName": "Android", "appium:automationName": "UiAutomator2",
+                  "appium:app": app[0], "appium:appPackage": PACKAGE,
+                  "appium:appActivity": ACTIVITY, "appium:appWaitActivity": ACTIVITY,
+                  "appium:intentAction": "android.intent.action.VIEW",
+                  "appium:intentCategory": "android.intent.category.DEFAULT",
+                  "appium:autoGrantPermissions": False, "appium:newCommandTimeout": 60,
+                  "bstack:options": {
+                      "deviceName": MODEL, "osVersion": VERSION,
+                      "projectName": "Mimikko", "buildName": BUILD, "sessionName": "Setup panel only",
+                      "local": False, "debug": False, "video": False, "networkLogs": False,
+                      "appiumLogs": False, "deviceLogs": False,
+                  },
+              }
+              result = request(HUB, "POST", "/wd/hub/session", {"capabilities": {"alwaysMatch": options}})
+              sid = result.get("sessionId") or result.get("value", {}).get("sessionId")
+              require(re.fullmatch(r"[0-9a-fA-F-]{32,64}", sid or ""), "invalid-session-id")
+              session = sid
+              base = "/wd/hub/session/" + session
+              for index in (1, 2):
+                  stage = "setup-visible-" + str(index)
+                  time.sleep(1)
+                  check_view(base)
+              print("two UI samples passed; no taps, no grants, no launcher selection")
+              passed = True
+          except Exception as exc:
+              print("failure:", stage, category(exc))
+          finally:
+              closed = False
+              if session:
+                  try:
+                      request(HUB, "DELETE", "/wd/hub/session/" + session)
+                      closed = True
+                      print("quit-confirmed; session-id:", session)
+                  except Exception as exc:
+                      passed = False
+                      print("quit-unconfirmed:", category(exc))
+              if uploaded:
+                  try:
+                      deletion = request(API, "DELETE", "/app-automate/app/delete/" + uploaded)
+                      require(deletion.get("success") is True, "delete-unconfirmed")
+                      print("upload-deletion-confirmed")
+                  except Exception as exc:
+                      passed = False
+                      print("upload-deletion-unconfirmed:", category(exc))
+              if closed:
+                  try:
+                      summary(session)
+                  except Exception as exc:
+                      passed = False
+                      print("session-metadata-unconfirmed:", category(exc))
+          if not passed:
+              raise SystemExit(1)
+          print("PASS: standalone setup smoke only")

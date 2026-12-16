@@ -463,7 +463,8 @@ public final class ClassicWardrobeTest {
         ArrayDeque<Runnable> next = new ArrayDeque<>();
         ClassicRenderLoop gl = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
             @Override public void post(Runnable work) { draws.add(work); }
-            @Override public void nextFrame(Runnable work) { next.add(work); }
+            @Override public long nowMillis() { return 0; }
+            @Override public void nextFrame(Runnable work, long delayMillis) { next.add(work); }
         }, p.ui::add);
         ClassicPerformer.Presentation target = new ClassicPerformer.Presentation((owner, visible) -> {});
         int[] calls = {0};
@@ -515,7 +516,8 @@ public final class ClassicWardrobeTest {
         ArrayDeque<Runnable> frames = new ArrayDeque<>();
         ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
             @Override public void post(Runnable work) { drawWork.add(work); }
-            @Override public void nextFrame(Runnable work) { frames.add(work); }
+            @Override public long nowMillis() { return 0; }
+            @Override public void nextFrame(Runnable work, long delayMillis) { frames.add(work); }
         }, p.ui::add);
         ClassicPerformer.Presentation target = new ClassicPerformer.Presentation((owner, visible) -> {});
         int[] pack = {8}, glError = {0}, reads = {0}, swaps = {0}, failures = {0};

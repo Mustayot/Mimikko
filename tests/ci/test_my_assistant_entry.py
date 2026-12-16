@@ -105,12 +105,29 @@ DOUBLES = {
             }
         }
     """,
+    "ViewTreeObserver.java": """package android.view;
+        public final class ViewTreeObserver {
+            public interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+            public OnWindowFocusChangeListener listener;
+            public void addOnWindowFocusChangeListener(OnWindowFocusChangeListener value) {
+                if (listener != null) throw new AssertionError("Duplicate focus owner");
+                listener = value;
+            }
+            public void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener value) {
+                if (listener != value) throw new AssertionError("Wrong focus owner");
+                listener = null;
+            }
+            public boolean isAlive() { return true; }
+        }
+    """,
     "View.java": """package android.view;
         import java.util.ArrayList;
         import java.util.HashMap;
         import java.util.List;
         import java.util.Map;
         public class View {
+            private final ViewTreeObserver observer = new ViewTreeObserver();
+            public ViewTreeObserver getViewTreeObserver() { return observer; }
             public static final int VISIBLE = 0, GONE = 8;
             private int visibility;
             public void setVisibility(int value) { visibility = value; }
@@ -178,17 +195,22 @@ DOUBLES = {
         import android.widget.CheckBox;
         import com.android.launcher3.R;
         public final class LayoutInflater {
+            private static android.widget.TextView button(String label) {
+                android.widget.TextView row = new android.widget.TextView(null);
+                row.setText(label);
+                return row;
+            }
             public static LayoutInflater from(Context context) { return new LayoutInflater(); }
             public View inflate(int id, View unused) {
                 View view = new View();
                 if (id == R.layout.my_assistant) {
                     view.add(R.id.my_assistant_settings, new View());
-                    view.add(R.id.my_assistant_role, new View());
-                    view.add(R.id.my_assistant_language, new View());
-                    view.add(R.id.my_assistant_level, new View());
-                    view.add(R.id.my_assistant_salutation, new View());
-                    view.add(R.id.my_assistant_outfit, new View());
-                    view.add(R.id.my_assistant_color, new View());
+                    view.add(R.id.my_assistant_role, button("role"));
+                    view.add(R.id.my_assistant_language, button("language"));
+                    view.add(R.id.my_assistant_level, button("level"));
+                    view.add(R.id.my_assistant_salutation, button("salutation"));
+                    view.add(R.id.my_assistant_outfit, button("outfit"));
+                    view.add(R.id.my_assistant_color, button("color"));
                     View explanation = new View();
                     explanation.setVisibility(View.GONE);
                     view.add(R.id.my_assistant_wardrobe_home, explanation);
@@ -259,6 +281,11 @@ DOUBLES = {
     """,
     "TextView.java": """package android.widget;
         public class TextView extends android.view.View {
+            private CharSequence label;
+            public void setAllCaps(boolean value) {}
+            public void setSingleLine(boolean value) {}
+            public void setText(CharSequence title) { label = title; }
+            public CharSequence getText() { return label; }
             public int text;
             public TextView(android.content.Context context) {}
             public void setText(int resource) { text = resource; }
@@ -431,7 +458,7 @@ class MyAssistantEntryTest(unittest.TestCase):
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("138 Android-signature host assertions passed", result.stdout)
+            self.assertIn("161 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

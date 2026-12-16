@@ -6,6 +6,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Show the [current assistant and package](experiments/classic-runtime/wardrobe.md#current-values)
+  on return to My Assistant. A locked language or level remains visible.
+  Values require a qualified local Home selection; no catalog is bundled.
+
 - Restore [local voice selection](experiments/classic-runtime/wardrobe.md#voice-packages)
   for qualified My Assistant catalogs. Language, voice level and form of
   address keep the current look and survive a return to the character.

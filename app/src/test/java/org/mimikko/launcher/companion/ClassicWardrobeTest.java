@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import android.content.Context;
 
 import org.junit.Test;
+import org.mimikko.launcher.companion.ClassicWardrobeEntry.Row;
 
 import java.io.IOException;
 import java.lang.reflect.Proxy;
@@ -809,6 +810,38 @@ public final class ClassicWardrobeTest {
             Files.deleteIfExists(file);
             Files.deleteIfExists(root);
         }
+    }
+
+    @Test public void currentLabelsFollowOnlyTheCommittedRoleAndNotItsAlternativeRows() throws Exception {
+        Voices v = new Voices();
+        Store store = v.r.p.store;
+        v.open(store);
+        ClassicReadiness.Trial trial = v.trial(v.ja);
+        check(v.r.state.commit(trial, () -> false) == null, "Trial committed early");
+        check("One".equals(v.current().currentLabel(Row.ASSISTANT))
+                && "Coat".equals(v.current().currentLabel(Row.OUTFIT))
+                && "amber".equals(v.current().currentLabel(Row.COLOR))
+                && "Chinese".equals(v.current().currentLabel(Row.LANGUAGE))
+                && "First".equals(v.current().currentLabel(Row.LEVEL))
+                && "默认称呼".equals(v.current().currentLabel(Row.SALUTATION))
+                && store.writes == 0, "Trial leaked or read changed selection");
+        check(v.r.state.commit(trial, () -> true) != null, "Failed first frame");
+        v.change(v.name);
+        v.r.wear(v.name.catalog.option(B));
+        v.open(store);
+        int loads = v.loads;
+        check(v.current().voices(Row.LANGUAGE).isEmpty() && v.current().voices(Row.LEVEL).isEmpty()
+                && "Japanese".equals(v.current().currentLabel(Row.LANGUAGE))
+                && "First".equals(v.current().currentLabel(Row.LEVEL))
+                && "Test".equals(v.current().currentLabel(Row.SALUTATION))
+                && "rose".equals(v.current().currentLabel(Row.COLOR))
+                && v.loads == loads, "Filtered list hid current package or reloaded media");
+        check(v.r.state.commit(v.r.switchTo(v.r.guest), () -> true) != null, "Guest unavailable");
+        check("Two".equals(v.current().currentLabel(Row.ASSISTANT))
+                && "Rose".equals(v.current().currentLabel(Row.COLOR))
+                && v.current().currentLabel(Row.LANGUAGE) == null
+                && v.current().currentLabel(Row.LEVEL) == null
+                && v.current().currentLabel(Row.SALUTATION) == null, "Guessed labels on unnamed profile");
     }
 
     @Test public void failedOrForeignVoiceCannotReplaceTheExactLiveTrial() throws Exception {

@@ -328,6 +328,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return showClassicWardrobeChoices(null);
     }
 
+    @Override public String currentLabel(Row row) {
+        return hasClassicWardrobe() ? classic.snapshot.wardrobe().currentLabel(row) : null;
+    }
+
     @Override public boolean hasVoiceChoices(Row row) {
         return hasClassicWardrobe() && classic.snapshot.wardrobe().voices(row).size() > 1;
     }

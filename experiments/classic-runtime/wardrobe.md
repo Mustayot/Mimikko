@@ -77,13 +77,38 @@ portraits, progress, catalog/defaults, download states, native geometry
 (including expanded status touch targets), actual playback, accessibility
 and paired 2.7.6 behavior remain unverified.
 
+## Current values
+
+**PROVISIONAL M122, #11.** On entry and when returning from a child window,
+My Assistant shows the current name, outfit, color, language, level and form
+of address where the attached Home catalog supplies those labels. The
+[L3 presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L497-L580)
+refreshes the current assistant and its details; the
+[activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L347-L401)
+sets row content separately from clickability. With a named salutation,
+language and level remain readable even when neither can be changed.
+
+Use only the published binding. A pending choice cannot label a row. A
+profile without display metadata does not supply voice labels. An unavailable
+owner clears the values on return, without clearing the saved selection.
+The two-line labels, local choice availability and focus timing are
+provisional. These rows do not infer a portrait, server status, rewards or
+ownership. The ordinary and floating entries have no original package.
+
+Check a staged voice, cancel it and return from Settings with the companion
+disabled. Re-enable it, commit a change on a live frame, cold-reopen and
+switch away and back. The [route probe](../../tests/ci/test_my_assistant_entry.py)
+and [binding tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicWardrobeTest.java)
+exercise the labels and owner changes with doubles. Real Android focus,
+text size, original tracks and paired 2.7.6 observations are not verified.
+
 ## Voice packages
 
 **PROVISIONAL M122, #11.** From **Services → My Assistant**, open
 **Voice language**, **Voice level** or **Form of address**. Check a package
 and confirm with OK. Back discards the check. A change must keep the same
 assistant, skin and color. A missing package for that look is not a reason to
-reset the outfit. Only rows with alternatives appear. The ordinary build,
+reset the outfit. Only rows with alternatives allow a change. The ordinary build,
 a local proxy without Home ownership, and unnamed single-profile catalogs
 do not offer a switch.
 

@@ -6,7 +6,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.widget.CheckBox;
+import android.widget.TextView;
 
 import com.android.launcher3.R;
 
@@ -22,6 +24,8 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
     private final ClassicWardrobeEntry wardrobe;
     private ClassicWardrobeEntry.Owner appearance;
     private AlertDialog menu;
+    private ViewTreeObserver menuTree;
+    private ViewTreeObserver.OnWindowFocusChangeListener onReturn;
     private SettingsBinding settings;
     private boolean disposed;
 
@@ -45,35 +49,56 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
         menu = prompt;
         content.findViewById(R.id.my_assistant_settings)
                 .setOnClickListener(v -> openSettings(prompt));
-        View assistant = content.findViewById(R.id.my_assistant_role);
-        View outfit = content.findViewById(R.id.my_assistant_outfit);
-        View color = content.findViewById(R.id.my_assistant_color);
         if (wardrobe == null) {
-            assistant.setEnabled(false);
-            outfit.setEnabled(false);
-            color.setEnabled(false);
+            content.findViewById(R.id.my_assistant_role).setEnabled(false);
+            content.findViewById(R.id.my_assistant_outfit).setEnabled(false);
+            content.findViewById(R.id.my_assistant_color).setEnabled(false);
             content.findViewById(R.id.my_assistant_wardrobe_home).setVisibility(View.VISIBLE);
-        } else {
-            assistant.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.ASSISTANT));
-            outfit.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.OUTFIT));
-            color.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.COLOR));
         }
-        bindVoice(prompt, content.findViewById(R.id.my_assistant_language), ClassicWardrobeEntry.Row.LANGUAGE);
-        bindVoice(prompt, content.findViewById(R.id.my_assistant_level), ClassicWardrobeEntry.Row.LEVEL);
-        bindVoice(prompt, content.findViewById(R.id.my_assistant_salutation), ClassicWardrobeEntry.Row.SALUTATION);
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });
+        if (wardrobe != null) {
+            Runnable[] fields = {
+                    field(prompt, content, R.id.my_assistant_role, ClassicWardrobeEntry.Row.ASSISTANT),
+                    field(prompt, content, R.id.my_assistant_outfit, ClassicWardrobeEntry.Row.OUTFIT),
+                    field(prompt, content, R.id.my_assistant_color, ClassicWardrobeEntry.Row.COLOR),
+                    field(prompt, content, R.id.my_assistant_language, ClassicWardrobeEntry.Row.LANGUAGE),
+                    field(prompt, content, R.id.my_assistant_level, ClassicWardrobeEntry.Row.LEVEL),
+                    field(prompt, content, R.id.my_assistant_salutation, ClassicWardrobeEntry.Row.SALUTATION)
+            };
+            for (Runnable field : fields) field.run();
+            onReturn = focused -> {
+                if (focused && ownsParent(prompt)) {
+                    for (Runnable field : fields) field.run();
+                }
+            };
+        }
         prompt.show();
+        if (onReturn != null && ownsParent(prompt)) {
+            menuTree = content.getViewTreeObserver();
+            menuTree.addOnWindowFocusChangeListener(onReturn);
+        }
     }
 
-    private void bindVoice(AlertDialog parent, View view, ClassicWardrobeEntry.Row row) {
-        if (wardrobe == null || !wardrobe.hasVoiceChoices(row)) {
-            view.setVisibility(View.GONE);
-            return;
-        }
-        view.setVisibility(View.VISIBLE);
-        view.setOnClickListener(v -> openAppearance(parent, v, row));
+    // Capture the inflated, localized title once. Never append to a previous value on return.
+    private Runnable field(AlertDialog parent, View content, int id, ClassicWardrobeEntry.Row row) {
+        TextView view = content.findViewById(id);
+        CharSequence title = view.getText();
+        boolean voice = row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
+                || row == ClassicWardrobeEntry.Row.SALUTATION;
+        return () -> {
+            String value = wardrobe.currentLabel(row);
+            boolean canOpen = !voice || wardrobe.hasVoiceChoices(row);
+            if (value != null) {
+                view.setAllCaps(false);
+                view.setSingleLine(false);
+            }
+            view.setText(value == null ? title : title + "\n" + value);
+            view.setVisibility(canOpen || value != null ? View.VISIBLE : View.GONE);
+            view.setOnClickListener(canOpen ? v -> openAppearance(parent, v, row) : null);
+            view.setEnabled(canOpen);
+        };
     }
 
     private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice) {
@@ -215,6 +240,11 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
         SettingsBinding child = settings;
         AlertDialog parent = menu;
         menu = null;
+        if (menuTree != null && menuTree.isAlive()) {
+            menuTree.removeOnWindowFocusChangeListener(onReturn);
+        }
+        menuTree = null;
+        onReturn = null;
         clearSettings(child);
         closeAppearance();
         if (child != null) child.dialog.dismiss();

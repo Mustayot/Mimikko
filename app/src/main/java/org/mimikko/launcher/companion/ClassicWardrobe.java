@@ -334,6 +334,20 @@ final class ClassicWardrobe {
             return withSelection(active, choice, replacement);
         }
 
+        // Display comes from the selected source row, not a filtered list of alternatives.
+        // In particular, a named salutation can lock both language and level.
+        String currentLabel(Row row) {
+            Choice choice = looks.get(active.id());
+            switch (row) {
+                case ASSISTANT: return active.name;
+                case OUTFIT: return choice.outfit;
+                case COLOR: return choice.color;
+                default:
+                    Voice owner = active.owners.get(choice);
+                    return owner == null ? null : owner.label(row);
+            }
+        }
+
         List<Voice> voices(Row row) {
             List<Voice> rows = new ArrayList<>();
             for (Voice voice : active.packages) {

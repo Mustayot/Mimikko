@@ -12,7 +12,10 @@ public interface ClassicWardrobeEntry {
         boolean leaveForApply();
     }
 
-    /** No voice rows without named, prepared local packages for this look. */
+    /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */
+    default String currentLabel(Row row) { return null; }
+
+    /** Only offer a voice change with named, prepared alternatives for this look. */
     default boolean hasVoiceChoices(Row row) { return false; }
 
     boolean openAppearance(Row row, Owner owner);

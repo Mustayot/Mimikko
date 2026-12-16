@@ -43,6 +43,9 @@ public final class MyAssistantRouteProbe {
         int closes;
         boolean mayOpen = true;
         boolean voicePackages;
+        final String[] current = new String[Row.values().length];
+
+        @Override public String currentLabel(Row row) { return current[row.ordinal()]; }
 
         @Override public boolean hasVoiceChoices(Row choice) { return voicePackages; }
 
@@ -88,6 +91,64 @@ public final class MyAssistantRouteProbe {
         check(port.active.leaveForApply() && !menu.isShowing() && port.closes == 1,
                 "assistant selection did not surrender the parent window");
         route.dispose();
+    }
+
+    private static void checkCurrentAssistant(Context context) {
+        View service = new View();
+        WardrobePort port = new WardrobePort();
+        port.current[ClassicWardrobeEntry.Row.ASSISTANT.ordinal()] = "One";
+        port.current[ClassicWardrobeEntry.Row.OUTFIT.ordinal()] = "Coat";
+        port.current[ClassicWardrobeEntry.Row.COLOR.ordinal()] = "Rose";
+        port.current[ClassicWardrobeEntry.Row.LANGUAGE.ordinal()] = "Japanese";
+        port.current[ClassicWardrobeEntry.Row.LEVEL.ordinal()] = "First";
+        port.current[ClassicWardrobeEntry.Row.SALUTATION.ordinal()] = "Test";
+        MyAssistantRoute route = new MyAssistantRoute(context, service, port);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        int[] ids = {R.id.my_assistant_role, R.id.my_assistant_outfit, R.id.my_assistant_color,
+                R.id.my_assistant_language, R.id.my_assistant_level, R.id.my_assistant_salutation};
+        String[] labels = {"role", "outfit", "color", "language", "level", "salutation"};
+        String[] current = {"One", "Coat", "Rose", "Japanese", "First", "Test"};
+        for (int i = 0; i < ids.length; i++) {
+            android.widget.TextView row = parent.content.findViewById(ids[i]);
+            check((labels[i] + "\n" + current[i]).equals(row.getText())
+                    && row.getVisibility() == View.VISIBLE, "Lost committed " + labels[i]);
+            if (i >= 3) check(!row.isEnabled() && !row.performClick(), "Read-only package switched");
+        }
+        android.view.ViewTreeObserver tree = parent.content.getViewTreeObserver();
+        android.view.ViewTreeObserver.OnWindowFocusChangeListener retained = tree.listener;
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        java.util.Arrays.fill(port.current, null);
+        retained.onWindowFocusChanged(false);
+        android.widget.TextView role = parent.content.findViewById(ids[0]);
+        check("role\nOne".equals(role.getText()), "Background rebind");
+        settings.dismiss();
+        retained.onWindowFocusChanged(true);
+        for (int i = 0; i < ids.length; i++) {
+            android.widget.TextView row = parent.content.findViewById(ids[i]);
+            check(labels[i].equals(row.getText()), "Stale label " + labels[i]);
+            if (i >= 3) check(row.getVisibility() == View.GONE && !row.performClick(), "Hidden route");
+        }
+        port.voicePackages = true;
+        port.current[ClassicWardrobeEntry.Row.LANGUAGE.ordinal()] = "Chinese";
+        retained.onWindowFocusChanged(true);
+        retained.onWindowFocusChanged(true);
+        android.widget.TextView voice = parent.content.findViewById(ids[3]);
+        check("language\nChinese".equals(voice.getText()) && voice.isEnabled()
+                && voice.performClick() && port.opens == 1, "Restored package or duplicate label");
+        port.back();
+        service.attach(false);
+        check(tree.listener == null, "Leaked label observer");
+        service.attach(true);
+        port.current[ClassicWardrobeEntry.Row.ASSISTANT.ordinal()] = "Two";
+        route.open();
+        retained.onWindowFocusChanged(true);
+        android.widget.TextView next = AlertDialog.latest.content.findViewById(ids[0]);
+        check("role".equals(role.getText()) && "role\nTwo".equals(next.getText())
+                && context.prefs.writes == 0, "Stale menu or mutating read");
+        route.dispose();
+        check(AlertDialog.latest.content.getViewTreeObserver().listener == null, "Terminal observer leak");
     }
 
     private static void checkVoicePackages(Context context) {
@@ -600,6 +661,7 @@ public final class MyAssistantRouteProbe {
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
         checkAssistantSwitch(new Context());
+        checkCurrentAssistant(new Context());
         checkVoicePackages(new Context());
         checkAppearanceRoutes(new Context());
         checkDisplayRoutes();

@@ -2,25 +2,31 @@ package com.android.launcher3;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
+import android.graphics.drawable.Drawable;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.List;
-
 import com.android.launcher3.HomeShortcutPool.ReorderOffer;
 import com.android.launcher3.ShortcutProjection.Item;
 
-/** Compact, keyboard- and screen-reader-operable form for the original completed edits. */
+import java.util.List;
+import java.util.function.Function;
+
+/** New P6 editor (L3 mode 2), with a separately owned mode-3 preview. */
 final class HomeShortcutEditor {
     private final Context context;
     private final HomeShortcutPool pool;
-    private final Runnable changed;
+    private final Runnable returned;
+    private final FrameLayout container;
+    private final ScrollView edit;
+    private ShortcutChoiceGrid choices;
+    private final Function<Runnable, AlertDialog> configure;
     private final LinearLayout contents;
     private final ShortcutDragGrid grid;
     private final TextView dragHint;
@@ -28,74 +34,130 @@ final class HomeShortcutEditor {
     private final LinearLayout footer;
     private Item<AppInfo> selected;
     private List<Item<AppInfo>> visible;
+    private final AlertDialog panel;
     private AlertDialog picker;
+    private ShortcutPickerBack pickerBack;
+    private AlertDialog settings;
+    private ShortcutDraft<AppInfo> draft;
     private boolean closed;
 
-    static AlertDialog open(Context context, HomeShortcutPool pool, Runnable changed) {
-        return new HomeShortcutEditor(context, pool, changed).show();
-    }
-
-    private HomeShortcutEditor(Context context, HomeShortcutPool pool, Runnable changed) {
-        this.context = context;
+    HomeShortcutEditor(AlertDialog panel, FrameLayout container, HomeShortcutPool pool,
+            Runnable returned, Function<Runnable, AlertDialog> configure) {
+        this.panel = panel;
+        this.container = container;
+        this.context = panel.getContext();
         this.pool = pool;
-        this.changed = changed;
-        contents = new LinearLayout(context);
-        contents.setOrientation(LinearLayout.VERTICAL);
-        int pad = Math.round(16 * context.getResources().getDisplayMetrics().density);
+        this.returned = returned;
+        edit = new ScrollView(context);
+        this.configure = configure;
+        contents = column();
+        int pad = dp(16);
         contents.setPadding(pad, pad, pad, pad);
         dragHint = new TextView(context);
         dragHint.setText(R.string.shortcut_pool_drag_hint);
         contents.addView(dragHint);
         grid = new ShortcutDragGrid(context, pool, this::select, this::settle);
         contents.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-        actions = new LinearLayout(context);
-        actions.setOrientation(LinearLayout.VERTICAL);
+        actions = column();
         contents.addView(actions);
-        footer = new LinearLayout(context);
-        footer.setOrientation(LinearLayout.VERTICAL);
+        footer = column();
         contents.addView(footer);
     }
 
-    private AlertDialog show() {
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(contents);
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(context);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    private int dp(int n) {
+        return Math.round(n * context.getResources().getDisplayMetrics().density);
+    }
+
+    void show() {
+        edit.addView(contents);
+        container.addView(edit, new FrameLayout.LayoutParams(-1, -1));
+        panel.setCanceledOnTouchOutside(false);
+        showEdit();
+    }
+
+    private void showEdit() {
+        retirePickerBack();
+        if (choices != null) container.removeView(choices);
+        choices = null;
+        edit.setVisibility(View.VISIBLE);
+        panel.setTitle(context.getText(R.string.shortcut_pool_edit));
+        panel.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
+        panel.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.VISIBLE);
+        panel.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> openSettings());
+        Button done = panel.getButton(AlertDialog.BUTTON_POSITIVE);
+        done.setText(android.R.string.ok);
+        done.setOnClickListener(v -> exitEdit());
+        pickerBack = ShortcutPickerBack.attach(panel, this::exitEdit);
         render();
-        AlertDialog dialog = new AlertDialog(context) {
-            @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                grid.onEditorTouch(event);
-                try {
-                    return super.dispatchTouchEvent(event);
-                } finally {
-                    int action = event.getActionMasked();
-                    if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                        grid.endEditorTouch();
-                    }
-                }
+    }
+
+    private void exitEdit() {
+        if (active()) returned.run();
+    }
+
+    void beforeTouch(MotionEvent event) {
+        if (active()) grid.onEditorTouch(event);
+    }
+
+    void afterTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (!closed && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+            grid.endEditorTouch();
+        }
+    }
+
+    void close() {
+        if (closed) return;
+        closed = true;
+        grid.close();
+        container.removeView(edit);
+        if (choices != null) container.removeView(choices);
+        choices = null;
+        if (draft != null) draft.cancel();
+        draft = null;
+        retirePickerBack();
+        AlertDialog previous = picker;
+        picker = null;
+        if (previous != null) previous.dismiss();
+        previous = settings;
+        settings = null;
+        if (previous != null) previous.dismiss();
+    }
+
+    private boolean active() {
+        return !closed && panel.isShowing() && draft == null && picker == null && settings == null;
+    }
+
+    private void openSettings() {
+        if (!active()) return;
+        grid.endEditorTouch();
+        settings = configure.apply(() -> {
+            settings = null;
+            if (closed) return;
+            if (new HomeMenuPreferences(Utilities.getPrefs(context)).version() != HomeMenuVersion.SHORTCUT) {
+                returned.run();
+            } else {
+                render();
             }
-        };
-        dialog.setTitle(context.getText(R.string.shortcut_pool_edit));
-        dialog.setView(scroll);
-        dialog.setButton(AlertDialog.BUTTON_POSITIVE, context.getText(android.R.string.ok),
-                (DialogInterface.OnClickListener) null);
-        dialog.setOnDismissListener(d -> {
-            closed = true;
-            grid.close();
-            if (picker != null) picker.dismiss();
         });
-        dialog.show();
-        return dialog;
     }
 
     private void render() {
-        if (closed) return;
+        if (closed || draft != null) return;
         ReorderOffer offer = pool.offerReorder();
         visible = offer.shown;
         int index = selectedIndex();
         selected = index >= 0 ? visible.get(index) : (visible.isEmpty() ? null : visible.get(0));
-        int visibility = visible.isEmpty() ? View.GONE : View.VISIBLE;
-        grid.setVisibility(visibility);
-        dragHint.setVisibility(visibility);
-        grid.show(offer, selected);
+        boolean add = pool.draft(null) != null;
+        grid.setVisibility(visible.isEmpty() && !add ? View.GONE : View.VISIBLE);
+        dragHint.setVisibility(visible.isEmpty() ? View.GONE : View.VISIBLE);
+        grid.show(offer, selected, add ? () -> openDraft(null) : null);
         renderActions();
         footer.removeAllViews();
         if (visible.isEmpty()) {
@@ -103,7 +165,6 @@ final class HomeShortcutEditor {
             hint.setText(R.string.shortcut_pool_empty);
             footer.addView(hint);
         }
-        addButton(footer, R.string.shortcut_pool_add, null, !pool.choices().isEmpty(), this::choose);
         HomeShortcutPool.ReleasePlan unavailable = pool.unavailable();
         if (unavailable.count() != 0) {
             TextView status = new TextView(context);
@@ -122,10 +183,11 @@ final class HomeShortcutEditor {
     }
 
     private void select(Item<AppInfo> item) {
-        if (closed) return;
+        if (!active()) return;
         selected = item;
         grid.select(item);
         renderActions();
+        openDraft(item);
     }
 
     private void renderActions() {
@@ -135,7 +197,7 @@ final class HomeShortcutEditor {
         Item<AppInfo> item = visible.get(index);
         Button replace = new Button(context);
         replace.setText(context.getString(R.string.shortcut_pool_replace_slot, pool.description(item)));
-        replace.setOnClickListener(v -> chooseReplacement(item));
+        replace.setOnClickListener(v -> openDraft(item));
         actions.addView(replace, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -150,20 +212,24 @@ final class HomeShortcutEditor {
 
     private void settle(ReorderOffer offer, List<Item<AppInfo>> proposed) {
         if (closed) return;
-        if (proposed != null) {
-            if (pool.reorder(offer, proposed)) changed.run();
-            else Toast.makeText(context, R.string.shortcut_pool_reorder_changed, Toast.LENGTH_SHORT).show();
+        if (proposed != null && active()) {
+            if (!pool.reorder(offer, proposed)) {
+                Toast.makeText(context, R.string.shortcut_pool_reorder_changed, Toast.LENGTH_SHORT).show();
+            }
         }
         // The helper can call this during its layout/settling pass. Rebind outside that pass.
         grid.post(this::render);
     }
 
     private void confirmRelease(HomeShortcutPool.ReleasePlan unavailable) {
-        picker = new AlertDialog.Builder(context).setTitle(R.string.shortcut_pool_release)
+        if (!active()) return;
+        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(R.string.shortcut_pool_release)
                 .setMessage(R.string.shortcut_pool_release_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok,
-                        (dialog, which) -> edited(pool.releaseUnavailable(unavailable))).show();
+                .setPositiveButton(android.R.string.ok, (owned, which) -> {
+                    if (!closed && owned == picker) edited(pool.releaseUnavailable(unavailable));
+                }).create();
+        showPicker(dialog);
     }
 
     private void addButton(LinearLayout parent, int text, Item<AppInfo> target,
@@ -175,50 +241,85 @@ final class HomeShortcutEditor {
             button.setContentDescription(context.getString(R.string.shortcut_pool_action,
                     context.getText(text), pool.description(target)));
         }
-        button.setOnClickListener(v -> action.run());
+        button.setOnClickListener(v -> { if (active()) action.run(); });
         boolean fullWidth = parent == footer;
         parent.addView(button, new LinearLayout.LayoutParams(
                 fullWidth ? -1 : 0, -2, fullWidth ? 0 : 1));
     }
 
-    private void choose() {
-        HomeShortcutPool.Picker offered = pool.picker();
-        List<Item<AppInfo>> options = offered.options;
-        if (options.isEmpty()) return;
-        CharSequence[] names = new CharSequence[options.size()];
-        for (int i = 0; i < options.size(); i++) {
-            names[i] = pool.choiceLabel(options.get(i), offered.shown);
-        }
-        picker = new AlertDialog.Builder(context).setTitle(R.string.shortcut_pool_add)
-                .setItems(names, (dialog, index) -> {
-                    if (index < 0 || index >= options.size()) return;
-                    HomeShortcutPool.Change change = pool.choose(offered, options.get(index));
-                    if (change == HomeShortcutPool.Change.FULL || change == HomeShortcutPool.Change.STALE) {
-                        Toast.makeText(context, change == HomeShortcutPool.Change.FULL
-                                ? R.string.shortcut_pool_full : R.string.shortcut_pool_changed,
-                                Toast.LENGTH_SHORT).show();
-                    }
-                    edited(change == HomeShortcutPool.Change.SAVED);
-                }).setNegativeButton(android.R.string.cancel, null).show();
-    }
-
-    private void chooseReplacement(Item<AppInfo> item) {
-        List<Item<AppInfo>> options = pool.replacements(item);
-        if (options.isEmpty()) {
-            Toast.makeText(context, R.string.shortcut_pool_no_replacement, Toast.LENGTH_SHORT).show();
+    private void openDraft(Item<AppInfo> item) {
+        if (!active()) return;
+        ShortcutDraft<AppInfo> offered = pool.draft(item);
+        if (offered == null || offered.options.isEmpty()) {
+            Toast.makeText(context, item == null ? R.string.desktop_new_menu_no_choices
+                    : R.string.shortcut_pool_no_replacement, Toast.LENGTH_SHORT).show();
             return;
         }
-        CharSequence[] names = new CharSequence[options.size()];
-        for (int i = 0; i < options.size(); i++) names[i] = pool.targetLabel(options.get(i));
-        picker = new AlertDialog.Builder(context)
-                .setTitle(context.getString(R.string.shortcut_pool_replace_slot, pool.description(item)))
-                .setItems(names, (dialog, index) -> {
-                    if (index >= 0 && index < options.size()) edited(pool.replace(item, options.get(index)));
-                }).setNegativeButton(android.R.string.cancel, null).show();
+        grid.endEditorTouch();
+        draft = offered;
+        edit.setVisibility(View.GONE);
+        TextView preview = new TextView(context);
+        preview.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        updatePreview(preview, offered);
+        choices = new ShortcutChoiceGrid(context, pool, offered, preview, () -> {
+            if (!closed && draft == offered) updatePreview(preview, offered);
+        });
+        container.addView(choices, new FrameLayout.LayoutParams(-1, -1));
+        panel.setTitle(item == null ? context.getText(R.string.shortcut_pool_add)
+                : context.getString(R.string.shortcut_pool_replace_slot, pool.description(item)));
+        panel.getButton(AlertDialog.BUTTON_NEUTRAL).setVisibility(View.GONE);
+        Button cancel = panel.getButton(AlertDialog.BUTTON_NEGATIVE);
+        cancel.setVisibility(View.VISIBLE);
+        cancel.setOnClickListener(v -> finishDraft(offered, false));
+        panel.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> finishDraft(offered, true));
+        retirePickerBack();
+        pickerBack = ShortcutPickerBack.attach(panel, () -> finishDraft(offered, true));
+    }
+
+    private void showPicker(AlertDialog owner) {
+        picker = owner;
+        owner.setOnDismissListener(dialog -> {
+            if (picker != owner) return;
+            picker = null;
+            render();
+        });
+        owner.show();
+    }
+
+    private void retirePickerBack() {
+        ShortcutPickerBack handler = pickerBack;
+        pickerBack = null;
+        if (handler != null) handler.close();
+    }
+
+    private void updatePreview(TextView preview, ShortcutDraft<AppInfo> offered) {
+        Item<AppInfo> choice = offered.preview();
+        preview.setText(choice == null ? context.getText(R.string.desktop_new_menu_preview_empty)
+                : context.getString(R.string.desktop_new_menu_preview, pool.targetLabel(choice)));
+        Drawable icon = choice == null ? null : pool.icon(choice);
+        if (icon != null) icon.setBounds(0, 0, dp(32), dp(32));
+        preview.setCompoundDrawablesRelative(icon, null, null, null);
+        preview.setCompoundDrawablePadding(dp(8));
+    }
+
+    private void finishDraft(ShortcutDraft<AppInfo> offered, boolean commit) {
+        if (closed || draft != offered || !panel.isShowing()) return;
+        draft = null;
+        if (commit) {
+            Item<AppInfo> result = offered.preview();
+            ShortcutDraft.Result status = pool.finish(offered);
+            if (status == ShortcutDraft.Result.SAVED) selected = result;
+            else if (status == ShortcutDraft.Result.STALE) {
+                Toast.makeText(context, R.string.shortcut_pool_changed, Toast.LENGTH_SHORT).show();
+            }
+        } else {
+            offered.cancel();
+        }
+        showEdit();
     }
 
     private void edited(boolean saved) {
-        if (saved) changed.run();
+        if (!saved) Toast.makeText(context, R.string.shortcut_pool_changed, Toast.LENGTH_SHORT).show();
         render();
     }
 }

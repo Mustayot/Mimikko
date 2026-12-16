@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_bottom_panel">底部面板</string>
+    <string name="desktop_bottom_widgets">小工具</string>
+    <string name="desktop_bottom_settings">桌面设置</string>
+    <string name="desktop_bottom_check_in">公告签到</string>
+    <string name="desktop_bottom_hidden">隐藏应用</string>
+    <string name="desktop_bottom_system">系统设置</string>
+    <string name="desktop_bottom_help">帮助</string>
+    <string name="desktop_bottom_help_unavailable">离线时无法查看原版帮助内容，仍可编辑本地反馈草稿。</string>
+    <string name="launcher_help_feedback">反馈</string>
+</resources>

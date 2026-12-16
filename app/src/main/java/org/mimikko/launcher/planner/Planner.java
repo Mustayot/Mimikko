@@ -34,6 +34,8 @@ final class Planner extends SQLiteOpenHelper {
 
     static final class StaleEdit extends IllegalStateException {}
 
+    enum ActionResult { CLEARED, DELAY_REQUESTED, DELAY_BLOCKED, CANCELLED_DELAY, STALE }
+
     synchronized void observe(Runnable enqueue) {
         observers.add(enqueue);
     }
@@ -50,6 +52,7 @@ final class Planner extends SQLiteOpenHelper {
     private final Application app;
     private final AlarmManager alarms;
     private final NotificationManager notifications;
+    private final AlarmToneGrants tones;
 
     static synchronized Planner get(Context context) {
         if (instance == null) instance = new Planner((Application) context.getApplicationContext());
@@ -57,10 +60,11 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 7);
+        super(context, "planner.db", null, 9);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
+        tones = new AlarmToneGrants(app.getContentResolver(), app.getPackageName());
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
@@ -69,12 +73,14 @@ final class Planner extends SQLiteOpenHelper {
                 + "due INTEGER NOT NULL, state TEXT NOT NULL, "
                 + "template TEXT, week INTEGER NOT NULL DEFAULT 0, "
                 + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0, todo_document TEXT, "
-                + "note_document TEXT, note_updated INTEGER NOT NULL DEFAULT 0,note_parent INTEGER)");
+                + "note_document TEXT, note_updated INTEGER NOT NULL DEFAULT 0,note_parent INTEGER,"
+                + "alert_mode INTEGER NOT NULL DEFAULT -1, alert_source TEXT, alert_vibrate INTEGER NOT NULL DEFAULT 0)");
         FolderStore.create(db);
+        db.execSQL(AlarmToneGrants.CREATE_GRANTS);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || oldVersion > 6 || newVersion != 7) {
+        if (oldVersion < 1 || oldVersion > 8 || newVersion != 9) {
             throw new IllegalStateException("Unknown journal version");
         }
         if (oldVersion == 1) {
@@ -91,8 +97,16 @@ final class Planner extends SQLiteOpenHelper {
         if (oldVersion <= 4) db.execSQL("ALTER TABLE entries ADD COLUMN note_document TEXT");
         // Old records have no trustworthy edit time. Do not stamp every entry with the upgrade time.
         if (oldVersion <= 5) db.execSQL("ALTER TABLE entries ADD COLUMN note_updated INTEGER NOT NULL DEFAULT 0");
-        db.execSQL("ALTER TABLE entries ADD COLUMN note_parent INTEGER");
-        FolderStore.create(db);
+        if (oldVersion <= 6) {
+            db.execSQL("ALTER TABLE entries ADD COLUMN note_parent INTEGER");
+            FolderStore.create(db);
+        }
+        if (oldVersion <= 7) {
+            db.execSQL(AlarmToneGrants.ADD_MODE);
+            db.execSQL(AlarmToneGrants.ADD_SOURCE);
+            db.execSQL(AlarmToneGrants.CREATE_GRANTS);
+        }
+        db.execSQL(AlarmToneGrants.ADD_VIBRATION);
     }
 
     synchronized List<Reminder> entries() {
@@ -110,6 +124,19 @@ final class Planner extends SQLiteOpenHelper {
             }
         }
         return entries;
+    }
+
+    synchronized NotebookArchive notesBackupSnapshot() throws java.io.IOException {
+        return new NotebookBackupStore(getReadableDatabase()).snapshot();
+    }
+
+    synchronized NotebookBackupStore.Offer notesBackupPreview(NotebookArchive archive, String label) {
+        return new NotebookBackupStore(getReadableDatabase()).preview(archive, label);
+    }
+
+    synchronized void restoreNotesCopies(NotebookBackupStore.Offer offer) {
+        new NotebookBackupStore(getWritableDatabase()).restoreCopies(offer);
+        changed();
     }
 
     synchronized FolderIndex folderIndex() {
@@ -255,6 +282,45 @@ final class Planner extends SQLiteOpenHelper {
                 Reminder.Kind.EVENT, body, due, WAITING, type, week));
     }
 
+    synchronized AlarmTone tone(Reminder item) {
+        if (item == null) return AlarmTone.restore(-1, null, app.getPackageName());
+        AlarmTone current = tones.read(getReadableDatabase(), item.id, item.version, false);
+        if (current == null) throw new StaleEdit();
+        return current;
+    }
+
+    synchronized AlarmTone alertTone(AlarmTarget target) {
+        return target == null ? null : tones.read(getReadableDatabase(), target.id, target.version, true);
+    }
+
+    synchronized void saveWithTone(Reminder old, Reminder.Kind kind, Roster.Template type,
+            String body, long time, int week, AlarmTone selected, String incomingGrant) {
+        if (!Reminder.timed(kind) || (old != null && (old.template != type || old.kind != kind))
+                || (type == null && week != 0)) throw new IllegalArgumentException();
+        AlarmTone before = tone(old);
+        AlarmTone changedTone = selected.mode == AlarmTone.Mode.UNAVAILABLE || selected.equals(before)
+                ? null : selected;
+        if (incomingGrant != null && !incomingGrant.equals(selected.source)) {
+            throw new IllegalArgumentException();
+        }
+        if (changedTone != null && changedTone.mode == AlarmTone.Mode.CUSTOM
+                && !changedTone.source.equals(before.source) && incomingGrant == null) {
+            throw new AlarmToneGrants.Unavailable();
+        }
+        long due = week == 0 ? time
+                : Recurrence.next(time, System.currentTimeMillis(), week, false, TimeZone.getDefault());
+        Reminder next = new Reminder(old == null ? 0 : old.id, old == null ? 1 : old.version + 1,
+                kind, body, due, WAITING, type, week);
+        SQLiteDatabase db = getWritableDatabase();
+        try {
+            if (incomingGrant != null) tones.retain(db, incomingGrant);
+            write(old, next, null, 0, changedTone);
+        } finally {
+            tones.retireUnused(db, incomingGrant);
+            if (changedTone != null) tones.retireUnused(db, before.source);
+        }
+    }
+
     synchronized void skip(Reminder item) {
         write(item, Roster.skip(item, System.currentTimeMillis()));
     }
@@ -268,6 +334,10 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private long write(Reminder old, Reminder next, String document, int parent) {
+        return write(old, next, document, parent, null);
+    }
+
+    private long write(Reminder old, Reminder next, String document, int parent, AlarmTone tone) {
         if (next.text.trim().isEmpty() || next.text.length() > 1024
                 || (next.state == WAITING && next.week == 0 && next.deliveryTime() <= System.currentTimeMillis())) {
             throw new IllegalArgumentException();
@@ -287,6 +357,11 @@ final class Planner extends SQLiteOpenHelper {
         row.put("snooze_until", next.snoozeUntil);
         row.put("alert_open", next.alertOpen ? 1 : 0);
         row.put("template", next.template == null ? null : next.template.name());
+        if (tone != null) {
+            row.put("alert_mode", tone.mode.code);
+            row.put("alert_source", tone.source);
+            row.put("alert_vibrate", tone.vibrate ? 1 : 0);
+        }
         SQLiteDatabase db = getWritableDatabase();
         long id;
         if (old == null) {
@@ -307,9 +382,12 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized void delete(Reminder item) {
-        if (getWritableDatabase().delete("entries", "id=? AND version=?", key(item)) != 1) {
+        SQLiteDatabase db = getWritableDatabase();
+        AlarmTone oldTone = Reminder.timed(item.kind) ? tones.read(db, item.id, item.version, false) : null;
+        if (db.delete("entries", "id=? AND version=?", key(item)) != 1) {
             throw new StaleEdit();
         }
+        if (oldTone != null) tones.retireUnused(db, oldTone.source);
         cancel(item, true);
         changed();
     }
@@ -388,6 +466,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized void reconcile() {
+        tones.reconcile(getWritableDatabase());
         for (Reminder item : entries()) if (item.pending()) request(item);
         ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
     }
@@ -418,25 +497,38 @@ final class Planner extends SQLiteOpenHelper {
         }
     }
 
-    synchronized void act(long id, long version, AlarmAction action) {
+    synchronized ActionResult act(long id, long version, AlarmAction action) {
         for (Reminder item : entries()) {
             if (item.id != id || item.version != version || !action.allowed(item)) continue;
-            if (action == AlarmAction.CLEAR) closeAlert(item, false);
-            else write(item, action.replacement(item, System.currentTimeMillis()));
-            return;
+            if (action == AlarmAction.CLEAR) {
+                return closeAlert(item, false) ? ActionResult.CLEARED : ActionResult.STALE;
+            }
+            Reminder next = action.replacement(item, System.currentTimeMillis());
+            write(item, next);
+            if (action == AlarmAction.CANCEL_DELAY) return ActionResult.CANCELLED_DELAY;
+            // write() persists the intent first and then asks Android to schedule it.
+            // A requested alarm is explicitly not evidence of delivery or exact timing.
+            for (Reminder scheduled : entries()) {
+                if (scheduled.id == id && scheduled.version == next.version
+                        && scheduled.state == REQUESTED) return ActionResult.DELAY_REQUESTED;
+            }
+            return ActionResult.DELAY_BLOCKED;
         }
         // Tapping an orphaned notice after process death must clear only stale tags.
         ReminderNotices.reconcile(app, notifications, CHANNEL, entries());
+        return ActionResult.STALE;
     }
 
-    private void closeAlert(Reminder item, boolean failed) {
+    private boolean closeAlert(Reminder item, boolean failed) {
         // Clearing the current notice must not cancel or rewrite a future weekly request.
         ContentValues values = new ContentValues();
         values.put("alert_open", 0);
         if (failed && item.week == 0) values.put("state", BLOCKED.name());
-        if (getWritableDatabase().update("entries", values, "id=? AND version=? AND alert_open=1", key(item)) == 1) {
-            changed();
-            removeNotice(item);
+        if (getWritableDatabase().update("entries", values, "id=? AND version=? AND alert_open=1", key(item)) != 1) {
+            return false;
         }
+        changed();
+        removeNotice(item);
+        return true;
     }
 }

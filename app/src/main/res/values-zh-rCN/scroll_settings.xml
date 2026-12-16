@@ -2,7 +2,9 @@
 <resources>
     <string name="scroll_settings">滑屏设置</string>
     <string name="scroll_choose_effect">选择屏幕滑动效果</string>
-    <string name="scroll_effect_summary">屏幕滑动效果：%1$s</string>
+    <string name="scroll_effect_title">屏幕滑动效果</string>
+    <string name="scroll_effect_description">设置桌面页滑动屏幕时的特效</string>
+    <string name="scroll_companion_description">助手页是否有滑动效果</string>
     <string name="scroll_companion">助手页滑屏特效</string>
     <string name="scroll_classic">经典</string>
     <string name="scroll_bounce">回弹</string>

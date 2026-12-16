@@ -1,0 +1,560 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.KeyguardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.view.View;
+import android.view.ViewTreeObserver;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** Private M235 offline exit into M234's verified local Wallpaper Settings branch. */
+public final class WallpaperSlotsActivity extends Activity {
+    private static final String SETTINGS = "local_wallpaper_settings";
+    private static final String INTERRUPTED = "local_wallpaper_interrupted";
+    private static final AtomicInteger NEXT_PICK = new AtomicInteger(0x6300);
+    private static final ThreadPoolExecutor IO = worker();
+    private static final ThreadPoolExecutor ABORT = worker();
+
+    private static ThreadPoolExecutor worker() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(1, 1, 20, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<>(2));
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
+
+    private static final class Ticket {
+        final CancellationSignal cancel = new CancellationSignal();
+        final View writeWindow;
+        final AlertDialog confirmation;
+        private final BooleanSupplier active, locked;
+        private ViewTreeObserver observer;
+        volatile boolean retired;
+        private final ViewTreeObserver.OnWindowFocusChangeListener focus = focused -> {
+            if (!focused) revoke();
+        };
+        private final View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewDetachedFromWindow(View view) { revoke(); }
+        };
+
+        Ticket(View writeWindow, AlertDialog confirmation, BooleanSupplier active, BooleanSupplier locked) {
+            this.writeWindow = writeWindow;
+            this.confirmation = confirmation;
+            this.active = active;
+            this.locked = locked;
+        }
+
+        boolean writing() { return writeWindow != null; }
+
+        void watch() {
+            if (!writing()) return;
+            observer = writeWindow.getViewTreeObserver();
+            if (!observer.isAlive()) throw new IllegalStateException();
+            observer.addOnWindowFocusChangeListener(focus);
+            writeWindow.addOnAttachStateChangeListener(attachment);
+            if (!writeWindow.isAttachedToWindow() || !writeWindow.hasWindowFocus()) revoke();
+        }
+
+        void unwatch() {
+            if (observer != null) {
+                if (observer.isAlive()) observer.removeOnWindowFocusChangeListener(focus);
+                writeWindow.removeOnAttachStateChangeListener(attachment);
+                observer = null;
+            }
+        }
+
+        void revoke() { retired = true; }
+
+        void check() throws IOException {
+            if (retired) throw new WallpaperSlotStore.Interrupted();
+            cancel.throwIfCanceled();
+        }
+
+        void checkMutation() throws IOException {
+            check();
+            if (!writing() || !active.getAsBoolean() || locked.getAsBoolean() || !active.getAsBoolean()) {
+                throw new WallpaperSlotStore.Interrupted();
+            }
+            // The lock query may itself cross Binder. Focus/attachment retirement is one-shot.
+            check();
+        }
+    }
+
+    private static final class Pick {
+        final int request, slot;
+        final long generation;
+        final WallpaperSlots.Mode deck;
+        Pick(int request, long generation, WallpaperSlots.Mode deck, int slot) {
+            this.request = request;
+            this.generation = generation;
+            this.deck = deck;
+            this.slot = slot;
+        }
+    }
+
+    private interface Action<T> { T run(Ticket ticket) throws IOException; }
+
+    private WallpaperSlotStore files;
+    private WallpaperSlots state;
+    private LinearLayout list;
+    private AlertDialog dialog;
+    private Ticket work;
+    private Pick pending;
+    private boolean settings;
+    private volatile boolean resumed, closed;
+    private int message;
+
+    public static void open(Context context) {
+        context.startActivity(new Intent(context, WallpaperSlotsActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+    }
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        files = new WallpaperSlotStore(getNoBackupFilesDir().toPath());
+        settings = saved != null && saved.getBoolean(SETTINGS);
+        message = saved != null && saved.getBoolean(INTERRUPTED) ? R.string.local_wallpaper_interrupted : 0;
+        list = column();
+        list.setPadding(dp(16), dp(12), dp(16), dp(24));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(list);
+        setContentView(scroll);
+        render();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        if (settings && pending == null && work == null && dialog == null) reload(message);
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        Ticket current = work;
+        if (current != null && current.writing()) current.revoke();
+        super.onPause();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle saved) {
+        super.onSaveInstanceState(saved);
+        saved.putBoolean(SETTINGS, settings);
+        saved.putBoolean(INTERRUPTED, work != null || pending != null || dialog != null);
+    }
+
+    @Override protected void onDestroy() {
+        retire();
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        if (settings && work == null && pending == null) {
+            settings = false;
+            message = 0;
+            render();
+        } else {
+            retire();
+            finish();
+        }
+    }
+
+    private boolean owns() { return !closed && !isDestroyed() && !isFinishing(); }
+
+    private boolean ready() { return owns() && resumed && pending == null && work == null && dialog == null; }
+
+    private void retire() {
+        closed = true;
+        pending = null;
+        if (dialog != null) dialog.dismiss();
+        Ticket stopped = work;
+        work = null;
+        if (stopped != null) {
+            stopped.revoke();
+            stopped.unwatch();
+            try { ABORT.execute(stopped.cancel::cancel); } catch (RuntimeException unavailable) { }
+        }
+    }
+
+    private LinearLayout column() {
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        return column;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private TextView text(LinearLayout group, int resource, int size) {
+        TextView label = new TextView(this);
+        label.setTextSize(size);
+        label.setText(resource);
+        group.addView(label);
+        return label;
+    }
+
+    private void action(LinearLayout group, int resource, Runnable choice) {
+        Button control = new Button(this);
+        control.setAllCaps(false);
+        control.setText(resource);
+        control.setEnabled(work == null && pending == null);
+        control.setOnClickListener(v -> {
+            if (ready() && v.isShown() && v.hasWindowFocus()) choice.run();
+        });
+        group.addView(control);
+    }
+
+    private void render() {
+        if (!owns()) return;
+        list.removeAllViews();
+        int heading = settings ? R.string.local_wallpaper_settings : R.string.service_grid_wallpaper;
+        setTitle(heading);
+        action(list, R.string.local_wallpaper_back, this::onBackPressed);
+        text(list, heading, 24);
+        if (!settings) {
+            text(list, R.string.local_wallpaper_catalog_unavailable, 16);
+            action(list, R.string.local_wallpaper_settings, () -> {
+                settings = true;
+                reload(0);
+            });
+            return;
+        }
+        action(list, R.string.local_wallpaper_gallery, this::gallery);
+        text(list, R.string.local_wallpaper_scope, 14);
+        if (message != 0) {
+            TextView status = text(list, message, 14);
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        }
+        if (state == null) {
+            action(list, R.string.local_wallpaper_retry, () -> reload(0));
+            return;
+        }
+        WallpaperSlots current = state;
+        deck(current, WallpaperSlots.Mode.WEEKLY, R.string.local_wallpaper_weekly);
+        deck(current, WallpaperSlots.Mode.ROTATING, R.string.local_wallpaper_rotating);
+    }
+
+    private void gallery() {
+        try {
+            startActivity(WallpaperSlotsPlatform.gallery());
+        } catch (RuntimeException unsupported) {
+            message = R.string.local_wallpaper_gallery_unavailable;
+            render();
+        }
+    }
+
+    private void reload(int notification) {
+        perform(ticket -> files.load(), fresh -> {
+            state = fresh;
+            message = notification;
+            render();
+        }, R.string.local_wallpaper_state_error);
+    }
+
+    private void deck(WallpaperSlots snapshot, WallpaperSlots.Mode mode, int name) {
+        Switch select = new Switch(this);
+        select.setText(name);
+        select.setMinHeight(dp(48));
+        select.setChecked(snapshot.mode == mode);
+        select.setEnabled(work == null && pending == null);
+        select.setOnClickListener(v -> {
+            boolean selected = select.isChecked();
+            select.setChecked(snapshot.mode == mode);
+            if (!ready() || !v.hasWindowFocus() || state != snapshot) return;
+            performWrite(null, ticket -> files.mode(snapshot.generation,
+                    selected ? mode : WallpaperSlots.Mode.OFF, ticket::checkMutation),
+                    changed -> updated(changed, 0), R.string.local_wallpaper_state_error);
+        });
+        list.addView(select);
+        if (snapshot.mode != mode) return;
+        action(list, mode == WallpaperSlots.Mode.WEEKLY ? R.string.local_wallpaper_today
+                : R.string.local_wallpaper_next, () -> showSaved(snapshot, mode, -1));
+        HorizontalScrollView scroll = new HorizontalScrollView(this);
+        scroll.setFillViewport(false);
+        LinearLayout row = new LinearLayout(this);
+        scroll.addView(row);
+        String[] days = getResources().getStringArray(R.array.local_wallpaper_days);
+        for (int i = 0; i < WallpaperSlots.COUNT; i++) {
+            int slot = i;
+            LinearLayout card = column();
+            card.setPadding(dp(6), dp(4), dp(6), dp(8));
+            TextView slotLabel = new TextView(this);
+            String label = mode == WallpaperSlots.Mode.WEEKLY ? days[i]
+                    : getString(R.string.local_wallpaper_position, i + 1);
+            slotLabel.setText(label);
+            card.addView(slotLabel);
+            boolean filled = snapshot.get(mode, i) != null;
+            if (filled) {
+                action(card, R.string.local_wallpaper_preview, () -> showSaved(snapshot, mode, slot));
+                action(card, R.string.local_wallpaper_change, () -> choose(snapshot, mode, slot));
+                action(card, R.string.local_wallpaper_clear, () -> confirmClear(snapshot, mode, slot, label));
+            } else {
+                action(card, R.string.local_wallpaper_choose, () -> choose(snapshot, mode, slot));
+            }
+            row.addView(card, new LinearLayout.LayoutParams(dp(140), -2));
+        }
+        list.addView(scroll);
+    }
+
+    private void updated(WallpaperSlots changed, int notification) {
+        state = changed;
+        message = notification;
+        render();
+    }
+
+    private void confirmClear(WallpaperSlots snapshot, WallpaperSlots.Mode deck, int slot, String label) {
+        AlertDialog choice = new AlertDialog.Builder(this).setTitle(R.string.local_wallpaper_clear)
+                .setMessage(getString(R.string.local_wallpaper_clear_prompt, label))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.local_wallpaper_clear, null).create();
+        confirm(choice, window -> performWrite(window,
+                ticket -> files.clear(snapshot.generation, deck, slot, ticket::checkMutation),
+                changed -> updated(changed, R.string.local_wallpaper_cleared), R.string.local_wallpaper_state_error));
+    }
+
+    private void choose(WallpaperSlots snapshot, WallpaperSlots.Mode deck, int slot) {
+        if (state != snapshot || !ready()) return;
+        int request = NEXT_PICK.getAndIncrement();
+        if (request < 0x6300 || request >= 0x7000) {
+            message = R.string.local_wallpaper_picker_error;
+            render();
+            return;
+        }
+        pending = new Pick(request, snapshot.generation, deck, slot);
+        try {
+            startActivityForResult(WallpaperSlotsPlatform.pick(), request);
+        } catch (RuntimeException unavailable) {
+            pending = null;
+            message = R.string.local_wallpaper_picker_error;
+            render();
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent receipt) {
+        super.onActivityResult(request, result, receipt);
+        Pick target = pending;
+        if (!owns() || target == null || request != target.request) return;
+        pending = null;
+        if (result != RESULT_OK) { render(); return; }
+        Uri uri;
+        try {
+            uri = WallpaperSlotsPlatform.selected(receipt, getPackageName());
+        } catch (RuntimeException malformed) {
+            uri = null;
+        }
+        if (uri == null) {
+            message = R.string.local_wallpaper_picker_error;
+            render();
+            return;
+        }
+        Uri selected = uri;
+        perform(ticket -> {
+            Bitmap bitmap = WallpaperSlotsPlatform.read(getContentResolver(), selected, ticket.cancel);
+            try {
+                ticket.check();
+                return new Imported(bitmap, WallpaperSlotsPlatform.normalize(bitmap));
+            } catch (IOException | RuntimeException rejected) {
+                bitmap.recycle();
+                throw rejected;
+            }
+        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_save, window -> performWrite(window,
+                ticket -> files.save(target.generation, target.deck, target.slot, copy.jpeg, ticket::checkMutation),
+                changed -> updated(changed, R.string.local_wallpaper_saved), R.string.local_wallpaper_state_error)),
+                R.string.local_wallpaper_picker_error);
+    }
+
+    private static final class Imported {
+        final Bitmap bitmap;
+        final byte[] jpeg;
+        Imported(Bitmap bitmap, byte[] jpeg) { this.bitmap = bitmap; this.jpeg = jpeg; }
+    }
+
+    private static final class SavedPreview {
+        final Bitmap bitmap;
+        final WallpaperSlotStore.Offer offer;
+        SavedPreview(Bitmap bitmap, WallpaperSlotStore.Offer offer) {
+            this.bitmap = bitmap;
+            this.offer = offer;
+        }
+    }
+
+    private void showSaved(WallpaperSlots snapshot, WallpaperSlots.Mode deck, int slot) {
+        perform(ticket -> {
+            WallpaperSlotStore.Offer offer = slot < 0 ? files.next(snapshot.generation, Instant.now())
+                    : files.offer(snapshot.generation, deck, slot);
+            return new SavedPreview(WallpaperSlotsPlatform.preview(files.preview(offer)), offer);
+        }, copy -> preview(copy.bitmap, R.string.local_wallpaper_apply, window -> performWrite(window,
+                ticket -> files.apply(copy.offer, Instant.now(), ticket::checkMutation,
+                        jpeg -> WallpaperSlotsPlatform.applyHome(this, jpeg, ticket::checkMutation)),
+                applied -> updated(applied.state, applied.cursorRecorded ? R.string.local_wallpaper_applied
+                        : R.string.local_wallpaper_applied_cursor_failed), R.string.local_wallpaper_apply_failed)),
+                R.string.local_wallpaper_missing);
+    }
+
+    private void preview(Bitmap bitmap, int accept, Consumer<AlertDialog> confirmed) {
+        if (!ready()) { bitmap.recycle(); return; }
+        // The asynchronous read disabled the underlying controls. Restore them before the modal.
+        render();
+        ImageView image = new ImageView(this);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setImageBitmap(bitmap);
+        LinearLayout content = column();
+        content.addView(image, -1, dp(280));
+        if (accept == R.string.local_wallpaper_apply) text(content, R.string.local_wallpaper_apply_prompt, 14);
+        AlertDialog choice = new AlertDialog.Builder(this).setTitle(R.string.local_wallpaper_preview)
+                .setView(content).setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(accept, null).create();
+        confirm(choice, confirmed, () -> {
+            image.setImageDrawable(null);
+            bitmap.recycle();
+        });
+    }
+
+    private void confirm(AlertDialog choice, Consumer<AlertDialog> action) { confirm(choice, action, () -> { }); }
+
+    private void confirm(AlertDialog choice, Consumer<AlertDialog> action, Runnable released) {
+        if (!ready()) { released.run(); return; }
+        dialog = choice;
+        choice.setOnDismissListener(d -> {
+            if (dialog == choice) dialog = null;
+            released.run();
+        });
+        try {
+            secure(choice);
+            choice.show();
+            choice.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (dialog != choice || !owns() || !resumed || !choice.isShowing() || !v.hasWindowFocus()) return;
+                // Retain the focused dialog until its write finishes: dismissing it first would
+                // either launch during a focus gap or incorrectly retire the valid confirmation.
+                action.accept(choice);
+            });
+        } catch (RuntimeException unavailable) {
+            dialog = null;
+            if (choice.isShowing()) choice.dismiss();
+            else released.run();
+            message = R.string.local_wallpaper_state_error;
+            render();
+        }
+    }
+
+    private boolean locked() {
+        KeyguardManager keyguard = getSystemService(KeyguardManager.class);
+        return keyguard == null || keyguard.isKeyguardLocked() || keyguard.isDeviceLocked();
+    }
+
+    private <T> void perform(Action<T> action, Consumer<T> success, int failure) {
+        runWork(null, null, action, success, failure);
+    }
+
+    private <T> void performWrite(AlertDialog confirmation, Action<T> action, Consumer<T> success, int failure) {
+        if (!owns() || !resumed || pending != null || work != null) return;
+        if (confirmation == null ? dialog != null : dialog != confirmation || !confirmation.isShowing()) return;
+        Window window = confirmation == null ? getWindow() : confirmation.getWindow();
+        View owner = window == null ? null : window.getDecorView();
+        if (owner == null || !owner.isAttachedToWindow() || !owner.hasWindowFocus()) {
+            closeConfirmation(confirmation);
+            message = R.string.local_wallpaper_interrupted;
+            render();
+            return;
+        }
+        if (confirmation != null) {
+            confirmation.setCancelable(false);
+            confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+            confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        }
+        runWork(owner, confirmation, action, success, failure);
+    }
+
+    private void closeConfirmation(AlertDialog confirmation) {
+        if (confirmation != null && dialog == confirmation) {
+            dialog = null;
+            confirmation.dismiss();
+        }
+    }
+
+    private <T> void runWork(View writeWindow, AlertDialog confirmation, Action<T> action,
+            Consumer<T> success, int failure) {
+        if (!owns() || pending != null || work != null) return;
+        Ticket ticket = new Ticket(writeWindow, confirmation, () -> resumed && !closed, this::locked);
+        work = ticket;
+        message = R.string.local_wallpaper_busy;
+        try {
+            ticket.watch();
+            render();
+            IO.execute(() -> {
+                T value = null;
+                int denied = failure;
+                try {
+                    if (ticket.writing()) ticket.checkMutation();
+                    else ticket.check();
+                    value = action.run(ticket);
+                } catch (WallpaperSlotStore.Stale stale) {
+                    denied = R.string.local_wallpaper_stale;
+                } catch (WallpaperSlotStore.Interrupted interrupted) {
+                    denied = R.string.local_wallpaper_interrupted;
+                } catch (IOException | RuntimeException unavailable) {
+                    // No filename, URI, note, or decoded image content in diagnostics.
+                }
+                T result = value;
+                int status = denied;
+                runOnUiThread(() -> {
+                    if (!owns() || work != ticket) return;
+                    finishWork(ticket);
+                    if (result != null && (resumed || ticket.writing())) {
+                        // An already acknowledged write is a receipt, not a pending effect to retry.
+                        message = 0;
+                        success.accept(result);
+                    } else if (status == R.string.local_wallpaper_stale && resumed) {
+                        reload(status);
+                    } else {
+                        message = result == null ? status : R.string.local_wallpaper_interrupted;
+                        render();
+                    }
+                });
+            });
+        } catch (RuntimeException unavailable) {
+            finishWork(ticket);
+            message = failure;
+            render();
+        }
+    }
+
+    private void finishWork(Ticket ticket) {
+        ticket.unwatch();
+        work = null;
+        closeConfirmation(ticket.confirmation);
+    }
+
+    /** Set the private flag before creating any preview surface. */
+    private static void secure(AlertDialog dialog) {
+        if (dialog.getWindow() == null) throw new IllegalStateException();
+        dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        if ((dialog.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0) {
+            throw new IllegalStateException();
+        }
+    }
+}

@@ -1,0 +1,269 @@
+package org.mimikko.launcher.planner;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.function.Consumer;
+
+public final class ScheduleFormProbe {
+    private static int assertions;
+    private static void check(boolean ok, String message) {
+        assertions++;
+        if (!ok) throw new AssertionError(message);
+    }
+
+$RESOURCES
+
+    static class android {
+        static class text {
+            static class format {
+                static class DateFormat {
+                    static boolean is24HourFormat(Activity owner) { return true; }
+                }
+            }
+        }
+    }
+
+    static class Activity {
+        boolean destroyed, finishing;
+        boolean isDestroyed() { return destroyed; }
+        boolean isFinishing() { return finishing; }
+        String getString(int id, Object... values) { return id + ":" + java.util.Arrays.toString(values); }
+    }
+    static class View {
+        static final int GONE = 8, VISIBLE = 0;
+        boolean enabled = true;
+        int visibility = VISIBLE;
+        void setEnabled(boolean value) { enabled = value; }
+        void setVisibility(int value) { visibility = value; }
+    }
+    static class TextView extends View {
+        Object text;
+        void setText(int id) { text = id; }
+        void setText(String value) { text = value; }
+    }
+    static class Button extends TextView { }
+    static class RadioButton extends Button {
+        boolean selected;
+        void setChecked(boolean value) { selected = value; }
+    }
+    static class EditText extends TextView {
+        String label = "";
+        String getText() { return label; }
+        void setError(String value) { text = value; }
+        void requestFocus() { }
+    }
+    static class WeekStrip extends View {
+        final View day = new View();
+        int mask = Recurrence.EVERY_DAY;
+        int committed() { return mask; }
+        int getChildCount() { return 1; }
+        View getChildAt(int index) { return day; }
+    }
+    static class WindowManager { static class LayoutParams { static final int FLAG_SECURE = 1; } }
+    static class Window {
+        boolean verified;
+        void addFlags(int flags) { verified = flags == WindowManager.LayoutParams.FLAG_SECURE; }
+    }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+        final Button accept = new Button(), cancel = new Button();
+        final Window window = new Window();
+        boolean showing, cancelable = true;
+        Consumer<AlertDialog> closed;
+        Button getButton(int id) { return id == BUTTON_POSITIVE ? accept : cancel; }
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+        void setOnDismissListener(Consumer<AlertDialog> onDismiss) { closed = onDismiss; }
+        void setCancelable(boolean value) { cancelable = value; }
+        void show() {
+            check(window.verified, "picker window not private");
+            showing = true;
+        }
+        void dismiss() { showing = false; if (closed != null) closed.accept(this); }
+    }
+    interface TimeSelection { void picked(View owner, int hour, int minute); }
+    static class TimePickerDialog extends AlertDialog {
+        final TimeSelection callback;
+        TimePickerDialog(Activity owner, TimeSelection callback, int h, int m, boolean format24) {
+            this.callback = callback;
+        }
+        void approve(int h, int m) { callback.picked(null, h, m); dismiss(); }
+    }
+    interface DateSelection { void picked(View owner, int y, int m, int day); }
+    static class DatePickerDialog extends AlertDialog {
+        final DateSelection callback;
+        DatePickerDialog(Activity owner, DateSelection callback, int y, int m, int d) {
+            this.callback = callback;
+        }
+        void approve(LocalDate d) { callback.picked(null, d.getYear(), d.getMonthValue() - 1, d.getDayOfMonth()); dismiss(); }
+    }
+    static class Looper { static Looper getMainLooper() { return new Looper(); } }
+    static class Handler {
+        static final ArrayDeque<Runnable> MAIN = new ArrayDeque<>();
+        Handler(Looper looper) { }
+        void post(Runnable result) { MAIN.add(result); }
+    }
+    static class Planner { static class StaleEdit extends IllegalStateException { } }
+    static class AlarmToneGrants { static class Unavailable extends RuntimeException { } }
+    static class AlarmToneEditor {
+        AlarmTone chosen = AlarmTone.restore(-1, null, "test.package");
+        String grant;
+        boolean pending;
+        AlarmTone current() { return chosen; }
+        String incomingGrant() { return grant; }
+        boolean waiting() { return pending; }
+        boolean motor = true;
+        boolean hasMotor() { return motor; }
+        int label(AlarmTone.Mode mode) { return mode.code; }
+    }
+    interface Commit { void write(ScheduleDraft.Submit submitted, AlarmTone tone, String grant); }
+
+    static class Form extends AlertDialog {
+        enum Result { SAVED, STALE, ZONE_CHANGED, TONE_UNAVAILABLE, UNCONFIRMED }
+        final Activity owner = new Activity();
+        final ScheduleDraft draft = new ScheduleDraft(Roster.Template.CUSTOM, "", ZonedDateTime.now(), Recurrence.EVERY_DAY);
+        final EditText title = new EditText();
+        final Button time = new Button(), date = new Button(), tone = new Button();
+        final AlarmToneEditor toneEditor = new AlarmToneEditor();
+        final RadioButton vibration = new RadioButton(), once = new RadioButton(), recurring = new RadioButton();
+        final WeekStrip week = new WeekStrip();
+        final TextView error = new TextView();
+        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        final java.util.concurrent.Executor STORAGE = queue::add;
+        AlertDialog picker;
+        boolean saving, terminal, saveConfirmed;
+        int writes;
+        Result rejected;
+        ScheduleDraft.Submit stored;
+        AlarmTone storedTone;
+        String storedGrant;
+        final Commit commit = (selected, choice, grant) -> {
+            writes++;
+            if (rejected == Result.STALE) throw new Planner.StaleEdit();
+            if (rejected == Result.UNCONFIRMED) throw new IllegalStateException("unknown");
+            if (rejected == Result.TONE_UNAVAILABLE) throw new AlarmToneGrants.Unavailable();
+            storedTone = choice;
+            storedGrant = grant;
+            stored = selected;
+        };
+        Form() { showing = true; }
+        void drain() {
+            while (!queue.isEmpty()) queue.remove().run();
+            while (!Handler.MAIN.isEmpty()) Handler.MAIN.remove().run();
+        }
+
+$HANDLERS
+    }
+
+    public static void main(String[] args) {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Form signal = new Form();
+        signal.toneEditor.motor = false;
+        signal.refresh();
+        check(!signal.vibration.enabled, "unavailable motor offered");
+        signal.toneEditor.motor = true;
+        signal.toneEditor.chosen = AlarmTone.restore(3, null, "test.package");
+        signal.refresh();
+        check(signal.vibration.visibility == View.GONE && signal.vibration.selected,
+                "vibrate mode did not hide and force the switch");
+        signal.toneEditor.chosen = AlarmTone.restore(1, null, "test.package").withVibration(true);
+        signal.refresh();
+        check(signal.vibration.visibility == View.VISIBLE && signal.vibration.enabled
+                && signal.vibration.selected, "system mode did not restore vibration switch");
+        signal.title.label = "Reminder";
+        signal.save();
+        check(!signal.vibration.enabled, "switch remained enabled during save");
+        signal.drain();
+        check(signal.writes == 1 && signal.storedTone.vibrate, "vibration not saved");
+
+        Form once = new Form();
+        once.refresh();
+        check(once.date.visibility == View.GONE && once.week.visibility == View.VISIBLE,
+                "custom default repeat rendered wrong fields");
+        once.draft.repeat(false);
+        once.refresh();
+        check(once.date.visibility == View.VISIBLE && once.week.visibility == View.GONE,
+                "single date did not replace repeat controls");
+        LocalDate start = once.draft.date();
+        once.title.label = " Meeting ";
+        once.datePicker();
+        once.picker.dismiss();
+        check(once.draft.date().equals(start) && once.writes == 0, "cancelling picker changed draft or journal");
+        once.datePicker();
+        ((DatePickerDialog) once.picker).approve(start.plusDays(2));
+        once.timePicker();
+        ((TimePickerDialog) once.picker).approve(14, 10);
+        check(once.draft.date().equals(start.plusDays(2)) && once.draft.time().equals(LocalTime.of(14,10))
+                && once.writes == 0 && once.stored == null && once.queue.isEmpty(),
+                "picker confirmation caused a commit");
+        once.save();
+        once.save();
+        check(once.queue.size() == 1 && !once.cancelable && once.writes == 0, "Save not single, explicit or pending");
+        once.drain();
+        check(!once.showing && once.writes == 1 && once.stored.weekdays == 0
+                && "Meeting".equals(once.stored.label), "single form did not commit once and return");
+        check(once.saveConfirmed, "committed editor close did not carry a positive receipt");
+        Form canceled = new Form();
+        canceled.dismiss();
+        check(!canceled.saveConfirmed && canceled.writes == 0, "plain editor dismiss became a success");
+
+        Form weekly = new Form();
+        weekly.title.label = "Weekly";
+        weekly.week.mask = 0;
+        weekly.save();
+        check(weekly.queue.isEmpty() && weekly.error.text.equals(R.string.roster_need_day),
+                "empty weekday choice was accepted");
+        weekly.week.mask = Recurrence.WORK_DAYS;
+        weekly.save();
+        TimeZone.setDefault(TimeZone.getTimeZone("GMT+02:00"));
+        weekly.drain();
+        check(weekly.showing && weekly.accept.enabled && weekly.writes == 0
+                && weekly.error.text.equals(R.string.schedule_form_zone_changed),
+                "time zone change ran a stale commit instead of reopening the draft controls");
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        weekly.save();
+        weekly.drain();
+        check(weekly.writes == 1 && weekly.stored.weekdays == Recurrence.WORK_DAYS,
+                "weekly choice not written exactly once");
+
+        for (Form.Result reason : new Form.Result[]{Form.Result.STALE, Form.Result.UNCONFIRMED}) {
+            Form error = new Form();
+            error.title.label = "Check";
+            error.rejected = reason;
+            error.save();
+            error.drain();
+            error.save();
+            check(error.showing && error.terminal && !error.saveConfirmed && error.cancel.enabled
+                    && error.queue.isEmpty() && error.writes == 1,
+                    "failed or unconfirmed commit could be retried against old form");
+        }
+        Form audio = new Form();
+        String document = "content://media.documents/document/audio%3A7";
+        audio.title.label = "Audio";
+        audio.toneEditor.pending = true;
+        audio.save();
+        check(audio.queue.isEmpty() && audio.writes == 0, "pending picker cannot save");
+        audio.toneEditor.pending = false;
+        audio.toneEditor.chosen = AlarmTone.custom(document, "test.package");
+        audio.toneEditor.grant = document;
+        audio.rejected = Form.Result.TONE_UNAVAILABLE;
+        audio.save();
+        audio.drain();
+        check(audio.showing && audio.accept.enabled && audio.storedTone == null
+                && audio.error.text.equals(R.string.schedule_tone_unavailable), "grant failure must preserve the form");
+        audio.rejected = null;
+        audio.save();
+        audio.toneEditor.chosen = AlarmTone.restore(1, null, "test.package");
+        audio.toneEditor.grant = null;
+        audio.drain();
+        check(audio.storedTone.mode == AlarmTone.Mode.CUSTOM && document.equals(audio.storedGrant),
+                "worker did not receive the exact signal and grant snapshot from Save");
+        System.out.println("Schedule editor: " + assertions + " host controls passed");
+    }
+}

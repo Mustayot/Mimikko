@@ -4,6 +4,9 @@
     <string name="roster_empty">暂无任务</string>
     <string name="roster_calendar">日历</string>
     <string name="roster_today">今天</string>
+    <string name="roster_calendar_back_to_list">返回列表</string>
+    <string name="roster_calendar_month_pattern">uuuu,MM月</string>
+    <string name="roster_calendar_today_date">%1$s。返回今天。</string>
     <string name="roster_new">新建任务</string>
     <string name="roster_disabled">已禁用</string>
     <string name="roster_toggle">%1$s 的提醒</string>
@@ -52,4 +55,7 @@
         <item>生日</item>
     </string-array>
     <string name="roster_marked_day">%1$s，有日程</string>
+    <string name="roster_delete_task">删除任务 %1$s</string>
+    <string name="roster_show_actions">显示任务操作</string>
+    <string name="roster_hide_actions">隐藏任务操作</string>
 </resources>

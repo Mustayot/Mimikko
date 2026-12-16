@@ -1,0 +1,97 @@
+package org.mimikko.launcher.planner;
+
+import android.content.Context;
+import android.content.Intent;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.List;
+
+final class NotebookBackupFilesProbe {
+    private static int assertions;
+
+    private static void check(boolean pass) {
+        if (!pass) throw new AssertionError("private-file control " + (assertions + 1));
+        assertions++;
+    }
+
+    private interface Action { void run() throws Exception; }
+
+    private static void refuse(Action action) throws Exception {
+        try { action.run(); }
+        catch (IOException | IllegalArgumentException expected) { assertions++; return; }
+        throw new AssertionError("Expected private-file refusal " + (assertions + 1));
+    }
+
+    private static byte[] memo(String title) throws IOException {
+        return new NotebookArchive(Arrays.asList(NotebookArchive.Entry.memo(
+                Notebook.MEMOS, title, NoteDocument.plain(title).encode()))).encode();
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path files = Files.createDirectory(Paths.get(args[0]).resolve("files"));
+        Path cache = Files.createDirectory(Paths.get(args[0]).resolve("cache"));
+        byte[] firstBytes = memo("Synthetic first");
+        byte[] secondBytes = memo("Synthetic second");
+        NotebookBackupFiles shelf = new NotebookBackupFiles(files.toFile());
+        check(shelf.list().isEmpty());
+        refuse(() -> shelf.save(new byte[] {0}));
+        check(shelf.list().isEmpty());
+        NotebookBackupFiles.Saved first = shelf.save(firstBytes);
+        NotebookBackupFiles.Saved second = shelf.save(secondBytes);
+        check(!first.id.equals(second.id) && shelf.list().size() == 2);
+        check(Arrays.equals(firstBytes, shelf.read(first).encode()));
+        check(Arrays.equals(secondBytes, shelf.read(second).encode()));
+
+        // A cold screen can recover the exact saved records, never an unfinished slot.
+        Files.createDirectory(files.resolve("notes-backups").resolve("note-incomplete"));
+        NotebookBackupFiles reopened = new NotebookBackupFiles(files.toFile());
+        List<NotebookBackupFiles.Saved> current = reopened.list();
+        check(current.size() == 2 && current.stream().anyMatch(entry -> entry.id.equals(first.id)));
+
+        // Stage only a separate app-cache copy; the managed source is never the chooser file.
+        Path share = reopened.stage(first, cache.toFile(), 1720000000000L).toPath();
+        check(share.startsWith(cache.resolve("backup-share")) && !share.startsWith(files)
+                && share.getFileName().toString().equals("Notes.mnb"));
+        check(Arrays.equals(firstBytes, Files.readAllBytes(share)));
+        Path stagedSecond = reopened.stage(second, cache.toFile(), 1720000000000L).toPath();
+        check(!share.equals(stagedSecond) && Arrays.equals(secondBytes, Files.readAllBytes(stagedSecond)));
+        check(Arrays.equals(firstBytes, Files.readAllBytes(share)));
+
+        Context context = new Context(cache.toFile());
+        Intent choice = NotebookBackupHandoff.chooser(context, share.toFile());
+        check(Intent.ACTION_CHOOSER.equals(choice.action) && Intent.ACTION_SEND.equals(choice.target.action));
+        check(choice.flags == Intent.FLAG_GRANT_READ_URI_PERMISSION
+                && choice.target.flags == Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        check("application/octet-stream".equals(choice.target.mime)
+                && "org.mimikko.synthetic.backup_share".equals(choice.target.stream.authority)
+                && share.toFile().equals(choice.target.stream.file)
+                && choice.clip.uri == choice.target.stream && choice.target.clip.uri == choice.target.stream);
+        refuse(() -> NotebookBackupHandoff.chooser(context,
+                files.resolve("notes-backups").resolve(first.id).resolve("Notes.mnb").toFile()));
+        Path otherShare = Files.createDirectory(cache.resolve("backup-share").resolve("share-113"));
+        Files.write(otherShare.resolve("Notes.mnb"), firstBytes);
+        refuse(() -> NotebookBackupHandoff.chooser(context, otherShare.resolve("Notes.mnb").toFile()));
+
+        // Only the named managed slot may be removed; an already deleted receipt is rejected.
+        reopened.delete(first);
+        refuse(() -> reopened.delete(first));
+        refuse(() -> reopened.read(first));
+        refuse(() -> reopened.stage(first, cache.toFile(), 1720000000000L));
+        check(Arrays.equals(secondBytes, reopened.read(second).encode()) && reopened.list().size() == 1);
+        check(Arrays.equals(firstBytes, Files.readAllBytes(share))); // Recipient copy not revoked early.
+
+        reopened.stage(second, cache.toFile(), 1720100000000L);
+        check(!Files.exists(share) && !Files.exists(stagedSecond)
+                && Files.exists(otherShare.resolve("Notes.mnb"))
+                && Arrays.equals(secondBytes, reopened.read(second).encode()));
+
+        // The bounded shelf refuses a new write, never evicts an existing managed copy.
+        for (int i = 1; i < 16; i++) reopened.save(memo("Synthetic spare " + i));
+        refuse(() -> reopened.save(memo("Beyond shelf limit")));
+        check(reopened.list().size() == 16 && Arrays.equals(secondBytes, reopened.read(second).encode()));
+        System.out.println("Notes private atomic shelf and isolation: " + assertions + " host controls passed");
+    }
+}

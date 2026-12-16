@@ -31,10 +31,30 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         self.assertEqual(dict(actual), expected)
 
         local = dict(re.findall(r'local\(catalog, "([A-Za-z0-9_]+)", Local\.([A-Z_]+)\);', source))
-        self.assertEqual(local, {"schedule": "TASKS", "shouer_settings": "DESKTOP_SETTINGS"})
+        self.assertEqual(local, {
+            "wallpaper": "WALLPAPER",
+            "schedule": "TASKS",
+            "eyeshield": "EYE_COMFORT",
+            "shouer_settings": "DESKTOP_SETTINGS",
+            "my_servant": "MY_ASSISTANT",
+        })
+        admitted = set(expected) | set(local)
+        source_order = [row.get(ATTR + "ta") for row in rows if row.get(ATTR + "ta") in admitted]
+        picker_order = re.findall(r'(?:local|app)\(catalog, "([A-Za-z0-9_]+)"', source)
+        self.assertEqual(picker_order, source_order)
         original_local = {row.get(ATTR + "ta"): row.get(ATTR + "td") for row in rows}
+        wallpaper = next(row for row in rows if row.get(ATTR + "ta") == "wallpaper")
+        self.assertEqual(original_local["wallpaper"], r"\@Router=/wallpaper/main")
+        self.assertEqual(wallpaper.get(ATTR + "tf"), "1")
+        self.assertIsNone(wallpaper.get(ATTR + "te"))
         self.assertTrue(original_local["schedule"].endswith("=/schedule/alltasks"))
         self.assertTrue(original_local["shouer_settings"].endswith("=/launcher_settings/main"))
+        self.assertTrue(original_local["eyeshield"].endswith("=/eys_shield/settings"))
+        assistant = next(row for row in rows if row.get(ATTR + "ta") == "my_servant")
+        self.assertTrue(original_local["my_servant"].endswith("=/servant/my"))
+        self.assertEqual(assistant.get(ATTR + "tf"), "1")
+        self.assertIsNone(assistant.get(ATTR + "te"))
+        self.assertTrue({"today_bangumi", "shouer_broadcast", "bangumi"}.isdisjoint(admitted))
 
     def test_stock_sequence_matches_recovery_source_order(self):
         archive = (SUB / "e.smali").read_text(encoding="utf-8")

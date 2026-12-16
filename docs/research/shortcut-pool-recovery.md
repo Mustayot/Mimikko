@@ -6,13 +6,69 @@ Provisional #12/#14 behavior from historical v19 (L3). Android and official 2.7.
 
 - [L3 shortcut/e](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L256-L282) loads an ordered private list of catalog IDs, using TextUtils.isEmpty to fall back to a 14-ID sequence for either absent or empty input. [Its reader](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L812-L895) resolves IDs in this sequence, not all installed applications. [Its catalog](../../archived/decoded/res/xml/y.xml) distinguishes app package aliases and named routes, and both one- and two-span items. This slice only instantiates verified unit-span entries.
 - [The capacity rule](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L118-L245) counts up to 16 occupied spans in four columns. [The edit container](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.smali#L486-L575) enters an editable mode separate from normal viewing. [Adapter mutations](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.smali#L402-L470) and [removal](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/a.smali#L1111-L1128) save the completed edit. The [drag callback](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer%24a.smali#L408-L453) saves only when reordering has changed data and returns to idle. The archived implementation persists IDs via [e.f](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.smali#L1095-L1160).
-- The candidate derives 54 one-span package-alias records and two local destinations: the maintained [all-tasks entry](../../app/src/main/java/org/mimikko/launcher/planner/PlannerActivity.java) and [Desktop tools](../../app/src/main/java/com/android/launcher3/DesktopTools.java) for the source schedule and launcher-settings route IDs. This does not claim M150's exact settings hierarchy. Original disabled routes do not become placeholders or external links. Installed titles and icons come from Android's visible launcher entries.
+- The candidate derives 54 one-span package-alias records and the supported local destinations below. This does not claim M150's exact settings hierarchy. Original disabled routes do not become placeholders or external links. Installed titles and icons come from Android's visible launcher entries.
 
 ## Maintained behavior and limits
 
-New projects the ordered catalog onto visible, enabled exact Android components. An original default alias resolves in the current profile only when it identifies one activity; no guess if ambiguous. The editor can explicitly choose an exact visible component and profile. Tapping Edit shortcuts or long-pressing a tile enters the editor. The available picker can add a slot or change its exact target. A visible slot also has a separate Replace action that can change its catalog ID in place, including at capacity; this preserves the recovered replacement rule in the unit-span subset, not the original drag chrome. The editor lays visible slots out in four columns. A long press previews direct reorder, and a released drag commits once. Select a tile to reach the existing accessible Up, Down, Replace and Remove actions. Completed operations save immediately, canceled pickers make no change, a choice labeled Add cannot replace a slot that became visible while the picker was open, and intentionally empty candidate preferences stay empty on reopen (a deliberate difference from the L3 fallback). The editor shows only a count for unavailable slots and lets the user explicitly release them, after confirmation; ordinary browsing/editing retains them, as does a confirmation if the slot has since returned. Temporarily unavailable choices keep their position but their titles and icons are not shown; every click rechecks its exact shown target and launchability. A missing, hidden, disabled, ambiguous or changed selection never opens some other app. No legacy preferences, APK data, vendor art, color values or original URLs were imported.
+New projects the ordered catalog onto visible, enabled exact Android components. An original default alias resolves in the current profile only when it identifies one activity; no guess if ambiguous. The editor can explicitly choose an exact visible component and profile. Tapping Edit shortcuts or long-pressing a tile enters the editor. The [inline pool](new-shortcut-draft-recovery.md) stages a slot addition or replacement. Back or OK applies the preview; Cancel discards it. A visible slot also has a separate Replace action that can change its catalog ID in place, including at capacity; this preserves the recovered replacement rule in the unit-span subset, not the original drag chrome. The editor lays visible slots out in four columns. A long press previews direct reorder, and a released drag commits once. Select a tile to reach the existing accessible Up, Down, Replace and Remove actions. Completed operations save immediately, canceled pickers make no change, a choice labeled Add cannot replace a slot that became visible while the picker was open, and intentionally empty candidate preferences stay empty on reopen (a deliberate difference from the L3 fallback). The editor shows only a count for unavailable slots and lets the user explicitly release them, after confirmation; ordinary browsing/editing retains them, as does a confirmation if the slot has since returned. Temporarily unavailable choices keep their position but their titles and icons are not shown; every click rechecks its exact shown target and launchability. A missing, hidden, disabled, ambiguous or changed selection never opens some other app. No legacy preferences, APK data, vendor art, color values or original URLs were imported.
 
 Touch ownership and short-motion qualification stay under #39; New app tiles use #67's measured timing, label and accessible-name rules. The editor restores the L3 logical four-direction reorder for supported single-span tiles, not the original full pool chrome. [Drag and persistence checks](#direct-drag-in-edit-mode) qualify this separately. No multi-span news/banner, original animations for edit modes, original gallery or licensed skin is claimed. Compare actual devices with unavailable/reappearing apps, multiple profiles, Back, repeated save/launch, font scale, and cancellation before accepting official fidelity.
+
+## Original local tools in New
+
+The local catalog follows the [archived XML order](../../archived/decoded/res/xml/y.xml)
+among supported entries, separate from the original preset/default sequence
+in [shortcut/e](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java).
+[Wallpaper](wallpaper-local-slots.md#home-shortcuts) is the first supported
+one-cell default, before Schedule. Saved choices still take precedence.
+Eye Comfort (`eyeshield`) is a one-cell selectable option, not a new
+default. It opens the existing private Eye Comfort activity panel, the
+local destination of `/eys_shield/settings`. Schedule (`schedule`) keeps
+its stored ID and original default slot; `/schedule/alltasks` reaches the
+existing Duty Roster, not the Planner start screen. Desktop Settings
+(`shouer_settings`) keeps its separate root and original picker position.
+My Assistant (`my_servant`) follows Desktop Settings in the original picker.
+The unit-span `/servant/my` item is **not** one of the fourteen defaults.
+It opens the same offline My Assistant → M123 settings as P9, not guest
+Mine or a second settings/playback implementation. No unavailable remote
+shortcuts, wide tiles, provider, wardrobe or account behavior is added.
+
+Pick Eye Comfort from **New → Edit shortcuts → Add** and confirm, or
+Cancel to keep the old menu unchanged. The tile can move or be removed
+under the existing edit rules. A successful launch closes the New menu,
+then ordinary Back from the tool returns to Home; reopening shows the
+same configured order. A missing or stale tile action keeps the current
+menu and reports unavailable without a fallback. These actions share
+the actual settings, palette and roster state, not a copy in the menu.
+
+For **My Assistant**, the user can Add, Cancel, reorder or remove the
+existing local shortcut identity. A click from the current New window
+closes New and waits for the same Workspace page to regain focus. The
+handoff rechecks the pinned identity, native desktop readiness and page
+ownership before using the existing dialog. An obsolete request is
+withdrawn on pause/rebind or owner replacement. Back from settings
+returns to its Assistant dialog, then Back returns to Home. Reopening
+New preserves the saved order. As on P9, the ordinary dialog offers no
+provider or wardrobe destinations.
+
+**Evidence:** `test_shortcut_presets_catalog.py`, the existing New draft
+and native Back probes, and
+`python3 -B tests/analysis/run-shortcut-local-tools-probe.py` exercise
+source order, real stored pool choices and actual launcher/UI dispatch
+and focus-handoff methods with host doubles. They cover rapid
+replacement, a foreign window, a changed page or selection, pause or
+rebind, and unavailable presentation. M123 itself is unchanged. Installed Android, settings/tint persistence
+through this route, and paired official parity remain **NOT_RUN**.
+Use a disposable profile to confirm Add/Cancel, cold order, Eye Comfort
+Back and default Schedule routing.
+
+Separately, the original Overview guides [J/K](../../archived/decoded/smali_classes3/def/azo.smali)
+require a current [OVERVIEW task](../../reference/source/com/mimikko/mimikkoui/task/TaskType.java),
+not merely a first Add or first Set as Home. The
+[task manager](../../reference/source/com/mimikko/mimikkoui/task/b.java)
+checks its exact next step and absence of an existing mask; ordinary Home
+does not automatically admit this task. This P6 work adds no tutorial or
+trigger to those native Overview actions.
 
 ## Direct drag in edit mode
 

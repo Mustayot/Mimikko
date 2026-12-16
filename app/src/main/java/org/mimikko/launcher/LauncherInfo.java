@@ -67,13 +67,50 @@ final class LauncherInfo {
         }
     }
 
+    // An in-flight editor has no authority over a newer snapshot. Preserve raw padding too.
+    String revision() {
+        return career.name() + '/' + date + '/' + storedName;
+    }
+
+    static final int MAX_DRAFT_NAME = 256;
+
+    Draft restoreDraft(String revision, String editing, int role, long day, int currentYear) {
+        GuidePresenter.Career[] careers = GuidePresenter.Career.values();
+        if (!revision().equals(revision) || editing == null || editing.length() > MAX_DRAFT_NAME
+                || role < 0 || role >= careers.length || day < LocalDate.of(1900, 1, 1).toEpochDay()
+                || day > LocalDate.of(currentYear, 12, 31).toEpochDay()) return null;
+        // An empty unfinished field is valid in a draft, but never valid for a save.
+        return new Draft(editing, careers[role], LocalDate.ofEpochDay(day));
+    }
+
+    static final class Draft {
+        final String name;
+        final GuidePresenter.Career career;
+        final LocalDate date;
+
+        private Draft(String name, GuidePresenter.Career career, LocalDate date) {
+            this.name = name;
+            this.career = career;
+            this.date = date;
+        }
+    }
+
     boolean changed(String input, GuidePresenter.Career role, LocalDate day) {
         return !name.equals(input.trim()) || role != career || !day.equals(date);
     }
 
-    // Run on the panel's serial worker, never on the UI thread. This path does not set
-    // initialization, package readiness, the independent local display name or a nickname.
+    // Editors opened through P9, settings and the companion can have different workers.
+    // Serialize the compare/write/rollback sequence, without locking the UI reader.
+    private static final Object EDITS = new Object();
+
     Result save(SharedPreferences prefs, String input, GuidePresenter.Career role,
+            LocalDate day, int currentYear) {
+        synchronized (EDITS) {
+            return update(prefs, input, role, day, currentYear);
+        }
+    }
+
+    private Result update(SharedPreferences prefs, String input, GuidePresenter.Career role,
             LocalDate day, int currentYear) {
         if (!valid(input, day, currentYear)) return Result.INVALID;
         if (!changed(input, role, day)) return Result.UNCHANGED;

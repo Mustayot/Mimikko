@@ -1,0 +1,165 @@
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+
+final class DrawerBatchModesProbe {
+    record ComponentKey(String component, String profile) {}
+    record AppInfo(ComponentKey key) {
+        ComponentKey toComponentKey() { return key; }
+    }
+    static final class CellLayout {}
+    static final class Workspace {
+        final CellLayout page = new CellLayout();
+        Set<ComponentKey> pins = Set.of();
+        CellLayout getScreenWithId(long id) { return id == 7 ? page : null; }
+        Set<ComponentKey> pinnedDrawerTargets() { return pins; }
+    }
+    static final class Home {
+        final Workspace workspace = new Workspace();
+        long current = 7;
+        long drawerBatchScreen() { return current; }
+        Workspace getWorkspace() { return workspace; }
+    }
+    static final class Button {
+        boolean shown = true;
+        int focusRequests;
+        boolean isShown() { return shown; }
+        boolean requestFocus() { focusRequests++; return true; }
+    }
+    static final class Header {
+        final Button action = new Button(), folder = new Button();
+        final Runnable cancelSelection;
+        boolean selecting, folderSelecting, visible = true, touchMode;
+        Header(Runnable cancel) { cancelSelection = cancel; }
+        void enter(int capacity, boolean makeFolder) {
+            selecting = true;
+            folderSelecting = makeFolder;
+        }
+        void leave() { selecting = false; }
+        void showRemaining(int count, boolean ready) {}
+        boolean canReturnFocus() { return visible && !touchMode; }
+        $CANCEL
+    }
+
+    static final class Gravity {
+        static final int END = 1, BOTTOM = 2;
+    }
+    static final class FrameLayout {
+        static final class LayoutParams {
+            final int width, height;
+            int marginEnd, bottomMargin;
+            LayoutParams(int width, int height, int gravity) {
+                this.width = width;
+                this.height = height;
+            }
+            int getMarginEnd() { return marginEnd; }
+            void setMarginEnd(int margin) { marginEnd = margin; }
+        }
+    }
+    static final class Field {
+        final FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(120, 44, 0);
+        Object getLayoutParams() { return params; }
+    }
+    static int dp(Object view, int amount) { return amount; }
+
+    static void layout(boolean originalArt, int expectedStart, int expectedEnd) {
+        Field field = new Field();
+        field.params.marginEnd = 8;
+        Object header = new Object();
+        $LAYOUT
+        check(actionParams.getMarginEnd() == expectedStart && folderParams.getMarginEnd() == 8
+                && fieldParams.getMarginEnd() == expectedEnd, "Add precedes Folder at logical end");
+        check(actionParams.height == 48 && folderParams.height == 48, "Keep 48dp hit targets");
+    }
+
+    final Home home = new Home();
+    final Map<String, AppInfo> visible = new LinkedHashMap<>();
+    final Map<AppInfo, String> entryKeys = new IdentityHashMap<>();
+    final Supplier<Map<String, AppInfo>> liveApps = () -> visible;
+    final Header header = new Header(this::dismiss);
+    DrawerBatchSelection selection;
+    long screen;
+    CellLayout page;
+    int vacant = 1;
+    List<Integer> cells(CellLayout ignored) { return vacant == 1 ? List.of(0) : List.of(); }
+    void unavailable() { }
+    void refreshRows() { }
+
+$BATCH
+
+    static void check(boolean correct, String label) {
+        if (!correct) throw new AssertionError(label);
+    }
+
+    public static void main(String[] args) throws Exception {
+        var app = new DrawerBatchModesProbe();
+        var personal = new AppInfo(new ComponentKey("example/.Activity", "personal"));
+        var work = new AppInfo(new ComponentKey("example/.Activity", "work"));
+        var other = new AppInfo(new ComponentKey("example/.Other", "personal"));
+        app.visible.put("profile1/Activity", personal);
+        app.visible.put("profile2/Activity", work);
+        app.visible.put("profile1/Other", other);
+        app.home.workspace.pins = Set.of(personal.key());
+
+        app.open(false);
+        check(app.active() && !app.selectable(personal) && app.selectable(work)
+                && app.selectable(other), "Already-pinned exact owner is not selectable");
+        app.toggle(personal);
+        app.toggle(work);
+        app.toggle(other);
+        check(app.selection.ordered().equals(List.of("profile2/Activity")),
+                "Add apps admits one eligible app into the sole vacant cell");
+        app.dismiss();
+        check(!app.active(), "Cancel tears down session");
+
+        app.open(true);
+        check(app.active() && app.selection.remaining() == 2, "Eligible folder count");
+        app.toggle(other);
+        app.toggle(personal);
+        app.toggle(work);
+        check(app.selection.ordered().equals(List.of("profile1/Other", "profile2/Activity")),
+                "One folder cell admits both eligible children, retaining tap order");
+        Header.class.getDeclaredMethod("cancelFromUser").invoke(app.header);
+        check(!app.active() && app.header.folder.focusRequests == 1
+                && app.header.action.focusRequests == 0, "Folder cancel restores folder entry focus");
+        app.open(false);
+        Header.class.getDeclaredMethod("cancelFromUser").invoke(app.header);
+        check(!app.active() && app.header.action.focusRequests == 1,
+                "Add cancel restores add entry focus");
+        app.open(true);
+        app.header.touchMode = true;
+        Header.class.getDeclaredMethod("cancelFromUser").invoke(app.header);
+        check(app.header.folder.focusRequests == 1, "Touch cancel does not force focus");
+        app.header.touchMode = false;
+        app.open(false);
+        app.header.visible = false;
+        Header.class.getDeclaredMethod("cancelFromUser").invoke(app.header);
+        check(app.header.action.focusRequests == 1, "Hidden or detached header cannot request focus");
+
+        app.header.visible = true;
+        app.open(false);
+        app.home.current = 8;
+        app.toggle(personal);
+        check(!app.active(), "Lost page ownership cancels selection");
+        app.home.current = 7;
+
+        app.home.workspace.pins = Set.of(personal.key(), work.key(), other.key());
+        app.open(false);
+        check(!app.active(), "No eligible apps must not enter selection");
+        app.home.workspace.pins = Set.of();
+        app.vacant = 0;
+        app.open(true);
+        check(!app.active(), "No vacant folder cell must not enter selection");
+        app.vacant = 1;
+        app.home.current = -1;
+        app.open(false);
+        check(!app.active(), "Nonordinary destination must not enter selection");
+        layout(true, 56, 104);
+        layout(false, 80, 152);
+        System.out.println("Drawer batch modes: exact eligibility, capacity, cancel and focus passed");
+    }
+}

@@ -1,0 +1,117 @@
+# M218: choosing the signal for a schedule alert
+
+The local #14 Planner and Duty Roster already share the M220/M221 editor
+and the generation-owned M222 due reminder screen. This work does not
+change when Android schedules or delivers a notification.
+
+## Recovered source boundary
+
+- [L3 RingType](../../reference/source/com/mimikko/mimikkoui/schedule_library/enums/RingType.java)
+  defines companion, default, custom and vibrate in that order (0–3).
+  [ScheduleEditActivity](../../reference/source/com/mimikko/schedule/activity/ScheduleEditActivity.java)
+  `axa` opens its sound choices, `c(Dialog)` separates Choose for custom
+  audio from OK for the other choices, and `onActivityResult` binds the first
+  returned item only to its own audio-picker request. The original uses
+  broad storage permission and a path string. Those are not suitable
+  mechanisms for the maintained Android target.
+- [AudioPickActivity](../../reference/source/com/mimikko/schedule/utils/audiopicker/AudioPickActivity.java)
+  starts with a canceled result, supports a single selection for this
+  caller, rejects an empty confirmation, and returns the selected record
+  after OK. The native system document picker is the maintained substitute
+  for enumerating the original music library. It is not the original
+  library layout or permission dialog.
+- [L3 playback dispatch](../../archived/decoded/smali_classes3/def/bkr.smali)
+  distinguishes no sound for vibrate, companion voice, and default/custom
+  alarm audio. [AlarmScreenActivity](../../reference/source/com/mimikko/schedule/activity/AlarmScreenActivity.java)
+  starts a signal on the due screen and stops it on exit. The independent
+  notification channel, lock-screen behavior and companion assets remain
+  outside this batch.
+
+## Candidate journey
+
+**PROVISIONAL #14/#33.** Planner and Duty Roster share the sound row in
+their M220/M221 form. The four original modes stay in source order.
+Companion voice remains unavailable. Vibrate only requires a device motor. **No
+additional sound** preserves the existing notification behavior. The
+ordinary accessible dialog is not the original wheel.
+
+Default alarm sound stages Android's configured alarm tone. **Local
+music** opens a single system audio document picker with a local-only
+request; its provider owns the actual document surface. Only a
+single consistent explicit external content URI with a read and
+persistable grant can stage. [L3 request 768](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/ScheduleEditActivity.smali)
+returns to SERVANT on cancel only when the previous custom path is
+empty. The candidate displays that as unavailable assistant voice;
+there is no substitute playback or grant. A known prior custom source
+stays selected, even when merely staged. Unknown stored sources,
+malformed OK results, wrong request codes, and retired owners are
+not treated as a cancel with a known-empty path. Picking or canceling
+the document does not commit. An Activity recreation may abandon an in-flight
+picker result; it cannot move it to another draft.
+
+Save writes the time, recurrence and chosen mode in a single SQLite
+row for the exact generation. The v8 migration leaves old rows
+unchanged. A custom document read grant is acquired only on Save,
+and failure leaves the editor open. A private Planner-only ownership
+journal retires unused grants after replacement/deletion or a stopped
+process between acquisition and Save. Two tasks can share a source.
+The app stores the selected URI, which may contain a provider filename,
+but stores no separate filename, audio copy or write permission.
+
+An explicitly opened and focused M222 screen can use the selected
+foreground signal once, with a 30-second cap. The exact alert
+generation and current custom read grant are checked before loading;
+a stale, no-longer-focused or paused screen cannot begin a sound.
+Clear and Delay stop the screen signal. A lost source is unavailable,
+never replaced with another audio file. Only bounded work prepares
+audio and cancellation is cooperative. Android notification sound,
+posting, scheduling, and the existing exact-generation action
+transactions are unchanged. This is not background ringing, native
+lock-screen wake or companion voice.
+
+### Foreground vibration
+
+The L3 editor's `awQ` and `c(Dialog)` hide the separate switch and force
+it on for Vibrate only; other sound modes retain the choice. The original
+[utility](../../reference/source/com/mimikko/common/utils/i.java) `cw`
+uses a one-second pause followed by two seconds on. With the normal
+`VIBRATE` permission, the maintained screen uses ten such cycles instead
+of an unbounded repeat. One foreground owner cannot cancel a newer
+owner's waveform. Focus loss, pause, Clear or Delay stop both channels.
+The motor is independent of audio preparation or playback failure. Missing
+hardware disables new opt-ins, and a rejected start leaves actions usable.
+
+Version 9 adds `alert_vibrate` to the same generation-owned row; existing
+rows default to off, including custom sounds. Editing only that switch
+does not need a new picker grant. On a disposable Android profile, compare
+Vibrate only → Default → Local music, switch off and back on, Save, cold
+reopen and focus loss. Check both no-motor and motor-capable devices;
+the host controls only exercise dispatch, ownership and the waveform,
+not OS policy, physical vibration or exact 2.7.6 timing.
+
+## Evidence and next comparison
+
+The pinned [official 2.7.6 APK](classic-reference.md#reference-pins)
+matches SHA-256 `3f556a60d6298db063e6fab71b661fd58ae9f96e6a94be515ed6771a0ab64f1e`.
+Its classes2 DEX contains all four original route/type descriptors.
+AAPT2 identifies layouts `a6` (audio picker), `be` (schedule edit),
+`a3` (alarm screen) and `lu` (wheel) at the same IDs as L3. The
+official `yb`, `yd`, `zr` and `zz` strings match L3. The [L3 wheel
+initialization](../../archived/decoded/smali_classes3/def/bkr.smali#L43-L53)
+establishes the four Chinese labels. This is static evidence.
+
+The [ownership/result probes](../../tests/analysis/run-alarm-tone-probe.py),
+[SQLite controls](../../tests/ci/test_alarm_tone_storage.py), and existing
+[M221](../../tests/ci/test_schedule_form.py) and [M222](../../tests/ci/test_planner_alarm_journey.py)
+host regressions cover local round trip, cancel, stale/double results,
+Save snapshot, shared permissions and exact-generation foreground
+ownership. Scoped API 35 and AAPT2 checks are not an installed run.
+Android documents, audible playback, vibration, lock-screen and paired
+official behavior remain **NOT_RUN**.
+
+On a disposable offline device, choose a short synthetic audio document,
+Back once from the picker and once from the form, then choose and Save.
+Cold-reopen the task. When a current synthetic reminder becomes due,
+open M222 and verify that losing focus, Clear and Delay stop the added
+signal. Repeat for a shared/revoked source. Check the Android notice
+independently and do not use real personal audio.

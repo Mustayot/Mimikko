@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_hidden_profile">%1$s · profile %2$s</string>
+    <item type="id" name="desktop_clear_search" />
+    <string name="desktop_clear_search">Clear app search</string>
+    <item type="id" name="desktop_create_folder" />
+    <item type="id" name="desktop_folder_name" />
+    <bool name="desktop_drawer_art">false</bool>
+    <bool name="drawer_classic_pinyin_source">false</bool>
+    <item type="drawable" name="desktop_hidden_checked">@android:color/transparent</item>
+    <item type="drawable" name="desktop_hidden_unchecked">@android:color/transparent</item>
+    <item type="drawable" name="desktop_hidden_mode">@android:color/transparent</item>
+    <item type="drawable" name="desktop_hidden_add">@android:color/transparent</item>
+    <item type="drawable" name="desktop_batch_apps">@android:color/transparent</item>
+    <item type="drawable" name="desktop_batch_folder">@android:color/transparent</item>
+    <item type="drawable" name="desktop_batch_confirm">@android:color/transparent</item>
+    <item type="drawable" name="desktop_folder_mark">@android:color/transparent</item>
+    <item type="drawable" name="desktop_batch_mode">@android:color/transparent</item>
+    <string name="desktop_create_folder">New folder</string>
+    <string name="desktop_folder_default">Default folder</string>
+    <string name="desktop_folder_hint">Enter a folder name</string>
+    <string name="desktop_open_notes">Notes</string>
+</resources>

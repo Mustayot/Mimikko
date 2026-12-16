@@ -1,0 +1,192 @@
+package org.mimikko.launcher.companion;
+
+import org.junit.Test;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+import static org.junit.Assert.*;
+
+public final class ClassicRenderLoopTest {
+    private final ArrayDeque<Runnable> gl = new ArrayDeque<>();
+    private final ArrayDeque<Runnable> ui = new ArrayDeque<>();
+    private final ArrayDeque<Runnable> frames = new ArrayDeque<>();
+    private final List<String> trace = new ArrayList<>();
+    private final ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
+        @Override public void post(Runnable work) { gl.add(work); }
+        @Override public void nextFrame(Runnable work) { frames.add(work); }
+    }, ui::add);
+    private final ClassicPerformer.Presentation first = new ClassicPerformer.Presentation((source, visible) -> {});
+    private final ClassicPerformer.Presentation second = new ClassicPerformer.Presentation((source, visible) -> {});
+    private final Consumer<BooleanSupplier> error = current -> {
+        assertTrue(current.getAsBoolean());
+        trace.add("error");
+    };
+
+    private void start(ClassicPerformer.Presentation target, Scene scene) {
+        loop.start(target, scene, ignored -> {}, error);
+    }
+
+    private class Scene implements ClassicRenderLoop.Scene {
+        final String name;
+        Scene(String name) { this.name = name; }
+        @Override public void open() { trace.add(name + " open"); }
+        @Override public ClassicFrame draw() {
+            trace.add(name + " draw");
+            ClassicHitAreas areas = new ClassicHitAreas(Collections.singletonList(
+                    ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
+                            20, 20, new float[] {1, 2, 3, 4})));
+            return new ClassicFrame(areas, new float[] {
+                    .125f, 0, 0, 0, 0, -.125f, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 16, 16);
+        }
+        @Override public void idle() { trace.add(name + " idle"); }
+        @Override public void body(String key, int in, int out, long start) { trace.add(key); }
+        @Override public void lip(String key, long start) { trace.add(key); }
+        @Override public void close() { trace.add(name + " close"); }
+    }
+
+    private static void drain(ArrayDeque<Runnable> tasks) {
+        while (!tasks.isEmpty()) tasks.remove().run();
+    }
+
+    @Test public void inboundHomeOwnsOnlyContextAndRejectsRetiredCommands() {
+        start(first, new Scene("a"));
+        drain(gl);
+        loop.command(first, scene -> scene.lip("stale", 1));
+        start(second, new Scene("b"));
+        loop.stop(first);
+        loop.command(second, scene -> scene.body("valid", 0, 0, 7));
+        drain(gl);
+        frames.remove().run();
+        drain(ui);
+        assertFalse(first.acceptsTap(1, 2));
+        assertTrue(second.acceptsTap(1, 2));
+        loop.stop(second);
+        loop.stop(second);
+        drain(frames);
+        drain(gl);
+        assertFalse(second.acceptsTap(1, 2));
+        assertEquals(Arrays.asList("a open", "a draw", "a close", "b open",
+                "b draw", "valid", "b close"), trace);
+    }
+
+    @Test public void resizeRetiresEvenSameResumeAndDiscardsOldFailure() {
+        start(first, new Scene("a"));
+        drain(gl);
+        drain(ui);
+        assertTrue(first.acceptsTap(1, 2));
+        BooleanSupplier oldMedia = first.lease();
+        assertTrue(oldMedia.getAsBoolean());
+        loop.command(first, scene -> { throw new IllegalStateException(); });
+        drain(gl);
+        assertFalse(first.acceptsTap(1, 2)); // Failure is already known to GL, not yet delivered on UI.
+        assertFalse(oldMedia.getAsBoolean());
+        frames.remove().run();
+        start(first, new Scene("b"));
+        drain(ui);
+        assertFalse(first.acceptsTap(1, 2));
+        drain(gl);
+        drain(ui);
+        assertTrue(first.acceptsTap(1, 2));
+        assertEquals(Arrays.asList("a open", "a draw", "a close", "b open", "b draw"), trace);
+    }
+
+    @Test public void failedOpenClosesOnceWithoutDrawingOrRestoringStaleFrame() {
+        start(first, new Scene("a") {
+            @Override public void open() { throw new IllegalStateException(); }
+        });
+        drain(gl);
+        drain(ui);
+        drain(gl);
+        assertEquals(Arrays.asList("a close", "error"), trace);
+        assertFalse(first.acceptsTap(1, 2));
+        assertTrue(frames.isEmpty());
+    }
+
+    @Test public void cancelBeforeOpenDoesNotAllocate() {
+        start(first, new Scene("a"));
+        loop.stop(first);
+        drain(gl);
+        drain(ui);
+        assertTrue(trace.isEmpty());
+    }
+
+    @Test public void deferredHomeFailureCannotTearDownResizedWindowOnSameAttachment() {
+        ArrayDeque<Runnable> home = new ArrayDeque<>();
+        Consumer<BooleanSupplier> deferred =
+                ClassicWindowFailure.defer(home::add, () -> true, () -> trace.add("detach"));
+        loop.start(first, new Scene("old") {
+            @Override public void open() { throw new IllegalStateException(); }
+        }, ignored -> {}, deferred);
+        drain(gl);
+        drain(ui); // The old run was the current window when delivery was enqueued.
+        assertEquals(1, home.size());
+        start(first, new Scene("replacement"));
+        drain(home);
+        drain(gl);
+        drain(ui);
+        assertEquals(Arrays.asList("old close", "replacement open", "replacement draw"), trace);
+        assertTrue(first.acceptsTap(1, 2));
+    }
+
+    @Test public void deferredFailureOnlyReleasesLiveAttachmentAndCurrentRun() {
+        ArrayDeque<Runnable> home = new ArrayDeque<>();
+        boolean[] attached = {true};
+        Consumer<BooleanSupplier> deferred = ClassicWindowFailure.defer(home::add,
+                () -> attached[0], () -> trace.add("detach"));
+        loop.start(first, new Scene("a") {
+            @Override public ClassicFrame draw() { throw new IllegalStateException(); }
+        }, ignored -> {}, deferred);
+        drain(gl);
+        drain(ui);
+        attached[0] = false;
+        drain(home);
+        assertEquals(Arrays.asList("a open", "a close"), trace);
+        attached[0] = true;
+        loop.start(second, new Scene("b") {
+            @Override public ClassicFrame draw() { throw new IllegalStateException(); }
+        }, ignored -> {}, deferred);
+        drain(gl);
+        drain(ui);
+        drain(home);
+        assertEquals(Arrays.asList("a open", "a close", "b open", "b close", "detach"), trace);
+    }
+
+    @Test public void restoredTracksApplyBeforeFirstDrawAndExpireAtActualOpenTime() {
+        ClassicMotionState motion = new ClassicMotionState();
+        long[] now = {55};
+        motion.body("body", 11, 12, 23, 40);
+        motion.lip("lip", 25, 30);
+        loop.start(first, new Scene("a"), motion.restore(() -> now[0]), error);
+        drain(gl);
+        drain(ui);
+        assertEquals(Arrays.asList("a open", "body", "a draw"), trace);
+        motion.lip("new lip", 54, 30);
+        loop.start(first, new Scene("b") {
+            @Override public void lip(String key, long elapsedStart) {
+                assertEquals(54L, elapsedStart);
+                super.lip(key, elapsedStart);
+            }
+            @Override public void body(String key, int in, int out, long elapsedStart) {
+                assertEquals(23L, elapsedStart);
+                assertEquals(11, in);
+                assertEquals(12, out);
+                super.body(key, in, out, elapsedStart);
+            }
+        }, motion.restore(() -> now[0]), error);
+        drain(gl);
+        drain(ui);
+        assertEquals(Arrays.asList("a open", "body", "a draw", "a close",
+                "b open", "new lip", "body", "b draw"), trace);
+        motion.clear();
+        loop.start(first, new Scene("c"), motion.restore(() -> now[0]), error);
+        drain(gl);
+        assertEquals(Arrays.asList("b close", "c open", "c draw"),
+                trace.subList(trace.size() - 3, trace.size()));
+    }
+}

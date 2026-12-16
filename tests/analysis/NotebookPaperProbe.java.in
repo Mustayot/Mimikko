@@ -1,0 +1,299 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+// Runs the real paper chooser callbacks; no Android window, files or private notebook content.
+final class NotebookPaperProbe {
+    $RESOURCES
+    static class TypedArray {
+        static int[] ids = {0};
+        static int outstanding;
+        TypedArray() { outstanding++; }
+        int length() { return ids.length; }
+        int getResourceId(int at, int fallback) { return ids[at] == 0 ? fallback : ids[at]; }
+        void recycle() { outstanding--; }
+    }
+    static class Context {
+        Context getResources() { return this; }
+        TypedArray obtainTypedArray(int id) { return new TypedArray(); }
+        Drawable getDrawable(int id) {
+            Drawable d = new Drawable();
+            d.asset = id;
+            return d;
+        }
+        static final int MODE_PRIVATE = 0;
+        final SharedPreferences preferences = new SharedPreferences();
+        SharedPreferences getSharedPreferences(String key, int mode) {
+            check("mimikko_sp_note".equals(key));
+            return preferences;
+        }
+    }
+    static class Activity extends Context {
+        int msg;
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        Activity getResources() { return this; }
+        Activity getDisplayMetrics() { return this; }
+        float density = 1;
+    }
+    static class SharedPreferences {
+        final Map<String, Object> values = new HashMap<>();
+        int writes;
+        Map<String, ?> getAll() { return new HashMap<>(values); }
+        Editor edit() { return new Editor(); }
+        class Editor {
+            String value;
+            Editor putString(String key, String next) {
+                check(NotebookPaper.KEY.equals(key));
+                value = next;
+                return this;
+            }
+            Editor remove(String key) { return putString(key, null); }
+            boolean commit() {
+                if (value == null) values.remove(NotebookPaper.KEY);
+                else values.put(NotebookPaper.KEY, value);
+                ++writes;
+                return true;
+            }
+        }
+    }
+    static class View {
+        static int next;
+        int id, color, sheet;
+        int[] padding = {1, 2, 3, 4};
+        Context getContext() { return new Context(); }
+        static final int IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
+        void setImportantForAccessibility(int mode) { }
+        int getPaddingStart() { return padding[0]; }
+        int getPaddingTop() { return padding[1]; }
+        int getPaddingEnd() { return padding[2]; }
+        int getPaddingBottom() { return padding[3]; }
+        void setPaddingRelative(int a, int b, int c, int d) { padding = new int[]{a,b,c,d}; }
+        void setBackgroundResource(int id) {
+            sheet = id; color = 0;
+            padding = new int[4];
+        }
+        Consumer<View> click;
+        void setId(int id) { this.id = id; }
+        int getId() { return id; }
+        static int generateViewId() { return ++next; }
+        void setBackgroundColor(int value) { color = value; sheet = 0; }
+        void setOnClickListener(Consumer<View> listener) { click = listener; }
+        void tap() { click.accept(this); }
+    }
+    static class LinearLayout extends View {
+        static int VERTICAL;
+        final List<View> views = new ArrayList<>();
+        LinearLayout(Activity owner) {}
+        static class LayoutParams {
+            static final int WRAP_CONTENT = -2, MATCH_PARENT = -1;
+            LayoutParams(int w, int h, float weight) {}
+            LayoutParams(int w, int h) {}
+        }
+        void setWeightSum(float value) { check(value == 3); }
+        void addView(View v, LayoutParams layout) { views.add(v); }
+        void setOrientation(int orientation) {}
+        void setPadding(int a, int b, int c, int d) {}
+        void addView(View view) { views.add(view); }
+    }
+    static class FrameLayout extends LinearLayout {
+        FrameLayout(Activity owner) { super(owner); }
+    }
+    static class Gravity { static int TOP = 1, END = 2, CENTER = 4; }
+    static class ImageView extends View {
+        int marker;
+        ImageView(Activity owner) {}
+        void setImageResource(int id) { marker = id; }
+    }
+    static class TextView extends View {
+        TextView(Activity owner) { }
+        void setText(int label) {}
+    }
+    static class RadioGroup extends LinearLayout {
+        RadioGroup(Activity owner) { super(owner); }
+        void check(int id) {}
+    }
+    static class RadioButton extends TextView {
+        Drawable swatch;
+        boolean selected;
+        void setTextSize(float size) {}
+        void setButtonDrawable(Drawable d) {}
+        void setGravity(int gravity) {}
+        void setPadding(int a, int b, int c, int d) {}
+        boolean isChecked() { return selected; }
+        void setChecked(boolean checked) { selected = checked; }
+        RadioButton(Activity owner) { super(owner); }
+        void setMinHeight(int height) {}
+        void setCompoundDrawablePadding(int padding) {}
+        void setCompoundDrawablesRelative(Drawable preview, Drawable b, Object c, Object d) {
+            swatch = preview == null ? b : preview;
+        }
+    }
+    static class ScrollView extends LinearLayout { ScrollView(Activity owner) { super(owner); } }
+    static class Drawable {
+        int asset, color;
+        void setBounds(int a, int b, int c, int d) {}
+    }
+    static class GradientDrawable extends Drawable {
+        void setColor(int value) { color = value; }
+        void setCornerRadius(int value) {}
+        void setStroke(int width, int color) {}
+        void setBounds(int a, int b, int c, int d) {}
+    }
+    static class Toast {
+        static final int LENGTH_LONG = 1;
+        static Toast makeText(Activity owner, int text, int length) {
+            owner.msg = text;
+            return new Toast();
+        }
+        void show() {}
+    }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE = 1;
+        boolean showing;
+        final View confirm = new View();
+        LinearLayout root;
+        boolean isShowing() { return showing; }
+        void dismiss() { showing = false; }
+        View getButton(int button) { return confirm; }
+        RadioButton paper(int position) {
+            LinearLayout content = (LinearLayout) root.views.get(0);
+            RadioGroup choices = (RadioGroup) content.views.get(0);
+            return (RadioButton) choices.views.get(position);
+        }
+        FrameLayout cell(int at) {
+            LinearLayout grid = (LinearLayout) ((LinearLayout) root.views.get(0)).views.get(0);
+            check(grid.views.size() == 5);
+            LinearLayout row = (LinearLayout) grid.views.get(at / 3);
+            check(row.views.size() == (at < 12 ? 3 : 1));
+            return (FrameLayout) row.views.get(at % 3);
+        }
+        RadioButton option(int at) { return (RadioButton) cell(at).views.get(0); }
+        static class Builder {
+            AlertDialog dialog = new AlertDialog();
+            Builder(Activity owner) {}
+            Builder setTitle(int label) { return this; }
+            Builder setView(ScrollView view) { dialog.root = view; return this; }
+            Builder setPositiveButton(int label, Object callback) { return this; }
+            Builder setNegativeButton(int label, Object callback) { return this; }
+            AlertDialog create() { return dialog; }
+        }
+    }
+    static class NotebookActions {
+        final Activity activity = new Activity();
+        AlertDialog shown;
+        boolean live = true;
+        void guard(Runnable action) { if (live) action.run(); }
+        void privateDialog(AlertDialog dialog) {
+            if (!live) return;
+            shown = dialog;
+            dialog.showing = true;
+        }
+    }
+    $PAPER
+    static $PICKER
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        NotebookActions actions = new NotebookActions();
+        SharedPreferences prefs = NotebookPaper.preferences(actions.activity);
+        View notebook = new View();
+        boolean[] attached = {true};
+        NotebookPaper.paint(prefs, notebook);
+        NotebookPaperPicker picker = new NotebookPaperPicker(actions, prefs, () -> attached[0],
+                () -> NotebookPaper.paint(prefs, notebook));
+        picker.open();
+        AlertDialog canceled = actions.shown;
+        picker.open();
+        check(actions.shown == canceled && canceled.paper(2).swatch.color == 0xffcae8fe);
+        canceled.paper(2).tap();
+        check(prefs.writes == 0 && notebook.color == 0xffffffff);
+        canceled.dismiss();
+        canceled.confirm.tap();
+        check(prefs.writes == 0 && notebook.color == 0xffffffff);
+
+        picker.open();
+        AlertDialog blocked = actions.shown;
+        blocked.paper(2).tap();
+        attached[0] = false;
+        blocked.confirm.tap();
+        check(prefs.writes == 0 && notebook.color == 0xffffffff);
+        blocked.dismiss();
+        picker.open();
+        check(actions.shown == blocked);
+
+        attached[0] = true;
+        picker.open();
+        AlertDialog confirmed = actions.shown;
+        confirmed.paper(1).tap();
+        confirmed.confirm.tap();
+        check(prefs.writes == 1 && notebook.color == 0xffffe5e5 && !confirmed.isShowing());
+        View editor = new View();
+        NotebookPaper.paint(prefs, editor); // fresh M252/M258 mount
+        check(editor.color == 0xffffe5e5);
+        confirmed.confirm.tap();
+        check(prefs.writes == 1);
+
+        // A private bundle mounts the complete free grid; no URI or Android image required.
+        int[] art = new int[28];
+        for (int i = 0; i < art.length; i++) art[i] = 200 + i;
+        art[1] = art[3] = art[5] = 0;
+        TypedArray.ids = art;
+        String[] ids = {"10000", "10001", "10002", "1003", "1001", "1002", "10012", "10013", "10014", "10004", "10005", "10006", "10007"};
+        for (int i = 0; i < ids.length; i++) {
+            picker.open();
+            AlertDialog sheet = actions.shown;
+            int before = prefs.writes;
+            sheet.option(i).tap();
+            for (int j = 0; j < ids.length; j++) {
+                check(sheet.option(j).isChecked() == (j == i));
+                check(sheet.option(j).swatch.asset == art[j * 2]);
+                ImageView mark = (ImageView) sheet.cell(j).views.get(1);
+                check(mark.marker == art[j == i ? 27 : 26]);
+            }
+            check(prefs.writes == before);
+            sheet.confirm.tap();
+            sheet.confirm.tap();
+            check(prefs.writes == before + 1 && ids[i].equals(prefs.values.get("letter_id")));
+            View fresh = new View();
+            NotebookPaper.paint(prefs, fresh);
+            check(fresh.sheet == art[i * 2 + 1] && fresh.sheet == notebook.sheet);
+            check(java.util.Arrays.equals(fresh.padding, new int[]{1, 2, 3, 4}));
+            picker.open();
+            check(actions.shown.option(i).isChecked());
+            actions.shown.option((i + 1) % ids.length).tap();
+            actions.shown.dismiss();
+            actions.shown.confirm.tap();
+            check(prefs.writes == before + 1);
+        }
+        picker.open();
+        actions.shown.option(0).tap();
+        prefs.values.put("letter_id", "10014");
+        int before = prefs.writes;
+        actions.shown.confirm.tap();
+        check(prefs.writes == before && notebook.sheet == art[17]); // winner restored, stale rejected
+        for (int bad : new int[]{0, 13, 27}) {
+            TypedArray.ids = art.clone();
+            TypedArray.ids[bad] = 0;
+            picker.open();
+            check(actions.shown.paper(0).swatch.color == 0xffffffff);
+            actions.shown.confirm.tap();
+            NotebookPaper.paint(prefs, notebook);
+            check(notebook.sheet == 0 && notebook.color == 0xffffffff);
+            check("10014".equals(prefs.values.get("letter_id")) && prefs.writes == before);
+        }
+        TypedArray.ids = art;
+        NotebookPaper.paint(prefs, notebook);
+        check(notebook.sheet == art[17] && TypedArray.outstanding == 0);
+        prefs.values.put("letter_id", "1004"); // original type-1 entry is never granted here
+        NotebookPaper.paint(prefs, notebook);
+        check(notebook.sheet == 0 && notebook.color == 0xffffffff);
+        check("1004".equals(prefs.values.get("letter_id")) && prefs.writes == before);
+    }
+}

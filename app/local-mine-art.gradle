@@ -1,0 +1,28 @@
+// Only loaded by the isolated offline settings-art profile. No new tracked artwork.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def frozen = { String path, String expected ->
+    def input = rootProject.file('archived/decoded/res/' + path)
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 160000) {
+        throw new GradleException('Missing or redirected Mine artwork: ' + path)
+    }
+    byte[] data = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(data).encodeHex().toString() != expected) {
+        throw new GradleException('Unexpected Mine artwork: ' + path)
+    }
+    return data
+}
+def root = Files.createTempDirectory(layout.buildDirectory.dir('local-inputs').get().asFile.toPath(),
+        'mine-art-').toFile()
+def images = new File(root, 'drawable-xxhdpi')
+def vectors = new File(root, 'drawable')
+images.mkdir()
+vectors.mkdir()
+new File(images, 'mine_default_avatar.png').bytes = frozen('drawable-xxhdpi/tx.png',
+        'aefb68859e7f94d64756c6ea85aca1a31197d183957ad47f36ecb26f497c283c')
+new File(images, 'mine_header_art.png').bytes = frozen('drawable-xxhdpi/a28.png',
+        '7dba4cfc0d08a1be5c17c7aa357a2fbf9b2e4dc0498a795bcdb8cd4dcccf9c03')
+new File(vectors, 'mine_profile_icon.xml').bytes = frozen('drawable/hy.xml',
+        '6f6f4642f272683cbb71f0df89739d4a6f46b0806da721b51684c48d5fc5f426')
+android.sourceSets.debug.res.srcDir(root)

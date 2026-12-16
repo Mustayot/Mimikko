@@ -44,4 +44,9 @@
     <item type="drawable" name="ic_launcher_setting_application_info_28dp">@android:color/transparent</item>
     <item type="drawable" name="ic_launcher_setting_about_28dp">@android:color/transparent</item>
     <item type="drawable" name="launcher_settings_up">@android:color/transparent</item>
+    <string name="launcher_home_notice_title">Make Mimikko your default launcher</string>
+    <string name="launcher_home_notice_summary">Tap to choose your Home app in Android settings.</string>
+    <string name="launcher_home_notice_close">Don’t show the default launcher reminder again</string>
+    <item type="drawable" name="ic_launcher_setting_tip_28dp">@android:color/transparent</item>
+    <item type="drawable" name="ic_launcher_tip_btn_delete_14dp">@android:drawable/ic_menu_close_clear_cancel</item>
 </resources>

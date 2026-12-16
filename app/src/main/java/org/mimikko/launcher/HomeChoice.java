@@ -13,7 +13,7 @@ import java.util.function.IntConsumer;
 import java.util.function.IntPredicate;
 
 /** User-initiated role requests only. Neither a successful launch nor a result code implies a grant. */
-final class HomeChoice {
+public final class HomeChoice {
     // Launcher3's internal activity codes are below REQUEST_LAST (100); 46 is reserved here.
     private static final int REQUEST_HOME_CHOICE = 46;
 
@@ -23,7 +23,7 @@ final class HomeChoice {
         return requestCode == REQUEST_HOME_CHOICE;
     }
 
-    static boolean held(Activity owner) {
+    public static boolean held(Activity owner) {
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 RoleManager roles = owner.getSystemService(RoleManager.class);

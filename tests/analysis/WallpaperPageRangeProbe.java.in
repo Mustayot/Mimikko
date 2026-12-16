@@ -1,0 +1,23 @@
+package com.android.launcher3.util;
+
+final class WallpaperPageRangeProbe {
+    static void expect(WallpaperPageRange range, int children, int custom, int edit, int drag,
+            int count, int first, int last) {
+        range.update(children, custom, edit, drag);
+        if (range.count != count || range.first != first || range.last != last) {
+            throw new AssertionError("bad endpoints for " + children + "/" + custom + "/" + edit
+                    + "/" + drag + ": " + range.count + "/" + range.first + "/" + range.last);
+        }
+    }
+    public static void main(String[] args) {
+        var range = new WallpaperPageRange();
+        expect(range, 0, 0, -1, -1, 0, 0, -1);
+        expect(range, 2, 1, 1, -1, 0, 2, 1);
+        expect(range, 5, 1, 4, 3, 3, 1, 3); // edit does not promote a drag slot over threshold
+        expect(range, 6, 1, 5, 4, 3, 1, 3); // both trailing transient slots excluded
+        expect(range, 6, 1, 4, 5, 3, 1, 3); // even when their position changes
+        expect(range, 6, 1, 4, 2, 3, 1, 5); // ordinary rebind does not mistake last page
+        expect(range, 6, 1, -1, -1, 5, 1, 5); // same instance after rebind, no stale edit/drag
+        System.out.println("Wallpaper page projection: seven stable endpoint controls passed");
+    }
+}

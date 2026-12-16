@@ -1,16 +1,14 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.app.AlertDialog;
-import android.graphics.Color;
-import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.android.launcher3.R;
 
@@ -20,7 +18,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** Provisional ScheduleAllTasksActivity / ScheduleListAdapter on the existing private journal. */
@@ -30,34 +27,54 @@ final class RosterView {
     private List<Reminder> items;
     private ZoneId zone;
     private ScheduleCalendar calendar;
+    private RosterTaskPicker picker;
+    private View calendarButton, addButton;
+    private boolean active;
+    private RosterTaskRow openRow;
+    private int rowsVersion;
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
     private final DateTimeFormatter date = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM);
-    private final BiConsumer<Roster.Template, String> create;
-    private final Consumer<Reminder> edit, toggle;
+    private final RosterTaskPicker.Editor create;
+    private final Runnable refresh;
+    private final Consumer<Reminder> edit, delete, toggle, alert;
 
-    RosterView(Activity activity, BiConsumer<Roster.Template, String> create,
-            Consumer<Reminder> edit, Consumer<Reminder> toggle) {
+    RosterView(Activity activity, RosterTaskPicker.Editor create,
+            Consumer<Reminder> edit, Consumer<Reminder> delete,
+            Consumer<Reminder> toggle, Consumer<Reminder> alert, Runnable refresh) {
         this.activity = activity;
         this.create = create;
         this.edit = edit;
+        this.delete = delete;
         this.toggle = toggle;
+        this.alert = alert;
+        this.refresh = refresh;
+    }
+
+    // M217 bd: keep both commands outside the scrolling entries, across journal refreshes.
+    void bind(View calendarAction, View createAction) {
+        calendarButton = calendarAction;
+        addButton = createAction;
+        calendarAction.setOnClickListener(v -> {
+            if (v == calendarButton && canOpen(v)) calendar();
+        });
+        createAction.setOnClickListener(v -> {
+            if (v == addButton && canOpen(v)) newTask();
+        });
+    }
+
+    private boolean canOpen(View action) {
+        return active && action.isAttachedToWindow() && action.isShown() && action.hasWindowFocus()
+                && !activity.isFinishing() && !activity.isDestroyed() && picker == null && calendar == null;
     }
 
     void render(LinearLayout list, List<Reminder> items) {
+        suspendRows();
         this.items = items;
         zone = ZoneId.systemDefault();
-        LinearLayout bar = new LinearLayout(activity);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(ACCENT);
-        TextView title = text(activity.getString(R.string.roster_tasks), 20);
-        title.setTextColor(Color.WHITE);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        bar.addView(button(activity.getString(R.string.roster_calendar), this::calendar));
-        list.addView(bar, -1, dp(60));
         list.addView(text(activity.getString(R.string.roster_notice), 13));
-        list.addView(button(activity.getString(R.string.roster_new), this::newTask));
         rows(list, null);
         if (calendar != null) calendar.refresh();
+        active = true;
     }
 
     private void rows(LinearLayout container, LocalDate selected) {
@@ -81,7 +98,6 @@ final class RosterView {
             if (selected == null) {
                 String delay = Roster.distance(item, now, units);
                 if (!delay.isEmpty()) status += "\n" + activity.getString(R.string.roster_due, delay);
-                row.findViewById(R.id.roster_content).setOnClickListener(v -> edit.accept(item));
                 enabled.setChecked(item.pending());
                 enabled.setContentDescription(activity.getString(R.string.roster_toggle, item.text));
                 // A thumb drag commits checked state without a click. Listen only after binding.
@@ -93,6 +109,7 @@ final class RosterView {
                         button.setOnCheckedChangeListener(null);
                         button.setChecked(item.pending());
                         button.setOnCheckedChangeListener(this);
+                        closeOpenRow();
                         toggle.accept(item);
                     }
                 });
@@ -102,51 +119,102 @@ final class RosterView {
                 row.findViewById(R.id.roster_content).setFocusable(false);
             }
             detail.setText(status);
-            container.addView(row);
+            if (selected == null) {
+                addManagedRow(container, row, item);
+                if (item.alertOpen) {
+                    container.addView(button(activity.getString(R.string.alarm_alert_open, item.text), () -> {
+                        closeOpenRow();
+                        alert.accept(item);
+                    }));
+                }
+            } else {
+                container.addView(row);
+            }
         }
+    }
+
+    private void addManagedRow(LinearLayout container, View row, Reminder item) {
+        int version = rowsVersion;
+        ViewGroup.LayoutParams layout = row.getLayoutParams();
+        RosterTaskRow managed = new RosterTaskRow(activity, row, item.text,
+                () -> rowsVersion == version && !activity.isFinishing() && !activity.isDestroyed(),
+                this::claimRow, () -> {
+                    closeOpenRow();
+                    edit.accept(item);
+                }, () -> {
+                    closeOpenRow();
+                    delete.accept(item);
+                });
+        container.addView(managed, layout);
+    }
+
+    private void claimRow(RosterTaskRow candidate) {
+        if (openRow == candidate) return;
+        closeOpenRow();
+        openRow = candidate;
+    }
+
+    boolean closeOpenRow() {
+        RosterTaskRow previous = openRow;
+        openRow = null;
+        if (previous == null || !previous.hasActions()) return false;
+        previous.close();
+        return true;
+    }
+
+    void suspendRows() {
+        active = false;
+        rowsVersion++;
+        closeOpenRow();
     }
 
     private void newTask() {
-        String[] names = activity.getResources().getStringArray(R.array.roster_templates);
-        LinearLayout choices = column();
-        choices.addView(text(activity.getString(R.string.roster_notice), 13));
-        AlertDialog dialog = dialog(R.string.roster_new, choices);
-        LinearLayout line = null;
-        for (Roster.Template type : Roster.Template.values()) {
-            if (type.ordinal() % 3 == 0) {
-                line = new LinearLayout(activity);
-                choices.addView(line);
-            }
-            String label = names[type.ordinal()];
-            Button option = button(label, () -> {
-                dialog.dismiss();
-                create.accept(type, type == Roster.Template.CUSTOM ? "" : label);
+        closeOpenRow();
+        RosterTaskPicker opened = new RosterTaskPicker(activity, create, refresh);
+        picker = opened;
+        try {
+            opened.show(() -> {
+                if (picker != opened) return;
+                picker = null;
+                if (active && !activity.isFinishing() && !activity.isDestroyed()) addButton.requestFocus();
             });
-            line.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
+        } catch (RuntimeException unavailable) {
+            if (picker == opened) picker = null;
+            unavailable();
         }
-        dialog.show();
     }
 
     private void calendar() {
+        closeOpenRow();
         ScheduleCalendar opened = new ScheduleCalendar(activity, LocalDate.now(zone),
                 day -> !Roster.entries(items, day, zone).isEmpty(), this::rows);
         calendar = opened;
-        opened.show(() -> {
+        try {
+            opened.show(() -> {
+                if (calendar != opened) return;
+                calendar = null;
+                if (calendarButton != null && !activity.isFinishing() && !activity.isDestroyed()) {
+                    calendarButton.requestFocus();
+                }
+            });
+        } catch (RuntimeException unavailable) {
             if (calendar == opened) calendar = null;
-        });
+            unavailable();
+        }
     }
 
-    private AlertDialog dialog(int title, LinearLayout body) {
-        ScrollView scroll = new ScrollView(activity);
-        scroll.addView(body);
-        return new AlertDialog.Builder(activity).setTitle(title).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null).create();
+    private void unavailable() {
+        if (!activity.isFinishing() && !activity.isDestroyed()) {
+            Toast.makeText(activity, R.string.tool_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
-    private LinearLayout column() {
-        LinearLayout layout = new LinearLayout(activity);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        return layout;
+    void dismiss() {
+        if (picker != null) picker.close();
+        if (calendar != null) calendar.close();
+        picker = null;
+        calendar = null;
+        suspendRows();
     }
 
     private Button button(String label, Runnable click) {

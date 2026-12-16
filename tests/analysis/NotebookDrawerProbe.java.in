@@ -1,0 +1,172 @@
+package org.mimikko.launcher.planner;
+
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+/** Extract real ownership, editor selection and Back callbacks; record only synthetic handoffs. */
+public final class NotebookDrawerProbe {
+    static class WindowManager {
+        static class LayoutParams { static final int FLAG_SECURE = 0x2000; }
+    }
+    static class Window {
+        Object root = new Object();
+        int flags = WindowManager.LayoutParams.FLAG_SECURE;
+        Object peekDecorView() { return root; }
+        Window getAttributes() { return this; }
+    }
+    static class FrameLayout {
+        Object root;
+        boolean attached = true;
+        FrameLayout(Object root) { this.root = root; }
+        Object getRootView() { return root; }
+        boolean isAttachedToWindow() { return attached; }
+    }
+    static class Activity {
+        Window home = new Window();
+        boolean closed;
+        boolean isFinishing() { return closed; }
+        boolean isDestroyed() { return closed; }
+        Window getWindow() { return home; }
+    }
+    static class PlannerActivity extends Activity {}
+    static class Planner {
+        static class StaleEdit extends RuntimeException {}
+        FolderIndex index = new FolderIndex(List.of(new FolderIndex.Folder(8, Notebook.MEMOS, 1, "test")));
+        FolderIndex folderIndex() { return index; }
+    }
+    static class R { static class string { static int book_fab_folder_kind; } }
+    static class Toast {
+        static int LENGTH_LONG;
+        static Toast makeText(Activity a, int id, int duration) { return new Toast(); }
+        void show() {}
+    }
+    static class Actions {
+        int writes;
+        int parent;
+        Reminder.Kind editor;
+        void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+            writes++;
+            editor = kind;
+            parent = folder == null ? 0 : folder.id;
+        }
+    }
+
+    static class Menu {
+        final int VISIBLE = 0;
+        boolean fading;
+        Menu other = this;
+        NotebookChoice choice;
+        Menu(Notebook book) { choice = new NotebookChoice(book); }
+        int getVisibility() { return fading ? VISIBLE : 8; }
+        void collapse() { choice.reset(); fading = false; }
+$NotebookMenu
+    }
+    static class Surface {
+        Window window;
+        Activity activity = new Activity();
+        FrameLayout drawer, page;
+        final Notebook book = new Notebook(0);
+        final Planner planner = new Planner();
+        final Actions actions = new Actions();
+        BooleanSupplier ownsDrawer;
+        FolderIndex displayedFolders = planner.index;
+        Object move;
+        boolean released;
+        Menu menu = new Menu(book);
+        void back() { if (!menu.back()) book.back(planner.index); }
+$NotebookView
+    }
+    final Window surface = new Window();
+    final FrameLayout shell = new FrameLayout(surface.root);
+    final NotebookMount mount = new NotebookMount();
+    final Surface notebook = new Surface();
+    NotebookDrawerProbe() {
+        check(mount.bind(true, surface.root, shell.root), "first mount");
+        notebook.window = surface;
+        notebook.page = new FrameLayout(surface.root);
+        notebook.drawer = shell;
+        notebook.ownsDrawer = this::valid;
+    }
+    static boolean secure(Window w) { return (w.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0; }
+    void requireMain() {}
+    void guard(Runnable action) { if (valid()) action.run(); }
+$NotebookPane
+
+    static void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+
+    void ownership() {
+        Surface ui = notebook;
+        check(ui.canFloat(shell), "dedicated secure frame");
+        check(!ui.canFloat(new FrameLayout(surface.root)), "sibling in same window");
+        check(!ui.canFloat(new FrameLayout(ui.activity.getWindow().root)), "Home frame");
+        ui.page.root = ui.activity.home.root;
+        check(!ui.canFloat(shell), "page moved to Home");
+        ui.page.root = surface.root;
+        ui.page.attached = false;
+        check(!ui.canFloat(shell), "detached page");
+        ui.page.attached = true;
+        ui.move = new Object();
+        check(!ui.canFloat(shell), "move");
+        ui.move = null;
+        ui.book.search();
+        check(!ui.canFloat(shell) && handleBack() && ui.canFloat(shell), "return from search");
+        surface.flags = 0;
+        check(!ui.canFloat(shell), "lost secure flag");
+        surface.flags = WindowManager.LayoutParams.FLAG_SECURE;
+        surface.root = shell.root = ui.page.root = new Object();
+        check(!ui.canFloat(shell), "substituted roots cannot take over original binding");
+        mount.close();
+        check(!ui.canFloat(shell), "retired owner");
+
+        Surface ordinary = new Surface();
+        ordinary.activity = new PlannerActivity();
+        ordinary.window = ordinary.activity.home;
+        ordinary.page = new FrameLayout(ordinary.window.root);
+        check(ordinary.canFloat(ordinary.page), "ordinary Planner retained");
+        ordinary.activity.home = new Window();
+        check(!ordinary.canFloat(ordinary.page), "replaced Planner window");
+    }
+
+    void journey() {
+        Surface ui = notebook;
+        var choice = ui.menu.choice;
+        check(!handleBack(), "root dismissal belongs to host");
+        var abandoned = choice.begin(false);
+        check(handleBack() && !choice.complete(abandoned) && !handleBack(), "Back during expansion");
+        choice.complete(choice.begin(false));
+        var swap = choice.begin(true);
+        check(handleBack() && !choice.complete(swap) && !handleBack(), "Back cancels pending switch");
+        ui.menu.fading = true;
+        check(handleBack() && !handleBack(), "closing control still consumes one Back");
+        ui.createFromFloatingMenu();
+        check(ui.actions.editor == Reminder.Kind.NOTE, "default New Note");
+        choice.complete(choice.begin(false));
+        check(choice.complete(choice.begin(true)) && ui.actions.writes == 1, "choice is not Add");
+        ui.createFromFloatingMenu();
+        check(ui.actions.editor == Reminder.Kind.TODO && ui.actions.writes == 2, "New To-do");
+        ui.book.enter(Notebook.MEMOS);
+        ui.book.open(ui.planner.index.get(8));
+        ui.createFromFloatingMenu();
+        check(ui.actions.writes == 2, "wrong folder kind cannot redirect");
+        choice.complete(choice.begin(false));
+        choice.complete(choice.begin(true));
+        ui.createFromFloatingMenu();
+        check(ui.actions.writes == 3 && ui.actions.parent == 8, "typed creation retains folder");
+        ui.planner.index = new FolderIndex(List.of(new FolderIndex.Folder(8, Notebook.MEMOS, 2, "new")));
+        try {
+            ui.createFromFloatingMenu();
+            throw new AssertionError("stale folder");
+        } catch (Planner.StaleEdit expected) {
+            check(ui.actions.writes == 3, "no stale editor");
+        }
+        check(handleBack() && handleBack() && !handleBack(), "folder, category, root");
+    }
+
+    public static void main(String[] args) {
+        new NotebookDrawerProbe().ownership();
+        new NotebookDrawerProbe().journey();
+        System.out.println("P5 secured ownership, two typed handoffs and nested Back passed");
+    }
+}

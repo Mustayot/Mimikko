@@ -26,11 +26,25 @@ The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFr
 | Home → All Apps or swipe → apps and predictions | The patched onMeasure consumes the same count for the recycler, adapter and list. Only drawer icon bounds and matching drag scale can adapt | Verify real cells on normal and narrow displays in both orientations; check navigation insets, labels, predictions, search and drag onto Home. Verify Home, dock and widget positions remain intact |
 | Populated catalog → rail; filter, hide, reopen or sort | Host checks cover empty, filtered, deduplicated and reversed labels, coordinate bounds and narrow icon fit. Hidden choices still filter the exact component/profile map **before** deriving sections | Test rail tap/scrub, release and empty states. Search hides the rail and never reveals hidden targets. Hide the only app in a letter, reverse order and reinstall a disposable app, then return from its activity. Check accessible focus, RTL and label readability in a short landscape window with many sections. Repeat on each reference separately; reject mismatches rather than inferring parity |
 
+### P4 drawer drag source and rebind
+
+[Verified, L3 static] [The original drawer long-click](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppsContainerView.smali#L1344) registers [an exact source-view listener](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppsContainerView%243.smali#L46-L75) before native drag. It hides the dragged tile at actual start and restores it on termination. The pinned Launcher3 drawer already did the same in an ordinary drag; this is not a newly restored placement rule.
+
+[Verified, host] The current drawer's recycled icon can be rebound to a different app between those callbacks. Its native app-icon binding changes item data without resetting visibility. The [pinned drawer probe](../../tests/analysis/run-drawer-drag-source-probe.py) executes the actual long-click, native start/end listener dispatch and app-icon bind branch with View/drag doubles. The old view stays hidden after rebind, and the old terminal callback can overwrite a new owner. The repaired drawer masks only the matched source while its real drag is active; rebind or detach retires the mask, and release cannot clear another animation or change the tile's visibility. Failed or unrelated starts cannot take the source. Existing popup/pre-drag behavior, placement, batch selection and all favorite writes remain native. Android cancellation, RecyclerView rendering, accessibility and paired 2.7.6 **NOT_RUN**. Verify with disposable apps: hold and cancel, drag to Home and reopen All Apps, repeat after a catalog update/rebind and a short/reflowed drawer.
+
+[Verified, host] The popup-backed branch also matters: native pre-drag end runs before the drawer listener and used to set the icon invisible even after its holder was rebound. The same scoped drawer owner now lends only its drawing mask to that popup and retires its own dot/icon/text presentation before rebind, without removing the popup during a native active drag. Ordinary non-drawer popups, drag thresholds, placement and storage are unchanged. The pinned probe executes the real popup pre-drag and terminal callbacks for completed/canceled drag, same/different holder rebind, detach and a later rival. Android rendering, accessibility and the paired comparison remain NOT_RUN.
+
 ### P4 ordinary search foreground
 
-[verified, L3 static] The visible [j6 drawer](../../archived/decoded/res/layout/j6.xml) includes the [j9 bar](../../archived/decoded/res/layout/j9.xml). In the normal mode [MimikkoSearchBarPresenter](../../reference/source/def/MimikkoSearchBarPresenter.java) applies the 20 dp [gr search mark](../../archived/decoded/res/drawable/gr.xml), [o0 four-dp search box](../../archived/decoded/res/drawable/o0.xml) with #1a000000 fill, white 14 sp input and #99ffffff hint, and selects the Search IME action. The field is 30 dp in the 69 dp shell; the outer bar has a #33000000 tint over the drawer's own backdrop. The presenter also registers separately gated batch/hide/folder modes. Neither of its normal-mode right-hand icons is a generic search or reset button.
+[verified, L3 static] The visible [j6 drawer](../../archived/decoded/res/layout/j6.xml) includes the [j9 bar](../../archived/decoded/res/layout/j9.xml). In the normal mode [MimikkoSearchBarPresenter](../../reference/source/def/MimikkoSearchBarPresenter.java) applies the 20 dp [gr search mark](../../archived/decoded/res/drawable/gr.xml), [o0 four-dp search box](../../archived/decoded/res/drawable/o0.xml) with #1a000000 fill, white 14 sp input and #99ffffff hint, and selects the Search IME action. The field is 30 dp. The standalone j9 height is 69 dp, but j6 explicitly supplies both width and height to its include, overriding that height with wrap_content; the outer bar has a #33000000 tint over the drawer's own backdrop. The presenter also registers separately gated batch/hide/folder modes. Neither of its normal-mode right-hand icons is a generic search or reset button.
 
-[provisional, local comparison] The existing [All Apps input](../../app/launcher3.patch) keeps its controller, catalog, key handling, search results, navigation state and scroll/rail ownership. [The foreground binder](../../app/src/main/java/com/android/launcher3/allapps/ClassicDrawerSearchChrome.java) maps j9's logical-start icon, spacing and box onto that single field rather than adding another input or clickable icon. The field is at least 30 dp with room for larger fonts; localizing the original hint does not change the query. On API 29+ the cursor uses [nz](../../archived/decoded/res/drawable/nz.xml) geometry; older versions keep their installed input cursor. [The local layout overlay](../../app/local-layout-art.gradle) verifies the exact gr vector when present; without it the standard search view is untouched. The original separate right-hand mode controls, 69 dp shell geometry, divider transitions and wallpaper blur are **not reproduced** here. Verify light/dark wallpaper contrast, RTL, hardware input, IME, cancellation and reopen on matched Android. No device or 2.7.6 parity claim.
+[provisional, local comparison] The existing [All Apps input](../../app/launcher3.patch) keeps its controller, catalog, key handling, search results, navigation state and scroll/rail ownership. [The foreground binder](../../app/src/main/java/com/android/launcher3/allapps/ClassicDrawerSearchChrome.java) maps j9's logical-start icon, spacing and box onto that single field rather than adding another input or clickable icon. The field is at least 30 dp with room for larger fonts; localizing the original hint does not change the query. On API 29+ the cursor uses [nz](../../archived/decoded/res/drawable/nz.xml) geometry; older versions keep their installed input cursor. [The local layout overlay](../../app/local-layout-art.gradle) verifies the exact gr vector when present; without it the standard search view is untouched. In the same qualified layout the included shell wraps the row as described below. Wallpaper blur is **not reproduced** here; the two mode controls below are wired within the maintained native search header. Verify light/dark wallpaper contrast, RTL, hardware input, IME, cancellation and reopen on matched Android. No device or 2.7.6 parity claim.
+
+[Verified, L3 static] In [j9](../../archived/decoded/res/layout/j9.xml), a padded horizontal row wraps 30 dp children with 8 dp above and below. [The original drawer's inset handler](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppsContainerView.java) supplies the top inset to that bar in the normal layout, or moves the whole drawer below the inset in the vertical-bar layout. These are static layout inputs, not an observed 2.7.6 height.
+
+[Provisional, local comparison] Reuse the existing single search field, query clearing, Add and Create controls. Release the stock fixed height, shadow overlap, divider and outer edge padding; the foreground already supplies the 8 dp start. Center the input in a row no smaller than the existing 48 dp touch targets (a deliberate 2 dp increase over the nominal 46 dp content); expand for enlarged text. Keep the invisible input measured in selection modes so the first app row does not jump. Use the same field top for drawer travel. The ordinary build keeps its native layout.
+
+[Verified, host only] The [header probe](../../tests/analysis/run-drawer-header-probe.py) takes the applied Launcher3 Java source directory. It runs the sizing, measurement, scroll-offset and adjacent button calculations with layout doubles. The previous shell failed the included-row condition. Check ordinary and local variants on Android with narrow and large-text profiles, a status cutout, rotation, both layout directions and the keyboard. Enter Add and Create, type a name, cancel, search, clear and return Home; check the first visible app, rail alignment, focus, action targets and drawer travel against 2.7.6. Real view measurement, blur, exact pixels and paired Android remain **NOT_RUN**.
 
 ### P4 batch-add apps to the current page
 
@@ -43,6 +57,38 @@ The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFr
 [provisional] [DrawerBatchAdd](../../app/src/main/java/com/android/launcher3/DrawerBatchAdd.java) uses the same current visible catalog and exact component/profile lookup as the earlier picker, then rechecks the same page instance, vacancy and all selected launch targets before queuing the existing placement transaction. A stale selection, duplicate already pinned shortcut, unbound/special page, or insufficient space fails closed rather than moving an item or silently moving to a different page. Unlike the original, which can keep a successful prefix if a later item no longer fits, the candidate checks the complete batch. Neither Add-folder nor multi-hide is part of this route.
 
 [verified, isolated] Three JVM selection cases cover ordered selection, shared vacancy limits, release, absence and reopen. The existing planner checks remain in place. Native header sizing, focus, TalkBack, Back, launch suppression, scroll/recycling, widget span occupancy, confirmation/rollback and cold reopen are **Android NOT_RUN**; paired 2.7.6 is **NOT_RUN**. Verify with synthetic apps in two profiles, a hidden and an uninstalled app, a spanned widget, narrow and RTL profiles, and one vacant cell. Compare icon and header art separately.
+
+### P4 drawer selection and return (modes 1, 4 and 16)
+
+[verified, L3 static] In j9, `right_icon` is immediately after search (logical end)
+and `batch_add_icon` is the outer control. Their names are misleading:
+`MimikkoSearchBarPresenter.bl` posts mode 4 (Add apps); `bm` checks vacancy
+and posts 16 (Create folder). Both use the original confirm icon go. Mode 4
+shows the remaining-cell hint with gn; mode 16 offers the editable folder name
+with gp. The j8 RadioContainer switches between unchecked wk and checked wj,
+separate from the app icon. The mode 8 hide picker retains its own secure owner.
+
+[provisional] The maintained drawer mounts these two normal actions in that
+logical order and enters mode-specific controls on the same recycler. In the
+local art variant, the original marks are digest-bound; ordinary builds retain
+text buttons and the existing circle indicator. Cancel and ordinary Back return
+keyboard focus to the exact originating control without opening the search IME.
+Asynchronous withdrawal (pause, model update or detach) does not restore focus.
+The picker never offers an existing exact component/profile pin as selectable:
+the ordinary app remains in the drawer, but cannot unexpectedly invalidate the
+whole selection at confirmation. Confirm still rechecks the exact live catalog,
+existing pins, original page and free cells, and uses the same placement and
+drawer-to-Home route. Other profiles and distinct activities remain separate.
+The separate local search-clear control and native focus/touch targets are
+unchanged. This is not a port of L3's partial-prefix writes or duplicate policy.
+
+[verified, host] The exact entry, toggle and owned cancel policies run with
+synthetic apps, vacancy, page and header doubles, including a same-component
+different-profile control. The original logical button placement is projected
+from the maintained layout math in original-art and ordinary modes. Existing
+clear and hardware-key probes cover search interruption boundaries. Android
+IME, focus traversal, actual mark drawing, visual parity and paired official
+2.7.6 remain NOT_RUN.
 
 ### P4 rail size and press feedback
 
@@ -80,6 +126,50 @@ The candidate separates outside-dismiss hit-testing from the recycler's touch de
 
 [verified, L3 static] `allapps/search/b.aF` (275–370) checks the written title, then the alternate name. `AppInfo` (`com/android/launcher3/e.aw`, 266–294 and `gO`, 401–422) lowercases its alternate name after `def.zb.C` (`Pinyin.java`, 46–60); the conversion preserves unmapped characters (`zb.d`, 218–256) and can use an optional word dictionary in `def.yz.a`. The search alias branch strips ASCII spaces from the query (`b.a`, 80–161) and admits either containment or an ordered subsequence (`b.t/u`, 555–645). It does not apply edit distance.
 
-[inferred, candidate] Search still comes from the already filtered `AlphabeticalAppsList.getApps()` supplied by `WorkspaceMenu.publish` and `DrawerCatalog.visible()`. It does not query installed packages, enumerate hidden entries, or retain a title index across searches. Direct results retain their existing relative order and precede appended phonetic matches. Deduplication uses `ComponentKey`, including profile, not label or package alone. Only labels containing Han characters are eligible for the phonetic branch; plain Latin titles keep title-only matching. ASCII spaces are ignored for aliases, printable ASCII punctuation is literal and non-ASCII or control queries keep the direct behavior. Romanized case uses `Locale.ROOT`; L3 used the current locale to lowercase its alias. On Android 10+ the public [ICU Transliterator](https://developer.android.com/reference/android/icu/text/Transliterator) uses `Han-Latin; Latin-ASCII`. Android 8.1/9 or an unavailable transform keeps the unchanged direct matcher. No original lexicon, extra dependency or permission is used.
+[inferred, candidate] Search still comes from the already filtered `AlphabeticalAppsList.getApps()` supplied by `WorkspaceMenu.publish` and `DrawerCatalog.visible()`. It does not query installed packages, enumerate hidden entries, or retain a title index across searches. Direct results retain their existing relative order and precede appended phonetic matches. Deduplication uses `ComponentKey`, including profile, not label or package alone. Only labels containing Han characters are eligible for the phonetic branch; plain Latin titles keep title-only matching. ASCII spaces are ignored for aliases, printable ASCII punctuation is literal and non-ASCII or control queries keep the direct behavior. Romanized case uses `Locale.ROOT`; L3 used the current locale to lowercase its alias. On Android 10+ the public [ICU Transliterator](https://developer.android.com/reference/android/icu/text/Transliterator) uses `Han-Latin; Latin-ASCII`. On an ordinary build Android 8.1/9 or an unavailable transform keeps the unchanged direct matcher. The optional original base table below precedes platform ICU only in qualified local Classic debug.
 
 [verified, host] The pinned search class and real visible catalog passed synthetic exact-identity, title order, whitespace, punctuation, ordinary and quiet/hidden profile, cancellation, and unavailable ICU controls. API 35 compilation and focused Java regression checks passed. Host ICU supplied the expected readings for five synthetic labels. The platform transform is opened once on the first eligible search; Android startup and typing responsiveness are not measured. [unverified] Original dictionary and uncommon/polyphonic readings may differ, original ranking is not claimed, and Android/search behavior in paired official 2.7.6 is NOT_RUN. Classic M46 replay does not type a drawer query.
+
+### Qualified original Pinyin base table
+
+[AppInfo.aw](../../archived/decoded/smali/com/android/launcher3/e.smali#L266)
+passes an empty separator to [Pinyin.C](../../archived/decoded/smali/def/zb.smali).
+The latter uses the [Engine](../../archived/decoded/smali/def/yz.smali)
+default character path if no optional word dictionary has been installed.
+The four frozen readable source files provide the exact
+[first](../../archived/decoded/smali/def/zc.smali),
+[second](../../archived/decoded/smali/def/zd.smali) and
+[third](../../archived/decoded/smali/def/ze.smali) low-byte/high-bit tables and
+[syllables](../../archived/decoded/smali/def/zf.smali); `U+3007` is
+`LING`, the original `E^` syllable is preserved literally, and unmapped text remains unchanged. No optional phrase dictionary
+or polyphonic override is inferred. The generated table covers the full
+20,902-character source range `U+4E00–U+9FA5`; e.g. `重庆` follows the
+original base `zhongqing` reading, not an unstated city dictionary.
+
+Only the explicit local Classic debug profile, and only when all four
+exact inputs are present, projects them through [the build-only JDK
+reader](../../tools/build/PrepareDrawerPinyin.java). It pins each source
+SHA-256, validates the source lengths, register-assigned syllable IDs
+and byte ranges, and emits a reproducible 25,351-byte generated asset.
+The in-app reader authenticates the exact generated digest
+`07507c8bf0da50292a60608fe2a25dfba6372f5221311a24a35a6a1281695255`
+before enabling it. No new payload or duplicate table is tracked. The
+app-scoped asset hook keeps no activity, drawer titles or query state,
+and loads once on an eligible Han alias request. Missing or unqualified
+runtime data uses the existing platform ICU on API 29+ or written-title
+search alone on API 27/28. The drawer's source filter, exact profile
+keys, user input, sort and clear behavior do not change.
+
+`python3 -B tests/analysis/run-original-drawer-pinyin-probe.py` validates
+deterministic generation from the exact four inputs, refuses modified
+input, and compares actual Java readings against independently decoded
+records for the entire range. It exercises the launcher-patch ordering
+and alias branches with synthetic direct-match results and the actual
+visible drawer catalog: written results first, exact identities across
+two profiles, hidden and unavailable exclusions, normalized/subsequence
+matches, punctuation, clear/reopen, and both fallback modes. This is not
+a native UI, installed build or timing benchmark. Android packaging, IME,
+device clear and paired 2.7.6 remain **NOT_RUN**. In a disposable API 28
+and modern emulator compare ordinary and qualified local Classic using
+synthetic Han and mixed labels, exact-profile hidden controls, multiple
+queries/clear/warm/cold reentry and rapid typing without content capture.

@@ -1,9 +1,7 @@
 package com.android.launcher3.allapps;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -23,27 +21,16 @@ public final class DrawerLayoutSettings {
 
     public static void addRow(Activity context, LinearLayout body) {
         View row = context.getLayoutInflater().inflate(R.layout.drawer_grid_row, body, false);
-        LayoutPreference.markAction(row);
+        String[] options = new String[DrawerColumns.COUNT];
+        for (int i = 0; i < options.length; i++) {
+            options[i] = String.valueOf(DrawerColumns.valueAt(i));
+        }
+        LayoutPreference.bindChoice(context, row, R.string.drawer_choose_columns, options,
+                () -> DrawerColumns.choice(columns(context)),
+                index -> DrawerColumns.select(columns(context), index, value ->
+                        Utilities.getPrefs(context).edit().putInt(DrawerColumns.KEY, value).apply()),
+                () -> update(row, columns(context)));
         body.addView(row);
-        update(row, columns(context));
-        row.setOnClickListener(view -> {
-            SharedPreferences prefs = Utilities.getPrefs(context);
-            int selected = columns(context);
-            String[] options = new String[DrawerColumns.COUNT];
-            for (int i = 0; i < options.length; i++) {
-                options[i] = String.valueOf(DrawerColumns.valueAt(i));
-            }
-            new AlertDialog.Builder(context)
-                    .setTitle(R.string.drawer_choose_columns)
-                    .setSingleChoiceItems(options, DrawerColumns.choice(selected), (dialog, index) -> {
-                        boolean changed = DrawerColumns.select(selected, index, value -> {
-                            prefs.edit().putInt(DrawerColumns.KEY, value).apply();
-                            update(row, value);
-                        });
-                        if (changed) dialog.dismiss();
-                    })
-                    .setNegativeButton(android.R.string.cancel, null).show();
-        });
     }
 
     private static void update(View row, int columns) {

@@ -1,20 +1,27 @@
 package org.mimikko.launcher.assistant;
 
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
+import android.os.SystemClock;
 import android.support.v7.widget.GridLayoutManager;
 import android.support.v7.widget.RecyclerView;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
+import com.android.launcher3.WallpaperSlotsActivity;
 
+import org.mimikko.launcher.GuestAvatarDisplay;
+import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.planner.PlannerActivity;
 
@@ -31,11 +38,25 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private final ServiceGrid grid;
     private List<Card> display;
     private ServiceEditor editor;
+    private boolean disposed;
+    private boolean returnEditorFocus;
+    private int returnEditorFocusVersion;
+    private ViewTreeObserver restoreFocusObserver;
+    private final ViewTreeObserver.OnWindowFocusChangeListener restoreFocus =
+            focused -> { if (focused) requestCustomizeFocus(); };
+    private final View.OnAttachStateChangeListener editorOwner = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View view) {}
+        @Override public void onViewDetachedFromWindow(View view) {
+            stopEditor();
+        }
+    };
+    private final boolean originalArt;
     private final MyAssistantRoute myAssistant;
 
     ServicePage(Launcher launcher, View controls, SharedPreferences prefs) {
         this.launcher = launcher;
         this.controls = controls;
+        originalArt = controls.getResources().getBoolean(R.bool.desktop_service_art);
         this.prefs = prefs;
         myAssistant = new MyAssistantRoute(launcher, controls);
         // ath.bJu starts false. Do not infer a later operator switch or import legacy preferences.
@@ -52,6 +73,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         list.setLayoutManager(layout);
         list.addItemDecoration(new Spacing());
         list.setAdapter(this);
+        controls.addOnAttachStateChangeListener(editorOwner);
     }
 
     private Card cardAt(int position) {
@@ -83,19 +105,33 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         if (type == Card.USER.type) {
-            View panel = inflater.inflate(R.layout.service_user, parent, false);
-            new ServiceHeading(panel.findViewById(R.id.service_heading));
+            FrameLayout panel = (FrameLayout) inflater.inflate(R.layout.service_user, parent, false);
+            panel.findViewById(R.id.service_login).setOnClickListener(v -> openProfile());
+            applyAvatar(panel);
+            if (originalArt) applyPanelArt(panel);
+            new ServiceHeading(panel.findViewById(R.id.service_heading),
+                    () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
             panel.findViewById(R.id.service_settings).setOnClickListener(v -> DesktopTools.open(launcher));
             panel.findViewById(R.id.service_sign).setOnClickListener(v -> {
-                View journal = controls.findViewById(R.id.local_calendar);
-                if (journal.isEnabled()) journal.performClick();
+                if (!launcher.openServiceCheckIn()) unavailable(launcher.getText(R.string.service_grid_sign));
             });
             panel.findViewById(R.id.service_mine).setOnClickListener(v -> myAssistant.open());
-            for (int id : new int[]{R.id.service_login, R.id.service_store, R.id.service_skin}) {
-                TextView action = panel.findViewById(id);
-                action.setOnClickListener(v -> unavailable(action.getText()));
-            }
-            return new Holder(panel);
+            TextView store = panel.findViewById(R.id.service_store);
+            store.setOnClickListener(v -> unavailable(store.getText()));
+            Holder user = new Holder(panel);
+            TextView skin = panel.findViewById(R.id.service_skin);
+            skin.setOnClickListener(v -> {
+                int position = user.getAdapterPosition();
+                if (position == RecyclerView.NO_POSITION || cardAt(position) != Card.USER
+                        || !editorOwnerReady() || editor != null || !controls.hasWindowFocus()
+                        || launcher.isWorkspaceLocked() || !v.isAttachedToWindow() || !v.isShown()) return;
+                // UserCardPresenter.aX: a leading 500 ms window per bound action.
+                long now = SystemClock.elapsedRealtime();
+                if (now - user.lastSkinTap < 500) return;
+                user.lastSkinTap = now;
+                if (!DesktopTools.openSettingsTheme(launcher)) unavailable(skin.getText());
+            });
+            return user;
         }
         TextView tile = (TextView) inflater.inflate(R.layout.service_quick, parent, false);
         if (type == CUSTOM) {
@@ -104,7 +140,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             tile.setMinHeight(dp(tile, 48));
             tile.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
             tile.setText(R.string.service_grid_custom);
-            tile.setOnClickListener(v -> customize());
+            tile.setFocusable(true);
+            tile.setOnClickListener(this::customize);
         } else if (type == Card.DAILY.type) {
             // hz.xml front image: StaticRatioRoundImageView truncates width * 0.48.
             tile.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
@@ -118,16 +155,74 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         return new Holder(tile);
     }
 
+    private void openProfile() {
+        if (!editorOwnerReady() || !controls.hasWindowFocus()) return;
+        LocalMineActivity.open(launcher);
+    }
+
+    /** d3: a 73dp avatar straddles the top edge of the user panel. */
+    private void applyAvatar(FrameLayout panel) {
+        ImageView avatar = new ImageView(panel.getContext());
+        avatar.setId(R.id.desktop_profile);
+        int fallback = originalArt ? R.drawable.desktop_service_avatar : R.drawable.mine_default_avatar;
+        avatar.setImageResource(fallback);
+        GuestAvatarDisplay.observe(avatar, fallback);
+        avatar.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        avatar.setContentDescription(launcher.getText(R.string.local_mine_open));
+        avatar.setFocusable(true);
+        avatar.setOnClickListener(v -> openProfile());
+        int size = dp(panel, 73);
+        FrameLayout.LayoutParams frame = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START);
+        frame.topMargin = dp(panel, 79);
+        frame.setMarginStart(dp(panel, 29));
+        panel.addView(avatar, frame);
+    }
+
+    private void applyPanelArt(FrameLayout panel) {
+        decorate(panel.findViewById(R.id.service_mine), R.drawable.desktop_service_mine);
+        decorate(panel.findViewById(R.id.service_store), R.drawable.desktop_service_store);
+        decorate(panel.findViewById(R.id.service_sign), R.drawable.desktop_service_sign);
+        decorate(panel.findViewById(R.id.service_skin), R.drawable.desktop_service_skin);
+    }
+
+    private static void decorate(TextView action, int icon) {
+        action.setCompoundDrawablePadding(dp(action, 4));
+        action.setCompoundDrawablesRelativeWithIntrinsicBounds(0, icon, 0, 0);
+    }
+
+    static int quickIcon(Card card) {
+        switch (card) {
+            case NEWS: return R.drawable.desktop_service_news;
+            case WALLPAPER: return R.drawable.desktop_service_wallpaper;
+            case BANGUMI: return R.drawable.desktop_service_bangumi;
+            case SCHEDULE: return R.drawable.desktop_service_schedule;
+            case GAMES: return R.drawable.desktop_service_games;
+            default: return 0;
+        }
+    }
+
     @Override public void onBindViewHolder(Holder holder, int position) {
         Card card = cardAt(position);
         if (card == null || card == Card.USER) return;
         TextView tile = (TextView) holder.itemView;
         String title = launcher.getString(label(card));
-        // Only the all-tasks route has a local task-list destination. Do not reinterpret
-        // wallpaper, bangumi or news as a desktop picker, planner or sample feed.
+        if (originalArt) {
+            // Same row type is reused across subtypes; always replace the previous mark.
+            tile.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
+        }
+        // Offline native routes retain their own owners; the other catalog tiles are unavailable.
         if ("/schedule/alltasks".equals(card.route)) {
             tile.setText(launcher.getString(R.string.service_grid_local, title));
             tile.setOnClickListener(v -> PlannerActivity.openRoster(launcher));
+        } else if (card == Card.WALLPAPER) {
+            tile.setText(title);
+            tile.setOnClickListener(v -> {
+                int current = holder.getAdapterPosition();
+                if (current != RecyclerView.NO_POSITION && cardAt(current) == Card.WALLPAPER
+                        && editorOwnerReady() && controls.hasWindowFocus() && !launcher.isWorkspaceLocked()) {
+                    WallpaperSlotsActivity.open(launcher);
+                }
+            });
         } else {
             tile.setText(launcher.getString(R.string.service_grid_blocked, title));
             tile.setOnClickListener(v -> unavailable(title));
@@ -139,20 +234,97 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                 Toast.LENGTH_SHORT).show();
     }
 
-    private void customize() {
-        if (editor != null && editor.isShowing()) return;
-        editor = new ServiceEditor(launcher, grid, () -> {
-            prefs.edit().putString(ServiceGrid.KEY, grid.order()).apply();
-            grid.refreshIfEmpty();
-            display = grid.packed();
-            notifyDataSetChanged();
+    private void customize(View anchor) {
+        if (!editorOwnerReady() || !controls.hasWindowFocus() || editor != null) return;
+        clearReturnFocus();
+        boolean focusAnchor = anchor.hasFocus();
+        ServiceEditor current = new ServiceEditor(launcher, grid, this::publishEdit);
+        editor = current;
+        current.setOnDismissListener(ignored -> {
+            if (editor != current) return;
+            editor = null;
+            if (!focusAnchor || !editorOwnerReady()) return;
+            returnEditorFocus = true;
+            if (controls.hasWindowFocus()) {
+                requestCustomizeFocus();
+            } else {
+                restoreFocusObserver = controls.getViewTreeObserver();
+                restoreFocusObserver.addOnWindowFocusChangeListener(restoreFocus);
+            }
         });
-        editor.show();
+        current.show();
+    }
+
+    private void publishEdit(String encodedOrder) {
+        if (disposed || editor == null || !editor.isShowing() || !controls.isAttachedToWindow()) return;
+        prefs.edit().putString(ServiceGrid.KEY, encodedOrder).apply();
+        display = grid.packed();
+        notifyDataSetChanged();
+    }
+
+    private boolean editorOwnerReady() {
+        return !disposed && controls.isAttachedToWindow() && controls.isShown()
+                && launcher.isOnCustomContent() && !launcher.isDestroyed() && !launcher.isFinishing()
+                && launcher.getWorkspace().getCurrentPage() == launcher.getWorkspace().getNextPage();
+    }
+
+    private void requestCustomizeFocus() {
+        removeFocusObserver();
+        int version = returnEditorFocusVersion;
+        list.post(() -> {
+            if (version != returnEditorFocusVersion) return;
+            if (!returnEditorFocus || !editorOwnerReady() || editor != null || !controls.hasWindowFocus()) {
+                clearReturnFocus();
+                return;
+            }
+            int custom = display.size();
+            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(custom);
+            if (holder != null && holder.getItemViewType() == CUSTOM) {
+                if (holder.itemView.requestFocus()) clearReturnFocus();
+            } else {
+                list.scrollToPosition(custom);
+            }
+        });
+    }
+
+    @Override public void onViewAttachedToWindow(Holder holder) {
+        super.onViewAttachedToWindow(holder);
+        if (returnEditorFocus && holder.getItemViewType() == CUSTOM) {
+            int version = returnEditorFocusVersion;
+            list.post(() -> {
+                if (version == returnEditorFocusVersion && returnEditorFocus && editorOwnerReady() && editor == null && controls.hasWindowFocus()
+                        && holder.itemView.isAttachedToWindow()
+                        && holder.getAdapterPosition() == display.size()
+                        && holder.itemView.requestFocus()) clearReturnFocus();
+            });
+        }
+    }
+
+    private void removeFocusObserver() {
+        if (restoreFocusObserver != null && restoreFocusObserver.isAlive()) {
+            restoreFocusObserver.removeOnWindowFocusChangeListener(restoreFocus);
+        }
+        restoreFocusObserver = null;
+    }
+
+    private void clearReturnFocus() {
+        returnEditorFocus = false;
+        returnEditorFocusVersion++;
+        removeFocusObserver();
+    }
+
+    private void stopEditor() {
+        clearReturnFocus();
+        ServiceEditor previous = editor;
+        editor = null;
+        if (previous != null) previous.dismiss();
     }
 
     void dispose() {
+        disposed = true;
+        controls.removeOnAttachStateChangeListener(editorOwner);
+        stopEditor();
         myAssistant.dispose();
-        if (editor != null) editor.dismiss();
         list.setAdapter(null);
     }
 
@@ -161,6 +333,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
+        private long lastSkinTap = -500;
+
         Holder(View itemView) {
             super(itemView);
         }

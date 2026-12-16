@@ -1,0 +1,565 @@
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+final class P9OwnershipProbe {
+    static int checks;
+    static void check(boolean pass, String message) {
+        checks++;
+        if (!pass) throw new AssertionError(message);
+    }
+
+$RESOURCES
+
+    static final class Rect {
+        int measuredHeight;
+        int height() { return measuredHeight; }
+    }
+
+    static class View {
+        final Map<Integer, View> children = new HashMap<>();
+        final ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(0, 0);
+        boolean attached = true, focus = true, shown = true;
+        int height = 48, visibleHeight = 48, headingDispatches;
+        final List<OnAttachStateChangeListener> owners = new ArrayList<>();
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { owners.add(listener); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { owners.remove(listener); }
+        void detach() {
+            attached = false;
+            for (OnAttachStateChangeListener owner : new ArrayList<>(owners)) {
+                owner.onViewDetachedFromWindow(this);
+            }
+        }
+        int id;
+        Consumer<View> click;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focus; }
+        boolean isShown() { return shown; }
+        int getHeight() { return height; }
+        boolean getGlobalVisibleRect(Rect rect) {
+            rect.measuredHeight = visibleHeight;
+            return visibleHeight > 0;
+        }
+        void setOnClickListener(Consumer<View> listener) { click = listener; }
+        void tap() { if (click != null) click.accept(this); }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
+        Object getContext() { return this; }
+        void setId(int id) { this.id = id; }
+        void setContentDescription(CharSequence ignored) { }
+        void setFocusable(boolean ignored) { }
+        void setCompoundDrawablesRelativeWithIntrinsicBounds(int a, int b, int c, int d) { }
+        void addOnLayoutChangeListener(LayoutChange ignore) { }
+        ViewGroup.LayoutParams getLayoutParams() { return params; }
+        void requestLayout() { }
+        void post(Runnable task) { task.run(); }
+    }
+    interface LayoutChange { void change(View v, int l, int t, int r, int b, int ll, int tt, int rr, int bb); }
+    static class ViewGroup extends View {
+        static class LayoutParams {
+            static final int WRAP_CONTENT = -2;
+            int height;
+            LayoutParams(int width, int height) { this.height = height; }
+        }
+    }
+    static class FrameLayout extends ViewGroup {
+        static final class LayoutParams extends ViewGroup.LayoutParams {
+            int topMargin;
+            LayoutParams(int w, int h, int gravity) { super(w, h); }
+            void setMarginStart(int ignored) { }
+        }
+        void addView(View child, LayoutParams ignored) { children.put(child.id, child); }
+    }
+    static class ImageView extends View {
+        ImageView(Object context) { }
+        int image, avatarFallback;
+        void setImageResource(int id) { image = id; }
+        enum ScaleType { CENTER_INSIDE }
+        void setScaleType(ScaleType ignored) { }
+    }
+    static class TextView extends View {
+        String text;
+        void setText(int label) { text = String.valueOf(label); }
+        void setText(String label) { text = label; }
+        String getText() { return text; }
+        void setPadding(int a, int b, int c, int d) { }
+        void setMinHeight(int ignored) { }
+    }
+    static final class Gravity { static final int TOP = 1, START = 2; }
+    static final class LayoutInflater {
+        static LayoutInflater from(Object context) { return new LayoutInflater(); }
+        View inflate(int layout, ViewGroup parent, boolean attach) {
+            if (layout == R.layout.service_quick) return new TextView();
+            FrameLayout panel = new FrameLayout();
+            for (int id : new int[]{R.id.service_login, R.id.service_heading, R.id.service_settings,
+                    R.id.service_sign, R.id.service_mine, R.id.service_store, R.id.service_skin}) {
+                TextView view = new TextView();
+                view.setText(id == R.id.service_login ? R.string.local_mine_guest : id);
+                panel.children.put(id, view);
+            }
+            return panel;
+        }
+    }
+    static final class Workspace {
+        int currentPage = 1, nextPage = 1;
+        int getCurrentPage() { return currentPage; }
+        int getNextPage() { return nextPage; }
+    }
+    static class Launcher {
+        boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
+        final Workspace workspace = new Workspace();
+        int mine, settings, sign, roster, guest, wallpaper, themes;
+        int refusal;
+        void startActivity(Intent intent) {
+            check(intent.owner == this && intent.target == DesktopTools.class
+                    && intent.theme, "must open only the private Settings theme pane");
+            if (refusal == 1) throw new ActivityNotFoundException();
+            if (refusal == 2) throw new SecurityException();
+            themes++;
+        }
+        CharSequence getText(int label) { return String.valueOf(label); }
+        String getString(int label) { return String.valueOf(label); }
+        String getString(int label, String title) { return label + ":" + title; }
+        boolean openServiceCheckIn() { sign++; return checkIn; }
+        boolean isDestroyed() { return destroyed; }
+        boolean isFinishing() { return finishing; }
+        boolean isWorkspaceLocked() { return workspaceLocked; }
+        boolean isOnCustomContent() { return onServices; }
+        Workspace getWorkspace() { return workspace; }
+    }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class Intent {
+        final Launcher owner;
+        final Class<?> target;
+        boolean theme;
+        Intent(Launcher owner, Class<?> target) { this.owner = owner; this.target = target; }
+        Intent putExtra(String key, boolean value) {
+            check("settings_theme".equals(key) && value && !theme, "unexpected Settings extra");
+            theme = true;
+            return this;
+        }
+    }
+    static class DesktopTools {
+        static void open(Launcher host) { host.settings++; }
+$THEME_ROUTE
+    }
+    static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
+    static class WallpaperSlotsActivity { static void open(Launcher host) { host.wallpaper++; } }
+    static class LocalMineActivity {
+        static void open(Launcher host) { host.guest++; }
+    }
+    // The extracted tap and predicates drive this bridge. Clock and rendering
+    // are covered separately by the pure heading/native lifecycle controls.
+    static final class HeadingCycle {
+        boolean active;
+        boolean active() { return active; }
+        boolean welcoming() { return false; }
+        void tap(long now) { }
+    }
+    static final class SystemClock {
+        static long uptimeMillis() { return 10; }
+        static long now;
+        static long elapsedRealtime() { return now; }
+    }
+    static final class GuestAvatarDisplay {
+        static void observe(ImageView avatar, int fallback) { avatar.avatarFallback = fallback; }
+    }
+    static final class ServiceHeading {
+        final View heading;
+        final BooleanSupplier settledServices;
+        final Rect visible = new Rect();
+        final HeadingCycle cycle = new HeadingCycle();
+        ServiceHeading(View heading, BooleanSupplier settledServices) {
+            this.heading = heading;
+            this.settledServices = settledServices;
+$HEADING_CLICK
+        }
+        void inspectVisibility() { cycle.active = true; }
+        void resampleHour() { }
+        void render(boolean animate) { heading.headingDispatches++; }
+
+$HEADING_METHODS
+    }
+    static final class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
+        boolean isAlive() { return true; }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener listener) { listeners.remove(listener); }
+    }
+    static final class ServiceEditor {
+        int dismisses;
+        final Runnable dismissListener;
+        ServiceEditor(Runnable dismissListener) { this.dismissListener = dismissListener; }
+        void dismiss() { dismisses++; dismissListener.run(); }
+    }
+    static class RecyclerView { static final int NO_POSITION = -1; }
+    static class Holder {
+        final View itemView;
+        int adapterPosition;
+$SKIN_CLOCK
+        Holder(View view) { itemView = view; }
+        int getAdapterPosition() { return adapterPosition; }
+    }
+    static class ListView {
+        Object adapter = new Object();
+        void setAdapter(Object value) { adapter = value; }
+    }
+    enum Card {
+        USER(1,"user"), DAILY(2,"daily"), NEWS(3,"news"), WALLPAPER(3,"wallpaper"),
+        BANGUMI(3,"bangumi"), SCHEDULE(3,"/schedule/alltasks"), GAMES(3,"games");
+        final int type;
+        final String route;
+        Card(int type, String route) { this.type = type; this.route = route; }
+    }
+    static class Service {
+        final Launcher launcher = new Launcher();
+        final List<CharSequence> unavailable = new ArrayList<>();
+        final FrameLayout controls = new FrameLayout();
+        final ListView list = new ListView();
+        final RunnableRoute myAssistant = new RunnableRoute();
+        class RunnableRoute {
+            boolean closed;
+            void open() { if (!closed) launcher.mine++; }
+            void dispose() { closed = true; }
+        }
+        final boolean originalArt;
+        static final int CUSTOM = 0;
+        Card card;
+        boolean disposed, returnEditorFocus;
+        int returnEditorFocusVersion;
+        ServiceEditor editor;
+        ViewTreeObserver restoreFocusObserver;
+        final ViewTreeObserver.OnWindowFocusChangeListener restoreFocus = ignored -> {};
+$EDITOR_OWNER
+        Service(boolean originalArt) {
+            this.originalArt = originalArt;
+            controls.addOnAttachStateChangeListener(editorOwner);
+        }
+        int dp(View v, int n) { return n; }
+        void decorate(TextView view, int icon) { }
+        Card cardAt(int position) { return card; }
+        int label(Card c) { return c.ordinal(); }
+        void customize(View anchor) { throw new AssertionError("wrong route"); }
+        void unavailable(CharSequence title) { unavailable.add(title); }
+
+$SERVICE
+    }
+
+    static class VoiceHost {
+        boolean attached;
+        void onAttachedToWindow() { attached = true; }
+        void onDetachedFromWindow() { attached = false; }
+        boolean isAttachedToWindow() { return attached; }
+    }
+    static class CompanionVoiceControls {
+        final Runnable changed;
+        final BooleanSupplier owned;
+        boolean connected;
+        CompanionVoiceControls(VoiceSettings prefs, Object master, Object touch,
+                BooleanSupplier owned, Runnable changed) {
+            this.changed = changed;
+            this.owned = owned;
+        }
+        static boolean muted(VoiceSettings settings) { return settings.muted; }
+        static boolean touchEnabled(VoiceSettings settings) { return settings.touch; }
+        void attach() { if (owned.getAsBoolean()) connected = true; }
+        void detach() { connected = false; }
+        void changed() { if (connected && owned.getAsBoolean()) changed.run(); }
+    }
+    static class VoiceSettings { boolean muted, touch; }
+    static class Observer {
+        boolean installed;
+        void addOnPreDrawListener(Home owner) { installed = true; }
+        void removeOnPreDrawListener(Home owner) { installed = false; }
+    }
+    static class Figure {
+        boolean mute, touch;
+        int writes;
+        void setMuted(boolean value) { mute = value; writes++; }
+        void setTouchVoiceEnabled(boolean value) { touch = value; writes++; }
+        void dispose() { }
+    }
+    static class Playback {
+        int changes;
+        void voicePolicyChanged() { changes++; }
+    }
+    static class Teardown {
+        int disposed;
+        void dispose() { disposed++; }
+    }
+    static class Home extends VoiceHost {
+        boolean disposed;
+        final VoiceSettings settings = new VoiceSettings();
+        final Object voice = new Object(), touchVoice = new Object();
+        final CompanionVoiceControls voiceControls;
+        final Figure figure = new Figure();
+        final Observer observer = new Observer();
+        final Playback classicPlayback = new Playback();
+        final Teardown panel = new Teardown(), cards = new Teardown();
+        int prepares, cancels, stops, detaches;
+        Home() {
+$VOICE_ASSIGNMENT
+        }
+        Observer getViewTreeObserver() { return observer; }
+        void prepareClassic() {
+            check(voiceControls.connected, "prepared before attaching the owned voice binding");
+            prepares++;
+        }
+        void cancelPreparation() { cancels++; }
+        void stop() { stops++; }
+        void detachClassic() { detaches++; }
+
+$HOME
+    }
+
+    private static void checkHeadingTap(View title, boolean allowed, String reason) {
+        int before = title.headingDispatches;
+        title.tap();
+        check(title.headingDispatches == before + (allowed ? 1 : 0), reason);
+    }
+
+    private static void headingOwnership(Service service, View title) {
+        checkHeadingTap(title, true, "settled Services did not dispatch heading");
+        service.launcher.workspaceLocked = true;
+        checkHeadingTap(title, false, "locked workspace dispatched heading");
+        service.launcher.workspaceLocked = false;
+        service.controls.shown = false;
+        checkHeadingTap(title, false, "hidden Services parent dispatched heading");
+        service.controls.shown = true;
+        service.controls.attached = false;
+        checkHeadingTap(title, false, "detached Services parent dispatched heading");
+        service.controls.attached = true;
+        service.launcher.onServices = false;
+        checkHeadingTap(title, false, "ordinary workspace dispatched off-page heading");
+        service.launcher.onServices = true;
+        service.launcher.workspace.nextPage = 2;
+        checkHeadingTap(title, false, "unsettled pager dispatched heading");
+        service.launcher.workspace.nextPage = 1;
+        service.launcher.finishing = true;
+        checkHeadingTap(title, false, "finishing launcher dispatched heading");
+        service.launcher.finishing = false;
+        service.launcher.destroyed = true;
+        checkHeadingTap(title, false, "destroyed launcher dispatched heading");
+        service.launcher.destroyed = false;
+        title.focus = false;
+        checkHeadingTap(title, false, "unfocused heading dispatched");
+        title.focus = true;
+        title.visibleHeight = 23;
+        checkHeadingTap(title, false, "less-than-half-visible heading dispatched");
+        title.visibleHeight = 24;
+        checkHeadingTap(title, true, "heading did not resume at its actual visibility threshold");
+    }
+
+    private static void service() {
+        for (boolean art : new boolean[]{false, true}) {
+            Service service = new Service(art);
+            Holder user = service.onCreateViewHolder(new ViewGroup(), Card.USER.type);
+            service.card = Card.USER;
+            View panel = user.itemView;
+            View skin = panel.findViewById(R.id.service_skin);
+            SystemClock.now = 0;
+            View login = panel.findViewById(R.id.service_login);
+            View title = panel.findViewById(R.id.service_heading);
+            headingOwnership(service, title);
+            check(((TextView) login).getText().equals(String.valueOf(R.string.local_mine_guest)),
+                    "P9 starts explicitly signed out");
+            for (int id : new int[]{R.id.service_mine, R.id.service_settings, R.id.service_sign,
+                    R.id.service_store, R.id.service_skin}) panel.findViewById(id).tap();
+            check(service.launcher.mine == 1 && service.launcher.settings == 1
+                    && service.launcher.sign == 1 && service.launcher.guest == 0,
+                    "Mine, Settings and check-in must use their distinct entry points");
+            check(service.launcher.themes == 1 && service.unavailable.equals(
+                    java.util.Collections.singletonList(String.valueOf(R.id.service_store))),
+                    "skin must open local Settings, Store must remain offline");
+            SystemClock.now = 499;
+            skin.tap();
+            check(service.launcher.themes == 1, "double tap opened two selectors");
+            SystemClock.now = 500;
+            service.controls.focus = false;
+            skin.tap();
+            service.controls.focus = true;
+            service.launcher.onServices = false;
+            skin.tap();
+            service.launcher.onServices = true;
+            service.launcher.workspace.nextPage = 4;
+            skin.tap();
+            service.launcher.workspace.nextPage = 1;
+            service.launcher.workspaceLocked = true;
+            skin.tap();
+            service.launcher.workspaceLocked = false;
+            skin.shown = false;
+            skin.tap();
+            skin.shown = true;
+            skin.attached = false;
+            skin.tap();
+            skin.attached = true;
+            user.adapterPosition = RecyclerView.NO_POSITION;
+            skin.tap();
+            user.adapterPosition = 0;
+            service.card = Card.DAILY;
+            skin.tap();
+            service.card = Card.USER;
+            check(service.launcher.themes == 1, "inactive or rebound card opened a selector");
+            skin.tap();
+            check(service.launcher.themes == 2, "same P9 card was not usable on return at the boundary");
+            for (int failure : new int[]{1, 2}) {
+                SystemClock.now += 500;
+                service.launcher.refusal = failure;
+                skin.tap();
+                check(service.unavailable.get(failure).equals(String.valueOf(R.id.service_skin)),
+                        "missing or disabled skin route did not report refusal");
+            }
+            service.launcher.refusal = 0;
+            SystemClock.now += 500;
+            skin.tap();
+            check(service.launcher.themes == 3 && service.launcher.settings == 1,
+                    "failed skin return lost its owner or opened root Settings");
+            service.launcher.checkIn = false;
+            panel.findViewById(R.id.service_sign).tap();
+            check(service.unavailable.get(3).equals(String.valueOf(R.string.service_grid_sign)),
+                    "a rejected check-in must be honest");
+            service.controls.attached = false;
+            login.tap();
+            service.controls.attached = true;
+            service.controls.focus = false;
+            login.tap();
+            service.controls.focus = true;
+            service.launcher.finishing = true;
+            login.tap();
+            service.launcher.finishing = false;
+            service.launcher.destroyed = true;
+            login.tap();
+            service.launcher.destroyed = false;
+            check(service.launcher.guest == 0, "inactive owner opened Mine");
+            ImageView avatar = panel.findViewById(R.id.desktop_profile);
+            check(avatar != null && avatar.image == (art ? R.drawable.desktop_service_avatar
+                    : R.drawable.mine_default_avatar), "ordinary and private avatar bindings");
+            check(avatar.avatarFallback == avatar.image, "only P9 avatar observes the local identity record");
+            avatar.tap();
+            login.tap();
+            check(service.launcher.guest == 2 && service.launcher.mine == 1,
+                    "avatar and guest label must enter Mine without triggering My Assistant");
+            Holder tile = service.onCreateViewHolder(new ViewGroup(), Card.SCHEDULE.type);
+            service.card = Card.SCHEDULE;
+            service.onBindViewHolder(tile, 0);
+            tile.itemView.tap();
+            check(service.launcher.roster == 1, "All tasks must reach roster");
+            service.card = Card.BANGUMI;
+            service.onBindViewHolder(tile, 0);
+            tile.itemView.tap();
+            check(service.launcher.roster == 1 && service.unavailable.size() == 5,
+                    "recycled unavailable tile retained a live schedule callback");
+            service.card = Card.WALLPAPER;
+            service.onBindViewHolder(tile, 0);
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 1 && service.launcher.roster == 1
+                    && service.unavailable.size() == 5, "Wallpaper must enter only its private offline section");
+            tile.adapterPosition = RecyclerView.NO_POSITION;
+            tile.itemView.tap();
+            tile.adapterPosition = 0;
+            service.card = Card.NEWS;
+            tile.itemView.tap();
+            service.card = Card.WALLPAPER;
+            service.launcher.workspaceLocked = true;
+            tile.itemView.tap();
+            service.launcher.workspaceLocked = false;
+            service.controls.focus = false;
+            tile.itemView.tap();
+            service.controls.focus = true;
+            check(service.launcher.wallpaper == 1, "stale, locked or unfocused tile cannot open Wallpaper");
+            service.dispose();
+            checkHeadingTap(title, false, "disposed service accepted stale heading callback");
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 1, "disposed P9 cannot open Wallpaper");
+            service.card = Card.USER;
+            SystemClock.now += 500;
+            skin.tap();
+            check(service.launcher.themes == 3, "disposed P9 opened skin selector");
+            login.tap();
+            panel.findViewById(R.id.service_mine).tap();
+            check(service.list.adapter == null && service.launcher.guest == 2
+                    && service.launcher.mine == 1,
+                    "dispose must invalidate both Mine and My Assistant callbacks");
+        }
+    }
+
+    private static ServiceEditor mountEditor(Service service, ViewTreeObserver observer) {
+        service.returnEditorFocus = true;
+        service.restoreFocusObserver = observer;
+        observer.listeners.add(service.restoreFocus);
+        ServiceEditor active = new ServiceEditor(() ->
+                check(service.editor == null, "dismiss reached a still-owned editor"));
+        service.editor = active;
+        return active;
+    }
+
+    private static void editorTeardown() {
+        Service service = new Service(false);
+        ViewTreeObserver detachedObserver = new ViewTreeObserver();
+        ServiceEditor detached = mountEditor(service, detachedObserver);
+        int version = service.returnEditorFocusVersion;
+        service.controls.detach();
+        check(!service.disposed && service.editor == null && detached.dismisses == 1,
+                "detaching controls must close only the service editor");
+        check(!service.returnEditorFocus && service.restoreFocusObserver == null
+                && detachedObserver.listeners.isEmpty() && service.returnEditorFocusVersion == version + 1,
+                "detachment retained editor focus restoration");
+
+        service.controls.attached = true;
+        ViewTreeObserver disposedObserver = new ViewTreeObserver();
+        ServiceEditor disposed = mountEditor(service, disposedObserver);
+        service.dispose();
+        check(service.disposed && service.editor == null && disposed.dismisses == 1
+                && detached.dismisses == 1 && service.list.adapter == null,
+                "disposal did not close the exact active editor");
+        check(!service.returnEditorFocus && service.restoreFocusObserver == null
+                && disposedObserver.listeners.isEmpty() && service.controls.owners.isEmpty(),
+                "disposed service retained editor observers");
+        version = service.returnEditorFocusVersion;
+        service.controls.detach();
+        check(service.returnEditorFocusVersion == version && disposed.dismisses == 1,
+                "retired editor owner handled a second detach");
+    }
+
+    private static void home() {
+        Home home = new Home();
+        home.onAttachedToWindow();
+        check(home.voiceControls.connected && home.prepares == 1 && home.observer.installed,
+                "live Home did not attach voice and preparation owners");
+        home.settings.muted = true;
+        home.settings.touch = false;
+        home.voiceControls.changed();
+        check(home.figure.mute && !home.figure.touch && home.classicPlayback.changes == 1,
+                "voice choice did not reach both bound playback paths");
+        home.onDetachedFromWindow();
+        home.voiceControls.changed();
+        check(!home.voiceControls.connected && !home.observer.installed && home.cancels == 1
+                && home.detaches == 1 && home.figure.writes == 2,
+                "detached Home retained an observer, preparation or playback callback");
+        home.onAttachedToWindow();
+        home.settings.touch = true;
+        home.voiceControls.changed();
+        check(home.figure.touch && home.prepares == 2, "live reattach lost latest voice policy");
+        home.dispose();
+        check(!home.observer.installed && !home.voiceControls.connected,
+                "dispose did not remove predraw and disconnect voice before detach");
+        home.onDetachedFromWindow();
+        home.onAttachedToWindow();
+        home.voiceControls.changed();
+        check(!home.voiceControls.connected && home.prepares == 2 && home.figure.writes == 4,
+                "disposed Home reattached voice controls or prepared again");
+    }
+
+    public static void main(String[] args) {
+        service();
+        editorTeardown();
+        home();
+        System.out.println("P9 ownership: " + checks + " host controls passed");
+    }
+}

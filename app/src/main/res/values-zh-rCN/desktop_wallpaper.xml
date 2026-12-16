@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_wallpaper_lab">兽耳实验室</string>
+    <string name="desktop_wallpaper_lab_summary">壁纸滚动与显示</string>
+    <string name="desktop_wallpaper_scroll">允许滚动壁纸</string>
+    <string name="desktop_wallpaper_adapt">适配浅色壁纸</string>
+    <string name="desktop_wallpaper_adapt_limit">系统提供壁纸对比度提示时，可调整状态栏和桌面概览顶部图标。不会读取壁纸图片。</string>
+</resources>

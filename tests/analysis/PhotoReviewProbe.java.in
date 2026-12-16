@@ -1,0 +1,329 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.view.View;
+import android.view.MotionEvent;
+import android.view.WindowManager;
+import android.widget.Button;
+
+import java.lang.reflect.Field;
+import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
+
+final class PhotoReviewProbe {
+    private static final Uri A = new Uri("content://fixture/a");
+    private static final Uri B = new Uri("content://fixture/b");
+    private static final Uri C = new Uri("content://fixture/c");
+    private static int assertions;
+
+    private static void require(boolean condition, String message) {
+        assertions++;
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static Object field(Object editor, String field) throws Exception {
+        Field value = editor.getClass().getDeclaredField(field);
+        value.setAccessible(true);
+        return value.get(editor);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static PhotoSession<Bitmap, Uri> session(PhotoActivity editor) throws Exception {
+        return (PhotoSession<Bitmap, Uri>) field(editor, "session");
+    }
+
+    private static PhotoSession.Selection<?, ?> confirmed(PhotoActivity editor) throws Exception {
+        Field value = PhotoSession.class.getDeclaredField("confirmed");
+        value.setAccessible(true);
+        return (PhotoSession.Selection<?, ?>) value.get(session(editor));
+    }
+
+    private static Object[] snapshot(PhotoActivity editor) throws Exception {
+        return new Object[] {confirmed(editor), session(editor).base(), session(editor).shown()};
+    }
+
+    private static Button button(View node, int id) {
+        if (node instanceof Button && ((Button) node).id == id) return (Button) node;
+        for (View child : node.children) {
+            Button found = button(child, id);
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    private static Intent many(Uri... sources) {
+        return new Intent().setClipData(new ClipData(sources));
+    }
+
+    private static PhotoActivity editor() {
+        PhotoActivity editor = new PhotoActivity();
+        editor.onCreate(null);
+        return editor;
+    }
+
+    private static void start(PhotoActivity editor) {
+        button(editor.content, R.string.photo_file).tap();
+        require(Intent.ACTION_OPEN_DOCUMENT.equals(editor.sent.action), "document route lost");
+        require(Boolean.TRUE.equals(editor.sent.extras.get(Intent.EXTRA_LOCAL_ONLY))
+                && Boolean.TRUE.equals(editor.sent.extras.get(Intent.EXTRA_ALLOW_MULTIPLE)),
+                "local explicit batch request lost");
+        require("image/*".equals(editor.sent.type), "non-image request");
+    }
+
+    private static AlertDialog select(PhotoActivity editor, Intent sources) {
+        start(editor);
+        editor.onActivityResult(editor.request, Activity.RESULT_OK, sources);
+        AlertDialog dialog = AlertDialog.latest;
+        require(dialog != null && dialog.isShowing(), "review missing");
+        require((dialog.window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                "review window was not secured");
+        return dialog;
+    }
+
+    private static void commitSingleAndEdit(PhotoActivity editor) throws Exception {
+        AlertDialog dialog = select(editor, new Intent().setData(A));
+        editor.drain();
+        require(session(editor).shown() == null && dialog.positive.enabled,
+                "single source installed early or failed to stage");
+        dialog.positive.tap();
+        require(A.equals(confirmed(editor).source), "selected identity lost on confirm");
+        Object source = confirmed(editor).image;
+        button(editor.content, R.string.photo_warm).tap();
+        editor.drain();
+        require(source != null && source == session(editor).base()
+                && source != session(editor).shown(), "fixture did not produce a prior edit");
+    }
+
+    private static void cancelAndFail() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] before = snapshot(editor);
+        editor.resolver.slow = B;
+        AlertDialog slow = select(editor, many(B, C));
+        require(editor.resolver.entered.await(5, TimeUnit.SECONDS), "provider not reached");
+        require(!slow.positive.enabled, "pending page could be committed");
+        slow.dismiss();
+        require(editor.resolver.closedStream.await(5, TimeUnit.SECONDS),
+                "cancel did not close the real in-flight fixture stream");
+        editor.drain();
+        slow.positive.click.accept(slow.positive);
+        require(Arrays.equals(before, snapshot(editor)), "cancel/late completion replaced prior edit");
+        require(editor.resolver.reads.equals(Arrays.asList(A, B)), "offscreen photo was read");
+
+        editor.resolver.failed = C;
+        AlertDialog failed = select(editor, many(C, A));
+        editor.drain();
+        require(!failed.positive.enabled, "unavailable photo could be committed");
+        failed.positive.click.accept(failed.positive);
+        require(Arrays.equals(before, snapshot(editor)), "failed photo replaced prior edit");
+        button(failed.root, R.string.photo_review_next).tap();
+        editor.drain();
+        require(failed.positive.enabled, "unavailable photo prevented adjacent page");
+        failed.dismiss();
+        require(Arrays.equals(before, snapshot(editor)), "cancel replaced prior crop/filter state");
+
+        start(editor);
+        editor.onActivityResult(editor.request, Activity.RESULT_CANCELED, many(A, B));
+        require(Arrays.equals(before, snapshot(editor)), "picker cancel changed edit");
+        int reads = editor.resolver.reads.size();
+        editor.onActivityResult(editor.request, Activity.RESULT_OK, many(A, B));
+        require(editor.resolver.reads.size() == reads && !failed.isShowing(),
+                "retained picker result restarted the review");
+        require(editor.resolver.writes.isEmpty(), "review wrote to a provider");
+    }
+
+    private static void pagingAndConfirm() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] before = snapshot(editor);
+        editor.resolver.slow = B;
+        editor.resolver.slowOpen = true;
+        AlertDialog dialog = select(editor, many(B, B, C));
+        require(editor.resolver.entered.await(5, TimeUnit.SECONDS), "slow page did not begin");
+        button(dialog.root, R.string.photo_review_next).tap();
+        require(!dialog.positive.enabled, "switch did not clear stale image");
+        require(editor.resolver.cancelledOpen.await(5, TimeUnit.SECONDS),
+                "changing pages did not cancel the open through the resolver signal");
+        editor.drain();
+        editor.drain();
+        require(dialog.positive.enabled && button(dialog.root, R.string.photo_review_previous).enabled
+                && !button(dialog.root, R.string.photo_review_next).enabled,
+                "ordered unique page bounds were wrong");
+        require(Arrays.equals(before, snapshot(editor)), "paging mutated the editor");
+        dialog.positive.tap();
+        Bitmap shown = session(editor).shown();
+        require(C.equals(confirmed(editor).source) && shown == confirmed(editor).image
+                && shown == session(editor).base(), "confirm did not install the current page");
+        require((shown.pixel & 255) == (C.hashCode() & 255), "retired page supplied the pixels");
+        dialog.positive.click.accept(dialog.positive);
+        require(editor.resolver.reads.equals(Arrays.asList(A, B, C)), "extra provider read on confirm");
+        button(editor.content, R.string.photo_copy).tap();
+        editor.onActivityResult(editor.request, Activity.RESULT_OK, new Intent().setData(C));
+        require(editor.resolver.writes.isEmpty(), "source URI was writable through copy");
+    }
+
+    private static void swipe(PhotoReviewImage image, int dx, boolean cancel) {
+        image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+        image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150 + dx, 80, 1));
+        image.onTouchEvent(new MotionEvent(cancel ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_UP,
+                150 + dx, 80, 1));
+    }
+
+    private static void pageHandoff() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] before = snapshot(editor);
+        AlertDialog dialog = select(editor, many(B, C));
+        editor.drain();
+        PhotoReviewImage view = (PhotoReviewImage) field(field(editor, "pickerReview"), "preview");
+        swipe(view, 90, false);
+        swipe(view, -90, true);
+        require(dialog.positive.enabled && editor.resolver.reads.size() == 2, "boundary/cancel page read");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150, 80, 2));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 25, 80, 1));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 25, 80, 1));
+        PhotoReviewViewport zoomed = (PhotoReviewViewport) field(view, "viewport");
+        require(zoomed.zoom() == 2 && dialog.positive.enabled, "pinch handed off a page");
+        swipe(view, -54, false);
+        require(dialog.positive.enabled && zoomed.left() == -100, "zoomed drag changed page");
+        view.tap();
+        require(zoomed.zoom() == 3, "accessible zoom");
+        view.tap();
+        require(zoomed.zoom() == 1, "return to fit");
+        swipe(view, -90, false);
+        require(!dialog.positive.enabled && view.image == null, "old preview remained selectable");
+        editor.drain();
+        swipe(view, -90, false);
+        require(dialog.positive.enabled && editor.resolver.reads.size() == 3, "after-last page read");
+        require(field(view, "viewport") != zoomed, "new page inherited old transform");
+        swipe(view, 90, false);
+        editor.drain();
+        require(editor.resolver.reads.equals(Arrays.asList(A, B, C, B)), "gesture order");
+        dialog.dismiss();
+        swipe(view, -90, false);
+        require(view.image == null && editor.resolver.reads.size() == 4
+                && Arrays.equals(before, snapshot(editor)), "dismissed touch reopened or edited a photo");
+    }
+
+    private static void gatesAndRecreate() throws Exception {
+        PhotoActivity source = editor();
+        AlertDialog previous = AlertDialog.latest;
+        Intent[] rejected = {null, many(), many(A, new Uri("file:///unused")),
+                many(new Uri("content://private/owned")), many(A).setData(B),
+                many(new Uri("content:///empty")), many(new Uri("content://10@fixture/foreign")),
+                many(A, new Uri("content://example.editor/owned")),
+                many(A, new Uri("content://example.editor.capture/owned")),
+                many(A, A, A, A, A, A, A, A, A)};
+        for (Intent invalid : rejected) {
+            start(source);
+            source.onActivityResult(source.request, Activity.RESULT_OK, invalid);
+            require(AlertDialog.latest == previous && source.resolver.reads.isEmpty(),
+                    "invalid selection was partially opened");
+        }
+
+        button(source.content, R.string.photo_pick).tap();
+        require(MediaStore.ACTION_PICK_IMAGES.equals(source.sent.action)
+                && Integer.valueOf(8).equals(source.sent.extras.get(MediaStore.EXTRA_PICK_IMAGES_MAX))
+                && Boolean.TRUE.equals(source.sent.extras.get(Intent.EXTRA_LOCAL_ONLY)),
+                "native picker arguments lost");
+        Bundle state = new Bundle();
+        source.onSaveInstanceState(state);
+        source.onDestroy();
+        PhotoActivity restored = new PhotoActivity();
+        restored.onCreate(state);
+        restored.onActivityResult(source.request, Activity.RESULT_OK, many(A));
+        AlertDialog dialog = AlertDialog.latest;
+        require(dialog != previous, "in-flight system result was not handled after recreation");
+        restored.drain();
+        restored.onDestroy();
+        dialog.positive.click.accept(dialog.positive);
+        require(session(restored).shown() == null, "retired owner consumed confirmation");
+
+        Build.VERSION.SDK_INT = 28;
+        PhotoActivity older = editor();
+        require(button(older.content, R.string.photo_pick) == null, "legacy target used modern picker");
+        start(older);
+    }
+
+    private static void pendingCopyAndCamera() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] before = snapshot(editor);
+        Uri output = new Uri("content://fixture/separate-copy");
+        button(editor.content, R.string.photo_copy).tap();
+        int copy = editor.request;
+        editor.onActivityResult(PhotoSession.Request.PICK.code, Activity.RESULT_OK, many(B));
+        require(session(editor).pendingCode() == copy && Arrays.equals(before, snapshot(editor)),
+                "out-of-order picker consumed the pending copy");
+        button(editor.content, R.string.photo_reset).tap();
+        require(Arrays.equals(before, snapshot(editor)), "edit ran while the copy picker owned state");
+        editor.onActivityResult(copy, Activity.RESULT_OK, new Intent().setData(output));
+        editor.drain();
+        require(editor.resolver.writes.equals(Arrays.asList(output))
+                && editor.resolver.writtenPixels.equals(Arrays.asList(((Bitmap) before[2]).pixel)),
+                "copy did not use the captured export bitmap");
+        editor.onActivityResult(copy, Activity.RESULT_OK, new Intent().setData(output));
+        require(editor.resolver.writes.size() == 1, "duplicate copy callback wrote again");
+
+        button(editor.content, R.string.photo_copy).tap();
+        Bundle state = new Bundle();
+        editor.onSaveInstanceState(state);
+        PhotoActivity recreated = new PhotoActivity();
+        recreated.onCreate(state);
+        recreated.onActivityResult(copy, Activity.RESULT_OK, new Intent().setData(output));
+        require(recreated.resolver.writes.isEmpty() && session(recreated).available(),
+                "recreation restored nonexistent copy authorization");
+
+        editor.onDestroy();
+        editor = editor();
+        commitSingleAndEdit(editor);
+        before = snapshot(editor);
+        button(editor.content, R.string.photo_capture).tap();
+        int camera = editor.request;
+        java.io.File rejected = CaptureFile.last;
+        editor.onActivityResult(camera, Activity.RESULT_CANCELED, null);
+        require(!rejected.exists() && Arrays.equals(before, snapshot(editor)),
+                "camera cancellation modified the prior editor or retained the private file");
+
+        button(editor.content, R.string.photo_capture).tap();
+        java.io.File accepted = CaptureFile.last;
+        java.nio.file.Files.write(accepted.toPath(), new byte[] {23});
+        int revoked = CameraProvider.revoked;
+        editor.onActivityResult(camera, Activity.RESULT_OK, new Intent().setData(B));
+        editor.drain();
+        require(!accepted.exists() && CameraProvider.revoked == revoked + 1
+                && editor.resolver.reads.equals(Arrays.asList(A)),
+                "camera did not revoke and consume only the requested private file");
+        require(Arrays.equals(before, snapshot(editor)), "camera skipped explicit review");
+        AlertDialog shot = AlertDialog.latest;
+        shot.dismiss();
+        shot.positive.click.accept(shot.positive);
+        require(Arrays.equals(before, snapshot(editor)), "canceled camera review was committed");
+
+        button(editor.content, R.string.photo_capture).tap();
+        java.nio.file.Files.write(CaptureFile.last.toPath(), new byte[] {41});
+        editor.onActivityResult(camera, Activity.RESULT_OK, null);
+        editor.drain();
+        AlertDialog.latest.positive.tap();
+        require(confirmed(editor).source == null && (session(editor).shown().pixel & 255) == 41,
+                "confirm camera review did not select the private capture");
+    }
+
+    public static void main(String[] args) throws Exception {
+        cancelAndFail();
+        pagingAndConfirm();
+        pageHandoff();
+        gatesAndRecreate();
+        pendingCopyAndCamera();
+        System.out.println(assertions + " photo review controls passed");
+    }
+}

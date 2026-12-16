@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_new_menu_no_choices">没有可添加的兼容快捷方式。</string>
+    <string name="desktop_new_menu_preview_empty">选择一个快捷方式进行预览。</string>
+    <string name="desktop_new_menu_preview">预览：%1$s</string>
+    <string name="desktop_new_menu_preview_hint">返回或确定会应用预览，取消则保留原位置。</string>
+    <string name="desktop_new_menu_keep">保留%1$s</string>
+</resources>

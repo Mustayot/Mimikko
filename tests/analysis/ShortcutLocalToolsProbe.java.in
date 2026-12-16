@@ -1,0 +1,563 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+import com.android.launcher3.OldQuickMenu.Activity;
+import com.android.launcher3.OldQuickMenu.Picker;
+import com.android.launcher3.OldQuickMenu.Row;
+import com.android.launcher3.OldQuickMenu.Slots;
+import com.android.launcher3.ShortcutProjection.Item;
+
+final class ShortcutLocalToolsProbe {
+    static class View {
+        View root = this;
+        boolean shown = true, attached = true, focused = true;
+        boolean isShown() { return shown; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        View getRootView() { return root; }
+    }
+
+    static class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        final List<OnWindowFocusChangeListener> listeners = new ArrayList<>();
+        boolean alive = true;
+        boolean isAlive() { return alive; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener handler) { listeners.add(handler); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener handler) { listeners.remove(handler); }
+        void dispatch(boolean focus) {
+            for (var listener : new ArrayList<>(listeners)) listener.onWindowFocusChanged(focus);
+        }
+    }
+
+    static final class Workspace extends View {
+        View page = new View();
+        boolean touch;
+        final ViewTreeObserver observer = new ViewTreeObserver();
+        Workspace() { focused = false; page.focused = false; }
+        int getCurrentPage() { return 0; }
+        View getChildAt(int pageIndex) { return pageIndex == 0 ? page : null; }
+        ViewTreeObserver getViewTreeObserver() { return observer; }
+        boolean isTouchActive() { return touch; }
+        void focus(boolean value) {
+            focused = value;
+            page.focused = value;
+            observer.dispatch(value);
+        }
+    }
+
+    static class AlertDialog {
+        final Window window = new Window();
+        boolean showing = true;
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+    }
+
+    static class HomeMenuDialog extends AlertDialog {}
+    static final class Window {
+        final View decor = new View();
+        View getDecorView() { return decor; }
+    }
+
+    static final class DesktopBottomPage { void dismiss() {} }
+
+    // The M123 route stays separate and unchanged. This records ownership at its entry.
+    static final class MyAssistantRoute {
+        final Launcher home;
+        final View owner;
+        MyAssistantRoute(Context context, View page) { home = (Launcher) context; owner = page; }
+        void open() {
+            if (home.assistantUnavailable) throw new IllegalStateException("ordinary UI unavailable");
+            expect(home.openAssistant == null, "previous assistant owner not retired");
+            home.openAssistant = this;
+            home.assistantOpens++;
+        }
+        void dispose() {
+            if (home.openAssistant == this) {
+                home.assistantDisposes++;
+                home.openAssistant = null;
+            }
+        }
+    }
+
+$WORKSPACE_ADAPTER
+
+    static final class WorkspaceMenu {
+        final Launcher home;
+        final MyAssistantWorkspaceEntry assistantEntry;
+        AlertDialog dialog;
+        DesktopBottomPage bottomPage;
+        ViewTreeObserver pendingWorkspaceObserver;
+        ViewTreeObserver.OnWindowFocusChangeListener pendingWorkspaceAction;
+        int workspaceActionGeneration;
+
+        WorkspaceMenu(Launcher home) {
+            this.home = home;
+            assistantEntry = new MyAssistantWorkspaceEntry(home);
+        }
+$WORKSPACE_HANDOFF
+    }
+    static class Component {
+        String getPackageName() { return "unbound"; }
+        String getShortClassName() { return ".Main"; }
+    }
+    static class Intent {
+        final Context owner;
+        final Class<?> activity;
+        static final int FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
+        int flags;
+        Intent addFlags(int mask) { flags |= mask; return this; }
+        String panel;
+        Intent(Context owner, Class<?> activity) { this.owner = owner; this.activity = activity; }
+        Intent(Intent before) { this(before.owner, before.activity); panel = before.panel; }
+        Intent putExtra(String key, boolean value) { if (value) panel = key; return this; }
+        Component getComponent() { return null; }
+    }
+    static class Context {
+        Intent last;
+        int planner, intents;
+        boolean unavailable;
+        void startActivity(Intent intent) {
+            if (unavailable) throw new SecurityException("ordinary handler unavailable");
+            intents++;
+            last = intent;
+        }
+    }
+    static class Launcher extends Context {
+        final SharedPreferences prefs = new SharedPreferences();
+        final Workspace workspace = new Workspace();
+        final WorkspaceMenu ownerMenu = new WorkspaceMenu(this);
+        int starts, notices, assistantOpens, assistantDisposes;
+        boolean assistantUnavailable, custom, ready = true, destroyed, finishing;
+        MyAssistantRoute openAssistant;
+        Workspace getWorkspace() { return workspace; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        boolean isOnCustomContent() { return custom; }
+        boolean canOpenHomeMenu() { return ready && workspace.hasWindowFocus(); }
+        boolean startActivitySafely(View view, Intent intent, AppInfo info) { starts++; return true; }
+        CharSequence getText(int id) { return "label:" + id; }
+        String getString(int id, Object... args) { return getText(id).toString(); }
+        Drawable getDrawable(int id) { return new Drawable(); }
+        Object getResources() { return null; }
+    }
+    static class AppInfo {
+        Component componentName;
+        Object user;
+        int isDisabled;
+        Intent intent;
+        CharSequence title, contentDescription;
+        Object iconBitmap;
+    }
+    static class PromiseAppInfo extends AppInfo {}
+    static class Process { static Object myUserHandle() { return null; } }
+    static class SharedPreferences {
+        final Map<String, String> values = new LinkedHashMap<>();
+        int writes;
+        String key, value;
+        String getString(String query, String fallback) { return values.getOrDefault(query, fallback); }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putString(String k, String v) { key = k; value = v; return this; }
+        void apply() { values.put(key, value); writes++; }
+    }
+    static class Utilities { static SharedPreferences getPrefs(Launcher home) { return home.prefs; } }
+    static class Drawable {}
+    static class BitmapDrawable extends Drawable { BitmapDrawable(Object resources, Object icon) {} }
+    static class DesktopTools {
+        $HOME_TINT
+        static void open(Context owner) { owner.startActivity(new Intent(owner, DesktopTools.class)); }
+$EYE
+    }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class WallpaperSlotsActivity {
+        boolean settings, retired, finished;
+        int message, renders;
+        Object work, pending;
+        void render() { renders++; }
+        void retire() { retired = true; }
+        void finish() { finished = true; }
+$WP_OPEN
+$WP_BACK
+    }
+    static class PlannerActivity {
+        static void open(Context owner) { owner.planner++; }
+        $ROSTER_EXTRA
+$ROSTER
+    }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static Toast makeText(Launcher home, int message, int length) {
+            expect(message == R.string.tool_unavailable, "existing unavailable message");
+            home.notices++;
+            return new Toast();
+        }
+        void show() {}
+    }
+
+$R
+
+$POOL
+
+$OLD
+
+    enum HomeMenuVersion { SHORTCUT, QUICK }
+
+    static final class Dialog extends HomeMenuDialog {
+        HomeMenuVersion version = HomeMenuVersion.SHORTCUT;
+        final Launcher home;
+        final HomeShortcutPool shortcuts;
+        List<Item<AppInfo>> pinned;
+        boolean closing;
+
+        Dialog(Launcher home, HomeShortcutPool shortcuts) {
+            this.home = home;
+            this.shortcuts = shortcuts;
+            pinned = shortcuts.pinned();
+            home.ownerMenu.dialog = this;
+        }
+
+        View tile() {
+            View tile = new View();
+            tile.root = window.decor;
+            return tile;
+        }
+        void dismiss() { closing = true; showing = false; }
+$ON_CLICK
+    }
+
+    private static void expect(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static HomeShortcutPool pool(Launcher home) {
+        return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false,
+                home.ownerMenu::openAssistantShortcut, home.ownerMenu::openWallpaperShortcut);
+    }
+
+    private static Item<AppInfo> find(List<Item<AppInfo>> items, String id) {
+        return items.stream().filter(item -> item.preset.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    public static void main(String[] unused) {
+        var home = new Launcher();
+        var pool = pool(home);
+        wallpaperJourney();
+        // A previously edited pool never acquires Wallpaper implicitly on upgrade.
+        home.prefs.values.put("home.shortcut-order.v1", "schedule");
+        expect(pool.pinned().size() == 1 && pool.pinned().get(0).preset.id.equals("schedule"),
+                "existing local-only order stays unchanged");
+        var offered = pool.picker();
+        expect(offered.options.stream().anyMatch(item -> "my_servant".equals(item.preset.id)),
+                "source-proven My Assistant missing from the actual New picker");
+        var eye = find(offered.options, "eyeshield");
+        expect(eye.target().equals("local:eyeshield") && eye.explicitPin().target == null
+                && pool.title(eye).equals(home.getText(R.string.tint_title)),
+                "exact Eye Comfort identity and label without an app alias");
+        var draft = pool.draft(null);
+        var eyeDraft = find(draft.options, "eyeshield");
+        draft.stage(eyeDraft);
+        draft.cancel();
+        expect(pool.finish(draft) == ShortcutDraft.Result.NO_CHANGE && home.prefs.writes == 0,
+                "staged pick discarded on cancel");
+        expect(pool.choose(offered, eye) == HomeShortcutPool.Change.SAVED && home.prefs.writes == 1,
+                "explicit Eye pick saves once");
+        var cold = pool(home);
+        expect(cold.pinned().stream().map(i -> i.preset.id).toList().equals(List.of("schedule", "eyeshield")),
+                "pinned order and identity after reopening");
+        expect(cold.move(find(cold.pinned(), "eyeshield"), -1), "reorder the recovered local tile");
+        var reopened = pool(home);
+        expect(reopened.pinned().stream().map(i -> i.preset.id).toList().equals(List.of("eyeshield", "schedule")),
+                "edited exact order after another reopen");
+
+        var eyeMenu = new Dialog(home, reopened);
+        eyeMenu.openItem(new View(), 0);
+        expect(eyeMenu.closing && home.last.activity == DesktopTools.class && home.last.owner == home
+                && "home_tint".equals(home.last.panel), "Eye Comfort goes directly to existing M268 then closes the menu");
+        var rosterMenu = new Dialog(home, reopened);
+        expect(reopened.title(rosterMenu.pinned.get(1)).equals(home.getText(R.string.roster_title)),
+                "Schedule tile names the Duty Roster");
+        rosterMenu.openItem(new View(), 1);
+        var exactRoster = home.last;
+        expect(rosterMenu.closing && exactRoster.activity == PlannerActivity.class
+                && "duty_roster".equals(exactRoster.panel) && home.planner == 0,
+                "schedule route reaches exact Roster intent, never generic Planner");
+        var failed = new Dialog(home, reopened);
+        home.unavailable = true;
+        failed.openItem(new View(), 0);
+        expect(!failed.closing && home.notices == 1, "unavailable local tool retains New, no fallback");
+        home.unavailable = false;
+        expect(reopened.remove(find(reopened.pinned(), "eyeshield")), "remove exact local pin");
+        failed.openItem(new View(), 0);
+        expect(!failed.closing && home.notices == 2 && home.planner == 0 && home.last == exactRoster,
+                "stale rendered Eye tile cannot launch next position instead");
+        failed.version = HomeMenuVersion.QUICK;
+        failed.openItem(new View(), 0);
+        expect(home.notices == 2 && !failed.closing, "New path does not handle Old menu");
+        expect(home.starts == 0 && home.prefs.writes == 3, "launch and failures never write preferences");
+        assistantJourney();
+        oldAssistantJourney();
+        System.out.println("P6 exact local tool controls: XML identity, cancel, pin/order/reopen, M268/Roster, stale/unavailable return PASS");
+    }
+
+    private static HomeOldQuickMenu oldMenu(Launcher home) {
+        return new HomeOldQuickMenu(home, Collections::emptyList, app -> null, app -> false,
+                () -> { throw new AssertionError("unexpected system settings"); },
+                home.ownerMenu::openAssistantShortcut, home.ownerMenu::openWallpaperShortcut);
+    }
+
+    private static void wallpaperJourney() {
+        for (boolean old : new boolean[]{false, true}) {
+            var home = new Launcher();
+            var fresh = pool(home);
+            var list = oldMenu(home);
+            var first = list.rows().get(0);
+            var picture = fresh.pinned().get(0);
+            expect(first.available() && first.activity == null && first.preset.id.equals("wallpaper")
+                    && list.status(first).equals(home.getText(R.string.desktop_old_menu_wallpaper))
+                    && picture.target().equals("local:wallpaper") && picture.explicitPin().target == null
+                    && fresh.description(picture).equals(home.getText(R.string.shortcut_pool_wallpaper))
+                    && fresh.pinned().size() == 2 && fresh.pinned().get(1).preset.id.equals("schedule"),
+                    "both original defaults exist without any third-party app");
+            var foreign = new Dialog(home, fresh);
+            var menu = new Dialog(home, fresh);
+            expect(!fresh.launch(foreign.tile(), picture) && !list.launch(new View(), first),
+                    "retired or unrelated window cannot open Wallpaper");
+            if (old) {
+                menu.version = HomeMenuVersion.QUICK;
+                if (list.launch(menu.tile(), first)) menu.dismiss();
+            } else menu.openItem(menu.tile(), 0);
+            expect(menu.closing && home.last == null, "dismiss before opening the activity");
+            home.workspace.focus(true);
+            home.workspace.focus(true);
+            expect(home.intents == 1 && home.last.owner == home && home.last.activity == WallpaperSlotsActivity.class
+                    && home.last.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP && home.last.panel == null
+                    && home.starts == 0 && home.prefs.writes == 0, "one private M235, no shortcut write or redirect");
+            var owner = new WallpaperSlotsActivity();
+            owner.settings = true;
+            owner.message = 42;
+            owner.onBackPressed();
+            expect(!owner.settings && !owner.finished && owner.renders == 1 && owner.message == 0,
+                    "Back from settings returns to this Wallpaper library");
+            owner.onBackPressed();
+            expect(owner.retired && owner.finished, "next Back retires the library");
+            for (int guard = 0; guard < 7; guard++) {
+                home.workspace.focus(false);
+                var blocked = new Dialog(home, fresh);
+                if (old) {
+                    blocked.version = HomeMenuVersion.QUICK;
+                    expect(list.launch(blocked.tile(), first), "Old Wallpaper handoff");
+                    blocked.dismiss();
+                } else blocked.openItem(blocked.tile(), 0);
+                if (guard == 0) home.ready = false;
+                if (guard == 1) home.custom = true;
+                if (guard == 2) home.workspace.touch = true;
+                if (guard == 3) home.workspace.page.attached = false;
+                if (guard == 4) home.workspace.page = new View();
+                if (guard == 5) home.ownerMenu.closeBottomPanel();
+                if (guard == 6) home.unavailable = true;
+                home.workspace.focus(true);
+                expect(home.intents == 1 && home.workspace.observer.listeners.isEmpty(),
+                        "no dispatch after changed ownership or rejected intent: " + guard);
+                home.ready = true;
+                home.custom = home.workspace.touch = home.unavailable = false;
+                home.workspace.page.attached = true;
+            }
+            home.workspace.focus(false);
+            var stale = new Dialog(home, fresh);
+            if (old) {
+                stale.version = HomeMenuVersion.QUICK;
+                expect(list.launch(stale.tile(), first), "queue Old Wallpaper");
+                stale.dismiss();
+                var swap = list.offer(first);
+                expect(list.exchange(swap, swap.options.stream()
+                        .filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow()), "replace Old slot");
+            } else {
+                stale.openItem(stale.tile(), 0);
+                expect(fresh.remove(picture), "remove New tile");
+            }
+            home.workspace.focus(true);
+            expect(home.intents == 1 && home.prefs.writes == 1 && home.assistantOpens == 0,
+                    "replacement between click and focus opens neither destination");
+            var cold = pool(home);
+            var next = oldMenu(home);
+            expect(cold.pinned().get(0).preset.id.equals(old ? "wallpaper" : "schedule")
+                    && next.rows().get(0).preset.id.equals(old ? "my_servant" : "wallpaper"),
+                    "Old and New keep independent selections");
+            if (old) {
+                var swap = next.offer(next.rows().get(0));
+                expect(next.exchange(swap, swap.options.stream()
+                        .filter(r -> r.preset.id.equals("wallpaper")).findFirst().orElseThrow()), "restore Old");
+            } else {
+                var edit = cold.draft(null);
+                edit.stage(find(edit.options, "wallpaper"));
+                edit.cancel();
+                expect(cold.finish(edit) == ShortcutDraft.Result.NO_CHANGE && home.prefs.writes == 1,
+                        "cancel an offered Wallpaper re-add without saving");
+                var again = cold.draft(null);
+                again.stage(find(again.options, "wallpaper"));
+                expect(cold.finish(again) == ShortcutDraft.Result.SAVED, "restore New");
+            }
+            expect(home.prefs.writes == 2 && oldMenu(home).rows().get(0).available()
+                    && oldMenu(home).rows().get(0).preset.id.equals("wallpaper")
+                    && pool(home).pinned().get(old ? 0 : 1).preset.id.equals("wallpaper"),
+                    "re-add survives cold projection in the exact place");
+        }
+        System.out.println("P6 Old and New Wallpaper: private route, focus, stale slot, Back and cold order PASS");
+    }
+
+    private static void oldAssistantJourney() {
+        var home = new Launcher();
+        var old = oldMenu(home);
+        var offer = old.offer(old.rows().get(1));
+        var choice = offer.options.stream().filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow();
+        expect(old.exchange(offer, choice), "replace Old roster with My Assistant");
+        var reopened = oldMenu(home);
+        var row = reopened.rows().get(1);
+        expect(reopened.title(row).equals(home.getText(R.string.service_grid_mine))
+                && pool(home).pinned().size() == 2, "Old and New keep separate choices");
+
+        var window = new Dialog(home, pool(home));
+        window.version = HomeMenuVersion.QUICK;
+        expect(!reopened.launch(new View(), row), "foreign window cannot launch");
+        expect(reopened.launch(window.tile(), row) && home.assistantOpens == 0,
+                "Old waits for Home focus");
+        window.dismiss();
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 1 && home.openAssistant.owner == home.workspace.page,
+                "Old opens the same Assistant on the same page");
+        home.ownerMenu.closeBottomPanel();
+        expect(home.assistantDisposes == 1 && home.openAssistant == null, "Old assistant retires on pause");
+
+        home.workspace.focus(false);
+        var pending = new Dialog(home, pool(home));
+        pending.version = HomeMenuVersion.QUICK;
+        expect(reopened.launch(pending.tile(), row), "queue another Old handoff");
+        pending.dismiss();
+        var swap = reopened.offer(row);
+        var roster = swap.options.stream().filter(r -> r.preset.id.equals("schedule")).findFirst().orElseThrow();
+        expect(reopened.exchange(swap, roster), "restore original roster before focus returns");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 1 && home.openAssistant == null && home.last == null
+                && home.starts == 0 && home.prefs.writes == 2, "stale slot opens neither Assistant nor replacement");
+        System.out.println("P6 Old Assistant exchange, focus, return and stale-slot controls PASS");
+    }
+
+    private static void assistantJourney() {
+        var home = new Launcher();
+        home.prefs.values.put("home.shortcut-order.v1", "schedule");
+        var pool = pool(home);
+        var offer = pool.picker();
+        var mine = find(offer.options, "my_servant");
+        expect(mine.target().equals("local:my_servant") && mine.explicitPin().target == null
+                && pool.title(mine).equals(home.getText(R.string.service_grid_mine)),
+                "exact My Assistant identity and title");
+        int mineIndex = offer.options.indexOf(mine);
+        expect(mineIndex > 0 && offer.options.get(mineIndex - 1).preset.id.equals("shouer_settings"),
+                "My Assistant follows Desktop Settings in the supported source order");
+        var canceled = pool.draft(null);
+        canceled.stage(find(canceled.options, "my_servant"));
+        canceled.cancel();
+        expect(pool.finish(canceled) == ShortcutDraft.Result.NO_CHANGE && home.prefs.writes == 0,
+                "canceling a staged My Assistant selection writes nothing");
+        expect(pool.choose(offer, mine) == HomeShortcutPool.Change.SAVED, "pin local My Assistant");
+        var reopened = pool(home);
+        expect(reopened.pinned().stream().map(item -> item.preset.id).toList().equals(
+                List.of("schedule", "my_servant")), "persist exact optional order on reopen");
+        expect(ShortcutPresets.get("today_bangumi") == null && ShortcutPresets.get("shouer_broadcast") == null
+                && ShortcutPresets.get("bangumi") == null,
+                "unavailable remote shortcuts stay excluded");
+
+        var first = new Dialog(home, reopened);
+        first.openItem(first.tile(), 1);
+        expect(first.closing && home.assistantOpens == 0 && home.workspace.observer.listeners.size() == 1,
+                "New must dismiss before the native Assistant opens");
+        var firstCallback = home.ownerMenu.pendingWorkspaceAction;
+        home.workspace.focus(false);
+        expect(home.assistantOpens == 0, "no launch before Home regains focus");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 1 && home.openAssistant.owner == home.workspace.page
+                && home.workspace.observer.listeners.isEmpty(), "exact Workspace anchor after focus");
+        home.ownerMenu.closeBottomPanel();
+        firstCallback.onWindowFocusChanged(true);
+        expect(home.assistantOpens == 1 && home.assistantDisposes == 1 && home.openAssistant == null,
+                "pause/rebind cleanup retires binding and its late callback");
+
+        home.workspace.focus(false);
+        var stale = new Dialog(home, reopened);
+        var replaced = new Dialog(home, reopened);
+        stale.openItem(stale.tile(), 1);
+        expect(!stale.closing && home.workspace.observer.listeners.isEmpty(),
+                "a tile from a retired New window cannot queue anything");
+        replaced.openItem(new View(), 1);
+        expect(!replaced.closing && home.workspace.observer.listeners.isEmpty(),
+                "foreign window tile cannot queue anything");
+        replaced.openItem(replaced.tile(), 1);
+        var replacedCallback = home.ownerMenu.pendingWorkspaceAction;
+        var second = new Dialog(home, reopened);
+        second.openItem(second.tile(), 1);
+        replacedCallback.onWindowFocusChanged(true);
+        expect(home.assistantOpens == 1 && home.workspace.observer.listeners.size() == 1,
+                "rapid second request retires the previous generation");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.openAssistant.owner == home.workspace.page,
+                "the current request launches only once");
+        home.ownerMenu.closeBottomPanel();
+
+        home.workspace.focus(false);
+        var changedPage = new Dialog(home, reopened);
+        changedPage.openItem(changedPage.tile(), 1);
+        home.workspace.page = new View();
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.workspace.observer.listeners.isEmpty(),
+                "page replacement withdraws the queued route");
+
+        int beforeBlocked = home.assistantOpens;
+        for (int blocker = 0; blocker < 4; blocker++) {
+            home.workspace.focus(false);
+            var guarded = new Dialog(home, reopened);
+            guarded.openItem(guarded.tile(), 1);
+            if (blocker == 0) home.ready = false;
+            if (blocker == 1) home.custom = true;
+            if (blocker == 2) home.workspace.touch = true;
+            if (blocker == 3) home.workspace.page.attached = false;
+            home.workspace.focus(true);
+            expect(home.assistantOpens == beforeBlocked && home.openAssistant == null,
+                    "locked/Services/touch/detached owner admitted " + blocker);
+            home.ready = true;
+            home.custom = false;
+            home.workspace.touch = false;
+            home.workspace.page.attached = true;
+        }
+
+        home.workspace.focus(false);
+        var missing = new Dialog(home, reopened);
+        missing.openItem(missing.tile(), 1);
+        home.assistantUnavailable = true;
+        int notices = home.notices;
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.openAssistant == null && home.notices == notices + 1,
+                "unavailable dialog does not launch another route");
+        home.assistantUnavailable = false;
+
+        home.workspace.focus(false);
+        var retiredPin = new Dialog(home, reopened);
+        retiredPin.openItem(retiredPin.tile(), 1);
+        expect(reopened.remove(find(reopened.pinned(), "my_servant")), "remove the pending exact pin");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 2 && home.openAssistant == null
+                && home.prefs.writes == 2 && home.last == null && home.starts == 0,
+                "stale pin cannot open a replacement activity or write choices");
+        System.out.println("P6 My Assistant configure/cancel/reopen, same-page focus, stale/rapid requests and cleanup PASS");
+    }
+
+}

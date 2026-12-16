@@ -14,8 +14,92 @@ Only an inward, dominant-horizontal, same-pointer gesture from a genuinely blank
 
 A committed opening creates a separate dialog Window. FLAG_SECURE is required before asking the existing app-private NotebookPane to mount and retained through detachment. The pane can handle Back first. The drawer also closes on a qualifying logical outward drag without blocking a vertically claimed notebook list stream. Cancel restores the already-secure view without touching the notebook. Activity pause, Home, detach and screen off close it. Focus loss to an editor or drawer dialog only cancels a pending gesture. Disposal is idempotent; unrelated Window flags are not changed.
 
+## Floating editor chooser
+
+[verified, L3 static] Under `reference/source/com/mimikko/mimikkoui/`, the drawer plug-in (`fetaure_note/b.java`) mounts `NoteMainFragment`, a `NoteListFragment`. The list installs `layout_fab_menu`, listens for editor choice and collapses the menu on row interactions. See the [shared selector evidence](../../app/README.md#ordinary-notebook-floating-editor-chooser) for Note and To-do routes and timing.
+
+[provisional] After attachment to the committed secure decor, P5 checks ownership again before loading the notebook. Its floating chooser moves with the drawer, outside the scrolling list and never on the Home window. Back consumes an open or animating choice before folder navigation or dismissal. Interrupted transitions do not commit a new editor kind. Exact Back ordering is a candidate interaction pending Android comparison.
+
+[verified, isolated] `python3 -m unittest discover -s tests/ci -p 'test_notebook*py'` includes the P5 host probe. It exercises production mount and choice state plus extracted owner, Back and editor methods with window and editor doubles. Controls cover owner replacement, security loss, nested return, search, canceled selection, both editor handoffs and stale or incompatible folders. This does not exercise the Android view hierarchy or real SQLite writes.
+
 ## Verification in isolation
 
 The pinned Launcher3 archive passes the repository's canonical tree check and the complete candidate patch applies with the same zero-context/whitespace checks as the build. Only the Launcher, CellLayout and DragLayer patch blocks change. 38 host tests qualify the timing, arithmetic, shell security and opening/closing ownership; five more exercise exact patched Launcher/DragLayer methods with synthetic Android and a no-data seam double. Negative controls reproduce unconfirmed blank/stale viewport capture, insecure mount, pre-detached Window, missing close swipe and child disallow handling before fixes. The 11 edge and settle cases are also maintained as JVM tests. A fresh joint run of production host and exact NotebookPane code passed 37 checks on a new synthetic SQLite database: wrong or insecure attach, nested Back, one synthetic edit on detach, RTL outward close, pre-draw invalidation and obsolete close. The pane stayed empty until attached to the matching secure decor. On exit it stops observers, attempts to save a changed draft, dismisses child dialogs and clears the shell; a rejected save leaves the prior record intact. No real note data, release shell, device, screenshots or vendor service were used.
 
 Retest system and gesture navigation, RTL, occupied or widget-owned cells, P6, rotation, editor IME, secure recents, Back/Home and rejected saves on isolated API 27 and current supported Android. Check the neutral preview contains no content and compare original sizing, visuals and accessible navigation against an authorized L1 baseline. L1 defaults remain UNKNOWN and paired fidelity BLOCKED.
+
+## Back from a note or checklist (M252 / M258)
+
+[verified, L3 static] In the archived Java reading aid under
+`reference/source/com/mimikko/mimikkoui/`, `fetaure_note/activities/NoteEditActivity`
+forwards Back to `note/ui/edit/NoteEditFragment`. Its Back handler and toolbar
+finish the Activity, and pause requests the current document. The toolbar in
+`note/ui/todo/NoteTodoFragment` also finishes the Activity; pause requests the
+checklist. Both show the stored title for an existing entry. This is not a
+runtime observation of the official APK or proof of its write timing.
+
+[provisional] Both P5 and Planner use a dialog, so closing the editor need not
+pause the Activity. [NotebookEditorDialog](../../app/src/main/java/org/mimikko/launcher/planner/NotebookEditorDialog.java)
+sends Back and OK through the editor’s existing save before closing. A rejected
+write keeps the editor open. An outside tap no longer discards work. Cancel
+still discards changes since the last successful save. Existing titles appear
+inside the protected dialog, not as window titles. Pausing the host and
+retiring a drawer keep their separate save and teardown paths.
+
+[verified, host only] The [callback probe](../../tests/ci/test_notebook_editor_return.py)
+exercises the production dialog against doubles, not Android dispatch.
+No Classic replay checkpoint covers either editor. On a disposable device,
+open both kinds from a nested folder in each host. Edit text and formatting
+or check an item, hide the keyboard, press Back, then reopen after restart.
+Check the parent folder, displayed title and saved contents. Repeat with
+Cancel, a pause before Back and a stale write. Android Back gestures, IME,
+secure rendering, lifecycle timing and paired 2.7.6 behavior remain NOT_RUN.
+
+## Notebook operations and return
+
+[verified, L3 static] [NoteListFragment](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java)
+binds search, the toolbar and a bottom action pair. Its method `g` orders
+Delete, Move and folder-only Rename according to the [entry flags](../../reference/source/def/NoteModel.java).
+Lock is conditional and not part of this ordinary local profile. The
+[presenter](../../reference/source/com/mimikko/mimikkoui/note/ui/list/b.java)
+uses modes 0, 1 and 2 for browse, search and move. Long-press is enabled
+only in normal mode. In move mode it excludes the source, uses Back for
+folder navigation and keeps the top of the category in place. Cancel
+and commit return to ordinary browsing at the displayed destination.
+
+[verified, L3 static] [Menu h](../../archived/decoded/res/menu/h.xml)
+orders Search, New folder, Paper and a conditional Store. [Layout f1](../../archived/decoded/res/layout/f1.xml)
+places the search field above a weighted list and the Cancel / Move here
+pair below it, with equal widths and a 1 dp divider. Its [aj](../../archived/decoded/res/drawable/aj.xml)
+surface uses a 7 dp lower-right corner. [bd](../../archived/decoded/res/drawable/bd.xml)
+supplies the search field shape. See [colors](../../archived/decoded/res/values/colors.xml)
+hv, hw and hx and [strings](../../archived/decoded/res/values/strings.xml)
+v3, v5, v6, v8, vs and vt.
+
+[provisional] Both secured hosts now use [one Notebook](../../app/src/main/java/org/mimikko/launcher/planner/NotebookView.java)
+with a fixed title, a separate scrolling region and a fixed move bar.
+The toolbar uses text actions and the search field retains an explicit
+submit button. Ordinary entries expose the recovered operation order.
+Keep Planner's separate Edit and Done actions in the Planner list.
+Preserve confirmation before deletion, including subtree checks. Keep
+untyped legacy files in place until edited, offer only destinations in
+the same category and disable a no-op move. A prior bar cannot confirm
+or cancel after navigation, even on return to the same folder. No
+account, lock or Store operation is supplied.
+
+[verified, host] Run `python3 -B -m unittest discover -s tests/ci -p 'test_notebook*.py'`
+and `test_roster_confirmation.py` separately. Controls exercise the
+actual list, operation and confirmation callbacks with synthetic views
+and records, not a native window. A separate disposable SQLite check
+used the existing FolderStore with a JDBC adapter: moving both folder
+trees and typed children, refusing changed routes and preserving
+renamed titles and document payloads across process restart.
+
+[unverified] No existing Classic replay checkpoint qualifies this route.
+On isolated Home and Planner installations, enter from a cold launch,
+open a long category, rename a folder, move it into a second folder,
+then move a formatted memo and a checklist within their own categories.
+Check Cancel, Back, keyboard search, stale selections, repeated taps,
+rotation, restart and TalkBack. Compare the exact skin, insets, button
+placement, motion and visible options against official 2.7.6. Android
+and paired L1 comparison NOT_RUN.

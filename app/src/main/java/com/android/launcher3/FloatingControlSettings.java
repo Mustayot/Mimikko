@@ -1,6 +1,5 @@
 package com.android.launcher3;
 
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -13,7 +12,6 @@ import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
-import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -29,8 +27,8 @@ final class FloatingControlSettings {
     private boolean rebinding;
     private int color;
 
-    static void open(Context context) {
-        new FloatingControlSettings(context).show();
+    static void bind(Context context, LinearLayout parent) {
+        parent.addView(new FloatingControlSettings(context).controls());
     }
 
     private FloatingControlSettings(Context context) {
@@ -45,7 +43,7 @@ final class FloatingControlSettings {
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    private void show() {
+    private View controls() {
         LinearLayout body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -104,10 +102,7 @@ final class FloatingControlSettings {
         body.addView(rail);
         refresh();
 
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(body);
-        new AlertDialog.Builder(context).setTitle(R.string.floating_settings_title)
-                .setView(scroll).setPositiveButton(android.R.string.ok, null).show();
+        return body;
     }
 
     private void refresh() {

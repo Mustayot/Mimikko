@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="check_in_records">签到记录</string>
+  <string name="check_in_rules">签到规则</string>
+  <string name="check_in_understood">知道啦</string>
+  <string name="check_in_records_empty">截至今天，本机还没有签到记录。可在“历史记录”中查看全部签到和任务记录。</string>
+  <string name="check_in_records_note">仅显示本机最早签到日期至今天的记录。未保存具体时刻，补签下方为办理日期。</string>
+  <string name="check_in_date">签到日期</string>
+  <string name="check_in_time">签到时间</string>
+  <string name="check_in_status">签到状态</string>
+  <string name="check_in_date_format">uuuu年MM月dd日</string>
+  <string name="check_in_no_time">–</string>
+  <string name="check_in_record_success">签到成功</string>
+  <string name="check_in_record_none">无本机记录</string>
+  <string name="check_in_record_makeup">补签成功\n%1$s</string>
+  <string name="check_in_older">更早</string>
+  <string name="check_in_newer">较近</string>
+  <string name="check_in_back">返回</string>
+</resources>

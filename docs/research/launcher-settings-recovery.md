@@ -8,13 +8,13 @@ The [L3 activity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_lau
 
 | L3 branch | Recovered supported rows, in source order |
 | --- | --- |
-| [Launcher, 414–808](../../archived/decoded/smali_classes3/def/axh.smali#L414-L808) | [Icon pack and Icon cache](icon-pack-recovery.md) → local selection and confirmed derived-cache reset, Icon layout → existing M163, [Drawer icon](#drawer-icon) → P3, Drawer layout → M162, Screen transitions → M165, Quick menu → M167. These retain their existing screens, Back behavior and applicable preference writes. |
+| [Launcher, 414–808](../../archived/decoded/smali_classes3/def/axh.smali#L414-L808) | [Icon pack and Icon cache](icon-pack-recovery.md) → local selection and confirmed derived-cache reset, Icon layout → existing M163, [Drawer icon](#drawer-icon) → P3, Drawer layout → M162, Screen transitions → M165, Quick menu → M167, [Eye comfort → M268](home-tint.md). These retain their existing screens, Back behavior and applicable preference writes. |
 | [System, 808–991](../../archived/decoded/smali_classes3/def/axh.smali#L808-L991) | Default launcher → Android Home settings on request; Backup and restore → the existing local snapshot picker and preview in its own screen. |
 | [App, 991–1140](../../archived/decoded/smali_classes3/def/axh.smali#L991-L1140) | App information → Android details for this package only, as in [the L3 intent](../../archived/decoded/smali_classes3/def/axh.smali#L1325-L1372); then [About Mimikko](#about-mimikko). |
 
 The [L3 default-launcher action](../../archived/decoded/smali_classes3/def/axh.smali#L2397-L2426) uses its resolver. The candidate opens Android's own choice, never forces the role, and stays put if Android cannot open the action. It does not reproduce the M157 flow. The separate snapshot screen does not restore M159–M161's original list/editor; it reuses the current document and confirmation boundaries without changing any data or format.
 
-Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/developer options and update checks are not represented as settings rows in this slice. The App heading identifies this build, not a claim that it is version 2.7.6. The previous personalization, Planner, Photo studio and generic Android app manager remain reachable in a separate Desktop tools footer destination. Nothing is opened on entry.
+Float provider, Home lock, Home Wi-Fi, lab, the notification-listener notice, developer options and update checks are not represented as settings rows in this slice. The App heading identifies this build, not a claim that it is version 2.7.6. The previous personalization, Planner, Photo studio and generic Android app manager remain reachable in a separate Desktop tools footer destination. Nothing is opened on entry.
 
 ## Settings surface and shared container
 
@@ -24,7 +24,35 @@ Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/deve
 
 [provisional] Use the [shared shell](../../app/src/main/res/layout/launcher_settings_shell.xml), [category](../../app/src/main/res/layout/launcher_settings_category.xml) and [rows](../../app/src/main/res/layout/launcher_setting_row.xml) in the maintained private activity instead of the legacy skin, router, support fragments and elastic recycler. Keep one focusable button role per row, stable IDs, line wrapping instead of marquee, conditional actions absent and the separate tools footer. Summaries describe supported local behavior, not unavailable services. Back is explicit even at the root; the navigation glyph is a platform fallback unless original art is enabled. Child controllers still own their writes. M167 now has its own page on this path; P6 keeps its in-menu dialog for return to the live layer.
 
-[provisional, local only] [Optional art](../../app/README.md#private-settings-art-comparison) uses the eleven matched 28 dp vector XMLs and the db navigation vector from the existing L3 archive, plus the qualified drawer inputs below. This is neither L1 equivalence nor new distribution permission. Default builds leave the icon slots collapsed. Do not add the disabled floating provider as an unconditional setting. Next compare M150 section/row order, toolbar, focus, large text, system and toolbar Back, nested M162/M163/M165/M167, optional providers and the original entry layers before accepting any screen.
+[provisional, local only] [Optional art](../../app/README.md#private-settings-art-comparison) uses the twelve matched 28 dp row vectors and the db navigation vector from the existing L3 archive, plus the qualified drawer inputs below. This is neither L1 equivalence nor new distribution permission. Default builds leave the icon slots collapsed. Do not add the disabled floating provider as an unconditional setting. Next compare M150 section/row order, toolbar, focus, large text, system and toolbar Back, nested M162/M163/M165/M167, optional providers and the original entry layers before accepting any screen.
+
+## Default Home reminder
+
+[verified, L3 static] [axh.onResume](../../archived/decoded/smali_classes3/def/axh.smali#L3004-L3019)
+refreshes [afw](../../archived/decoded/smali_classes3/def/axh.smali#L1611-L1805).
+[au](../../archived/decoded/res/layout/au.xml) puts ff between the toolbar and content;
+[g5](../../archived/decoded/res/layout/g5.xml) supplies the pink surface, title and summary
+(pj/pi, including the original wording), white icon and separate close action.
+Closing writes only settings_key_never_show_launcher_default (initially false).
+A held role hides the tip without dismissing it. The Huawei exception in
+[avq.df](../../archived/decoded/smali_classes3/def/avq.smali) tests
+[API 27 or greater](../../archived/decoded/smali_classes3/def/avr.smali#L30-L51).
+
+[provisional] [DefaultHomeNotice](../../app/src/main/java/com/android/launcher3/DefaultHomeNotice.java)
+rechecks the guide's HomeChoice on resume and taps; the ordinary row and notice use
+the same explicit Home settings and offline fallback. A canceled trip is not a grant.
+No automatic handoff, role mutation or dismissal on resume. Large targets and ordinary-build
+artwork differ. Private comparison uses the original verified tip and close vectors.
+ColorOS, Vivo and YunOS exceptions remain unqualified. The second ff slot is intentionally
+absent: [afx/afy/afz](../../archived/decoded/smali_classes3/def/axh.smali#L1806-L2070)
+concern notification **listener** access, not posting reminders. No listener exists
+in the maintained manifest. Do not request unrelated access.
+
+[verified, host] [Replay](../../tests/ci/test_settings_home_notice.py) checks binding, dismissal,
+role return, reentry and stale actions against doubles. Focused AAPT2 links for ordinary
+and private resources and API 35 Java compilation of the notice and HomeChoice passed.
+Android, picker, rotation, small-window layout and paired L1 are NOT_RUN. No current
+classic replay checkpoint covers this path.
 
 ## Drawer icon
 
@@ -52,6 +80,50 @@ Float provider, Home lock, eye shield, Home Wi-Fi, lab, conditional notices/deve
 - [M151 binds layout `a2`](../../archived/decoded/res/layout/a2.xml) with five rows in this order: creator’s Weibo, official Weibo, official WeChat, official Tieba and official website. The candidate preserves default Chinese labels and the original public identifiers, 14 sp text, relative 1:1.5 columns and 10 dp spacing. Only the website is interactive. Do not infer social links from the displayed labels.
 - [AboutActivity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/AboutActivity.smali#L28-L61) sends `ACTION_VIEW` to the fixed HTTPS address. Its `aX` binding uses [the 500 ms leading-edge window](../../archived/decoded/smali/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.smali#L63-L86). The candidate scopes the same window to one screen instance, limits the implicit handoff to browsable handlers and shows a local error rather than silently logging a missing or denied handler. No retries without a new tap, Intent extras, URI grants, inbound result, WebView or automatic request.
 - The original tinted logo is not bundled. The maintained screen uses its own Back control, accessible website touch target, higher-contrast link and English labels. Recheck actual Back order, handler chooser, font scale, RTL, historical bar, skin, and original logo treatment on a matched Android profile. L3 XML confirms layout attributes and click target, not geometry after measurement or browser behavior. [Runtime record](../../app/README.md#about-mimikko-m151). M151 native information is distinct from the unavailable web route W7.
+
+## Connected offline settings journeys
+
+[provisional] The M150 Default launcher row still tries Android's exact Home
+Settings action first. A missing or denied handler opens a private M157-style
+fallback in the shared toolbar. The original
+[activity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/SetDefaultGuideActivity.java)
+loaded remote instructions; the fallback instead keeps the local settings path
+visible, with an explicit action for OS Default apps and one general Settings
+fallback. No embedded web content, role inference, permission grant, automatic
+retry or account prompt. Back returns to M150.
+
+[verified, L3 static] The [M150 gate](../../archived/decoded/smali_classes3/def/axh.smali#L620-L673)
+uses `IFloatBallProvider.isEnable()`, and the frozen
+[provider](../../reference/source/com/mimikko/mimikkoui/float_ball/FloatBallProviderImpl.java)
+returns false. Do not add an always-visible M150 row. The separate Desktop
+tools footer reaches the existing local M164 adaptation as a shared-toolbar
+pane, with its opt-in toggle, 17 colors and inert preview. It cannot display
+an overlay over other apps and does not request that permission.
+
+[provisional] Backup and restore now use the same fixed toolbar, body and
+Back route as the settings shell. The backup scope, picker, ordering, private
+records and replacement confirmation are unchanged. A return to the mounted
+backup list does not rebuild it. The local M188 editor restores unfinished
+text, accepted date and occupation when its settings owner is recreated
+against the same raw initial profile. No write, retry, pending picker or
+confirmation is restored. A stale or malformed draft is rejected and cannot
+replace a concurrent edit. The separate Services owner is unchanged.
+
+[verified, host] Strict offline incremental API 35 compilation with
+`:app:compileDebugJavaWithJavac` and the filtered `:app:testDebugUnitTest`
+passed 38 settings, role, backup, profile and float tests with no skips.
+The [system routing probe](../../tests/ci/test_settings_system_route.py)
+passed the missing and denied handlers, explicit secondary actions and
+double rejection against exact Java methods and Intent doubles. It rejects
+automatically opening Default apps instead of showing the fallback pane.
+No APK was assembled for this checkpoint.
+
+[unverified] Observe missing and denied platform handlers, the actual Android
+Default apps picker and return, cold settings entry, float state and tint on
+Home, configuration change during profile editing, and the new-backup/picker
+return through the real Android toolbar. Official M157 web content and
+cross-app M164, M188 account semantics and paired runtime remain out of scope
+for this checkpoint, not accepted.
 
 ## Verification and limits
 

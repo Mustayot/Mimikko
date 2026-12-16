@@ -1,6 +1,5 @@
 package org.mimikko.launcher.companion;
 
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.os.Handler;
@@ -14,12 +13,12 @@ import java.util.List;
 /** UI entry for a loaded surface. No production provider is selected by this build. */
 final class ClassicHomePlayback {
     interface PreparedSurface extends ClassicPerformer.Surface {
+        void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
     }
 
     private final HomeCompanion home;
-    private final ClassicSession session;
     private final ClassicPerformer performer;
 
     // On refusal the caller still owns the surface. On success Home owns its lifetime.
@@ -29,8 +28,7 @@ final class ClassicHomePlayback {
         ClassicPack pack = surface.pack();
         View view = surface.view();
         ClassicActionTiming timing = new ClassicActionTiming(schedule);
-        SharedPreferences settings = home.getContext()
-                .getSharedPreferences("home_bird", Context.MODE_PRIVATE);
+        SharedPreferences settings = CompanionVoiceControls.preferences(home.getContext());
         Handler ui = new Handler(Looper.getMainLooper());
         ClassicSession.Timer clock = new ClassicSession.Timer() {
             @Override public long now() { return SystemClock.elapsedRealtime(); }
@@ -44,22 +42,22 @@ final class ClassicHomePlayback {
         boolean attached = false;
         try {
             ClassicPerformer performer = new ClassicPerformer(pack.actions, timing, clock,
-                    LocalTime::now, home::isMuted, () -> settings.getBoolean("touch_voice", true),
-                    surface, voice);
+                    LocalTime::now, home::canDispatchClassic, home::isMuted,
+                    () -> CompanionVoiceControls.touchEnabled(settings), surface, voice);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer);
+            surface.bind(playback);
             ClassicSession session = home.attachClassic(view, performer);
             if (session == null) return null;
             attached = true;
             performer.bind(session);
-            return new ClassicHomePlayback(home, session, performer);
+            return playback;
         } finally {
             if (!attached) voice.release();
         }
     }
 
-    private ClassicHomePlayback(HomeCompanion home, ClassicSession session,
-            ClassicPerformer performer) {
+    private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer) {
         this.home = home;
-        this.session = session;
         this.performer = performer;
     }
 
@@ -68,5 +66,11 @@ final class ClassicHomePlayback {
         return home.canUseClassicTouch() && performer.hit(source, gesture, x, y);
     }
 
-    void close() { session.release(); }
+    boolean touchable() { return home.canUseClassicTouch() && performer.canDispatch(); }
+
+    void refreshPresentation() { performer.refreshPresentation(); }
+
+    void voicePolicyChanged() { performer.voicePolicyChanged(); }
+
+    void hold() { if (touchable()) home.editPage(); }
 }

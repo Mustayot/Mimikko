@@ -1,7 +1,6 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.widget.Button;
@@ -23,7 +22,7 @@ final class NoteEditor {
     private final Activity activity;
     private final Planner planner;
     private final NoteField field;
-    private final AlertDialog dialog;
+    private final NotebookEditorDialog dialog;
     private final LinearLayout choices;
     private NoteDocument saved;
     private final FolderIndex.Folder folder;
@@ -41,6 +40,7 @@ final class NoteEditor {
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
+        NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);
         scroll.addView(body);
         LinearLayout toolbar = strip(body);
         choices = strip(body);
@@ -56,9 +56,7 @@ final class NoteEditor {
         TextView hint = new TextView(activity);
         hint.setText(R.string.note_help);
         body.addView(hint);
-        dialog = new AlertDialog.Builder(activity).setTitle(R.string.plan_note).setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, null).create();
+        dialog = new NotebookEditorDialog(activity, scroll, R.string.plan_note, item, this::save);
     }
 
     private LinearLayout strip(LinearLayout parent) {
@@ -128,13 +126,8 @@ final class NoteEditor {
     }
 
     void show(Runnable closed) {
-        NotebookActions.secure(dialog);
-        dialog.setOnDismissListener(d -> closed.run());
-        dialog.show();
+        dialog.showEditor(closed);
         field.requestFocus();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (dialog.isShowing() && save()) dialog.dismiss();
-        });
     }
 
     boolean onPause() {

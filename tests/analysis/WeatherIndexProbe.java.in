@@ -1,0 +1,68 @@
+package org.mimikko.launcher.assistant;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+final class WeatherIndexProbe {
+    private static void expect(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        WeatherCityIndex fallback = WeatherCityIndex.fallback();
+        expect(!fallback.isComplete() && fallback.popular().size() == 9
+                && fallback.all().isEmpty(), "missing index has exactly the source hot rows");
+        expect(fallback.find("beijing").name.equals("北京"), "legacy key remains valid");
+        expect(fallback.search("  WaNgGuU ").isEmpty(), "fallback cannot leak full-index choices");
+        expect(fallback.find("index:wangguu") == null
+                && fallback.isUnavailableKey("index:wangguu")
+                && !fallback.isUnavailableKey("index:") && !fallback.isUnavailableKey("xian")
+                && !fallback.isUnavailableKey("index:beijing"),
+                "retain a missing full-index choice without guessing its label");
+        List<String[]> rows = new ArrayList<>();
+        for (WeatherCityIndex.City city : fallback.popular()) {
+            rows.add(new String[] {city.name, city.pinyin});
+        }
+        rows.add(new String[] {"望乡", "wangguu"}); // host-only synthetic city.
+        rows.add(new String[] {"仙路", "xiansouth"});
+        rows.add(new String[] {"仙亭", "xiannorth"});
+        WeatherCityIndex data = WeatherCityIndex.fromRows(rows, rows.size());
+        expect(data.isComplete() && data.popular().size() == 9 && data.all().size() == 12,
+                "popular rows and all cities remain distinct surfaces");
+        expect(data.search("  WaNgGuU ").get(0).name.equals("望乡")
+                && data.search("望乡").get(0).key.equals("index:wangguu"),
+                "one exact choice for Han and normalized pinyin search");
+        expect(data.search("xian").get(0).name.equals("仙路") && data.search("xian").get(1).name.equals("仙亭"),
+                "preserve source sequence within the same first-letter group");
+        expect(data.letters().contains('W') && data.all().get(data.section('W')).pinyin.startsWith("w")
+                && data.section('D') == -1, "only actual letters lead to their exact first rows");
+        expect(data.find("beijing") == data.search("beijing").get(0)
+                && data.find("index:wangguu") == data.search("wangguu").get(0)
+                && data.find("index:beijing") == null, "stable exact canonical choice without aliases");
+        expect(data.search("%").isEmpty() && data.search("_").isEmpty(), "search matches literal text");
+        List<String[]> corrupt = new ArrayList<>(rows);
+        corrupt.set(1, new String[] {"无效", "beijing"});
+        expect(WeatherCityIndex.fromRows(corrupt, corrupt.size()) == fallback
+                && WeatherCityIndex.fromRows(rows, 374) == fallback,
+                "duplicate or incomplete source is all-or-nothing");
+        if (args.length > 0) {
+            List<String[]> original = new ArrayList<>();
+            for (String line : Files.readAllLines(Path.of(args[0]))) original.add(line.split("\\t", -1));
+            WeatherCityIndex historical = WeatherCityIndex.fromRows(original, 374);
+            expect(historical.isComplete() && historical.all().size() == 374
+                    && historical.letters().size() == 22, "exact frozen coverage and sections");
+            expect(historical.search("西安").get(0) == historical.find("index:xian")
+                    && historical.search("Xiaogan").get(0) == historical.find("index:xiaogan")
+                    && historical.search("十堰").get(0).pinyin.equals("shiyan"),
+                    "real nonfavorite Han/pinyin search and stable cold-read identity");
+            expect(historical.popular().get(0).name.equals("北京")
+                    && historical.popular().get(8).name.equals("重庆"),
+                    "original popular sequence remains first");
+            System.out.println("M309 frozen index: exact 374 rows, 22 sections, real indexed selection PASS");
+        }
+        System.out.println("M309 index: fallback, qualification, sort/jump, literal search and persisted keys PASS");
+    }
+}

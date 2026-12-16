@@ -1,0 +1,7 @@
+<resources>
+    <!-- Only the isolated Classic build supplies preset text and artwork. -->
+    <array name="book_list_art"><item>@null</item></array>
+    <string-array name="book_introduction" />
+    <string name="book_more_actions">Memo actions</string>
+    <string name="book_intro_delete">Delete the introduction from your notebook?</string>
+</resources>

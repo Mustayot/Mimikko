@@ -6,6 +6,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover the [Notebook list and read-only introduction](app/README.md#notebook-list-and-introduction) across Home and Planner. Original artwork and preset content stay in the isolated Classic build.
+
+- Connect [classic first run, settings and desktop journeys](docs/research/first-run-recovery.md#broad-integration-freeze) in one structural debug candidate. Keep original character loading unavailable until a matched runtime and content are proven.
+
 - Restore the [make-up calendar and date confirmation](app/README.md#journal-and-collection-runtime-record) over existing local check-ins, provisionally following the v19 client.
 
 - Restore the [device backup list and save destination](docs/research/selective-snapshot.md#device-backup-list) for private copies using the existing local snapshot format.

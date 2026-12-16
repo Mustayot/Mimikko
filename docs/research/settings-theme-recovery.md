@@ -1,0 +1,131 @@
+# M203 and M202: Settings appearance
+
+**PROVISIONAL, #14/#31.** This is the app's Settings theme, not the
+companion wardrobe, Home-only eye tint or Android system wallpaper.
+
+## Source
+
+- [P9 user card](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L154-L158)
+  binds Custom skin to `aD`, not the shop or wardrobe. The [L3 route](../../archived/decoded/smali/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.smali#L238)
+  spells the destination `/user/skin/seleted`. Its [click window](../../archived/decoded/smali/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.smali#L1045-L1048)
+  accepts the first tap per 500 ms.
+
+- [SelectedSkinActivity](../../reference/source/com/mimikko/user/function/skin/SelectedSkinActivity.java)
+  and [layout bh](../../archived/decoded/res/layout/bh.xml) show separate
+  Default and Custom choices. `aca` loads the active mode, `bh/aCc` selects
+  Default, and `aCb` enters the custom editor via the historical permission route.
+- [CustomSkinActivity](../../reference/source/com/mimikko/user/function/skin/CustomSkinActivity.java)
+  and [layout ah](../../archived/decoded/res/layout/ah.xml) expose the background
+  preview, change picture, theme colors, opacity and blur. `aBO` applies;
+  moving the controls is not an apply. `pj` applies opacity plus 51 and the
+  [presenter](../../reference/source/com/mimikko/user/function/skin/b.java)
+  quantizes blur progress by 0.1 before the original filter.
+  [Array d](../../archived/decoded/res/values/arrays.xml#L36) contains the 17
+  colors in order. The source presenter uses the screen aspect for crop, checks
+  for a chosen color, and can apply through local or account-backed paths.
+- [Display helper](../../archived/decoded/smali_classes3/def/bhk.smali) `gj/gl/gm`
+  reads the real display width and height, not the dialog. The presenter
+  passes both pairs to [crop dispatch](../../archived/decoded/smali_classes3/def/bec.smali):
+  one path, size and aspect, Durban request 200. The result flows through
+  `CustomSkinActivity.onActivityResult` → `u` → `O` before a separate Apply.
+  On a missing background, `aBY` sets `dtr` and opens the album; its cancellation
+  calls `onFinish`. This is distinct from dismissing the crop itself.
+
+## Local journey
+
+**Services → Custom skin** opens M203 directly. **Desktop tools → Settings
+theme** still opens the same private selector. The current user card must
+belong to a focused, settled Services page. A missing or denied destination
+leaves the user there; no external fallback or automatic retry. M203 Back
+returns to the caller without replacing the Home task.
+
+[SelectedSkinActivity.fA](../../archived/decoded/smali_classes2/com/mimikko/user/function/skin/SelectedSkinActivity.smali#L412-L428)
+projects the active mode into complementary checks. Each whole column is a
+single accessible action; only a successful save changes the checks. The
+isolated Classic profile displays the two static examples from bh.xml
+(default a0z then custom a0y, each 138 × 247 dp at full size), not a user's
+photo. Ordinary builds have labels and checks without the original images.
+The local reset retains explicit confirmation instead of immediately
+discarding the user's saved photo. The Custom choice enters M202.
+With no saved
+custom image, entering Custom opens Android's local image picker. A saved
+image reopens without a grant. Canceling the initial picker returns to the
+selector. A replacement picker leaves the existing draft intact on cancel.
+Frame the selected image in the private [crop editor](square-crop.md):
+move, pinch, rotate or double-tap; Adjust has equivalent step controls.
+The frame follows the display aspect at selection, independent of dialog size.
+Back from framing preserves the previous draft. Confirming the frame renders
+a temporary preview, not a saved theme. Adjust the source palette, opacity range and
+quantized blur in the preview. Apply requires an actual chosen color and image.
+Canceling the picker or losing read access does not replace the prior draft.
+Back from the editor discards uncommitted changes. The saved mode and appearance
+return to the same selector and survive cold reopening. Applying Default has a
+separate confirmation and clears only the saved local Settings theme.
+
+Only one confirmed image is read through its temporary `content:` grant. It
+uses the same size-checked decoder and JPEG orientation as the existing photo
+tool, then stores a bounded downsampled JPEG without source URI or metadata.
+Preparation, blur, verification and save run off the UI thread. The saved record
+contains only the image and three validated settings. It is verified before
+atomic publication; a stale or failed apply leaves the current setting intact.
+After rotation an in-flight authorized save may already have committed; reopen
+to see the actual record. Unconfirmed drafts or picker results are not replayed
+into the replacement screen.
+
+The active theme paints the settings shell backdrop and toolbar accent. The
+picker preview/editor and a shell showing a private background opt out of
+Android window capture. The preview fits the entire confirmed frame; the
+actual shell fills its bounds. The shared framing controls, local 640-pixel
+long-edge cap, JPEG encoding and software box blur are provisional, not an
+exact Durban export or the original preview art. Shell labels have a
+fixed contrast overlay. Default leaves the previous shell paints unchanged.
+No global wallpaper, broader gallery/storage permission, remote account write,
+new provider, wardrobe or snapshot category. Local images are not
+included in the existing settings backup.
+
+## Evidence and remaining gaps
+
+[verified, host only] The [P9 ownership probe](../../tests/ci/test_my_assistant_entry.py)
+checks direct private routing, stale cards, focus, pager transitions, the
+499/500 ms boundary, both handler failures and re-entry. Selector controls
+cover both saved modes, disabled and retired cards, and both resource profiles.
+A scoped API 35 compile used the actual P9 adapter, selector, theme panel,
+extracted Settings entry and unrelated stand-ins. An isolated Groovy extraction
+and AAPT2 link resolved zero ordinary and two Classic examples. This is not
+an APK or device check. Compare the Home → Services → Custom skin → editor →
+selector → Services stack, TalkBack, scaling, art and cold return on Android
+and the paired official build. M46 launcher replay does not cover these.
+
+[verified, host] The [composed Settings probe](../../tests/ci/test_settings_theme.py)
+runs the candidate picker, Apply, owner checks and shell behavior against
+synthetic images with Android UI doubles and the actual private theme store. It
+checks canceled/denied picks, duplicate callbacks, commit, reset, stale handoff,
+scope and no draft transfer on recreation. The reference palette and EN/ZH
+resources are checked separately. Five JVM store tests and the existing
+Photo/shelf/system-route checks passed. Scoped API 35 Java compilation covered
+the actual DesktopTools, theme, Photo and shelf sources with unrelated app
+signatures as stand-ins; isolated AAPT2 linked the EN/ZH strings. No APK build.
+
+Injected host-only allocation failures escaped all three previous worker
+boundaries. Now import keeps the live editor usable, preview falls back to the
+last drawn blur and cannot apply an unseen effect, and the shell keeps its
+previous or default paint. Only the current owner gets a recovery message.
+The probe also checks retry, stale owner and no committed change on failed
+import. It throws dummy errors instead of allocating large images.
+
+[verified, host] The screen-crop delta exercises initial versus replacement
+picker cancellation, dismissing and replacing a frame, a duplicate result,
+dialog/encoding failure, Back during encoding and closing an active editor.
+The probe uses the production geometry and selection transitions with UI and
+codec doubles. [JVM geometry tests](../../app/src/test/java/com/android/launcher3/SquareCropTest.java)
+cover non-square display ratios, pan limits and rotated source bounds while
+retaining the existing square Photo contract. Scoped API 35 compilation
+covered the theme and photo sources with generated resource identifiers,
+DesktopTools and FileProvider stand-ins. This is not a device result.
+
+Android, actual chooser/media permissions, layout and matched 2.7.6 behavior
+are **NOT_RUN**. Compare the original two-card thumbnail art and theme selection,
+image crop gesture/preview, alpha and blur appearance, palette selection
+accessibility, Back, failure/rotation, active settings scope and cold reopen on
+an explicitly authorized disposable target with synthetic pictures. The app-owned
+shell is only part of the original skin scope. No account or live service contact.

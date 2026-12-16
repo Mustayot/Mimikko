@@ -215,8 +215,12 @@ final class NotebookMenu extends LinearLayout {
         else if (other.getVisibility() == VISIBLE) transition(choice.hide());
     }
 
+    boolean handlesBack() {
+        return choice.active() || other.getVisibility() == VISIBLE;
+    }
+
     boolean back() {
-        if (!choice.active() && other.getVisibility() != VISIBLE) return false;
+        if (!handlesBack()) return false;
         collapse();
         return true;
     }

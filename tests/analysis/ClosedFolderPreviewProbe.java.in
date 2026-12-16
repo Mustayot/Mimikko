@@ -1,0 +1,406 @@
+package com.android.launcher3.folder;
+
+import com.android.launcher3.FolderInfo;
+import com.android.launcher3.InvariantDeviceProfile;
+import com.android.launcher3.config.FeatureFlags;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+final class ClosedFolderPreviewProbe {
+    public static void main(String[] args) {
+        if (args.length == 1 && "legacy".equals(args[0])) {
+            FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON=true;
+            FolderIcon alternate=new FolderIcon();
+            require(FolderIcon.NUM_ITEMS_IN_PREVIEW==3, "explicit legacy cap");
+            require(alternate.mPreviewLayoutRule instanceof StackFolderIconLayoutRule, "explicit legacy stack");
+            alternate.mFolder.fill(4);
+            alternate.measureAndRefresh();
+            require(alternate.getPreviewItems().size()==3 && !alternate.mBackground.getClipPath().rounded
+                    && alternate.mBackground.previewSize==34, "legacy geometry stays native");
+            System.out.println("explicit Launcher3 legacy stack path PASS");
+            return;
+        }
+        FolderIcon icon = new FolderIcon();
+        require(FolderIcon.NUM_ITEMS_IN_PREVIEW == 9, "ordinary preview cap");
+        require(icon.mPreviewLayoutRule instanceof ClassicFolderPreviewLayoutRule, "ordinary rule");
+
+        for (int count : new int[]{0, 1, 4, 9, 10}) {
+            icon.mFolder.fill(count);
+            require(keys(icon.getPreviewItems()).equals(sequence(Math.min(count, 9))), "ranks " + count);
+            if (count == 10) {
+                require(keys(icon.getPreviewItemsOnPage(1)).equals(java.util.Arrays.asList(9)), "second page");
+            }
+        }
+        Collections.swap(icon.mFolder.items, 0, 8);
+        require(keys(icon.getPreviewItems()).equals(java.util.Arrays.asList(8,1,2,3,4,5,6,7,0)),
+                "bound order, not icon identity order");
+        icon.mFolder.fill(10);
+        icon.mFolder.pageCapacity = 6;
+        require(icon.getPreviewItems().size() == 6 && icon.getPreviewItemsOnPage(1).size() == 4,
+                "only actual native page rows");
+        icon.mFolder.pageCapacity = 9;
+
+        FolderIcon.PreviewLayoutRule rule = icon.mPreviewLayoutRule;
+        rule.init(54, 54, false);
+        float[] axes = {5f,20f,35f};
+        for (int i = 0; i < 9; i++) {
+            PreviewItemDrawingParams p = rule.computePreviewItemDrawingParams(i, 9, null);
+            close(p.transX,axes[i%3],"x");
+            close(p.transY,axes[i/3],"y");
+            close(p.scale*54,14f,"cell");
+        }
+        require(rule.getEnterIndex() == 0 && rule.getExitIndex() == 0 && rule.hasEnterExitIndices(),
+                "L3 transition endpoints");
+        rule.init(54, 54, true);
+        PreviewItemDrawingParams rtl = rule.computePreviewItemDrawingParams(8, 1, null);
+        close(rtl.transX,35f,"physical RTL");
+        close(rtl.transY,35f,"RTL row");
+        rule.init(2, Float.NaN, false);
+        require(Float.isFinite(rule.scaleForItem(8,9)) && rule.scaleForItem(8,9)>0, "short transient");
+        rule.init(72, 54, false);
+        close(rule.scaleForItem(0,9)*54,20f,"resize recalculates the preview");
+
+        icon.mFolder.fill(8);
+        icon.measureAndRefresh();
+        icon.drop(new ShortcutInfo(8), true);
+        require(icon.mLauncher.drag.alpha==0.5f && icon.getPreviewItems().size()==9, "ninth drop is visible");
+        require(icon.mFolder.hidden.id==8 && icon.deferred!=null
+                && icon.mPreviewItemManager.mFirstPageParams.get(8).hidden,"ninth drag stays hidden during flight");
+        icon.deferred.run();
+        require(icon.mFolder.hidden==null && !icon.mPreviewItemManager.mFirstPageParams.get(8).hidden,"ninth reveal");
+
+        icon.drop(new ShortcutInfo(9), true);
+        require(icon.mLauncher.drag.alpha==0f && icon.getPreviewItems().size()==9, "tenth drop stays outside preview");
+        require(icon.mLauncher.drag.target.y>54 && icon.mFolder.items.size()==10, "off-preview landing, one item");
+        icon.deferred.run();
+        require(icon.mFolder.hidden==null, "tenth item restored to open folder");
+        icon.drop(new ShortcutInfo(10), false);
+        require(icon.getPreviewItems().size()==9 && icon.getPreviewItemsOnPage(1).size()==2,
+                "no-drag-view drop and full secondary page");
+
+        icon.onFolderClose(1);
+        require(icon.mPreviewItemManager.mCurrentPageParams.size()==2 && ValueAnimator.latest!=null,
+                "closing page two uses its real preview rows");
+        ValueAnimator.latest.finish();
+        require(icon.mPreviewItemManager.mCurrentPageParams.isEmpty()
+                && icon.getPreviewItems().size()==9, "settled close restores first page");
+        BubbleTextView chosen = icon.mFolder.getItemsOnPage(1).get(0);
+        icon.mFolder.onClick(chosen);
+        require(icon.mLauncher.launched==chosen.item,"bound child forwards exact identity");
+        require(icon.getPreviewItems().size()==9,"launch return does not rewrite preview membership");
+
+        for (boolean hardware : new boolean[]{false,true}) {
+            Canvas canvas = new Canvas(hardware);
+            icon.dispatchDraw(canvas);
+            require(canvas.clip!=null && canvas.clip.rounded && canvas.clip.corner==13,
+                    "same rounded crop on both canvases");
+            require(canvas.layerCount==0 && !canvas.circleMask && canvas.countRestores==1, "rounded owner");
+        }
+        require(icon.mBackground.mBgColor==icon.mLauncher.theme,"preserves selected theme fill");
+        icon.mLauncher.theme=99;
+        icon.mLauncher.grid.iconSizePx=60;
+        icon.measureAndRefresh();
+        require(icon.mBackground.mBgColor==99 && icon.mBackground.previewSize==60,
+                "rebound theme and icon dimensions");
+        Canvas leave=new Canvas(false);
+        icon.mBackground.drawLeaveBehind(leave);
+        require(leave.shapeRounded && icon.mBackground.mScale==1,"leave-behind releases scaled pose");
+
+        System.out.println("closed preview 0/1/4/9/10, rank/rebind, RTL/resize, drag/drop, return, child route and theme PASS");
+    }
+
+    private static List<Integer> keys(List<BubbleTextView> list) {
+        List<Integer> result=new ArrayList<>();
+        for (BubbleTextView view:list) result.add(view.item.id);
+        return result;
+    }
+
+    private static List<Integer> sequence(int count) {
+        List<Integer> result=new ArrayList<>();
+        for(int i=0;i<count;i++) result.add(i);
+        return result;
+    }
+
+    private static void close(float value, float expected, String caseName) {
+        require(Math.abs(value-expected)<0.001f,caseName+" "+value+" vs "+expected);
+    }
+
+    private static void require(boolean ok,String why) { if(!ok)throw new AssertionError(why); }
+}
+final class FolderIcon extends PreviewFrame {
+    $ICON_CAP
+    static final int DROP_IN_ANIMATION_DURATION=400;
+    final FolderIconPreviewVerifier mPreviewVerifier=new FolderIconPreviewVerifier(new InvariantDeviceProfile());
+    final Launcher mLauncher=new Launcher();
+    final Folder mFolder=new Folder(mLauncher);
+    final PreviewBackground mBackground=new PreviewBackground();
+    final boolean mBackgroundIsVisible=true;
+    final boolean mAnimating=false;
+    float mSlop;
+    CheckLongPressHelper mLongPressHelper;
+    StylusEventHelper mStylusEventHelper;
+    PreviewLayoutRule mPreviewLayoutRule;
+    PreviewItemManager mPreviewItemManager;
+    PreviewItemDrawingParams mTmpParams=new PreviewItemDrawingParams(0,0,0,0);
+    Runnable deferred;
+
+    FolderIcon(){init();}
+    Resources getResources(){return mLauncher.res;}
+    Object getContext(){return this;}
+    void drawBadge(Canvas c){}
+    void addItem(ShortcutInfo item){addItem(item,true);}
+    void addItem(ShortcutInfo item,boolean animate){
+        mFolder.items.add(new BubbleTextView(item));
+        mPreviewItemManager.updateItemDrawingParams(false);
+    }
+    void removeItem(ShortcutInfo item,boolean animate){
+        mFolder.items.removeIf(v->v.item==item);
+        mPreviewItemManager.updateItemDrawingParams(false);
+    }
+    void postDelayed(Runnable r,long delay){deferred=r;}
+    void measureAndRefresh(){mPreviewItemManager.refresh();}
+    void drop(ShortcutInfo item,boolean drag){
+        onDrop(item,drag?new DragView():null,new Rect(),1f,mFolder.items.size(),null);
+    }
+
+    $RULE_INTERFACE
+    $ICON_METHODS
+}
+final class PreviewBackground {
+    private View mInvalidateDelegate;
+    int previewSize,basePreviewOffsetX,basePreviewOffsetY,mClassicCornerRadius;
+    float mStrokeWidth,mScale=1f,mColorMultiplier=1f;
+    int mBgColor,mStrokeAlpha=225;
+    private RadialGradient mShadowShader;
+    private final Paint mPaint=new Paint();
+    private final Path mPath=new Path();
+    private static final int BG_OPACITY=160,MAX_BG_OPACITY=225,SHADOW_OPACITY=40;
+    boolean drawingDelegated(){return false;}
+    void invalidate(){}
+    void drawBackground(Canvas c){drawPreviewShape(c,0);}
+    void clipCanvasHardware(Canvas c){c.circleMask=true;}
+
+    $BACKGROUND_METHODS
+}
+final class PreviewItemManager {
+    final FolderIcon mIcon;
+    private float mIntrinsicIconSize=-1;
+    private int mTotalWidth=-1,mPrevTopPadding=-1;
+    private Drawable mReferenceDrawable;
+    final ArrayList<PreviewItemDrawingParams> mFirstPageParams=new ArrayList<>();
+    final ArrayList<PreviewItemDrawingParams> mCurrentPageParams=new ArrayList<>();
+    boolean mShouldSlideInFirstPage;
+    float mCurrentPageItemsTransX;
+    static final int ITEM_SLIDE_IN_OUT_DISTANCE_PX=200,
+        SLIDE_IN_FIRST_PAGE_ANIMATION_DURATION_DELAY=100, SLIDE_IN_FIRST_PAGE_ANIMATION_DURATION=300,
+        DROP_IN_ANIMATION_DURATION=400;
+    PreviewItemManager(FolderIcon owner){mIcon=owner;}
+    float getIntrinsicIconSize(){return mIntrinsicIconSize;}
+    void refresh(){mTotalWidth=-1;computePreviewDrawingParams(54,54);}
+    void recomputePreviewDrawingParams(){computePreviewDrawingParams(54,54);}
+    void onParamsChanged(){}
+    void draw(Canvas c){}
+    void onDrop(List<BubbleTextView> before,List<BubbleTextView> after,ShortcutInfo item){}
+    PreviewItemDrawingParams getFinalIconParams(PreviewItemDrawingParams p){throw new AssertionError("unexpected full-size sentinel");}
+
+    $MANAGER_METHODS
+}
+final class Folder {
+    final Launcher mLauncher;
+    final List<BubbleTextView> items=new ArrayList<>();
+    int pageCapacity=9;
+    ShortcutInfo hidden;
+    Folder(Launcher launcher){mLauncher=launcher;}
+    FolderInfo getInfo(){
+        FolderInfo info=new FolderInfo();
+        info.contents.addAll(items);
+        return info;
+    }
+    int getItemCount(){return items.size();}
+    boolean isOpen(){return false;}
+    void fill(int n){items.clear();for(int i=0;i<n;i++)items.add(new BubbleTextView(new ShortcutInfo(i)));}
+    List<BubbleTextView> getItemsOnPage(int p){
+        int start=Math.min(p*pageCapacity,items.size());
+        return items.subList(start,Math.min(start+pageCapacity,items.size()));
+    }
+    void hideItem(ShortcutInfo item){hidden=item;}
+    void showItem(ShortcutInfo item){if(hidden==item)hidden=null;}
+    $FOLDER_CLICK
+}
+class View {
+    Object getTag(){return null;}
+    View getParent(){return new CellLayout();}
+    int getPaddingTop(){return 0;}
+    int getWidth(){return 54;}
+    int getHeight(){return 54;}
+    float getScaleX(){return 1;}
+    float getScaleY(){return 1;}
+    void setScaleX(float f){}
+    void setScaleY(float f){}
+    void invalidate(){}
+}
+class PreviewFrame extends View {
+    protected void dispatchDraw(Canvas canvas){}
+}
+final class BubbleTextView extends View {
+    final ShortcutInfo item;
+    final Drawable graphic=new Drawable();
+    BubbleTextView(ShortcutInfo item){this.item=item;}
+    Object getTag(){return item;}
+    Drawable[] getCompoundDrawables(){return new Drawable[]{null,graphic};}
+}
+final class Drawable {void setCallback(View target){}}
+final class ShortcutInfo {
+    final int id;
+    int cellX=1,cellY=1;
+    ShortcutInfo(int id){this.id=id;}
+}
+final class Launcher {
+    final Resources res=new Resources();
+    final DeviceProfile grid=new DeviceProfile();
+    final DragLayer drag=new DragLayer();
+    ShortcutInfo launched;
+    int theme=42;
+    void onClick(View v){launched=(ShortcutInfo)v.getTag();}
+    DeviceProfile getDeviceProfile(){return grid;}
+    Resources getResources(){return res;}
+    DragLayer getDragLayer(){return drag;}
+    Workspace getWorkspace(){return new Workspace();}
+}
+final class DeviceProfile {
+    int iconSizePx=54,folderIconSizePx=54,folderIconPreviewPadding=10,folderBackgroundOffset=7;
+}
+final class Workspace {
+    void setFinalTransitionTransform(CellLayout c){}
+    void resetTransitionTransform(CellLayout c){}
+}
+final class CellLayout extends View {}
+final class DragView {
+    int getMeasuredWidth(){return 0;}
+    int getMeasuredHeight(){return 0;}
+}
+final class DragLayer {
+    static final int ANIMATION_END_DISAPPEAR=1;
+    float alpha;
+    Rect target;
+    void getViewRectRelativeToSelf(DragView v,Rect r){}
+    float getDescendantRectRelativeToSelf(View v,Rect r){return 1;}
+    void animateView(DragView view, Rect from, Rect to,float a, float x, float y,float u,float v,int time,
+            Object decelerate,Object accelerate,Runnable callback,int animationEnd,Object anchor) {
+        alpha=a;target=to;
+    }
+}
+final class Rect {
+    int x,y;
+    void offset(int dx,int dy){x+=dx;y+=dy;}
+}
+final class DecelerateInterpolator {DecelerateInterpolator(int v){}}
+final class AccelerateInterpolator {AccelerateInterpolator(int v){}}
+final class Canvas {
+    final boolean hw;
+    int layerCount,countRestores;
+    Path clip;
+    boolean circleMask,shapeRounded;
+    Canvas(boolean hw){this.hw=hw;}
+    boolean isHardwareAccelerated(){return hw;}
+    int saveLayer(float l,float t,float r,float b,Object paint){layerCount++;return 1;}
+    int save(){return 1;}
+    void restoreToCount(int n){countRestores++;}
+    void clipPath(Path p,Region.Op op){clip=p;}
+    void drawCircle(float x,float y,float radius,Paint paint){shapeRounded=false;}
+    void drawRoundRect(float l,float t,float r,float b,float x,float y,Paint paint){shapeRounded=true;}
+}
+final class Path {
+    enum Direction {CW}
+    boolean rounded;
+    float corner;
+    void reset(){}
+    void addCircle(float x,float y,float r,Direction d){rounded=false;}
+    void addRoundRect(float l,float t,float r,float b,float x,float y,Direction d){rounded=true;corner=x;}
+}
+final class Region {enum Op {INTERSECT}}
+final class Paint {
+    enum Style {FILL,STROKE}
+    void setStyle(Style s){}
+    void setColor(int c){}
+    void setStrokeWidth(float w){}
+}
+final class Color {
+    static int TRANSPARENT=0;
+    static int argb(int a,int r,int g,int b){return 0;}
+}
+final class ColorUtils {static int setAlphaComponent(int color,int alpha){return color;}}
+final class RadialGradient {RadialGradient(float x,float y,float r,int[] c,float[] f,Shader.TileMode m){}}
+final class Shader {enum TileMode {CLAMP}}
+final class Themes {static int getAttrColor(Launcher launcher,int key){return launcher.theme;}}
+final class android {static final class R {static final class attr {static int colorPrimary=1;}}}
+final class R {static final class dimen {
+    static final int classic_closed_folder_inset=5,classic_closed_folder_gap=1,classic_closed_folder_corner=13;
+}}
+final class Resources {
+    int getDimensionPixelSize(int d){return d;}
+    int getDimensionPixelOffset(int d){return d;}
+    Metrics getDisplayMetrics(){return new Metrics();}
+    static final class Metrics {float density=1;}
+}
+final class Utilities {static boolean isRtl(Resources r){return false;}}
+final class ViewConfiguration {
+    static ViewConfiguration get(Object c){return new ViewConfiguration();}
+    float getScaledTouchSlop(){return 1;}
+}
+final class CheckLongPressHelper {CheckLongPressHelper(View owner){}}
+final class SimpleOnStylusPressListener {SimpleOnStylusPressListener(View owner){}}
+final class StylusEventHelper {StylusEventHelper(SimpleOnStylusPressListener listener,View owner){}}
+final class PreviewItemDrawingParams {
+    float transX,transY,scale;
+    boolean hidden;
+    Drawable drawable;
+    FolderPreviewItemAnim anim;
+    PreviewItemDrawingParams(float x,float y,float scale,float unused){update(x,y,scale);}
+    void update(float x,float y,float s){transX=x;transY=y;scale=s;}
+}
+final class FolderPreviewItemAnim {
+    FolderPreviewItemAnim(PreviewItemManager m,PreviewItemDrawingParams p,int i,int a,int j,int b,
+            int time,Runnable done){}
+    boolean hasEqualFinalState(FolderPreviewItemAnim target){return false;}
+    void cancel(){}
+    void start(){}
+}
+class Animator {}
+abstract class AnimatorListenerAdapter {
+    public void onAnimationEnd(Animator anim){}
+}
+final class ValueAnimator extends Animator {
+    interface AnimatorUpdateListener {void onAnimationUpdate(ValueAnimator valueAnimator);}
+    static ValueAnimator latest;
+    AnimatorUpdateListener update;
+    AnimatorListenerAdapter finish;
+    float end;
+    static ValueAnimator ofFloat(float start,float end){
+        ValueAnimator animator=new ValueAnimator();
+        animator.end=end;latest=animator;return animator;
+    }
+    void addUpdateListener(AnimatorUpdateListener l){update=l;}
+    void addListener(AnimatorListenerAdapter a){finish=a;}
+    Object getAnimatedValue(){return end;}
+    void setStartDelay(long d){}
+    void setDuration(long d){}
+    void start(){}
+    void finish(){update.onAnimationUpdate(this);finish.onAnimationEnd(this);}
+}
+final class FolderPagedView {
+    static void calculateGridSize(int n,int a,int b,int x,int y,int max,int[] out){out[0]=3;}
+}
+final class StackFolderIconLayoutRule implements FolderIcon.PreviewLayoutRule {
+    static final int MAX_NUM_ITEMS_IN_PREVIEW=3;
+    public void init(int a,float b,boolean c){}
+    public PreviewItemDrawingParams computePreviewItemDrawingParams(int i,int n,PreviewItemDrawingParams p){return p;}
+    public float scaleForItem(int a,int b){return 1;}
+    public float getIconSize(){return 54;}
+    public int maxNumItems(){return MAX_NUM_ITEMS_IN_PREVIEW;}
+    public boolean clipToBackground(){return false;}
+    public boolean hasEnterExitIndices(){return false;}
+    public int getEnterIndex(){return 0;}
+    public int getExitIndex(){return 0;}
+}

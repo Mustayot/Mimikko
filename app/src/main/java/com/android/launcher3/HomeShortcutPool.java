@@ -15,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -62,14 +64,31 @@ final class HomeShortcutPool {
     private final Supplier<List<AppInfo>> visible;
     private final Function<AppInfo, String> exactKey;
     private final Predicate<AppInfo> canLaunch;
+    private final BiPredicate<View, BooleanSupplier> openAssistant;
+    private final BiPredicate<View, BooleanSupplier> openWallpaper;
 
     HomeShortcutPool(Launcher home, Supplier<List<AppInfo>> visible,
-            Function<AppInfo, String> exactKey, Predicate<AppInfo> canLaunch) {
+            Function<AppInfo, String> exactKey, Predicate<AppInfo> canLaunch,
+            BiPredicate<View, BooleanSupplier> openAssistant,
+            BiPredicate<View, BooleanSupplier> openWallpaper) {
         this.home = home;
         prefs = Utilities.getPrefs(home);
         this.visible = visible;
         this.exactKey = exactKey;
         this.canLaunch = canLaunch;
+        this.openAssistant = openAssistant;
+        this.openWallpaper = openWallpaper;
+    }
+
+    ShortcutDraft<AppInfo> draft(Item<AppInfo> expected) {
+        return ShortcutDraft.begin(state(), projection(), expected);
+    }
+
+    ShortcutDraft.Result finish(ShortcutDraft<AppInfo> draft) {
+        ShortcutSelection state = state();
+        ShortcutDraft.Result result = draft.finish(state, projection(), canLaunch);
+        if (result == ShortcutDraft.Result.SAVED) save(state);
+        return result;
     }
 
     List<Item<AppInfo>> pinned() {
@@ -242,9 +261,19 @@ final class HomeShortcutPool {
         }
         try {
             switch (item.preset.local) {
+                case WALLPAPER:
+                    return openWallpaper.test(view,
+                            () -> projection().stillPinned(state(), expected) != null);
                 case TASKS:
-                    PlannerActivity.open(home);
+                    PlannerActivity.openRoster(home);
                     return true;
+                case EYE_COMFORT:
+                    DesktopTools.openEyeComfort(home);
+                    return true;
+                case MY_ASSISTANT:
+                    // Recheck the selected identity after the New dialog returns Home focus.
+                    return openAssistant.test(view,
+                            () -> projection().stillPinned(state(), expected) != null);
                 case DESKTOP_SETTINGS:
                     DesktopTools.open(home);
                     return true;
@@ -258,8 +287,14 @@ final class HomeShortcutPool {
 
     CharSequence title(Item<AppInfo> item) {
         if (item.activity != null) return item.activity.value.title;
-        return home.getText(item.preset.local == ShortcutPresets.Local.TASKS
-                ? R.string.plan_title : R.string.desktop_tools);
+        switch (item.preset.local) {
+            case WALLPAPER: return home.getText(R.string.shortcut_pool_wallpaper);
+            case TASKS: return home.getText(R.string.roster_title);
+            case EYE_COMFORT: return home.getText(R.string.tint_title);
+            case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
+            case MY_ASSISTANT: return home.getText(R.string.service_grid_mine);
+            default: throw new AssertionError(item.preset.id);
+        }
     }
 
     CharSequence description(Item<AppInfo> item) {
@@ -286,8 +321,14 @@ final class HomeShortcutPool {
 
     Drawable icon(Item<AppInfo> item) {
         if (item.activity == null) {
-            return home.getDrawable(item.preset.local == ShortcutPresets.Local.TASKS
-                    ? android.R.drawable.ic_menu_agenda : android.R.drawable.ic_menu_preferences);
+            switch (item.preset.local) {
+                case WALLPAPER: return home.getDrawable(android.R.drawable.ic_menu_gallery);
+                case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
+                case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
+                case MY_ASSISTANT: return home.getDrawable(android.R.drawable.ic_menu_myplaces);
+                case DESKTOP_SETTINGS: return home.getDrawable(android.R.drawable.ic_menu_preferences);
+                default: throw new AssertionError(item.preset.id);
+            }
         }
         AppInfo app = item.activity.value;
         return app.iconBitmap != null ? new BitmapDrawable(home.getResources(), app.iconBitmap)

@@ -19,4 +19,5 @@
     <string name="shortcut_pool_changed">Shortcuts changed. Open the picker again.</string>
     <string name="shortcut_pool_drag_hint">Touch and hold a tile to move it. Select a tile for more options.</string>
     <string name="shortcut_pool_reorder_changed">Shortcuts changed. Reorder them again.</string>
+    <string name="shortcut_pool_wallpaper">Mimikko wallpapers</string>
 </resources>

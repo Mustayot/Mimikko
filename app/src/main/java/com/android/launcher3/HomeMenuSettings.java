@@ -24,7 +24,12 @@ final class HomeMenuSettings {
 
     static AlertDialog open(Context context, Runnable changed,
             Function<HomeMenuVersion, BaseAdapter> previewSource) {
-        return new HomeMenuSettings(context, changed, previewSource).show();
+        return open(context, changed, previewSource, () -> {});
+    }
+
+    static AlertDialog open(Context context, Runnable changed,
+            Function<HomeMenuVersion, BaseAdapter> previewSource, Runnable dismissed) {
+        return new HomeMenuSettings(context, changed, previewSource).show(dismissed);
     }
 
     HomeMenuSettings(Context context, Runnable changed,
@@ -83,10 +88,13 @@ final class HomeMenuSettings {
         picker = null;
     }
 
-    private AlertDialog show() {
+    private AlertDialog show(Runnable dismissed) {
         AlertDialog panel = new AlertDialog.Builder(context).setTitle(R.string.home_menu_settings_title)
                 .setView(controls(false)).setPositiveButton(android.R.string.ok, null).create();
-        panel.setOnDismissListener(d -> stop());
+        panel.setOnDismissListener(d -> {
+            stop();
+            dismissed.run();
+        });
         panel.show();
         return panel;
     }

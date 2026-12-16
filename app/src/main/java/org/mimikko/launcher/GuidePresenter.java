@@ -146,5 +146,42 @@ final class GuidePresenter {
         return true;
     }
 
+    // Android may recreate the owner while the Home picker is in front. This is an
+    // in-flight draft, not an initialized profile. Never restore a timer or a role grant.
+    int[] draft() {
+        if (disposed || page == Page.LAST) return null;
+        return new int[]{page.ordinal(), career.ordinal(), birthday.get(Calendar.YEAR),
+                birthday.get(Calendar.MONTH), birthday.get(Calendar.DAY_OF_MONTH),
+                wantsHome ? 1 : 0, choiceAtEntry ? 1 : 0, visitedConfirmation ? 1 : 0,
+                pickerPending || pickerReturned ? 1 : 0};
+    }
+
+    boolean restore(int[] state, String savedName) {
+        if (disposed || state == null || state.length != 9 || savedName == null
+                || savedName.length() > NAME_LIMIT || savedName.trim().isEmpty()
+                || state[0] < 0 || state[0] >= Page.LAST.ordinal()
+                || state[1] < 0 || state[1] >= Career.values().length
+                || state[2] < 1900 || state[2] > 9999) return false;
+        for (int i = 5; i < state.length; i++) {
+            if (state[i] != 0 && state[i] != 1) return false;
+        }
+        try {
+            setBirthday(state[2], state[3], state[4]);
+        } catch (IllegalArgumentException invalidDate) {
+            return false;
+        }
+        page = Page.values()[state[0]];
+        career = Career.values()[state[1]];
+        name = savedName;
+        wantsHome = state[5] != 0;
+        choiceAtEntry = state[6] != 0;
+        visitedConfirmation = state[7] != 0;
+        pickerPending = false;
+        // Android may deliver a result before onResume or none after recreation.
+        // The next explicit Next samples the platform instead of launching a second picker.
+        pickerReturned = page == Page.DEFAULT && state[8] != 0;
+        return true;
+    }
+
     void dispose() { disposed = true; }
 }

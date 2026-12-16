@@ -1,0 +1,93 @@
+package org.mimikko.launcher.assistant;
+
+import org.mimikko.launcher.assistant.ServiceEditSession.Row;
+import org.mimikko.launcher.assistant.ServiceGrid.Card;
+
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+
+final class ServiceEditSessionProbe {
+    private static final EnumSet<Card> CATALOG = EnumSet.complementOf(EnumSet.of(Card.GAMES));
+
+    static void check(boolean pass, String why) {
+        if (!pass) throw new AssertionError(why);
+    }
+
+    static Row find(ServiceEditSession session, Card card, boolean added, int occurrence) {
+        return session.rows().stream().filter(row -> row.card == card && row.added == added)
+                .skip(occurrence).findFirst().orElseThrow();
+    }
+
+    static void editBackAndReopen() {
+        ArrayList<String> saved = new ArrayList<>();
+        ServiceGrid grid = new ServiceGrid(null, CATALOG);
+        ServiceEditSession editor = new ServiceEditSession(grid, saved::add);
+        Row user = find(editor, Card.USER, true, 0);
+        Row news = find(editor, Card.NEWS, true, 0);
+        Row schedule = find(editor, Card.SCHEDULE, true, 0);
+        check(!editor.swap(user, schedule) && editor.toggle(user) == null && saved.isEmpty(),
+                "keep added user panel pinned and write no unchanged result");
+        check(editor.swap(news, schedule), "real non-adjacent swap");
+        check(editor.rows().contains(news) && editor.rows().contains(schedule),
+                "adapter can retain both stable row owners on reorder");
+        check(saved.equals(List.of("0-0,1-0,2-3,2-1,2-2,2-0")), "persist raw reordered grid, not packed projection");
+        Row available = editor.toggle(news);
+        check(available != null && !available.added && available.id == news.id,
+                "remove exact shown row into Available with focus identity");
+        check(editor.toggle(news) == null, "stale Added listener cannot remove the next row");
+        Row restored = editor.toggle(available);
+        check(restored != null && restored.added && restored.id == news.id,
+                "restore immediately at end of Added preserving identity");
+        var oldChoice = editor.choice(restored, -1);
+        check(oldChoice != null, "keyboard focus route available");
+        check(editor.swap(restored, schedule), "newer move changes the edit generation");
+        check(!editor.commit(oldChoice), "stale nested picker cannot undo a newer move");
+        editor.close();
+        check(editor.toggle(restored) == null && !editor.swap(restored, schedule),
+                "Back/OK/detach ends all callbacks without undoing persisted edits");
+        String order = saved.get(saved.size() - 1);
+        var reopened = new ServiceEditSession(new ServiceGrid(order, CATALOG), saved::add);
+        check(reopened.rows().stream().filter(r -> r.card != null && r.added).map(r -> r.card).toList()
+                        .equals(grid.added()), "cold reopen shows the exact editor order");
+        check(saved.size() == 4, "no extra writes on reopen or stale callbacks");
+    }
+
+    static void duplicateAndEmpty() {
+        ArrayList<String> saved = new ArrayList<>();
+        ServiceGrid dup = new ServiceGrid("2-0,2-3,2-0,42-0", CATALOG);
+        ServiceEditSession editor = new ServiceEditSession(dup, saved::add);
+        Row first = find(editor, Card.NEWS, true, 0), second = find(editor, Card.NEWS, true, 1);
+        Row roster = find(editor, Card.SCHEDULE, true, 0);
+        check(first.id != second.id && saved.isEmpty(), "legacy duplicates unique and load is a no-op");
+        check(editor.toggle(second) == second && !editor.rows().contains(first),
+                "L3 remove first equal duplicate and retain surviving focus token");
+        check(saved.equals(List.of("2-3,2-0")), "do not preserve unresolved providers after real edits");
+        check(editor.swap(second, roster), "remaining exact row still movable");
+        check(editor.toggle(second) != null, "remove sole news");
+        Row repaired = editor.toggle(roster);
+        check(repaired != null && repaired.card == Card.SCHEDULE && repaired.added,
+                "L3 empty-order reload repopulates current provider catalog");
+        check(saved.get(saved.size() - 1).isEmpty() && dup.added().equals(new ArrayList<>(CATALOG)),
+                "write actual empty key before projecting catalog fallback");
+        check(new ServiceGrid("", CATALOG).added().equals(dup.added()),
+                "empty-order live projection matches cold reopen");
+    }
+
+    static void adjacentPickerAndPinnedTarget() {
+        var saved = new ArrayList<String>();
+        var editor = new ServiceEditSession(new ServiceGrid(null, CATALOG), saved::add);
+        Row daily = find(editor, Card.DAILY, true, 0);
+        check(editor.choice(daily, -1) == null, "cannot move across the locked target");
+        var choice = editor.choice(daily, 1);
+        check(choice != null && editor.commit(choice) && !editor.commit(choice),
+                "keyboard adjacent move commits once without stale callback");
+    }
+
+    public static void main(String[] args) {
+        editBackAndReopen();
+        duplicateAndEmpty();
+        adjacentPickerAndPinnedTarget();
+        System.out.println("ServiceEditSessionProbe: edit/reopen, duplicate/empty, keyboard groups passed");
+    }
+}

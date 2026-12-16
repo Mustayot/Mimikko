@@ -1,0 +1,221 @@
+import java.util.*;
+import java.util.function.*;
+
+final class LayoutChoicesProbe {
+    static class android { static class R { static class string { static int cancel; } } }
+    static class R { $RESOURCES }
+    static class WorkspaceMotion { $EFFECT }
+    static class SharedPreferences {
+        final Map<String,Object> values = new HashMap<>();
+        int writes;
+        int getInt(String key, int def) { return (int) values.getOrDefault(key, def); }
+        boolean getBoolean(String key, boolean def) { return (boolean) values.getOrDefault(key, def); }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putInt(String key, int v) { values.put(key, v); return this; }
+        SharedPreferences putBoolean(String key, boolean v) { values.put(key, v); return this; }
+        void apply() { writes++; }
+    }
+    static class Context {
+        SharedPreferences prefs = new SharedPreferences();
+        String getString(int id, Object... args) { return "label" + id; }
+        Context getResources() { return this; }
+        boolean art;
+        boolean getBoolean(int id) { return art; }
+    }
+    static class Utilities { static SharedPreferences getPrefs(Context c) { return c.prefs; } }
+    static class Activity extends Context {
+        boolean destroyed, finishing;
+        boolean isDestroyed() { return destroyed; }
+        boolean isFinishing() { return finishing; }
+        Activity getLayoutInflater() { return this; }
+        LinearLayout inflate(int id, LinearLayout body, boolean attach) { return new LinearLayout(); }
+    }
+    static class AccessibilityNodeInfo {
+        boolean checked, checkable;
+        void setClassName(String name) {}
+        void setCheckable(boolean b) { checkable = b; }
+        void setChecked(boolean b) { checked = b; }
+    }
+    static class View {
+        static final int VISIBLE = 0, GONE = 8;
+        static class AccessibilityDelegate {
+            public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {}
+        }
+        interface OnClickListener { void onClick(View view); }
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        OnAttachStateChangeListener attach;
+        final Map<Integer,View> children = new HashMap<>();
+        boolean alive = true, focused = true;
+        OnClickListener action;
+        AccessibilityDelegate delegate;
+        CharSequence description;
+        void setOnClickListener(OnClickListener listener) { action = listener; }
+        void setAccessibilityDelegate(AccessibilityDelegate d) { delegate = d; }
+        void setContentDescription(CharSequence d) { description = d; }
+        void setVisibility(int v) {}
+        void setId(int id) {}
+        boolean isAttachedToWindow() { return alive; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isShown() { return alive; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attach = listener; }
+        void click() { action.onClick(this); }
+        @SuppressWarnings("unchecked")
+        <T extends View> T findViewById(int id) {
+            return (T) children.computeIfAbsent(id, k -> k == R.id.scroll_switch ? new Switch()
+                    : k == R.id.scroll_icon ? new ImageView() : new TextView());
+        }
+    }
+    static class TextView extends View {
+        CharSequence text = "";
+        void setText(int id) { text = "label" + id; }
+        void setText(CharSequence value) { text = value; }
+        CharSequence getText() { return text; }
+    }
+    static class Button extends TextView {}
+    static class ImageView extends View { void setImageResource(int id) {} }
+    static class LinearLayout extends View {
+        final List<View> rows = new ArrayList<>();
+        void addView(View view) { rows.add(view); }
+    }
+    static class Switch extends TextView {
+        boolean checked;
+        void setChecked(boolean b) { checked = b; }
+        boolean isChecked() { return checked; }
+    }
+    static class AlertDialog {
+        static AlertDialog last;
+        int initial;
+        boolean showing;
+        BiConsumer<AlertDialog,Integer> pick;
+        Consumer<AlertDialog> closed;
+        static class Builder {
+            final AlertDialog dialog = new AlertDialog();
+            Builder(Context c) {}
+            Builder setTitle(int id) { return this; }
+            Builder setSingleChoiceItems(String[] items, int current, BiConsumer<AlertDialog,Integer> change) {
+                dialog.initial = current; dialog.pick = change; return this;
+            }
+            Builder setNegativeButton(int id, Object listener) { return this; }
+            AlertDialog show() { last = dialog; dialog.showing = true; return dialog; }
+        }
+        void setOnDismissListener(Consumer<AlertDialog> listener) { closed = listener; }
+        boolean isShowing() { return showing; }
+        void dismiss() { showing = false; if (closed != null) closed.accept(this); }
+        void choose(int index) { pick.accept(this, index); }
+    }
+
+$CONTROLLERS
+
+    static int checks;
+    static void check(boolean ok) { if (!ok) throw new AssertionError("control " + (checks+1)); checks++; }
+    static void exercise(int start, int request, boolean companion, boolean art) {
+        int[] actual = {0, 1, 2, 3, 4, 7, 8};
+        int[] names = {R.string.scroll_classic, R.string.scroll_bounce, R.string.scroll_fade,
+                R.string.scroll_wheel, R.string.scroll_cube, R.string.scroll_stack, R.string.scroll_rotate};
+        Activity owner = new Activity();
+        owner.art = art;
+        owner.prefs.values.put("workspace.scroll.effect", actual[start]);
+        owner.prefs.values.put("workspace.scroll.companion", companion);
+        LinearLayout body = new LinearLayout();
+        WorkspaceScrollSettings.bind(owner, body);
+        check(body.rows.size() == 2 && owner.prefs.writes == 0);
+        View row = body.rows.get(0), toggle = body.rows.get(1);
+        check(row.children.containsKey(R.id.scroll_icon) == art);
+        check(toggle.children.containsKey(R.id.scroll_icon) == art);
+        Switch mark = toggle.findViewById(R.id.scroll_switch);
+        check(mark.isChecked() == companion);
+        check(row.description.toString().endsWith(owner.getString(names[start])));
+        row.click();
+        AlertDialog original = AlertDialog.last;
+        row.click();
+        check(original == AlertDialog.last && original.initial == start);
+        row.focused = false; // Dialog has focus, not the settings row.
+        original.choose(-1);
+        original.choose(names.length);
+        original.choose(start);
+        check(original.showing && owner.prefs.writes == 0);
+        original.choose(request);
+        int changed = start == request ? 0 : 1;
+        check(owner.prefs.writes == changed && original.showing == (changed == 0));
+        check(row.description.toString().endsWith(owner.getString(names[request])));
+        check(WorkspaceScrollSettings.read(owner).effect.id == actual[request]);
+        original.dismiss();
+        original.choose((request + 1) % names.length);
+        check(owner.prefs.writes == changed);
+
+        toggle.focused = false;
+        toggle.click();
+        check(mark.isChecked() == companion && owner.prefs.writes == changed);
+        toggle.focused = true;
+        toggle.click();
+        AccessibilityNodeInfo info = new AccessibilityNodeInfo();
+        toggle.delegate.onInitializeAccessibilityNodeInfo(toggle, info);
+        check(info.checkable && info.checked != companion && mark.isChecked() == info.checked);
+        check(WorkspaceScrollSettings.read(owner).companion != companion);
+        check(owner.prefs.writes == changed + 1);
+        row.focused = true;
+        row.click();
+        AlertDialog replaced = AlertDialog.last;
+        row.alive = false;
+        row.attach.onViewDetachedFromWindow(row);
+        check(!replaced.showing);
+        row.alive = true;
+        row.attach.onViewAttachedToWindow(row);
+        row.click();
+        AlertDialog fresh = AlertDialog.last;
+        replaced.choose((request + 1) % names.length);
+        check(fresh.showing && owner.prefs.writes == changed + 1);
+        int external = (request + 2) % names.length;
+        owner.prefs.values.put("workspace.scroll.effect", actual[external]);
+        fresh.choose((request + 1) % names.length);
+        check(!fresh.showing && owner.prefs.writes == changed + 1);
+        check(row.description.toString().endsWith(owner.getString(names[external])));
+        row.click();
+        owner.destroyed = true;
+        AlertDialog.last.choose(request);
+        toggle.click();
+        check(owner.prefs.writes == changed + 1);
+
+        Activity next = new Activity();
+        next.prefs = owner.prefs;
+        LinearLayout second = new LinearLayout();
+        WorkspaceScrollSettings.bind(next, second);
+        check(second.rows.get(0).description.toString().endsWith(owner.getString(names[external])));
+        check(((Switch) second.rows.get(1).findViewById(R.id.scroll_switch)).isChecked() != companion);
+        check(next.prefs.writes == changed + 1);
+    }
+
+    public static void main(String[] args) {
+        Activity owner = new Activity();
+        LinearLayout drawer = new LinearLayout();
+        DrawerLayoutSettings.addRow(owner, drawer);
+        View grid = drawer.rows.get(0);
+        grid.click();
+        AlertDialog stale = AlertDialog.last;
+        stale.dismiss();
+        stale.choose(2);
+        check(owner.prefs.writes == 0);
+        grid.click();
+        AlertDialog open = AlertDialog.last;
+        check(open.initial == 1);
+        open.choose(1);
+        check(open.isShowing() && owner.prefs.writes == 0);
+        open.choose(0);
+        check(!open.isShowing() && DrawerLayoutSettings.columns(owner) == 3);
+        open.choose(2);
+        check(owner.prefs.writes == 1);
+        grid.click();
+        owner.prefs.values.put(DrawerColumns.KEY, 4);
+        AlertDialog.last.choose(2);
+        check(owner.prefs.writes == 1 && grid.description.toString().endsWith("4"));
+        for (int start = 0; start < 7; start++) for (int target = 0; target < 7; target++) {
+            for (int flags = 0; flags < 4; flags++) {
+                exercise(start, target, (flags & 1) != 0, (flags & 2) != 0);
+            }
+        }
+        System.out.println("Layout choices: " + checks);
+    }
+}

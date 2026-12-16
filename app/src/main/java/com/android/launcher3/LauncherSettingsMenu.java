@@ -44,10 +44,14 @@ final class LauncherSettingsMenu {
                 R.string.launcher_summary_slide_effect, R.drawable.ic_launcher_setting_slide_effect_28dp),
         SHORTCUTS(Section.HOME, R.id.launcher_settings_shortcuts, R.string.launcher_settings_shortcuts,
                 R.string.launcher_summary_quick_menu, R.drawable.ic_launcher_setting_quick_menu_28dp),
+        EYE_COMFORT(Section.HOME, R.id.launcher_settings_eye_comfort, R.string.tint_title,
+                R.string.tint_scope, R.drawable.ic_launcher_setting_eye_shield_28dp),
         DEFAULT_HOME(Section.SYSTEM, R.id.launcher_settings_default_home, R.string.launcher_settings_default_home,
                 R.string.launcher_summary_default_desktop, R.drawable.ic_launcher_setting_default_desktop_28dp),
         BACKUPS(Section.SYSTEM, R.id.launcher_settings_backups, R.string.launcher_settings_backups,
                 R.string.launcher_summary_backup, R.drawable.ic_launcher_setting_backup_28dp),
+        LAB(Section.SYSTEM, R.id.desktop_wallpaper_lab_entry, R.string.desktop_wallpaper_lab,
+                R.string.desktop_wallpaper_lab_summary, R.drawable.desktop_wallpaper_lab_mark),
         APP_INFO(Section.APP, R.id.launcher_settings_app_info, R.string.launcher_settings_app_info,
                 R.string.launcher_summary_application_info, R.drawable.ic_launcher_setting_application_info_28dp),
         ABOUT(Section.APP, R.id.launcher_settings_about, R.string.launcher_about_title,
@@ -80,6 +84,13 @@ final class LauncherSettingsMenu {
     }
 
     static void bind(Context context, LinearLayout body, Consumer<Action> open) {
+        View.AccessibilityDelegate buttonRole = new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.setClassName(Button.class.getName());
+            }
+        };
+
         LayoutInflater inflater = LayoutInflater.from(context);
         boolean originalArt = context.getResources().getBoolean(R.bool.launcher_settings_original_art);
         for (Section section : Section.values()) {
@@ -107,19 +118,12 @@ final class LauncherSettingsMenu {
                     icon.setImageResource(action.icon);
                     icon.setVisibility(View.VISIBLE);
                 }
-                row.setAccessibilityDelegate(BUTTON_ROLE);
+                row.setAccessibilityDelegate(buttonRole);
                 row.setOnClickListener(view -> open.accept(action));
                 add(body, row, section == Section.FOOTER);
             }
         }
     }
-
-    private static final View.AccessibilityDelegate BUTTON_ROLE = new View.AccessibilityDelegate() {
-        @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(view, info);
-            info.setClassName(Button.class.getName());
-        }
-    };
 
     private static void add(LinearLayout body, View child, boolean space) {
         if (space) {

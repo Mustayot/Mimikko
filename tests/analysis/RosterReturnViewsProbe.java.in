@@ -1,0 +1,335 @@
+package org.mimikko.launcher.planner;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+final class RosterReturnViewsProbe {
+    private static int assertions;
+    private static void require(boolean ok) {
+        if (!ok) throw new AssertionError("Roster child view " + (assertions+1));
+        assertions++;
+    }
+
+    static final class Calendaring {
+        final SchedulePages pages = new SchedulePages(LocalDate.of(2026,12,15));
+        final TextView day = new TextView(null), month = new TextView(null), weekday = new TextView(null);
+        final View dateArea = new View();
+        final Activity activity = new Activity();
+        final DateTimeFormatter fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL);
+        final DateTimeFormatter monthLabel = DateTimeFormatter.ofPattern("uuuu,MM月", Locale.CHINA);
+        final String[] labels = activity.getResources().getStringArray(R.array.roster_days);
+        final Pages weeks = new Pages(), days = new Pages();
+$CALENDAR
+    }
+
+    static final class Pages {
+        int last = -1;
+        void scrollToPosition(int index) { last = index; }
+        Pages getAdapter() { return this; }
+        void notifyDataSetChanged() { }
+    }
+
+    static final class Editor implements RosterTaskPicker.Editor {
+        int launched, request, commits, closed;
+        String label;
+        Roster.Template type;
+        RosterTaskPicker.Result receipt;
+        public void open(Roster.Template type, String label, int request, RosterTaskPicker.Result result) {
+            launched++;
+            this.type=type;
+            this.label=label;
+            this.request=request;
+            receipt=result;
+        }
+    }
+
+    public static void main(String[] args) {
+        Locale.setDefault(Locale.CHINA);
+        surface();
+        Activity activity = new Activity();
+        Editor editor = new Editor();
+        RosterTaskPicker picker = new RosterTaskPicker(activity, editor, () -> editor.commits++);
+        picker.show(() -> editor.closed++);
+        AlertDialog child = activity.visible;
+        LinearLayout grid = (LinearLayout) ((ScrollView) child.body).children.get(0);
+        require(child.secure && child.showing && grid.children.size() == 5);
+        for (int i = 1; i <= 4; i++) require(((LinearLayout) grid.children.get(i)).children.size() == 3);
+        Button first = (Button) ((LinearLayout) grid.children.get(1)).children.get(0);
+        Button custom = (Button) ((LinearLayout) grid.children.get(4)).children.get(1);
+        first.tap();
+        require(editor.launched == 1 && editor.type == Roster.Template.values()[0] && editor.request == 2233
+                && !child.cancelable && activity.visible == child);
+        custom.tap();
+        require(editor.launched == 1);
+        RosterTaskPicker.Result old = editor.receipt;
+        old.finish(2232, -1);
+        require(!child.cancelable && editor.commits == 0);
+        old.finish(2233, 0);
+        require(child.cancelable && first.requestedFocus && child.showing && editor.commits == 0);
+        custom.tap();
+        require(editor.launched == 2 && editor.type == Roster.Template.CUSTOM && editor.label.isEmpty());
+        old.finish(2233, -1);
+        require(child.showing && editor.commits == 0);
+        editor.receipt.finish(2233, -1);
+        editor.receipt.finish(2233, -1);
+        require(!child.showing && editor.closed == 1 && editor.commits == 1);
+
+        RosterTaskPicker lost = new RosterTaskPicker(activity, editor, () -> editor.commits++);
+        lost.show(() -> editor.closed++);
+        Button option = (Button) ((LinearLayout) ((LinearLayout)
+                ((ScrollView) activity.visible.body).children.get(0)).children.get(1)).children.get(0);
+        option.focused = false;
+        option.tap();
+        require(editor.launched == 2);
+        option.focused = true;
+        option.tap();
+        lost.close();
+        editor.receipt.finish(2233, -1);
+        require(editor.launched == 3 && editor.commits == 1 && editor.closed == 2);
+
+        Calendaring cal = new Calendaring();
+        cal.showDate();
+        require(cal.day.text.equals("15") && cal.month.text.equals("2026,12月") && cal.weekday.text.equals("周二"));
+        cal.pages.browse(2);
+        cal.today();
+        require(cal.pages.week() == 2 && cal.pages.selected() == 2 && cal.days.last == -1);
+        cal.select(27, false);
+        require(cal.weeks.last == 3 && cal.day.text.equals("09") && cal.month.text.equals("2027,01月")
+                && cal.weekday.text.equals("周六"));
+        cal.refresh();
+        require(cal.pages.week() == 3 && cal.pages.selected() == 27);
+        cal.today();
+        require(cal.weeks.last == 0 && cal.days.last == 2 && cal.day.text.equals("15"));
+        System.out.println("Roster picker and linked date controls: " + assertions + " host checks passed");
+    }
+
+    private static void surface() {
+        Activity a = new Activity();
+        Editor editor = new Editor();
+        RosterView host = new RosterView(a, editor);
+        View add = new View(), calendar = new View(), old = new View();
+        host.bind(calendar, old);
+        host.bind(calendar, add);
+        add.tap();
+        if (a.visible != null) throw new AssertionError("before render");
+        host.active = true;
+        old.tap();
+        add.attached = false;
+        add.tap();
+        add.attached = true;
+        add.focused = false;
+        add.tap();
+        add.focused = true;
+        add.shown = false;
+        add.tap();
+        add.shown = true;
+        if (a.visible != null) throw new AssertionError("stale toolbar");
+        calendar.tap();
+        add.tap();
+        if (host.calendar == null || a.visible != null) throw new AssertionError("covered by Calendar");
+        host.calendar = null;
+        a.resources.marks = 12;
+        add.tap();
+        AlertDialog picker = a.visible;
+        if (!picker.secure || !picker.expanded || !a.resources.recycled) throw new AssertionError("window");
+        add.tap();
+        calendar.tap();
+        if (a.visible != picker || host.calendar != null) throw new AssertionError("duplicate child");
+
+        LinearLayout grid = (LinearLayout) ((ScrollView) picker.body).children.get(0);
+        for (int i = 0; i < 12; i++) {
+            LinearLayout row = (LinearLayout) grid.children.get(1 + i / 3);
+            Button tile = (Button) row.children.get(i % 3);
+            if (tile.icon == null || tile.icon.id != 100 + i || tile.icon.width != 53 ||
+                    tile.height != 127 || tile.pad != 18 ||
+                    !tile.text.equals(a.resources.getStringArray(R.array.roster_templates)[i]))
+                throw new AssertionError("misbound template " + i);
+            for (int width : new int[] {240, 320, 321, 351, 360, 390, 720}) {
+                row.onMeasure(width, 0);
+                int margin = Math.max(4, (width - 321) / 4);
+                if (row.left + tile.layout.left != margin || row.right + tile.layout.right != margin ||
+                        tile.layout.left + tile.layout.right != margin || row.bottom != margin)
+                    throw new AssertionError("four gutters " + width);
+            }
+            tile.tap();
+            if (editor.type.ordinal() != i || editor.request != 2233 || picker.cancelable)
+                throw new AssertionError("wrong template " + i);
+            editor.receipt.finish(2233, i < 11 ? 0 : -1);
+            if (i < 11 && (!tile.requestedFocus || !picker.isShowing()))
+                throw new AssertionError("did not return to tile");
+        }
+        if (editor.launched != 12 || editor.commits != 1 || !add.requestedFocus || a.visible != null)
+            throw new AssertionError("not back to Add");
+        a.resources.marks = 1;
+        add.tap();
+        picker = a.visible;
+        grid = (LinearLayout) ((ScrollView) picker.body).children.get(0);
+        Button first = (Button) ((LinearLayout) grid.children.get(1)).children.get(0);
+        if (first.icon != null) throw new AssertionError("private mark in ordinary grid");
+        first.tap();
+        host.dismiss();
+        editor.receipt.finish(2233, -1);
+        add.tap();
+        if (editor.commits != 1 || a.visible != null) throw new AssertionError("retired owner");
+        System.out.println("M217 actions and M220 template checks passed");
+    }
+}
+
+final class RosterView {
+    static final int ACCENT=0xfff7657c;
+    final Activity activity;
+    final RosterTaskPicker.Editor create;
+    final Runnable refresh;
+    boolean active;
+    View calendarButton, addButton;
+    int rowsVersion;
+    RosterTaskPicker picker;
+    AlertDialog calendar;
+    RosterView(Activity a, RosterReturnViewsProbe.Editor editor) {
+        activity=a; create=editor; refresh=() -> editor.commits++;
+    }
+    void closeOpenRow() {}
+    void calendar() { calendar = new AlertDialog(activity); }
+    void unavailable() { throw new AssertionError("picker failed"); }
+$DISPATCH
+
+}
+final class android { static final class R { static final class string { static final int cancel=0; } } }
+final class R {
+    static final class string {
+        static final int roster_notice=1, roster_new=2, plan_error=3, roster_calendar_today_date=4;
+    }
+    static final class array { static final int roster_templates=1, roster_days=2, roster_art=3; }
+    static final class drawable { static final int roster_card=4; }
+}
+class Activity {
+    static final int RESULT_CANCELED=0;
+    AlertDialog visible;
+    boolean isDestroyed() { return false; }
+    boolean isFinishing() { return false; }
+    final Resources resources = new Resources();
+    Resources getResources() { return resources; }
+    Drawable getDrawable(int id) { return new Drawable(id); }
+    String getString(int id, Object... data) { return data[0] + "。返回今天。"; }
+}
+final class Drawable {
+    final int id;
+    int width;
+    Drawable(int id) { this.id=id; }
+    void setBounds(int x, int y, int w, int h) { width=w; }
+}
+final class TypedArray {
+    final Resources values;
+    TypedArray(Resources values) { this.values=values; }
+    int length() { return values.marks; }
+    int getResourceId(int index,int fallback) { return 100+index; }
+    void recycle() { values.recycled=true; }
+}
+class Gravity { static final int TOP=1, CENTER=2, CENTER_HORIZONTAL=4; }
+final class Resources {
+    int marks=1;
+    boolean recycled;
+    float density=1;
+    Resources getDisplayMetrics() { return this; }
+    TypedArray obtainTypedArray(int id) { recycled=false; return new TypedArray(this); }
+    String[] getStringArray(int id) {
+        if (id == R.array.roster_days) return new String[]{"周日","周一","周二","周三","周四","周五","周六"};
+        return new String[]{"早安","晚安","早饭","午饭","晚饭","上学","上班","工作","作业","邀约","自定义","生日"};
+    }
+}
+class View {
+    boolean enabled=true, focused=true, requestedFocus, attached=true, shown=true;
+    LinearLayout.LayoutParams layout;
+    LinearLayout.LayoutParams getLayoutParams() { return layout; }
+    boolean isAttachedToWindow() { return attached; }
+    int left, right, bottom;
+    void setPadding(int l,int t,int r,int b) { left=l; right=r; bottom=b; }
+    void setBackgroundColor(int color) {}
+    void setBackgroundResource(int id) {}
+    static class MeasureSpec { static int getSize(int value) { return value; } }
+    String description;
+    Consumer<View> click;
+    void setEnabled(boolean value) { enabled=value; }
+    boolean hasWindowFocus() { return focused; }
+    boolean isShown() { return shown; }
+    void requestFocus() { requestedFocus=true; }
+    void setOnClickListener(Consumer<View> click) { this.click=click; }
+    void setContentDescription(String text) { description=text; }
+    void tap() { if (click != null && enabled) click.accept(this); }
+}
+class TextView extends View {
+    String text;
+    void setTextColor(int color) {}
+    TextView(Activity activity) { }
+    void setText(int label) { text = "" + label; }
+    void setText(String label) { text=label; }
+}
+class Button extends TextView {
+    Button(Activity activity) { super(activity); }
+    void setAllCaps(boolean value) { }
+    int height, pad;
+    Drawable icon;
+    void setTextSize(int size) {}
+    void setSingleLine(boolean single) {}
+    void setMinHeight(int h) { height=h; }
+    void setGravity(int flags) {}
+    void setCompoundDrawablePadding(int value) { pad=value; }
+    void setCompoundDrawablesRelative(Drawable left,Drawable top,Drawable right,Drawable bottom) { icon=top; }
+}
+class LinearLayout extends View {
+    static final int VERTICAL=1;
+    final List<View> children = new ArrayList<>();
+    static class LayoutParams {
+        int left,right;
+        LayoutParams(int w, int h, int weight) {}
+        void setMargins(int l,int t,int r,int b) { left=l; right=r; }
+    }
+    int getChildCount() { return children.size(); }
+    View getChildAt(int i) { return children.get(i); }
+    protected void onMeasure(int width, int height) {}
+    LinearLayout(Activity activity) { }
+    void setOrientation(int direction) { }
+    void addView(View view) { children.add(view); }
+    void addView(View view, LayoutParams size) { view.layout = size; addView(view); }
+}
+final class ScrollView extends LinearLayout { ScrollView(Activity activity) { super(activity); } }
+final class AlertDialog {
+    static final int BUTTON_NEGATIVE=-2;
+    final Activity activity;
+    final Button cancel;
+    boolean showing, secure, cancelable=true, expanded;
+    AlertDialog getWindow() { return this; }
+    void setLayout(int w,int h) { expanded = w==-1 && h==-1; }
+    void close() { dismiss(); }
+    Consumer<AlertDialog> dismiss;
+    View body;
+    AlertDialog(Activity activity) { this.activity=activity; cancel=new Button(activity); }
+    void setCanceledOnTouchOutside(boolean value) { }
+    void setCancelable(boolean value) { cancelable=value; }
+    void setOnDismissListener(Consumer<AlertDialog> cb) { dismiss=cb; }
+    void show() { if (!secure) throw new AssertionError(); showing=true; activity.visible=this; }
+    void dismiss() { if (showing) { showing=false; activity.visible=null; dismiss.accept(this); } }
+    boolean isShowing() { return showing; }
+    Button getButton(int key) { return cancel; }
+    static final class Builder {
+        final AlertDialog dialog;
+        Builder(Activity activity) { dialog=new AlertDialog(activity); }
+        Builder setTitle(int id) { return this; }
+        Builder setView(View body) { dialog.body=body; return this; }
+        Builder setNegativeButton(int id, Object cb) { return this; }
+        AlertDialog create() { return dialog; }
+    }
+}
+final class NotebookActions {
+    static void secure(AlertDialog dialog) { dialog.secure=true; }
+}
+final class Toast {
+    static final int LENGTH_LONG=1;
+    static Toast makeText(Activity activity, int message, int time) { return new Toast(); }
+    void show() { }
+}

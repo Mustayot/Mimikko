@@ -1,9 +1,13 @@
 <resources>
+    <array name="roster_art"><item>@null</item></array>
     <string name="roster_title">Duty roster</string>
     <string name="roster_tasks">Task list</string>
     <string name="roster_empty">No scheduled tasks</string>
     <string name="roster_calendar">Calendar</string>
     <string name="roster_today">Today</string>
+    <string name="roster_calendar_back_to_list">Back to task list</string>
+    <string name="roster_calendar_month_pattern">MMM uuuu</string>
+    <string name="roster_calendar_today_date">%1$s. Go to today.</string>
     <string name="roster_new">New task</string>
     <string name="roster_disabled">Disabled</string>
     <string name="roster_toggle">Reminder for %1$s</string>
@@ -52,4 +56,7 @@
         <item>Birthday</item>
     </string-array>
     <string name="roster_marked_day">%1$s, has scheduled tasks</string>
+    <string name="roster_delete_task">Delete task %1$s</string>
+    <string name="roster_show_actions">Show task actions</string>
+    <string name="roster_hide_actions">Hide task actions</string>
 </resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_terms_notice">以下为历史协议原文，仅供查阅。下一步不代表同意，也不会记录授权。</string>
+    <string name="shell_profile_missing">请先完成首次使用向导，再编辑桌面资料。</string>
+    <string name="shell_default_settings">打开系统默认应用设置</string>
+</resources>

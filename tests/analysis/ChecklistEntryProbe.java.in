@@ -1,0 +1,339 @@
+import java.util.*;
+import java.util.function.*;
+
+/** Real shared entry, editor, dialog and document with an in-memory journal and Android doubles. */
+class ChecklistEntryProbe {
+    $TodoDocument
+    $TodoEditor
+    $NotebookEditorDialog
+
+    static int assertions;
+    static void check(boolean value) {
+        if (!value) throw new AssertionError("check " + assertions);
+        assertions++;
+    }
+
+    static final String[] TABLE = {"contains|hello|hi", "prefix|how|well", "exact|news|no",
+            "exact|set|one|two|three|four|five|six|seven"};
+    static class Activity {
+        String[] rules = TABLE;
+        boolean destroyed, accessible;
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return destroyed; }
+        String getString(int id, Object... args) { return "label"; }
+        Activity getResources() { return this; }
+        Activity getDisplayMetrics() { return this; }
+        String[] getStringArray(int id) { return rules; }
+        AccessibilityManager getSystemService(Class<?> type) { return () -> accessible; }
+        float density = 1;
+    }
+
+    static class NotebookActions {
+        final Activity activity = new Activity();
+        final Planner planner = new Planner();
+        boolean closed;
+        TodoEditor todo;
+        NoteEditor note;
+        static void secure(AlertDialog dialog) { dialog.secure = true; }
+        $ACTIONS
+    }
+    static class NoteEditor {
+        NoteEditor(Activity owner, Planner p, Reminder m, FolderIndex.Folder f) { throw new AssertionError(); }
+        boolean showing() { return false; }
+        boolean onPause() { return false; }
+        void show(Runnable r) {}
+    }
+    static class Reminder {
+        enum Kind { TODO, NOTE }
+        enum State { DONE }
+        Kind kind = Kind.TODO;
+        State state;
+        String text;
+    }
+    static class FolderIndex { static class Folder {} }
+    static class Planner {
+        static class StaleEdit extends RuntimeException {}
+        TodoDocument stored;
+        boolean stale;
+        int writes;
+        FolderIndex.Folder parent;
+        Reminder saveTodo(Reminder old, TodoDocument draft, FolderIndex.Folder folder) {
+            check(parent == folder);
+            if (stale) throw new StaleEdit();
+            Reminder result = new Reminder();
+            result.text = draft.displayTitle();
+            stored = draft.copy();
+            stored.title = result.text;
+            writes++;
+            return result;
+        }
+        TodoDocument readTodo(Reminder item) { return stored.copy(); }
+    }
+    static class NotebookPaper {
+        static Activity preferences(Activity owner) { return owner; }
+        static void paint(Activity owner, ScrollView scroll) {}
+    }
+    static class R {
+        static class string {
+            static int todo_title, todo_autosave, todo_insert, todo_empty, todo_stale, todo_failed,
+                    todo_check, todo_row, todo_remove, todo_remove_row, plan_todo;
+            static int todo_reply_limit = 1, todo_limit = 2;
+        }
+        static class array { static int todo_enter_rules; }
+    }
+    static class android { static class R {
+        static class attr { static int state_checked; }
+        static class string { static int ok, cancel; }
+        static class style { static int TextAppearance_Material_Title; }
+    } }
+    interface AccessibilityManager { boolean isEnabled(); }
+    static class Gravity { static int CENTER_VERTICAL; }
+    static class TextUtils { static class TruncateAt { static int END; } }
+    static class InputType { static int TYPE_CLASS_TEXT, TYPE_TEXT_FLAG_MULTI_LINE; }
+    static class Paint { static int STRIKE_THRU_TEXT_FLAG = 16; }
+    static class KeyEvent {
+        static int ACTION_DOWN = 0, KEYCODE_ENTER = 66;
+        int action, repeat;
+        KeyEvent(int action, int repeat) { this.action = action; this.repeat = repeat; }
+        int getKeyCode() { return KEYCODE_ENTER; }
+        int getAction() { return action; }
+        int getRepeatCount() { return repeat; }
+    }
+    static class EditorInfo {
+        static int IME_ACTION_NONE = 1, IME_ACTION_NEXT = 5, IME_FLAG_NO_PERSONALIZED_LEARNING;
+    }
+    static class Toast {
+        static int LENGTH_LONG, last;
+        static Toast makeText(Activity a, int label, int length) { last = label; return new Toast(); }
+        void show() {}
+    }
+    static class ColorStateList { ColorStateList(int[][] states, int[] colors) {} }
+    static class View {
+        static int VISIBLE = 0, INVISIBLE = 4;
+        static View focused;
+        Runnable click;
+        BiConsumer<View, Boolean> focus;
+        int visibility;
+        View(Activity context) {}
+        void post(Runnable action) { action.run(); }
+        void setVisibility(int mode) { visibility = mode; }
+        void setOnClickListener(Consumer<View> c) { click = () -> c.accept(this); }
+        void setOnFocusChangeListener(BiConsumer<View, Boolean> c) { focus = c; }
+        boolean isInTouchMode() { return true; }
+        boolean hasFocus() { return focused == this; }
+        void requestFocus() {
+            View old = focused;
+            focused = this;
+            if (old != null && old.focus != null) old.focus.accept(old, false);
+            if (focus != null) focus.accept(this, true);
+        }
+        void setBackgroundColor(int value) {}
+        void setBackground(Object value) {}
+        void setPadding(int a, int b, int c, int d) {}
+        void setPaddingRelative(int a, int b, int c, int d) {}
+        void setContentDescription(String value) {}
+        int getWidth() { return 320; }
+    }
+    static class LinearLayout extends View {
+        static int VERTICAL;
+        final List<View> children = new ArrayList<>();
+        LinearLayout(Activity owner) { super(owner); }
+        void setOrientation(int direction) {}
+        void setGravity(int gravity) {}
+        void addView(View child, Object... params) { children.add(child); }
+        void removeAllViews() { children.clear(); }
+        static class LayoutParams {
+            LayoutParams(int... values) {}
+            void setMarginStart(int dp) {}
+            void setMargins(int a, int b, int c, int d) {}
+        }
+    }
+    static class ScrollView extends LinearLayout { ScrollView(Activity a) { super(a); } }
+    static class TextView extends View {
+        String text = "";
+        TextView(Activity owner) { super(owner); }
+        void setText(Object value) { text = value.toString(); }
+        String getText() { return text; }
+        void setTextAppearance(int id) {}
+        void setMaxLines(int n) {}
+        void setEllipsize(int mode) {}
+        void setTextSize(int size) {}
+        void setTextColor(int color) {}
+    }
+    static class Button extends TextView { Button(Activity owner) { super(owner); } }
+    static class CheckBox extends Button {
+        boolean checked;
+        BiConsumer<View, Boolean> change;
+        CheckBox(Activity owner) { super(owner); }
+        void setButtonTintList(ColorStateList color) {}
+        void setOnCheckedChangeListener(BiConsumer<View, Boolean> c) { change = c; }
+        void setChecked(boolean value) { checked = value; if (change != null) change.accept(this, value); }
+    }
+    interface InputConnection { boolean commitText(CharSequence text, int pos); }
+    static class InputConnectionWrapper implements InputConnection {
+        InputConnection base;
+        InputConnectionWrapper(InputConnection base, boolean modifiable) { this.base = base; }
+        public boolean commitText(CharSequence text, int pos) { return base.commitText(text, pos); }
+    }
+    interface OnEditor { boolean action(EditText view, int id, KeyEvent event); }
+    static class EditText extends TextView {
+        OnEditor editor;
+        int flags;
+        EditText(Activity owner) { super(owner); }
+        void setInputType(int mode) {}
+        void setSingleLine(boolean mode) {}
+        void setImeOptions(int mode) {}
+        void setHint(Object hint) {}
+        void setOnEditorActionListener(OnEditor action) { editor = action; }
+        void setError(String text) {}
+        int getLineCount() { return 1; }
+        void setSelection(int index) { check(index == text.length()); }
+        int getPaintFlags() { return flags; }
+        void setPaintFlags(int value) { flags = value; }
+        public InputConnection onCreateInputConnection(EditorInfo info) {
+            return (value, pos) -> { text += value; return true; };
+        }
+    }
+    static class DialogInterface { interface OnClickListener {} }
+    static class AlertDialog {
+        static final int BUTTON_POSITIVE = -1, BUTTON_NEGATIVE = -2;
+        boolean visible, secure, outside = true;
+        View positive, negative;
+        Activity host;
+        ScrollView scroll;
+        Consumer<AlertDialog> closed;
+        AlertDialog(Activity host) {
+            this.host = host;
+            positive = new View(host);
+            negative = new View(host);
+        }
+        Activity getContext() { return host; }
+        void setTitle(int label) {}
+        void setCustomTitle(TextView title) {}
+        void setView(View body) { scroll = (ScrollView) body; }
+        void setCanceledOnTouchOutside(boolean allow) { outside = allow; }
+        void setButton(int which, String label, DialogInterface.OnClickListener listener) {}
+        View getButton(int which) { return which == BUTTON_POSITIVE ? positive : negative; }
+        void setOnDismissListener(Consumer<AlertDialog> listener) { closed = listener; }
+        void show() { check(secure && !outside); visible = true; }
+        boolean isShowing() { return visible; }
+        public void onBackPressed() { dismiss(); }
+        void dismiss() { if (visible) { visible = false; closed.accept(this); } }
+    }
+
+    static View control(TodoEditor editor, int index, int column) {
+        return ((LinearLayout) editor.entries.children.get(index)).children.get(column);
+    }
+
+    static void journey(boolean classic) {
+        NotebookActions owner = new NotebookActions();
+        Planner journal = owner.planner;
+        journal.parent = new FolderIndex.Folder();
+        if (!classic) owner.activity.rules = new String[0];
+        owner.edit(Reminder.Kind.TODO, null, journal.parent);
+        TodoEditor e = owner.todo;
+        check(e.showing());
+        owner.edit(Reminder.Kind.TODO, null, journal.parent);
+        check(owner.todo == e);
+        check(e.title.editor.action(e.title, 5, null));
+        EditText first = e.fields.get(0);
+        check(first.hasFocus());
+        View remove = control(e, 0, 2);
+        check(remove.visibility == View.VISIBLE);
+        first.setText("set");
+        CheckBox checkBox = (CheckBox) control(e, 0, 0);
+        checkBox.setChecked(true);
+        check(first.flags == 16);
+        LinearLayout form = (LinearLayout) e.dialog.scroll.children.get(0);
+        form.children.get(3).click.run(); // Manual Add is never a trigger.
+        check(e.fields.size() == 2 && e.fields.get(1).hasFocus());
+        e.fields.get(1).setText("tail");
+        check(control(e, 0, 2).visibility == View.INVISIBLE);
+        checkBox.setChecked(false);
+        remove.click.run();
+        check(e.draft.rows.get(0).completed && e.fields.size() == 2);
+        EditText origin = e.fields.get(0);
+        origin.requestFocus();
+        check(origin.editor.action(origin, 0, new KeyEvent(0, 1)));
+        check(origin.editor.action(origin, 0, new KeyEvent(1, 0)));
+        check(e.fields.size() == 2);
+        check(origin.editor.action(origin, 0, new KeyEvent(0, 0)));
+        int selected = classic ? 7 : 1;
+        check(e.fields.size() == selected + 2 && e.fields.get(selected).hasFocus());
+        check("tail".equals(e.fields.get(selected + 1).text));
+        if (classic) {
+            for (int i = 1; i <= 7; i++) {
+                check(TABLE[3].split("\\|")[i + 1].equals(e.fields.get(i).text));
+                check(!e.draft.rows.get(i).completed);
+            }
+        } else check(e.fields.get(1).text.isEmpty());
+        check(journal.writes == 0 && owner.save() && journal.writes == 1);
+        check("set".equals(journal.stored.title) && journal.stored.rows.get(0).completed);
+        check(owner.save() && journal.writes == 1);
+        control(e, selected, 2).click.run();
+        check(e.fields.get(selected - 1).hasFocus());
+        e.dialog.negative.click.run();
+        check(owner.todo == null && journal.writes == 1);
+        owner.edit(Reminder.Kind.TODO, e.item, journal.parent);
+        e = owner.todo;
+        check(e.fields.size() == selected + 2 && e.fields.get(0).flags == 16);
+        EditText last = e.fields.get(selected + 1);
+        last.requestFocus();
+        InputConnection input = last.onCreateInputConnection(new EditorInfo());
+        input.commitText("\nsecond line", 1);
+        check(last.text.equals("tail\nsecond line"));
+        last.setText("how now");
+        input.commitText("\n", 1);
+        input.commitText("\n", 1);
+        check(e.fields.size() == selected + 3);
+        check(e.fields.get(selected + 2).text.equals(classic ? "well" : ""));
+        journal.stale = true;
+        e.dialog.onBackPressed();
+        check(e.showing() && journal.writes == 1);
+        journal.stale = false;
+        e.dialog.onBackPressed();
+        check(owner.todo == null && journal.writes == 2);
+        check("how now".equals(journal.stored.rows.get(selected + 1).content));
+        e.fields.get(0).requestFocus();
+        e.fields.get(0).editor.action(e.fields.get(0), 5, null);
+        check(e.fields.size() == selected + 3 && journal.writes == 2);
+    }
+
+    public static void main(String[] args) {
+        if (args.length != 0) {
+            // Optionally supply the isolated, locally materialized rules; never print private content.
+            check(args.length == 6);
+            for (String rule : args) {
+                String[] columns = rule.split("\\|", -1);
+                TodoDocument document = TodoDocument.empty();
+                document.rows.get(0).content = columns[1];
+                check(document.enter(0, args) == columns.length - 2);
+                check(document.rows.size() == columns.length - 1);
+                for (int i = 2; i < columns.length; i++) {
+                    check(columns[i].equals(document.rows.get(i - 1).content));
+                }
+            }
+        }
+        journey(true);
+        journey(false);
+        for (String[] sample : new String[][]{{"how hello", "hi"}, {"howdy", "well"},
+                {"xhow", ""}, {"news", "no"}, {"news!", ""}, {" set", ""}}) {
+            TodoDocument doc = TodoDocument.empty();
+            doc.rows.get(0).content = sample[0];
+            check(doc.enter(0, TABLE) == 1 && sample[1].equals(doc.rows.get(1).content));
+        }
+        TodoDocument doc = TodoDocument.empty();
+        doc.rows.get(0).content = "set";
+        doc.insertAfter(0);
+        doc.rows.get(1).content = "a".repeat(TodoDocument.MAX_CHARS - 3);
+        TodoDocument before = doc.copy();
+        check(doc.enter(0, TABLE) == -2 && doc.sameEdits(before));
+        doc.rows.get(1).content = "";
+        while (doc.rows.size() < TodoDocument.MAX_ROWS - 6) doc.insertAfter(0);
+        before = doc.copy();
+        check(doc.enter(0, TABLE) == -1 && doc.sameEdits(before));
+        doc.remove(1);
+        check(doc.enter(0, TABLE) == 7 && doc.rows.size() == TodoDocument.MAX_ROWS);
+        System.out.println("Checklist entry assertions: " + assertions);
+    }
+}

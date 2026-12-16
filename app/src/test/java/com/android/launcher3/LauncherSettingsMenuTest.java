@@ -14,11 +14,12 @@ import static org.junit.Assert.*;
 
 public class LauncherSettingsMenuTest {
     @Test public void supportedHomeRowsKeepTheirRelativeOrderFromM150() {
-        assertEquals(Arrays.asList(ICON_PACK, ICON_CACHE, ICONS, DOCK, DRAWER, SCROLL, SHORTCUTS), actionsIn(HOME));
+        assertEquals(Arrays.asList(ICON_PACK, ICON_CACHE, ICONS, DOCK, DRAWER, SCROLL, SHORTCUTS,
+                EYE_COMFORT), actionsIn(HOME));
     }
 
     @Test public void systemAndApplicationAreSeparateFromMaintainedUtilityFooter() {
-        assertEquals(Arrays.asList(DEFAULT_HOME, BACKUPS), actionsIn(SYSTEM));
+        assertEquals(Arrays.asList(DEFAULT_HOME, BACKUPS, LAB), actionsIn(SYSTEM));
         assertEquals(Arrays.asList(APP_INFO, ABOUT), actionsIn(APP));
         assertEquals(Collections.singletonList(TOOLS), actionsIn(FOOTER));
         assertEquals(0, FOOTER.title);

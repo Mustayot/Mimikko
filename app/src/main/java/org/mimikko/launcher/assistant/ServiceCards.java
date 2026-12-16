@@ -13,6 +13,7 @@ import android.widget.LinearLayout;
 import android.widget.TextClock;
 import android.widget.TextView;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
@@ -29,6 +30,7 @@ public final class ServiceCards {
     private final Launcher launcher;
     private final SharedPreferences prefs;
     private final ServicePage service;
+    private final WeatherSettingsEntry weatherSettings;
     private final CardDeck deck;
     private final LinearLayout container;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -43,9 +45,19 @@ public final class ServiceCards {
         container = page.findViewById(R.id.service_cards);
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
         service = new ServicePage(launcher, page, prefs);
+        weatherSettings = new WeatherSettingsEntry(launcher, page);
         View fixtures = page.findViewById(R.id.service_fixtures);
-        page.findViewById(R.id.service_fixture_toggle).setOnClickListener(v ->
-                fixtures.setVisibility(fixtures.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+        View toggle = page.findViewById(R.id.service_fixture_toggle);
+        // The local classic build and non-debug Home never expose the separate demo deck.
+        boolean development = BuildConfig.DEBUG && !page.getResources().getBoolean(R.bool.shell_original_scene);
+        toggle.setVisibility(development ? View.VISIBLE : View.GONE);
+        if (!development) {
+            fixtures.setVisibility(View.GONE);
+            deck = null;
+            return; // No sample state reads, render passes or expiry callbacks on ordinary Home.
+        }
+        toggle.setOnClickListener(v -> fixtures.setVisibility(
+                fixtures.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
         deck = new CardDeck(prefs.getString("order", null), prefs.getString("city", null),
                 prefs.getLong("sample", 0));
         page.findViewById(R.id.manage_cards).setOnClickListener(v -> manage());
@@ -201,7 +213,7 @@ public final class ServiceCards {
     /** Re-evaluate wall time after suspension; never schedule a repeating refresh. */
     public void refreshWeather() {
         handler.removeCallbacks(expiry);
-        if (disposed || weather == null) return;
+        if (disposed || deck == null || weather == null) return;
         City city = deck.city();
         long now = System.currentTimeMillis();
         CardDeck.State state = deck.state(now);
@@ -220,8 +232,9 @@ public final class ServiceCards {
 
     public void dispose() {
         disposed = true;
+        weatherSettings.dispose();
         service.dispose();
-        deck.cancel();
+        if (deck != null) deck.cancel();
         handler.removeCallbacksAndMessages(null);
         if (dialog != null) dialog.dismiss();
     }

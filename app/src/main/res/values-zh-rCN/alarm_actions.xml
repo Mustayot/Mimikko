@@ -5,4 +5,9 @@
     <string name="alarm_delay_time">延后时间：%1$s</string>
     <string name="alarm_cancel">取消稍后提醒</string>
     <string name="alarm_cancel_prompt">取消本次延后？重复任务将恢复原计划。</string>
+    <string name="alarm_alert_open">打开提醒：%1$s</string>
+    <string name="alarm_alert_checking">正在检查提醒…</string>
+    <string name="alarm_alert_unavailable">此提醒已失效。</string>
+    <string name="alarm_alert_requested">已请求延后提醒，系统可能延迟送达。</string>
+    <string name="alarm_alert_blocked">已保存延后时间，但系统未安排此提醒。请在计划工具中检查通知设置。</string>
 </resources>

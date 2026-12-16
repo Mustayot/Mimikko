@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_theme_title">设置主题</string>
+    <string name="settings_theme_default">默认主题</string>
+    <string name="settings_theme_custom">自定义主题</string>
+    <string name="settings_theme_default_active">已应用默认主题</string>
+    <string name="settings_theme_custom_active">已应用自定义主题</string>
+    <string name="settings_theme_default_confirm">恢复默认设置主题？已保存的自定义主题将被清除。</string>
+    <string name="settings_theme_crop">按屏幕比例裁剪背景</string>
+    <string name="settings_theme_image">选择背景图片</string>
+    <string name="settings_theme_empty">未选择背景图片</string>
+    <string name="settings_theme_preview">主题预览</string>
+    <string name="settings_theme_color">主题色</string>
+    <string name="settings_theme_color_name">主题色 %1$s</string>
+    <string name="settings_theme_opacity">背景不透明度</string>
+    <string name="settings_theme_blur">背景模糊</string>
+    <string name="settings_theme_percent">%1$s：%2$d%%</string>
+    <string name="settings_theme_apply">应用主题</string>
+    <string name="settings_theme_loading">正在加载主题…</string>
+    <string name="settings_theme_saving">正在应用主题…</string>
+    <string name="settings_theme_load_failed">无法加载已保存的设置主题。</string>
+    <string name="settings_theme_image_failed">无法使用这张图片。当前主题未更改。</string>
+    <string name="settings_theme_apply_failed">无法应用主题。请重新打开设置主题以查看当前主题。</string>
+    <string name="settings_theme_retry">重试</string>
+    <string name="settings_theme_preview_failed">无法预览此次模糊效果，仍显示上一次的预览。</string>
+    <string name="settings_theme_display_failed">无法显示已保存的设置主题。请重新打开设置重试。</string>
+</resources>

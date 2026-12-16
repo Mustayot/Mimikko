@@ -68,6 +68,9 @@ $RESULT_SNAPSHOT
     }
 
     enum State { WORKSPACE, APPS, WIDGETS }
+    static final class FirstRun {
+        void saveState(Bundle state) { state.putInt("guide", 1); }
+    }
     static class Base { protected void onSaveInstanceState(Bundle state) {} }
     static class Launcher extends Base {
         static final String HOME_PAGE_ID = "page", RUNTIME_STATE_CURRENT_SCREEN = "screen",
@@ -81,6 +84,7 @@ $RESULT_SNAPSHOT
         State mState = State.WORKSPACE, mOnResumeState;
         PendingRequestArgs mPendingRequestArgs;
         ActivityResultInfo mPendingActivityResult;
+        final FirstRun mFirstRun = new FirstRun();
         final HostedWidgets mHostedWidgets = new HostedWidgets(this);
         final Workspace mWorkspace = new Workspace();
         final Callbacks mLauncherCallbacks = null;
@@ -100,6 +104,7 @@ $LAUNCHER_METHODS
     }
 
     static final class Workspace {
+        void ensureOverviewAddPage() {}
         int getChildCount() { return 0; }
         long getScreenIdForPageIndex(int page) { return 0; }
         int getNextPage() { return 0; }
@@ -221,6 +226,30 @@ $LAUNCHER_METHODS
         malformed.finishBindingItems();
         check(malformed.mHostedWidgets.deletions == 1 && malformed.mHostedWidgets.placements == 0,
                 "unreadable widget result does not silently become an omitted ID");
+
+        for (int stage : new int[]{BIND, CONFIGURE}) {
+            for (boolean loading : new boolean[]{false, true}) {
+                Launcher typed = pending(stage);
+                if (!loading) typed.finishBindingItems();
+                Intent wrongType = new Intent();
+                wrongType.extras.put(EXTRA_APPWIDGET_ID, Integer.toString(ID));
+                typed.handleActivityResult(stage, RESULT_OK, wrongType);
+                if (loading) typed = rotate(typed);
+                typed.finishBindingItems();
+                check(typed.mHostedWidgets.deletions == 1 && typed.mHostedWidgets.placements == 0
+                                && !typed.isWorkspaceLocked(),
+                        "wrong type cannot become missing ID, stage=" + stage + ", loading=" + loading);
+
+                Launcher omitted = pending(stage);
+                if (!loading) omitted.finishBindingItems();
+                omitted.handleActivityResult(stage, RESULT_OK, new Intent());
+                if (loading) omitted = rotate(omitted);
+                omitted.finishBindingItems();
+                check(omitted.mHostedWidgets.placements == 1 && omitted.mHostedWidgets.lastId == ID
+                                && !omitted.isWorkspaceLocked(),
+                        "no extra keeps owned ID, stage=" + stage + ", loading=" + loading);
+            }
+        }
 
         Launcher occupied = pending(CONFIGURE);
         occupied.handleActivityResult(CONFIGURE, RESULT_OK, null);

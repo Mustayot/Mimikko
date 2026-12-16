@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="check_in_records">Check-in records</string>
+  <string name="check_in_rules">Check-in rules</string>
+  <string name="check_in_understood">Got it</string>
+  <string name="check_in_records_empty">No local stamps through today. History still lists all saved receipts.</string>
+  <string name="check_in_records_note">From the first local stamp through today. Exact times were not saved. A make-up shows the date it was recorded.</string>
+  <string name="check_in_date">Date</string>
+  <string name="check_in_time">Time</string>
+  <string name="check_in_status">Status</string>
+  <string name="check_in_date_format">uuuu-MM-dd</string>
+  <string name="check_in_no_time">–</string>
+  <string name="check_in_record_success">Checked in</string>
+  <string name="check_in_record_none">No stamp</string>
+  <string name="check_in_record_makeup">Made up on\n%1$s</string>
+  <string name="check_in_older">Older</string>
+  <string name="check_in_newer">Newer</string>
+  <string name="check_in_back">Back</string>
+</resources>

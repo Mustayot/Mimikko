@@ -2,6 +2,140 @@
 
 **PROVISIONAL, #40.** [Candidate code](https://github.com/Mustayot/Mimikko/commit/c57233dcebf5e213a3f68f2cccb3a731ecabaa2e) from [main and L3 inputs](https://github.com/Mustayot/Mimikko/commit/e8415ece36cccf7006cf4d06e2c6dd4bf061cc95). No #7, #31 or #40 closure. L1 official 2.7.6 behavior UNKNOWN. The [name resource](#initial-name) now has direct static evidence. L1, patched v19 and candidate Android execution NOT_RUN; paired fidelity BLOCKED. See [pins](classic-reference.md#reference-pins) and [P40 pending differences](classic-reference.md#exception-register). Read the earlier [setup comparison](core-screen-parity.md#entry-and-re-entry) as a snapshot, not the current route.
 
+## Classic integration checkpoint
+
+**PROVISIONAL M46/M56, M143.0–7, M144 and M188; #7/#40/#14.** Base
+`0f89c96a`, companion contract `dbcb1e1e`. The replay matrix below records an
+earlier build. The isolated profile adds these cases; it is not a release.
+
+```sh
+./gradlew --offline --no-build-cache --no-configuration-cache --dependency-verification strict -PlocalClassic=true :app:assembleDebug
+```
+
+Use a provisioned [Home build](../../app/README.md#clean-build). Only the exact
+offline debug command can stage the checked local inputs. Keep
+`build/private-classic/` private. Do not combine with the fixture, settings-only
+or servant-proxy switches. A missing or changed input is a build error.
+The ordinary build has no star scene or historical paragraphs.
+Add `-PlocalClassicRuntime=true` to the same command for the separate
+[Java/GLES source experiment](../../experiments/classic-runtime/README.md).
+It writes only under `build/private-classic-runtime/` for app build outputs.
+The runtime flag alone is invalid. Compiling the adapter does not provide
+a character, infer success or write the package version.
+
+| Replay | Source and expected effect | Outstanding |
+| --- | --- | --- |
+| Fresh icon/Home, Next, Back, Next, wait 5 s, finish | [L3 StarLayout](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout.java), [wave constants](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout$1.smali), [is](../../archived/decoded/res/layout/is.xml), awq.aw, awn. [GuideSky](../../app/src/main/java/org/mimikko/launcher/GuideSky.java) fades in the backdrop; leaving Welcome zooms and starts seven trails then six more. Back to Welcome or Last reverses the zoom and cancels any delayed wave. | Compare first visible frame, cropping, sound, timing and the extra offline escape. |
+| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) uses the pinned agreement body as inert paragraphs; no WebView, navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
+| Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Launcher saved-state and P9 wiring integrated from 62703572. Force-stop is not a recreation. |
+| M144 missing, failure, retry, offline exit, late result, cold return | [Adapter](../../app/src/main/java/org/mimikko/launcher/ClassicSource.java) binds one cancellable request to Home's process-local generation. Only the same current loaded binding may write version 6. Retry and destruction invalidate old ownership. Enter checks again. | No qualified original runtime in this checkpoint. No original playback or success inferred. |
+
+[verified] JDK 21, `javac --release 8` and JUnit 4.13.2:
+GuideDraftTest, GuidePresenterTest, GuidePreparationTest and GuideWelcomeTest
+passed 19 tests. The wrong-branch controls reject a reconstructed final timer
+and an invalid civil date. Android execution, cold reopen, native visual
+comparison, L1 parity and independent combined review NOT_RUN.
+
+### Integrated return routes
+
+[verified] At `547702e7` (C `62703572`, B `7b1d6bf7`) the pinned bootstrap,
+API 35 AAPT2 resource link and Java 8-target compile passed. All 454 host
+JUnit tests passed with Android stubs. This includes no Android execution.
+
+[unverified] After completing the guide, open Services → local profile,
+cancel an edit, then edit through Launcher settings → desktop tools and
+verify the change on returning to Services. Repeat without an initialized
+profile and verify there is no write. From the tools footer open Notebook,
+navigate into a folder and press Back twice; the second Back should return
+to tools rather than the general planner. Open the roster, planner, photo
+picker (cancel), tint and floating controls in turn. Compare system Back,
+process recreation and the persisted values separately. Also repeat
+widget cancellation and malformed widget-result handling on the same Home.
+These states are outside the four automated entry checkpoints.
+
+### Package and host checks
+
+[verified] Integrated source [86bb416f](https://github.com/Mustayot/Mimikko/commit/86bb416f58f1248edfb39a4fd607648fbef74dc8)
+includes the [private staging fix](../../app/classic-runtime.gradle) at
+`03ac3908` and [drawer key guard](../../tests/analysis/run-drawer-key-probe.py)
+at `a5525d89`. Linux, JDK 21, Gradle 8.11.1, Android SDK 35, strict dependency
+verification with a provisioned local mirror, offline with
+build and configuration caches disabled:
+
+- `python3 -B tools/build/prepare_home.py` and
+  `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug` passed.
+  454 tests, none skipped; lint reported 301 warnings and no errors.
+  [Home audit](../../tools/verification/home.py) passed on the ordinary APK.
+  [Widget return](../../tests/analysis/run-widget-result-probe.py) and drawer
+  host probes passed 37 and 15 controls respectively. These use doubles.
+- The two private commands above built from empty profile outputs. Signatures
+  verified for all three debug APKs. Ordinary had no staged welcome frames,
+  preparation cards or sky images. Both private APKs contained 18, 7 and 13
+  respectively. Only the runtime profile packaged ClassicGles and the recovered
+  closure (69 source descriptors from 50 files, plus two synthetic lambdas in
+  DEX). No native libraries, model, motion or voice files in these packages.
+- The runtime flag alone, classic with each of the settings-only, fixture or
+  proxy flags, classic release and a second requested task all failed as
+  required. For successive builds use distinct Gradle project cache directories
+  (for example `--project-cache-dir .gradle/checkpoint-classic` for classic).
+  With shared task history the ordinary APK was absent after switching profiles.
+  Rebuild the desired profile before checking its APK. The
+  output paths are separate, but the Android application ID is the same.
+
+[unverified] Build and signature checks do not establish install, first visible
+frame, live keyboard focus, cold reopen, original character loading, audio or
+2.7.6 parity. In particular the Java/GLES packaging experiment has no qualified
+original media pairing. Keep all private outputs local.
+
+### Broad integration freeze
+
+[verified] [605245f8](https://github.com/Mustayot/Mimikko/commit/605245f8187a087d5cdd0460b4a230a323859196)
+preserves the reviewed dormant lifecycle changes at `39a33e38` and the earlier
+desktop keyboard fix at `a5525d89`. Cold M144 now shows the existing availability
+caption during the pending check. An existing guide panel stays in place until
+the timed reveal or a result arrives. The
+[exact transition probe](../../tests/ci/test_preparation_entry.py) passed and
+failed before the caption was added. The profile editor does not recover
+unsaved edits after owner recreation.
+
+One broad offline build on Linux (JDK 21, SDK 35, Gradle 8.11.1, locked Maven
+inputs, separate project caches) passed ordinary assembly, all 462 JVM tests
+and Android lint (301 warnings, 0 errors); private Classic and private runtime
+also assembled from empty profile outputs. All three debug signatures verified.
+The ordinary APK passed the Home audit; the 18 welcome frames, seven feature
+cards, 13 sky images, source drawers and historical agreement remained private.
+The runtime-only APK again contained the recovered closure and adapter but
+no original media or native libraries. Two stage tests, 15 key-routing controls
+and 37 widget-result controls passed. Omitting `drawable/gr.xml` in a disposable
+control rejected Classic while the earlier Settings-only build still passed
+without the optional drawer art. Locked archived inputs and tracked-file hygiene
+passed. No device or paired-reference run was performed.
+
+### Replay drift review on draft #171
+
+[verified, hosted] [Quality 49525695499](https://github.com/Mustayot/Mimikko/actions/runs/49525695499)
+sampled icon, Back, icon and cold against L1 on `5a9c9972`. All three tracks
+had the app in front at every checkpoint. Both candidate and base differed
+from L1 in both pixel and UI fields at all four checkpoints. The four *new*
+entries were unmatched UI changes relative to base, not four controls lost.
+The run reported no matched-control or matched-region losses. It published
+no raw replay artifact; the changed nodes are not identified by the log.
+
+[verified, source and host] The ordinary guide's direct content root was
+replaced by a wrapper even when original art was disabled. Keep the direct
+root again when the local Classic scene is off; keep the Classic guide's sky
+behind the foreground root and exclude sky from direct preparation entry.
+The exact-method host controls exercise both profiles without changing the
+[replay comparator](../../tools/verification/classic_parity.py). The
+[ordinary repository tests](../../tests/ci/test_my_assistant_entry.py) now also
+exercise local-only P9 routing and Home voice ownership instead of requiring
+a stale settings-loop or brace shape.
+
+[unverified] The reverted wrapper is a source-proven difference at the entry
+surface, not proof it explains all four observed UI changes. A fresh paired
+run is still required on the reviewed repair to identify any remaining drift.
+No earlier difference is reclassified, accepted or masked.
+
 ## Replay matrix
 
 Use [separate reference passes](../development/build-and-test.md#isolated-reference-passes) with a synthetic profile, fixed date (2024-02-29), offline, portrait zh-CN, no account. Start with a disposable API 28 x86 image supporting 32-bit applications and a known working fallback Home. Repeat candidate on API 29+ (role) and API 35 (insets, gesture Back), en and rotated layouts. Restore clean state between tracks, not between steps of one journey. Capture timestamps, focus, frames, final role, writes and cold state privately. Do not infer timing tolerances before repeated L1 measurements.
@@ -18,6 +152,19 @@ The middle column is L3 static [verified], not an L1 observation. The last colum
 | M143.5–6: decline; request then cancel or grant; revisit both unchanged and changed | awp.au(Object), cZ(Z)V, awl.ZQ()V; ey, eu | Set initially checked. First request only on explicit Next. Return does not advance or grant by itself; press Next again. Confirmation displays and adopts resolved status. Revisiting asks only for a changed choice. System settings for change away, older API or unavailable role. Both launch for result with a reserved code; unrelated Launcher3 results are not consumed. No forced default. |
 | M143.7: interrupt at 4999 ms vs wait at least 5000 ms | awn.adl()V, awr.x(Runnable), ads()V, aws; ew | Back stays; destruction or explicit offline exit cancels pending work. Background alone does not cancel. One private preference edit applies name, career, birthday and initialized flag in order. No role, package or draft stored here. Inspect process loss before and after asynchronous disk flush separately. |
 | M144: retry, interrupt, offline exit, launch an app, return, cold reopen | NewFeaturesActivity$1 callbacks, cY(Z)V; az; servant_library/utils/b.fA,fB | Missing pair → unavailable with Retry and offline exit, never fake progress or success. Retry rechecks the same absent capability. Exit dismisses for this Launcher instance, not permanently. Same instance stays usable. New instance checks guide then preparation again. No package version written. |
+
+### Why cold return can check again
+
+[verified, L3 static] [M56 c.aiL](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L198)
+starts the guide first if uninitialized; otherwise a failed version preparation
+check routes to M144 again. [M144](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java)
+consumes Back, binds Enter to the completion branch, and exposes Retry on
+failure without a demonstrated retry subscription. The explicit local
+offline exit remains a candidate compatibility action on the same launcher
+instance in both ordinary and isolated Classic builds. A cold owner still
+checks readiness; no persisted offline skip, success flag or package
+version is inferred from the available source. Installed cold return and
+L1 pairing remain NOT_RUN.
 
 ## Guide navigation click timing
 
@@ -157,6 +304,8 @@ Android [requires a for-result launch](https://developer.android.com/reference/a
 - [Date and geometry](../../app/src/main/java/org/mimikko/launcher/BirthdayWheel.java): non-wrapping 1900 through the current year including December; clamp day on a shorter month. [Host tests](../../app/src/test/java/org/mimikko/launcher/BirthdayWheelTest.java) include Back, delayed save, leap centuries, both drag ends, half-step ties, projection and fallback. For flings, [o(I)I](../../archived/decoded/smali/com/aigestudio/wheelpicker/WheelPicker.smali#L1191) uses the current drag sign with the projected remainder. June at step 20, drag +20 and projection −32 snaps back to June, not August. No profile format or service change.
 - Civil days: seed the [presenter](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) from local Gregorian fields, not an instant. Validate each choice in a cleared UTC calendar to avoid retaining the local clock across date changes. Back, native editor callbacks, confirmation and ASCII profile storage still use Y/M/D. Retest Dhaka 2009-06-19, Nuuk 2024-03-30 and Kiritimati 1994-12-31, including platform picker normalization where a whole local day was skipped. No migration.
 - Compatibility differences: the candidate stores the bounded target in the presenter on release rather than waiting for the last animation frame. Interruption cannot write a stale page. A tap switches to the platform spinner for direct editing. Assistive services, hardware keyboard, enlarged text and insufficient screen width start there. Horizontal scrolling protects the editor in narrower windows.
+
+[verified, host only] The [handoff probe](../../tests/ci/test_birthday_handoff.py) drives the shared picker and real guide and profile editor callbacks with a synthetic row, dialog, settings and event queue. With the page open, assistance, hardware keys, larger text or a clipped row now switch to the native editor at the current civil day. An already active editor stays in place. Reversed changes, a disabled outgoing page and a stale tap after detach do not take focus. The M188 modal keeps its pending date separate until OK; Cancel does not publish it. This is a modern input adaptation, not observed original behavior. Compare actual focus, keyboard, TalkBack and layout changes on device.
 
 [verified] A scratch host replay of the picker with recording Android doubles used mdpi, 9 px digits, 22 px font height and 14 px units: 190 px row, 30 × 100 px month with 6 px sides. Checked cancel, release before frames, two advances then two Back, center value, tap requesting editor focus, 189 px/assisted/keyboard/enlarged fallbacks and both fling bounds. Removing the release write failed the selected-day check. This is synthetic geometry and dispatch, not platform rendering or actual focus.
 

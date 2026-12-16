@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_clock_title">Weather and time</string>
+    <string name="weather_clock_date">MMM dd   EEEE</string>
+    <string name="weather_clock_offline">No forecast</string>
+    <string name="weather_clock_setup">Choose city</string>
+    <string name="weather_clock_back">Back</string>
+    <string name="weather_city_rail_location">Loc</string>
+    <string name="weather_city_rail_hot">Hot</string>
+</resources>

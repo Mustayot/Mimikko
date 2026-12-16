@@ -1,0 +1,30 @@
+package org.mimikko.launcher.assistant;
+
+import java.util.List;
+import java.util.stream.Collectors;
+
+final class WeatherCitiesProbe {
+    private static void expect(boolean passed, String label) {
+        if (!passed) throw new AssertionError(label);
+    }
+
+    private static List<String> names(String query) {
+        return WeatherCities.search(query).stream().map(city -> city.name).collect(Collectors.toList());
+    }
+
+    public static void main(String[] arguments) {
+        expect(names("").equals(List.of("北京", "上海", "广州", "深圳", "杭州", "南京", "天津", "武汉", "重庆")),
+                "the nine original hot-city rows, in source order");
+        expect(names("  ").equals(names("")), "empty input restores hot-city browse");
+        expect(names("SHENZHEN").equals(List.of("深圳")), "Pinyin is case independent");
+        expect(names("州").equals(List.of("广州", "杭州")), "Han substring results retain source order");
+        expect(names("chengdu").isEmpty() && names("%").isEmpty(), "unsupported search never synthesizes a city");
+        for (WeatherCities city : WeatherCities.values()) {
+            expect(WeatherCities.read(city.key) == city, "exact persisted round trip " + city.key);
+        }
+        expect(WeatherCities.read(null) == null && WeatherCities.read("SHANGHAI") == null
+                && WeatherCities.read("beijing ") == null && WeatherCities.read("上海") == null,
+                "absent or corrupt preferences must not select a city or substitute another");
+        System.out.println("M309 exact ordered hot cities, locale-safe search and persisted city identities passed");
+    }
+}

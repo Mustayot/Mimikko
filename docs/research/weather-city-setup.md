@@ -1,0 +1,165 @@
+# M309 local weather city setup
+
+This **provisional** #13 journey recovers manual city browse, search, pick
+and return. The Home clock uses the same browser but owns a separate
+choice per widget. Forecasting is not available.
+
+## Source and entry boundary
+
+- [CityPickerActivity](../../reference/source/com/mimikko/mimikkoui/city_picker/CityPickerActivity.java)
+  initializes a browse list and a separate search list, clears back to browse,
+  jumps using the first pinyin letter, and returns a picked city only on
+  selection. Back returns without one. [HotCityGridAdapter](../../reference/source/def/HotCityGridAdapter.java)
+  defines the nine popular city names and their exact order.
+- [DBManager](../../reference/source/def/DBManager.java) reads the source
+  [city index](../../archived/decoded/assets/china_cities.db), searches name
+  and pinyin and compares the first pinyin letter when sorting. The exact
+  archived input has 374 distinct city names and pinyin keys, grouped into
+  22 sections. The maintained browser keeps the source alphabetical groups
+  and stable ID order within each group. The [index rail](#browse-search-and-return)
+  applies to the full-screen picker. Search matches literal
+  substrings instead of treating user-entered punctuation as wildcards.
+- [WeatherPluginProvider](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/provider/WeatherPluginProvider.java)
+  launches the original M309 for a pending plugin, consumes its result and
+  requests a refresh. The normal P9 grid is not that route. **Services →
+  Weather settings** remains a provisional app-owned entry outside the
+  persisted P9 card grid and debug sample deck. Existing M147 editor
+  order, add/remove, visibility and return are separate; no live
+  provider, default order, widget configuration or Android provider lifetime
+  changes here.
+
+## P8 weather and time
+
+[verified, L3 static] `WeatherPluginProvider` binds an instance and routes
+its city tap to M309. [LauncherWeatherTimePlugin](../../reference/source/def/LauncherWeatherTimePlugin.java)
+binds the time, date, weekday and city in [m0](../../archived/decoded/res/layout/m0.xml);
+[qg](../../archived/decoded/res/drawable/qg.xml) defines a white 36 dp radius panel.
+[AbsWeatherPluginPresenter](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/AbsWeatherPluginPresenter.java)
+uses local HH:mm and MM月dd日; the launcher presenter supplies the weekday.
+
+[provisional] **Widgets → Weather and time** adds a standard Android
+Home widget, not the old private plugin bridge. Like L3
+[base.awb()](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/b.java),
+Mimikko opens the private city picker after a successful Android binding
+and before placing this widget. Toolbar and system Back both cancel the
+pending drop. The toolbar follows [d4](../../archived/decoded/res/layout/d4.xml)
+and [CityPickerToolbar](../../reference/source/com/mimikko/mimikkoui/city_picker/CityPickerToolbar.java):
+a centered title and a leading Back control that finishes without a result.
+The local icon uses the theme indicator and an accessible button; exact
+art and geometry remain unverified. A returned
+choice must still pass the ordinary host profile, provider, ID and vacancy
+checks. Other providers keep their own configuration path. Other launchers
+can add the clock without an initial city; tap the panel to configure it.
+TextClock displays local time and date without polling. Tap an existing
+panel to change its city. The picker holds the exact installed widget and revision, ignores
+superseded rows, and saves only a selected public city name and its
+Romanized label. Back leaves the choice alone. Removing an instance
+retires its choice. No city is copied to or from Services. The remote
+layout adapts the original panel to two text columns; the forecast is
+explicitly unavailable, not a sample. Night art, temperature, condition
+art and other plugin variants are not restored.
+
+[verified, isolated] `python3 -m unittest discover -s tests/ci -p test_weather_clock.py`
+checks the resource and manifest wiring and runs provider and picker
+code with Android doubles. Controls include two instances, a changed
+index, stale picker revisions, pause/detach, deletion and ID reuse.
+The extracted HostedWidgets.advance method with production WidgetDrop
+checks setup, cancellation, lost placement, mismatched results and other
+providers. API 35 signature compilation for the clock and picker uses
+generated resource constants, not the full launcher build.
+[unverified] Exercise the actual Widgets picker, grant and refusal, city
+choice, locale and timezone changes, rebind after restart and removal on
+Android. Neither host controls nor static L3 evidence establishes L1 parity.
+
+## Browse, search and return
+
+[verified, L3 static] The [original layout](../../archived/decoded/res/layout/ag.xml)
+stacks separate all-city and search lists, a 120 dp centered overlay and
+the trailing index. [SideLetterBar](../../archived/decoded/smali_classes2/com/zaaach/citypicker/view/SideLetterBar.smali)
+maps Down and Move by height to location, popular and A–Z. Its overlay
+clears on release. [CityListAdapter](../../reference/source/def/CityListAdapter.java)
+inserts the two headers before mapping a letter to its first city.
+The 36 dp width, 12 sp letters, two grays, 48 sp overlay and translucent
+rounded shape come from nb/na, dj/dk and [ch](../../archived/decoded/res/drawable/ch.xml).
+These are not measurements of official 2.7.6.
+
+[provisional] P8 opens the [full browser](../../app/src/main/java/org/mimikko/launcher/assistant/WeatherCityBrowser.java).
+Slide along the [rail](../../app/src/main/java/org/mimikko/launcher/assistant/WeatherCityRail.java)
+to jump, without picking. Empty letters show the overlay without sending a
+negative list position. Location jumps only to the unavailable notice.
+Cancel, another pointer or losing focus ends the scrub. Short windows,
+accessibility services and the smaller Services dialog retain the larger
+horizontal buttons. Search covers rather than replaces the browse list;
+Clear reveals that list without resetting it to the first row. Only the
+visible list can return its exact current city. Back from the picker
+leaves an installed widget unchanged or cancels a pending drop.
+
+[verified, host] The former single adapter failed the clear-after-jump
+regression. The index probe below exercises the production touch and list
+handlers with view doubles: all 28 positions, 22 populated sections, 374
+name selections, canceled drags, stale items and a retired owner. The
+widget tests also cover a non-popular selection, provider recreation,
+locale change and Back on a second visit. This is not Android execution.
+
+[unverified] On a disposable Classic installation, bind two clocks. Drag
+to X, search, clear and compare the actual scroll offset. Select Xi'an,
+reopen and cancel another search; cold start and compare both clocks and
+Services. Repeat with the keyboard open, touch exploration and rotation.
+Android input, typography, display geometry, recreation and paired L1
+remain NOT_RUN. No forecast or location request is part of this route.
+
+## Qualified input and local result
+
+The explicit local Classic debug profile can include the single frozen
+13,312-byte city database from the existing archive, verified by SHA-256
+`4300e196d13a6e13805ab11e67eb484e4d95362f2ab153491e0f57eda45c358d`.
+The opt-in Gradle rule writes only generated debug build inputs. It never
+adds a maintained payload or an archive copy to Git. Runtime verifies the
+same bytes in an app-private temporary file, opens SQLite read-only, loads
+only name and pinyin, then closes and removes the temporary file. Nothing
+queries the legacy service or location. Missing or unqualified data keeps
+just the nine source popular cities, with the limited coverage shown
+explicitly. The exact catalog is not combined with separately invented rows.
+
+On a settled Services page, the picker shows the popular cities and, with
+the qualified index, the original names by letter and a quick way to jump to
+each actual section. Typing filters by Han name or pinyin, Clear restores the
+browse sections, and an empty search result is separate from a still-loading
+or unavailable index. The original list is recycled during scrolling. The
+native dialog and compact hot-city grid remain provisional presentation,
+with an ordered list on narrower/scaled screens.
+
+Each accepted selection returns to the same settings window and persists
+only its exact key. Existing popular-city keys still work. Cold reload
+resolves original indexed keys through the same qualified dataset. When
+that asset is missing, the settings row states the saved choice is
+unavailable, retains it by default, and still offers explicit Clear. Back,
+Cancel, stale picks, retired dialogs and index completion do not write.
+No default city is inferred; the development sample preferences remain
+separate. No forecast, temperature, last-update state, location permission,
+cache population, backend or provider availability is implied.
+
+## Evidence and runtime gaps
+
+- `python3 -B tests/analysis/run-weather-index-probe.py --original`
+  checks the exact catalog, nonfavorite search/selection and cold identity,
+  first-letter order/jump, missing/invalid input and late query behavior.
+  The original switch requires the already available Git blob and uses
+  disposable host files; omit it to run the synthetic/fallback controls
+  alone.
+- `run-weather-owner-probe.py` checks actual production method guards with
+  isolated JVM doubles: current picker ownership, Back/Cancel, storage,
+  stale catalog clicks, cold restore, explicit clear and detach. Scoped
+  API 35 Java and AAPT2 resource compilation target only the M309 slice.
+- Actual Gradle profile packaging, Android rendering/IME, keyboard focus,
+  Android cold process restart, and paired official visual comparison
+  remain **NOT_RUN**.
+
+On an authorized disposable Android profile, open Services → Weather
+settings with location denied. On a local Classic package, jump to X from
+browse, search for `西安` or `xian`, clear back to browse, pick, return and
+cold-reopen. Back from a new query must not change the saved choice.
+Compare an ordinary package for truthful nine-city fallback, and leave or
+rebind Services with the picker active: no retired callback may persist
+a selection. The six P9 cards and development deck should remain unchanged,
+with no sample data or new widget/network action.

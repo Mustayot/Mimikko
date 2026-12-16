@@ -1,7 +1,7 @@
 package org.mimikko.launcher.companion;
 
 /**
- * One already-prepared client surface. UI thread only. No backend is supplied by this build.
+ * One already-prepared client surface. UI thread only.
  * The owner resolves inputs and service policy before dispatch; this class opens no files.
  */
 final class ClassicSession {
@@ -11,6 +11,7 @@ final class ClassicSession {
         void pause();
         void release();
         void idle();
+        default boolean canDispatch() { return true; }
         // One timestamp for all requested queues, even if rendering or decoding starts later.
         default void begin(long elapsedMillis, int duration) {}
         void voice(String key);
@@ -78,7 +79,7 @@ final class ClassicSession {
 
     boolean submitAction(int client, ClassicActions actions, String name, boolean sleeping,
             String timeCode, boolean soundAllowed) {
-        if (!active || closed || client < 0) return false;
+        if (!active || closed || client < 0 || !backend.canDispatch()) return false;
         Order order = actions.choose(name, sleeping, timeCode, value -> admits(client, value));
         return order != null && submit(client, order, soundAllowed);
     }
@@ -90,7 +91,7 @@ final class ClassicSession {
     }
 
     boolean submit(int client, Order order, boolean soundAllowed) {
-        if (!active || closed || client < 0 || order.duration < 0) return false;
+        if (!active || closed || client < 0 || order.duration < 0 || !backend.canDispatch()) return false;
         if (!admits(client, order.priority)) return false;
         cancelIdle();
         priority = order.priority;

@@ -1,0 +1,237 @@
+import java.util.*;
+import java.time.*;
+import java.time.format.*;
+import java.util.function.Consumer;
+import java.util.concurrent.*;
+
+// Compile the production Activity's real lifecycle and LauncherInfo against lean Android doubles.
+final class LocalMineProbe {
+$RESOURCES
+    static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    static class Intent {
+        static final int FLAG_ACTIVITY_SINGLE_TOP = 1;
+        final Class<?> target;
+        int flags;
+        Intent(Context owner, Class<?> target) { this.target = target; }
+        Intent addFlags(int flags) { this.flags |= flags; return this; }
+    }
+
+    static class Bundle extends HashMap<String, Bundle> {
+        String revision;
+        String name;
+        Bundle getBundle(String key) { return get(key); }
+        void putBundle(String key, Bundle value) { put(key, value); }
+    }
+
+    static final class GuideProfile {
+        static final String FILE = "first_run", NAME = "launcher_name", CAREER = "career",
+                BIRTHDAY = "birthday", INITIALIZED = "initialized";
+    }
+    static final class GuidePresenter { enum Career { STUDENT, OFFICE, SOHO } }
+
+    static class SharedPreferences {
+        interface OnSharedPreferenceChangeListener {
+            void changed(SharedPreferences prefs, String key);
+        }
+        final Map<String, Object> memory = new HashMap<>();
+        final Set<OnSharedPreferenceChangeListener> observers = new HashSet<>();
+        int writes;
+        void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { observers.add(l); }
+        void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { observers.remove(l); }
+        Map<String, ?> getAll() { return new HashMap<>(memory); }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putString(String key, String value) { memory.put(key, value); return this; }
+        boolean commit() {
+            writes++;
+            for (OnSharedPreferenceChangeListener l : observers) l.changed(this, GuideProfile.NAME);
+            return true;
+        }
+    }
+    static final class FeedbackDraftActivity {
+        static void open(Activity owner) { owner.startActivity(new Intent(owner, FeedbackDraftActivity.class)); }
+    }
+
+    static final class GuestAvatarActivity {
+        static void open(Activity owner) { owner.startActivity(new Intent(owner, GuestAvatarActivity.class)); }
+    }
+    static final class GuestAvatarDisplay {
+        static void observe(ImageView avatar, int fallback) { avatar.avatarFallback = fallback; }
+    }
+
+    static class Context {
+        static final int MODE_PRIVATE = 0;
+        SharedPreferences file = new SharedPreferences();
+        SharedPreferences getSharedPreferences(String fileName, int mode) {
+            check(GuideProfile.FILE.equals(fileName) && mode == MODE_PRIVATE, "wrong source of truth");
+            return file;
+        }
+        CharSequence getText(int r) { return Integer.toString(r); }
+        String getString(int r, String value) { return r + ":" + value; }
+    }
+    static class Activity extends Context {
+        boolean finishing;
+        Intent launched;
+        int errors;
+        final Map<Integer, View> views = new HashMap<>();
+        void startActivity(Intent intent) { launched = intent; }
+        void setContentView(int layout) {
+            check(layout == R.layout.local_mine, "wrong window");
+            views.put(R.id.local_mine_name, new TextView());
+            views.put(R.id.local_mine_avatar, new ImageView());
+            for (int id : new int[]{R.id.local_mine_edit, R.id.local_mine_missing, R.id.local_mine_back, R.id.local_mine_feedback}) {
+                views.put(id, new View());
+            }
+        }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) views.get(id); }
+        protected void onCreate(Bundle saved) {}
+        protected void onStart() {}
+        protected void onResume() {}
+        protected void onStop() {}
+        protected void onDestroy() {}
+        protected void onSaveInstanceState(Bundle out) {}
+        boolean isDestroyed() { return false; }
+        boolean isFinishing() { return finishing; }
+        void finish() { finishing = true; }
+    }
+    static class View {
+        static int VISIBLE = 0, GONE = 8;
+        boolean enabled = true, focused = true;
+        boolean hasWindowFocus() { return focused; }
+        int visibility = GONE;
+        Consumer<View> listener;
+        void setVisibility(int v) { visibility = v; }
+        void setEnabled(boolean value) { enabled = value; }
+        void setOnClickListener(Consumer<View> event) { listener = event; }
+        void tap() { listener.accept(this); }
+    }
+    static class ImageView extends View { int avatarFallback; }
+    static class TextView extends View {
+        CharSequence text;
+        void setText(CharSequence newText) { text = newText; }
+    }
+    static class Toast {
+        static int LENGTH_LONG = 1;
+        static Toast makeText(Activity owner, int r, int length) { owner.errors++; return new Toast(); }
+        void show() {}
+    }
+    static class LauncherInfoEditor {
+        final Activity owner;
+        final LauncherInfo initial;
+        final Bundle draft = new Bundle();
+        Consumer<Object> dismiss;
+        boolean dismissed;
+        LauncherInfoEditor(Activity owner, LauncherInfo initial) {
+            this.owner = owner;
+            this.initial = initial;
+            draft.revision = initial.revision();
+            draft.name = initial.name;
+        }
+        static LauncherInfoEditor open(Activity owner, Executor executor, Bundle saved) {
+            LauncherInfo existing = LauncherInfo.read(owner.file, Year.now().getValue());
+            if (existing == null || (saved != null && !existing.revision().equals(saved.revision))) return null;
+            LauncherInfoEditor result = new LauncherInfoEditor(owner, existing);
+            if (saved != null) result.draft.name = saved.name;
+            return result;
+        }
+        Bundle saveDraft() { return draft; }
+        void setOnDismissListener(Consumer<Object> listener) { dismiss = listener; }
+        void dismiss() {
+            dismissed = true;
+            if (dismiss != null) dismiss.accept(null);
+        }
+        void save() {
+            check(initial.save(owner.file,draft.name,initial.career,initial.date,Year.now().getValue())
+                    == LauncherInfo.Result.SAVED, "real model rejected valid edit");
+            dismiss();
+        }
+    }
+
+    static $INFO
+    static $ACTIVITY
+
+    static LocalMineActivity enter(SharedPreferences disk, Bundle saved) {
+        LocalMineActivity mine = new LocalMineActivity();
+        mine.file = disk;
+        mine.onCreate(saved);
+        mine.onStart();
+        mine.onResume();
+        return mine;
+    }
+
+    public static void main(String[] args) {
+        SharedPreferences disk = new SharedPreferences();
+        Activity p9 = new Activity();
+        p9.file = disk;
+        LocalMineActivity.open(p9);
+        check(p9.launched.target == LocalMineActivity.class && p9.launched.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                "only private Mine target, with duplicate-tap protection");
+        LocalMineActivity guest = enter(disk, null);
+        check(!guest.profile.enabled && guest.unavailable.visibility == View.VISIBLE, "missing profile is explicit");
+        ImageView avatar = guest.findViewById(R.id.local_mine_avatar);
+        check(avatar.avatarFallback == R.drawable.mine_default_avatar, "local image binder uses original fallback");
+        avatar.focused = false;
+        avatar.tap();
+        check(guest.launched == null, "unfocused Mine cannot open avatar editor");
+        avatar.focused = true;
+        avatar.tap();
+        check(guest.launched.target == GuestAvatarActivity.class && disk.writes == 0,
+                "guest avatar opens without creating or changing a launcher name");
+        guest.findViewById(R.id.local_mine_feedback).tap();
+        check(guest.launched.target == FeedbackDraftActivity.class && guest.editor == null,
+                "feedback is a separate guest/local route");
+        guest.profile.tap();
+        check(guest.editor == null && disk.writes == 0, "blocked editor created a profile");
+        guest.onStop();
+        guest.onDestroy();
+        check(disk.observers.isEmpty(), "leaked guest observer");
+
+        disk.memory.put(GuideProfile.INITIALIZED, true);
+        disk.memory.put(GuideProfile.NAME, "Fixture");
+        disk.memory.put(GuideProfile.CAREER, "STUDENT");
+        disk.memory.put(GuideProfile.BIRTHDAY, "2000年02月29日");
+        disk.memory.put("account_or_companion", "unchanged");
+        LocalMineActivity mine = enter(disk, null);
+        check(LocalMineActivity.serviceLabel(p9).toString().endsWith(":Fixture"), "initial P9 label");
+        mine.profile.tap();
+        LauncherInfoEditor draft = mine.editor;
+        mine.findViewById(R.id.local_mine_avatar).tap();
+        check(mine.launched == null, "avatar editor must not supersede an M188 draft");
+        mine.profile.tap();
+        check(mine.editor == draft, "multiple editors");
+        draft.draft.name = "Unsaved";
+        Bundle pending = new Bundle();
+        mine.onSaveInstanceState(pending);
+        mine.onStop();
+        mine.onDestroy();
+        check(draft.dismissed && disk.observers.isEmpty() && disk.writes == 0, "rotation teardown mutated profile");
+        mine = enter(disk, pending);
+        check("Unsaved".equals(mine.editor.draft.name) && "Fixture".contentEquals(mine.name.text),
+                "pending draft must stay local until confirmation");
+        mine.editor.dismiss();
+        check(disk.writes == 0 && mine.editor == null, "cancel/discard wrote");
+        mine.profile.tap();
+        mine.editor.draft.name = "Refreshed";
+        mine.editor.save();
+        check("Refreshed".contentEquals(mine.name.text) && mine.editor == null && disk.writes == 1,
+                "Mine did not reread real persisted profile");
+        check(LocalMineActivity.serviceLabel(p9).toString().endsWith(":Refreshed"), "P9 uses saved profile");
+        mine.onStop();
+        mine.onDestroy();
+        LocalMineActivity reopened = enter(disk, pending);
+        check("Refreshed".contentEquals(reopened.name.text) && reopened.editor == null && reopened.errors == 1,
+                "stale old draft mutated cold reentry");
+        check("unchanged".equals(disk.memory.get("account_or_companion")) && disk.writes == 1,
+                "crossed into account or companion");
+        reopened.findViewById(R.id.local_mine_back).tap();
+        reopened.profile.tap();
+        reopened.findViewById(R.id.local_mine_feedback).tap();
+        reopened.findViewById(R.id.local_mine_avatar).tap();
+        check(reopened.launched == null, "retired Mine dispatched feedback");
+        check(reopened.editor == null, "finishing Mine still owned editor");
+        reopened.onStop();
+        reopened.onDestroy();
+    }
+}

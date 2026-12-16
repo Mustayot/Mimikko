@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,18 +22,82 @@ DOUBLES = {
         public interface DialogInterface {
             interface OnClickListener { void onClick(DialogInterface dialog, int which); }
         }""",
+    "Context.java": """package android.content;
+        public class Context {
+            public CharSequence getText(int id) { return String.valueOf(id); }
+        }""",
+    "Uri.java": """package android.net;
+        public final class Uri {
+            public final String authority;
+            public final java.io.File file;
+            public Uri(String authority, java.io.File file) { this.authority = authority; this.file = file; }
+        }""",
+    "Intent.java": """package android.content;
+        public class Intent {
+            public static final String ACTION_SEND = "android.intent.action.SEND";
+            public static final String ACTION_CHOOSER = "android.intent.action.CHOOSER";
+            public static final String EXTRA_STREAM = "android.intent.extra.STREAM";
+            public static final int FLAG_GRANT_READ_URI_PERMISSION = 1;
+            public final String action;
+            public String mime;
+            public int flags;
+            public android.net.Uri stream;
+            public ClipData clip;
+            public Intent target;
+            public Intent(String action) { this.action = action; }
+            public Intent setType(String value) { mime = value; return this; }
+            public Intent putExtra(String key, android.net.Uri value) {
+                if (!EXTRA_STREAM.equals(key)) throw new AssertionError(key);
+                stream = value; return this;
+            }
+            public Intent addFlags(int bits) { flags |= bits; return this; }
+            public void setClipData(ClipData value) { clip = value; }
+            public static Intent createChooser(Intent send, CharSequence title) {
+                Intent chooser = new Intent(ACTION_CHOOSER);
+                chooser.target = send;
+                chooser.flags = send.flags;
+                chooser.setClipData(send.clip);
+                return chooser;
+            }
+        }""",
+    "ClipData.java": """package android.content;
+        public final class ClipData {
+            public final android.net.Uri uri;
+            private ClipData(android.net.Uri uri) { this.uri = uri; }
+            public static ClipData newRawUri(CharSequence label, android.net.Uri uri) {
+                return new ClipData(uri);
+            }
+        }""",
+    "FileProvider.java": """package android.support.v4.content;
+        public class FileProvider {
+            public static android.net.Uri getUriForFile(android.content.Context context,
+                    String authority, java.io.File file) {
+                return new android.net.Uri(authority, file);
+            }
+        }""",
+    "BuildConfig.java": """package com.android.launcher3;
+        final class BuildConfig { static final String APPLICATION_ID = "org.mimikko.synthetic"; }""",
     "Activity.java": """package android.app;
         import java.io.File;
         import java.util.concurrent.LinkedBlockingQueue;
         import java.util.concurrent.TimeUnit;
-        public class Activity {
+        public class Activity extends android.content.Context {
             private final File root;
             private final LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
+            public android.content.Intent last;
+            public int launches;
+            public boolean unavailable, destroyed;
             public AlertDialog dialog;
             public Activity(File root) { this.root = root; }
             public File getFilesDir() { return root; }
+            public File getCacheDir() { return new File(root, "cache"); }
+            public void startActivity(android.content.Intent intent) {
+                if (unavailable) throw new SecurityException("Synthetic chooser unavailable");
+                last = intent;
+                launches++;
+            }
             public boolean isFinishing() { return false; }
-            public boolean isDestroyed() { return false; }
+            public boolean isDestroyed() { return destroyed; }
             public void runOnUiThread(Runnable r) { ui.add(r); }
             public void deliver() throws InterruptedException {
                 Runnable r = ui.poll(5, TimeUnit.SECONDS);
@@ -48,6 +113,7 @@ DOUBLES = {
             public CharSequence[] items;
             public String message;
             private OnClickListener choice, cancel, confirm;
+            public void dismiss() { }
             public void choose(int i) { choice.onClick(this, i); }
             public void cancel() { if (cancel != null) cancel.onClick(this, -2); }
             public void confirm() { confirm.onClick(this, -1); }
@@ -125,7 +191,8 @@ class BackupShelfActions(unittest.TestCase):
         if not java and os.environ.get("GITHUB_ACTIONS") != "true":
             self.skipTest("Backup shelf probe NOT_RUN: install a JDK 17+")
         keys = ["snapshot_device_" + s for s in ("list", "loading", "empty", "failed", "restore",
-                                                 "delete", "delete_confirm", "action_failed")]
+                                                 "delete", "delete_confirm", "action_failed", "share",
+                                                 "share_confirm", "share_failed")]
         # Link the production resource identifiers; this does not exercise Android resources.
         resource = "package com.android.launcher3; final class R { static final class string {"
         resource += "".join(f"static final int {key} = {i};" for i, key in enumerate(keys, 1))
@@ -133,17 +200,36 @@ class BackupShelfActions(unittest.TestCase):
         inputs = {**DOUBLES,
                   **{name: (APP / name).read_text(encoding="utf-8")
                      for name in ("BackupShelfView.java", "LocalBackupShelf.java",
-                                  "LocalBackupRequest.java", "DesktopSnapshot.java")},
+                                  "LocalBackupRequest.java", "DesktopSnapshot.java",
+                                  "BackupShare.java", "BackupShareProvider.java")},
                   "BackupShelfActionsProbe.java": (ROOT / "tests/analysis/BackupShelfActionsProbe.java.in"
                                                    ).read_text(encoding="utf-8")}
         # Package-private launcher R uses a distinct auxiliary filename from android.R.
         inputs["LauncherR.java"] = resource
         with tempfile.TemporaryDirectory(prefix="backup-actions-") as tmp:
             directory = Path(tmp) / "classes"
-            self.assertEqual(recovery.compile_probe(java, directory, inputs).returncode, 0,
-                             "Could not compile backup row probe")
+            compiled = recovery.compile_probe(java, directory, inputs)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
             result = subprocess.run([java, "-cp", ".", "com.android.launcher3.BackupShelfActionsProbe"],
                                     cwd=directory, capture_output=True, timeout=25)
-        self.assertEqual(result.returncode, 0, "Backup shelf action probe diverged")
+        self.assertEqual(result.returncode, 0, result.stderr.decode())
         self.assertEqual(result.stdout.strip(),
-                         b"tap/long press, cancel, corrupt, stale replacement and exact removal passed")
+                         b"managed backup: restore, delete, share and cache controls passed")
+
+    def test_provider_root_is_only_the_private_share_cache(self):
+        main = APP.parents[3]
+        ns = "{http://schemas.android.com/apk/res/android}"
+        manifest = ET.parse(main / "AndroidManifest.xml")
+        providers = [node for node in manifest.findall("./application/provider")
+                     if node.get(ns + "name") == "com.android.launcher3.BackupShareProvider"]
+        self.assertEqual(len(providers), 1)
+        provider = providers[0]
+        self.assertEqual(provider.get(ns + "authorities"), "${applicationId}.backup_share")
+        self.assertEqual(provider.get(ns + "exported"), "false")
+        self.assertEqual(provider.get(ns + "grantUriPermissions"), "true")
+        self.assertEqual([(node.tag, node.attrib) for node in provider], [
+            ("meta-data", {ns + "name": "android.support.FILE_PROVIDER_PATHS",
+                           ns + "resource": "@xml/backup_share_paths"})])
+        roots = ET.parse(main / "res/xml/backup_share_paths.xml").getroot()
+        self.assertEqual([(node.tag, node.attrib) for node in roots],
+                         [("cache-path", {"name": "backup", "path": "backup-share/"})])

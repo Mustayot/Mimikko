@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_new_menu_no_choices">No compatible shortcuts can be added.</string>
+    <string name="desktop_new_menu_preview_empty">Choose a shortcut to preview.</string>
+    <string name="desktop_new_menu_preview">Preview: %1$s</string>
+    <string name="desktop_new_menu_preview_hint">Back or OK applies the preview. Cancel leaves the slot unchanged.</string>
+    <string name="desktop_new_menu_keep">Keep %1$s</string>
+</resources>

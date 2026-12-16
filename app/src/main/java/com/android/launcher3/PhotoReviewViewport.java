@@ -1,0 +1,69 @@
+package com.android.launcher3;
+
+/** M301: fit first; only horizontal motion beyond the photo edge belongs to the pager. */
+final class PhotoReviewViewport {
+    private final int width, height, imageWidth, imageHeight;
+    private final float fit;
+    private float zoom = 1, left, top, overflow, vertical;
+    private boolean dragging;
+
+    PhotoReviewViewport(int width, int height, int imageWidth, int imageHeight) {
+        this.width = width;
+        this.height = height;
+        this.imageWidth = imageWidth;
+        this.imageHeight = imageHeight;
+        fit = Math.min((float) width / imageWidth, (float) height / imageHeight);
+        clamp();
+    }
+
+    float zoom() { return zoom; }
+    float scale() { return fit * zoom; }
+    float left() { return left; }
+    float top() { return top; }
+    float nextZoom() { return zoom < 1.75f ? 1.75f : zoom < 3 ? 3 : 1; }
+
+    void zoom(float target, float x, float y) {
+        cancel();
+        if (!Float.isFinite(target) || !Float.isFinite(x) || !Float.isFinite(y)) return;
+        float next = Math.min(3, Math.max(1, target));
+        left = x + (left - x) * (next / zoom);
+        top = y + (top - y) * (next / zoom);
+        zoom = next;
+        clamp();
+    }
+
+    void begin() {
+        dragging = true;
+        vertical = overflow = 0;
+    }
+
+    void drag(float dx, float dy) {
+        if (!dragging) return;
+        vertical += dy;
+        float desired = left + dx;
+        left = desired;
+        top += dy;
+        clamp();
+        // A reversal first reclaims the page for the current photo.
+        if (dx * overflow < 0) overflow = 0;
+        overflow += desired - left;
+    }
+
+    void cancel() { dragging = false; }
+
+    int release(float threshold) {
+        if (!dragging) return 0;
+        cancel();
+        if (Math.abs(overflow) < threshold || Math.abs(overflow) <= Math.abs(vertical)) return 0;
+        return overflow < 0 ? 1 : -1;
+    }
+
+    private void clamp() {
+        left = bound(left, width - imageWidth * scale());
+        top = bound(top, height - imageHeight * scale());
+    }
+
+    private static float bound(float offset, float space) {
+        return space >= 0 ? space / 2 : Math.max(space, Math.min(offset, 0));
+    }
+}

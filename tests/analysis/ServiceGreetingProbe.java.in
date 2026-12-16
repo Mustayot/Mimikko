@@ -1,0 +1,77 @@
+package org.mimikko.launcher.assistant;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+
+final class ServiceGreetingProbe {
+    private static void expect(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+
+    public static void main(String[] args) throws Exception {
+        var state = new ServiceGreetingPolicy();
+        state.enter(23, true, 100);
+        expect(state.active() && state.welcoming() && state.remaining(1100) == 4000,
+                "first qualified visible entry shows welcome and uses source five-second duration");
+        state.updateHour(0);
+        expect(state.period() == 0 && state.remaining(1200) == 3900,
+                "midnight uses date rollover without resetting the source cross-midnight bucket");
+        expect(!state.expire(5099) && state.expire(5100) && !state.welcoming(),
+                "exact 4999/5000ms transition");
+        state.leave();
+        state.tap(9000);
+        state.enter(5, true, 9100);
+        expect(!state.welcoming(), "same bucket away and back does not replay or honor hidden tap");
+        state.updateHour(6);
+        expect(!state.welcoming() && state.period() == 1, "clock tick while reading date arms next entry only");
+        state.leave();
+        state.enter(6, true, 20000);
+        expect(state.welcoming() && state.remaining(20001) == 4999, "new period reveals on return");
+        state.tap(20002);
+        expect(!state.welcoming(), "greeting tap returns directly to date");
+        state.tap(20003);
+        expect(state.welcoming(), "date tap shows the same period");
+        state.leave();
+        expect(!state.expire(25003) && !state.welcoming(), "exit cancels expiry");
+        state.enter(6, true, 27000);
+        expect(!state.welcoming(), "no stale delayed welcome after exit");
+
+        var fallback = new ServiceGreetingPolicy();
+        fallback.enter(11, false, 0);
+        expect(fallback.period() == 3 && !fallback.welcoming(), "missing/unsupported input preserves date default");
+        fallback.tap(7);
+        expect(fallback.welcoming() && fallback.expire(5007), "ordinary fallback remains available on explicit tap");
+        fallback.leave();
+        fallback.enter(13, false, 6000);
+        expect(fallback.period() == 4 && !fallback.welcoming(), "ordinary fallback reentry/clock");
+
+        Instant instant = Instant.parse("2026-12-15T23:15:00Z");
+        var utc = ZonedDateTime.ofInstant(instant, ZoneId.of("UTC"));
+        var beijing = ZonedDateTime.ofInstant(instant, ZoneId.of("Asia/Shanghai"));
+        expect(utc.getDayOfMonth() == 15 && beijing.getDayOfMonth() == 16, "cross-zone civil day");
+        expect(ServiceGreetingPolicy.periodAt(utc.getHour()) == 0
+                && ServiceGreetingPolicy.periodAt(beijing.getHour()) == 1, "current zone changes exact bucket");
+        expect(ServiceGreetingPolicy.choose(1, 0, 0) == 0
+                && ServiceGreetingPolicy.choose(4, 0, 0) == 1
+                && ServiceGreetingPolicy.choose(4, 2, 1) == 1
+                && ServiceGreetingPolicy.choose(4, 2, 2) == 3
+                && ServiceGreetingPolicy.choose(4, 99, 0) == 1, "nonrepeat draw and source prior-zero fallback");
+        if (args.length > 0) {
+            int[] perHour = new int[24];
+            for (String line : Files.readAllLines(Path.of(args[0]))) {
+                String[] fields = line.split(" ", -1);
+                int t = Integer.parseInt(fields[0]);
+                int start = Integer.parseInt(fields[1]);
+                int end = Integer.parseInt(fields[2]);
+                expect(ServiceGreetingPolicy.matchesBucket(t, start, end), "exact archived bucket");
+                for (int h = start; h != end; h = (h + 1) % 24) perHour[h] = t;
+            }
+            for (int h = 0; h < 24; h++) expect(ServiceGreetingPolicy.periodAt(h) == perHour[h],
+                    "archived bucket at every hour");
+        }
+        System.out.println("P9 heading: entry/return, taps, clock/midnight/zone, source buckets and index selection PASS");
+    }
+}

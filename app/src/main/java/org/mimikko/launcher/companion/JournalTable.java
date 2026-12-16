@@ -7,8 +7,11 @@ import org.mimikko.launcher.companion.Journal.Entry;
 import org.mimikko.launcher.companion.Journal.Kind;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 /** All calls run inside the companion transaction. A receipt itself is the collectible. */
@@ -62,6 +65,28 @@ final class JournalTable {
             while (rows.moveToNext()) page.add(new Receipt(rows));
         }
         return page;
+    }
+
+    static CheckInRecords checkIns(SQLiteDatabase db, Clock clock, CheckInRecords.Window page) {
+        if (page == null) {
+            // Pin both ends and the append-only receipt cutoff until the user reopens records.
+            // There is no registration timestamp. Do not invent days before the first stamp.
+            long today = LocalDate.now(clock).toEpochDay();
+            try (Cursor row = db.rawQuery("SELECT target, (SELECT MAX(seq) FROM journal)"
+                    + " FROM journal WHERE kind='STAMP' AND target<=? ORDER BY target LIMIT 1",
+                    new String[] {Long.toString(today)})) {
+                if (!row.moveToFirst()) return null;
+                page = new CheckInRecords.Window(row.getLong(0), today, row.getLong(1));
+            }
+        }
+        Map<Long, Long> recorded = new HashMap<>();
+        try (Cursor rows = db.rawQuery("SELECT target,recorded FROM journal WHERE kind='STAMP'"
+                + " AND target BETWEEN ? AND ? AND seq<=?", new String[] {
+                        Long.toString(page.start), Long.toString(page.end),
+                        Long.toString(page.throughSequence)})) {
+            while (rows.moveToNext()) recorded.put(rows.getLong(0), rows.getLong(1));
+        }
+        return new CheckInRecords(page, recorded);
     }
 
     private static Receipt find(SQLiteDatabase db, Entry entry) {

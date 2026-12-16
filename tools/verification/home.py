@@ -11,6 +11,7 @@ PACKAGE = "org.mimikko.launcher"
 HOME = "com.android.launcher3.Launcher"
 SETUP = PACKAGE + ".SetupActivity"
 CAMERA = "com.android.launcher3.CameraProvider"
+BACKUP_SHARE = "com.android.launcher3.BackupShareProvider"
 BUILD = Path("app/build")
 SDK = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0"
 
@@ -23,8 +24,9 @@ def require(ok, message):
 def provider_audit(app):
     nodes = app.findall("provider")
     providers = {p.get(ANDROID + "authorities"): p for p in nodes}
-    require(len(nodes) == 2 and set(providers) == {PACKAGE + ".settings", PACKAGE + ".capture"},
-            "Expected exactly the workspace and capture providers")
+    authorities = {PACKAGE + suffix for suffix in (".settings", ".capture", ".backup_share")}
+    require(len(nodes) == 3 and set(providers) == authorities,
+            "Expected exactly the private workspace, capture and backup share providers")
     require(all(p.get(ANDROID + "exported") == "false" for p in nodes), "Unexpected public provider")
     settings = providers[PACKAGE + ".settings"]
     require(settings.get(ANDROID + "name") == "com.android.launcher3.LauncherProvider"
@@ -37,14 +39,31 @@ def provider_audit(app):
             and camera[0].attrib == {ANDROID + "name": "android.support.FILE_PROVIDER_PATHS",
                                      ANDROID + "resource": "@xml/photo_capture_paths"},
             "Unexpected camera file provider")
+    share = providers[PACKAGE + ".backup_share"]
+    require(share.attrib == {ANDROID + "name": BACKUP_SHARE,
+                             ANDROID + "authorities": PACKAGE + ".backup_share",
+                             ANDROID + "exported": "false",
+                             ANDROID + "grantUriPermissions": "true"}
+            and len(share) == 1 and share[0].tag == "meta-data" and not len(share[0])
+            and share[0].attrib == {ANDROID + "name": "android.support.FILE_PROVIDER_PATHS",
+                                     ANDROID + "resource": "@xml/backup_share_paths"},
+            "Unexpected backup share file provider")
 
 
-def capture_paths_audit(tree):
+def cache_path_audit(tree, name, path):
     elements = re.findall(r"^\s*E: ([^\s]+)", tree, re.M)
     attrs = re.findall(r'^\s*A: ([^=\s]+)="([^"]*)"', tree, re.M)
     require(elements == ["paths", "cache-path"] and tree.count("A: ") == 2
-            and sorted(attrs) == [("name", "shot"), ("path", "camera-capture/")],
-            "Expected only the dedicated capture cache directory")
+            and sorted(attrs) == [("name", name), ("path", path)],
+            "Expected exactly the dedicated cache path: " + path)
+
+
+def capture_paths_audit(tree):
+    cache_path_audit(tree, "shot", "camera-capture/")
+
+
+def backup_share_paths_audit(tree):
+    cache_path_audit(tree, "backup", "backup-share/")
 
 
 def manifest_audit(path):
@@ -52,12 +71,18 @@ def manifest_audit(path):
     require(root.get("package") == PACKAGE, "Unexpected package")
     app = root.find("application")
     require(app.get(ANDROID + "allowBackup") == "false", "Shared backup must be disabled")
-    permissions = [node.get(ANDROID + "name") for node in root
-                   if node.tag.startswith("uses-permission")]
-    require(sorted(permissions) == ["android.permission.POST_NOTIFICATIONS",
-                                    "android.permission.RECEIVE_BOOT_COMPLETED",
-                                    "android.permission.SET_WALLPAPER_HINTS"], "Unexpected permissions")
+    permissions = [node for node in root if node.tag.startswith("uses-permission")]
+    require(all(node.tag == "uses-permission" and set(node.attrib) == {ANDROID + "name"}
+                and not len(node) for node in permissions), "Unexpected permissions")
+    require(sorted(node.get(ANDROID + "name") for node in permissions) == [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.SET_WALLPAPER",
+        "android.permission.SET_WALLPAPER_HINTS",
+        "android.permission.VIBRATE",
+    ], "Unexpected permissions")
     activities = {a.get(ANDROID + "name"): a for a in app.findall("activity")}
+    require(len(activities) == len(app.findall("activity")), "Duplicate activity")
     exported = {k for k, v in activities.items() if v.get(ANDROID + "exported") == "true"}
     require(exported == {HOME, SETUP}, "Unexpected exports")
     require(all(a.get(ANDROID + "exported") in ("true", "false") for a in activities.values()),
@@ -71,17 +96,31 @@ def manifest_audit(path):
         require(actual == {"android.intent.category." + c for c in categories}, "Wrong route")
     provider_audit(app)
     receivers = app.findall("receiver")
-    require(len(receivers) == 1 and receivers[0].get(ANDROID + "exported") == "false"
-            and receivers[0].get(ANDROID + "name") == PACKAGE + ".planner.ReminderReceiver",
-            "Expected only the private planner receiver")
-    actions = [node.get(ANDROID + "name") for node in receivers[0].findall("intent-filter/action")]
+    planner = PACKAGE + ".planner.ReminderReceiver"
+    clock = PACKAGE + ".assistant.WeatherClock"
+    by_name = {node.get(ANDROID + "name"): node for node in receivers}
+    require(len(receivers) == 2 and set(by_name) == {planner, clock}
+            and all(node.get(ANDROID + "exported") == "false" for node in receivers),
+            "Expected only the private planner and weather clock receivers")
+    actions = [node.get(ANDROID + "name") for node in by_name[planner].findall("intent-filter/action")]
     require(sorted(actions) == ["android.intent.action." + name for name in
                                 ("BOOT_COMPLETED", "MY_PACKAGE_REPLACED", "TIMEZONE_CHANGED", "TIME_SET")],
             "Unexpected planner trigger")
+    widget = by_name[clock]
+    trigger = widget.find("intent-filter")
+    metadata = widget.find("meta-data")
+    require(len(widget) == 2 and trigger is not None and not trigger.attrib
+            and len(trigger) == 1 and trigger[0].tag == "action" and not len(trigger[0])
+            and trigger[0].attrib == {ANDROID + "name": "android.appwidget.action.APPWIDGET_UPDATE"},
+            "Unexpected weather clock trigger")
+    require(metadata is not None and not len(metadata) and metadata.attrib == {
+        ANDROID + "name": "android.appwidget.provider",
+        ANDROID + "resource": "@xml/weather_clock",
+    }, "Unexpected weather clock metadata")
     require(not any(app.findall(tag) for tag in ("service", "activity-alias")),
             "Unexpected background or entry component")
-    print(f"activities={len(activities)} exported={len(exported)} private_providers=2 "
-          "permissions=3 internet=0 services=0 receivers=1")
+    print(f"activities={len(activities)} exported={len(exported)} private_providers=3 "
+          f"permissions={len(permissions)} internet=0 services=0 receivers={len(receivers)}")
 
 
 def apk_audit(path):
@@ -96,8 +135,9 @@ def apk_audit(path):
         require({"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}.issubset(names),
                 "Missing notices")
         require("res/layout/home_services.xml" in names, "Missing companion service controls")
-        require([n for n in names if re.fullmatch(r"res/xml[^/]*/photo_capture_paths\.xml", n)]
-                == ["res/xml/photo_capture_paths.xml"], "Unexpected capture path variants")
+        for resource in ("photo_capture_paths.xml", "backup_share_paths.xml"):
+            require([n for n in names if re.fullmatch(r"res/xml[^/]*/" + re.escape(resource), n)]
+                    == ["res/xml/" + resource], "Unexpected file provider path variants: " + resource)
         dexes = [n for n in names if n.endswith(".dex")]
         dex = len(dexes)
         for name in dexes:
@@ -109,15 +149,18 @@ def apk_audit(path):
                               capture_output=True, check=True, text=True).stdout
     require(f'="{SETUP}"' in settings and f'="{PACKAGE}"' in settings,
             "Home settings must retain the same-app setup link even without rotation")
-    capture_paths_audit(subprocess.run(
-        [SDK / ("aapt2" + suffix), "dump", "xmltree", path, "--file", "res/xml/photo_capture_paths.xml"],
-        capture_output=True, check=True, text=True).stdout)
+    for resource, audit in (("photo_capture_paths.xml", capture_paths_audit),
+                            ("backup_share_paths.xml", backup_share_paths_audit)):
+        audit(subprocess.run(
+            [SDK / ("aapt2" + suffix), "dump", "xmltree", path, "--file", "res/xml/" + resource],
+            capture_output=True, check=True, text=True).stdout)
     result = subprocess.run([SDK / ("dexdump" + suffix), path], capture_output=True, check=True)
     classes = re.findall(rb"Class descriptor\s*:\s*'([^']+)'", result.stdout)
     allowed = (b"Landroid/support/", b"Landroid/arch/", b"Landroidx/",
                b"Lcom/android/launcher3/", b"Lorg/mimikko/launcher/", b"Lcom/google/protobuf/")
     require(all(c.startswith(allowed) for c in classes), "Unexpected class namespace")
-    for name in [HOME, SETUP, CAMERA, "com.android.launcher3.Workspace", "com.android.launcher3.LauncherProvider"]:
+    for name in (HOME, SETUP, CAMERA, BACKUP_SHARE, "com.android.launcher3.Workspace",
+                 "com.android.launcher3.LauncherProvider"):
         require(("L" + name.replace(".", "/") + ";").encode() in classes, "Missing launcher class")
     for name in ("HomeCompanion", "HomeFigure", "ReactionController"):
         descriptor = ("Lorg/mimikko/launcher/companion/" + name + ";").encode()

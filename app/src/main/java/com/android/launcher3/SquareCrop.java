@@ -1,42 +1,54 @@
 package com.android.launcher3;
 
-/** M213 → M304. Immutable crop center and edge length in source pixels, independent of the view. */
+/** Immutable M304 crop shared by M213 (square) and M202 (screen aspect). */
 final class SquareCrop {
     private final int width, height;
     final double x, y, span;
+    // Axes relative to the frame's longer edge; span is that edge in source pixels.
+    final double frameX, frameY;
     private final double angle, cos, sin;
 
     SquareCrop(int width, int height) {
-        this(width, height, width / 2.0, height / 2.0, Math.min(width, height), 0, 0, 0);
+        this(width, height, 1, 1, width / 2.0, height / 2.0, Math.min(width, height), 0, 0, 0);
     }
 
-    private SquareCrop(int width, int height, double focusX, double focusY, double requested,
+    static SquareCrop screen(int width, int height, int screenWidth, int screenHeight) {
+        if (screenWidth <= 0 || screenHeight <= 0) throw new IllegalArgumentException();
+        double longest = Math.max(screenWidth, screenHeight);
+        return new SquareCrop(width, height, screenWidth / longest, screenHeight / longest,
+                width / 2.0, height / 2.0, Math.max(width, height), 0, 0, 0);
+    }
+
+    private SquareCrop(int width, int height, double frameX, double frameY,
+            double focusX, double focusY, double requested,
             double angle, double anchorX, double anchorY) {
         this.width = width;
         this.height = height;
+        this.frameX = frameX;
+        this.frameY = frameY;
         this.angle = angle % 360;
         cos = Math.cos(Math.toRadians(this.angle));
         sin = Math.sin(Math.toRadians(this.angle));
         // Inverse-project the four corners. Their symmetric bounds give one clamp per axis.
-        double extent = Math.abs(cos) + Math.abs(sin);
-        double cover = Math.min(width, height) / extent;
-        // For extreme aspect ratios the nominal 10x ceiling cannot cover the fixed frame.
+        double extentX = frameX * Math.abs(cos) + frameY * Math.abs(sin);
+        double extentY = frameY * Math.abs(cos) + frameX * Math.abs(sin);
+        double cover = Math.min(width / extentX, height / extentY);
         span = Math.min(cover, Math.max(Math.max(width, height) / 10.0, requested));
-        double margin = span * extent / 2;
-        x = clamp(focusX - span * (cos * anchorX + sin * anchorY), margin, width - margin);
-        y = clamp(focusY - span * (cos * anchorY - sin * anchorX), margin, height - margin);
+        double mx = span * extentX / 2, my = span * extentY / 2;
+        x = clamp(focusX - span * (cos * anchorX + sin * anchorY), mx, width - mx);
+        y = clamp(focusY - span * (cos * anchorY - sin * anchorX), my, height - my);
     }
 
     private static double clamp(double value, double low, double high) {
         return Math.max(low, Math.min(high, value));
     }
 
-    // Points are offsets from the frame center in units of one frame edge.
+    // Points are offsets from the frame center in units of the longer frame edge.
     SquareCrop change(double fromX, double fromY, double toX, double toY, double zoom, double turn) {
         if (zoom <= 0 || !Double.isFinite(zoom + turn + fromX + fromY + toX + toY)) return this;
         double focusX = x + span * (cos * fromX + sin * fromY);
         double focusY = y + span * (cos * fromY - sin * fromX);
-        return new SquareCrop(width, height, focusX, focusY, span / zoom,
+        return new SquareCrop(width, height, frameX, frameY, focusX, focusY, span / zoom,
                 angle + turn, toX, toY);
     }
 
@@ -53,6 +65,20 @@ final class SquareCrop {
 
     int outputSize() {
         return Math.max(1, Math.min(200, (int) Math.round(span)));
+    }
+
+    int outputWidth(int limit) {
+        return Math.max(1, (int) Math.round(frameX * Math.min(limit, Math.round(span))));
+    }
+
+    int outputHeight(int limit) {
+        return Math.max(1, (int) Math.round(frameY * Math.min(limit, Math.round(span))));
+    }
+
+    float[] outputProjection(int limit) {
+        int w = outputWidth(limit), h = outputHeight(limit);
+        // Cover both rounded dimensions without stretching or exposing empty edge pixels.
+        return projection((float) Math.max(w / frameX, h / frameY), w / 2f, h / 2f);
     }
 
     // Android Matrix row-major order. Both preview and output use this same projection.

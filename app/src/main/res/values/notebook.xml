@@ -14,4 +14,23 @@
     <string name="book_create">+ %1$s</string>
     <string name="book_choice">Editor: %1$s</string>
     <string name="book_save_failed">Changes were not saved. Check the entry and available storage.</string>
+    <string name="book_paper">Choose stationery</string>
+    <string name="book_paper_default">Default</string>
+    <string name="book_paper_pink">Pink</string>
+    <string name="book_paper_blue">Blue</string>
+    <string name="book_paper_bili_blue">bilibili Blue</string>
+    <string name="book_paper_bili_pink">bilibili Pink</string>
+    <string name="book_paper_bili_yellow">bilibili Yellow</string>
+    <string name="book_paper_miluku">Resting Miluku</string>
+    <string name="book_paper_naimuli">Resting Naimuli</string>
+    <string name="book_paper_mengmengnai">Resting Mengmengnai</string>
+    <string name="book_paper_energy">Energy potion</string>
+    <string name="book_paper_love">Love potion</string>
+    <string name="book_paper_health">Health potion</string>
+    <string name="book_paper_luck">Luck potion</string>
+    <string name="book_paper_membership">Membership stationery is unavailable offline.</string>
+    <string name="book_paper_unavailable">Patterned and membership stationery aren\'t available in this offline build.</string>
+    <string name="book_paper_failed">Could not save the stationery choice. Try again.</string>
+    <string name="book_paper_uncertain">Could not verify the saved choice. Reopen the notebook to check it.</string>
+    <string name="book_paper_stale">The stationery choice changed or cannot be read. Reopen the picker.</string>
 </resources>

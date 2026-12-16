@@ -1,0 +1,190 @@
+package org.mimikko.launcher.assistant;
+
+import java.util.HashMap;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
+
+final class ServiceGreetingOwnerProbe {
+    static final class View {
+        boolean attached = true, focused = true, shown = true, intersects = true;
+        int height = 75, exposed = 75;
+        int queued, cancelled;
+        long delay;
+        final Context context = new Context();
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isShown() { return shown; }
+        int getHeight() { return height; }
+        boolean getGlobalVisibleRect(Rect rect) { rect.height = exposed; return intersects; }
+        Context getContext() { return context; }
+        void removeCallbacks(Runnable r) { cancelled++; queued = 0; }
+        void postDelayed(Runnable r, long ms) { queued++; delay = ms; }
+        Resources getResources() { return new Resources(); }
+    }
+    static final class Rect {
+        int height;
+        int height() { return height; }
+    }
+    static final class Resources {
+        String[] getStringArray(int id) { return new String[]{"0", "1", "2", "3", "4", "5"}; }
+    }
+    static final class Text {
+        String shown;
+        void setText(String value) { shown = value; }
+    }
+    static final class R {
+        static final class array { static final int service_grid_greetings = 1; }
+        static final class string { static final int service_grid_hello = 2; }
+    }
+    static final class Context {
+        static final int MODE_PRIVATE = 0;
+        int unregistered;
+        boolean originalAvailable = true;
+        final SharedPreferences prefs = new SharedPreferences();
+        Context getApplicationContext() { return this; }
+        void unregisterReceiver(Object receiver) { unregistered++; }
+        SharedPreferences getSharedPreferences(String key, int mode) { return prefs; }
+        String getString(int id, String value) { return "fallback-" + value; }
+    }
+    static final class SharedPreferences {
+        int writes, next;
+        String nextKey;
+        final HashMap<String, Integer> saved = new HashMap<>();
+        int getInt(String key, int fallback) { return saved.getOrDefault(key, fallback); }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putInt(String key, int value) { nextKey = key; next = value; return this; }
+        void apply() { saved.put(nextKey, next); writes++; }
+    }
+    static final class ServiceGreetingSource {
+        static ServiceGreetingSource load(Context context) {
+            return context.originalAvailable ? new ServiceGreetingSource() : null;
+        }
+        Choice pick(int bucket, int previous, Random rng) {
+            int index = ServiceGreetingPolicy.choose(4, previous, rng.nextInt(3));
+            return new Choice(index, bucket + ":" + index);
+        }
+        static final class Choice {
+            final int index;
+            final String text;
+            Choice(int index, String text) { this.index = index; this.text = text; }
+        }
+    }
+    static final class SystemClock {
+        static long now;
+        static long uptimeMillis() { return now; }
+    }
+
+    private final Rect visible = new Rect();
+    private final View heading = new View();
+    private boolean services = true;
+    private final BooleanSupplier settledServices = () -> services;
+    private final ServiceGreetingPolicy cycle = new ServiceGreetingPolicy();
+    private final Runnable returnToDate = this::expire;
+    private final Object time = new Object();
+    private final Text greeting = new Text();
+    private final Random random = new Random(1);
+    private int renderedBucket = -1;
+    private ServiceGreetingSource source;
+    private boolean loaded, watchingClock;
+    private int currentHour = 23;
+    private int clockRegistrations, rendered, resetDate;
+    private int hour() { return currentHour; }
+    private void beginClock() { clockRegistrations++; watchingClock = true; }
+    private void showPanels(boolean welcome, boolean animate) {
+        rendered++;
+        if (!welcome && !animate) resetDate++;
+    }
+
+$METHODS
+
+    private static void expect(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+
+    public static void main(String[] unused) {
+        var p = new ServiceGreetingOwnerProbe();
+        p.services = false;
+        p.inspectVisibility();
+        p.tap();
+        expect(!p.loaded && p.rendered == 0 && p.clockRegistrations == 0, "off page never stages a greeting");
+        p.services = true;
+        p.heading.exposed = 12;
+        p.inspectVisibility();
+        expect(!p.loaded, "clipped heading not yet the visible owner");
+        p.heading.exposed = 75;
+        p.inspectVisibility();
+        p.inspectVisibility();
+        expect(p.cycle.welcoming() && p.clockRegistrations == 1 && p.heading.queued == 1,
+                "one active timer and one clock subscription across frames");
+        SystemClock.now = 250;
+        p.currentHour = 0;
+        p.onClock();
+        expect(p.cycle.period() == 0 && p.heading.context.prefs.writes == 1 && p.heading.queued == 1,
+                "overnight time update does not create a new timer");
+        p.heading.focused = false;
+        p.expire();
+        expect(!p.cycle.active() && p.heading.queued == 0 && p.resetDate == 1
+                && p.heading.context.unregistered == 1, "focus lost before queued expiry retires exact owner");
+        p.inspectVisibility();
+        expect(p.heading.context.unregistered == 1, "no duplicate unregistration");
+        p.heading.focused = true;
+        p.inspectVisibility();
+        expect(p.cycle.active() && !p.cycle.welcoming() && p.clockRegistrations == 2,
+                "same hour return keeps date and owns new clock listener");
+        p.tap();
+        expect(p.cycle.welcoming() && p.heading.queued == 1, "explicit tap exposes heading");
+        p.heading.attached = false;
+        p.services = false;
+        p.onClock();
+        expect(!p.cycle.active() && p.heading.queued == 0 && p.heading.context.unregistered == 2,
+                "late time update while detached cannot write or keep clock subscription");
+        var q = new ServiceGreetingOwnerProbe();
+        SystemClock.now = 1000;
+        q.inspectVisibility();
+        String firstA = q.greeting.shown;
+        expect(firstA != null && q.heading.context.prefs.writes == 1, "first A chosen");
+        q.tap();
+        q.tap();
+        expect(firstA.equals(q.greeting.shown) && q.heading.context.prefs.writes == 1,
+                "repeated taps in the same period reuse the visible choice");
+        q.tap(); // Back to date while the heading firmly owns Services.
+        q.currentHour = 6;
+        q.onClock(); // B observed while date is visible.
+        q.currentHour = 23;
+        q.onClock(); // A again, without ever displaying B.
+        expect(!q.cycle.welcoming() && q.heading.context.prefs.writes == 1 && q.heading.queued == 0,
+                "clock changes while reading the date do not write or arm a timer");
+        q.services = false;
+        q.inspectVisibility();
+        q.services = true;
+        SystemClock.now = 9000;
+        q.inspectVisibility();
+        expect(q.cycle.welcoming() && q.heading.context.prefs.writes == 2
+                && q.greeting.shown.startsWith("0:") && !firstA.equals(q.greeting.shown),
+                "A→B→A date-only cycle must draw a fresh different A on re-entry");
+        expect(q.heading.delay == 5000 && q.cycle.remaining(13999) == 1,
+                "fresh A retains the ordinary five-second duration");
+        SystemClock.now = 14000;
+        q.expire();
+        expect(!q.cycle.welcoming() && q.heading.context.prefs.writes == 2,
+                "expiry returns to date without a third choice");
+        q.tap();
+        int queued = q.heading.queued;
+        SystemClock.now = 15500;
+        q.currentHour = 6;
+        q.onClock();
+        expect(q.greeting.shown.startsWith("1:") && q.heading.context.prefs.writes == 3
+                && q.heading.queued == queued && q.cycle.remaining(15500) == 3500,
+                "clock change during the greeting refreshes it without resetting the timer");
+        var fallback = new ServiceGreetingOwnerProbe();
+        fallback.heading.context.originalAvailable = false;
+        fallback.inspectVisibility();
+        expect(!fallback.cycle.welcoming() && fallback.heading.queued == 0,
+                "ordinary fallback still begins on the date");
+        fallback.tap();
+        expect(fallback.cycle.welcoming() && "fallback-5".equals(fallback.greeting.shown)
+                && fallback.heading.context.prefs.writes == 0 && fallback.heading.delay == 5000,
+                "ordinary tap renders fallback without writing a selection");
+        System.out.println("P9 exact heading methods: settled/obscured/focus/clock/return/exit/fresh-period controls PASS");
+    }
+}

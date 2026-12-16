@@ -1,0 +1,34 @@
+// Additional, private debug source profile. No release, assets, services, archive or native inputs.
+import java.nio.file.Files
+
+def start = gradle.startParameter
+def flags = start.projectProperties
+def expected = rootProject.file('build/private-classic-runtime')
+if (flags['localClassic'] != 'true' || flags['localClassicRuntime'] != 'true'
+        || flags.containsKey('deviceFixture') || flags.containsKey('localServantProxy')
+        || start.taskNames != [':app:assembleDebug'] || !start.offline || start.buildCacheEnabled
+        || start.configurationCacheRequested || System.getenv('CI') != null
+        || System.getenv('GITHUB_ACTIONS') != null
+        || layout.buildDirectory.get().asFile != expected || expected.canonicalFile != expected) {
+    throw new GradleException('Classic runtime requires the isolated localClassic offline debug profile.')
+}
+
+def experiment = rootProject.file('experiments/classic-runtime')
+def script = new File(experiment, 'stage.py')
+def parent = new File(expected, 'local-inputs')
+if (parent.canonicalFile != parent || script.canonicalFile != script || !script.isFile()) {
+    throw new GradleException('Classic source recovery unavailable.')
+}
+Files.createDirectories(parent.toPath())
+def generated = new File(Files.createTempDirectory(parent.toPath(), 'classic-').toFile(), 'src')
+def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+def stage = tasks.register('stageClassicRuntime', Exec) {
+    commandLine python, '-B', script, rootProject.projectDir, generated
+    // Gradle creates the output directory before Exec; stage.py must create src itself.
+    outputs.dir(generated.parentFile)
+    outputs.upToDateWhen { false }
+}
+
+android.sourceSets.debug.java.srcDir(files(generated).builtBy(stage))
+android.sourceSets.debug.java.srcDir(new File(experiment, 'android'))
+tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(stage) }

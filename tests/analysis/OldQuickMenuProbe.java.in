@@ -1,0 +1,85 @@
+package com.android.launcher3;
+
+import java.util.Collections;
+import java.util.List;
+
+final class OldQuickMenuProbe {
+    private static final OldQuickMenu.Activity<String> MUSIC =
+            app("10:com.netease.cloudmusic/.Music", "com.netease.cloudmusic", "music");
+    private static final OldQuickMenu.Activity<String> BAIDU =
+            app("10:com.baidu.searchbox/.Baidu", "com.baidu.searchbox", "baidu");
+    private static final OldQuickMenu.Activity<String> QQ =
+            app("10:com.tencent.qqlite/.Launcher", "com.tencent.qqlite", "qq");
+
+    private static OldQuickMenu.Activity<String> app(String key, String pkg, String marker) {
+        return new OldQuickMenu.Activity<>(key, pkg, marker);
+    }
+
+    private static void check(boolean pass, String name) {
+        if (!pass) throw new AssertionError(name);
+    }
+
+    private static OldQuickMenu.Row<String> option(OldQuickMenu.Picker<String> picker, String id) {
+        return picker.options.stream().filter(row -> row.preset.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    public static void main(String[] args) {
+        var stored = OldQuickMenu.Slots.read(null);
+        var projected = new OldQuickMenu<>(List.of(MUSIC, BAIDU, QQ));
+        var rows = projected.rows(stored);
+        check(rows.size() == 6 && rows.stream().map(r -> r.preset.id).toList()
+                .equals(List.of("wallpaper", "schedule", "yunyinyue", "bilibili", "qq", "settings")),
+                "exact source defaults and stable unavailable slots");
+        check(rows.get(0).available() && rows.get(0).activity == null && rows.get(1).available() && rows.get(2).activity == MUSIC
+                && !rows.get(3).available() && rows.get(4).activity == QQ
+                && rows.get(5).available(), "offline local only or actual exact current app");
+
+        var picker = projected.offer(stored, rows.get(0));
+        check(picker != null && picker.options.stream().noneMatch(r -> r.preset.id.equals("qqac")),
+                "avoid alias duplicates using exact target");
+        var assistant = option(picker, "my_servant");
+        check(assistant.available() && assistant.activity == null, "the local Assistant is a tool, not an app alias");
+        for (int slot = 0; slot < 6; slot++) {
+            var replace = projected.offer(stored, rows.get(slot));
+            var changedSlots = projected.exchange(stored, replace, option(replace, "my_servant"));
+            var cold = OldQuickMenu.Slots.read(changedSlots.encoded());
+            var chosen = new OldQuickMenu<String>(Collections.emptyList()).rows(cold);
+            check(chosen.get(slot).preset.id.equals("my_servant") && chosen.get(slot).available(),
+                    "Assistant keeps its slot after cold return with no installed apps");
+            check(projected.offer(cold, chosen.get(slot)).options.stream()
+                    .noneMatch(row -> row.preset.id.equals("my_servant")), "do not offer the same tool twice");
+            check(projected.resolve(stored, chosen.get(slot)) == null, "discard a retired Assistant row");
+        }
+        var missingApp = projected.offer(stored, rows.get(3));
+        check(missingApp != null && missingApp.options.stream().noneMatch(r -> r.preset.id.equals("wallpaper")),
+                "edit an unavailable slot without duplicating the local library");
+        var offered = option(picker, "baidu");
+        var newer = projected.exchange(stored, picker, offered);
+        check(newer != null && newer != stored, "authorized exchange commits immutable state");
+        check(newer.encoded().split("\\n").length == 6 && stored.encoded().indexOf("baidu") < 0,
+                "original state is unmodified by offer/selection");
+        var restored = OldQuickMenu.Slots.read(newer.encoded());
+        check(projected.rows(restored).get(0).activity == BAIDU
+                && projected.rows(restored).get(1).preset.id.equals("schedule"),
+                "cold reopen retains exact changed slot without rotating others");
+        check(projected.exchange(restored, picker, offered) == null
+                && projected.exchange(stored, picker, rows.get(2)) == null,
+                "a stale picker or a value outside its offered pool cannot write");
+
+        var aliasChanged = app("10:com.baidu.searchbox/.Other", "com.baidu.searchbox", "other");
+        var changed = new OldQuickMenu<>(List.of(MUSIC, aliasChanged, QQ));
+        check(changed.exchange(stored, picker, offered) == null
+                && changed.rows(restored).get(0).activity == null,
+                "stale exact choices do not fall through to another installed component");
+        var hidden = new OldQuickMenu<String>(Collections.emptyList());
+        check(hidden.resolve(restored, projected.rows(restored).get(0)) == null,
+                "hidden or unavailable projection cannot reopen the prior app");
+        var ambiguous = new OldQuickMenu<>(List.of(MUSIC, BAIDU, aliasChanged, QQ));
+        check(ambiguous.rows(restored).get(0).activity == BAIDU
+                && ambiguous.offer(stored, rows.get(0)).options.stream()
+                        .noneMatch(r -> r.preset.id.equals("baidu")),
+                "explicit qualified pin survives unrelated component, default alias does not guess");
+        check(OldQuickMenu.Slots.read("bad").encoded().equals(stored.encoded()), "invalid structure safely resets");
+        System.out.println("OldQuickMenuProbe: defaults, exact exchange/cold return, stale/hidden/ambiguous passed");
+    }
+}

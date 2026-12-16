@@ -1,0 +1,60 @@
+"""M162 and M165 share immediate single-choice writes but own independent settings."""
+from pathlib import Path
+import hashlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+JAVA = ROOT / "app/src/main/java/com/android/launcher3"
+
+
+class LayoutChoicesTest(unittest.TestCase):
+    def test_original_labels_order_and_art(self):
+        res = ROOT / "archived/decoded/res"
+        strings = ET.parse(res / "values/strings.xml")
+        ordinary = ROOT / "app/src/main/res"
+        labels = ET.parse(ordinary / "values-zh-rCN/scroll_settings.xml")
+        arrays = ET.parse(res / "values/arrays.xml")
+        ids = [int(n.text) for n in arrays.findall("*[@name='s']/item")]
+        names = [n.text.split("/")[1] for n in arrays.findall("*[@name='r']/item")]
+        self.assertEqual(sorted(ids), [0, 1, 2, 3, 4, 7, 8])
+        keys = ("classic", "bounce", "fade", "wheel", "cube", "stack", "rotate")
+        rows = dict(zip(keys, [name for _, name in sorted(zip(ids, names))]))
+        rows.update(effect_title="a9r", effect_description="a9s", companion="a5d",
+                    companion_description="a5e", choose_effect="a5c")
+        for key, old in rows.items():
+            self.assertEqual(labels.findtext(f"string[@name='scroll_{key}']"),
+                             strings.findtext(f"string[@name='{old}']"))
+        art = (ROOT / "app/local-settings-art.gradle").read_text(encoding="utf-8")
+        for name, alias in (("hq", "scroll_effect_icon"), ("hr", "scroll_companion_icon")):
+            digest = hashlib.sha256((res / f"drawable/{name}.xml").read_bytes()).hexdigest()
+            self.assertIn(f"{name}: '{digest}'", art)
+            self.assertIn(f"{name}: '{alias}'", art)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_actual_layout_owners(self):
+        def nested(path):
+            source = (JAVA / (path + ".java")).read_text(encoding="utf-8")
+            return "static " + source[source.index("final class "):]
+
+        motion = (JAVA / "WorkspaceMotion.java").read_text(encoding="utf-8")
+        body = motion[motion.index("    enum Effect"):motion.index("    static final class Pose")]
+        probe = (ROOT / "tests/analysis/LayoutChoicesProbe.java.in").read_text(encoding="utf-8")
+        probe = probe.replace("$CONTROLLERS", "\n".join(nested(p) for p in
+                              ("LayoutPreference", "allapps/DrawerColumns",
+                               "allapps/DrawerLayoutSettings", "WorkspaceScrollSettings")))
+        probe = probe.replace("$EFFECT", body)
+        identifiers = sorted(set(re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", probe)))
+        resources = []
+        for kind in sorted({k for k, _ in identifiers}):
+            fields = [f"static final int {name} = {i};"
+                      for i, (k, name) in enumerate(identifiers, 1) if k == kind]
+            resources.append("static class " + kind + " {" + " ".join(fields) + "}")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "LayoutChoicesProbe.java"
+            path.write_text(probe.replace("$RESOURCES", "\n".join(resources)), encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)

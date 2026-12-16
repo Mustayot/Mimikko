@@ -1,0 +1,261 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
+import java.nio.file.DirectoryStream;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
+import java.util.UUID;
+
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
+import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
+import static java.nio.file.StandardOpenOption.CREATE_NEW;
+import static java.nio.file.StandardOpenOption.WRITE;
+
+/** Versioned, app-private M234 slots. Never writes to any imported document. */
+final class WallpaperSlotStore {
+    static final int MAX_IMAGE = 2 * 1024 * 1024;
+    private static final Object LOCK = new Object();
+    private final Path root, record;
+
+    interface MutationFence {
+        void check() throws IOException;
+    }
+
+    interface HomeEffect {
+        int apply(byte[] checkedJpeg) throws IOException;
+    }
+
+    static final class Stale extends IOException { }
+    static final class Interrupted extends IOException { }
+
+    static final class Offer {
+        final WallpaperSlots.Mode deck;
+        final int slot;
+        private final long generation;
+        private final String id;
+        private final boolean fromNext;
+        private boolean taken;
+        private Offer(WallpaperSlots state, WallpaperSlots.Mode deck, int slot, boolean fromNext) {
+            this.deck = deck;
+            this.slot = slot;
+            generation = state.generation;
+            id = state.get(deck, slot);
+            this.fromNext = fromNext;
+        }
+    }
+
+    static final class Applied {
+        final boolean cursorRecorded;
+        final WallpaperSlots state;
+        private Applied(boolean cursorRecorded, WallpaperSlots state) {
+            this.cursorRecorded = cursorRecorded;
+            this.state = state;
+        }
+    }
+
+    WallpaperSlotStore(Path noBackupFiles) {
+        root = noBackupFiles.resolve("wallpaper-slots");
+        record = root.resolve("slots");
+    }
+
+    WallpaperSlots load() throws IOException {
+        synchronized (LOCK) {
+            return loadLocked();
+        }
+    }
+
+    private WallpaperSlots loadLocked() throws IOException {
+        try {
+            if (!Files.readAttributes(root, BasicFileAttributes.class, NOFOLLOW_LINKS).isDirectory()) {
+                throw new IOException();
+            }
+            return WallpaperSlots.decode(read(record, WallpaperSlots.MAX_RECORD_BYTES));
+        } catch (NoSuchFileException empty) {
+            return WallpaperSlots.empty();
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid wallpaper slot record", invalid);
+        }
+    }
+
+    WallpaperSlots mode(long expected, WallpaperSlots.Mode mode, MutationFence fence) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots previous = current(expected);
+            return publish(previous, previous.mode(mode), fence);
+        }
+    }
+
+    WallpaperSlots save(long expected, WallpaperSlots.Mode deck, int slot, byte[] jpeg,
+            MutationFence fence) throws IOException {
+        checkJpeg(jpeg);
+        synchronized (LOCK) {
+            WallpaperSlots previous = current(expected);
+            String id = UUID.randomUUID().toString().replace("-", "");
+            WallpaperSlots changed = previous.replace(deck, slot, id);
+            fence.check();
+            directory();
+            Path asset = root.resolve(id + ".jpg");
+            boolean added = false;
+            try {
+                fence.check();
+                try (FileChannel output = FileChannel.open(asset, CREATE_NEW, WRITE, NOFOLLOW_LINKS)) {
+                    added = true;
+                    write(output, jpeg);
+                }
+                return publish(previous, changed, fence);
+            } catch (IOException | RuntimeException unavailable) {
+                if (added) removePrivate(asset);
+                throw unavailable;
+            }
+        }
+    }
+
+    WallpaperSlots clear(long expected, WallpaperSlots.Mode deck, int slot, MutationFence fence) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots previous = current(expected);
+            return publish(previous, previous.replace(deck, slot, null), fence);
+        }
+    }
+
+    Offer offer(long expected, WallpaperSlots.Mode deck, int slot) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots state = current(expected);
+            Offer offer = new Offer(state, deck, slot, false);
+            if (!readable(offer.id)) throw new IOException("Wallpaper image unavailable");
+            return offer;
+        }
+    }
+
+    Offer next(long expected, Instant now) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots state = current(expected);
+            int slot = state.next(now, this::readable);
+            if (slot == -1) throw new IOException("No wallpaper in the configured position");
+            return new Offer(state, state.mode, slot, true);
+        }
+    }
+
+    byte[] preview(Offer offer) throws IOException {
+        synchronized (LOCK) {
+            current(offer.generation);
+            return image(offer.id);
+        }
+    }
+
+    Applied apply(Offer offer, Instant now, MutationFence fence, HomeEffect ownedAndroid) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots state = current(offer.generation);
+            if (offer.taken || (offer.fromNext && state.next(now, this::readable) != offer.slot)) throw new Stale();
+            offer.taken = true;
+            byte[] jpeg = image(offer.id);
+            // An OS ID > 0 is its acceptance receipt; never guess success or retry.
+            fence.check();
+            if (ownedAndroid.apply(jpeg) <= 0) throw new IOException("Android did not confirm wallpaper");
+            if (offer.fromNext && offer.deck == WallpaperSlots.Mode.ROTATING) {
+                try {
+                    return new Applied(true, publish(state, state.rotated(offer.slot), fence));
+                } catch (IOException | RuntimeException notRecorded) {
+                    // Android already accepted the system effect. This is not rollback or permission to retry.
+                    return new Applied(false, state);
+                }
+            }
+            return new Applied(true, state);
+        }
+    }
+
+    private WallpaperSlots current(long expected) throws IOException {
+        WallpaperSlots state = loadLocked();
+        if (state.generation != expected) throw new Stale();
+        return state;
+    }
+
+    private WallpaperSlots publish(WallpaperSlots previous, WallpaperSlots changed, MutationFence fence)
+            throws IOException {
+        fence.check();
+        if (previous == changed) return previous;
+        directory();
+        Path pending = Files.createTempFile(root, "state-", ".pending");
+        try {
+            try (FileChannel output = FileChannel.open(pending, WRITE, NOFOLLOW_LINKS)) {
+                write(output, changed.encode());
+            }
+            fence.check();
+            Files.move(pending, record, ATOMIC_MOVE, REPLACE_EXISTING);
+        } finally {
+            removePrivate(pending);
+        }
+        prune(changed, fence);
+        return changed;
+    }
+
+    private void directory() throws IOException {
+        if (!Files.exists(root, NOFOLLOW_LINKS)) Files.createDirectory(root);
+        if (!Files.isDirectory(root, NOFOLLOW_LINKS)) throw new IOException();
+    }
+
+    private void prune(WallpaperSlots kept, MutationFence fence) {
+        try (DirectoryStream<Path> paths = Files.newDirectoryStream(root)) {
+            for (Path path : paths) {
+                String name = path.getFileName().toString();
+                if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) continue;
+                if (name.matches("state-[A-Za-z0-9_-]+\\.pending")
+                        || (name.matches("[a-f0-9]{32}\\.jpg") && !kept.references(name.substring(0, 32)))) {
+                    fence.check();
+                    removePrivate(path);
+                }
+            }
+        } catch (IOException | RuntimeException unavailable) {
+            // The record already committed. Leave deferred cleanup to another owned operation.
+        }
+    }
+
+    private boolean readable(String id) {
+        return WallpaperSlots.validId(id) && Files.isRegularFile(root.resolve(id + ".jpg"), NOFOLLOW_LINKS);
+    }
+
+    private byte[] image(String id) throws IOException {
+        if (!readable(id)) throw new IOException("Wallpaper image unavailable");
+        byte[] bytes = read(root.resolve(id + ".jpg"), MAX_IMAGE);
+        checkJpeg(bytes);
+        return bytes;
+    }
+
+    private static void checkJpeg(byte[] bytes) throws IOException {
+        if (bytes == null || bytes.length < 4 || bytes.length > MAX_IMAGE
+                || bytes[0] != (byte) 0xff || bytes[1] != (byte) 0xd8
+                || bytes[bytes.length - 2] != (byte) 0xff || bytes[bytes.length - 1] != (byte) 0xd9) {
+            throw new IOException("Unsupported wallpaper image");
+        }
+    }
+
+    private static byte[] read(Path file, int max) throws IOException {
+        BasicFileAttributes attrs = Files.readAttributes(file, BasicFileAttributes.class, NOFOLLOW_LINKS);
+        if (!attrs.isRegularFile() || attrs.size() > max) throw new IOException();
+        try (InputStream in = Files.newInputStream(file, NOFOLLOW_LINKS)) {
+            byte[] bytes = new byte[(int) attrs.size()];
+            new java.io.DataInputStream(in).readFully(bytes);
+            if (in.read() != -1) throw new IOException();
+            return bytes;
+        }
+    }
+
+    private static void write(FileChannel out, byte[] bytes) throws IOException {
+        ByteBuffer buf = ByteBuffer.wrap(bytes);
+        while (buf.hasRemaining()) if (out.write(buf) == 0) throw new IOException();
+        out.force(true);
+    }
+
+    private static void removePrivate(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException | SecurityException unavailable) {
+            // Only app-managed files are ever candidates for cleanup.
+        }
+    }
+}

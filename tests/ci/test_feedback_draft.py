@@ -1,0 +1,82 @@
+"""Source and synthetic receipt checks for the private M207/M211 subset."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from xml.etree import ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[2]
+MAIN = ROOT / "app/src/main"
+JAVA = MAIN / "java/com/android/launcher3"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+
+
+def method(text, signature):
+    start = text.index("    " + signature + " {")
+    return text[start:text.index("\n    }", start) + 6]
+
+
+class FeedbackDraftRoute(unittest.TestCase):
+    def test_private_entry_original_labels_and_no_submission_or_picture_storage(self):
+        manifest = ET.parse(MAIN / "AndroidManifest.xml")
+        entry = manifest.find(f".//activity[@{ANDROID}name='com.android.launcher3.FeedbackDraftActivity']")
+        self.assertEqual(entry.get(ANDROID + "exported"), "false")
+        self.assertIsNone(entry.find("intent-filter"))
+        resources = [ET.parse(MAIN / f"res/{locale}/local_feedback.xml") for locale in ("values", "values-zh-rCN")]
+        self.assertEqual([x.get("name") for x in resources[0].getroot()],
+                         [x.get("name") for x in resources[1].getroot()])
+        archive = ET.parse(ROOT / "archived/decoded/res/values/strings.xml")
+        for name, original in (("title", "si"), ("bug", "a88"), ("suggestion", "a89"),
+                               ("thought", "a8_"), ("content", "a8b"), ("attachments", "a8a")):
+            self.assertEqual(resources[1].findtext(f"string[@name='feedback_{name}']"),
+                             archive.findtext(f"string[@name='{original}']"))
+        self.assertEqual([len(r.findall("string-array[@name='feedback_modules']/item")) for r in resources], [18, 18])
+        source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        for unsupported in ("takePersistableUriPermission", "ACTION_SEND", "ACTION_CREATE_DOCUMENT",
+                            "openOutputStream", "Build.MODEL", "getAccount", "startService(",
+                            "getFilesDir(", "Log.", "ACTION_IMAGE_CAPTURE"):
+            self.assertNotIn(unsupported, source)
+        self.assertIn('Intent.ACTION_OPEN_DOCUMENT).setType("image/*")', source)
+        self.assertIn("Intent.EXTRA_LOCAL_ONLY, true", source)
+        self.assertIn("getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE)", source)
+        self.assertIn('openAssetFileDescriptor(uri, "r", signal)', source)
+        self.assertIn("PhotoActivity.decode(input)", source)
+        self.assertIn("FeedbackDraft.allowance(source, start, end,", source)
+        self.assertIn("FeedbackDraft.LIMIT - text.length()", source)
+        self.assertNotIn("Uri", method(source, "@Override protected void onSaveInstanceState(Bundle out)"))
+        self.assertIn("resumed = false;\n        stopRead();", method(source, "@Override protected void onPause()"))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_actual_selected_source_and_lifecycle_boundaries(self):
+        source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        photo = (JAVA / "PhotoSession.java").read_text(encoding="utf-8")
+        names = ("private boolean alive()",
+                 "@Override protected void onActivityResult(int request, int result, Intent data)",
+                 "private Uri selectedPhoto(Intent data)",
+                 "private void acceptPhoto(Uri uri, CancellationSignal signal, Bitmap image)",
+                 "private void stopRead()")
+        code = (ROOT / "tests/analysis/FeedbackPhotoOwnerProbe.java.in").read_text(encoding="utf-8")
+        code = code.replace("$ROUTES", "\n".join(method(source, n) for n in names))
+        code = code.replace("$SINGLE", method(photo, "static <S> S singleSource(S data, int count, S item)"))
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
+            path.write_text(code, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_attachment_grid_and_inspection(self):
+        activity = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        inspect = (JAVA / "FeedbackInspection.java").read_text(encoding="utf-8")
+        names = ("private void toggleManagement()", "private void displayPhotos()",
+                 "private boolean alive()", "private boolean canShow()", "private void show(AlertDialog owner)",
+                 "private void preview(Uri uri, Bitmap snapshot)", "private void confirmRemove(Uri uri, Bitmap snapshot)",
+                 "private void remove(Uri uri, Bitmap snapshot)", "private void backFromDraft()")
+        code = (ROOT / "tests/analysis/FeedbackInspectionProbe.java.in").read_text(encoding="utf-8")
+        code = code.replace("$GRID", "\n".join(method(activity, n) for n in names))
+        code = code.replace("$INSPECT", inspect[inspect.index("final class FeedbackInspection"):])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "FeedbackInspectionProbe.java"
+            path.write_text(code, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)

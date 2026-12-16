@@ -1,0 +1,83 @@
+package org.mimikko.launcher.planner;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class RosterEntryBindingProbe {
+    private static int assertions;
+
+    private static void require(boolean ok) {
+        if (!ok) throw new AssertionError("Planner binding " + (assertions + 1));
+        assertions++;
+    }
+
+    public static void main(String[] args) {
+        Owner app = new Owner();
+        List<Integer> requests = new ArrayList<>(), results = new ArrayList<>();
+        RosterTaskPicker.Result receiver = (request, result) -> {
+            requests.add(request);
+            results.add(result);
+        };
+        ZonedDateTime now = ZonedDateTime.now();
+        app.newTask(Roster.Template.CUSTOM, "", 2233, receiver);
+        ScheduleEditor first = app.scheduleEditor;
+        require(first != null && first.open && "".equals(first.draft.initialLabel)
+                && first.draft.date().equals(Roster.Template.CUSTOM.suggestion(now).toLocalDate()));
+        require(app.planner.writes == 0 && results.isEmpty());
+
+        first.dismiss();
+        require(app.scheduleEditor == null && results.equals(Arrays.asList(0)));
+        app.newTask(Roster.Template.values()[0], "Synthetic", 2233, receiver);
+        ScheduleEditor second = app.scheduleEditor;
+        first.saved = true;
+        first.deliverClose();
+        require(app.scheduleEditor == second && results.size() == 1);
+        second.saved = true;
+        second.dismiss();
+        second.deliverClose();
+        require(app.scheduleEditor == null && results.equals(Arrays.asList(0, -1))
+                && requests.equals(Arrays.asList(2233, 2233)));
+
+        app.planner.unavailable = true;
+        app.newTask(Roster.Template.CUSTOM, "", 2233, receiver);
+        require(app.scheduleEditor == null && results.equals(Arrays.asList(0, -1, 0)));
+        System.out.println("Roster Planner binding: " + assertions + " host checks passed");
+    }
+
+    static final class Owner extends Activity {
+        private static final int[] TYPES = {1, 2, 3, 4};
+        static final int RESULT_OK = -1, RESULT_CANCELED = 0;
+        final Planner planner = new Planner();
+        ScheduleEditor scheduleEditor;
+$OWNER
+    }
+}
+
+final class ScheduleEditor {
+    interface Commit { void write(ScheduleDraft.Submit selected, AlarmTone tone, String uri); }
+    final ScheduleDraft draft;
+    boolean open, saved;
+    Consumer<ScheduleEditor> dismissed;
+    ScheduleEditor(RosterEntryBindingProbe.Owner owner, int label, ScheduleDraft draft,
+            AlarmTone tone, Commit commit) { this.draft = draft; }
+    void open() { open = true; }
+    void setOnDismissListener(Consumer<ScheduleEditor> owner) { dismissed = owner; }
+    boolean saveConfirmed() { return saved; }
+    void dismiss() { open = false; deliverClose(); }
+    void deliverClose() { dismissed.accept(this); }
+}
+final class Planner {
+    int writes;
+    boolean unavailable;
+    AlarmTone tone(Reminder current) {
+        if (unavailable) throw new IllegalStateException();
+        return AlarmTone.restore(-1, null, "org.fixture");
+    }
+    void saveWithTone(Reminder current, Reminder.Kind kind, Roster.Template type, String label,
+            long time, int weekdays, AlarmTone tone, String grant) { writes++; }
+}

@@ -1,0 +1,118 @@
+# M217 New task and M219 calendar return
+
+**PROVISIONAL**, [#14](https://github.com/Mustayot/Mimikko/issues/14)
+and [#33](https://github.com/Mustayot/Mimikko/issues/33). These are
+connected **Duty roster** routes, not a new Planner or a new alarm path.
+
+## Source and scope
+
+- [M217 ScheduleAllTasksActivity](../../reference/source/com/mimikko/schedule/activity/ScheduleAllTasksActivity.java)
+  wires the visible Add control in [layout bd](../../archived/decoded/res/layout/bd.xml)
+  to `/schedule/newtask`. [M220 ScheduleNewTaskActivity](../../reference/source/com/mimikko/schedule/activity/ScheduleNewTaskActivity.java)
+  and [layout bf](../../archived/decoded/res/layout/bf.xml) use the first
+  twelve `ScheduleType` entries in three columns. A tile constructs the
+  default with `ScheduleUtils.produceSchedule` and opens `/schedule/edit`
+  with `initSchedule=true` and request **2233**. Only that request with
+  `RESULT_OK=-1` finishes M220; an editor cancellation is not a Save.
+- [M219 ScheduleActivity](../../reference/source/com/mimikko/schedule/activity/ScheduleActivity.java)
+  and [layout bc](../../archived/decoded/res/layout/bc.xml) put the day,
+  year/month and weekday in the date hot area. Its click jumps to Today
+  only if a different day is selected. The separate header control
+  (`yx` in [strings.xml](../../archived/decoded/res/values/strings.xml),
+  返回列表) closes the calendar. `bkr.oB` pads single digits; the Chinese
+  header is `yyyy,MM月` with the source weekday names. The
+  [day fragment](../../reference/source/def/ScheduleFragment.java)
+  enables the adapter mode that suppresses editing, disables swipe and
+  hides the switch.
+- Layout bc declares the Calendar floating Add **GONE**. The
+  [tracked Smali](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/ScheduleActivity.smali)
+  assigns, wires and tints it but does not show it. Its listener would
+  open the generic M220 route without a selected-date argument. This
+  does not justify exposing it or guessing a visibility rule. Keep
+  visible M217 Add and confirm Calendar Add visibility in a paired run.
+
+## Candidate
+
+**Duty roster → New task → template → editor**. The same secure picker
+sits under the editor, with its original choices and custom-title
+default. Form Back or Cancel, failed editor opening and storage errors
+do not become positive results. Only the current editor's acknowledged
+Save closes the picker and requests a roster refresh; obsolete,
+wrong-code, duplicate and retired results are ignored. Existing journal
+observation still updates real data independently of the return.
+Configuration teardown retires the in-process picker rather than
+replaying an interrupted edit. A pending confirmed write still belongs
+to the existing Planner, not to the picker.
+
+**Duty roster → Calendar**. The header uses the date hot region and an
+explicit **Back to task list** control. Browsing week strips alone does
+not change the selected day. Selection and the read-only projection
+remain linked across day taps, swipes and refreshes. No Add or edit
+controls were exposed, no date extras were added, and recurrence, alarm
+and permission boundaries remain with their current owners. The
+candidate still uses secure dialogs and not the original Activity stack
+or a confirmed skin match.
+
+## Task list and template surface
+
+[Verified, L3 static] [M217 bd](../../archived/decoded/res/layout/bd.xml)
+keeps the visible Add button separate from the scrolling list: bottom 33 dp,
+end ft (20 dp), f0 plus glyph and 100 dp bottom clearance. In M220,
+[the adapter](../../reference/source/com/mimikko/schedule/adapters/ScheduleNewTaskListAdapter.java)
+pairs each [ScheduleType](../../reference/source/com/mimikko/mimikkoui/schedule_library/enums/ScheduleType.java)
+with its icon and label. [The decoration](../../reference/source/com/mimikko/schedule/b.java)
+divides the width left by three 107 dp cards into four gutters.
+[gr](../../archived/decoded/res/layout/gr.xml) uses a 127 dp card, pu white
+10 dp corners, 53 dp image with a 20 dp top inset and 18 dp gap to the
+16 sp caption. [bf](../../archived/decoded/res/layout/bf.xml) uses c_ pink
+before any custom skin.
+
+[Provisional] Services or a Home schedule shortcut → **Duty roster** →
+**+** or **Calendar**. [M217](../../app/src/main/res/layout/roster_home.xml)
+keeps both controls in the same host while rows refresh. A covered, detached
+or paused owner cannot start another picker. Closing an editor without saving
+still returns to its template, not to a new picker. Leaving the picker requests
+focus on Add. The calendar itself keeps its hidden-Add rule. The journal,
+notification controls, recurrence and alarms are unchanged.
+
+[Template cards](../../app/src/main/java/org/mimikko/launcher/planner/RosterTemplates.java)
+use the available window width and a minimum 4 dp gutter on narrow screens.
+The 127 dp height is a minimum; labels can wrap. The local Classic profile
+binds all twelve archived marks and f0 through the existing digest-checked
+[private staging](../../app/local-classic.gradle), not copied source assets.
+Ordinary builds use labeled cards without template artwork and a plain plus.
+A 56 dp platform action, secure full-window dialog, advisory text, adaptive
+spacing and cancel action are maintained adaptations, not pixel or runtime
+claims. Full custom skin and Activity stack parity remain unverified.
+
+[Verified, host] [Surface tests](../../tests/ci/test_roster_surface.py)
+failed on the parent without the fixed actions and private art. They check
+the sibling controls and join declaration order through L3 resource IDs to
+the twelve vector digests and Chinese labels. [Owner checks](../../tests/ci/test_roster_task_return.py)
+exercise the dispatch methods, picker, layout arithmetic and template
+callbacks with UI doubles, including cancellation, refusal of stale controls,
+and dismissal while pending. Scoped AAPT2 and API 35 checks cover source
+and resources, not Android rendering. No current first-run replay exercises
+this route. On device, scroll past the first rows, activate both commands,
+check the last switch and permissions remain reachable, test large text,
+TalkBack, rotation and both layout directions, then compare all twelve
+cards and returns against a paired 2.7.6 run.
+
+## Verification and replay
+
+The focused [M220 result suite](../../tests/ci/test_roster_task_return.py)
+and [M221 form probe](../../tests/ci/test_schedule_form.py) use synthetic
+inputs only. The editor probe separates positive committed Save from
+dismissal, stale and unconfirmed outcomes. The scoped runs also passed existing roster gestures/confirmation,
+alarm generation and tone-store checks, Java source against API 35,
+and AAPT2 resource compilation for the two locale tables. These are
+host and compile checks only. No APK, device or official runtime was
+exercised.
+
+On an isolated Android target with synthetic tasks: cancel a template
+edit and confirm focus returns to its tile; save once and check list
+and cold reopen; return from nested date/time and audio pickers; open
+Calendar, browse a separate week, tap another day, tap the date header
+and explicit list return. Check original visibility, visual state,
+rotation, focus and off-screen Save separately from alarm delivery.
+Device and paired L1: **NOT_RUN**.

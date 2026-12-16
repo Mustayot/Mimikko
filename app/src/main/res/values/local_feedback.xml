@@ -1,0 +1,54 @@
+<resources>
+    <string name="feedback_title">Feedback</string>
+    <string name="feedback_local_only">Back keeps a local text draft. Nothing is submitted. Avoid adding contact details or account information.</string>
+    <string name="feedback_kind">Feedback type</string>
+    <string name="feedback_bug">Report a bug</string>
+    <string name="feedback_suggestion">Make a suggestion</string>
+    <string name="feedback_thought">Share thoughts</string>
+    <string name="feedback_content">Feedback content</string>
+    <string name="feedback_hint">Describe what you saw, or what you’d like to change</string>
+    <string name="feedback_counter">%1$d remaining</string>
+    <string name="feedback_attachments">Add attachments</string>
+    <string name="feedback_temporary">Photo previews stay in memory for this screen only. They aren’t saved, uploaded, or restored.</string>
+    <string name="feedback_add">Add photo</string>
+    <string name="feedback_add_count">Add photo (%1$d/%2$d)</string>
+    <string name="feedback_photo">Preview photo %1$d</string>
+    <string name="feedback_manage">Manage photos</string>
+    <string name="feedback_done">Done</string>
+    <string name="feedback_remove_number">Remove photo %1$d</string>
+    <string name="feedback_inspect">Pinch or double-tap to zoom. Fling at the original scale or tap outside the photo to close.</string>
+    <string name="feedback_preview">Photo preview</string>
+    <string name="feedback_remove">Remove photo</string>
+    <string name="feedback_remove_confirm">Remove this photo from the draft preview?</string>
+    <string name="feedback_module">Choose module</string>
+    <string name="feedback_module_chosen">Module: %1$s</string>
+    <string name="feedback_keep">Keep local draft and return</string>
+    <string name="feedback_discard">Discard draft</string>
+    <string name="feedback_discard_confirm">Delete this saved draft and clear the photo previews?</string>
+    <string name="feedback_pick_unavailable">No local photo picker is available.</string>
+    <string name="feedback_pick_failed">Could not open that photo. Select a readable image.</string>
+    <string name="feedback_stale">The saved draft changed. Reopen Feedback to see the current version.</string>
+    <string name="feedback_save_failed">Could not save the draft. Try again.</string>
+    <string name="feedback_save_uncertain">Could not verify draft storage. Reopen Feedback to check what was saved.</string>
+    <string name="feedback_leave">Return to Mine</string>
+    <string-array name="feedback_modules">
+        <item>Assistant</item>
+        <item>Launcher</item>
+        <item>User center</item>
+        <item>Duty roster</item>
+        <item>Check-in</item>
+        <item>Wallpaper</item>
+        <item>Weather widget</item>
+        <item>Mimikko store</item>
+        <item>Payment</item>
+        <item>Sharing</item>
+        <item>Anime</item>
+        <item>News</item>
+        <item>Daily recommendation</item>
+        <item>Assistant translation widget</item>
+        <item>Notebook</item>
+        <item>Help</item>
+        <item>Feedback</item>
+        <item>Mission rewards</item>
+    </string-array>
+</resources>

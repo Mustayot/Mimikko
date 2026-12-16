@@ -1,11 +1,14 @@
 package com.android.launcher3;
 
-import android.app.AlertDialog;
+import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Button;
 import android.widget.Switch;
+import android.widget.TextView;
 
 /** M165's two independent preferences. Opening or canceling the chooser never writes. */
 final class WorkspaceScrollSettings {
@@ -31,38 +34,63 @@ final class WorkspaceScrollSettings {
                 prefs.getBoolean(COMPANION, false));
     }
 
-    static void bind(Context context, LinearLayout body) {
-        Button effect = new Button(context);
-        updateEffectLabel(context, effect, read(context));
-        effect.setOnClickListener(v -> choose(context, effect));
-        body.addView(effect);
+    static void bind(Activity owner, LinearLayout body) {
+        View effect = row(owner, body, R.string.scroll_effect_title,
+                R.string.scroll_effect_description, R.drawable.scroll_effect_icon);
+        TextView value = effect.findViewById(R.id.scroll_value);
+        value.setVisibility(View.VISIBLE);
+        effect.findViewById(R.id.scroll_next).setVisibility(View.VISIBLE);
+        String[] choices = new String[LABELS.length];
+        for (int i = 0; i < LABELS.length; i++) choices[i] = owner.getString(LABELS[i]);
+        LayoutPreference.bindChoice(owner, effect, R.string.scroll_choose_effect, choices,
+                () -> read(owner).effect.ordinal(),
+                index -> Utilities.getPrefs(owner).edit()
+                        .putInt(EFFECT, WorkspaceMotion.Effect.values()[index].id).apply(),
+                () -> {
+                    value.setText(choices[read(owner).effect.ordinal()]);
+                    LayoutPreference.describe(effect, owner.getString(R.string.scroll_effect_title),
+                            owner.getString(R.string.scroll_effect_description), value.getText());
+                });
 
-        Switch companion = new Switch(context);
-        companion.setText(R.string.scroll_companion);
-        companion.setChecked(read(context).companion);
-        companion.setOnCheckedChangeListener((view, enabled) -> Utilities.getPrefs(context).edit()
-                .putBoolean(COMPANION, enabled).apply());
-        body.addView(companion);
+        View companion = row(owner, body, R.string.scroll_companion,
+                R.string.scroll_companion_description, R.drawable.scroll_companion_icon);
+        Switch mark = companion.findViewById(R.id.scroll_switch);
+        mark.setVisibility(View.VISIBLE);
+        mark.setChecked(read(owner).companion);
+        LayoutPreference.describe(companion, owner.getString(R.string.scroll_companion),
+                owner.getString(R.string.scroll_companion_description));
+        companion.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.setClassName(Switch.class.getName());
+                info.setCheckable(true);
+                info.setChecked(mark.isChecked());
+            }
+        });
+        // L3 axk toggles the row. The trailing widget is a read-only reflection, not a second writer.
+        companion.setOnClickListener(view -> {
+            if (owner.isFinishing() || owner.isDestroyed() || !view.isAttachedToWindow()
+                    || !view.isShown() || !view.hasWindowFocus()) return;
+            boolean requested = !mark.isChecked();
+            if (read(owner).companion != requested) {
+                Utilities.getPrefs(owner).edit().putBoolean(COMPANION, requested).apply();
+            }
+            mark.setChecked(requested);
+        });
     }
 
-    private static void updateEffectLabel(Context context, Button row, WorkspaceScrollSettings current) {
-        row.setText(context.getString(R.string.scroll_effect_summary,
-                context.getString(LABELS[current.effect.ordinal()])));
-    }
-
-    private static void choose(Context context, Button row) {
-        int selected = read(context).effect.ordinal();
-        String[] labels = new String[LABELS.length];
-        for (int i = 0; i < labels.length; i++) labels[i] = context.getString(LABELS[i]);
-        new AlertDialog.Builder(context)
-                .setTitle(R.string.scroll_choose_effect)
-                .setSingleChoiceItems(labels, selected, (dialog, index) -> {
-                    if (index < 0 || index >= LABELS.length || index == selected) return;
-                    Utilities.getPrefs(context).edit()
-                            .putInt(EFFECT, WorkspaceMotion.Effect.values()[index].id).apply();
-                    updateEffectLabel(context, row, read(context));
-                    dialog.dismiss();
-                })
-                .setNegativeButton(android.R.string.cancel, null).show();
+    private static View row(Activity owner, LinearLayout body, int title, int description, int art) {
+        View row = owner.getLayoutInflater().inflate(R.layout.scroll_setting_row, body, false);
+        TextView label = row.findViewById(R.id.scroll_label);
+        TextView detail = row.findViewById(R.id.scroll_description);
+        label.setText(title);
+        detail.setText(description);
+        if (owner.getResources().getBoolean(R.bool.launcher_settings_original_art)) {
+            ImageView icon = row.findViewById(R.id.scroll_icon);
+            icon.setImageResource(art);
+            icon.setVisibility(View.VISIBLE);
+        }
+        body.addView(row);
+        return row;
     }
 }

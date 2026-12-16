@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
@@ -37,6 +38,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     private GuidePresenter.Career role;
     private LauncherInfo.Birthday selectedDay;
     private AlertDialog prompt;
+    private BirthdayWheel pendingDay;
     private boolean saving;
 
     public static void attach(LinearLayout controls, AlertDialog owner, Executor worker) {
@@ -47,16 +49,76 @@ public final class LauncherInfoEditor extends AlertDialog {
         button.setText(R.string.launcher_info);
         button.setOnClickListener(v -> {
             // Re-read on every open. The owner may stay up through multiple edits.
-            LauncherInfo snapshot = LauncherInfo.read(preferences, Year.now().getValue());
-            if (snapshot == null) {
+            AlertDialog editor = open(context, worker);
+            if (editor == null) {
                 Toast.makeText(context, R.string.launcher_info_stale, Toast.LENGTH_LONG).show();
                 return;
             }
-            LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
             owner.setOnDismissListener(d -> editor.dismiss());
-            editor.open();
         });
         controls.addView(button);
+    }
+
+    /** Caller owns dismissal. Missing or invalid profiles are not created by opening the editor. */
+    public static AlertDialog open(Context context, Executor worker) {
+        return open(context, worker, null);
+    }
+
+    /** Reopen only an uncommitted, still-current draft supplied by the owning Activity. */
+    public static LauncherInfoEditor open(Context context, Executor worker, Bundle saved) {
+        SharedPreferences preferences = context.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE);
+        int year = Year.now().getValue();
+        LauncherInfo snapshot = LauncherInfo.read(preferences, year);
+        if (snapshot == null) return null;
+        LauncherInfo.Draft draft = saved == null ? null : snapshot.restoreDraft(saved.getString("revision"),
+                saved.getString("name"), saved.getInt("career", -1), saved.getLong("day", Long.MIN_VALUE), year);
+        if (saved != null && draft == null) return null;
+        LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
+        if (draft != null) {
+            editor.name.setText(draft.name);
+            editor.name.setSelection(editor.name.length());
+            editor.role = draft.career;
+            editor.selectedDay = editor.selectedDay.confirm(draft.date,
+                    context.getResources().getConfiguration().getLocales().get(0));
+            editor.render();
+        }
+        editor.open();
+        if (draft != null) editor.restoreChoice(saved, year);
+        return editor;
+    }
+
+    public Bundle saveDraft() {
+        String revision = initial.revision();
+        if (saving || !isShowing() || name.length() > LauncherInfo.MAX_DRAFT_NAME
+                || revision.length() > LauncherInfo.MAX_DRAFT_NAME + 32) return null;
+        Bundle draft = new Bundle();
+        draft.putString("revision", revision);
+        draft.putString("name", name.getText().toString());
+        draft.putInt("career", role.ordinal());
+        draft.putLong("day", selectedDay.date.toEpochDay());
+        // A child selection is not an edit until the user confirms it.
+        if (prompt != null && prompt.isShowing()) {
+            if (pendingDay != null) {
+                draft.putLong("pending_day", pendingDay.date().toEpochDay());
+            } else if (prompt.getListView() != null) {
+                draft.putInt("pending_career", prompt.getListView().getCheckedItemPosition());
+            }
+        }
+        return draft;
+    }
+
+    private void restoreChoice(Bundle saved, int year) {
+        if (saved.containsKey("pending_day") == saved.containsKey("pending_career")) return;
+        if (saved.containsKey("pending_day")) {
+            long day = saved.getLong("pending_day", Long.MIN_VALUE);
+            if (day >= LocalDate.of(1900, 1, 1).toEpochDay()
+                    && day <= LocalDate.of(year, 12, 31).toEpochDay()) {
+                chooseDay(LocalDate.ofEpochDay(day));
+            }
+        } else {
+            int index = saved.getInt("pending_career", -1);
+            if (index >= 0 && index < GuidePresenter.Career.values().length) chooseRole(index);
+        }
     }
 
     private LauncherInfoEditor(Context context, SharedPreferences preferences, Executor worker,
@@ -107,9 +169,14 @@ public final class LauncherInfoEditor extends AlertDialog {
                 (dialog, which) -> { });
         setButton(BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
                 (dialog, which) -> { });
-        setOnDismissListener(d -> {
-            if (prompt != null) prompt.dismiss();
-        });
+    }
+
+    @Override protected void onStop() {
+        // The parent may install its own dismissal listener on the P9 route.
+        if (prompt != null) prompt.dismiss();
+        prompt = null;
+        pendingDay = null;
+        super.onStop();
     }
 
     private void open() {
@@ -133,6 +200,7 @@ public final class LauncherInfoEditor extends AlertDialog {
             dismiss();
             return;
         }
+        pendingDay = null;
         prompt = new Builder(getContext()).setMessage(R.string.launcher_info_dirty)
                 .setPositiveButton(R.string.launcher_info_save, (dialog, which) -> save())
                 .setNegativeButton(R.string.launcher_info_discard, (dialog, which) -> dismiss())
@@ -151,8 +219,13 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseRole() {
+        chooseRole(role.ordinal());
+    }
+
+    private void chooseRole(int checked) {
+        pendingDay = null;
         prompt = new Builder(getContext()).setTitle(R.string.guide_identity)
-                .setSingleChoiceItems(roles(), role.ordinal(), null)
+                .setSingleChoiceItems(roles(), checked, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
@@ -162,7 +235,12 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseDay() {
-        BirthdayWheel draft = new BirthdayWheel(selectedDay.date, Year.now().getValue());
+        chooseDay(selectedDay.date);
+    }
+
+    private void chooseDay(LocalDate day) {
+        BirthdayWheel draft = new BirthdayWheel(day, Year.now().getValue());
+        pendingDay = draft;
         BirthdayPicker picker = new BirthdayPicker(getContext(), draft, () -> nativeEditor(draft));
         prompt = new Builder(getContext()).setTitle(R.string.guide_date)
                 .setView(picker)

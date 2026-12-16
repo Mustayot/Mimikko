@@ -239,4 +239,6 @@
     <string name="guide_enter">开启全新世界</string>
     <string name="guide_interrupted">助手准备未完成。你可以重试或离线使用桌面。</string>
     <string name="guide_retry">重试</string>
+    <string name="photo_review_title">预览照片</string>
+    <string name="photo_review_use">使用这张照片</string>
 </resources>

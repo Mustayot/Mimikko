@@ -1,0 +1,124 @@
+/** Executes production key methods with minimal framework doubles; not an Android input test. */
+public final class DrawerKeyProbe {
+    record KeyEvent(int getKeyCode, int getUnicodeChar, boolean isLongPress) {
+        static final int KEYCODE_MENU = 82, ACTION_DOWN = 0;
+        int getAction() { return ACTION_DOWN; }
+    }
+
+    static final class TextKeyListener {
+        static TextKeyListener getInstance() { return new TextKeyListener(); }
+        boolean onKeyDown(Object target, StringBuilder text, int code, KeyEvent event) {
+            text.appendCodePoint(event.getUnicodeChar());
+            return true;
+        }
+    }
+
+    static final class DrawerBatchAdd {
+        boolean selecting;
+        boolean active() { return selecting; }
+    }
+
+    static final class Context {
+        static final String INPUT_METHOD_SERVICE = "ime";
+    }
+
+    static final class InputMethodManager {
+        boolean isFullscreenMode() { return false; }
+    }
+
+    static class Activity {
+        boolean onKeyDown(int keyCode, KeyEvent event) { return false; }
+        Object getSystemService(String name) { return new InputMethodManager(); }
+    }
+
+    static final class Launcher extends Activity {
+        DrawerBatchAdd batch;
+        final Object mWorkspace = new Object();
+        final StringBuilder mDefaultKeySsb = new StringBuilder();
+        int fallbackSearches;
+
+        DrawerBatchAdd drawerBatchAdd() { return batch; }
+        boolean onSearchRequested() { fallbackSearches++; return true; }
+
+$LAUNCHER_KEYS
+    }
+
+    static class DrawerHost {
+        public void preDispatchKeyEvent(KeyEvent event) { }
+    }
+
+    static final class Drawer extends DrawerHost {
+        final StringBuilder mSearchQueryBuilder = new StringBuilder();
+        final Field mSearchInput = new Field();
+        final Field folderName = new Field();
+        final Search mSearchBarController = new Search();
+
+        static final class Field {
+            boolean enabled = true, focused;
+            final StringBuilder text = new StringBuilder();
+            boolean isEnabled() { return enabled; }
+            boolean handle(KeyEvent event) {
+                if (!enabled || !focused || event.getUnicodeChar() <= 0) return false;
+                text.appendCodePoint(event.getUnicodeChar());
+                return true;
+            }
+        }
+
+        final class Search {
+            boolean isSearchFieldFocused() { return mSearchInput.focused; }
+            void focusSearchField() { mSearchInput.focused = true; }
+        }
+
+        boolean deliver(Launcher launcher, KeyEvent event) {
+            // Device dispatch offers the event to the focused child before Activity fallback.
+            preDispatchKeyEvent(event);
+            return mSearchInput.handle(event) || folderName.handle(event)
+                    || launcher.onKeyDown(event.getKeyCode(), event);
+        }
+
+$DRAWER_KEYS
+    }
+
+    static int checks;
+    static void check(boolean pass, String why) {
+        if (!pass) throw new AssertionError(why);
+        checks++;
+    }
+
+    public static void main(String[] args) {
+        KeyEvent letter = new KeyEvent(29, 'a', false);
+        KeyEvent arrow = new KeyEvent(22, 0, false);
+        KeyEvent back = new KeyEvent(4, 0, false);
+
+        // Neither a focused Cancel button nor a focused app cell consumes printable letters.
+        for (String focus : new String[]{"Cancel", "app row"}) {
+            Launcher home = new Launcher();
+            Drawer drawer = new Drawer();
+            home.batch = new DrawerBatchAdd();
+            home.batch.selecting = true;
+            drawer.mSearchInput.enabled = false;
+            check(!drawer.deliver(home, letter), focus + ": leave the unhandled letter unclaimed");
+            check(home.fallbackSearches == 0 && home.mDefaultKeySsb.length() == 0
+                    && !drawer.mSearchInput.focused, focus + ": no search or hidden input mutation");
+            check(!drawer.deliver(home, arrow), focus + ": do not swallow focus navigation");
+            check(!drawer.deliver(home, back), focus + ": leave Back to standard dispatch");
+
+            drawer.folderName.focused = true;
+            check(drawer.deliver(home, letter) && "a".contentEquals(drawer.folderName.text)
+                    && home.fallbackSearches == 0, "focused name editor gets the original letter");
+
+            home.batch.selecting = false;
+            drawer.folderName.focused = false;
+            drawer.mSearchInput.enabled = true;
+            check(drawer.deliver(home, letter) && "a".contentEquals(drawer.mSearchInput.text)
+                    && home.fallbackSearches == 0, "ordinary drawer types to search after exit");
+            check(home.onKeyDown(29, letter) && home.fallbackSearches == 1
+                    && "a".contentEquals(home.mDefaultKeySsb), "Launcher fallback resumes after exit");
+        }
+
+        Launcher earlyHome = new Launcher();
+        check(earlyHome.onKeyDown(29, letter) && earlyHome.fallbackSearches == 1,
+                "normal fallback also works with no drawer coordinator yet");
+        System.out.println("DrawerKeyProbe: " + checks + " controls passed");
+    }
+}

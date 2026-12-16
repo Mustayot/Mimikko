@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_old_menu_exchange">替换</string>
+    <string name="desktop_old_menu_exchange_slot">替换第 %1$d 个快捷方式</string>
+    <string name="desktop_old_menu_exchange_title">替换%1$s</string>
+    <string name="desktop_old_menu_no_choices">没有其他可用的快捷方式。</string>
+    <string name="desktop_old_menu_unavailable">此快捷方式不可用。</string>
+    <string name="desktop_old_menu_empty_slot">不可用的快捷方式</string>
+    <string name="desktop_old_menu_system">系统设置</string>
+    <string name="desktop_old_menu_wallpaper">壁纸库</string>
+</resources>

@@ -11,6 +11,26 @@
 | `Ldef/bae;->lT(I)Ldef/azt;` and `Ldef/azt;->bv(Landroid/view/View;)V` | Dispatch by effect ID. Renderer resets alpha, translation, rotation, scale and pivots during effect changes | WorkspacePageEffects captures the launcher-owned starting pose and restores it at an offscreen edge, settle, detached page, layout/overview transition or choice change. Before the existing All Apps/overlay controller writes translation or alpha, hand it back the unchanged pose; no scroll effect runs until launcher-owned translation and alpha settle. Preserve unrelated alpha, camera and geometry rather than hard-resetting another animation. API 28+ also restores an implicit pivot; API 27 restores its saved coordinates using public setters |
 | `Lcom/android/launcher3/PagedView;->a(IIIZLandroid/animation/TimeInterpolator;)V`, `MimikkoWorkspace;->lZ()Z`, `ma()V`, `ams()V`, `PagedView$a;->getInterpolation(F)F` | Apply the selected easing and cap, `min(requested, GM)`, only when the effect has nonzero tension and no explicit interpolator. The quintic curve is used with zero tension | Bounce, Wheel and Rotate use their own curve and cap for eligible ordinary snaps. Stack declares 270 ms but its zero tension does not reach this cap. Keep immediate snaps, custom interpolators, overview and other exclusions stock. The independent Fast page override still applies when explicitly enabled |
 
+## Settings return and independent switches
+
+[verified, L3 static] [ScrollSettingFragment](../../reference/source/def/ScrollSettingFragment.java)
+and [axk](../../archived/decoded/smali_classes3/def/axk.smali) pair array r with s before
+ordering by numeric key. The first row shows title, summary and current value; selecting
+the same effect leaves the dialog open. The second is a whole-row toggle, not another
+effect selector. [PreferenceItem](../../reference/source/def/PreferenceItem.java) and
+[TwoStatePreferenceItem](../../reference/source/def/TwoStatePreferenceItem.java) put
+the control after the text. The original 20 dp hq/hr vectors sit in the kg slot.
+[DrawerSettingFragment](../../reference/source/def/DrawerSettingFragment.java)
+also retains the current choice, but indexes the 3/4/5 column list separately.
+
+[provisional] Local settings art stages hq/hr only through the existing checked debug
+overlay. The ordinary build has no blank icon gutter. The system switch mirrors the
+row state, does not restore view state and is not a second preference writer.
+M162 and M165 dismiss a stale picker without overwriting newer preferences. The
+[host checks](../../tests/ci/test_layout_choices.py) exercise real callbacks with
+disposable UI and preference doubles. Android dialog focus, switch gestures, skin,
+TalkBack, rotation, actual Home return and paired official 2.7.6 are NOT_RUN.
+
 ## Recoverable effect math
 
 | ID, label | L3 method owner for `a(FLandroid/view/View;)V` | Effect |

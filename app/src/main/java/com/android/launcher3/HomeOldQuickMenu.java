@@ -1,0 +1,190 @@
+package com.android.launcher3;
+
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.Drawable;
+import android.os.Process;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.BaseAdapter;
+import android.widget.TextView;
+
+import com.android.launcher3.OldQuickMenu.Activity;
+import com.android.launcher3.OldQuickMenu.Picker;
+import com.android.launcher3.OldQuickMenu.Row;
+import com.android.launcher3.OldQuickMenu.Slots;
+
+import org.mimikko.launcher.planner.PlannerActivity;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+/** Renders only declared Old slots and resolves them against this Home's visible catalog. */
+final class HomeOldQuickMenu {
+    private static final String KEY = "home.quick-menu.slots.v1";
+    private final Launcher home;
+    private final SharedPreferences prefs;
+    private final Supplier<List<AppInfo>> visible;
+    private final Function<AppInfo, String> exactKey;
+    private final Predicate<AppInfo> launchable;
+    private final BooleanSupplier systemSettings;
+    private final BiPredicate<View, BooleanSupplier> openAssistant;
+    private final BiPredicate<View, BooleanSupplier> openWallpaper;
+
+    HomeOldQuickMenu(Launcher home, Supplier<List<AppInfo>> visible, Function<AppInfo, String> exactKey,
+            Predicate<AppInfo> launchable, BooleanSupplier systemSettings,
+            BiPredicate<View, BooleanSupplier> openAssistant,
+            BiPredicate<View, BooleanSupplier> openWallpaper) {
+        this.home = home;
+        prefs = Utilities.getPrefs(home);
+        this.visible = visible;
+        this.exactKey = exactKey;
+        this.launchable = launchable;
+        this.systemSettings = systemSettings;
+        this.openAssistant = openAssistant;
+        this.openWallpaper = openWallpaper;
+    }
+
+    List<Row<AppInfo>> rows() {
+        return projection().rows(state());
+    }
+
+    Picker<AppInfo> offer(Row<AppInfo> expected) {
+        return projection().offer(state(), expected);
+    }
+
+    boolean exchange(Picker<AppInfo> picker, Row<AppInfo> option) {
+        if (option.activity != null && !launchable.test(option.activity.value)) return false;
+        Slots changed = projection().exchange(state(), picker, option);
+        if (changed == null) return false;
+        prefs.edit().putString(KEY, changed.encoded()).apply();
+        return true;
+    }
+
+    boolean launch(View source, Row<AppInfo> expected) {
+        Row<AppInfo> row = projection().resolve(state(), expected);
+        if (row == null || !row.available()) return false;
+        if (row.activity != null) {
+            AppInfo app = row.activity.value;
+            return launchable.test(app) && home.startActivitySafely(source, new Intent(app.intent), app);
+        }
+        try {
+            switch (row.preset.destination) {
+                case WALLPAPER:
+                    return openWallpaper.test(source,
+                            () -> projection().resolve(state(), expected) != null);
+                case ROSTER:
+                    PlannerActivity.openRoster(home);
+                    return true;
+                case SYSTEM_SETTINGS:
+                    return systemSettings.getAsBoolean();
+                case MY_ASSISTANT:
+                    // The menu closes before Workspace regains focus. Require the same saved slot then.
+                    return openAssistant.test(source, () -> projection().resolve(state(), expected) != null);
+                default:
+                    return false;
+            }
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    CharSequence title(Row<AppInfo> row) {
+        switch (row.preset.destination) {
+            case ROSTER: return home.getText(R.string.service_grid_schedule);
+            case SYSTEM_SETTINGS: return home.getText(R.string.desktop_old_menu_system);
+            case MY_ASSISTANT: return home.getText(R.string.service_grid_mine);
+            case WALLPAPER: return home.getText(R.string.desktop_old_menu_wallpaper);
+            default:
+                if (row.activity != null) return row.activity.value.title;
+                // Do not expose a previously selected but now hidden/removed exact component.
+                return row.slot.exact == null ? row.preset.label : home.getText(R.string.desktop_old_menu_empty_slot);
+        }
+    }
+
+    CharSequence status(Row<AppInfo> row) {
+        CharSequence label = title(row);
+        return row.available() ? label : home.getString(R.string.service_grid_blocked, label);
+    }
+
+    BaseAdapter previewRows() {
+        List<Row<AppInfo>> preview = rows();
+        return new BaseAdapter() {
+            @Override public int getCount() { return preview.size(); }
+            @Override public Object getItem(int position) { return preview.get(position); }
+            @Override public long getItemId(int position) { return position; }
+            @Override public boolean areAllItemsEnabled() { return false; }
+            @Override public boolean isEnabled(int position) { return false; }
+
+            @Override public View getView(int position, View convert, ViewGroup parent) {
+                TextView view = convert instanceof TextView ? (TextView) convert
+                        : new TextView(parent.getContext());
+                bindLabel(view, preview.get(position), true);
+                view.setClickable(false);
+                view.setLongClickable(false);
+                view.setFocusable(false);
+                return view;
+            }
+        };
+    }
+
+    void bindLabel(TextView text, Row<AppInfo> row, boolean preview) {
+        int gap = dp(8);
+        int iconSize = dp(preview ? 52 : 56);
+        text.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        text.setPaddingRelative(gap, dp(preview ? 4 : 8), gap, dp(preview ? 4 : 8));
+        text.setMinHeight(iconSize);
+        text.setCompoundDrawablePadding(gap);
+        text.setText(status(row));
+        text.setContentDescription(status(row));
+        Drawable icon = icon(row);
+        if (icon != null) icon.setBounds(0, 0, iconSize, iconSize);
+        text.setCompoundDrawablesRelative(icon, null, null, null);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * home.getResources().getDisplayMetrics().density);
+    }
+
+    private Drawable icon(Row<AppInfo> row) {
+        if (row.activity != null && row.activity.value.iconBitmap != null) {
+            return new BitmapDrawable(home.getResources(), row.activity.value.iconBitmap);
+        }
+        int res;
+        switch (row.preset.destination) {
+            case ROSTER: res = android.R.drawable.ic_menu_agenda; break;
+            case SYSTEM_SETTINGS: res = android.R.drawable.ic_menu_preferences; break;
+            case MY_ASSISTANT: res = android.R.drawable.ic_menu_myplaces; break;
+            case WALLPAPER: res = android.R.drawable.ic_menu_gallery; break;
+            default: res = android.R.drawable.sym_def_app_icon;
+        }
+        return home.getDrawable(res);
+    }
+
+    private Slots state() {
+        try {
+            return Slots.read(prefs.getString(KEY, null));
+        } catch (ClassCastException invalid) {
+            return Slots.read(null);
+        }
+    }
+
+    private OldQuickMenu<AppInfo> projection() {
+        List<Activity<AppInfo>> eligible = new ArrayList<>();
+        for (AppInfo app : visible.get()) {
+            if (app == null || app instanceof PromiseAppInfo || app.componentName == null || app.user == null
+                    || !Process.myUserHandle().equals(app.user) || app.isDisabled != 0 || app.intent == null
+                    || !app.componentName.equals(app.intent.getComponent())) continue;
+            String key = exactKey.apply(app);
+            if (key != null) eligible.add(new Activity<>(key, app.componentName.getPackageName(), app));
+        }
+        return new OldQuickMenu<>(eligible);
+    }
+}

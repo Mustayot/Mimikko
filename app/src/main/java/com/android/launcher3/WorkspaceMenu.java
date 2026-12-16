@@ -3,20 +3,27 @@ package com.android.launcher3;
 import static com.android.launcher3.DesktopSnapshot.*;
 
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.UserHandle;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import com.android.launcher3.allapps.AppInfoComparator;
+import com.android.launcher3.allapps.search.ClassicDrawerPinyin;
 import com.android.launcher3.compat.UserManagerCompat;
 
+import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
 import org.mimikko.launcher.companion.HomePages;
 import org.mimikko.launcher.discover.Discovery;
 
@@ -26,6 +33,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
 public final class WorkspaceMenu {
@@ -46,12 +55,19 @@ public final class WorkspaceMenu {
     private final DrawerCatalog<AppInfo> catalog;
     private final HiddenAppsUi hider;
     private final HomeShortcutPool shortcuts;
+    private final MyAssistantWorkspaceEntry assistantEntry;
+    private final HomeOldQuickMenu oldMenu;
     private final DrawerBatchAdd batchAdd;
     private AlertDialog dialog;
+    private DesktopBottomPage bottomPage;
+    private ViewTreeObserver pendingWorkspaceObserver;
+    private ViewTreeObserver.OnWindowFocusChangeListener pendingWorkspaceAction;
+    private int workspaceActionGeneration;
     final HomeMenuTouch touch;
 
     WorkspaceMenu(Launcher home) {
         this.home = home;
+        ClassicDrawerPinyin.configure(home);
         touch = new HomeMenuTouch(home, this::showSelected);
         discovery = new Discovery(home);
         org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);
@@ -60,7 +76,11 @@ public final class WorkspaceMenu {
         catalog = new DrawerCatalog<>(prefs.getStringSet(HIDDEN, Collections.emptySet()));
         hider = new HiddenAppsUi(home, catalog, prefs, HIDDEN, this::key,
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
-        shortcuts = new HomeShortcutPool(home, this::availableApps, this::key, this::isExactLaunchable);
+        assistantEntry = new MyAssistantWorkspaceEntry(home);
+        shortcuts = new HomeShortcutPool(home, this::availableApps, this::key,
+                this::isExactLaunchable, this::openAssistantShortcut, this::openWallpaperShortcut);
+        oldMenu = new HomeOldQuickMenu(home, this::availableApps, this::key, this::isExactLaunchable,
+                this::openSystemSettings, this::openAssistantShortcut, this::openWallpaperShortcut);
         batchAdd = new DrawerBatchAdd(home, this::batchApps, this::isExactLaunchable,
                 () -> home.showWorkspace(true));
         WorkspaceMenu previous = current.get();
@@ -90,8 +110,7 @@ public final class WorkspaceMenu {
         HomeMenuPreferences settings = new HomeMenuPreferences(Utilities.getPrefs(tools));
         return new HomeMenuSettings(tools, () -> {}, selected ->
                 HomeMenuDialog.previewRows(selected, settings.showsLabels(),
-                        selected == HomeMenuVersion.QUICK ? owner.orderedApps() : Collections.emptyList(),
-                        owner.shortcuts));
+                        owner.oldMenu, owner.shortcuts));
     }
 
     private List<AppInfo> availableApps() {
@@ -195,6 +214,7 @@ public final class WorkspaceMenu {
     }
 
     void dismiss() {
+        closeBottomPanel();
         batchAdd.dismiss();
         touch.cancel();
         discovery.dismiss();
@@ -211,7 +231,7 @@ public final class WorkspaceMenu {
 
     private void showSelected(HomeMenuGesture.Decision direction) {
         dismiss();
-        dialog = new HomeMenuDialog(home, orderedApps(), shortcuts, direction);
+        dialog = new HomeMenuDialog(home, oldMenu, shortcuts, direction);
         dialog.show();
     }
 
@@ -227,9 +247,11 @@ public final class WorkspaceMenu {
         if (home.isWorkspaceLocked() || home.getDragController().isDragging()
                 || home.getWorkspace().isSwitchingState() || home.isAllAppsVisible()) return false;
         dismiss();
-        int[] actions = {R.string.home_menu_open, R.string.menu_apps, R.string.menu_hidden,
+        int[] actions = {R.string.home_menu_open, R.string.desktop_bottom_panel,
+                R.string.menu_apps, R.string.menu_hidden,
                 reverse(home) ? R.string.menu_forward : R.string.menu_reverse,
                 R.string.menu_refresh, R.string.menu_pages, R.string.menu_edit, R.string.widget_button_text,
+                R.string.desktop_open_notes,
                 R.string.discover_title, R.string.discover_gallery, R.string.wallpaper_button_text,
                 R.string.home_settings, R.string.desktop_tools};
         if ((DesktopStore.flags(home) & TOOLS_FIRST) != 0) {
@@ -248,10 +270,15 @@ public final class WorkspaceMenu {
     private void act(int action, View source) {
         if (action == R.string.home_menu_open) {
             showSelected();
+        } else if (action == R.string.desktop_bottom_panel) {
+            View page = currentWorkspacePage();
+            requestOnWorkspace(page, () -> showBottomPanel(page, source));
         } else if (action == R.string.desktop_tools) {
             DesktopTools.open(home);
         } else if (action == R.string.discover_title || action == R.string.discover_gallery) {
             discovery.open(action == R.string.discover_gallery);
+        } else if (action == R.string.desktop_open_notes) {
+            requestOnWorkspace(currentWorkspacePage(), home::openNotesFromMenu);
         } else if (action == R.string.menu_apps) {
             home.showAppsView(true, true);
         } else if (action == R.string.menu_hidden) {
@@ -281,6 +308,147 @@ public final class WorkspaceMenu {
         } else {
             home.onClickSettingsButton(source);
         }
+    }
+
+    private View currentWorkspacePage() {
+        Workspace workspace = home.getWorkspace();
+        return workspace.getChildAt(workspace.getCurrentPage());
+    }
+
+    private boolean canUseBottomPanel(View page) {
+        return page != null && page == currentWorkspacePage() && !home.isOnCustomContent()
+                && home.canOpenHomeMenu() && !home.getWorkspace().isTouchActive();
+    }
+
+    private boolean showBottomPanel(View page, View source) {
+        if (bottomPage != null || !canUseBottomPanel(page)) return false;
+        DesktopBottomPage candidate = new DesktopBottomPage(home, (owner, action) -> {
+            if (bottomPage != owner) return;
+            bottomPage = null;
+            requestOnWorkspace(page, () -> {
+                if (!canUseBottomPanel(page)) return false;
+                if (action != null) return openBottomDestination(action);
+                if (source != null && source.isShown() && source.isAttachedToWindow()
+                        && !source.isInTouchMode()) source.requestFocus();
+                return true;
+            });
+        });
+        bottomPage = candidate;
+        try {
+            candidate.show();
+            return true;
+        } catch (WindowManager.BadTokenException unavailable) {
+            bottomPage = null;
+            return false;
+        }
+    }
+
+    private boolean openBottomDestination(DesktopBottomPageState.Action action) {
+        switch (action) {
+            case WIDGETS:
+                home.onClickAddWidgetButton(home.getWidgetsButton());
+                return true;
+            case DESKTOP_SETTINGS:
+                DesktopTools.open(home);
+                return true;
+            case CHECK_IN:
+                return home.openBottomCheckIn();
+            case HIDDEN_APPS:
+                showHiddenChoices();
+                return true;
+            case SYSTEM_SETTINGS:
+                return openSystemSettings();
+            case HELP:
+                return LauncherHelpActivity.open(home);
+            default:
+                return false;
+        }
+    }
+
+    boolean openSystemSettings() {
+        Intent intent = new Intent(Settings.ACTION_SETTINGS);
+        try {
+            ResolveInfo target = home.getPackageManager().resolveActivity(intent,
+                    PackageManager.MATCH_SYSTEM_ONLY | PackageManager.MATCH_DEFAULT_ONLY);
+            if (target == null || target.activityInfo == null) return false;
+            home.startActivity(intent.setClassName(target.activityInfo.packageName,
+                    target.activityInfo.name));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    void closeBottomPanel() {
+        cancelWorkspaceAction();
+        assistantEntry.dispose();
+        DesktopBottomPage current = bottomPage;
+        bottomPage = null; // No delayed exit can consume a route after losing ownership.
+        if (current != null) current.dismiss();
+    }
+
+    private boolean openAssistantShortcut(View source, BooleanSupplier stillPinned) {
+        return requestShortcut(source, stillPinned, assistantEntry::open);
+    }
+
+    private boolean openWallpaperShortcut(View source, BooleanSupplier stillPinned) {
+        return requestShortcut(source, stillPinned, page -> {
+            try {
+                // Same private M235 as Services. Entry itself neither picks nor sets an image.
+                WallpaperSlotsActivity.open(home);
+                return true;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                return false;
+            }
+        });
+    }
+
+    private boolean requestShortcut(View source, BooleanSupplier stillPinned, Predicate<View> open) {
+        // Only the currently focused Old or New window may hand off.
+        AlertDialog active = dialog;
+        Workspace workspace = home.getWorkspace();
+        if (!(active instanceof HomeMenuDialog) || !active.isShowing()
+                || active.getWindow() == null || source == null || !source.isAttachedToWindow()
+                || !source.isShown() || !source.hasWindowFocus() || workspace.hasWindowFocus()
+                || source.getRootView() != active.getWindow().getDecorView()) {
+            return false;
+        }
+        View page = currentWorkspacePage();
+        return requestOnWorkspace(page, () -> !home.isOnCustomContent() && home.canOpenHomeMenu()
+                && !workspace.isTouchActive() && page.isAttachedToWindow() && page.isShown()
+                && page.hasWindowFocus() && stillPinned.getAsBoolean() && open.test(page));
+    }
+
+    private boolean requestOnWorkspace(View page, BooleanSupplier action) {
+        // Native dialog dismissal returns focus asynchronously. A request is scoped to the
+        // same Workspace page and canceled on rebind, Home intent, or Activity pause.
+        cancelWorkspaceAction();
+        if (page == null) return false;
+        Workspace workspace = home.getWorkspace();
+        ViewTreeObserver observed = workspace.getViewTreeObserver();
+        if (!observed.isAlive()) return false;
+        int generation = workspaceActionGeneration;
+        pendingWorkspaceObserver = observed;
+        pendingWorkspaceAction = focused -> {
+            if (!focused || generation != workspaceActionGeneration) return;
+            cancelWorkspaceAction();
+            if (!home.isDestroyed() && !home.isFinishing() && page == currentWorkspacePage()
+                    && !action.getAsBoolean()) {
+                Toast.makeText(home, R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
+            }
+        };
+        observed.addOnWindowFocusChangeListener(pendingWorkspaceAction);
+        if (workspace.hasWindowFocus()) pendingWorkspaceAction.onWindowFocusChanged(true);
+        return true;
+    }
+
+    private void cancelWorkspaceAction() {
+        workspaceActionGeneration++;
+        if (pendingWorkspaceObserver != null && pendingWorkspaceObserver.isAlive()) {
+            pendingWorkspaceObserver.removeOnWindowFocusChangeListener(pendingWorkspaceAction);
+        }
+        pendingWorkspaceObserver = null;
+        pendingWorkspaceAction = null;
     }
 
     private void showPages() {

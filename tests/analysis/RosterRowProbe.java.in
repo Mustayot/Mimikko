@@ -1,0 +1,50 @@
+package org.mimikko.launcher.planner;
+
+final class RosterRowProbe {
+    private static int checks;
+    private static void check(boolean condition, String message) {
+        checks++;
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static RosterRowGesture start(boolean shown) {
+        RosterRowGesture finger = new RosterRowGesture();
+        finger.start(100, 50, shown);
+        return finger;
+    }
+
+    public static void main(String[] args) {
+        int slop = 8, width = 48;
+        RosterRowGesture tap = start(false);
+        check(tap.move(98, 53, slop) == RosterRowGesture.Axis.WAIT
+                && tap.tap(93, 55, slop), "within-slop click must route to Edit");
+        check(!tap.tap(60, 50, slop), "large UP without MOVE became an edit click");
+        RosterRowGesture diagonal = start(false);
+        check(diagonal.move(88, 22, slop) == RosterRowGesture.Axis.OTHER
+                && diagonal.move(20, 60, slop) == RosterRowGesture.Axis.OTHER
+                && !diagonal.tap(20, 60, slop), "vertical scroll became swipe or edit");
+
+        RosterRowGesture reveal = start(false);
+        check(reveal.move(88, 51, slop) == RosterRowGesture.Axis.SWIPE,
+                "physical left did not reveal right action");
+        check(reveal.offset(88, width) == 12f && reveal.offset(-5, width) == width,
+                "drag not bounded to physical right reveal width");
+        check(!reveal.settle(88, width) && reveal.settle(65, width)
+                && !reveal.tap(100, 50, slop), "short swipe opened or captured swipe became click");
+        check(!start(false).settle(40, width), "finger up without routed move revealed delete");
+
+        RosterRowGesture reverse = start(true);
+        check(reverse.move(113, 51, slop) == RosterRowGesture.Axis.SWIPE
+                && reverse.offset(113, width) == 35f && !reverse.settle(135, width),
+                "right swipe cannot close an already revealed row");
+        RosterRowGesture wrongDirection = start(false);
+        check(wrongDirection.move(130, 51, slop) == RosterRowGesture.Axis.OTHER
+                && !wrongDirection.settle(20, width), "opposite gesture flipped into a reveal");
+        RosterRowGesture cancelled = start(true);
+        cancelled.move(132, 51, slop);
+        cancelled.cancel();
+        check(!cancelled.tap(100, 50, slop) && cancelled.settle(132, width),
+                "cancel committed the dragged exposure or allowed native click");
+        System.out.println("Roster row gesture: " + checks + " controls passed");
+    }
+}

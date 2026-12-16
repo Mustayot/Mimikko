@@ -1,0 +1,129 @@
+import java.util.function.Consumer;
+
+final class DefaultHomeNoticeProbe {
+    static class R {
+        static class id {
+            static int launcher_home_notice_stub = 1, launcher_home_notice_icon = 2,
+                    launcher_home_notice_open = 3, launcher_home_notice_close = 4;
+        }
+        static class bool { static int launcher_settings_original_art = 5; }
+        static class string { static int launcher_home_notice_title = 6, launcher_home_notice_summary = 7; }
+    }
+    static class Build {
+        static String MANUFACTURER = "fixture";
+        static class VERSION { static int SDK_INT = 27; }
+    }
+    static class HomeChoice { static boolean held(Activity owner) { return owner.held; } }
+    static class Button {}
+    static class AccessibilityNodeInfo { void setClassName(String value) {} }
+    static class SharedPreferences {
+        boolean closed;
+        int writes;
+        boolean getBoolean(String key, boolean fallback) {
+            check("settings_key_never_show_launcher_default".equals(key) && !fallback);
+            return closed;
+        }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putBoolean(String key, boolean value) {
+            check(value && !getBoolean(key, false));
+            closed = true;
+            return this;
+        }
+        void apply() { writes++; }
+    }
+    static class View {
+        static class AccessibilityDelegate {
+            public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {}
+        }
+        static final int VISIBLE = 0, GONE = 8;
+        int visibility = GONE;
+        String label;
+        Consumer<View> callback;
+        View[] children;
+        View findViewById(int id) { return children[id]; }
+        void setVisibility(int value) { visibility = value; }
+        int getVisibility() { return visibility; }
+        void setContentDescription(String value) { label = value; }
+        void setAccessibilityDelegate(AccessibilityDelegate value) {}
+        void setOnClickListener(Consumer<View> listener) { callback = listener; }
+        void tap() { callback.accept(this); }
+    }
+    static class ViewStub {
+        View panel;
+        View inflate() {
+            check(panel == null);
+            panel = new View();
+            panel.children = new View[]{null, null, new View(), new View(), new View()};
+            return panel;
+        }
+    }
+    static class Activity {
+        static final int MODE_PRIVATE = 0;
+        final SharedPreferences file;
+        final ViewStub stub = new ViewStub();
+        boolean held, dead, finishing, original;
+        int launches;
+        Activity(SharedPreferences file) { this.file = file; }
+        SharedPreferences getSharedPreferences(String name, int mode) {
+            check("launcher_notices".equals(name) && mode == MODE_PRIVATE);
+            return file;
+        }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return dead; }
+        Activity getResources() { return this; }
+        boolean getBoolean(int id) { return original; }
+        String getString(int id) { return String.valueOf(id); }
+        ViewStub findViewById(int id) { check(id == 1); return stub; }
+    }
+
+    static $CONTROLLER
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        for (boolean art : new boolean[]{false, true}) {
+            SharedPreferences file = new SharedPreferences();
+            Activity owner = new Activity(file);
+            owner.original = art;
+            DefaultHomeNotice tip = new DefaultHomeNotice(owner, () -> owner.launches++);
+            Build.MANUFACTURER = "Huawei";
+            tip.refresh();
+            check(owner.stub.panel == null);
+            Build.MANUFACTURER = "fixture";
+            owner.held = true;
+            tip.refresh();
+            check(owner.stub.panel == null);
+            owner.held = false;
+            tip.refresh();
+            View panel = owner.stub.panel;
+            check(owner.launches == 0 && panel.visibility == View.VISIBLE);
+            check((panel.children[2].visibility == View.VISIBLE) == art);
+            View action = panel.children[3], close = panel.children[4];
+            check("6\n7".equals(action.label));
+            action.tap();
+            tip.refresh(); // Cancel in Settings.
+            check(owner.launches == 1 && panel.visibility == View.VISIBLE && file.writes == 0);
+            owner.held = true;
+            action.tap(); // Role changed before the next click.
+            check(owner.launches == 1 && panel.visibility == View.GONE);
+            tip.refresh();
+            close.tap();
+            check(!file.closed);
+            owner.held = false;
+            tip.refresh();
+            check(panel.visibility == View.VISIBLE);
+            owner.finishing = true;
+            close.tap();
+            action.tap();
+            check(!file.closed && owner.launches == 1);
+            owner.finishing = false;
+            close.tap();
+            close.tap();
+            action.tap();
+            check(file.closed && file.writes == 1 && owner.launches == 1 && panel.visibility == View.GONE);
+            Activity reopened = new Activity(file);
+            new DefaultHomeNotice(reopened, () -> { throw new AssertionError(); }).refresh();
+            check(reopened.stub.panel == null);
+        }
+    }
+}

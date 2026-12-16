@@ -30,13 +30,13 @@ final class OldQuickMenuProbe {
         check(rows.size() == 6 && rows.stream().map(r -> r.preset.id).toList()
                 .equals(List.of("wallpaper", "schedule", "yunyinyue", "bilibili", "qq", "settings")),
                 "exact source defaults and stable unavailable slots");
-        check(!rows.get(0).available() && rows.get(1).available() && rows.get(2).activity == MUSIC
+        check(rows.get(0).available() && rows.get(0).activity == null && rows.get(1).available() && rows.get(2).activity == MUSIC
                 && !rows.get(3).available() && rows.get(4).activity == QQ
                 && rows.get(5).available(), "offline local only or actual exact current app");
 
         var picker = projected.offer(stored, rows.get(0));
         check(picker != null && picker.options.stream().noneMatch(r -> r.preset.id.equals("qqac")),
-                "avoid alias duplicates using exact target, and edit an unavailable row");
+                "avoid alias duplicates using exact target");
         var assistant = option(picker, "my_servant");
         check(assistant.available() && assistant.activity == null, "the local Assistant is a tool, not an app alias");
         for (int slot = 0; slot < 6; slot++) {
@@ -50,6 +50,9 @@ final class OldQuickMenuProbe {
                     .noneMatch(row -> row.preset.id.equals("my_servant")), "do not offer the same tool twice");
             check(projected.resolve(stored, chosen.get(slot)) == null, "discard a retired Assistant row");
         }
+        var missingApp = projected.offer(stored, rows.get(3));
+        check(missingApp != null && missingApp.options.stream().noneMatch(r -> r.preset.id.equals("wallpaper")),
+                "edit an unavailable slot without duplicating the local library");
         var offered = option(picker, "baidu");
         var newer = projected.exchange(stored, picker, offered);
         check(newer != null && newer != stored, "authorized exchange commits immutable state");

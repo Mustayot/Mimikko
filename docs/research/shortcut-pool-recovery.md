@@ -19,6 +19,8 @@ Touch ownership and short-motion qualification stay under #39; New app tiles use
 The local catalog follows the [archived XML order](../../archived/decoded/res/xml/y.xml)
 among supported entries, separate from the original preset/default sequence
 in [shortcut/e](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java).
+[Wallpaper](wallpaper-local-slots.md#home-shortcuts) is the first supported
+one-cell default, before Schedule. Saved choices still take precedence.
 Eye Comfort (`eyeshield`) is a one-cell selectable option, not a new
 default. It opens the existing private Eye Comfort activity panel, the
 local destination of `/eys_shield/settings`. Schedule (`schedule`) keeps

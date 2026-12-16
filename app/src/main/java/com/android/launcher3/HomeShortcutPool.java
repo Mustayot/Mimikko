@@ -65,16 +65,19 @@ final class HomeShortcutPool {
     private final Function<AppInfo, String> exactKey;
     private final Predicate<AppInfo> canLaunch;
     private final BiPredicate<View, BooleanSupplier> openAssistant;
+    private final BiPredicate<View, BooleanSupplier> openWallpaper;
 
     HomeShortcutPool(Launcher home, Supplier<List<AppInfo>> visible,
             Function<AppInfo, String> exactKey, Predicate<AppInfo> canLaunch,
-            BiPredicate<View, BooleanSupplier> openAssistant) {
+            BiPredicate<View, BooleanSupplier> openAssistant,
+            BiPredicate<View, BooleanSupplier> openWallpaper) {
         this.home = home;
         prefs = Utilities.getPrefs(home);
         this.visible = visible;
         this.exactKey = exactKey;
         this.canLaunch = canLaunch;
         this.openAssistant = openAssistant;
+        this.openWallpaper = openWallpaper;
     }
 
     ShortcutDraft<AppInfo> draft(Item<AppInfo> expected) {
@@ -258,6 +261,9 @@ final class HomeShortcutPool {
         }
         try {
             switch (item.preset.local) {
+                case WALLPAPER:
+                    return openWallpaper.test(view,
+                            () -> projection().stillPinned(state(), expected) != null);
                 case TASKS:
                     PlannerActivity.openRoster(home);
                     return true;
@@ -282,6 +288,7 @@ final class HomeShortcutPool {
     CharSequence title(Item<AppInfo> item) {
         if (item.activity != null) return item.activity.value.title;
         switch (item.preset.local) {
+            case WALLPAPER: return home.getText(R.string.shortcut_pool_wallpaper);
             case TASKS: return home.getText(R.string.roster_title);
             case EYE_COMFORT: return home.getText(R.string.tint_title);
             case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
@@ -315,6 +322,7 @@ final class HomeShortcutPool {
     Drawable icon(Item<AppInfo> item) {
         if (item.activity == null) {
             switch (item.preset.local) {
+                case WALLPAPER: return home.getDrawable(android.R.drawable.ic_menu_gallery);
                 case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
                 case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
                 case MY_ASSISTANT: return home.getDrawable(android.R.drawable.ic_menu_myplaces);

@@ -36,10 +36,12 @@ final class HomeOldQuickMenu {
     private final Predicate<AppInfo> launchable;
     private final BooleanSupplier systemSettings;
     private final BiPredicate<View, BooleanSupplier> openAssistant;
+    private final BiPredicate<View, BooleanSupplier> openWallpaper;
 
     HomeOldQuickMenu(Launcher home, Supplier<List<AppInfo>> visible, Function<AppInfo, String> exactKey,
             Predicate<AppInfo> launchable, BooleanSupplier systemSettings,
-            BiPredicate<View, BooleanSupplier> openAssistant) {
+            BiPredicate<View, BooleanSupplier> openAssistant,
+            BiPredicate<View, BooleanSupplier> openWallpaper) {
         this.home = home;
         prefs = Utilities.getPrefs(home);
         this.visible = visible;
@@ -47,6 +49,7 @@ final class HomeOldQuickMenu {
         this.launchable = launchable;
         this.systemSettings = systemSettings;
         this.openAssistant = openAssistant;
+        this.openWallpaper = openWallpaper;
     }
 
     List<Row<AppInfo>> rows() {
@@ -74,6 +77,9 @@ final class HomeOldQuickMenu {
         }
         try {
             switch (row.preset.destination) {
+                case WALLPAPER:
+                    return openWallpaper.test(source,
+                            () -> projection().resolve(state(), expected) != null);
                 case ROSTER:
                     PlannerActivity.openRoster(home);
                     return true;
@@ -95,7 +101,7 @@ final class HomeOldQuickMenu {
             case ROSTER: return home.getText(R.string.service_grid_schedule);
             case SYSTEM_SETTINGS: return home.getText(R.string.desktop_old_menu_system);
             case MY_ASSISTANT: return home.getText(R.string.service_grid_mine);
-            case UNAVAILABLE: return home.getText(R.string.service_grid_wallpaper);
+            case WALLPAPER: return home.getText(R.string.desktop_old_menu_wallpaper);
             default:
                 if (row.activity != null) return row.activity.value.title;
                 // Do not expose a previously selected but now hidden/removed exact component.
@@ -156,7 +162,7 @@ final class HomeOldQuickMenu {
             case ROSTER: res = android.R.drawable.ic_menu_agenda; break;
             case SYSTEM_SETTINGS: res = android.R.drawable.ic_menu_preferences; break;
             case MY_ASSISTANT: res = android.R.drawable.ic_menu_myplaces; break;
-            case UNAVAILABLE: res = android.R.drawable.ic_menu_gallery; break;
+            case WALLPAPER: res = android.R.drawable.ic_menu_gallery; break;
             default: res = android.R.drawable.sym_def_app_icon;
         }
         return home.getDrawable(res);

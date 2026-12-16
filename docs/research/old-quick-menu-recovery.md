@@ -15,7 +15,7 @@ recovery does not infer a new Home gesture or qualify 2.7.6 behavior.
   underlying menu intact. Explicit replacements save a current-profile exact
   component; a changed component cannot silently take over.
 - The supported non-app paths are the maintained duty roster, Android
-  System settings and My Assistant. Wallpaper remains unavailable.
+  System settings, My Assistant and the first-slot [Wallpaper library](wallpaper-local-slots.md#home-shortcuts).
   Catalog apps are eligible only when unambiguous and visible in the current
   profile; each launch requires a fresh exact check. A missing explicitly
   configured app does not expose its former label.

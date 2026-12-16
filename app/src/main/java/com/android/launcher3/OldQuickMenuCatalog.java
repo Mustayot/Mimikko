@@ -8,7 +8,7 @@ import java.util.Map;
 
 /** L3 xml/x: only catalog identifiers, labels and package aliases. No legacy intent execution. */
 final class OldQuickMenuCatalog {
-    enum Destination { APP, ROSTER, SYSTEM_SETTINGS, MY_ASSISTANT, UNAVAILABLE }
+    enum Destination { APP, ROSTER, SYSTEM_SETTINGS, MY_ASSISTANT, WALLPAPER }
 
     static final class Preset {
         final String id, label;
@@ -29,7 +29,7 @@ final class OldQuickMenuCatalog {
     private static final Map<String, Preset> CATALOG = new LinkedHashMap<>();
 
     static {
-        add("wallpaper", "壁纸库", Destination.UNAVAILABLE);
+        add("wallpaper", "壁纸库", Destination.WALLPAPER);
         add("schedule", "执勤表", Destination.ROSTER);
         add("yunyinyue", "网易云音乐", Destination.APP, "com.netease.cloudmusic");
         add("bilibili", "哔哩哔哩", Destination.APP, "tv.danmaku.bili");

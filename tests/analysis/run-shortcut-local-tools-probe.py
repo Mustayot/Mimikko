@@ -25,11 +25,16 @@ def run():
     assert "if (oldMenu.launch(view, slot)) dismiss();" in menu
     desktop = (APP / "DesktopTools.java").read_text()
     workspace = (APP / "WorkspaceMenu.java").read_text()
-    assert "this::openSystemSettings, this::openAssistantShortcut);" in workspace
+    assert workspace.count("this::openAssistantShortcut, this::openWallpaperShortcut);") == 2
+    wallpaper = (APP / "WallpaperSlotsActivity.java").read_text()
+    assert "WallpaperSlotsActivity.open(launcher)" in (
+        ROOT / "app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java").read_text()
     adapter = (ROOT / "app/src/main/java/org/mimikko/launcher/assistant/MyAssistantWorkspaceEntry.java").read_text()
     adapter = "static " + adapter[adapter.index("final class MyAssistantWorkspaceEntry"):]
     handoff = "\n".join(method(workspace, signature) for signature in (
         "private boolean openAssistantShortcut(View source, BooleanSupplier stillPinned)",
+        "private boolean openWallpaperShortcut(View source, BooleanSupplier stillPinned)",
+        "private boolean requestShortcut(View source, BooleanSupplier stillPinned, Predicate<View> open)",
         "private boolean requestOnWorkspace(View page, BooleanSupplier action)",
         "private void cancelWorkspaceAction()",
         "void closeBottomPanel()",
@@ -53,8 +58,9 @@ def run():
               "shortcut_pool_add_choice", "shortcut_pool_replace_choice", "tool_unavailable",
               "plan_title", "desktop_tools", "service_grid_mine", "service_grid_schedule",
               "desktop_old_menu_system", "service_grid_wallpaper", "desktop_old_menu_empty_slot",
-              "service_grid_blocked")
-    shapes = ("ic_menu_agenda", "ic_menu_view", "ic_menu_preferences", "sym_def_app_icon", "ic_menu_myplaces")
+              "service_grid_blocked", "shortcut_pool_wallpaper", "desktop_old_menu_wallpaper")
+    shapes = ("ic_menu_agenda", "ic_menu_view", "ic_menu_preferences", "sym_def_app_icon",
+              "ic_menu_myplaces", "ic_menu_gallery")
     constants = lambda names: "".join(f"static final int {name}={i};" for i, name in enumerate(names))
     resources = ("static class R{static class string{" + constants(labels)
                  + "}} static class android{static class R{static class drawable{" + constants(shapes) + "}}}")
@@ -63,6 +69,8 @@ def run():
                 .replace("$EYE", method(desktop, "public static void openEyeComfort(Context context)"))
                 .replace("$ROSTER_EXTRA", roster[0])
                 .replace("$ROSTER", method(planner, "public static void openRoster(Context context)"))
+                .replace("$WP_OPEN", method(wallpaper, "public static void open(Context context)"))
+                .replace("$WP_BACK", method(wallpaper, "@Override public void onBackPressed()").replace("@Override ", ""))
                 .replace("$R", resources)
                 .replace("$OLD", "static " + old)
                 .replace("$POOL", "static " + proper)

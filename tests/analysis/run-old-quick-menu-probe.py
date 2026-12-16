@@ -9,6 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "app/src/main/java/com/android/launcher3"
 attr = "{http://schemas.android.com/apk/res-auto}"
 catalog = ET.parse(ROOT / "archived/decoded/res/xml/x.xml")
+wallpaper = [row for row in catalog.getroot() if row.get(attr + "r1") == "wallpaper"]
+assert len(wallpaper) == 1 and wallpaper[0].get(attr + "r3") == r"\@Router=/wallpaper/main"
+assert wallpaper[0].get(attr + "r4") is None
 assistant = [row for row in catalog.getroot() if row.get(attr + "r1") == "my_servant"]
 assert len(assistant) == 1 and assistant[0].get(attr + "r3") == r"\@Router=/servant/my"
 with tempfile.TemporaryDirectory(prefix="mimikko-old-menu-") as directory:

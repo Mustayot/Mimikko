@@ -19,4 +19,5 @@
     <string name="shortcut_pool_changed">快捷项已变化，请重新打开选择列表。</string>
     <string name="shortcut_pool_drag_hint">长按快捷项可拖动。选中快捷项可查看更多选项。</string>
     <string name="shortcut_pool_reorder_changed">快捷项已变化，请重新排序。</string>
+    <string name="shortcut_pool_wallpaper">兽耳壁纸</string>
 </resources>

@@ -34,8 +34,7 @@ final class ClassicReturnInput {
         ZonedDateTime now = ZonedDateTime.now();
         String action;
         try {
-            int flags = settings.getBoolean("key_servant_random_notice", true)
-                    ? settings.getInt("key_servant_random_notice_flag", 59) : 0;
+            int flags = CompanionRandomNotices.effectiveFlags(settings);
             action = returns.choose(now, settings.getLong(RESUME, 0L), settings.getLong(PAUSE, 0L),
                     profile.getString("key_birthday", null), profile.getString("key_career", "STUDENT"),
                     flags, SystemClock.elapsedRealtime());

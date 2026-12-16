@@ -36,6 +36,31 @@ original content. L1 and Android M123 runtime: NOT_RUN.
 
 The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercises the P9 route and exact controller against platform signatures: opening causes no writes, each user change reaches the current Home owner once, master mute gates entry to the touch choice without replacing it, returning and reopening retains the choice, external edits refresh both control pairs without extra writes, a delayed callback cannot let stale touch input bypass master mute, detach releases mounted dialogs, and stale controls cannot write or reopen after disposal. The exact shared preference binding was exercised with the route; Home’s attachment and playback callback source wiring was also checked. It does not emulate Android windows, state restoration or sound. In an isolated install, open the service card, change touch then master, Back twice, verify the existing Home settings, and cold-reopen both routes. Compare the original preparation branch, settings list, labels and Android focus separately. This route, native sound and the official 2.7.6 comparison are NOT_RUN. No new character data, hidden M123 controls or original renderer are supplied.
 
+## Unscheduled reminders
+
+**PROVISIONAL M123 / #11.** My assistant → Assistant settings →
+Unscheduled reminders opens the [L3 link](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L96)
+even if the general voice switch is off. This edits the selection; it does
+not unmute the character or trigger playback. Back returns to settings.
+
+The [L3 category builder](../../reference/source/com/mimikko/servant/function/setting/ServantNoticeSettingActivity.java#L43)
+lists occupation (1), formal (2), cute (8), other people's birthdays (16)
+and occasional daily reminders (32). The [saved mask](../../reference/source/com/mimikko/servant/utils/f.java#L98)
+defaults to 59. The switch starts on; turning it off disables these rows
+without clearing selections. The [original bit operation](../../reference/source/com/mimikko/servant/utils/f.java#L532)
+preserves unseen flags. Chinese captions follow IDs 0x7f120530–0x7f120536
+in the [resource index](../../archived/decoded/res/values/public.xml) and
+[archived strings](../../archived/decoded/res/values/strings.xml#L1486).
+The scrolling dialog and English translations are provisional.
+
+The [Home return selector](../../experiments/classic-runtime/action-input.md#returning-to-home)
+reads the same choices on the next eligible frame. Disabling the pool does
+not suppress morning, the user's own birthday or absence responses. No
+timer, media or service was added. The focused route probe checks stored
+bits, delayed notifications, stale dialogs and the active noon action pool
+on host doubles. Device playback, native dialog behavior and paired 2.7.6
+comparison remain NOT_RUN.
+
 ## My Assistant outfit and color
 
 **PROVISIONAL, #11.** The L3 [layout bindings](../../archived/decoded/smali_classes2/com/mimikko/servant/function/myservant/MyServantActivity.smali#L1734-L1753)

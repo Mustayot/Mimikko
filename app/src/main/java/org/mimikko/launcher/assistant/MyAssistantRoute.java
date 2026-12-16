@@ -12,6 +12,7 @@ import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionDisplayControls;
+import org.mimikko.launcher.companion.CompanionRandomNotices;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 /** P9 My assistant reaches the M123 settings without a server or a second playback owner. */
@@ -87,6 +88,8 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
         final AlertDialog dialog;
         final CompanionVoiceControls voice;
         final CompanionDisplayControls display;
+        AlertDialog notices;
+        CompanionRandomNotices choices;
 
         SettingsBinding(AlertDialog parent, AlertDialog dialog, View body) {
             this.parent = parent;
@@ -98,6 +101,38 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
             CheckBox touch = body.findViewById(R.id.my_assistant_touch_character);
             voice = new CompanionVoiceControls(prefs, master, touchVoice, () -> isCurrent(this), () -> { });
             display = new CompanionDisplayControls(prefs, show, touch, () -> isCurrent(this));
+            body.findViewById(R.id.my_assistant_notices).setOnClickListener(v -> openNotices(prefs));
+        }
+
+        private boolean ownsNotices(AlertDialog child) {
+            return notices == child && child.isShowing() && isCurrent(this);
+        }
+
+        private void openNotices(SharedPreferences prefs) {
+            if (!isCurrent(this) || notices != null) return;
+            View body = LayoutInflater.from(context).inflate(R.layout.my_assistant_notices, null);
+            AlertDialog child = new AlertDialog.Builder(context).setTitle(R.string.my_assistant_notices)
+                    .setView(body).setNegativeButton(R.string.my_assistant_back, null).create();
+            choices = new CompanionRandomNotices(prefs, body, () -> ownsNotices(child));
+            notices = child;
+            child.setOnDismissListener(v -> clearNotices(child));
+            boolean mounted = false;
+            try {
+                child.show();
+                if (!ownsNotices(child)) return;
+                choices.attach();
+                mounted = ownsNotices(child);
+            } finally {
+                if (!mounted) clearNotices(child);
+            }
+        }
+
+        private void clearNotices(AlertDialog child) {
+            if (child == null || notices != child) return;
+            notices = null;
+            choices.detach();
+            choices = null;
+            if (child.isShowing()) child.dismiss();
         }
     }
 
@@ -141,9 +176,13 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
         if (binding == null || settings != binding) return;
         settings = null;
         try {
-            binding.voice.detach();
+            binding.clearNotices(binding.notices);
         } finally {
-            binding.display.detach();
+            try {
+                binding.voice.detach();
+            } finally {
+                binding.display.detach();
+            }
         }
     }
 

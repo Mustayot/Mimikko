@@ -12,6 +12,7 @@ import com.android.launcher3.R;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
+import org.mimikko.launcher.companion.NoticePool;
 import org.mimikko.launcher.planner.PlannerActivity;
 import org.mimikko.launcher.proxy.ServantProxyActivity;
 
@@ -124,6 +125,127 @@ public final class MyAssistantRouteProbe {
 
     private static CheckBox control(AlertDialog dialog, int id) {
         return dialog.content.findViewById(id);
+    }
+
+    private static void checkNoticeRoutes() {
+        final String enabled = "key_servant_random_notice";
+        final String flags = "key_servant_random_notice_flag";
+        Context context = new Context();
+        View service = new View();
+        MyAssistantRoute route = new MyAssistantRoute(context, service, new WardrobePort());
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        childMaster(settings).performClick();
+        View row = settings.content.findViewById(R.id.my_assistant_notices);
+        check(row != null && row.performClick(), "missing notice subpage while muted");
+        AlertDialog child = AlertDialog.latest;
+        check(child != settings && child.title == R.string.my_assistant_notices
+                && context.prefs.writes == 1 && context.prefs.observers() == 3, "notice entry side effects");
+        row.performClick();
+        check(child == AlertDialog.latest, "duplicate notice owner");
+        CheckBox master = control(child, R.id.notice_random);
+        check(master.isChecked() && context.prefs.getBoolean("muted", false),
+                "random switch was tied to global mute");
+        int[] ids = {R.id.notice_identity, R.id.notice_official, R.id.notice_cute,
+                R.id.notice_birthday, R.id.notice_daily};
+        int[] bits = {1, 2, 8, 16, 32};
+        int mask = 59;
+        for (int i = 0; i < ids.length; i++) {
+            CheckBox item = control(child, ids[i]);
+            check(item.isChecked() && item.isEnabled(), "default disabled category " + i);
+            item.performClick();
+            mask &= ~bits[i];
+            check(context.prefs.getInt(flags, -1) == mask && !item.isChecked(),
+                    "wrong category cleared " + i);
+        }
+        check(master.isChecked() && context.prefs.writes == 6, "empty mask must not toggle the master");
+        context.prefs.edit().putInt(flags, 0x404).apply();
+        for (int i = 0; i < ids.length; i++) {
+            control(child, ids[i]).performClick();
+            mask |= bits[i];
+            check(context.prefs.getInt(flags, -1) == (mask | 0x404), "discarded unrelated bit " + i);
+        }
+        master.performClick();
+        for (int id : ids) {
+            CheckBox item = control(child, id);
+            check(!item.isEnabled() && item.isChecked() && !item.performClick(), "retention while off");
+        }
+        check(!context.prefs.getBoolean(enabled, true) && context.prefs.writes == 13,
+                "disabling rewrote saved categories");
+        check(NoticePool.atNoon(context.prefs).isEmpty(), "disabled master still contributed actions");
+        context.prefs.edit().putInt(flags, 2).apply();
+        CheckBox official = control(child, R.id.notice_official);
+        check(!control(child, R.id.notice_cute).isChecked() && official.isChecked() && !official.isEnabled(),
+                "external flags did not refresh while off");
+        master.performClick();
+        check(official.isEnabled() && official.isChecked() && context.prefs.getInt(flags, 0) == 2,
+                "enable lost flags");
+        check(NoticePool.atNoon(context.prefs).equals(java.util.Arrays.asList("schedule", "random_ask")),
+                "formal setting did not reach the Home return pool");
+        context.prefs.deferNotification = true;
+        context.prefs.edit().putBoolean(enabled, false).apply();
+        official.performClick();
+        check(context.prefs.writes == 16 && !official.isEnabled() && official.isChecked(),
+                "delayed master callback allowed a disabled flag edit");
+        context.prefs.edit().putBoolean(enabled, true).apply();
+        context.prefs.dispatch(null);
+        context.prefs.edit().putInt(flags, 10).apply();
+        official.performClick();
+        check(context.prefs.getInt(flags, 0) == 8 && control(child, R.id.notice_cute).isChecked(),
+                "delayed mask callback lost another category");
+        check(NoticePool.atNoon(context.prefs).equals(java.util.Arrays.asList("ban_update", "random_cute")),
+                "cute setting did not reach the Home return pool");
+        context.prefs.deferNotification = false;
+        child.dismiss();
+        check(settings.isShowing() && parent.isShowing() && context.prefs.observers() == 2,
+                "Back did not return to settings");
+        row.performClick();
+        AlertDialog reopened = AlertDialog.latest;
+        check(reopened != child && control(reopened, R.id.notice_cute).isChecked()
+                && !control(reopened, R.id.notice_official).isChecked(), "reopen forgot choices");
+        reopened.deferDismiss = true;
+        reopened.dismiss();
+        control(reopened, R.id.notice_random).performClick();
+        service.attach(false);
+        check(!settings.isShowing() && context.prefs.observers() == 0 && context.prefs.writes == 19,
+                "deferred dismissal leaked a writer");
+        service.attach(true);
+        route.open();
+        settingsRow(AlertDialog.latest).performClick();
+        AlertDialog replacement = AlertDialog.latest;
+        View next = replacement.content.findViewById(R.id.my_assistant_notices);
+        next.performClick();
+        AlertDialog nextChild = AlertDialog.latest;
+        reopened.dispatchDismiss();
+        check(nextChild.isShowing() && context.prefs.observers() == 3, "old dismissal revoked new owner");
+        replacement.dismiss();
+        check(!nextChild.isShowing() && context.prefs.observers() == 0, "parent dismissal orphaned child");
+        context.prefs.edit().putBoolean(flags, true).apply();
+        route.dismiss();
+        route.open();
+        settingsRow(AlertDialog.latest).performClick();
+        AlertDialog restored = AlertDialog.latest;
+        restored.content.findViewById(R.id.my_assistant_notices).performClick();
+        AlertDialog malformed = AlertDialog.latest;
+        check(!control(malformed, R.id.notice_random).isEnabled()
+                && !control(malformed, R.id.notice_identity).isEnabled() && context.prefs.writes == 20,
+                "malformed mask was silently replaced");
+        context.prefs.edit().putInt(flags, 16).apply();
+        check(control(malformed, R.id.notice_random).isEnabled()
+                && NoticePool.atNoon(context.prefs).equals(java.util.Collections.singletonList("birthday_friend")),
+                "repaired flags did not restore the birthday category");
+        malformed.dismiss();
+        AlertDialog.nextShow = () -> service.attach(false);
+        restored.content.findViewById(R.id.my_assistant_notices).performClick();
+        check(!AlertDialog.latest.isShowing() && context.prefs.observers() == 0,
+                "interrupted show leaked a notice dialog");
+        route.dispose();
+        next.performClick();
+        master.performClick();
+        check(context.prefs.writes == 21 && context.prefs.getBoolean("muted", false)
+                && context.prefs.observers() == 0, "stale dialog wrote or reopened");
     }
 
     private static void checkDisplayRoutes() {
@@ -360,6 +482,7 @@ public final class MyAssistantRouteProbe {
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
         checkAppearanceRoutes(new Context());
         checkDisplayRoutes();
+        checkNoticeRoutes();
         checkFloatingProxy();
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
     }

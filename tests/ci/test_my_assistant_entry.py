@@ -33,7 +33,7 @@ DOUBLES = {
             public interface OnSharedPreferenceChangeListener {
                 void onSharedPreferenceChanged(SharedPreferences prefs, String key);
             }
-            private final Map<String, Boolean> values = new LinkedHashMap<>();
+            private final Map<String, Object> values = new LinkedHashMap<>();
             private final Set<OnSharedPreferenceChangeListener> listeners = new LinkedHashSet<>();
             public int writes;
             public boolean deferNotification;
@@ -43,7 +43,10 @@ DOUBLES = {
                 }
             }
             public boolean getBoolean(String key, boolean fallback) {
-                return values.getOrDefault(key, fallback);
+                return (boolean) values.getOrDefault(key, fallback);
+            }
+            public int getInt(String key, int fallback) {
+                return (int) values.getOrDefault(key, fallback);
             }
             public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {
                 listeners.add(l);
@@ -55,15 +58,26 @@ DOUBLES = {
             public Editor edit() { return new Editor(); }
             public class Editor {
                 private String key;
-                private boolean value;
+                private Object value;
+                public Editor putInt(String key, int value) {
+                    this.key = key; this.value = value; return this;
+                }
                 public Editor putBoolean(String key, boolean value) {
                     this.key = key; this.value = value; return this;
                 }
                 public void apply() {
                     writes++;
-                    Boolean old = values.put(key, value);
-                    if (!deferNotification && (old == null || old != value)) dispatch(key);
+                    Object old = values.put(key, value);
+                    if (!deferNotification && !value.equals(old)) dispatch(key);
                 }
+            }
+        }
+    """,
+    "NoticePool.java": """package org.mimikko.launcher.companion;
+        public final class NoticePool {
+            public static java.util.List<String> atNoon(android.content.SharedPreferences settings) {
+                return ClassicReturn.pool(java.time.LocalTime.NOON, "STUDENT",
+                        CompanionRandomNotices.effectiveFlags(settings));
             }
         }
     """,
@@ -73,16 +87,18 @@ DOUBLES = {
                 public static final int service_grid_mine=1, my_assistant_settings=2,
                         my_assistant_done=3, my_assistant_back=4, floating_servant_page=51,
                         floating_servant_missing_renderer=52, floating_servant_bangumi_unavailable=53,
-                        service_grid_schedule=54, floating_servant_exit=55;
+                        service_grid_schedule=54, floating_servant_exit=55, my_assistant_notices=56;
             }
             public static final class layout {
-                public static final int my_assistant=5, my_assistant_voice=6;
+                public static final int my_assistant=5, my_assistant_voice=6, my_assistant_notices=57;
             }
             public static final class id {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
                         my_assistant_voice_master=10, my_assistant_touch_voice=11,
                         my_assistant_outfit=12, my_assistant_color=13,
-                        my_assistant_show_character=14, my_assistant_touch_character=15, my_assistant_wardrobe_home=16;
+                        my_assistant_show_character=14, my_assistant_touch_character=15, my_assistant_wardrobe_home=16,
+                        my_assistant_notices=17, notice_random=18, notice_identity=19, notice_official=20,
+                        notice_cute=21, notice_birthday=22, notice_daily=23;
             }
         }
     """,
@@ -173,8 +189,15 @@ DOUBLES = {
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
                     view.add(R.id.my_assistant_touch_voice, new CheckBox());
+                    view.add(R.id.my_assistant_notices, new View());
                     view.add(R.id.my_assistant_show_character, new CheckBox());
                     view.add(R.id.my_assistant_touch_character, new CheckBox());
+                }
+                if (id == R.layout.my_assistant_notices) {
+                    for (int row : new int[]{R.id.notice_random, R.id.notice_identity, R.id.notice_official,
+                            R.id.notice_cute, R.id.notice_birthday, R.id.notice_daily}) {
+                        view.add(row, new CheckBox());
+                    }
                 }
                 return view;
             }
@@ -312,9 +335,29 @@ class MyAssistantEntryTest(unittest.TestCase):
                 if row.get(android + "text") is not None]
         self.assertEqual(rows, ["@string/classic_companion_voice_section",
                                 "@string/bird_voice", "@string/bird_touch_voice",
+                                "@string/my_assistant_notices", "@string/my_assistant_notices_description",
                                 "@string/companion_other_settings",
                                 "@string/companion_show_character", "@string/companion_touch_character"])
         self.assertEqual(tree.tag, "ScrollView")
+
+    def test_notice_rows_and_l3_chinese_labels(self):
+        res = ROOT / "app/src/main/res"
+        android = "{http://schemas.android.com/apk/res/android}"
+        tree = ET.parse(res / "layout/my_assistant_notices.xml").getroot()
+        self.assertEqual(tree.tag, "ScrollView")
+        ids = ["notice_random", "notice_identity", "notice_official",
+               "notice_cute", "notice_birthday", "notice_daily"]
+        keys = ["my_assistant_notices", *ids[1:]]
+        rows = [(row.get(android + "id"), row.get(android + "text")) for row in tree.iter("CheckBox")]
+        self.assertEqual(rows, [("@+id/" + name, "@string/" + key) for name, key in zip(ids, keys)])
+        keys.append("my_assistant_notices_description")
+        for locale in ("values", "values-zh-rCN"):
+            labels = {item.get("name"): item.text for item in ET.parse(res / locale / "my_assistant.xml").getroot()}
+            self.assertTrue(all(labels.get(key) for key in keys))
+            if locale == "values-zh-rCN":
+                self.assertEqual([labels[key] for key in keys], [
+                    "非定时提醒", "身份提醒", "日常提醒(正式)", "日常提醒(可爱)",
+                    "他人生日提醒", "不定时日常提醒", "开启或者关闭助手非定时提醒语音"])
 
     def test_m266_uses_the_existing_my_assistant_entry_only_in_the_private_proxy(self):
         proxy = ROOT / "experiments/servant-proxy/android"
@@ -340,6 +383,9 @@ class MyAssistantEntryTest(unittest.TestCase):
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
+        timing = ASSISTANT.parent / "companion/ClassicActionTiming.java"
+        returns = ASSISTANT.parent / "companion/ClassicReturn.java"
+        notices = ASSISTANT.parent / "companion/CompanionRandomNotices.java"
         entry = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
         display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
         proxy = ROOT / ("experiments/servant-proxy/android/java/org/mimikko/launcher/proxy/"
@@ -359,14 +405,15 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, entry, display, proxy, harness] + files,
+                            "-d", work, actual, binding, timing, returns, notices,
+                            entry, display, proxy, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("69 Android-signature host assertions passed", result.stdout)
+            self.assertIn("111 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

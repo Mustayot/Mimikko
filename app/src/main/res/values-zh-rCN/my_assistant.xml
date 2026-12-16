@@ -4,4 +4,11 @@
     <string name="my_assistant_done">完成</string>
     <string name="my_assistant_back">返回</string>
     <string name="my_assistant_wardrobe_home">请在桌面的「我的助手」中查看可用的服装和颜色。</string>
+    <string name="my_assistant_notices">非定时提醒</string>
+    <string name="notice_identity">身份提醒</string>
+    <string name="notice_official">日常提醒(正式)</string>
+    <string name="notice_cute">日常提醒(可爱)</string>
+    <string name="notice_birthday">他人生日提醒</string>
+    <string name="notice_daily">不定时日常提醒</string>
+    <string name="my_assistant_notices_description">开启或者关闭助手非定时提醒语音</string>
 </resources>

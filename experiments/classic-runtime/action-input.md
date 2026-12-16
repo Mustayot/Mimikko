@@ -82,7 +82,7 @@ consume it; the wall clock is sampled on that first eligible frame, and
 only an interval with a live frame records a pause. Cooldown is scoped
 to this Home owner. The existing guide profile supplies career and birthday;
 unparseable dates have no birthday match. The notice switches read private
-preferences with L3 defaults; no new settings UI. Playback still requires a
+preferences with L3 defaults set through [My assistant](../../docs/research/companion-audio-settings.md#unscheduled-reminders). Playback still requires a
 real eligible row, priority and media admission. A miss is not rerolled.
 
 Focused JUnit (`ClassicReturnTest`, `ClassicPerformerTest`,

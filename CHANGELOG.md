@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Recover [unscheduled reminder choices](docs/research/companion-audio-settings.md#unscheduled-reminders) in My assistant and use them on Classic Home return.
+
 - Restore the [make-up calendar and date confirmation](app/README.md#journal-and-collection-runtime-record) over existing local check-ins, provisionally following the v19 client.
 
 - Restore the [device backup list and save destination](docs/research/selective-snapshot.md#device-backup-list) for private copies using the existing local snapshot format.

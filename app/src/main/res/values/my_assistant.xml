@@ -4,4 +4,11 @@
     <string name="my_assistant_done">Done</string>
     <string name="my_assistant_back">Back</string>
     <string name="my_assistant_wardrobe_home">Check outfit and color availability from My Assistant on Home.</string>
+    <string name="my_assistant_notices">Unscheduled reminders</string>
+    <string name="notice_identity">Occupation reminders</string>
+    <string name="notice_official">Daily reminders (formal)</string>
+    <string name="notice_cute">Daily reminders (cute)</string>
+    <string name="notice_birthday">Other people’s birthdays</string>
+    <string name="notice_daily">Occasional daily reminders</string>
+    <string name="my_assistant_notices_description">Choose which unscheduled reminders your assistant can say.</string>
 </resources>

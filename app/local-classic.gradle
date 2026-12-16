@@ -199,4 +199,31 @@ new File(values, 'todo_enter.xml').setText(
         todoRules.collect { '<item>"' + it + '"</item>' }.join('') +
         '</string-array></resources>', 'UTF-8')
 
+// M217 Add and M220 task types in ScheduleType's visible declaration order.
+// Only this isolated source set binds the archived vectors.
+new File(artwork, 'roster_add.xml').bytes =
+        read('res/drawable/f0.xml', '86cc23324039ae940dd54b4f333519c3dc1a9589bd1aea3f4f446e2e3da3edcf')
+def rosterArt = [
+        'kv': '214a2cccf24606b8f540884f4891bfbb1da52db9f9ecd506c43109ffbed89642',
+        'ku': 'f105848789be299baca1714cf5068a04034443d63fb21b9d1d962c88d522ac56',
+        'kq': '07e8ab6b5476814c811755e321435876c4889cc477a243bf7ff00ec5c6003119',
+        'ky': '9fc9dae9a5afcd11a8d235b1f2af5a3ed1d89007866539163089005cf614658f',
+        'kt': '5ac3f79657d135b496371ba0b5133d767f51ff8aeb463d4a5888cbe1b3c23060',
+        'kz': '97a74c207e40056513ff4b23b23d8fe2c72a38098e8c9d480de4d49f1d4bcc7a',
+        'kx': '7146aa1041153410fa2c3b96a4430fd598bf5d443270da813133bc80896aed09',
+        'l0': '0758cdda0ab75970b300c0cbdb3927cddfde334767fa159a660de76856de56f0',
+        'kw': 'c53635b15f3bb3d1ca11b0a4ceee1bac5e809c87d8d8080145d7e41aa9d6fa28',
+        'ks': '46ab16bc92a60643c8e5bfe845a7882ea92656f4ff38a5454b86a4ea0ace2591',
+        'kr': 'e2888a97c6aea692ad0b33b78cba658414edbc2124c2cd021553ae3dda30c9a5',
+        'kp': 'a2e4fca88af636434b417ee0d06224d137fa6a19df20933b631dfc7d62da2e54'
+]
+def rosterValues = new StringBuilder('<resources><array name="roster_art">')
+rosterArt.each { name, digest ->
+    new File(artwork, 'classic_roster_' + name + '.xml').bytes =
+            read('res/drawable/' + name + '.xml', digest)
+    rosterValues.append('<item>@drawable/classic_roster_').append(name).append('</item>')
+}
+new File(values, 'roster_art.xml').setText(
+        rosterValues.append('</array></resources>').toString(), 'UTF-8')
+
 android.sourceSets.debug.res.srcDir(res)

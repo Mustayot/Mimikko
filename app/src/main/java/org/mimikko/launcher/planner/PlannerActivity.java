@@ -101,6 +101,13 @@ public final class PlannerActivity extends Activity {
             scroll.setFillViewport(true);
             alarmScreen = new AlarmScreen(this, list, planner,
                     AlarmTarget.parse(getIntent().getDataString()));
+        } else if (roster) {
+            setContentView(R.layout.roster_home);
+            list = findViewById(R.id.roster_entries);
+            rosterView = new RosterView(this, this::newTask, this::editRosterTask,
+                    actions::confirmRosterDelete, this::toggle, this::openAlert, () -> guard(this::render));
+            rosterView.bind(findViewById(R.id.roster_open_calendar), findViewById(R.id.roster_create));
+            return;
         }
         scroll.addView(list);
         setContentView(scroll);
@@ -191,10 +198,6 @@ public final class PlannerActivity extends Activity {
         }
         list.removeAllViews();
         if (roster) {
-            if (rosterView == null) {
-                rosterView = new RosterView(this, this::newTask, this::editRosterTask,
-                        actions::confirmRosterDelete, this::toggle, this::openAlert, () -> guard(this::render));
-            }
             rosterView.render(list, planner.entries());
             notificationControls();
             return;

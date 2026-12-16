@@ -1,4 +1,5 @@
 <resources>
+    <array name="roster_art"><item>@null</item></array>
     <string name="roster_title">Duty roster</string>
     <string name="roster_tasks">Task list</string>
     <string name="roster_empty">No scheduled tasks</string>

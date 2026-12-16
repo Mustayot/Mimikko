@@ -1,0 +1,62 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:fitsSystemWindows="true">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="60dp"
+        android:gravity="center_vertical"
+        android:background="#F7657C">
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:paddingHorizontal="15dp"
+            android:paddingVertical="10dp"
+            android:text="@string/roster_tasks"
+            android:textSize="20sp"
+            android:textColor="#FFFFFF" />
+        <Button
+            android:id="@+id/roster_open_calendar"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:minHeight="48dp"
+            android:text="@string/roster_calendar"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:paddingBottom="100dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never">
+            <LinearLayout
+                android:id="@+id/roster_entries"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+        <ImageButton
+            android:id="@+id/roster_create"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom|end"
+            android:layout_marginBottom="33dp"
+            android:layout_marginEnd="20dp"
+            android:background="@drawable/roster_fab"
+            android:elevation="6dp"
+            android:src="@drawable/roster_add"
+            android:scaleType="center"
+            android:contentDescription="@string/roster_new"
+            android:tooltipText="@string/roster_new" />
+    </FrameLayout>
+</LinearLayout>

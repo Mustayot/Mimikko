@@ -51,7 +51,52 @@ remain linked across day taps, swipes and refreshes. No Add or edit
 controls were exposed, no date extras were added, and recurrence, alarm
 and permission boundaries remain with their current owners. The
 candidate still uses secure dialogs and not the original Activity stack
-or art.
+or a confirmed skin match.
+
+## Task list and template surface
+
+[Verified, L3 static] [M217 bd](../../archived/decoded/res/layout/bd.xml)
+keeps the visible Add button separate from the scrolling list: bottom 33 dp,
+end ft (20 dp), f0 plus glyph and 100 dp bottom clearance. In M220,
+[the adapter](../../reference/source/com/mimikko/schedule/adapters/ScheduleNewTaskListAdapter.java)
+pairs each [ScheduleType](../../reference/source/com/mimikko/mimikkoui/schedule_library/enums/ScheduleType.java)
+with its icon and label. [The decoration](../../reference/source/com/mimikko/schedule/b.java)
+divides the width left by three 107 dp cards into four gutters.
+[gr](../../archived/decoded/res/layout/gr.xml) uses a 127 dp card, pu white
+10 dp corners, 53 dp image with a 20 dp top inset and 18 dp gap to the
+16 sp caption. [bf](../../archived/decoded/res/layout/bf.xml) uses c_ pink
+before any custom skin.
+
+[Provisional] Services or a Home schedule shortcut → **Duty roster** →
+**+** or **Calendar**. [M217](../../app/src/main/res/layout/roster_home.xml)
+keeps both controls in the same host while rows refresh. A covered, detached
+or paused owner cannot start another picker. Closing an editor without saving
+still returns to its template, not to a new picker. Leaving the picker requests
+focus on Add. The calendar itself keeps its hidden-Add rule. The journal,
+notification controls, recurrence and alarms are unchanged.
+
+[Template cards](../../app/src/main/java/org/mimikko/launcher/planner/RosterTemplates.java)
+use the available window width and a minimum 4 dp gutter on narrow screens.
+The 127 dp height is a minimum; labels can wrap. The local Classic profile
+binds all twelve archived marks and f0 through the existing digest-checked
+[private staging](../../app/local-classic.gradle), not copied source assets.
+Ordinary builds use labeled cards without template artwork and a plain plus.
+A 56 dp platform action, secure full-window dialog, advisory text, adaptive
+spacing and cancel action are maintained adaptations, not pixel or runtime
+claims. Full custom skin and Activity stack parity remain unverified.
+
+[Verified, host] [Surface tests](../../tests/ci/test_roster_surface.py)
+failed on the parent without the fixed actions and private art. They check
+the sibling controls and join declaration order through L3 resource IDs to
+the twelve vector digests and Chinese labels. [Owner checks](../../tests/ci/test_roster_task_return.py)
+exercise the dispatch methods, picker, layout arithmetic and template
+callbacks with UI doubles, including cancellation, refusal of stale controls,
+and dismissal while pending. Scoped AAPT2 and API 35 checks cover source
+and resources, not Android rendering. No current first-run replay exercises
+this route. On device, scroll past the first rows, activate both commands,
+check the last switch and permissions remain reachable, test large text,
+TalkBack, rotation and both layout directions, then compare all twelve
+cards and returns against a paired 2.7.6 run.
 
 ## Verification and replay
 

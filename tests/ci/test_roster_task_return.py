@@ -38,6 +38,20 @@ class RosterTaskReturnTest(unittest.TestCase):
             picker.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.R);\n",
                                      "", source), encoding="utf-8")
 
+            templates = root / "RosterTemplates.java"
+            source = (PLANNER / templates.name).read_text(encoding="utf-8")
+            templates.write_text(re.sub(r"(?m)^import (?:android\.[^;]+|com\.android\.launcher3\.R);\n",
+                                        "", source), encoding="utf-8")
+            owner_source = (PLANNER / "RosterView.java").read_text(encoding="utf-8")
+
+            def owner_method(signature):
+                start = owner_source.index(signature)
+                return owner_source[start:owner_source.index("\n    }", start) + 6]
+
+            dispatch = "\n".join(owner_method(signature) for signature in (
+                "    void bind(", "    private boolean canOpen(", "    private void newTask(",
+                "    void suspendRows(", "    void dismiss("))
+
             def method(signature):
                 start = calendar.index(signature)
                 return calendar[start:calendar.index("\n    }", start) + len("\n    }")]
@@ -53,7 +67,7 @@ class RosterTaskReturnTest(unittest.TestCase):
 
             probe = root / "RosterReturnViewsProbe.java"
             template = (ROOT / "tests/analysis/RosterReturnViewsProbe.java.in").read_text(encoding="utf-8")
-            probe.write_text(template.replace("$CALENDAR", methods), encoding="utf-8")
+            probe.write_text(template.replace("$CALENDAR", methods).replace("$DISPATCH", dispatch), encoding="utf-8")
             owner = (PLANNER / "PlannerActivity.java").read_text(encoding="utf-8")
 
             def binding(signature):
@@ -71,13 +85,14 @@ class RosterTaskReturnTest(unittest.TestCase):
             compiler = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             build = subprocess.run(compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                                   "-d", root, *sources, picker, probe, bound],
+                                   "-d", root, *sources, picker, templates, probe, bound],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
             run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterReturnViewsProbe"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("19 host checks passed", run.stdout)
+            self.assertIn("M217 actions and M220 template checks passed", run.stdout)
             wire = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterEntryBindingProbe"],
                                   capture_output=True, text=True, timeout=30)
             self.assertEqual(wire.returncode, 0, wire.stderr)

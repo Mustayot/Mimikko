@@ -79,7 +79,7 @@ public final class WorkspaceMenu {
         shortcuts = new HomeShortcutPool(home, this::availableApps, this::key,
                 this::isExactLaunchable, this::openAssistantShortcut);
         oldMenu = new HomeOldQuickMenu(home, this::availableApps, this::key, this::isExactLaunchable,
-                this::openSystemSettings);
+                this::openSystemSettings, this::openAssistantShortcut);
         batchAdd = new DrawerBatchAdd(home, this::batchApps, this::isExactLaunchable,
                 () -> home.showWorkspace(true));
         WorkspaceMenu previous = current.get();
@@ -387,7 +387,7 @@ public final class WorkspaceMenu {
     }
 
     private boolean openAssistantShortcut(View source, BooleanSupplier stillPinned) {
-        // Only a tile belonging to the currently focused New window may hand off.
+        // Only the currently focused Old or New window may hand off.
         AlertDialog active = dialog;
         Workspace workspace = home.getWorkspace();
         if (!(active instanceof HomeMenuDialog) || !active.isShowing()

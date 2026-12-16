@@ -14,8 +14,8 @@ recovery does not infer a new Home gesture or qualify 2.7.6 behavior.
   and looping side list. Back from the picker writes nothing and leaves the
   underlying menu intact. Explicit replacements save a current-profile exact
   component; a changed component cannot silently take over.
-- The maintained duty roster and Android System settings are the supported
-  non-app paths. Wallpaper and My Assistant service routes are not substituted.
+- The supported non-app paths are the maintained duty roster, Android
+  System settings and My Assistant. Wallpaper remains unavailable.
   Catalog apps are eligible only when unambiguous and visible in the current
   profile; each launch requires a fresh exact check. A missing explicitly
   configured app does not expose its former label.
@@ -27,3 +27,22 @@ alias deduplication, ambiguity, stale choices and hidden app guards. Its wiring
 checks are source-level. Native Android focus, Back and visual comparison with
 official 2.7.6 were not run. The explicit Replace control, picker surface and
 fallback icons are provisional.
+
+## My Assistant in Old
+
+[PROVISIONAL #12/#33] The original [Old catalog](../../archived/decoded/res/xml/x.xml)
+maps `my_servant` to `/servant/my`. [QuickMenuUtils](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/f.java)
+restores the saved IDs or six defaults, then excludes current entries from the
+replacement pool. My Assistant is optional, not a seventh row or an app alias.
+The maintained picker can replace any one slot, keeping New preferences separate.
+Launch closes Old and uses [the same private M123 handoff as New](shortcut-pool-recovery.md#original-local-tools-in-new).
+It rechecks the saved row after the original Workspace page regains focus.
+A changed row cannot launch either My Assistant or its replacement.
+
+The Old and local-tools host probes cover all six positions, saved order,
+foreign ownership, launch after focus, retirement and replacement before
+focus. On disposable Android, select Old, cancel Replace, replace the Duty
+Roster with My Assistant and reopen. Check the settings preview, launch,
+Back from settings to My Assistant to Home, then restore the Duty Roster.
+Check the other five slots and New after restart. Android and paired 2.7.6
+remain NOT_RUN. No change to original content loading or media capabilities.

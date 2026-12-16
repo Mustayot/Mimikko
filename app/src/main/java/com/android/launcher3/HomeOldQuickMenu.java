@@ -20,6 +20,7 @@ import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -34,15 +35,18 @@ final class HomeOldQuickMenu {
     private final Function<AppInfo, String> exactKey;
     private final Predicate<AppInfo> launchable;
     private final BooleanSupplier systemSettings;
+    private final BiPredicate<View, BooleanSupplier> openAssistant;
 
     HomeOldQuickMenu(Launcher home, Supplier<List<AppInfo>> visible, Function<AppInfo, String> exactKey,
-            Predicate<AppInfo> launchable, BooleanSupplier systemSettings) {
+            Predicate<AppInfo> launchable, BooleanSupplier systemSettings,
+            BiPredicate<View, BooleanSupplier> openAssistant) {
         this.home = home;
         prefs = Utilities.getPrefs(home);
         this.visible = visible;
         this.exactKey = exactKey;
         this.launchable = launchable;
         this.systemSettings = systemSettings;
+        this.openAssistant = openAssistant;
     }
 
     List<Row<AppInfo>> rows() {
@@ -75,6 +79,9 @@ final class HomeOldQuickMenu {
                     return true;
                 case SYSTEM_SETTINGS:
                     return systemSettings.getAsBoolean();
+                case MY_ASSISTANT:
+                    // The menu closes before Workspace regains focus. Require the same saved slot then.
+                    return openAssistant.test(source, () -> projection().resolve(state(), expected) != null);
                 default:
                     return false;
             }
@@ -87,9 +94,8 @@ final class HomeOldQuickMenu {
         switch (row.preset.destination) {
             case ROSTER: return home.getText(R.string.service_grid_schedule);
             case SYSTEM_SETTINGS: return home.getText(R.string.desktop_old_menu_system);
-            case UNAVAILABLE:
-                return home.getText("wallpaper".equals(row.preset.id)
-                        ? R.string.service_grid_wallpaper : R.string.service_grid_mine);
+            case MY_ASSISTANT: return home.getText(R.string.service_grid_mine);
+            case UNAVAILABLE: return home.getText(R.string.service_grid_wallpaper);
             default:
                 if (row.activity != null) return row.activity.value.title;
                 // Do not expose a previously selected but now hidden/removed exact component.
@@ -149,6 +155,7 @@ final class HomeOldQuickMenu {
         switch (row.preset.destination) {
             case ROSTER: res = android.R.drawable.ic_menu_agenda; break;
             case SYSTEM_SETTINGS: res = android.R.drawable.ic_menu_preferences; break;
+            case MY_ASSISTANT: res = android.R.drawable.ic_menu_myplaces; break;
             case UNAVAILABLE: res = android.R.drawable.ic_menu_gallery; break;
             default: res = android.R.drawable.sym_def_app_icon;
         }

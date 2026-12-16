@@ -37,6 +37,19 @@ final class OldQuickMenuProbe {
         var picker = projected.offer(stored, rows.get(0));
         check(picker != null && picker.options.stream().noneMatch(r -> r.preset.id.equals("qqac")),
                 "avoid alias duplicates using exact target, and edit an unavailable row");
+        var assistant = option(picker, "my_servant");
+        check(assistant.available() && assistant.activity == null, "the local Assistant is a tool, not an app alias");
+        for (int slot = 0; slot < 6; slot++) {
+            var replace = projected.offer(stored, rows.get(slot));
+            var changedSlots = projected.exchange(stored, replace, option(replace, "my_servant"));
+            var cold = OldQuickMenu.Slots.read(changedSlots.encoded());
+            var chosen = new OldQuickMenu<String>(Collections.emptyList()).rows(cold);
+            check(chosen.get(slot).preset.id.equals("my_servant") && chosen.get(slot).available(),
+                    "Assistant keeps its slot after cold return with no installed apps");
+            check(projected.offer(cold, chosen.get(slot)).options.stream()
+                    .noneMatch(row -> row.preset.id.equals("my_servant")), "do not offer the same tool twice");
+            check(projected.resolve(stored, chosen.get(slot)) == null, "discard a retired Assistant row");
+        }
         var offered = option(picker, "baidu");
         var newer = projected.exchange(stored, picker, offered);
         check(newer != null && newer != stored, "authorized exchange commits immutable state");

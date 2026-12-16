@@ -12,6 +12,10 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
+import com.android.launcher3.OldQuickMenu.Activity;
+import com.android.launcher3.OldQuickMenu.Picker;
+import com.android.launcher3.OldQuickMenu.Row;
+import com.android.launcher3.OldQuickMenu.Slots;
 import com.android.launcher3.ShortcutProjection.Item;
 
 final class ShortcutLocalToolsProbe {
@@ -189,6 +193,8 @@ $R
 
 $POOL
 
+$OLD
+
     enum HomeMenuVersion { SHORTCUT, QUICK }
 
     static final class Dialog extends HomeMenuDialog {
@@ -281,7 +287,51 @@ $ON_CLICK
         expect(home.notices == 2 && !failed.closing, "New path does not handle Old menu");
         expect(home.starts == 0 && home.prefs.writes == 3, "launch and failures never write preferences");
         assistantJourney();
+        oldAssistantJourney();
         System.out.println("P6 exact local tool controls: XML identity, cancel, pin/order/reopen, M268/Roster, stale/unavailable return PASS");
+    }
+
+    private static HomeOldQuickMenu oldMenu(Launcher home) {
+        return new HomeOldQuickMenu(home, Collections::emptyList, app -> null, app -> false,
+                () -> { throw new AssertionError("unexpected system settings"); },
+                home.ownerMenu::openAssistantShortcut);
+    }
+
+    private static void oldAssistantJourney() {
+        var home = new Launcher();
+        var old = oldMenu(home);
+        var offer = old.offer(old.rows().get(1));
+        var choice = offer.options.stream().filter(r -> r.preset.id.equals("my_servant")).findFirst().orElseThrow();
+        expect(old.exchange(offer, choice), "replace Old roster with My Assistant");
+        var reopened = oldMenu(home);
+        var row = reopened.rows().get(1);
+        expect(reopened.title(row).equals(home.getText(R.string.service_grid_mine))
+                && pool(home).pinned().size() == 1, "Old and New keep separate choices");
+
+        var window = new Dialog(home, pool(home));
+        window.version = HomeMenuVersion.QUICK;
+        expect(!reopened.launch(new View(), row), "foreign window cannot launch");
+        expect(reopened.launch(window.tile(), row) && home.assistantOpens == 0,
+                "Old waits for Home focus");
+        window.dismiss();
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 1 && home.openAssistant.owner == home.workspace.page,
+                "Old opens the same Assistant on the same page");
+        home.ownerMenu.closeBottomPanel();
+        expect(home.assistantDisposes == 1 && home.openAssistant == null, "Old assistant retires on pause");
+
+        home.workspace.focus(false);
+        var pending = new Dialog(home, pool(home));
+        pending.version = HomeMenuVersion.QUICK;
+        expect(reopened.launch(pending.tile(), row), "queue another Old handoff");
+        pending.dismiss();
+        var swap = reopened.offer(row);
+        var roster = swap.options.stream().filter(r -> r.preset.id.equals("schedule")).findFirst().orElseThrow();
+        expect(reopened.exchange(swap, roster), "restore original roster before focus returns");
+        home.workspace.focus(true);
+        expect(home.assistantOpens == 1 && home.openAssistant == null && home.last == null
+                && home.starts == 0 && home.prefs.writes == 2, "stale slot opens neither Assistant nor replacement");
+        System.out.println("P6 Old Assistant exchange, focus, return and stale-slot controls PASS");
     }
 
     private static void assistantJourney() {

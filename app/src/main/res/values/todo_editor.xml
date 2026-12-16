@@ -1,4 +1,6 @@
 <resources>
+    <!-- No editor payload in ordinary builds. Local Classic extracts plain text only. -->
+    <string-array name="todo_enter_rules" />
     <string name="todo_title">Title (defaults to the first item)</string>
     <string name="todo_insert">Add item</string>
     <string name="todo_autosave">Back, OK and leaving the app save changed, nonempty lists. Cancel discards only unsaved edits.</string>
@@ -10,4 +12,5 @@
     <string name="todo_remove">×</string>
     <string name="todo_remove_row">Remove item %1$d</string>
     <string name="todo_failed">List not saved. Check the title or first item, text length and available space.</string>
+    <string name="todo_reply_limit">Not enough space to insert the full reply.</string>
 </resources>

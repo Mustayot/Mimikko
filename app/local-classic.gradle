@@ -166,4 +166,27 @@ lines.each { line ->
 new File(values, 'notebook_list.xml').setText(
         listValues.append('</string-array></resources>').toString(), 'UTF-8')
 
+// M258. Extract just the six original prompts and replies. Never evaluate, package or
+// expose a bridge to archived JavaScript. The match operators are L, I and curried h.
+def todoSource = new String(read('assets/note_todo_edit/app.js',
+        '0bcb3aa8050bccf284edea8ee0c8fb0d0ac852a2b60792208c96fdba0655d2dd'), 'UTF-8')
+def todoTable = (todoSource =~ /,ze=d\((\[[^\]]+])\),Pe=d\(\[(.+?)\]\),Be=/)
+if (!todoTable.find()) throw new GradleException('Missing checklist reply table.')
+def todoRules = []
+todoTable.group(2).eachMatch(/w\((ye|ge|Kr)\("([^"]+)"\),(?:d\((\[[^\]]+])\)|ze)\)/) {
+        full, op, key, reply ->
+    def responses = new groovy.json.JsonSlurper().parseText(reply ?: todoTable.group(1))
+    def mode = [ye:'contains', ge:'prefix', Kr:'exact'][op]
+    def fields = [mode, key] + responses
+    if (fields.any { !it || it =~ /[|&<>"']/ }) throw new GradleException('Bad checklist field.')
+    todoRules.add(fields.join('|'))
+}
+if (todoRules.collect { it.count('|') } != [2, 2, 2, 2, 2, 8]) {
+    throw new GradleException('Unexpected checklist replies.')
+}
+new File(values, 'todo_enter.xml').setText(
+        '<resources><string-array name="todo_enter_rules">' +
+        todoRules.collect { '<item>"' + it + '"</item>' }.join('') +
+        '</string-array></resources>', 'UTF-8')
+
 android.sourceSets.debug.res.srcDir(res)

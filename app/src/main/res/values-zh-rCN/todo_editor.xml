@@ -10,4 +10,5 @@
     <string name="todo_remove">×</string>
     <string name="todo_remove_row">删除第 %1$d 项</string>
     <string name="todo_failed">未保存。请检查标题或第一项、文字长度和可用空间。</string>
+    <string name="todo_reply_limit">剩余字数不足，无法插入完整回复。</string>
 </resources>

@@ -80,10 +80,12 @@
                     android:paddingEnd="12dp"
                     android:paddingVertical="16dp">
 
-                    <ImageView
+                    <ImageButton
+                        android:id="@+id/local_mine_avatar"
                         android:layout_width="60dp"
                         android:layout_height="60dp"
-                        android:importantForAccessibility="no"
+                        android:background="?android:attr/selectableItemBackgroundBorderless"
+                        android:contentDescription="@string/guest_avatar_title"
                         android:scaleType="fitCenter"
                         android:src="@drawable/mine_default_avatar" />
 

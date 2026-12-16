@@ -1,0 +1,51 @@
+package com.android.launcher3;
+
+import java.time.Instant;
+import java.util.Arrays;
+
+final class WallpaperSlotsProbe {
+    private static int checks;
+    static void check(boolean ok) { if (!ok) throw new AssertionError("Wallpaper slots " + (checks + 1)); checks++; }
+    static void reject(Runnable run) {
+        try { run.run(); } catch (IllegalArgumentException | IllegalStateException expected) { checks++; return; }
+        throw new AssertionError("expected refusal");
+    }
+
+    public static void main(String[] args) {
+        String a="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", b="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                c="cccccccccccccccccccccccccccccccc";
+        WallpaperSlots start = WallpaperSlots.empty();
+        check(start.mode == WallpaperSlots.Mode.OFF && start.cursor == -1);
+        check(start.get(WallpaperSlots.Mode.WEEKLY, 0) == null
+                && start.get(WallpaperSlots.Mode.ROTATING, 6) == null);
+        WallpaperSlots weekly = start.replace(WallpaperSlots.Mode.WEEKLY, 0, a)
+                .replace(WallpaperSlots.Mode.WEEKLY, 6, b).mode(WallpaperSlots.Mode.WEEKLY);
+        check(weekly.next(Instant.parse("2026-12-13T15:59:59Z"), id -> true) == 6);
+        check(weekly.next(Instant.parse("2026-12-13T16:00:00Z"), id -> true) == 0);
+        check(weekly.next(Instant.parse("2026-12-13T16:00:00Z"), id -> false) == -1);
+        check(weekly.next(Instant.parse("2026-12-14T16:00:00Z"), id -> true) == -1);
+        WallpaperSlots rotate = weekly.replace(WallpaperSlots.Mode.ROTATING, 2, c)
+                .replace(WallpaperSlots.Mode.ROTATING, 6, b).mode(WallpaperSlots.Mode.ROTATING);
+        check(rotate.get(WallpaperSlots.Mode.WEEKLY, 6).equals(b)
+                && rotate.get(WallpaperSlots.Mode.ROTATING, 6).equals(b));
+        check(rotate.next(Instant.EPOCH, id -> true) == 2 && rotate.cursor == -1);
+        check(rotate.next(Instant.EPOCH, b::equals) == -1); // original checks only six candidates
+        WallpaperSlots applied = rotate.rotated(2);
+        check(applied.next(Instant.EPOCH, id -> true) == 6);
+        check(applied.rotated(6).next(Instant.EPOCH, id -> true) == 2);
+        check(applied.mode(WallpaperSlots.Mode.OFF).next(Instant.EPOCH, id -> true) == -1);
+        check(applied.mode(WallpaperSlots.Mode.WEEKLY).cursor == 2);
+        WallpaperSlots reopened = WallpaperSlots.decode(applied.encode());
+        check(reopened.generation == applied.generation && reopened.mode == applied.mode
+                && reopened.cursor == 2 && reopened.get(WallpaperSlots.Mode.WEEKLY, 0).equals(a));
+        check(Arrays.equals(reopened.encode(), applied.encode()));
+        check(reopened.replace(WallpaperSlots.Mode.WEEKLY, 6, null).get(WallpaperSlots.Mode.ROTATING, 6).equals(b));
+        reject(() -> start.replace(WallpaperSlots.Mode.WEEKLY, 7, a));
+        reject(() -> start.replace(WallpaperSlots.Mode.OFF, 0, a));
+        reject(() -> start.replace(WallpaperSlots.Mode.ROTATING, 0, "not-an-opaque-id"));
+        reject(() -> start.rotated(0));
+        reject(() -> WallpaperSlots.decode(new byte[]{0}));
+        reject(() -> WallpaperSlots.decode(new byte[2049]));
+        System.out.println("Wallpaper weekly and rotating slots: " + checks + " controls passed");
+    }
+}

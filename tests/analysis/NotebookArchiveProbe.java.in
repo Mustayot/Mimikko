@@ -1,0 +1,64 @@
+package org.mimikko.launcher.planner;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+
+final class NotebookArchiveProbe {
+    private static int controls;
+
+    private static void require(boolean good) {
+        controls++;
+        if (!good) throw new AssertionError("case " + controls);
+    }
+
+    private static void rejects(Runnable input) {
+        try { input.run(); }
+        catch (IllegalArgumentException refused) { controls++; return; }
+        throw new AssertionError("invalid archive accepted");
+    }
+
+    private static void invalidBytes(byte[] data) {
+        try { NotebookArchive.read(new ByteArrayInputStream(data)); }
+        catch (IOException refused) { controls++; return; }
+        throw new AssertionError("invalid stream accepted");
+    }
+
+    public static void main(String[] ignored) throws IOException {
+        String memo = NoteDocument.plain("Memo\n🌱").color(0, 4, 2).encode();
+        NotebookArchive.Entry folder = NotebookArchive.Entry.folder(Notebook.MEMOS, "Folder");
+        NotebookArchive.Entry rich = NotebookArchive.Entry.memo(1, "Memo", memo);
+        NotebookArchive.Entry check = NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "List",
+                Arrays.asList(new NotebookArchive.Task("one", true), new NotebookArchive.Task("two", false)));
+        NotebookArchive original = new NotebookArchive(Arrays.asList(folder, rich, check));
+        byte[] encoded = original.encode();
+        NotebookArchive read = NotebookArchive.read(new ByteArrayInputStream(encoded));
+        require(read.folders == 1 && read.memos == 1 && read.checklists == 1);
+        require(read.entries.get(0).parent == Notebook.MEMOS && read.entries.get(1).parent == 1);
+        require(NoteDocument.decode(read.entries.get(1).memo).same(NoteDocument.decode(memo)));
+        require(read.entries.get(2).tasks.get(0).done && !read.entries.get(2).tasks.get(1).done);
+        require(Arrays.equals(encoded, read.encode()));
+        rejects(() -> new NotebookArchive(Collections.emptyList()));
+        rejects(() -> new NotebookArchive(Arrays.asList(
+                NotebookArchive.Entry.folder(2, "out of order"), folder)));
+        rejects(() -> new NotebookArchive(Arrays.asList(folder, NotebookArchive.Entry.checklist(1, "wrong root",
+                Arrays.asList(new NotebookArchive.Task("one", false))))));
+        rejects(() -> new NotebookArchive(Arrays.asList(folder, folder)));
+        rejects(() -> new NotebookArchive(Arrays.asList(NotebookArchive.Entry.folder(Notebook.DIARY, "diary"))));
+        rejects(() -> NotebookArchive.Entry.memo(Notebook.MEMOS, "memo", "unknown format"));
+        rejects(() -> NotebookArchive.Entry.memo(Notebook.MEMOS, "memo", NoteDocument.plain("　").encode()));
+        rejects(() -> NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "space only",
+                Arrays.asList(new NotebookArchive.Task("　", false))));
+        rejects(() -> NotebookArchive.Entry.folder(Notebook.MEMOS, "  "));
+        rejects(() -> NotebookArchive.Entry.checklist(Notebook.CHECKLISTS, "empty",
+                Arrays.asList(new NotebookArchive.Task("", false))));
+        invalidBytes(Arrays.copyOf(encoded, encoded.length - 1));
+        invalidBytes(Arrays.copyOf(encoded, encoded.length + 1));
+        byte[] changed = encoded.clone();
+        changed[7] ^= 1;
+        invalidBytes(changed);
+        invalidBytes(new byte[NotebookArchive.MAX_BYTES + 1]);
+        System.out.println("Notebook backup codec: " + controls + " controls passed");
+    }
+}

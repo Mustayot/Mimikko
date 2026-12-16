@@ -27,8 +27,9 @@ PNG bytes. This is resource evidence only, not proof of running L1 logic or devi
 [provisional] Tap the avatar or **Guest** identity label on the [P9 card](../../app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java).
 The internal [Mine activity](../../app/src/main/java/org/mimikko/launcher/LocalMineActivity.java)
 uses the header and first-card structure of eq and g_. Show the launcher name as
-local, separate from the guest status; do not display an account ID, avatar edit,
-service-dependent tabs, counters or rewards. It contains no sign-in form or backend
+local, separate from the guest status; do not display an account ID,
+service-dependent tabs, counters or rewards. The separate [guest avatar](guest-avatar.md)
+modifies only this installation/profile’s private local image. It contains no sign-in form or backend
 request. P9 **My Assistant** keeps its existing route. The [private settings-art overlay](../../app/local-mine-art.gradle)
 binds tx, a28 and hy from the frozen resources; ordinary builds keep platform
 fallbacks. Account and companion stores are neither read nor written here.
@@ -36,7 +37,12 @@ fallbacks. Account and companion stores are neither read nor written here.
 Tap **Personal info** to open the existing M188 editor. No valid guide profile means
 the Mine page shows the explicit unavailable state without creating a record.
 The editor owns the staged birthday and dirty Save/Discard; the activity saves
-only a still-current uncommitted draft for recreation. It dismisses its editor on
+only a still-current uncommitted draft for recreation. If a birthday or occupation
+chooser is open, reopen the last staged selection separately from its confirmed
+field. A choice still requires OK; Cancel returns to the parent draft. Do not
+restore a dismissed dialog, pending save or stale profile. This does not carry
+uncommitted IME text inside a spinner or the position of a drag before release.
+The activity dismisses its editor on
 destroy, observes private field changes only while started, and rereads committed
 fields on return. [P9](../../app/src/main/java/org/mimikko/launcher/ServiceIdentityLabel.java)
 rereads on reattachment and window focus rather than caching a second identity.
@@ -48,6 +54,11 @@ doubles and check private manifest/art routing. The existing
 tap methods, including the separate My Assistant, check-in, Settings and roster
 paths. Focused API 35 links and Java compilation covered both resource profiles,
 the native editor and its wheel; no full app/hosted CI or installed test.
+[Host dialog replay](../../tests/ci/test_birthday_handoff.py) uses the real
+draft owner and picker callbacks with synthetic views, profile and bundles.
+It checks repeated recreation with a leap date, changes of input method,
+role confirmation, stale revisions and ignored invalid selections. This is
+a compatibility adaptation, not evidence of original rotation behavior.
 No current classic replay checkpoint covers Mine. Android/paired L1 NOT_RUN:
 test tap → edit (discard, staged birthday and Save) → guest header → P9 →
 cold reopen, including interrupted save, recreation, insets and focus.
@@ -65,7 +76,7 @@ The paired authenticated page remains a separate requirement.
 
 [verified, L3 static] [aCr](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java) selects a 1900–current-year frame, 16 **dp** numbers, curved drums and c4/c_ disabled/selected colors. [e9](../../archived/decoded/res/layout/e9.xml) is 240 dp high with 10 dp padding. [lw](../../archived/decoded/res/layout/lw.xml) places the labels. [WheelPicker](../../reference/source/com/aigestudio/wheelpicker/WheelPicker.java) defaults to seven rows and no atmosphere. During drag the two colors are clipped **after** the projection, across a central band of twice the integer half-step. The [shared picker](../../app/src/main/java/org/mimikko/launcher/BirthdayPicker.java) keeps this separate from the five-row [guide](first-run-recovery.md#birthday-wheel) and keeps the bounded release-before-animation compatibility choice. No original interaction or device rendering inferred from L1/L3 static resource checks.
 
-[provisional] The modal owns a [civil-date draft](../../app/src/main/java/org/mimikko/launcher/BirthdayWheel.java), never a guide or saved profile. Drag then cancel drops it. OK accepts its latest date even if scrolling has not finished. Tap to switch to the platform spinner at that pending date; assistive technology, a hardware keyboard, enlarged type or a narrow viewport can select the spinner directly. The platform calendar can normalize a skipped local day. Do not read it back without an edit. Test on real devices with IME and assistive services, narrow dialogs, dark mode, high contrast and extreme font size. Platform controls are fallbacks, not evidence of pixel parity.
+[provisional] The modal owns a [civil-date draft](../../app/src/main/java/org/mimikko/launcher/BirthdayWheel.java), never a guide or saved profile. Drag then cancel drops it. OK accepts its latest date even if scrolling has not finished. Tap to switch to the platform spinner at that pending date; assistive technology, a hardware keyboard, enlarged type or a narrow viewport can select the spinner directly or [while the picker is open](first-run-recovery.md#birthday-wheel). The platform calendar can normalize a skipped local day. Do not read it back without an edit. Test on real devices with IME and assistive services, narrow dialogs, dark mode, high contrast and extreme font size. Platform controls are fallbacks, not evidence of pixel parity.
 
 ## Candidate and retest
 

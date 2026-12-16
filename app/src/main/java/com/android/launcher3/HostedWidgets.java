@@ -23,6 +23,8 @@ import com.android.launcher3.util.PendingRequestArgs;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
 import com.android.launcher3.widget.WidgetHostViewLoader;
 
+import org.mimikko.launcher.assistant.WeatherClock;
+
 import java.util.HashSet;
 import java.util.Set;
 
@@ -125,12 +127,19 @@ final class HostedWidgets {
             int returned = data == null ? id : data.getIntExtra(EXTRA_APPWIDGET_ID, id);
             LauncherAppWidgetProviderInfo provider = resolve(id, identity.getComponent(), args.user);
             boolean available = provider != null && home.getWorkspace().getWidgetForAppWidgetId(id) == null;
+            // L3 awb(): a city belongs to this pending drop, before any Home placement.
+            boolean localClock = provider != null && provider.configure == null
+                    && new ComponentName(home, WeatherClock.class).equals(provider.provider);
             WidgetDrop.Next next = WidgetDrop.afterResult(id, returned, accepted,
-                    available, vacant(args), provider != null && provider.configure != null,
+                    available, vacant(args), localClock || (provider != null && provider.configure != null),
                     args.getRequestCode() == CONFIGURE);
             if (next == WidgetDrop.Next.CONFIGURE) {
                 home.setWaitingForResult(PendingRequestArgs.forIntent(CONFIGURE, identity, args));
-                host.startAppWidgetConfigureActivityForResult(home, id, 0, CONFIGURE, null);
+                if (localClock) {
+                    home.startActivityForResult(WeatherClock.configuration(home, id), CONFIGURE);
+                } else {
+                    host.startAppWidgetConfigureActivityForResult(home, id, 0, CONFIGURE, null);
+                }
                 return;
             }
             if (next == WidgetDrop.Next.PLACE) {

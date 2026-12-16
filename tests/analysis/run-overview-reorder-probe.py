@@ -51,7 +51,7 @@ def main(folder):
 
 TEMPLATE = """
 final class OverviewReorderProbe extends FocusOwner {
-    static final class View {
+    static class View {
         final int i;
         View(int i) { this.i = i; }
         View animate() { return this; }
@@ -62,6 +62,9 @@ final class OverviewReorderProbe extends FocusOwner {
         int getLeft() { return 30; }
     }
 
+    static final class CellLayout extends View { CellLayout(int i) { super(i); } }
+    static final class DragLayer { }
+
     static final class Drop {
         boolean active;
         void begin() { active = true; }
@@ -71,6 +74,7 @@ final class OverviewReorderProbe extends FocusOwner {
     static final class Header {
         boolean shown;
         void showTarget(boolean visible) { shown = visible; }
+        void captureDropPage(DragLayer layer, CellLayout page) { shown = true; }
     }
 
     static final class Menu {
@@ -87,6 +91,10 @@ final class OverviewReorderProbe extends FocusOwner {
     final java.util.Set<Runnable> queue = new java.util.HashSet<>();
     final int[] mTempVisiblePagesRange = new int[2];
     final Drop mOverviewPageDrop = new Drop();
+    final DragLayer mDragLayer = new DragLayer();
+    final boolean mHomeResumed = true;
+    boolean canUseOverview() { return true; }
+    boolean isReordering(boolean touch) { return mReorderingStarted; }
     final Header mOverviewHeader = new Header();
     final OverviewReorderProbe mWorkspace = this, mLauncherCallbacks = null;
     final Menu mWorkspaceMenu = new Menu();
@@ -94,7 +102,7 @@ final class OverviewReorderProbe extends FocusOwner {
     int indexOfChild(View child) { return child.i; }
     int getPageCount() { return 5; }
     void getReorderingPageRange(int[] range) { range[0] = 2; range[1] = 3; }
-    View getChildAt(int index) { return new View(index); }
+    View getChildAt(int index) { return new CellLayout(index); }
     void removeCallbacks(Runnable work) { queue.remove(work); }
     void snapToPage(int page) { }
     int getPageNearestToCenterOfScreen() { return 2; }

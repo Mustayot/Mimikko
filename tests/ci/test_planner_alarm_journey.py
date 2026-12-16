@@ -12,7 +12,28 @@ JAVA = ROOT / "app/src/main/java/org/mimikko/launcher/planner"
 HARNESS = ROOT / "tests/analysis/PlannerAlarmProbe.java.in"
 
 DOUBLES = {
-    "android/content/Context.java": "package android.content; public class Context {}",
+    "android/content/Context.java": """package android.content; public class Context {
+        public final android.os.Vibrator vibrator = new android.os.Vibrator();
+        public <T> T getSystemService(Class<T> service) { return service.cast(vibrator); }
+    }""",
+    "android/os/VibrationEffect.java": """package android.os; public class VibrationEffect {
+        public static VibrationEffect createWaveform(long[] pattern, int repeat) {
+            if (pattern.length != 20 || repeat != -1) throw new AssertionError("not bounded");
+            for (int i = 0; i < pattern.length; i++)
+                if (pattern[i] != (i % 2 == 0 ? 1000 : 2000)) throw new AssertionError("wrong waveform");
+            return new VibrationEffect();
+        }
+    }""",
+    "android/os/Vibrator.java": """package android.os; public class Vibrator {
+        public boolean present = true, reject;
+        public int starts, cancels;
+        public boolean hasVibrator() { return present; }
+        public void vibrate(VibrationEffect effect) {
+            if (reject) throw new IllegalStateException();
+            starts++;
+        }
+        public void cancel() { cancels++; }
+    }""",
     "android/content/Intent.java": """package android.content;
         public class Intent {
             public final Class<?> owner;
@@ -213,7 +234,7 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
             "System.currentTimeMillis()", "scheduleClock"))
         probe = probe.replace("$INTENT", method(activity, "alertIntent"))
         actual = [JAVA / f"{name}.java" for name in
-                  ("AlarmScreen", "AlarmTone", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
+                  ("AlarmScreen", "AlarmVibration", "AlarmTone", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
                    "Recurrence", "ScheduleDraft")]
         sources = probe + "\n".join(path.read_text(encoding="utf-8") for path in actual)
         resource = "package com.android.launcher3; public class R {"

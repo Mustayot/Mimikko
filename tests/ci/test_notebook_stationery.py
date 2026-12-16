@@ -35,8 +35,8 @@ class NotebookStationeryTest(unittest.TestCase):
             self.assertEqual(zh.findtext(f"string[@name='book_paper_{id_name}']"), item.get("desc"))
 
     def test_actual_mounts_and_lifetime_share_paper_without_touching_edit_storage(self):
-        for route in ("NotebookPane", "PlannerActivity"):
-            self.assertIn("new NotebookView(actions, list)", self.text(route))
+        self.assertIn("new NotebookView(actions, list)", self.text("PlannerActivity"))
+        self.assertIn("new NotebookView(actions, list, surface, shell, this::valid)", self.text("NotebookPane"))
         view = self.text("NotebookView")
         self.assertRegex(view, r"else if \(!book.searching\(\)\) \{[\s\S]*?stationery::open")
         self.assertIn("return !released && move == null && !book.searching() && page.isAttachedToWindow();", view)

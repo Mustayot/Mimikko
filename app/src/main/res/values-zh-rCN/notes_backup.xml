@@ -1,0 +1,32 @@
+<resources>
+    <string name="notes_backup_title">备忘录备份与恢复</string>
+    <string name="notes_backup_scope">仅包含普通便签的文件夹、备忘录和待办。桌面、设置和壁纸另行处理。不支持旧版或受保护的便签。</string>
+    <string name="notes_backup_save">保存便签备份</string>
+    <string name="notes_backup_load">打开便签备份</string>
+    <string name="notes_backup_counts">文件夹：%1$d · 备忘录：%2$d · 待办：%3$d</string>
+    <string name="notes_backup_unencrypted">未加密的副本保存在本机的应用存储中。卸载应用将移除副本；如需保留，请通过可信应用另存一份。</string>
+    <string name="notes_backup_save_here">保存到本机</string>
+    <string name="notes_backup_folder">已恢复的便签</string>
+    <string name="notes_backup_bad">无法准备便签备份，请检查文件格式、文件夹层级、便签容量或文档访问权限。</string>
+    <string name="notes_backup_saved">新便签备份已保存到本机。</string>
+    <string name="notes_backup_write_failed">无法保存新便签备份，请先检查已有副本。如果备份已满，可删除不再需要的副本。</string>
+    <string name="notes_backup_preview">检查便签备份</string>
+    <string name="notes_backup_copy_only">仅添加新副本，不替换或删除已有便签。请确认后再恢复。</string>
+    <string name="notes_backup_memo_target">备忘录 → %1$s</string>
+    <string name="notes_backup_todo_target">待办 → %1$s</string>
+    <string name="notes_backup_restore">恢复为新副本</string>
+    <string name="notes_backup_restored">已恢复便签的新副本。</string>
+    <string name="notes_backup_restore_failed">无法确认恢复结果，请先检查备忘录，再重新打开备份文件。</string>
+    <string name="notes_backup_busy">正在准备便签备份…</string>
+    <string name="notes_backup_interrupted">上次备份操作已中断，不会自动重试。请先检查已保存的副本或便签。</string>
+    <string name="notes_backup_device">本机备份</string>
+    <string name="notes_backup_empty">本机还没有便签备份</string>
+    <string name="notes_backup_device_copy">%1$s · 副本 %2$s</string>
+    <string name="notes_backup_review_saved">检查并准备恢复</string>
+    <string name="notes_backup_share">分享未加密的副本…</string>
+    <string name="notes_backup_share_failed">无法打开此便签副本的分享选项。</string>
+    <string name="notes_backup_delete">删除已保存的副本</string>
+    <string name="notes_backup_delete_confirm">删除已保存的副本 %1$s？不会删除便签或另存的副本。</string>
+    <string name="notes_backup_deleted">已删除此副本。</string>
+    <string name="notes_backup_list_failed">无法更新已保存的便签副本。</string>
+</resources>

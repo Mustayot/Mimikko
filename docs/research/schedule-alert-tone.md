@@ -31,7 +31,7 @@ change when Android schedules or delivers a notification.
 
 **PROVISIONAL #14/#33.** Planner and Duty Roster share the sound row in
 their M220/M221 form. The four original modes stay in source order.
-Unavailable companion voice and vibration-only are explicit. **No
+Companion voice remains unavailable. Vibrate only requires a device motor. **No
 additional sound** preserves the existing notification behavior. The
 ordinary accessible dialog is not the original wheel.
 
@@ -67,7 +67,27 @@ never replaced with another audio file. Only bounded work prepares
 audio and cancellation is cooperative. Android notification sound,
 posting, scheduling, and the existing exact-generation action
 transactions are unchanged. This is not background ringing, native
-lock-screen wake, companion voice or vibration restoration.
+lock-screen wake or companion voice.
+
+### Foreground vibration
+
+The L3 editor's `awQ` and `c(Dialog)` hide the separate switch and force
+it on for Vibrate only; other sound modes retain the choice. The original
+[utility](../../reference/source/com/mimikko/common/utils/i.java) `cw`
+uses a one-second pause followed by two seconds on. With the normal
+`VIBRATE` permission, the maintained screen uses ten such cycles instead
+of an unbounded repeat. One foreground owner cannot cancel a newer
+owner's waveform. Focus loss, pause, Clear or Delay stop both channels.
+The motor is independent of audio preparation or playback failure. Missing
+hardware disables new opt-ins, and a rejected start leaves actions usable.
+
+Version 9 adds `alert_vibrate` to the same generation-owned row; existing
+rows default to off, including custom sounds. Editing only that switch
+does not need a new picker grant. On a disposable Android profile, compare
+Vibrate only → Default → Local music, switch off and back on, Save, cold
+reopen and focus loss. Check both no-motor and motor-capable devices;
+the host controls only exercise dispatch, ownership and the waveform,
+not OS policy, physical vibration or exact 2.7.6 timing.
 
 ## Evidence and next comparison
 

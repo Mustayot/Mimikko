@@ -58,7 +58,7 @@ class LocalMineTest(unittest.TestCase):
             source = (JAVA / (name + ".java")).read_text(encoding="utf-8")
             probe = probe.replace(marker, source[source.index(declaration + name):])
         classes = []
-        for kind in ("id", "layout", "string"):
+        for kind in ("id", "layout", "string", "drawable"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", probe)))
             fields = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
             classes.append(f"static class {kind} {{ {fields} }}")

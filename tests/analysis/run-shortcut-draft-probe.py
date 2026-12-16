@@ -20,18 +20,22 @@ grid = (SOURCE / "ShortcutDragGrid.java").read_text()
 pool = (SOURCE / "HomeShortcutPool.java").read_text()
 host = (SOURCE / "HomeMenuDialog.java").read_text()
 
-stage = editor.split(".setSingleChoiceItems(names, checked,", 1)[1].split(".create();", 1)[0]
-clicked = stage.split(".setNegativeButton", 1)[0]
-assert "offered.stage(" in clicked and "pool.finish(" not in clicked and "dismiss()" not in clicked
-assert ".setNegativeButton(android.R.string.cancel, null)" in stage
-assert ".setPositiveButton(android.R.string.ok, (owner, which) -> finishDraft(owner, offered))" in stage
-assert "dialog.setCanceledOnTouchOutside(false);" in editor
-assert "showPicker(dialog, () -> finishDraft(dialog, offered));" in editor
+choice = (SOURCE / "ShortcutChoiceGrid.java").read_text()
+assert "grid.setNumColumns(4)" in choice and "view.getTag() != item" in choice
+assert "draft.exchange(index, item)" in choice and "pool.finish(" not in choice and "dismiss()" not in choice
+assert "cancel.setOnClickListener(v -> finishDraft(offered, false))" in editor
+assert "setOnClickListener(v -> finishDraft(offered, true))" in editor
+assert "panel.setCanceledOnTouchOutside(false);" in editor
+assert "ShortcutPickerBack.attach(panel, () -> finishDraft(offered, true))" in editor
+assert "ShortcutPickerBack.attach(panel, this::exitEdit)" in editor
+assert "normal.setVisibility(View.GONE)" in host and "normal.setVisibility(View.VISIBLE)" in host
+assert "container.addView(choices" in editor and "container.removeView(choices)" in editor
 assert "setOnCancelListener" not in editor
 finish = editor.split("private void finishDraft(", 1)[1].split("\n    }", 1)[0]
-assert finish.index("owner != picker") < finish.index("pool.finish(offered)")
+assert finish.index("draft != offered") < finish.index("pool.finish(offered)")
+assert "offered.cancel();" in finish and "showEdit();" in finish
 assert finish.index("draft = null;") < finish.index("pool.finish(offered)")
-close = editor.split("private void closeChildren()", 1)[1].split("\n    }", 1)[0]
+close = editor.split("void close()", 1)[1].split("\n    }", 1)[0]
 assert close.index("draft.cancel()") < close.index("previous.dismiss()")
 assert close.index("picker = null;") < close.index("previous.dismiss()")
 assert "return rows.size() + (add == null ? 0 : 1);" in grid

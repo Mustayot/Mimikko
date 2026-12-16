@@ -17,9 +17,21 @@ final class AlarmTone {
     final Mode mode;
     final String source;
 
+    final boolean vibrate;
+
     private AlarmTone(Mode mode, String source) {
+        this(mode, source, mode == Mode.VIBRATE);
+    }
+
+    private AlarmTone(Mode mode, String source, boolean vibrate) {
+        this.vibrate = vibrate;
         this.mode = mode;
         this.source = source;
+    }
+
+    AlarmTone withVibration(boolean enabled) {
+        if (mode == Mode.UNAVAILABLE || mode == Mode.VIBRATE || enabled == vibrate) return this;
+        return new AlarmTone(mode, source, enabled);
     }
 
     static AlarmTone restore(int code, String source, String ownPackage) {
@@ -63,11 +75,11 @@ final class AlarmTone {
     @Override public boolean equals(Object other) {
         if (!(other instanceof AlarmTone)) return false;
         AlarmTone tone = (AlarmTone) other;
-        return mode == tone.mode && Objects.equals(source, tone.source);
+        return mode == tone.mode && vibrate == tone.vibrate && Objects.equals(source, tone.source);
     }
 
     @Override public int hashCode() {
-        return Objects.hash(mode, source);
+        return Objects.hash(mode, source, vibrate);
     }
 
     static final class Request {
@@ -92,15 +104,19 @@ final class AlarmTone {
         boolean complete(Request owner, AlarmTone selected) {
             if (retired || owner == null || pending != owner) return false;
             pending = null;
-            if (selected != null) current = selected;
+            if (selected != null) current = selected.withVibration(current.vibrate);
             return true;
         }
 
         boolean select(AlarmTone chosen) {
             if (retired || chosen == null) return false;
             pending = null;
-            current = chosen;
+            current = chosen.withVibration(current.vibrate);
             return true;
+        }
+
+        void vibration(boolean enabled) {
+            if (!retired && pending == null) current = current.withVibration(enabled);
         }
 
         void retire() {

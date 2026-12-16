@@ -1,0 +1,205 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+final class WallpaperQueuedPauseProbe {
+    static int controls;
+    static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+        controls++;
+    }
+
+    public static void main(String[] args) {
+        Owner paused = new Owner();
+        paused.dispatch(null);
+        paused.onPause();
+        paused.drain();
+        check(paused.effects == 0, "confirmed write queued before pause still reached its durable edge");
+        check(paused.receipts == 0 && paused.message == R.string.local_wallpaper_interrupted,
+                "retired write reported success");
+
+        Owner reentry = new Owner();
+        reentry.dispatch(null);
+        reentry.onPause();
+        reentry.resumed = true;
+        reentry.drain();
+        check(reentry.effects == 0 && reentry.receipts == 0, "re-entering rearmed the old write");
+        reentry.dispatch(null);
+        reentry.drain();
+        check(reentry.effects == 1 && reentry.receipts == 1, "a fresh focused decision was not usable after re-entry");
+
+        Owner direct = new Owner();
+        direct.window.root.focus(false);
+        direct.dispatch(null);
+        direct.drain();
+        check(direct.effects == 0, "no initial window focus did not block a mutation");
+
+        Owner lostFocus = new Owner();
+        lostFocus.dispatch(null);
+        lostFocus.window.root.focus(false);
+        lostFocus.window.root.focus(true);
+        lostFocus.drain();
+        check(lostFocus.effects == 0, "focus loss did not permanently retire the old lease");
+        check(lostFocus.window.root.observer.focusListeners.isEmpty(), "focus listener leaked after retirement");
+
+        Owner modal = new Owner();
+        AlertDialog confirmation = new AlertDialog();
+        modal.dialog = confirmation;
+        modal.window.root.focus(false); // An owned focused modal must not require activity decor focus.
+        modal.dispatch(confirmation);
+        check(confirmation.showing && !confirmation.positive.enabled && !confirmation.negative.enabled,
+                "confirmed modal was dismissed early or left able to enqueue another mutation");
+        modal.drain();
+        check(modal.effects == 1 && modal.receipts == 1 && !confirmation.showing, "normal modal apply did not finish");
+
+        Owner detach = new Owner();
+        AlertDialog displaced = new AlertDialog();
+        detach.dialog = displaced;
+        detach.dispatch(displaced);
+        displaced.window.root.detach();
+        detach.drain();
+        check(detach.effects == 0 && detach.receipts == 0, "detached confirmation still mutated");
+
+        Owner canceled = new Owner();
+        AlertDialog unconfirmed = new AlertDialog();
+        canceled.dialog = unconfirmed;
+        unconfirmed.dismiss();
+        canceled.dispatch(unconfirmed);
+        canceled.drain();
+        check(canceled.effects == 0, "explicitly canceled modal could dispatch a stale mutation");
+
+        Owner locked = new Owner();
+        locked.keyguard.locked = true;
+        locked.dispatch(null);
+        locked.drain();
+        check(locked.effects == 0 && locked.receipts == 0, "locked owner caused an effect");
+
+        Owner deviceLocked = new Owner();
+        deviceLocked.keyguard.deviceLocked = true;
+        deviceLocked.dispatch(null);
+        deviceLocked.drain();
+        check(deviceLocked.effects == 0, "device lock caused an effect even without visible keyguard");
+
+        Owner mid = new Owner();
+        mid.keyguard.onPolicyCheck = () -> {
+            if (mid.keyguard.checks == 2) mid.onPause();
+        };
+        mid.dispatch(null);
+        mid.drain();
+        check(mid.effects == 0 && mid.receipts == 0, "pause during a blocking policy check reached mutation");
+
+        Owner completed = new Owner();
+        completed.dispatch(null);
+        completed.queue.remove().run();
+        completed.onPause();
+        completed.drain();
+        check(completed.effects == 1 && completed.receipts == 1, "acknowledged effect was erased after pause");
+
+        Owner picker = new Owner();
+        picker.perform(ticket -> { ticket.check(); picker.reads++; return true; }, receipt -> picker.receipts++, -1);
+        picker.onPause();
+        picker.resumed = true;
+        picker.drain();
+        check(picker.reads == 1 && picker.receipts == 1 && picker.effects == 0, "harmless picker read was canceled or wrote");
+        System.out.println("Wallpaper write owner: " + controls + " controls passed");
+    }
+
+    static class Activity { protected void onPause() { } }
+    static final class CancellationSignal { void throwIfCanceled() { } }
+    static final class R {
+        static final class string {
+            static final int local_wallpaper_busy=1, local_wallpaper_stale=2, local_wallpaper_interrupted=3;
+        }
+    }
+    static final class ViewTreeObserver {
+        interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+        final List<OnWindowFocusChangeListener> focusListeners = new ArrayList<>();
+        boolean isAlive() { return true; }
+        void addOnWindowFocusChangeListener(OnWindowFocusChangeListener listener) { focusListeners.add(listener); }
+        void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener listener) { focusListeners.remove(listener); }
+    }
+    static final class View {
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        final ViewTreeObserver observer = new ViewTreeObserver();
+        final List<OnAttachStateChangeListener> attachments = new ArrayList<>();
+        boolean focused = true, attached = true, enabled = true;
+        boolean hasWindowFocus() { return focused; }
+        boolean isAttachedToWindow() { return attached; }
+        void setEnabled(boolean enabled) { this.enabled=enabled; }
+        ViewTreeObserver getViewTreeObserver() { return observer; }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { attachments.add(l); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) { attachments.remove(l); }
+        void focus(boolean value) {
+            focused = value;
+            for (ViewTreeObserver.OnWindowFocusChangeListener listener : observer.focusListeners) {
+                listener.onWindowFocusChanged(value);
+            }
+        }
+        void detach() {
+            attached=false;
+            for (OnAttachStateChangeListener listener : attachments) listener.onViewDetachedFromWindow(this);
+        }
+    }
+    static final class Window {
+        final View root = new View();
+        View getDecorView() { return root; }
+    }
+    static final class AlertDialog {
+        static final int BUTTON_NEGATIVE=-2, BUTTON_POSITIVE=-1;
+        final Window window = new Window();
+        final View negative = new View(), positive = new View();
+        boolean showing=true;
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+        void setCancelable(boolean value) { }
+        View getButton(int button) { return button == BUTTON_POSITIVE ? positive : negative; }
+        void dismiss() { showing=false; window.root.focus(false); }
+    }
+    static final class KeyguardManager {
+        boolean locked, deviceLocked;
+        int checks;
+        Runnable onPolicyCheck = () -> {};
+        boolean isKeyguardLocked() { checks++; onPolicyCheck.run(); return locked; }
+        boolean isDeviceLocked() { return deviceLocked; }
+    }
+    static final class Owner extends Activity {
+        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        final ArrayDeque<Runnable> UI = new ArrayDeque<>();
+        final Executor IO = queue::add;
+        final Window window = new Window();
+        final KeyguardManager keyguard = new KeyguardManager();
+        int effects, reads, receipts, message;
+        volatile boolean resumed = true, closed;
+        Object pending;
+        AlertDialog dialog;
+        Ticket work;
+        boolean owns() { return !closed; }
+        Window getWindow() { return window; }
+        KeyguardManager getSystemService(Class<KeyguardManager> kind) { return keyguard; }
+        void render() { }
+        void reload(int message) { }
+        void runOnUiThread(Runnable task) { UI.add(task); }
+
+        void dispatch(AlertDialog confirmation) {
+            performWrite(confirmation, ticket -> {
+                ticket.checkMutation();
+                effects++;
+                return true;
+            }, receipt -> receipts++, -1);
+        }
+        void drain() {
+            while (!queue.isEmpty()) queue.remove().run();
+            while (!UI.isEmpty()) UI.remove().run();
+        }
+$PRODUCTION
+    }
+}

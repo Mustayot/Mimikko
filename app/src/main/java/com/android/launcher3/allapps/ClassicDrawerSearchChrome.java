@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.widget.EditText;
 
 import com.android.launcher3.R;
+import com.android.launcher3.allapps.search.AppsSearchContainerLayout;
 
 /** Original ordinary-search foreground, on the existing All Apps search field. */
 final class ClassicDrawerSearchChrome {
@@ -55,9 +56,13 @@ final class ClassicDrawerSearchChrome {
             Paint.FontMetricsInt metrics = field.getPaint().getFontMetricsInt();
             params.height = Math.max(dp(field, 30), metrics.bottom - metrics.top + dp(field, 4));
             field.setLayoutParams(params);
+            if (header instanceof AppsSearchContainerLayout && field.getParent() == header
+                    && header.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+                ((AppsSearchContainerLayout) header).useClassicSearchRow(
+                        params.height, dp(field, 8), dp(field, 48));
+            }
         }
 
-        // No changes to recycler, container insets, search result or input-window lifecycle.
         header.setBackgroundColor(0x33000000);
     }
 

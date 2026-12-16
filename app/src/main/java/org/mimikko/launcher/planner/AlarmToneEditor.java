@@ -22,6 +22,7 @@ final class AlarmToneEditor {
     };
 
     private final Activity owner;
+    private final boolean motor;
     private final AlarmTone.Draft draft;
     private final BooleanSupplier showsForm;
     private final Runnable refresh;
@@ -33,6 +34,7 @@ final class AlarmToneEditor {
     AlarmToneEditor(Activity owner, AlarmTone initial, BooleanSupplier showsForm,
             Runnable refresh, IntConsumer failed) {
         this.owner = owner;
+        motor = AlarmVibration.device(owner) != null;
         this.draft = new AlarmTone.Draft(initial);
         this.showsForm = showsForm;
         this.refresh = refresh;
@@ -43,12 +45,18 @@ final class AlarmToneEditor {
     String incomingGrant() { return incomingGrant; }
     boolean waiting() { return request != null; }
 
-    static int label(Mode mode) {
+    void vibration(boolean enabled) {
+        if (showsForm.getAsBoolean() && (!enabled || motor)) draft.vibration(enabled);
+    }
+
+    boolean hasMotor() { return motor; }
+
+    int label(Mode mode) {
         switch (mode) {
             case COMPANION: return R.string.schedule_tone_companion_unavailable;
             case SYSTEM: return R.string.schedule_tone_system;
             case CUSTOM: return R.string.schedule_tone_custom;
-            case VIBRATE: return R.string.schedule_tone_vibrate_unavailable;
+            case VIBRATE: return motor ? R.string.schedule_tone_vibrate : R.string.schedule_tone_vibrate_unavailable;
             case UNCHANGED: return R.string.schedule_tone_unchanged;
             default: return R.string.schedule_tone_unavailable;
         }
@@ -102,8 +110,9 @@ final class AlarmToneEditor {
                 ? R.string.schedule_tone_choose : android.R.string.ok);
     }
 
-    private static boolean available(Mode mode) {
-        return mode == Mode.SYSTEM || mode == Mode.CUSTOM || mode == Mode.UNCHANGED;
+    private boolean available(Mode mode) {
+        return mode == Mode.SYSTEM || mode == Mode.CUSTOM || mode == Mode.UNCHANGED
+                || (mode == Mode.VIBRATE && motor);
     }
 
     private void pick() {

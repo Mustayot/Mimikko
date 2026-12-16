@@ -36,11 +36,12 @@
         android:textColor="@android:color/white"
         android:textSize="16sp" />
 
-    <TextClock
+    <org.mimikko.launcher.planner.AlarmClockView
         android:id="@+id/alarm_alert_clock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="132dp"
+        android:minHeight="260dp"
+        android:includeFontPadding="false"
         android:layout_marginVertical="20dp"
         android:format12Hour="HH:mm"
         android:format24Hour="HH:mm"
@@ -50,6 +51,7 @@
 
     <Button
         android:id="@+id/alarm_alert_snooze"
+        android:paddingHorizontal="40dp"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:minHeight="48dp"

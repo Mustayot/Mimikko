@@ -1,0 +1,130 @@
+package com.android.launcher3;
+
+import android.os.Build;
+import com.android.launcher3.ShortcutProjection.Item;
+import java.util.List;
+import java.util.function.Consumer;
+
+/** Production editor transitions with synthetic window, layout and persistence boundaries. */
+public class ShortcutInlineProbe {
+    static final class AppInfo {}
+    static class View {
+        static final int GONE = 8, VISIBLE = 0, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
+        int visibility;
+        void setVisibility(int value) { visibility = value; }
+    }
+    static class TextView extends View {
+        TextView(Object context) {}
+        void setAccessibilityLiveRegion(int value) {}
+    }
+    static class Button extends View {
+        Consumer<View> action;
+        void setOnClickListener(Consumer<View> callback) { action = callback; }
+        void setText(int label) {}
+    }
+    static class AlertDialog extends android.app.AlertDialog {
+        static final int BUTTON_POSITIVE = 0, BUTTON_NEGATIVE = 1, BUTTON_NEUTRAL = 2;
+        final Button[] buttons = {new Button(), new Button(), new Button()};
+        Button getButton(int which) { return buttons[which]; }
+        void setTitle(String text) {}
+    }
+    static class FrameLayout {
+        static class LayoutParams { LayoutParams(int w, int h) {} }
+        Object child;
+        void addView(Object view, LayoutParams params) { check(child == null); child = view; }
+        void removeView(Object view) { if (child == view) child = null; }
+    }
+    static class ShortcutChoiceGrid {
+        ShortcutChoiceGrid(Object c, Object pool, Object offer, Object preview, Runnable refresh) {}
+    }
+    static class Context {
+        String getText(int value) { return ""; }
+        String getString(int value, Object item) { return ""; }
+    }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static Toast makeText(Context owner, int value, int duration) { return new Toast(); }
+        void show() {}
+    }
+    static class Grid { void endEditorTouch() {} void close() {} }
+    static class Pool {
+        final ShortcutSelection state = ShortcutSelection.read("schedule", null);
+        final ShortcutProjection<AppInfo> catalog = new ShortcutProjection<>(List.of());
+        int writes;
+        String description(Item<AppInfo> item) { return item.preset.id; }
+        ShortcutDraft<AppInfo> draft(Item<AppInfo> item) { return ShortcutDraft.begin(state, catalog, item); }
+        ShortcutDraft.Result finish(ShortcutDraft<AppInfo> draft) {
+            var result = draft.finish(state, catalog, value -> true);
+            if (result == ShortcutDraft.Result.SAVED) writes++;
+            return result;
+        }
+    }
+    static class R {
+        static class string {
+            static int shortcut_pool_edit, desktop_new_menu_no_choices, shortcut_pool_no_replacement,
+                    shortcut_pool_add, shortcut_pool_replace_slot, shortcut_pool_changed;
+        }
+    }
+    final Pool pool = new Pool();
+    final Grid grid = new Grid();
+    final Context context = new Context();
+    final FrameLayout container = new FrameLayout();
+    final AlertDialog panel = new AlertDialog();
+    final View edit = new View();
+    final Runnable returned = this::close;
+    Item<AppInfo> selected;
+    ShortcutDraft<AppInfo> draft;
+    AlertDialog settings, picker;
+    ShortcutPickerBack pickerBack;
+    ShortcutChoiceGrid choices;
+    boolean closed;
+    void openSettings() {}
+    void updatePreview(TextView preview, ShortcutDraft<AppInfo> value) {}
+    void render() { check(active() && choices == null && edit.visibility == View.VISIBLE); }
+
+$METHODS
+
+    static void check(boolean condition) {
+        if (!condition) throw new AssertionError("inline shortcut ownership");
+    }
+    static void route(boolean commit, boolean back, boolean destroy) {
+        var editor = new ShortcutInlineProbe();
+        editor.showEdit();
+        var window = editor.panel;
+        var dispatch = window.getOnBackInvokedDispatcher();
+        var oldEdit = dispatch.active;
+        editor.openDraft(editor.pool.catalog.pinned(editor.pool.state).get(0));
+        check(editor.choices != null && editor.edit.visibility == View.GONE);
+        var offer = editor.draft;
+        check(offer.exchange(0, offer.options.get(0)));
+        var oldPool = dispatch.active;
+        var ok = window.buttons[0].action;
+        oldEdit.onBackInvoked();
+        check(!editor.closed && editor.draft == offer && editor.pool.writes == 0);
+        if (destroy) editor.close();
+        else if (back) oldPool.onBackInvoked();
+        else window.buttons[commit ? 0 : 1].action.accept(null);
+        oldPool.onBackInvoked();
+        ok.accept(null);
+        check(editor.pool.writes == (commit && !destroy ? 1 : 0));
+        check(editor.draft == null && editor.container.child == null && window.isShowing());
+        if (!destroy) {
+            check(!editor.closed && editor.edit.visibility == View.VISIBLE);
+            editor.openDraft(null);
+            check(editor.draft != null && editor.draft != offer);
+            ok.accept(null);
+            check(editor.draft != null);
+            window.buttons[1].action.accept(null);
+            dispatch.active.onBackInvoked();
+        }
+        check(editor.closed && dispatch.active == null);
+    }
+    public static void main(String[] args) {
+        Build.VERSION.SDK_INT = 33;
+        route(true, true, false);
+        route(true, false, false);
+        route(false, false, false);
+        route(false, false, true);
+        System.out.println("Inline mode ownership: Back/OK/Cancel/teardown and late callbacks passed");
+    }
+}

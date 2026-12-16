@@ -118,7 +118,9 @@ $RESOURCES
         AlarmTone current() { return chosen; }
         String incomingGrant() { return grant; }
         boolean waiting() { return pending; }
-        static int label(AlarmTone.Mode mode) { return mode.code; }
+        boolean motor = true;
+        boolean hasMotor() { return motor; }
+        int label(AlarmTone.Mode mode) { return mode.code; }
     }
     interface Commit { void write(ScheduleDraft.Submit submitted, AlarmTone tone, String grant); }
 
@@ -129,13 +131,13 @@ $RESOURCES
         final EditText title = new EditText();
         final Button time = new Button(), date = new Button(), tone = new Button();
         final AlarmToneEditor toneEditor = new AlarmToneEditor();
-        final RadioButton once = new RadioButton(), recurring = new RadioButton();
+        final RadioButton vibration = new RadioButton(), once = new RadioButton(), recurring = new RadioButton();
         final WeekStrip week = new WeekStrip();
         final TextView error = new TextView();
         final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         final java.util.concurrent.Executor STORAGE = queue::add;
         AlertDialog picker;
-        boolean saving, terminal;
+        boolean saving, terminal, saveConfirmed;
         int writes;
         Result rejected;
         ScheduleDraft.Submit stored;
@@ -161,6 +163,25 @@ $HANDLERS
 
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        Form signal = new Form();
+        signal.toneEditor.motor = false;
+        signal.refresh();
+        check(!signal.vibration.enabled, "unavailable motor offered");
+        signal.toneEditor.motor = true;
+        signal.toneEditor.chosen = AlarmTone.restore(3, null, "test.package");
+        signal.refresh();
+        check(signal.vibration.visibility == View.GONE && signal.vibration.selected,
+                "vibrate mode did not hide and force the switch");
+        signal.toneEditor.chosen = AlarmTone.restore(1, null, "test.package").withVibration(true);
+        signal.refresh();
+        check(signal.vibration.visibility == View.VISIBLE && signal.vibration.enabled
+                && signal.vibration.selected, "system mode did not restore vibration switch");
+        signal.title.label = "Reminder";
+        signal.save();
+        check(!signal.vibration.enabled, "switch remained enabled during save");
+        signal.drain();
+        check(signal.writes == 1 && signal.storedTone.vibrate, "vibration not saved");
+
         Form once = new Form();
         once.refresh();
         check(once.date.visibility == View.GONE && once.week.visibility == View.VISIBLE,
@@ -187,6 +208,10 @@ $HANDLERS
         once.drain();
         check(!once.showing && once.writes == 1 && once.stored.weekdays == 0
                 && "Meeting".equals(once.stored.label), "single form did not commit once and return");
+        check(once.saveConfirmed, "committed editor close did not carry a positive receipt");
+        Form canceled = new Form();
+        canceled.dismiss();
+        check(!canceled.saveConfirmed && canceled.writes == 0, "plain editor dismiss became a success");
 
         Form weekly = new Form();
         weekly.title.label = "Weekly";
@@ -214,7 +239,8 @@ $HANDLERS
             error.save();
             error.drain();
             error.save();
-            check(error.terminal && error.cancel.enabled && error.queue.isEmpty() && error.writes == 1,
+            check(error.showing && error.terminal && !error.saveConfirmed && error.cancel.enabled
+                    && error.queue.isEmpty() && error.writes == 1,
                     "failed or unconfirmed commit could be retried against old form");
         }
         Form audio = new Form();

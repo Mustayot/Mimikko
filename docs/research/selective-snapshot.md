@@ -1,6 +1,6 @@
 # M159–M161: selective local backup
 
-**PROVISIONAL #14 / #31 / #33.** Select Home, Settings or both when saving. When loading a compatible local snapshot, select only present categories, review the affected items and confirm. Wallpaper and Notes are visible but unavailable. This is not a legacy archive importer or a complete backup.
+**PROVISIONAL #14 / #31 / #33.** Select Home, Settings or both when saving. When loading a compatible local snapshot, select only present categories, review the affected items and confirm. Wallpaper remains unavailable. Notes has a [separate Notes-only copy journey](notebook-backup.md) rather than a mixed-scope backup. Neither is a legacy archive importer or a complete backup.
 
 ## Category evidence
 

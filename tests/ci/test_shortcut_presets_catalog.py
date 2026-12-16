@@ -35,6 +35,7 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
             "schedule": "TASKS",
             "eyeshield": "EYE_COMFORT",
             "shouer_settings": "DESKTOP_SETTINGS",
+            "my_servant": "MY_ASSISTANT",
         })
         admitted = set(expected) | set(local)
         source_order = [row.get(ATTR + "ta") for row in rows if row.get(ATTR + "ta") in admitted]
@@ -44,6 +45,11 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         self.assertTrue(original_local["schedule"].endswith("=/schedule/alltasks"))
         self.assertTrue(original_local["shouer_settings"].endswith("=/launcher_settings/main"))
         self.assertTrue(original_local["eyeshield"].endswith("=/eys_shield/settings"))
+        assistant = next(row for row in rows if row.get(ATTR + "ta") == "my_servant")
+        self.assertTrue(original_local["my_servant"].endswith("=/servant/my"))
+        self.assertEqual(assistant.get(ATTR + "tf"), "1")
+        self.assertIsNone(assistant.get(ATTR + "te"))
+        self.assertTrue({"today_bangumi", "shouer_broadcast", "wallpaper", "bangumi"}.isdisjoint(admitted))
 
     def test_stock_sequence_matches_recovery_source_order(self):
         archive = (SUB / "e.smali").read_text(encoding="utf-8")

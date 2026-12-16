@@ -1,0 +1,170 @@
+package com.android.launcher3;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.util.Arrays;
+
+final class WallpaperPlatformProbe {
+    static int checks;
+    static void check(boolean ok) {
+        if (!ok) throw new AssertionError("Wallpaper transport " + (checks + 1));
+        checks++;
+    }
+    interface Action { void run() throws IOException; }
+    static void refuse(Action action) throws IOException {
+        try { action.run(); } catch (IOException denied) { checks++; return; }
+        throw new AssertionError("Expected transport refusal");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Uri chosen = new Uri("content://synthetic.gallery/document/item");
+        Intent pick = WallpaperSlotsPlatform.pick();
+        check(Intent.ACTION_OPEN_DOCUMENT.equals(pick.action) && Intent.CATEGORY_OPENABLE.equals(pick.category)
+                && "image/*".equals(pick.type) && pick.flags == 1 && pick.localOnly);
+        Intent gallery = WallpaperSlotsPlatform.gallery();
+        check(Intent.ACTION_MAIN.equals(gallery.action) && Intent.CATEGORY_APP_GALLERY.equals(gallery.category));
+        check(WallpaperSlotsPlatform.selected(new Intent(chosen, null, 1), "org.fixture").equals(chosen));
+        check(WallpaperSlotsPlatform.selected(new Intent(null, new ClipData(chosen), 1), "org.fixture").equals(chosen));
+        check(WallpaperSlotsPlatform.selected(new Intent(chosen, new ClipData(chosen), 1), "org.fixture").equals(chosen));
+        check(WallpaperSlotsPlatform.selected(new Intent(chosen, null, 0), "org.fixture") == null);
+        check(WallpaperSlotsPlatform.selected(new Intent(chosen, new ClipData(chosen, chosen), 1), "org.fixture") == null);
+        check(WallpaperSlotsPlatform.selected(new Intent(new Uri("content://other.gallery/item"),
+                new ClipData(chosen), 1), "org.fixture") == null);
+        check(WallpaperSlotsPlatform.selected(new Intent(new Uri("content://org.fixture.capture/item"), null, 1),
+                "org.fixture") == null);
+        check(WallpaperSlotsPlatform.selected(new Intent(new Uri("file:///fake/item"), null, 1), "org.fixture") == null);
+        check(WallpaperSlotsPlatform.selected(new Intent(new Uri("content://synthetic.gallery/item?x=1"), null, 1),
+                "org.fixture") == null);
+
+        ContentResolver resolver = new ContentResolver();
+        Bitmap read = WallpaperSlotsPlatform.read(resolver, chosen, new CancellationSignal());
+        check(read != null && "r".equals(resolver.mode) && resolver.received == chosen && resolver.fd.closed);
+        check(Arrays.equals(WallpaperSlotsPlatform.normalize(read), Bitmap.FIXTURE));
+        check(WallpaperSlotsPlatform.preview(Bitmap.FIXTURE) != null);
+
+        Context context = new Context();
+        WallpaperManager manager = context.wallpaper;
+        manager.supported = false;
+        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }));
+        check(manager.calls == 0);
+        manager.supported = true;
+        manager.allowed = false;
+        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }));
+        check(manager.calls == 0);
+        manager.allowed = true;
+        boolean[] pausedDuringPolicy = {false};
+        manager.policyHook = () -> pausedDuringPolicy[0] = true;
+        refuse(() -> WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> {
+            if (pausedDuringPolicy[0]) throw new WallpaperSlotStore.Interrupted();
+        }));
+        check(pausedDuringPolicy[0] && manager.calls == 0);
+        manager.policyHook = () -> { };
+        check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }) == 82
+                && manager.calls == 1 && manager.which == WallpaperManager.FLAG_SYSTEM
+                && manager.crop == null && !manager.backup
+                && Arrays.equals(manager.received, Bitmap.FIXTURE));
+        manager.result = 0;
+        check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }) == 0);
+        System.out.println("Wallpaper picker and Android transport: " + checks + " host controls passed");
+    }
+}
+
+final class Context { final WallpaperManager wallpaper = new WallpaperManager(); }
+final class Uri {
+    final URI uri;
+    Uri(String value) { uri = URI.create(value); }
+    String getScheme() { return uri.getScheme(); }
+    String getEncodedQuery() { return uri.getRawQuery(); }
+    String getEncodedFragment() { return uri.getRawFragment(); }
+    String getEncodedAuthority() { return uri.getRawAuthority(); }
+    @Override public String toString() { return uri.toString(); }
+    @Override public boolean equals(Object other) { return other instanceof Uri && uri.equals(((Uri)other).uri); }
+    @Override public int hashCode() { return uri.hashCode(); }
+}
+final class ClipData {
+    final Uri[] records;
+    ClipData(Uri... images) { records=images; }
+    int getItemCount() { return records.length; }
+    ClipData getItemAt(int index) { return new ClipData(records[index]); }
+    Uri getUri() { return records[0]; }
+}
+final class Intent {
+    static final String ACTION_OPEN_DOCUMENT="open", ACTION_MAIN="main", CATEGORY_OPENABLE="openable",
+            CATEGORY_APP_GALLERY="gallery", EXTRA_LOCAL_ONLY="localOnly";
+    static final int FLAG_GRANT_READ_URI_PERMISSION=1;
+    String action, category, type;
+    boolean localOnly;
+    Uri data;
+    ClipData clip;
+    int flags;
+    Intent(String action) { this.action=action; }
+    Intent(Uri data, ClipData clip, int flags) { this.data=data; this.clip=clip; this.flags=flags; }
+    Intent addCategory(String category) { this.category=category; return this; }
+    Intent putExtra(String key, boolean value) { if (EXTRA_LOCAL_ONLY.equals(key)) localOnly=value; return this; }
+    Intent setType(String type) { this.type=type; return this; }
+    Intent addFlags(int bits) { flags|=bits; return this; }
+    int getFlags() { return flags; }
+    Uri getData() { return data; }
+    ClipData getClipData() { return clip; }
+}
+final class CancellationSignal { }
+final class ContentResolver {
+    String mode;
+    Uri received;
+    final ParcelFileDescriptor fd = new ParcelFileDescriptor();
+    ParcelFileDescriptor openFileDescriptor(Uri uri, String mode, CancellationSignal cancel) {
+        this.mode=mode;
+        received=uri;
+        return fd;
+    }
+}
+final class ParcelFileDescriptor {
+    boolean closed;
+    static final class AutoCloseInputStream extends ByteArrayInputStream {
+        final ParcelFileDescriptor owner;
+        AutoCloseInputStream(ParcelFileDescriptor owner) { super(Bitmap.FIXTURE); this.owner=owner; }
+        @Override public void close() { owner.closed=true; }
+    }
+}
+final class Bitmap {
+    static final byte[] FIXTURE={(byte)255,(byte)216,1,2,(byte)255,(byte)217};
+    void recycle() { }
+    enum CompressFormat { JPEG }
+    boolean compress(CompressFormat out, int quality, ByteArrayOutputStream stream) {
+        if (out != CompressFormat.JPEG || quality != 90) throw new AssertionError();
+        stream.write(FIXTURE, 0, FIXTURE.length);
+        return true;
+    }
+}
+final class PhotoActivity {
+    static Bitmap decode(InputStream stream) throws IOException {
+        for (byte expected : Bitmap.FIXTURE) {
+            if (stream.read() != (expected & 0xff)) throw new IOException();
+        }
+        if (stream.read() != -1) throw new IOException();
+        return new Bitmap();
+    }
+}
+final class WallpaperManager {
+    static final int FLAG_SYSTEM=1;
+    int calls, which, result=82;
+    Object crop;
+    boolean backup, allowed=true, supported=true;
+    Runnable policyHook = () -> { };
+    byte[] received;
+    static WallpaperManager getInstance(Context context) { return context.wallpaper; }
+    boolean isWallpaperSupported() { return supported; }
+    boolean isSetWallpaperAllowed() { policyHook.run(); return allowed; }
+    int setStream(InputStream input, Object crop, boolean backup, int which) throws IOException {
+        calls++;
+        this.which=which;
+        this.crop=crop;
+        this.backup=backup;
+        received=new byte[Bitmap.FIXTURE.length];
+        new java.io.DataInputStream(input).readFully(received);
+        return result;
+    }
+}

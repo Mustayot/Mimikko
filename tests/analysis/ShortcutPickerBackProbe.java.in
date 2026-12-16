@@ -1,4 +1,7 @@
 
+// SOURCE android/R.java
+package android;
+public class R { public static class string { public static final int ok = 1; } }
 // SOURCE android/annotation/TargetApi.java
 package android.annotation;
 public @interface TargetApi { int value(); }
@@ -94,7 +97,7 @@ public class ShortcutPickerBackProbe {
         check(writes[0] == 0, "unpaired, different-device or canceled key never commits");
         key(legacy, KeyEvent.ACTION_DOWN, 4, 3, false);
         key(legacy, KeyEvent.ACTION_UP, 4, 3, false);
-        check(writes[0] == 1 && !legacy.isShowing(), "legacy explicit Back commits and exits");
+        check(writes[0] == 1 && legacy.isShowing(), "legacy explicit Back commits without dismissing the menu");
 
         Build.VERSION.SDK_INT = 33;
         AlertDialog nativeBack = new AlertDialog();
@@ -106,8 +109,16 @@ public class ShortcutPickerBackProbe {
         nativeBack.getWindow().focused = true;
         callback.onBackInvoked();
         callback.onBackInvoked();
-        check(writes[0] == 2 && !nativeBack.isShowing() && nativeBack.getOnBackInvokedDispatcher().active == null,
+        check(writes[0] == 2 && nativeBack.isShowing() && nativeBack.getOnBackInvokedDispatcher().active == null,
                 "platform Back once, callback retired immediately");
+
+        int[] returns = {0};
+        ShortcutPickerBack.attach(nativeBack, () -> returns[0]++);
+        callback.onBackInvoked();
+        check(returns[0] == 0, "late pool callback cannot close edit mode");
+        nativeBack.getOnBackInvokedDispatcher().active.onBackInvoked();
+        check(returns[0] == 1 && writes[0] == 2 && nativeBack.isShowing(),
+                "second deliberate Back returns to normal in the same window");
 
         for (int kind = 0; kind < 3; kind++) {
             var owner = new AlertDialog();

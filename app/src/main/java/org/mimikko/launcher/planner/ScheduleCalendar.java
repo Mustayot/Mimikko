@@ -10,7 +10,6 @@ import android.support.v7.widget.RecyclerView;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -35,7 +34,10 @@ final class ScheduleCalendar {
     private final DateTimeFormatter fullDate = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL);
     private final RecyclerView weeks;
     private final RecyclerView days;
-    private final TextView title;
+    private final LinearLayout dateArea;
+    private final TextView day, month, weekday;
+    private final DateTimeFormatter monthLabel;
+    private AlertDialog dialog;
     private final String[] labels;
 
     ScheduleCalendar(Activity activity, LocalDate today, Predicate<LocalDate> hasTasks,
@@ -45,10 +47,27 @@ final class ScheduleCalendar {
         this.hasTasks = hasTasks;
         this.rows = rows;
         labels = activity.getResources().getStringArray(R.array.roster_days);
-        title = new TextView(activity);
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(16);
-        title.setText(fullDate.format(today));
+        monthLabel = DateTimeFormatter.ofPattern(activity.getString(R.string.roster_calendar_month_pattern),
+                Locale.getDefault());
+        dateArea = new LinearLayout(activity);
+        dateArea.setGravity(Gravity.CENTER_VERTICAL);
+        dateArea.setFocusable(true);
+        dateArea.setBackgroundResource(android.R.drawable.list_selector_background);
+        dateArea.setOnClickListener(v -> {
+            if (ownsWindow(v)) today();
+        });
+        day = dateLabel(47);
+        dateArea.addView(day);
+        LinearLayout stacked = new LinearLayout(activity);
+        stacked.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams monthParams = new LinearLayout.LayoutParams(0, -2, 1);
+        monthParams.setMarginStart(dp(12));
+        dateArea.addView(stacked, monthParams);
+        month = dateLabel(16);
+        weekday = dateLabel(16);
+        stacked.addView(month);
+        stacked.addView(weekday);
+        showDate();
         weeks = pager(true, pages::browse);
         days = pager(false, index -> select(index, false));
         days.scrollToPosition(pages.selected());
@@ -61,21 +80,65 @@ final class ScheduleCalendar {
         header.setBackgroundColor(RosterView.ACCENT);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(15), 0, dp(15), 0);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button today = new Button(activity);
-        today.setText(R.string.roster_today);
-        today.setOnClickListener(v -> select(pages.today(), true));
-        header.addView(today);
-        body.addView(header, -1, dp(60));
+        header.setMinimumHeight(dp(60));
+        header.addView(dateArea, new LinearLayout.LayoutParams(0, -2, 1));
+        Button taskList = new Button(activity);
+        taskList.setAllCaps(false);
+        taskList.setText(R.string.roster_calendar_back_to_list);
+        taskList.setOnClickListener(v -> {
+            if (ownsWindow(v)) close();
+        });
+        header.addView(taskList);
+        body.addView(header, -1, -2);
         body.addView(weeks, -1, dp(76));
         body.addView(days, new LinearLayout.LayoutParams(-1, 0, 1));
-        AlertDialog window = new AlertDialog.Builder(activity).setView(body)
-                .setNegativeButton(android.R.string.cancel, null).create();
-        window.setOnDismissListener(d -> dismiss.run());
-        if (window.getWindow() == null) throw new IllegalStateException();
-        window.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        window.show();
-        window.getWindow().setLayout(-1, -1);
+        AlertDialog window = new AlertDialog.Builder(activity).setView(body).create();
+        window.setOnDismissListener(d -> {
+            dialog = null;
+            dismiss.run();
+        });
+        NotebookActions.secure(window);
+        dialog = window;
+        try {
+            window.show();
+            window.getWindow().setLayout(-1, -1);
+        } catch (RuntimeException unavailable) {
+            close();
+            throw unavailable;
+        }
+    }
+
+    void close() {
+        AlertDialog window = dialog;
+        dialog = null;
+        if (window != null) window.dismiss();
+    }
+
+    private boolean ownsWindow(View child) {
+        return dialog != null && dialog.isShowing() && child.hasWindowFocus()
+                && !activity.isFinishing() && !activity.isDestroyed();
+    }
+
+    private TextView dateLabel(int size) {
+        TextView label = new TextView(activity);
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(size);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return label;
+    }
+
+    private void showDate() {
+        LocalDate selected = pages.date();
+        day.setText(String.format(Locale.getDefault(), "%02d", selected.getDayOfMonth()));
+        month.setText(monthLabel.format(selected));
+        weekday.setText(labels[selected.getDayOfWeek().getValue() % 7]);
+        dateArea.setContentDescription(activity.getString(R.string.roster_calendar_today_date,
+                fullDate.format(selected)));
+    }
+
+    private void today() {
+        // Original hot area does nothing while today is already the selected day.
+        if (pages.selected() != pages.today()) select(pages.today(), true);
     }
 
     private RecyclerView pager(boolean strip, IntConsumer settled) {
@@ -98,7 +161,7 @@ final class ScheduleCalendar {
     private void select(int index, boolean fromStrip) {
         int previousWeek = pages.week();
         pages.select(index, () -> {
-            title.setText(fullDate.format(pages.date()));
+            showDate();
             if (pages.week() != previousWeek || fromStrip) weeks.scrollToPosition(pages.week());
             weeks.getAdapter().notifyDataSetChanged();
             if (fromStrip) days.scrollToPosition(index);
@@ -171,7 +234,7 @@ final class ScheduleCalendar {
         String description = fullDate.format(day);
         tab.setContentDescription(tasks ? activity.getString(R.string.roster_marked_day, description) : description);
         tab.setOnClickListener(v -> {
-            if (v.getParent() != holder.content) return;
+            if (!ownsWindow(v) || v.getParent() != holder.content) return;
             int week = holder.getAdapterPosition();
             if (week != RecyclerView.NO_POSITION) select(7 * week + cell, true);
         });

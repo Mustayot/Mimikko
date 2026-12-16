@@ -89,7 +89,35 @@ final class ShortcutDraftProbe {
                 "replacement remains possible at capacity");
     }
 
+    private static void inlineExchange() {
+        var state = ShortcutSelection.read("qq\nschedule", null);
+        var draft = ShortcutDraft.begin(state, CATALOG, CATALOG.pinned(state).get(0));
+        check(!draft.options.contains(draft.original), "original must start in preview, not pool");
+        var first = option(draft, "bilibili");
+        int index = draft.options.indexOf(first);
+        int size = draft.options.size();
+        check(draft.exchange(index, first) && draft.options.get(index) == draft.original
+                && draft.preview() == first, "return former choice to exact tapped cell");
+        check(!draft.exchange(index, first) && !draft.exchange(index + 1, draft.original),
+                "late or moved click cannot stage another target");
+        check(draft.exchange(index, draft.original) && draft.options.get(index) == first
+                && draft.options.size() == size, "second tap reverses preview");
+        check(draft.finish(state, CATALOG, s -> true) == ShortcutDraft.Result.NO_CHANGE,
+                "restoring original is not a write");
+        check(!draft.exchange(index, first), "retired picker cannot stage");
+        var add = ShortcutDraft.begin(state, CATALOG, null);
+        int initial = add.options.size();
+        check(add.exchange(0, add.options.get(0)) && add.options.size() == initial - 1,
+                "virtual add has no old slot for the pool");
+        var selected = add.preview();
+        check(add.exchange(0, add.options.get(0)) && add.options.get(0) == selected
+                && add.options.size() == initial - 1, "after first add the grid exchanges normally");
+        add.cancel();
+        check(state.encode().equals("qq\nschedule"), "preview exchanged persisted data");
+    }
+
     public static void main(String[] args) {
+        inlineExchange();
         repeatedSelection();
         cancelAndStale();
         addAtCapacityBoundary();

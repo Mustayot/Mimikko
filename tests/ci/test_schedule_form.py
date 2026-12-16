@@ -18,13 +18,13 @@ class ScheduleFormTest(unittest.TestCase):
         source = (JAVA / "ScheduleEditor.java").read_text(encoding="utf-8")
 
         def method(name):
-            match = re.search(rf"^    private void {name}\(", source, re.M)
+            match = re.search(rf"^    private (?:void|boolean) {name}\(", source, re.M)
             self.assertIsNotNone(match, name)
             end = source.index("\n    }", match.end()) + len("\n    }")
             return source[match.start():end]
 
         methods = "\n\n".join(method(name) for name in
-            ("refresh", "datePicker", "timePicker", "showPicker", "save", "setControls", "completed", "fail"))
+            ("refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "setControls", "completed", "fail"))
         live = source[source.index("    private boolean liveForm()"):].split("\n    }", 1)[0] + "\n    }"
         methods += "\n\n" + live
         template = HARNESS.read_text(encoding="utf-8")

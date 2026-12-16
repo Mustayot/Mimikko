@@ -78,7 +78,7 @@ $RESOURCES
     }
     static class ImageView extends View {
         ImageView(Object context) { }
-        int image;
+        int image, avatarFallback;
         void setImageResource(int id) { image = id; }
         enum ScaleType { CENTER_INSIDE }
         void setScaleType(ScaleType ignored) { }
@@ -114,7 +114,7 @@ $RESOURCES
     static class Launcher {
         boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
         final Workspace workspace = new Workspace();
-        int mine, settings, sign, roster, guest;
+        int mine, settings, sign, roster, guest, wallpaper;
         CharSequence getText(int label) { return String.valueOf(label); }
         String getString(int label) { return String.valueOf(label); }
         String getString(int label, String title) { return label + ":" + title; }
@@ -127,6 +127,7 @@ $RESOURCES
     }
     static class DesktopTools { static void open(Launcher host) { host.settings++; } }
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
+    static class WallpaperSlotsActivity { static void open(Launcher host) { host.wallpaper++; } }
     static class LocalMineActivity {
         static void open(Launcher host) { host.guest++; }
     }
@@ -140,6 +141,9 @@ $RESOURCES
     }
     static final class SystemClock {
         static long uptimeMillis() { return 10; }
+    }
+    static final class GuestAvatarDisplay {
+        static void observe(ImageView avatar, int fallback) { avatar.avatarFallback = fallback; }
     }
     static final class ServiceHeading {
         final View heading;
@@ -169,9 +173,12 @@ $HEADING_METHODS
         ServiceEditor(Runnable dismissListener) { this.dismissListener = dismissListener; }
         void dismiss() { dismisses++; dismissListener.run(); }
     }
+    static class RecyclerView { static final int NO_POSITION = -1; }
     static class Holder {
         final View itemView;
+        int adapterPosition;
         Holder(View view) { itemView = view; }
+        int getAdapterPosition() { return adapterPosition; }
     }
     static class ListView {
         Object adapter = new Object();
@@ -359,6 +366,7 @@ $HOME
             ImageView avatar = panel.findViewById(R.id.desktop_profile);
             check(avatar != null && avatar.image == (art ? R.drawable.desktop_service_avatar
                     : R.drawable.mine_default_avatar), "ordinary and private avatar bindings");
+            check(avatar.avatarFallback == avatar.image, "only P9 avatar observes the local identity record");
             avatar.tap();
             login.tap();
             check(service.launcher.guest == 2 && service.launcher.mine == 1,
@@ -368,13 +376,33 @@ $HOME
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
             check(service.launcher.roster == 1, "All tasks must reach roster");
-            service.card = Card.WALLPAPER;
+            service.card = Card.BANGUMI;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
             check(service.launcher.roster == 1 && service.unavailable.size() == 4,
                     "recycled unavailable tile retained a live schedule callback");
+            service.card = Card.WALLPAPER;
+            service.onBindViewHolder(tile, 0);
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 1 && service.launcher.roster == 1
+                    && service.unavailable.size() == 4, "Wallpaper must enter only its private offline section");
+            tile.adapterPosition = RecyclerView.NO_POSITION;
+            tile.itemView.tap();
+            tile.adapterPosition = 0;
+            service.card = Card.NEWS;
+            tile.itemView.tap();
+            service.card = Card.WALLPAPER;
+            service.launcher.workspaceLocked = true;
+            tile.itemView.tap();
+            service.launcher.workspaceLocked = false;
+            service.controls.focus = false;
+            tile.itemView.tap();
+            service.controls.focus = true;
+            check(service.launcher.wallpaper == 1, "stale, locked or unfocused tile cannot open Wallpaper");
             service.dispose();
             checkHeadingTap(title, false, "disposed service accepted stale heading callback");
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 1, "disposed P9 cannot open Wallpaper");
             login.tap();
             panel.findViewById(R.id.service_mine).tap();
             check(service.list.adapter == null && service.launcher.guest == 2

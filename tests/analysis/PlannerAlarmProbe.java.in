@@ -364,11 +364,69 @@ public final class PlannerAlarmProbe {
         lost.screen.pause();
     }
 
+    private static void foregroundVibration() {
+        Reminder row = alert(55, 4, false);
+        Stage first = new Stage(row);
+        first.planner.setting = AlarmTone.restore(3, null, "test.package");
+        first.screen.resume();
+        first.drain();
+        check(first.activity.vibrator.starts == 0, "background vibration");
+        first.screen.focusChanged(true);
+        check(first.activity.vibrator.starts == 1, "focused vibrate-only alert did not start");
+        check(AlarmTonePlayback.prepared == null, "vibration requested an audio player");
+        first.screen.refresh();
+        first.drain();
+        check(first.activity.vibrator.starts == 1, "duplicate waveform");
+        first.screen.focusChanged(false);
+        first.screen.focusChanged(true);
+        check(first.activity.vibrator.cancels == 1 && first.activity.vibrator.starts == 1,
+                "focus change replay");
+        first.screen.pause();
+
+        for (int button : new int[]{R.id.alarm_alert_clear, R.id.alarm_alert_snooze}) {
+            Stage next = new Stage(row);
+            next.planner.setting = AlarmTone.restore(1, null, "test.package").withVibration(true);
+            next.screen.resume();
+            next.screen.focusChanged(true);
+            next.drain();
+            AlarmTonePlayback.ready();
+            check(next.activity.vibrator.starts == 1 && AlarmTonePlayback.playing, "combined signal");
+            next.tap(button);
+            check(next.activity.vibrator.cancels == 1 && !AlarmTonePlayback.playing,
+                    "action did not silence both signals before commit");
+            next.drain();
+        }
+        Stage rejected = new Stage(row);
+        rejected.activity.vibrator.reject = true;
+        rejected.planner.setting = first.planner.setting;
+        rejected.screen.resume();
+        rejected.screen.focusChanged(true);
+        rejected.drain();
+        rejected.tap(R.id.alarm_alert_clear);
+        check(rejected.activity.vibrator.starts == 0 && rejected.work.size() == 1,
+                "motor failure blocked Clear");
+        rejected.drain();
+
+        Activity device = new Activity();
+        device.vibrator.present = false;
+        check(AlarmVibration.device(device) == null, "missing motor detected as usable");
+        device.vibrator.present = true;
+        AlarmVibration old = new AlarmVibration(device), active = new AlarmVibration(device);
+        old.play(() -> { throw new AssertionError(); });
+        active.play(() -> { throw new AssertionError(); });
+        old.stop();
+        check(device.vibrator.cancels == 0, "old owner cancelled newer waveform");
+        active.stop();
+        active.stop();
+        check(device.vibrator.cancels == 1, "owner cancellation not idempotent");
+    }
+
     public static void main(String[] args) {
         notices();
         clearAndBack();
         snooze();
         signalOwner();
+        foregroundVibration();
         stale();
         pausedCompletion();
         scheduleWallClockSurvivesMissedGap();

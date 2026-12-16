@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guest_avatar_title">本机访客头像</string>
+    <string name="guest_avatar_back">返回</string>
+    <string name="guest_avatar_scope">此头像只会在本机的服务页和「我的」显示。不会修改账号或桌面昵称，也不会上传。</string>
+    <string name="guest_avatar_current">当前本机访客头像</string>
+    <string name="guest_avatar_choose">选择图片</string>
+    <string name="guest_avatar_clear">移除本机头像</string>
+    <string name="guest_avatar_loading">正在读取当前头像…</string>
+    <string name="guest_avatar_interrupted">上次编辑已中断。再次操作前请先查看当前头像。</string>
+    <string name="guest_avatar_store_error">无法读取或保存本机头像。若已有头像，将尽可能保留。</string>
+    <string name="guest_avatar_idle">选择一张图片来更换访客头像。</string>
+    <string name="guest_avatar_picker_error">无法打开所选图片，当前头像未更改。</string>
+    <string name="guest_avatar_confirm">确认本机访客头像</string>
+    <string name="guest_avatar_clear_prompt">移除本机头像副本并恢复默认访客头像？不会删除原始照片。</string>
+    <string name="guest_avatar_preview">裁剪后的本机头像预览</string>
+    <string name="guest_avatar_save">保存本机头像</string>
+    <string name="guest_avatar_saved">本机头像已更新。</string>
+    <string name="guest_avatar_stale">编辑期间头像已更改，请检查当前图片并重新选择。</string>
+</resources>

@@ -7,6 +7,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Toast;
@@ -22,6 +23,7 @@ public final class NotebookPane implements AutoCloseable {
     private NotebookView notebook;
     private final NotebookMount mount = new NotebookMount();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable load = this::load;
     private final Runnable refresh = () -> guard(() -> notebook.refresh());
     private final Runnable changed = () -> {
         main.removeCallbacks(refresh);
@@ -45,7 +47,7 @@ public final class NotebookPane implements AutoCloseable {
     private Activity activity;
     private Window surface;
     private Runnable requestClose;
-    private ScrollView shell;
+    private FrameLayout shell;
     private ViewTreeObserver observer;
     private Planner planner;
     private NotebookActions actions;
@@ -62,7 +64,7 @@ public final class NotebookPane implements AutoCloseable {
         activity = host;
         surface = window;
         requestClose = onClose;
-        shell = new ScrollView(host);
+        shell = new FrameLayout(host);
         shell.setSaveEnabled(false);
         shell.setSaveFromParentEnabled(false);
         shell.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
@@ -97,13 +99,29 @@ public final class NotebookPane implements AutoCloseable {
         try {
             observer = shell.getViewTreeObserver();
             observer.addOnPreDrawListener(beforeDraw);
+            // Attach the scroll body and its floating sibling only after the frame has
+            // finished dispatching attachment. An aborted/retired pane never reads notes.
+            main.post(load);
+        } catch (RuntimeException failed) {
+            reject();
+        }
+    }
+
+    private void load() {
+        if (!valid()) {
+            reject();
+            return;
+        }
+        try {
+            ScrollView scroll = new ScrollView(activity);
             LinearLayout list = new LinearLayout(activity);
             list.setOrientation(LinearLayout.VERTICAL);
-            shell.addView(list);
+            scroll.addView(list);
+            shell.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
             planner = Planner.get(activity);
             actions = new NotebookActions(activity, planner, refresh, requestClose, this::guard,
                     item -> { throw new IllegalArgumentException(); });
-            notebook = new NotebookView(actions, list);
+            notebook = new NotebookView(actions, list, surface, shell, this::valid);
             planner.observe(changed);
             notebook.show();
         } catch (RuntimeException failed) {
@@ -151,6 +169,7 @@ public final class NotebookPane implements AutoCloseable {
     @Override public void close() {
         requireMain();
         if (!mount.close()) return;
+        main.removeCallbacks(load);
         if (planner != null) planner.unobserve(changed);
         main.removeCallbacks(refresh);
         shell.removeOnAttachStateChangeListener(attachment);

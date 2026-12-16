@@ -14,8 +14,9 @@ import java.util.List;
 final class AlarmToneGrants {
     static final String ADD_MODE = "ALTER TABLE entries ADD COLUMN alert_mode INTEGER NOT NULL DEFAULT -1";
     static final String ADD_SOURCE = "ALTER TABLE entries ADD COLUMN alert_source TEXT";
+    static final String ADD_VIBRATION = "ALTER TABLE entries ADD COLUMN alert_vibrate INTEGER NOT NULL DEFAULT 0";
     static final String CREATE_GRANTS = "CREATE TABLE alarm_tone_grants (source TEXT PRIMARY KEY NOT NULL)";
-    static final String READ_EDIT = "SELECT alert_mode,alert_source FROM entries "
+    static final String READ_EDIT = "SELECT alert_mode,alert_source,alert_vibrate FROM entries "
             + "WHERE id=? AND version=? AND kind IN ('ALARM','EVENT')";
     static final String READ_ALERT = READ_EDIT + " AND alert_open=1";
     static final String READ_GRANT = "SELECT 1 FROM alarm_tone_grants WHERE source=?";
@@ -34,7 +35,13 @@ final class AlarmToneGrants {
     AlarmTone read(SQLiteDatabase db, long id, long version, boolean alert) {
         try (Cursor row = db.rawQuery(alert ? READ_ALERT : READ_EDIT,
                 new String[]{Long.toString(id), Long.toString(version)})) {
-            return row.moveToFirst() ? AlarmTone.restore(row.getInt(0), row.getString(1), ownPackage) : null;
+            if (!row.moveToFirst()) return null;
+            AlarmTone tone = AlarmTone.restore(row.getInt(0), row.getString(1), ownPackage);
+            // Older versions did not offer vibration. Never infer opt-in from a stray mode code.
+            if (tone.mode == AlarmTone.Mode.VIBRATE && row.getInt(2) != 1) {
+                return AlarmTone.restore(AlarmTone.Mode.UNAVAILABLE.code, null, ownPackage);
+            }
+            return tone.withVibration(row.getInt(2) == 1);
         }
     }
 

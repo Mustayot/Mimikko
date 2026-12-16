@@ -38,6 +38,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     private GuidePresenter.Career role;
     private LauncherInfo.Birthday selectedDay;
     private AlertDialog prompt;
+    private BirthdayWheel pendingDay;
     private boolean saving;
 
     public static void attach(LinearLayout controls, AlertDialog owner, Executor worker) {
@@ -82,6 +83,7 @@ public final class LauncherInfoEditor extends AlertDialog {
             editor.render();
         }
         editor.open();
+        if (draft != null) editor.restoreChoice(saved, year);
         return editor;
     }
 
@@ -94,7 +96,29 @@ public final class LauncherInfoEditor extends AlertDialog {
         draft.putString("name", name.getText().toString());
         draft.putInt("career", role.ordinal());
         draft.putLong("day", selectedDay.date.toEpochDay());
+        // A child selection is not an edit until the user confirms it.
+        if (prompt != null && prompt.isShowing()) {
+            if (pendingDay != null) {
+                draft.putLong("pending_day", pendingDay.date().toEpochDay());
+            } else if (prompt.getListView() != null) {
+                draft.putInt("pending_career", prompt.getListView().getCheckedItemPosition());
+            }
+        }
         return draft;
+    }
+
+    private void restoreChoice(Bundle saved, int year) {
+        if (saved.containsKey("pending_day") == saved.containsKey("pending_career")) return;
+        if (saved.containsKey("pending_day")) {
+            long day = saved.getLong("pending_day", Long.MIN_VALUE);
+            if (day >= LocalDate.of(1900, 1, 1).toEpochDay()
+                    && day <= LocalDate.of(year, 12, 31).toEpochDay()) {
+                chooseDay(LocalDate.ofEpochDay(day));
+            }
+        } else {
+            int index = saved.getInt("pending_career", -1);
+            if (index >= 0 && index < GuidePresenter.Career.values().length) chooseRole(index);
+        }
     }
 
     private LauncherInfoEditor(Context context, SharedPreferences preferences, Executor worker,
@@ -151,6 +175,7 @@ public final class LauncherInfoEditor extends AlertDialog {
         // The parent may install its own dismissal listener on the P9 route.
         if (prompt != null) prompt.dismiss();
         prompt = null;
+        pendingDay = null;
         super.onStop();
     }
 
@@ -175,6 +200,7 @@ public final class LauncherInfoEditor extends AlertDialog {
             dismiss();
             return;
         }
+        pendingDay = null;
         prompt = new Builder(getContext()).setMessage(R.string.launcher_info_dirty)
                 .setPositiveButton(R.string.launcher_info_save, (dialog, which) -> save())
                 .setNegativeButton(R.string.launcher_info_discard, (dialog, which) -> dismiss())
@@ -193,8 +219,13 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseRole() {
+        chooseRole(role.ordinal());
+    }
+
+    private void chooseRole(int checked) {
+        pendingDay = null;
         prompt = new Builder(getContext()).setTitle(R.string.guide_identity)
-                .setSingleChoiceItems(roles(), role.ordinal(), null)
+                .setSingleChoiceItems(roles(), checked, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                     int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
@@ -204,7 +235,12 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseDay() {
-        BirthdayWheel draft = new BirthdayWheel(selectedDay.date, Year.now().getValue());
+        chooseDay(selectedDay.date);
+    }
+
+    private void chooseDay(LocalDate day) {
+        BirthdayWheel draft = new BirthdayWheel(day, Year.now().getValue());
+        pendingDay = draft;
         BirthdayPicker picker = new BirthdayPicker(getContext(), draft, () -> nativeEditor(draft));
         prompt = new Builder(getContext()).setTitle(R.string.guide_date)
                 .setView(picker)

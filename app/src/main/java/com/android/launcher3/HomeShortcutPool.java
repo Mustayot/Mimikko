@@ -15,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -62,14 +64,17 @@ final class HomeShortcutPool {
     private final Supplier<List<AppInfo>> visible;
     private final Function<AppInfo, String> exactKey;
     private final Predicate<AppInfo> canLaunch;
+    private final BiPredicate<View, BooleanSupplier> openAssistant;
 
     HomeShortcutPool(Launcher home, Supplier<List<AppInfo>> visible,
-            Function<AppInfo, String> exactKey, Predicate<AppInfo> canLaunch) {
+            Function<AppInfo, String> exactKey, Predicate<AppInfo> canLaunch,
+            BiPredicate<View, BooleanSupplier> openAssistant) {
         this.home = home;
         prefs = Utilities.getPrefs(home);
         this.visible = visible;
         this.exactKey = exactKey;
         this.canLaunch = canLaunch;
+        this.openAssistant = openAssistant;
     }
 
     ShortcutDraft<AppInfo> draft(Item<AppInfo> expected) {
@@ -259,6 +264,10 @@ final class HomeShortcutPool {
                 case EYE_COMFORT:
                     DesktopTools.openEyeComfort(home);
                     return true;
+                case MY_ASSISTANT:
+                    // Recheck the selected identity after the New dialog returns Home focus.
+                    return openAssistant.test(view,
+                            () -> projection().stillPinned(state(), expected) != null);
                 case DESKTOP_SETTINGS:
                     DesktopTools.open(home);
                     return true;
@@ -276,6 +285,7 @@ final class HomeShortcutPool {
             case TASKS: return home.getText(R.string.roster_title);
             case EYE_COMFORT: return home.getText(R.string.tint_title);
             case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
+            case MY_ASSISTANT: return home.getText(R.string.service_grid_mine);
             default: throw new AssertionError(item.preset.id);
         }
     }
@@ -307,6 +317,7 @@ final class HomeShortcutPool {
             switch (item.preset.local) {
                 case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
                 case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
+                case MY_ASSISTANT: return home.getDrawable(android.R.drawable.ic_menu_myplaces);
                 case DESKTOP_SETTINGS: return home.getDrawable(android.R.drawable.ic_menu_preferences);
                 default: throw new AssertionError(item.preset.id);
             }

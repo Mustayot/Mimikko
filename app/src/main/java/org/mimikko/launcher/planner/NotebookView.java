@@ -23,6 +23,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 /** Ordinary, unlocked entries only. Bound only in a secured window. */
 final class NotebookView {
@@ -32,7 +33,8 @@ final class NotebookView {
     private final LinearLayout page;
     private final LinearLayout rows;
     private final LinearLayout chooser;
-    private final boolean standalone;
+    private final FrameLayout drawer;
+    private final BooleanSupplier ownsDrawer;
     private final Window window;
     private final SharedPreferences settings;
     private final Drawable originalBackground;
@@ -46,12 +48,18 @@ final class NotebookView {
     private TextView heading;
 
     NotebookView(NotebookActions actions, LinearLayout page) {
+        this(actions, page, actions.activity.getWindow(), null, null);
+    }
+
+    NotebookView(NotebookActions actions, LinearLayout page, Window window,
+            FrameLayout drawer, BooleanSupplier ownsDrawer) {
         this.actions = actions;
         this.activity = actions.activity;
         this.planner = actions.planner;
         this.page = page;
-        standalone = activity instanceof PlannerActivity;
-        window = standalone ? activity.getWindow() : null;
+        this.window = window;
+        this.drawer = drawer;
+        this.ownsDrawer = ownsDrawer;
         dialogs = new FolderDialogs(actions);
         rows = column();
         chooser = column();
@@ -99,7 +107,8 @@ final class NotebookView {
     }
 
     boolean atRoot() {
-        return book.parent() == Notebook.ROOT && !book.searching() && move == null;
+        return book.parent() == Notebook.ROOT && !book.searching() && move == null
+                && (menu == null || !menu.handlesBack());
     }
 
     void back() {
@@ -118,7 +127,7 @@ final class NotebookView {
     }
 
     void show() {
-        if (standalone) removeFloatingMenu();
+        removeFloatingMenu();
         page.removeAllViews();
         button(page, activity.getString(R.string.book_back), this::back);
         heading = null;
@@ -172,10 +181,6 @@ final class NotebookView {
     void refresh() {
         if (released) return;
         NotebookPaper.paint(settings, page);
-        if (!standalone) {
-            refreshRows();
-            return;
-        }
         boolean loaded = false;
         try {
             refreshRows();
@@ -194,7 +199,7 @@ final class NotebookView {
             finishMove();
             return;
         }
-        if (standalone) displayedFolders = index;
+        displayedFolders = index;
         if (heading != null) heading.setText(index.get(book.parent()).title);
         rows.removeAllViews();
         if (!book.searching() && book.parent() == Notebook.ROOT) {
@@ -290,7 +295,9 @@ final class NotebookView {
     }
 
     private void syncFloatingMenu() {
-        View content = window == null ? null : window.findViewById(android.R.id.content);
+        // P5's overlay belongs to its sliding frame, never to the launcher's content window.
+        View content = drawer;
+        if (content == null && window != null) content = window.findViewById(android.R.id.content);
         if (!(content instanceof FrameLayout) || !canFloat((FrameLayout) content)) {
             removeFloatingMenu();
             return;
@@ -307,11 +314,13 @@ final class NotebookView {
     }
 
     private boolean canFloat(FrameLayout frame) {
-        return window != null && window == activity.getWindow()
-                && (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
-                && !activity.isFinishing() && !activity.isDestroyed()
-                && page.isAttachedToWindow() && page.getRootView() == frame.getRootView()
-                && displayedFolders != null && move == null && !book.searching();
+        if (released || window == null || activity.isFinishing() || activity.isDestroyed()
+                || (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) == 0
+                || !page.isAttachedToWindow() || page.getRootView() != frame.getRootView()
+                || displayedFolders == null || move != null || book.searching()) return false;
+        if (drawer == null) return activity instanceof PlannerActivity && window == activity.getWindow();
+        return drawer == frame && window.peekDecorView() == frame.getRootView()
+                && ownsDrawer.getAsBoolean();
     }
 
     private void removeFloatingMenu() {
@@ -343,29 +352,8 @@ final class NotebookView {
 
     private void choices() {
         chooser.removeAllViews();
-        if (!standalone) inlineChoices();
         if (book.parent() != Notebook.ROOT && book.parent() != Notebook.DIARY) {
             button(chooser, activity.getString(R.string.book_folder_new), () -> dialogs.name(book.parent(), null));
-        }
-    }
-
-    private void inlineChoices() {
-        String current = activity.getString(book.choice() == 0 ? R.string.plan_note : R.string.plan_todo);
-        button(chooser, activity.getString(R.string.book_create, current), () -> {
-            FolderIndex.Folder folder = book.parent() > 0 ? planner.folderIndex().get(book.parent()) : null;
-            actions.edit(book.createKind(), null, folder);
-        });
-        button(chooser, activity.getString(R.string.book_choice, current), () -> {
-            book.expandOrClose();
-            choices();
-        });
-        if (book.expanded()) {
-            String other = activity.getString(book.choice() == 0 ? R.string.plan_todo : R.string.plan_note);
-            button(chooser, other, () -> {
-                book.selectOther();
-                settings.edit().putInt(Notebook.PREF, book.choice()).apply();
-                choices();
-            });
         }
     }
 }

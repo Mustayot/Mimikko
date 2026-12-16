@@ -1,0 +1,256 @@
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+
+public final class FixedFolderPageProbe {
+    public static void main(String[] args) {
+        FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON = false;
+        for (int profileRows : new int[]{3, 2}) {
+            for (int count : new int[]{0, 1, 4, 8, 9, 10}) {
+                FolderPagedView pager = new FolderPagedView(new Context(3, profileRows, false), null);
+                require(pager.itemsPerPage() == 9, "Classic page capacity depends on old viewport profile");
+                ArrayList<ShortcutInfo> items = items(count);
+                require(pager.bindItems(items).isEmpty(), "bind discarded an item");
+                verify(pager, items, 3, 3);
+                require(pager.mFolder.mLauncher.writer.writes.isEmpty(), "binding wrote storage");
+                if (count > 0) {
+                    require(pager.findNearestArea(2, 2) == Math.min(8, count - 1), "partial-page clamp");
+                }
+            }
+        }
+        ArrayList<ShortcutInfo> nine = items(9);
+        FolderPagedView pager = new FolderPagedView(new Context(3, 2, true), null);
+        pager.bindItems(nine);
+        require(pager.findNearestArea(0, 2) == 8 && pager.findNearestArea(2, 0) == 0, "RTL rank conversion");
+        int rank = pager.allocateRankForNewItem();
+        require(rank == 9 && pager.getPageCount() == 2 && pager.rankOnCurrentPage(9)
+                && !pager.rankOnCurrentPage(8) && pager.findNearestArea(0, 2) == 9,
+                "tenth-item drag did not reserve the correct page/slot");
+        pager.arrangeChildren(pager.mFolder.getItemsInReadingOrder(), 9);
+        require(pager.getPageCount() == 1 && pager.rankOnCurrentPage(0)
+                && pager.mFolder.mLauncher.writer.writes.isEmpty(), "cancel left a page or wrote a row");
+        verify(pager, nine, 3, 3);
+
+        ShortcutInfo tenth = new ShortcutInfo(109, 9, 1, 1);
+        pager.createAndAddViewForRank(tenth, 9);
+        nine.add(tenth);
+        verify(pager, nine, 3, 3);
+        require(pager.mFolder.mLauncher.writer.writes.isEmpty(), "creating a view bypassed Folder's writer");
+
+        // Feed the same ordered views that Folder's rearrange/return path passes
+        // to the pager. Only the explicit arrangement asks to store new ranks.
+        ArrayList<View> moved = pager.mFolder.getItemsInReadingOrder();
+        Collections.swap(moved, 8, 9);
+        Collections.swap(nine, 8, 9);
+        pager.arrangeChildren(moved, 10);
+        verify(pager, nine, 3, 3);
+        require(pager.mFolder.mLauncher.writer.writes.equals(java.util.Arrays.asList(
+                "109:88:0:8:2:2", "108:88:0:9:0:0")), "rank/page boundary write or unrelated row");
+
+        FolderPagedView reopened = new FolderPagedView(new Context(3, 2, false), null);
+        ArrayList<ShortcutInfo> snapshot = new ArrayList<>();
+        for (ShortcutInfo item : nine) snapshot.add(new ShortcutInfo(item.id, item.rank, item.cellX, item.cellY));
+        reopened.bindItems(snapshot);
+        verify(reopened, snapshot, 3, 3);
+        require(reopened.getNextPage() == 0 && reopened.mFolder.mLauncher.writer.writes.isEmpty(),
+                "reopen changed persisted rows");
+        System.out.println("fixed 3×3 bind, 0/1/4/8/9/10 ranks, short viewport, RTL, cancel, cross-page reorder/reopen PASS");
+
+        FeatureFlags.LAUNCHER3_LEGACY_FOLDER_ICON = true;
+        FolderPagedView legacy = new FolderPagedView(new Context(3, 2, false), null);
+        legacy.bindItems(items(4));
+        require(legacy.itemsPerPage() == 6 && legacy.getPageAt(0).getCountX() == 2
+                && legacy.getPageAt(0).y == 2, "legacy stack lost its stock adaptive shape");
+        ArrayList<ShortcutInfo> seven = items(7);
+        legacy.bindItems(seven);
+        verify(legacy, seven, 3, 2);
+        require(legacy.getPageCount() == 2 && legacy.mFolder.mLauncher.writer.writes.isEmpty(), "legacy bind changed");
+        System.out.println("explicit legacy native adaptive layout PASS");
+    }
+
+    private static ArrayList<ShortcutInfo> items(int count) {
+        ArrayList<ShortcutInfo> result = new ArrayList<>();
+        // A pre-existing layout may have old adaptive coordinates. Rank is
+        // already the ordered input selected by the native Folder binder.
+        for (int rank = 0; rank < count; rank++) {
+            result.add(new ShortcutInfo(100 + rank, rank, rank % 2, (rank / 2) % 2));
+        }
+        return result;
+    }
+
+    private static void verify(FolderPagedView pager, List<ShortcutInfo> items, int columns, int rows) {
+        int count = items.size();
+        int limit = columns * rows;
+        require(pager.getPageCount() == (count + limit - 1) / limit, "incorrect page count");
+        require(pager.getItemCount() == count, "missing or duplicate item");
+        for (int page = 0; page < pager.getPageCount(); page++) {
+            CellLayout cell = pager.getPageAt(page);
+            require(cell.x == columns && cell.y == rows, "not the fixed 3×3 folder grid");
+            for (View child : cell.children) {
+                int rank = child.tag.rank;
+                require(child.tag == items.get(rank) && rank / limit == page
+                        && child.lp.cellX == rank % columns && child.lp.cellY == rank % limit / columns,
+                        "lost order or placed child in the wrong page/cell");
+                require(child.tag.cellX == child.lp.cellX && child.tag.cellY == child.lp.cellY,
+                        "normalized view coordinates did not follow the rank");
+            }
+        }
+    }
+
+    static void require(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+}
+
+class FolderPagedView extends Pager {
+$DIMENSIONS
+    private static final boolean ALLOW_FOLDER_SCROLL = true;
+    private static final int[] sTmpArray = new int[2];
+    final Folder mFolder = new Folder(this);
+    final PageIndicator mPageIndicator = new PageIndicator();
+    final LayoutInflater mInflater;
+    final ViewGroupFocusHelper mFocusIndicatorHelper;
+    final boolean mIsRtl;
+    final int mMaxCountX, mMaxCountY, mMaxItemsPerPage;
+    boolean mClassicPage;
+    int mAllocatedContentSize, mGridCountX, mGridCountY;
+    void setImportantForAccessibility(int value) {}
+    static final int IMPORTANT_FOR_ACCESSIBILITY_YES = 1;
+    View createNewView(ShortcutInfo item) { return new BubbleTextView(item); }
+    CellLayout createAndAddNewPage() {
+        CellLayout page = new CellLayout();
+        page.setGridSize(mGridCountX, mGridCountY);
+        pages.add(page);
+        return page;
+    }
+
+$METHODS
+}
+
+final class ClassicFolderPreviewLayoutRule {
+$MODE
+}
+final class FeatureFlags { static boolean LAUNCHER3_LEGACY_FOLDER_ICON; }
+final class Folder {
+    final Pager pager;
+    final Launcher mLauncher;
+    final FolderInfo mInfo = new FolderInfo();
+    final FolderName mFolderName = new FolderName();
+    Folder(Pager pager) { this.pager = pager; mLauncher = pager.context.launcher(); }
+    boolean isLayoutRtl() { return pager.context.rtl; }
+    ArrayList<View> getItemsInReadingOrder() {
+        ArrayList<View> sorted = new ArrayList<>();
+        for (CellLayout p : pager.pages) {
+            ArrayList<View> page = new ArrayList<>(p.children);
+            page.sort(Comparator.comparingInt(a -> a.lp.cellY * p.x + a.lp.cellX));
+            sorted.addAll(page);
+        }
+        return sorted;
+    }
+}
+// Folder is constructed before the native view constructor reads its profile.
+class Pager {
+    final Context context;
+    final ArrayList<CellLayout> pages = new ArrayList<>();
+    int current;
+    Pager(Context c, AttributeSet attrs) { context = c; }
+    Context getContext() { return context; }
+    Context getResources() { return context; }
+    int getPageCount() { return pages.size(); }
+    int getChildCount() { return pages.size(); }
+    CellLayout getChildAt(int i) { return pages.get(i); }
+    CellLayout getPageAt(int i) { return pages.get(i); }
+    int getNextPage() { return current; }
+    void setCurrentPage(int i) { current = i; }
+    void removeView(CellLayout p) { pages.remove(p); }
+    void setEnableOverscroll(boolean enabled) {}
+}
+final class PageIndicator { void setVisibility(int v) {} }
+final class FolderName { void setGravity(int v) {} }
+final class FolderInfo { final long id = 88; }
+final class Gravity { static final int RIGHT = 5, LEFT = 3, CENTER_HORIZONTAL = 1; }
+final class FolderIconPreviewVerifier {
+    FolderIconPreviewVerifier(InvariantDeviceProfile p) {}
+    boolean isItemInPreview(int rank) { return rank < 9; }
+}
+final class AttributeSet {}
+final class ViewGroupFocusHelper { ViewGroupFocusHelper(Pager owner) {} }
+final class LayoutInflater { static LayoutInflater from(Context c) { return new LayoutInflater(); } }
+final class Utilities { static boolean isRtl(Context c) { return c.rtl; } }
+final class Context {
+    final InvariantDeviceProfile profile;
+    final boolean rtl;
+    final Launcher launcher;
+    Context(int x,int y,boolean rtl) {
+        this.rtl = rtl;
+        profile = new InvariantDeviceProfile(x,y);
+        launcher = new Launcher(this);
+    }
+    Launcher launcher() { return launcher; }
+}
+final class LauncherAppState { static InvariantDeviceProfile getIDP(Context c) { return c.profile; } }
+final class InvariantDeviceProfile {
+    final int numFolderColumns, numFolderRows;
+    InvariantDeviceProfile(int x, int y) { numFolderColumns=x;numFolderRows=y; }
+}
+final class DeviceProfile {
+    final InvariantDeviceProfile inv;
+    DeviceProfile(InvariantDeviceProfile profile) { inv=profile; }
+}
+final class Launcher {
+    final ModelWriter writer = new ModelWriter();
+    final Context c;
+    Launcher(Context c) { this.c=c; }
+    static Launcher getLauncher(Context c) { return c.launcher; }
+    DeviceProfile getDeviceProfile() { return new DeviceProfile(c.profile); }
+    ModelWriter getModelWriter() { return writer; }
+    int getViewIdForItem(ItemInfo item) { return item.id; }
+}
+final class ModelWriter {
+    final List<String> writes = new ArrayList<>();
+    void addOrMoveItemInDatabase(ItemInfo item, long owner, long screen, int x, int y) {
+        writes.add(item.id+":"+owner+":"+screen+":"+item.rank+":"+x+":"+y);
+    }
+}
+class ItemInfo {
+    final int id;
+    int rank, cellX, cellY;
+    ItemInfo(int id, int rank, int x, int y) { this.id=id;this.rank=rank;cellX=x;cellY=y; }
+}
+final class ShortcutInfo extends ItemInfo {
+    ShortcutInfo(int id, int rank, int x, int y) { super(id,rank,x,y); }
+}
+class View {
+    static final int VISIBLE = 0, GONE = 8;
+    final ShortcutInfo tag;
+    final CellLayout.LayoutParams lp = new CellLayout.LayoutParams();
+    View(ShortcutInfo item) { tag=item; }
+    Object getTag() { return tag; }
+    Object getLayoutParams() { return lp; }
+}
+final class BubbleTextView extends View {
+    BubbleTextView(ShortcutInfo item) { super(item); }
+    void verifyHighRes() {}
+}
+final class CellLayout {
+    static final class LayoutParams { int cellX, cellY; }
+    int x,y;
+    final List<View> children = new ArrayList<>();
+    void setGridSize(int x,int y) { this.x=x;this.y=y; }
+    int getCountX() { return x; }
+    void removeAllViews() { children.clear(); }
+    void addViewToCellLayout(View v,int index,int id,LayoutParams lp,boolean mark) {
+        FixedFolderPageProbe.require(lp.cellX >= 0 && lp.cellX < x && lp.cellY >= 0 && lp.cellY < y,
+                "child outside real grid");
+        for (View child:children) FixedFolderPageProbe.require(
+                child.lp.cellX != lp.cellX || child.lp.cellY != lp.cellY, "two children share a slot");
+        children.add(v);
+    }
+    CellLayout getShortcutsAndWidgets() { return this; }
+    int getChildCount() { return children.size(); }
+    void findNearestArea(int px,int py,int width,int height,int[] out) {
+        out[0]=px;out[1]=py;
+    }
+}

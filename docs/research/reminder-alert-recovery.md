@@ -22,14 +22,22 @@ row also opens this detail from Planner and the live duty-roster list; calendar
 projections stay read-only. The existing P9 all-tasks route is unchanged.
 
 [provisional] The detail keeps the source content order and current local
-24-hour time. It does not reproduce the animated ring and theme. Read the exact
+24-hour time. [AlarmDial](../../app/src/main/java/org/mimikko/launcher/planner/AlarmDial.java)
+samples the source's moving 15-point mask at 120 round ticks with a 60-second
+linear turn, 260dp design size and 6dp marker. The maintained clock uses the
+Android accent instead of the missing skin color and platform text/time
+updates. Narrow or scaled layouts keep the time rather than draw over it.
+The wave is interpolated rather than using the original offscreen mask.
+Motion stops while hidden or unfocused and respects disabled animation.
+Read the exact
 current row off the UI thread. A stale row shows unavailable and cannot bind a
 later occurrence. Back closes only the screen, retaining the alert; opening
 the detail never reconciles or schedules. Clear commits only dismissal of that
 generation. Snooze requests ten minutes from the user's tap through the existing
 transaction. A pending command cannot be submitted twice. A denied request shows
 that the snooze was saved but not scheduled. No background launch, unlock,
-privileged alarm, auto-snooze, new permission, provider or manifest route.
+privileged alarm, auto-snooze, provider or manifest route. The [foreground signal](schedule-alert-tone.md)
+uses the normal VIBRATE permission, not a scheduling privilege.
 The delayed notification's deliberate Cancel action keeps its existing meaning.
 
 ## Checks and limits
@@ -57,6 +65,15 @@ command. A replacement after recreation reads the committed journal but never
 replays the other screen's result or request. The focused probe failed on a lost
 Clear before repair and exercised paused Clear, requested and denied Snooze
 and a replacement owner after repair (41 controls total).
+
+[verified, foreground follow-up] The 16 AlarmDial, AlarmTarget, AlarmAction
+and ScheduleDraft JVM tests covered wrap-around, geometry, scaled text
+exclusion and existing action/draft rules. The form, SQL and due journey
+probes passed, including rejected vibration, late ownership and dual-signal
+stop. API 35 Java 8 signature compilation used 45 Planner sources and
+stand-ins for generated R and the unchanged support-library ScheduleCalendar.
+Not an Android layout run. Also compare clock appearance and startup phase
+with large text, device animation disabled, background and cold return.
 
 [unverified] No changed app APK, Android install, alarm delivery or paired
 2.7.6 replay was run. On an authorized disposable profile, create single and

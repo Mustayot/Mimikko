@@ -17,6 +17,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Switch;
 
 import com.android.launcher3.R;
 
@@ -46,9 +47,10 @@ final class ScheduleEditor extends AlertDialog {
     private final AlarmToneEditor toneEditor;
     private final RadioButton once, recurring;
     private final WeekStrip week;
+    private final Switch vibration;
     private final TextView error;
     private AlertDialog picker;
-    private boolean saving, terminal;
+    private boolean saving, terminal, saveConfirmed;
 
     ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone, Commit commit) {
         super(owner);
@@ -99,6 +101,17 @@ final class ScheduleEditor extends AlertDialog {
         toneEditor = new AlarmToneEditor(owner, initialTone, this::liveForm, this::refresh, this::fail);
         tone = field(() -> toneEditor.open(this::showPicker));
         body.addView(tone);
+        vibration = new Switch(owner);
+        vibration.setMinHeight(3 * inset);
+        vibration.setText(toneEditor.hasMotor() ? R.string.schedule_vibration
+                : R.string.schedule_vibration_unavailable);
+        vibration.setOnCheckedChangeListener((button, checked) -> {
+            if (checked != toneEditor.current().vibrate) {
+                toneEditor.vibration(checked);
+                refresh();
+            }
+        });
+        body.addView(vibration);
         TextView signalNote = new TextView(owner);
         signalNote.setText(R.string.schedule_tone_scope);
         body.addView(signalNote);
@@ -148,8 +161,17 @@ final class ScheduleEditor extends AlertDialog {
         time.setText(owner.getString(R.string.schedule_form_time,
                 draft.time().format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))));
         tone.setText(owner.getString(R.string.schedule_tone_row,
-                owner.getString(AlarmToneEditor.label(toneEditor.current().mode))));
+                owner.getString(toneEditor.label(toneEditor.current().mode))));
+        AlarmTone signal = toneEditor.current();
+        vibration.setVisibility(signal.mode == AlarmTone.Mode.VIBRATE ? View.GONE : View.VISIBLE);
+        vibration.setChecked(signal.vibrate);
+        vibration.setEnabled(!saving && !terminal && canToggleVibration());
         error.setVisibility(View.GONE);
+    }
+
+    private boolean canToggleVibration() {
+        return toneEditor.current().mode != AlarmTone.Mode.UNAVAILABLE
+                && (toneEditor.hasMotor() || toneEditor.current().vibrate);
     }
 
     private boolean liveForm() {
@@ -259,13 +281,17 @@ final class ScheduleEditor extends AlertDialog {
         date.setEnabled(enabled);
         time.setEnabled(enabled);
         tone.setEnabled(enabled);
+        vibration.setEnabled(enabled && canToggleVibration());
         for (int i = 0; i < week.getChildCount(); i++) week.getChildAt(i).setEnabled(enabled);
         getButton(BUTTON_POSITIVE).setEnabled(enabled);
     }
 
+    boolean saveConfirmed() { return saveConfirmed; }
+
     private void completed(Result result) {
         if (!isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
         if (result == Result.SAVED) {
+            saveConfirmed = true;
             dismiss();
             return;
         }

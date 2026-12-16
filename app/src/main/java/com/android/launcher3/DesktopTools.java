@@ -267,6 +267,7 @@ public final class DesktopTools extends Activity {
             applyBackground();
             button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
             button(R.string.desktop_load, () -> pickLocalDocument(LOAD));
+            button(R.string.notes_backup_title, () -> PlannerActivity.openNotesBackup(this));
             backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
             button(android.R.string.cancel, this::finish);
             return;

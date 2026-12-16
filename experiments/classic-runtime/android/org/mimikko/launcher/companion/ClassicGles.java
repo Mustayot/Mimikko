@@ -48,6 +48,9 @@ final class ClassicGles implements ClassicSurface.Model {
     private long opened;
     private long atlasPixels;
     private boolean clearProbeAtlases;
+    private float roll;
+
+    @Override public void tilt(float degrees) { roll = degrees; }
 
     private ClassicGles(float[] matrix, String witnessedTap, ClassicGaze.View view) {
         transform = matrix.clone();
@@ -311,6 +314,8 @@ final class ClassicGles implements ClassicSurface.Model {
             model.d("PARAM_ANGLE_Z", (float) (10 * Math.sin(phase / 5.5345)), .5f);
             model.d("PARAM_BODY_ANGLE_X", (float) (4 * Math.sin(phase / 15.5345)), .5f);
             model.c("PARAM_BREATH", (float) (.5 + .5 * Math.sin(phase / 3.2345)), 1);
+            // L3 adds gravity to the existing motion, gaze and idle pose before hair physics.
+            if (roll != 0f) model.d("PARAM_ANGLE_Z", roll, .5f);
             for (PhysicsHair strand : hair) strand.a(model, now - opened);
             model.update();
             if (Live2D.getError() != 0) throw new IllegalStateException("Model update failed");

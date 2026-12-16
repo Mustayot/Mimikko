@@ -45,6 +45,10 @@ final class ClassicShakeInput {
         if (current != null && current.live.getAsBoolean() && current.detector.consume()) trigger.run();
     }
 
+    ClassicShake.Tilt tilt() {
+        return current != null && current.live.getAsBoolean() ? current.detector.tilt : null;
+    }
+
     private void start(BooleanSupplier live) {
         Subscription next = new Subscription(live);
         try {
@@ -72,6 +76,7 @@ final class ClassicShakeInput {
         Subscription old = current;
         current = null;
         if (old != null) {
+            old.detector.tilt.retire();
             try {
                 sensors.unregisterListener(old);
             } catch (RuntimeException notAvailable) {

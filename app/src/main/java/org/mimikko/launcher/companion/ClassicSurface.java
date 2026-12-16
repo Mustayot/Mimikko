@@ -28,6 +28,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
         default void look(boolean tracking, float px, float py, int width, int height) {}
+        default void tilt(float degrees) {}
         ClassicFrame draw(int width, int height);
         void release();
     }
@@ -196,7 +197,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
         if (surface != texture || target == null || playback == null) return;
         if (trackingScene != null && trackingScene.point != null && !playback.touchable()) clearLook();
+        Scene scene = trackingScene;
         playback.activityFrame(target.lease());
+        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = playback.tilt();
     }
 
     private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
@@ -325,6 +328,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private ClassicGlWindow window;
         private GL10 gl;
         private Model model;
+        volatile ClassicShake.Tilt tilt;
         volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
         Scene(SurfaceTexture surface, int w, int h) {
@@ -344,6 +348,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             LookPoint sample = point;
             if (sample == null) model.look(false, 0, 0, w, h);
             else model.look(true, sample.x, sample.y, w, h);
+            ClassicShake.Tilt input = tilt;
+            model.tilt(input == null ? 0f : input.degrees(SystemClock.elapsedRealtime()));
             ClassicFrame result = model.draw(w, h);
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.

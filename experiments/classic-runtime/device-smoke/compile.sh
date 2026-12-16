@@ -19,5 +19,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xl
     "$prod/ClassicGlWindow.java" "$prod/ClassicHitAreas.java" "$prod/ClassicMotionState.java" \
     "$prod/ClassicPack.java" "$prod/ClassicVisualPack.java" "$prod/ClassicPlaybackProof.java" "$prod/ClassicVerifiedFiles.java" \
     "$prod/ClassicPerformer.java" "$prod/ClassicRenderLoop.java" \
-    "$prod/ClassicSession.java" "$prod/ClassicHeldFrame.java" "$prod/ClassicSurface.java" "$prod/ClassicVariant.java" \
+    "$prod/ClassicSession.java" "$prod/ClassicShake.java" "$prod/ClassicHeldFrame.java" "$prod/ClassicSurface.java" "$prod/ClassicVariant.java" \
     "$prod/CompanionVoiceControls.java"

@@ -115,6 +115,8 @@ final class ClassicHomePlayback {
         });
     }
 
+    ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
+
     void stopActivities() {
         if (shake != null) shake.stop();
         if (power != null) power.stop();

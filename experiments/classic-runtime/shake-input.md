@@ -1,4 +1,4 @@
-# Classic foreground shake and M123 voice
+# Classic foreground tilt, shake and M123 voice
 
 **PROVISIONAL #11 / #33.** The L3 [AccelHelper](../../archived/decoded/smali_classes3/def/auf.smali)
 pairs accelerometer samples with a fresh magnetic-field sample. The
@@ -31,9 +31,33 @@ update can consume at most one threshold crossing; there is no guessed
 shake-specific time debounce. Daytime shakes enter the current catalog and
 ordinary time/priority rules; asleep they map to sleep-idle, not awake.
 Existing body/lip/voice timestamps and focus/interruption rules still apply.
-The sensor adapter does not expose raw samples or port the separate model
-tilt/rotation effects. Timing vs the original's delayed sensor startup and
-the settings row's placement remain provisional.
+
+## Device roll on a qualified window
+
+[AccelHelper.update](../../archived/decoded/smali_classes3/def/auf.smali)
+also filters the paired axes each draw. The X returned by `Yx` reaches
+[the manager](../../archived/decoded/smali/com/mimikko/live2d/view/a.smali)
+and [the model](../../archived/decoded/smali_classes3/def/aud.smali)
+as the first argument of `i(FFF)`. The recovered path follows the displayed
+X only: cap each step at ±0.04, then blend with the previous output at
+`min(0.5, elapsedMs × 0.2 × 60 / 1000)`. The GL owner adds 90 times this
+value to `PARAM_ANGLE_Z` with weight 0.5 after breath and before hair
+physics. It does not replace motion or gaze, or depend on the shake-voice
+setting or score. No new camera transform, sensor or action is inferred.
+
+Unlike a process-global sensor history, each visible L3 subscription has a
+fresh filter. The first draw uses the saturated mix; retirement drops its
+effect even if listener removal fails. Physical sensor startup latency and
+the settings row's placement remain provisional. No default catalog is added.
+
+[ClassicShakeTest](../../app/src/test/java/org/mimikko/launcher/companion/ClassicShakeTest.java)
+covers the four display rotations, limits, elapsed-time blending, score
+consumption and retirement. The API 35 visual source profile and the Home
+playback bridge compiled separately. Host sensor and model doubles exercised
+subscription replacement and additive roll order, not a device or paired
+comparison. On a qualified device, compare gentle opposite tilts before and
+after returning Home, a shake while muted and a window replacement. Check
+neutral re-entry, independent motion, hair response and no duplicate action.
 
 ## Blank-space Workspace gate before enabling a real catalog
 

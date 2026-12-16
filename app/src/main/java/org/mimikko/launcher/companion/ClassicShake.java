@@ -4,6 +4,32 @@ package org.mimikko.launcher.companion;
 final class ClassicShake {
     static final float NORMAL_THRESHOLD = 2f;
     private static final float GRAVITY = 9.80665f;
+    // The same normalized sample drives both a threshold event and a continuous pose.
+    // Only the current subscription publishes X. Never call UI visibility gates from GL.
+    final Tilt tilt = new Tilt();
+
+    static final class Tilt {
+        private volatile float target;
+        private volatile boolean retired;
+        private float limited;
+        private float filtered;
+        private long previous = -1;
+
+        void retire() { retired = true; }
+
+        /** GL only, once per frame. L3 AccelHelper.update and Live2dModel.update. */
+        float degrees(long now) {
+            if (retired) return 0f;
+            float delta = target - limited;
+            limited += Math.max(-.04f, Math.min(.04f, delta));
+            float mix = previous < 0 ? .5f
+                    : Math.min(.5f, Math.max(0L, now - previous) * .2f * 60f / 1000f);
+            previous = Math.max(previous, now);
+            filtered = limited * mix + filtered * (1f - mix);
+            return 90f * filtered;
+        }
+    }
+
     private boolean hasAcceleration;
     private boolean freshMagnetic;
     private float x, y, z, previousX, previousY, previousZ, energy;
@@ -42,6 +68,7 @@ final class ClassicShake {
         float delta = Math.abs(currentX - previousX) + Math.abs(currentY - previousY)
                 + Math.abs(currentZ - previousZ);
         energy = energy * .7f + delta * .3f;
+        tilt.target = currentX;
         previousX = currentX;
         previousY = currentY;
         previousZ = currentZ;

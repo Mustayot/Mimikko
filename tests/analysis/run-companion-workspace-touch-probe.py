@@ -12,10 +12,11 @@ VIEW = """
 package android.view;
 
 public class View {
-    private final Object parent;
+    private Object parent;
     private final int x, y;
     public View(Object parent, int x, int y) { this.parent = parent; this.x = x; this.y = y; }
     public Object getParent() { return parent; }
+    public void setTestParent(Object parent) { this.parent = parent; }
     public void getLocationOnScreen(int[] location) { location[0] = x; location[1] = y; }
 }
 """
@@ -61,6 +62,7 @@ CELL = """
 package com.android.launcher3;
 
 class CellLayout {
+    void bindUnderlay(android.view.View child) { child.setTestParent(this); }
     boolean occupied, rtl;
     int blockCell = -1;
     final class Container {
@@ -80,6 +82,18 @@ def main(patched):
     if not SOURCE.exists():
         raise AssertionError("No passive Companion workspace observer is wired yet")
 
+    launcher = (patched / "Launcher.java").read_text()
+
+    def method(signature):
+        start = launcher.index(signature)
+        return launcher[start:launcher.index("\n    }", start) + len("\n    }")]
+
+    registration_probe = Path(__file__).with_name("LauncherCompanionRegistrationProbe.java.in").read_text()
+    registration_probe = registration_probe.replace(
+        "$POPULATE", method("protected void populateCustomContentContainer()"))
+    registration_probe = registration_probe.replace(
+        "$REGISTER", method("public boolean setCompanionWorkspaceTouchObserver("))
+
     with tempfile.TemporaryDirectory(prefix="mimikko-companion-workspace-") as parent:
         parent = Path(parent)
         files = {}
@@ -87,6 +101,7 @@ def main(patched):
             "android/view/View.java": VIEW,
             "android/view/MotionEvent.java": EVENT,
             "com/android/launcher3/CellLayout.java": CELL,
+            "com/android/launcher3/LauncherCompanionRegistrationProbe.java": registration_probe,
             "com/android/launcher3/WorkspaceCompanionTouchProbe.java": (
                 Path(__file__).with_name("WorkspaceCompanionTouchProbe.java.in").read_text()
             ),
@@ -100,7 +115,9 @@ def main(patched):
         subprocess.run(["java", "-cp", str(parent), "com.android.launcher3.WorkspaceCompanionTouchProbe"],
                        check=True)
 
-    launcher = (patched / "Launcher.java").read_text()
+        subprocess.run(["java", "-cp", str(parent),
+                        "com.android.launcher3.LauncherCompanionRegistrationProbe"], check=True)
+
     cell = (patched / "CellLayout.java").read_text()
     workspace = (patched / "Workspace.java").read_text()
     entry = launcher.split("public boolean dispatchTouchEvent(MotionEvent ev)", 1)[1].split("\n    }", 1)[0]
@@ -126,6 +143,15 @@ def main(patched):
         assert "cancelCompanionWorkspaceTouch();" in body(launcher, signature), signature
     rebind = body(launcher, "public void startBinding()")
     assert rebind.index("mCompanionTouch.setObserver(null, null);") < rebind.index("mHomeCompanion.dispose();")
+    owner = body(launcher, "void populateCustomContentContainer()")
+    assert owner.index("new HomeCompanion(this, (owner, input)") < owner.index("page.bindUnderlay(")
+    assert "setCompanionWorkspaceTouchObserver(owner, input == null ? null" in owner
+    assert "input.observe(local);" in owner and "input.cancel();" in owner
+    destroy = body(launcher, "public void onDestroy()")
+    assert destroy.index("mCompanionTouch.setObserver(null, null);") < destroy.index("mHomeCompanion.dispose();")
+    classic_home = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/HomeCompanion.java").read_text()
+    accepts = body(classic_home, "private boolean acceptsInput(")
+    assert "isPreparedOriginal()" in accepts and "owner.trial == null" in accepts
     registration = body(launcher, "public boolean setCompanionWorkspaceTouchObserver")
     assert "owner != mHomeCompanion" in registration and "owner.getParent()" in registration
     print("WorkspaceCompanionTouchProbe: native fallback/dispatch/lifecycle hooks ordered")

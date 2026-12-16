@@ -13,7 +13,23 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private final SharedPreferences prefs;
     private final ClassicGaze.View original;
     private ClassicGaze.View saved;
-    private volatile ClassicGaze.View frame;
+
+    // Publish the midpoint and its adjusted view in one GL read. Never apply a
+    // point from this MOVE to a view from a different MOVE.
+    static final class LookPoint {
+        final float x, y;
+
+        LookPoint(float x, float y) { this.x = x; this.y = y; }
+    }
+
+    static final class Pose {
+        final ClassicGaze.View view;
+        final LookPoint point;
+
+        Pose(ClassicGaze.View view, LookPoint point) { this.view = view; this.point = point; }
+    }
+
+    private volatile Pose pose;
     private ClassicPosition drag;
     private int a, b;
     private BooleanSupplier window;
@@ -22,7 +38,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     ClassicPositionInput(SharedPreferences prefs, ClassicGaze.View original) {
         this.prefs = prefs;
         this.original = original;
-        saved = frame = original;
+        saved = original;
+        pose = new Pose(saved, null);
     }
 
     void start() {
@@ -41,10 +58,12 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     void cancel() {
         window = null;
         drag = null;
-        frame = saved;
+        pose = new Pose(saved, null);
     }
 
-    ClassicGaze.View frame() { return frame; }
+    Pose pose() { return pose; }
+    ClassicGaze.View frame() { return pose.view; }
+    boolean ownsStream() { return window != null; }
     boolean moving() { return drag != null; }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences source, String key) {
@@ -55,21 +74,27 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     }
 
     private void restore() {
-        saved = original;
+        ClassicGaze.View restored = original;
         try {
             if (prefs.getBoolean(CompanionDisplayControls.PLACED, false)) {
                 float scale = prefs.getFloat(SCALE, Float.NaN);
                 ClassicGaze.View candidate = new ClassicGaze.View(scale, scale,
                         prefs.getFloat(X, Float.NaN), prefs.getFloat(Y, Float.NaN));
-                if (ClassicPosition.movable(candidate)) saved = candidate;
+                if (ClassicPosition.movable(candidate)) restored = candidate;
             }
         } catch (ClassCastException | IllegalArgumentException invalid) {
             // A partial or malformed local adjustment is not a replacement for a reviewed view.
         }
+        // Our own apply can notify inline. A matching readback must not center
+        // the gaze while the other finger is still down.
+        if (ownsStream() && !moving() && restored != original && restored.scaleX == saved.scaleX
+                && restored.offsetX == saved.offsetX && restored.offsetY == saved.offsetY) return;
+        saved = restored;
         cancel();
     }
 
-    boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease) {
+    boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
+            LookPoint previous) {
         cancel();
         if (!active || !lease.getAsBoolean() || prefs.getBoolean(CompanionDisplayControls.LOCK, false)
                 || event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN
@@ -79,6 +104,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         a = first;
         b = event.getPointerId(index);
         window = lease;
+        pose = new Pose(saved, previous);
         drag = new ClassicPosition(saved, width, height);
         return true;
     }
@@ -90,8 +116,26 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     }
 
     void sample(MotionEvent event) {
-        if (drag == null) return;
-        if (!window.getAsBoolean() || !pair(event) || prefs.getBoolean(CompanionDisplayControls.LOCK, false)) {
+        if (window == null) return;
+        int action = event.getActionMasked();
+        if (!window.getAsBoolean() || prefs.getBoolean(CompanionDisplayControls.LOCK, false)
+                || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0) {
+            // Palm rejection can arrive as a canceled POINTER_UP, not ACTION_CANCEL.
+            cancel();
+            return;
+        }
+        if (drag == null) {
+            // No new stroke, tap, hold, flick or position write after the first lift.
+            if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
+                    && event.getPointerId(0) == a && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                    && Float.isFinite(event.getX(0)) && Float.isFinite(event.getY(0))) {
+                pose = new Pose(saved, new LookPoint(event.getX(0), -event.getY(0)));
+            } else {
+                cancel();
+            }
+            return;
+        }
+        if (!pair(event)) {
             cancel();
             return;
         }
@@ -101,17 +145,25 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             cancel();
             return;
         }
-        if (event.getActionMasked() == MotionEvent.ACTION_MOVE) {
-            ClassicGaze.View next = drag.move(event.getX(i), event.getY(i), event.getX(j), event.getY(j));
+        if (action == MotionEvent.ACTION_MOVE) {
+            float x = event.getX(i), y = event.getY(i), x2 = event.getX(j), y2 = event.getY(j);
+            ClassicGaze.View next = drag.move(x, y, x2, y2);
             if (next == null) cancel();
-            else frame = next;
+            else pose = new Pose(next, new LookPoint(x * .5f + x2 * .5f, -y * .5f - y2 * .5f));
             return;
         }
-        if (event.getActionMasked() == MotionEvent.ACTION_POINTER_UP && frame != saved) {
-            saved = frame;
+        int lifted = event.getActionIndex();
+        if (action != MotionEvent.ACTION_POINTER_UP || lifted < 0 || lifted > 1) {
+            cancel();
+            return;
+        }
+        // L3 saves placement here, but only the final UP or a revoke ends the look.
+        drag = null;
+        a = event.getPointerId(1 - lifted);
+        if (pose.view != saved) {
+            saved = pose.view;
             prefs.edit().putFloat(SCALE, saved.scaleX).putFloat(X, saved.offsetX)
                     .putFloat(Y, saved.offsetY).putBoolean(CompanionDisplayControls.PLACED, true).apply();
         }
-        cancel();
     }
 }

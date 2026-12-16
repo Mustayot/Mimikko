@@ -13,6 +13,8 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.ViewConfiguration;
 
+import org.mimikko.launcher.companion.ClassicPositionInput.LookPoint;
+
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -210,6 +212,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
         if (surface != texture || target == null || playback == null) return;
+        if (position != null && position.ownsStream() && !playback.touchable()) cancelGesture();
         if (trackingScene != null && trackingScene.point != null && !playback.touchable()) clearLook();
         Scene scene = trackingScene;
         if (workspaceWindow != null) workspaceWindow.accept(Graphics.LOOP.inputWindow(target));
@@ -283,23 +286,24 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         boolean newStroke = action == MotionEvent.ACTION_DOWN && event.getPointerCount() == 1;
         // Do not translate an old producer's terminal event into a hard revoke of the current
         // stroke or a newer tap awaiting confirmation. Explicit owner revoke remains independent.
-        boolean moving = position != null && position.moving() && downTime == strokeDownTime;
-        if (!newStroke && !activeStroke && !pendingTap && !moving) return false;
+        boolean placing = position != null && position.ownsStream() && downTime == strokeDownTime;
+        if (!newStroke && !activeStroke && !pendingTap && !placing) return false;
         if (playback == null || !playback.touchable() || target == null) {
             cancelGesture();
             return false;
         }
-        if (newStroke && position != null && position.moving()) cancelGesture();
-        if (moving && !newStroke) {
+        if (newStroke && position != null && position.ownsStream()) cancelGesture();
+        if (placing && !newStroke) {
             position.sample(event);
             return true;
         }
         if (activeStroke && position != null && action == MotionEvent.ACTION_POINTER_DOWN
                 && stroke.canTrackPose(target) && !holdPresentation) {
-            // The second finger irrevocably retires the single-tap, hold, flick and gaze.
-            // The observer never claims native input, even if the placement is locked.
+            // Retire tap, hold and flick. L3 leaves the previous target in place
+            // until the first two-finger MOVE. A declined pair retains nothing.
+            LookPoint previous = trackingScene == null ? null : trackingScene.point;
             cancelGesture();
-            position.begin(event, pointer, width, height, target.lease());
+            position.begin(event, pointer, width, height, target.lease(), previous);
             return true;
         }
         if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
@@ -355,12 +359,6 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean performClick() { return super.performClick(); }
 
-    private static final class LookPoint {
-        final float x, y;
-
-        LookPoint(float x, float y) { this.x = x; this.y = y; }
-    }
-
     private final class Scene implements ClassicRenderLoop.Scene {
         private final SurfaceTexture surface;
         private final int w, h;
@@ -384,8 +382,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
 
         @Override public ClassicFrame draw() {
-            if (position != null) model.position(position.frame());
             LookPoint sample = point;
+            if (position != null) {
+                ClassicPositionInput.Pose current = position.pose();
+                model.position(current.view);
+                if (current.point != null) sample = current.point;
+            }
             if (sample == null) model.look(false, 0, 0, w, h);
             else model.look(true, sample.x, sample.y, w, h);
             ClassicShake.Tilt input = tilt;

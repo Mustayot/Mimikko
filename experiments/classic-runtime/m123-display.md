@@ -96,6 +96,18 @@ in j(FFF) preserve the 0.6 and 2.2 bounds lost in decompiled Java.
 stages the current uniform view in memory. A matching pair release under
 the same live owner saves one private Home setting. Losing ownership,
 replacement fingers, lock or cancellation restore the last saved view.
+On modern Android this includes a POINTER_UP marked FLAG_CANCELED (for
+example, palm rejection), even without a separate ACTION_CANCEL. This
+modern input correction is not an assertion about the archived build.
+
+[Live2dView.h](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L276)
+sets the look target after changing the view. Preserve the previous look
+on an admitted second DOWN, then send the pair midpoint with inverted Y
+through the adjusted view on each MOVE. A normal first lift saves without
+centering; final UP or lost ownership clears the target. No new tap, hold
+or flick is armed. The passive Workspace can revoke on the remaining
+finger's next sample; unlike direct input, it cannot grant continued
+one-finger tracking after pair release.
 [ClassicGles](android/org/mimikko/launcher/companion/ClassicGles.java)
 replaces only the view term before projection; hits use that frame's
 matrix, and gaze uses the same adjustment. This path requires an accepted
@@ -106,7 +118,9 @@ The isolated trial and stock configuration do not gain placement.
 
 Run ClassicPositionTest, ClassicFrameTest and ClassicGestureTest in the
 app unit tests and python3 -B tests/ci/test_my_assistant_entry.py for the
-settings owner. Check the source closure with android-visual/compile.sh.
+settings owner. Run sh experiments/classic-runtime/display-controls-host.sh
+for synthetic two-finger movement, gaze, lift flags and cold store readback.
+Check the source closure with android-visual/compile.sh.
 These do not exercise Android. On a matched install compare pinch bounds,
 opposite and common motion, canceled drags, pager and overview contention,
 cold reopen, lock during drag, reset under lock and after an outfit change.

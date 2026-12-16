@@ -9,10 +9,15 @@ cat > "$out/SharedPreferences.java" <<'JAVA'
 package android.content;
 public interface SharedPreferences {
     boolean getBoolean(String key, boolean fallback);
+    float getFloat(String key, float fallback);
     Editor edit();
     void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener);
     void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener listener);
-    interface Editor { Editor putBoolean(String key, boolean value); void apply(); }
+    interface Editor {
+        Editor putBoolean(String key, boolean value);
+        Editor putFloat(String key, float value);
+        void apply();
+    }
     interface OnSharedPreferenceChangeListener {
         void onSharedPreferenceChanged(SharedPreferences settings, String key);
     }
@@ -30,10 +35,33 @@ public final class CheckBox {
     public void click() { checked = !checked; listener.accept(this); }
 }
 JAVA
+cat > "$out/MotionEvent.java" <<'JAVA'
+package android.view;
+public final class MotionEvent {
+    public static final int ACTION_UP = 1, ACTION_MOVE = 2, ACTION_CANCEL = 3, ACTION_POINTER_DOWN = 5,
+            ACTION_POINTER_UP = 6, TOOL_TYPE_FINGER = 1, FLAG_CANCELED = 32;
+    private final int action, index, flags;
+    private final boolean reverse;
+    private final float x;
+
+    public MotionEvent(int action, int index, int flags, boolean reverse, float x) {
+        this.action = action; this.index = index; this.flags = flags; this.reverse = reverse; this.x = x;
+    }
+    public int getFlags() { return flags; }
+    public int getActionMasked() { return action; }
+    public int getActionIndex() { return index; }
+    public int getPointerCount() { return action == ACTION_UP ? 1 : 2; }
+    public int getPointerId(int i) { return (i == 0) != reverse ? 8 : 12; }
+    public int getToolType(int i) { return TOOL_TYPE_FINGER; }
+    public float getX(int i) { return getPointerId(i) == 8 ? x : x + 20; }
+    public float getY(int i) { return 35; }
+}
+JAVA
 cat > "$out/Probe.java" <<'JAVA'
 package org.mimikko.launcher.companion;
 import android.content.SharedPreferences;
 import android.widget.CheckBox;
+import android.view.MotionEvent;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -49,7 +77,7 @@ import java.util.Properties;
 
 public final class Probe {
     private static final class Store implements SharedPreferences {
-        final Map<String, Boolean> data = new HashMap<>();
+        final Map<String, String> data = new HashMap<>();
         final List<OnSharedPreferenceChangeListener> listeners = new ArrayList<>();
         private final Path record;
         int writes;
@@ -60,13 +88,13 @@ public final class Probe {
             if (!Files.exists(record)) return;
             Properties saved = new Properties();
             try (InputStream input = Files.newInputStream(record)) { saved.load(input); }
-            for (String key : saved.stringPropertyNames()) data.put(key, Boolean.parseBoolean(saved.getProperty(key)));
+            for (String key : saved.stringPropertyNames()) data.put(key, saved.getProperty(key));
         }
 
         private void persist() {
             if (record == null) return;
             Properties saved = new Properties();
-            data.forEach((key, value) -> saved.setProperty(key, Boolean.toString(value)));
+            saved.putAll(data);
             try (OutputStream output = Files.newOutputStream(record)) {
                 saved.store(output, "host-only SharedPreferences fixture");
             } catch (IOException error) {
@@ -75,20 +103,25 @@ public final class Probe {
         }
 
         @Override public boolean getBoolean(String key, boolean fallback) {
-            return data.getOrDefault(key, fallback);
+            return data.containsKey(key) ? Boolean.parseBoolean(data.get(key)) : fallback;
+        }
+        @Override public float getFloat(String key, float fallback) {
+            return data.containsKey(key) ? Float.parseFloat(data.get(key)) : fallback;
         }
         @Override public Editor edit() {
             return new Editor() {
-                private String key;
-                private boolean value;
+                private final Map<String, String> pending = new HashMap<>();
                 @Override public Editor putBoolean(String name, boolean v) {
-                    key = name; value = v; return this;
+                    pending.put(name, Boolean.toString(v)); return this;
+                }
+                @Override public Editor putFloat(String name, float v) {
+                    pending.put(name, Float.toString(v)); return this;
                 }
                 @Override public void apply() {
-                    data.put(key, value);
+                    data.putAll(pending);
                     writes++;
                     persist();
-                    send(key);
+                    pending.keySet().forEach(Store.this::send);
                 }
             };
         }
@@ -158,6 +191,50 @@ public final class Probe {
         System.out.println("M123 display/input: 6 focused host control groups passed");
     }
 
+    private static void pair(ClassicPositionInput position, float x, float expectedLookX, boolean[] live) {
+        check(position.begin(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 1, 0, false, 40),
+                8, 100, 100, () -> live[0], null), "pair admitted");
+        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, true, 40));
+        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, x));
+        ClassicPositionInput.Pose pose = position.pose();
+        check(pose.point.x == x + 10 && pose.point.y == -35, "signed pair midpoint");
+        ClassicGaze gaze = new ClassicGaze(pose.view);
+        gaze.point(pose.point.x, pose.point.y, 100, 100);
+        for (int n = 0; n < 60; n++) gaze.update(n * 33);
+        check(Math.abs(gaze.x() - expectedLookX) < .001f && Math.abs(gaze.y() - .3f) < .001f,
+                "gaze uses post-movement transform");
+    }
+
+    private static void placement(String phase, Store store) {
+        ClassicGaze.View start = new ClassicGaze.View(1, 1, 0, 0);
+        ClassicPositionInput position = new ClassicPositionInput(store, start);
+        position.start();
+        boolean[] live = {true};
+        if ("toggle-leave".equals(phase)) {
+            pair(position, 45, 0, live);
+            position.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 0, 1, true, 45));
+            check(!position.moving() && position.pose().point != null, "gaze retained on first lift");
+            position.sample(new MotionEvent(MotionEvent.ACTION_UP, 0, 0, false, 45));
+            check(!position.ownsStream() && position.pose().point == null, "gaze ended on final lift");
+            check(store.writes == 1, "one save on an ordinary reordered lift despite unrelated flags");
+        } else if ("cold-reopen".equals(phase)) {
+            for (int i = 0; i < 6; i++) {
+                pair(position, 44, -.1f, live);
+                check(Math.abs(position.frame().offsetX - .18f) < .0001f, "preview moved");
+                if (i == 5) live[0] = false;
+                int flags = i < 4 ? MotionEvent.FLAG_CANCELED | 1 : 0;
+                int action = i == 4 ? MotionEvent.ACTION_CANCEL : MotionEvent.ACTION_POINTER_UP;
+                position.sample(new MotionEvent(action, i % 2, flags, i >= 2, 44));
+                check(store.writes == 0 && !position.ownsStream() && position.pose().point == null
+                        && Math.abs(position.frame().offsetX - .10f) < .0001f,
+                        "canceled or revoked pair must roll back immediately without saving: " + i);
+            }
+        }
+        check(Math.abs(position.frame().offsetX - .10f) < .0001f, "last intentional position survives");
+        position.stop();
+        check(store.listeners.isEmpty(), "retired position listener");
+    }
+
     private static void coldJourney(String phase, Path record) throws IOException {
         Store store = new Store(record);
         CheckBox homeShow = new CheckBox(), homeTouch = new CheckBox();
@@ -200,14 +277,17 @@ public final class Probe {
             throw new AssertionError("Unknown fixture phase");
         }
         home.detach();
+        placement(phase, new Store(record.resolveSibling("position.properties")));
         check(store.listeners.isEmpty(), "No callback ownership survives the process path");
         System.out.println("M123 persisted-host " + phase + " passed");
     }
 }
 JAVA
+prod="$root/app/src/main/java/org/mimikko/launcher/companion"
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -d "$out" \
     "$out/SharedPreferences.java" "$out/CheckBox.java" "$out/Probe.java" \
-    "$root/app/src/main/java/org/mimikko/launcher/companion/CompanionDisplayControls.java"
+    "$prod/CompanionDisplayControls.java" "$out/MotionEvent.java" \
+    "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java"
 java -cp "$out" org.mimikko.launcher.companion.Probe
 for phase in toggle-leave cold-reopen cold-readback; do
     java -cp "$out" org.mimikko.launcher.companion.Probe "$phase" "$out/display.properties"

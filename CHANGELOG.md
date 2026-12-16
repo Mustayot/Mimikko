@@ -7,7 +7,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 ### Changed
 
 - Restore [two-finger placement and position lock/reset](experiments/classic-runtime/m123-display.md#home-position)
-  for a prepared local Classic Home. This does not supply a character or enable the stock runtime.
+  for a prepared local Classic Home. Gaze follows the pair, and a canceled
+  lift restores the saved placement. This does not supply a character or enable the stock runtime.
 
 - Show the [current assistant and package](experiments/classic-runtime/wardrobe.md#current-values)
   on return to My Assistant. A locked language or level remains visible.

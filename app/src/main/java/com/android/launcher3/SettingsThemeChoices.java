@@ -22,16 +22,17 @@ final class SettingsThemeChoices {
         row.setOrientation(LinearLayout.HORIZONTAL);
         int side = Math.round(20 * density);
         row.setPadding(side, Math.round(30 * density), side, Math.round(10 * density));
+        int[] art = new int[2];
         TypedArray previews = context.getResources().obtainTypedArray(R.array.settings_theme_previews);
         try {
-            boolean pair = previews.length() == 2;
-            add(row, pair ? previews.getResourceId(0, 0) : 0, R.string.settings_theme_default,
-                    !custom, enabled, useDefault, density);
-            add(row, pair ? previews.getResourceId(1, 0) : 0, R.string.settings_theme_custom,
-                    custom, enabled, editCustom, density);
+            if (previews.length() == art.length) {
+                for (int i = 0; i < art.length; i++) art[i] = previews.getResourceId(i, 0);
+            }
         } finally {
             previews.recycle();
         }
+        add(row, art[0], R.string.settings_theme_default, !custom, enabled, useDefault, density);
+        add(row, art[1], R.string.settings_theme_custom, custom, enabled, editCustom, density);
         content.addView(row, new LinearLayout.LayoutParams(-1, -2));
     }
 

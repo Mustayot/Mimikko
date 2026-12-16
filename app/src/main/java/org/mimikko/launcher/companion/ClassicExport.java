@@ -3,6 +3,7 @@ package org.mimikko.launcher.companion;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -62,16 +63,33 @@ final class ClassicExport {
 
     /** The runtime provider cannot supply a raw metadata-only wardrobe. */
     static final class ApprovedCatalog {
-        private final ClassicWardrobe wardrobe;
+        private final ClassicWardrobe.Roster roster;
 
-        private ApprovedCatalog(ClassicWardrobe wardrobe) { this.wardrobe = wardrobe; }
+        private ApprovedCatalog(ClassicWardrobe.Roster roster) { this.roster = roster; }
 
         ClassicReadiness.Prepared loadSelected(ClassicWardrobe.Store store) throws IOException {
-            return wardrobe.loadSelected(store);
+            return roster.loadSelected(store);
         }
     }
 
     private ClassicExport() {}
+
+    /** Only previously pinned single-character catalogs may supply a named chooser row. */
+    static final class Assistant {
+        private final ClassicWardrobe.Role role;
+
+        Assistant(String name, ApprovedCatalog source) {
+            if (source.roster.roles.size() != 1) throw new IllegalArgumentException("Expected one assistant");
+            role = new ClassicWardrobe.Role(name, source.roster.roles.get(0).wardrobe);
+        }
+    }
+
+    // The original default goes first. Ordering and labels come from the qualified source.
+    static ApprovedCatalog roster(List<Assistant> ordered) {
+        List<ClassicWardrobe.Role> roles = new ArrayList<>();
+        for (Assistant assistant : ordered) roles.add(assistant.role);
+        return new ApprovedCatalog(new ClassicWardrobe.Roster(roles));
+    }
 
     /** Only a privately reviewed provider can call this with independently recorded receipts. */
     static ApprovedCatalog catalog(Path appFiles, String release, ClassicAppearance originalDefault,
@@ -100,6 +118,8 @@ final class ClassicExport {
                 return prepared;
             }));
         }
-        return new ApprovedCatalog(new ClassicWardrobe(release, choices, originalDefault));
+        ClassicWardrobe wardrobe = new ClassicWardrobe(release, choices, originalDefault);
+        return new ApprovedCatalog(new ClassicWardrobe.Roster(
+                Collections.singletonList(new ClassicWardrobe.Role(wardrobe))));
     }
 }

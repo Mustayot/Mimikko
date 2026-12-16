@@ -137,11 +137,73 @@ final class ClassicWardrobe {
     private String record(ClassicAppearance look) { return revision + ":" + look.key(); }
 
     ClassicReadiness.Prepared loadSelected(Store store) throws IOException {
-        String saved = store.read();
-        Choice choice = saved == null ? defaultChoice : keys.get(saved);
-        // Do not silently replace a user's known selection with another catalog entry.
-        if (choice == null) throw new IOException("Saved Classic appearance unavailable");
-        return new Binding(this, store, saved, load(choice));
+        return new Roster(Collections.singletonList(new Role(this))).loadSelected(store);
+    }
+
+    /** A status row, not another outfit. A legacy single-catalog source has no public name. */
+    static final class Role {
+        final String name;
+        final ClassicWardrobe wardrobe;
+
+        Role(String name, ClassicWardrobe wardrobe) {
+            this.name = Choice.label(name);
+            this.wardrobe = Objects.requireNonNull(wardrobe);
+        }
+
+        Role(ClassicWardrobe wardrobe) {
+            this.name = null;
+            this.wardrobe = Objects.requireNonNull(wardrobe);
+        }
+
+        private String id() { return wardrobe.defaultChoice.look.servant; }
+    }
+
+    /** Keep each character's wardrobe and reviewed voice profile separate, in source order. */
+    static final class Roster {
+        final List<Role> roles;
+        private final Map<String, Role> byId = new LinkedHashMap<>();
+
+        Roster(List<Role> ordered) {
+            roles = Collections.unmodifiableList(new ArrayList<>(ordered));
+            if (roles.isEmpty()) throw new IllegalArgumentException("Missing original role");
+            for (Role role : roles) {
+                if ((role.name == null && roles.size() > 1) || byId.put(role.id(), role) != null) {
+                    throw new IllegalArgumentException("Ambiguous role");
+                }
+            }
+        }
+
+        Binding loadSelected(Store store) throws IOException {
+            String saved = store.read();
+            Map<String, Choice> looks = new LinkedHashMap<>();
+            Role active = roles.get(0);
+            if (saved != null) {
+                for (String row : saved.split("\n", -1)) {
+                    String[] key = row.split(":", -1);
+                    Role role = key.length == 4 ? byId.get(key[1]) : null;
+                    Choice choice = role == null ? null : role.wardrobe.keys.get(row);
+                    if (choice == null || looks.put(role.id(), choice) != null) {
+                        throw new IOException("Saved Classic appearance unavailable");
+                    }
+                    if (looks.size() == 1) active = role;
+                }
+            }
+            Choice selected = looks.getOrDefault(active.id(), active.wardrobe.defaultChoice);
+            looks.put(active.id(), selected);
+            return new Binding(this, active, looks, store, saved, load(selected));
+        }
+
+        // The first record is active. One row remains byte-identical to the original store.
+        private String record(Role target, Map<String, Choice> looks) {
+            StringBuilder result = new StringBuilder(target.wardrobe.record(looks.get(target.id()).look));
+            for (Role role : roles) {
+                Choice previous = looks.get(role.id());
+                if (role != target && previous != null) {
+                    result.append('\n').append(role.wardrobe.record(previous.look));
+                }
+            }
+            return result.toString();
+        }
     }
 
     private static ClassicReadiness.Prepared load(Choice choice) throws IOException {
@@ -155,13 +217,19 @@ final class ClassicWardrobe {
     /** Holds the same file/input owners and catalog revision across a transaction. */
     static final class Binding implements ClassicReadiness.Prepared {
         final ClassicWardrobe catalog;
+        final Roster roster;
+        final Role active;
+        private final Map<String, Choice> looks;
         private final Store store;
         private final String expected;
         private final ClassicReadiness.Prepared prepared;
 
-        private Binding(ClassicWardrobe catalog, Store store, String expected,
-                ClassicReadiness.Prepared prepared) {
-            this.catalog = catalog;
+        private Binding(Roster roster, Role active, Map<String, Choice> looks, Store store,
+                String expected, ClassicReadiness.Prepared prepared) {
+            this.roster = roster;
+            this.active = active;
+            this.catalog = active.wardrobe;
+            this.looks = Collections.unmodifiableMap(looks);
             this.store = store;
             this.expected = expected;
             this.prepared = prepared;
@@ -175,11 +243,27 @@ final class ClassicWardrobe {
             if (!voiceProfile().equals(replacement.voiceProfile())) {
                 throw new IOException("Classic wardrobe must retain the current voice profile");
             }
-            return new Binding(catalog, store, catalog.record(choice.look), replacement);
+            return withSelection(active, choice, replacement);
+        }
+
+        boolean canSwitch(Role target) {
+            return target != null && target != active && roster.byId.get(target.id()) == target;
+        }
+
+        Binding switchRole(Role target) throws IOException {
+            if (!canSwitch(target)) throw new IOException("Unavailable assistant");
+            Choice choice = looks.getOrDefault(target.id(), target.wardrobe.defaultChoice);
+            return withSelection(target, choice, load(choice));
+        }
+
+        private Binding withSelection(Role target, Choice choice, ClassicReadiness.Prepared replacement) {
+            Map<String, Choice> next = new LinkedHashMap<>(looks);
+            next.put(target.id(), choice);
+            return new Binding(roster, target, next, store, roster.record(target, next), replacement);
         }
 
         boolean persist(Binding staged) throws IOException {
-            return staged.catalog == catalog && staged.store == store
+            return staged.roster == roster && staged.store == store
                     && store.replace(expected, staged.expected);
         }
 

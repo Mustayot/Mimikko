@@ -100,7 +100,7 @@ DOUBLES = {
                         my_assistant_notices=17, notice_random=18, notice_identity=19, notice_official=20,
                         notice_cute=21, notice_birthday=22, notice_daily=23,
                         my_assistant_dressup_voice=24, my_assistant_shake_voice=25, my_assistant_battery_voice=26,
-                        my_assistant_network_voice=27;
+                        my_assistant_network_voice=27, my_assistant_role=28;
             }
         }
     """,
@@ -182,6 +182,7 @@ DOUBLES = {
                 View view = new View();
                 if (id == R.layout.my_assistant) {
                     view.add(R.id.my_assistant_settings, new View());
+                    view.add(R.id.my_assistant_role, new View());
                     view.add(R.id.my_assistant_outfit, new View());
                     view.add(R.id.my_assistant_color, new View());
                     View explanation = new View();
@@ -329,6 +330,7 @@ class MyAssistantEntryTest(unittest.TestCase):
         android = "{http://schemas.android.com/apk/res/android}"
         rows = {row.get(android + "id"): row.get(android + "text")
                 for row in ET.parse(layout).getroot()}
+        self.assertEqual(rows.get("@+id/my_assistant_role"), "@string/classic_role_current")
         self.assertEqual(rows.get("@+id/my_assistant_outfit"), "@string/classic_wardrobe_outfit")
         self.assertEqual(rows.get("@+id/my_assistant_color"), "@string/classic_wardrobe_color")
         self.assertEqual(rows.get("@+id/my_assistant_settings"), "@string/my_assistant_settings")
@@ -422,7 +424,7 @@ class MyAssistantEntryTest(unittest.TestCase):
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("122 Android-signature host assertions passed", result.stdout)
+            self.assertIn("128 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

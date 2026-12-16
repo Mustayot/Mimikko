@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="classic_role_current">当前助手</string>
+    <string name="classic_role_use">选择</string>
+    <string name="classic_role_active">任职中</string>
+    <string name="classic_role_status">%1$s，%2$s</string>
+    <string name="classic_role_changed">已切换助手</string>
+    <string name="classic_role_open">查看助手</string>
+    <string name="classic_role_ready">原版助手现已可用。</string>
+    <string name="classic_role_disabled">请先在设置中开启桌面助手。</string>
     <string name="classic_wardrobe_title">助手衣柜</string>
     <string name="classic_wardrobe_outfit">服装</string>
     <string name="classic_wardrobe_color">服装颜色</string>

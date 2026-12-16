@@ -6,6 +6,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Restore [Current assistant](experiments/classic-runtime/wardrobe.md#current-assistant)
+  in My Assistant. A qualified local roster remembers each character's last
+  outfit and color across changes. No playable original ships in this change.
+
 - Restore [pending wardrobe checks and Save](experiments/classic-runtime/wardrobe.md#outfit-grid-and-save) for a qualified Home catalog. A change uses the first source color; saving the existing outfit preserves its current color. This does not install a catalog or supply cover art.
 
 - Bind [passive Home gesture input](docs/research/classic-playback.md#workspace-input) to a committed original and its unmasked window. The optional launcher connection requires the combined source; no renderer or device result is enabled by this checkpoint.

@@ -52,6 +52,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private Object wardrobeOwner;
     private AlertDialog wardrobeDialog;
     private AlertDialog wardrobeStatusDialog;
+    private Row statusRow;
     private Owner wardrobeOrigin;
     private Owner wardrobeApplyOrigin;
     private int wardrobeOriginPage;
@@ -333,6 +334,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         ClassicWardrobe.Binding binding = base.wardrobe();
         ClassicWardrobe.Choice selected = binding.catalog.option(binding.appearance());
         if (selected == null) return false;
+        if (row == Row.ASSISTANT) {
+            openAssistants(base, binding);
+            return true;
+        }
         if (row == Row.OUTFIT) {
             openOutfits(base, binding);
             return true;
@@ -364,8 +369,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         wardrobeOrigin = origin;
         wardrobeOriginPage = workspace.getCurrentPage();
         if (showClassicWardrobeChoices(row)) return true;
+        statusRow = row;
         AlertDialog dialog = new AlertDialog.Builder(getContext())
-                .setTitle(R.string.classic_wardrobe_title)
+                .setTitle(row == Row.ASSISTANT ? R.string.classic_role_current : R.string.classic_wardrobe_title)
                 .setMessage(R.string.classic_wardrobe_unavailable)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.classic_wardrobe_retry, null).create();
@@ -420,9 +426,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (!ownsWardrobeDialog(dialog)) return;
         int message;
         int action = 0;
+        boolean choosing = statusRow == Row.ASSISTANT;
         switch (currentWardrobeStatus()) {
             case DISABLED:
-                message = R.string.classic_wardrobe_disabled;
+                message = choosing ? R.string.classic_role_disabled : R.string.classic_wardrobe_disabled;
                 break;
             case PREPARING:
                 message = R.string.classic_wardrobe_preparing;
@@ -435,8 +442,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 message = R.string.classic_wardrobe_applying;
                 break;
             case READY:
-                message = R.string.classic_wardrobe_ready;
-                action = R.string.classic_wardrobe_open;
+                message = choosing ? R.string.classic_role_ready : R.string.classic_wardrobe_ready;
+                action = choosing ? R.string.classic_role_open : R.string.classic_wardrobe_open;
                 break;
             case UNAVAILABLE:
                 message = R.string.classic_wardrobe_unavailable;
@@ -450,6 +457,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         positive.setVisibility(action == 0 ? GONE : VISIBLE);
         if (action != 0) positive.setText(action);
+    }
+
+    private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
+        showWardrobeDialog(ClassicRoleChooser.create(getContext(), binding, (shown, target) -> {
+            if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
+                    || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage
+                    || !binding.canSwitch(target)) return false;
+            return startSelection(base, null, target);
+        }));
     }
 
     private void openOutfits(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
@@ -520,12 +536,17 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private boolean selectClassic(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option) {
+        return startSelection(base, option, null);
+    }
+
+    private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
+            ClassicWardrobe.Role target) {
         if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return false;
         Object owner = new Object();
         wardrobeOwner = owner;
         Owner origin = wardrobeOrigin;
         wardrobeApplyOrigin = origin;
-        wardrobeRequest = ClassicReadiness.selectFromColorSheet(base, option, trial -> {
+        java.util.function.Consumer<ClassicReadiness.Trial> accept = trial -> {
             if (wardrobeOwner != owner) return;
             if ((origin != null && (!origin.current() || workspace.getCurrentPage() != wardrobeOriginPage))
                     || !hasClassicWardrobe() || classic.snapshot != base) {
@@ -559,12 +580,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 cancelWardrobe();
                 wardrobeFailed();
             }
-        }, () -> {
+        };
+        Runnable abort = () -> {
             if (wardrobeOwner != owner) return;
             cancelWardrobe();
             invalidate();
             wardrobeFailed();
-        });
+        };
+        wardrobeRequest = target == null
+                ? ClassicReadiness.selectFromColorSheet(base, option, accept, abort)
+                : ClassicReadiness.switchRole(base, target, accept, abort);
         return true;
     }
 
@@ -716,7 +741,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             }
         }
         owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
-        announceForAccessibility(getContext().getString(R.string.classic_wardrobe_applied));
+        boolean switched = previous != null && previous.snapshot.wardrobe().active != accepted.wardrobe().active;
+        announceForAccessibility(getContext().getString(switched
+                ? R.string.classic_role_changed : R.string.classic_wardrobe_applied));
         invalidate();
     }
 

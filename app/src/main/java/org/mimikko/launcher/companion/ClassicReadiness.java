@@ -95,6 +95,11 @@ public final class ClassicReadiness {
         return Process.STATE.selectFromColorSheet(expected, choice, callback, Process.DEADLINES, aborted);
     }
 
+    static Request switchRole(Snapshot expected, ClassicWardrobe.Role target,
+            Consumer<Trial> callback, Runnable aborted) {
+        return Process.STATE.switchRole(expected, target, callback, Process.DEADLINES, aborted);
+    }
+
     static Snapshot commit(Trial trial, BooleanSupplier presented) {
         return Process.STATE.commit(trial, presented);
     }
@@ -183,36 +188,35 @@ public final class ClassicReadiness {
 
         Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
                 ClassicSession.Timer clock, Runnable aborted) {
-            return select(expected, choice, callback, clock, aborted, false);
+            return select(expected, choice, null, callback, clock, aborted, false);
         }
 
         Request selectFromColorSheet(Snapshot expected, ClassicWardrobe.Choice choice,
                 Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
+            return select(expected, choice, null, callback, clock, aborted, true);
+        }
+
+        Request switchRole(Snapshot expected, ClassicWardrobe.Role target,
+                Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
+            return select(expected, null, target, callback, clock, aborted, false);
+        }
+
+        private Request select(Snapshot expected, ClassicWardrobe.Choice choice, ClassicWardrobe.Role target,
+                Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted, boolean reselectCurrent) {
+            // An already active role, stale window or foreign catalog cannot retire a live trial.
+            // Check identity before touching the timer; the worker rechecks on load.
             ClassicWardrobe.Binding source = expected == current ? expected.wardrobe() : null;
-            // Validate object identity before a color-sheet request can retire another trial.
-            // The worker independently validates membership when it stages the exact choice.
-            if (source == null || choice == null || source.catalog.option(choice.look) != choice) {
+            boolean valid = source != null && (target != null ? source.canSwitch(target)
+                    : choice != null && source.catalog.option(choice.look) == choice
+                            && (reselectCurrent || !choice.look.equals(source.appearance())));
+            if (!valid) {
                 boolean[] live = {true};
                 ui.execute(() -> {
                     if (live[0]) callback.accept(null);
                 });
                 return () -> live[0] = false;
             }
-            return select(expected, choice, callback, clock, aborted, true);
-        }
-
-        private Request select(Snapshot expected, ClassicWardrobe.Choice choice,
-                Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted,
-                boolean reselectCurrent) {
             Trial request = new Trial(this, expected, clock, aborted);
-            ClassicWardrobe.Binding source = expected.wardrobe();
-            if (expected != current || source == null
-                    || (!reselectCurrent && choice.look.equals(source.appearance()))) {
-                ui.execute(() -> {
-                    if (!request.cancelled) callback.accept(null);
-                });
-                return request;
-            }
             if (trial != null) abort(trial);
             trial = request;
             request.armed = clock.schedule(request.timeout, WARDROBE_TIMEOUT_MS);
@@ -224,7 +228,7 @@ public final class ClassicReadiness {
                 if (request.cancelled) return;
                 ClassicWardrobe.Binding staged;
                 try {
-                    staged = source.stage(choice);
+                    staged = target == null ? source.stage(choice) : source.switchRole(target);
                 } catch (IOException | RuntimeException | LinkageError unavailable) {
                     staged = null;
                 }

@@ -64,6 +64,29 @@ public final class MyAssistantRouteProbe {
         }
     }
 
+    private static void checkAssistantSwitch(Context context) {
+        View service = new View();
+        WardrobePort port = new WardrobePort();
+        MyAssistantRoute route = new MyAssistantRoute(context, service, port);
+        route.open();
+        AlertDialog menu = AlertDialog.latest;
+        View role = menu.content.findViewById(R.id.my_assistant_role);
+        role.focused = false;
+        role.performClick();
+        check(port.opens == 0, "unfocused assistant row opened a chooser");
+        role.focused = true;
+        role.performClick();
+        check(port.row == ClassicWardrobeEntry.Row.ASSISTANT && port.active.source() == role
+                && port.active.current(), "assistant switch reached an apparel row");
+        ClassicWardrobeEntry.Owner old = port.back();
+        check(menu.isShowing() && context.prefs.writes == 0, "Back changed settings or dismissed parent");
+        role.performClick();
+        check(!old.leaveForApply() && menu.isShowing(), "old assistant chooser left a new owner");
+        check(port.active.leaveForApply() && !menu.isShowing() && port.closes == 1,
+                "assistant selection did not surrender the parent window");
+        route.dispose();
+    }
+
     private static void checkAppearanceRoutes(Context context) {
         View service = new View();
         WardrobePort wardrobe = new WardrobePort();
@@ -401,6 +424,8 @@ public final class MyAssistantRouteProbe {
                 "My Assistant did not open the existing local entry only");
         View outfit = parent.content.findViewById(R.id.my_assistant_outfit);
         View color = parent.content.findViewById(R.id.my_assistant_color);
+        check(!parent.content.findViewById(R.id.my_assistant_role).isEnabled(),
+                "floating proxy cannot choose the active Home assistant");
         outfit.performClick();
         color.performClick();
         check(!outfit.isEnabled() && !color.isEnabled() && AlertDialog.latest == parent
@@ -535,6 +560,7 @@ public final class MyAssistantRouteProbe {
         check(AlertDialog.latest == finalChild, "disposed owner reopened from its stale card callback");
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
+        checkAssistantSwitch(new Context());
         checkAppearanceRoutes(new Context());
         checkDisplayRoutes();
         checkNoticeRoutes();

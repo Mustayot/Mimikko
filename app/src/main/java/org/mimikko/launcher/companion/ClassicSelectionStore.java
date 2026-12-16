@@ -10,11 +10,13 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 
 /** One small app-private record. UI commits after a qualified first frame; model I/O stays off UI. */
 final class ClassicSelectionStore implements ClassicWardrobe.Store {
-    private static final int LIMIT = 4 * 96 + 3; // revision, servant, skin, color + separators
+    private static final int LIMIT = 16 * 1024; // Active record plus last looks, no media.
     private final Path record;
 
     ClassicSelectionStore(Path record) { this.record = record; }
@@ -58,10 +60,15 @@ final class ClassicSelectionStore implements ClassicWardrobe.Store {
 
     private static void check(String selection) throws IOException {
         if (selection.length() > LIMIT) throw new IOException("Invalid Classic selection record");
-        String[] parts = selection.split(":", -1);
-        if (parts.length != 4) throw new IOException("Invalid Classic selection record");
+        Set<String> roles = new HashSet<>();
         try {
-            for (String part : parts) ClassicAppearance.checkedId(part);
+            for (String row : selection.split("\n", -1)) {
+                String[] parts = row.split(":", -1);
+                if (parts.length != 4 || !roles.add(parts[1])) {
+                    throw new IOException("Invalid Classic selection record");
+                }
+                for (String part : parts) ClassicAppearance.checkedId(part);
+            }
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid Classic selection record");
         }

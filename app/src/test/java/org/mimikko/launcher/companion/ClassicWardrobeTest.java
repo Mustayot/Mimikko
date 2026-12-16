@@ -590,6 +590,137 @@ public final class ClassicWardrobeTest {
         }
     }
 
+    private static final class RosterProbe {
+        final Probe p = new Probe();
+        final ClassicVoiceProfile foreign = new ClassicVoiceProfile("ja", 5, "name");
+        final ClassicAppearance d = new ClassicAppearance("guest", "coat", "rose");
+        final ClassicAppearance e = new ClassicAppearance("guest", "robe", "rose");
+        boolean unavailable;
+        int loads;
+        final ClassicWardrobe.Choice first = new ClassicWardrobe.Choice(d, "Coat", "Rose", () -> {
+            loads++;
+            if (unavailable) throw new IOException("unavailable");
+            return prepared(d, foreign);
+        });
+        final ClassicWardrobe.Choice second = new ClassicWardrobe.Choice(e, "Robe", "Rose",
+                () -> prepared(e, foreign));
+        final ClassicWardrobe other = new ClassicWardrobe("r3", Arrays.asList(first, second), d);
+        final ClassicWardrobe.Role home = new ClassicWardrobe.Role("One", p.catalog);
+        final ClassicWardrobe.Role guest = new ClassicWardrobe.Role("Two", other);
+        final ClassicWardrobe.Roster roster = new ClassicWardrobe.Roster(Arrays.asList(home, guest));
+        ClassicReadiness.State state = new ClassicReadiness.State(p.worker::add, p.ui::add);
+        final List<ClassicReadiness.Trial> trials = new ArrayList<>();
+
+        void open(ClassicWardrobe.Store store) {
+            state = new ClassicReadiness.State(p.worker::add, p.ui::add);
+            state.prepare(() -> roster.loadSelected(store), ignored -> {});
+            p.flush();
+        }
+
+        ClassicReadiness.Request change(ClassicWardrobe.Role target) {
+            return state.switchRole(state.current(), target, trials::add, p.deadline, () -> p.aborts++);
+        }
+
+        ClassicReadiness.Trial switchTo(ClassicWardrobe.Role target) {
+            change(target);
+            p.flush();
+            return trials.get(trials.size() - 1);
+        }
+
+        void wear(ClassicWardrobe.Choice option) {
+            state.selectFromColorSheet(state.current(), option, trials::add, p.deadline, () -> p.aborts++);
+            p.flush();
+            check(state.commit(trials.get(trials.size() - 1), () -> true) != null, "Color not committed");
+        }
+    }
+
+    @Test public void assistantSwitchRestoresBothPrivateLooksAndProfilesAcrossRealColdReads() throws Exception {
+        RosterProbe r = new RosterProbe();
+        Path root = Files.createTempDirectory("role-test");
+        Path path = root.resolve("selection");
+        try {
+            ClassicSelectionStore store = new ClassicSelectionStore(path);
+            store.replace(null, "r2:servant:coat:rose");
+            r.open(store);
+            check(r.state.current().prepared.appearance().equals(B) && r.loads == 0, "Legacy or eager load");
+            check(r.switchTo(r.home) == null && r.switchTo(
+                    new ClassicWardrobe.Role("Two", r.other)) == null, "Active or foreign role");
+            ClassicReadiness.Trial change = r.switchTo(r.guest);
+            check(r.loads == 1 && change.prepared().voiceProfile().equals(r.foreign)
+                    && change.prepared().appearance().equals(r.d), "Not the target's own default and profile");
+            check(r.state.commit(change, () -> false) == null && store.read().equals("r2:servant:coat:rose"),
+                    "Staging leaked before presentation");
+            check(r.state.commit(change, () -> true) != null, "No first frame");
+            r.wear(r.second);
+            r.open(new ClassicSelectionStore(path));
+            check(r.state.current().prepared.appearance().equals(r.e), "Selected role did not reopen");
+            check(r.state.commit(r.switchTo(r.home), () -> true).prepared.appearance().equals(B)
+                    && !r.state.current().prepared.voiceProfile().equals(r.foreign), "Wrong return color/profile");
+            r.wear(r.p.c);
+            r.open(new ClassicSelectionStore(path));
+            check(r.state.current().prepared.appearance().equals(C), "Wrong source restored");
+            check(r.state.commit(r.switchTo(r.guest), () -> true).prepared.appearance().equals(r.e),
+                    "Forgot inactive outfit");
+            check(r.loads == 1, "Reloaded target default instead of last committed look");
+        } finally {
+            Files.deleteIfExists(path);
+            Files.delete(root);
+        }
+    }
+
+    @Test public void assistantSwitchCannotCrossBindingsOrDisplaceLiveTrialsWithStaleEvents() {
+        RosterProbe r = new RosterProbe();
+        r.open(r.p.store);
+        ClassicReadiness.Snapshot before = r.state.current();
+        r.change(r.guest).cancel();
+        r.p.flush();
+        check(r.loads == 0 && r.trials.isEmpty(), "Cancelled role opened");
+        r.change(r.guest);
+        r.p.deadline.expire();
+        r.p.flush();
+        check(r.p.aborts == 1 && r.trials.isEmpty(), "Expired role opened");
+        r.unavailable = true;
+        check(r.switchTo(r.guest) == null && before == r.state.current(), "Missing target displaced active");
+        r.unavailable = false;
+        ClassicReadiness.Trial live = r.switchTo(r.guest);
+        r.state.selectFromColorSheet(before, r.first, r.trials::add, r.p.deadline, () -> r.p.aborts++);
+        r.p.flush();
+        check(r.trials.get(r.trials.size() - 1) == null, "Role passed the color-sheet boundary");
+        check(r.switchTo(r.home) == null && r.p.aborts == 1, "Active row retired the live trial");
+        r.p.store.reject = true;
+        check(r.state.commit(live, () -> true) == null && r.state.current() == before
+                && r.p.store.writes == 0, "Write failure displaced active");
+        r.p.store.reject = false;
+        ClassicReadiness.Trial next = r.switchTo(r.guest);
+        r.p.store.record = "r2:servant:coat:rose";
+        check(r.state.commit(next, () -> true) == null && r.state.current() == before
+                && r.p.store.writes == 0, "Stale file overwritten");
+        r.open(r.p.store);
+        ClassicReadiness.Trial admitted = r.switchTo(r.guest);
+        check(r.state.commit(admitted, () -> true) != null, "Retry did not switch");
+        r.state.switchRole(before, r.guest, r.trials::add, r.p.deadline, () -> r.p.aborts++);
+        r.p.flush();
+        check(r.trials.get(r.trials.size() - 1) == null && r.p.store.writes == 1, "Old owner reused");
+    }
+
+    @Test public void roleRosterRejectsDuplicatesUnknownRevisionsAndInvalidSavedHistory() {
+        RosterProbe r = new RosterProbe();
+        try {
+            new ClassicWardrobe.Roster(Arrays.asList(r.home, new ClassicWardrobe.Role("Twin", r.p.catalog)));
+            throw new AssertionError("Duplicate identity accepted");
+        } catch (IllegalArgumentException expected) {
+            check(r.loads == 0, "Loaded media on invalid roster");
+        }
+        for (String bad : Arrays.asList("r2:servant:coat:rose\nr3:guest:missing:rose",
+                "r2:servant:coat:rose\nr2:servant:robe:rose", "r2:servant:coat:rose\n",
+                "r2:servant:coat:rose\nr4:guest:robe:rose", "r2:servant:coat:rose\nr3:stranger:robe:rose")) {
+            r.p.store.record = bad;
+            r.open(r.p.store);
+            check(!r.state.current().ready && bad.equals(r.p.store.record) && r.p.store.writes == 0,
+                    "Malformed roster replaced with defaults");
+        }
+    }
+
     @Test public void atomicStorePersistsOnlyTheExpectedRecordAndRejectsCorruption() throws Exception {
         Path root = Files.createTempDirectory("classic-selection-test");
         Path record = root.resolve("choice");
@@ -600,6 +731,15 @@ public final class ClassicWardrobeTest {
             check(store.read() == null && store.replace(null, a), "Failed initial selection");
             check(!store.replace(null, b) && a.equals(store.read()), "Stale record overwritten");
             check(store.replace(a, b) && b.equals(new ClassicSelectionStore(record).read()), "Cold write lost");
+            for (String malformed : Arrays.asList(a + "\n" + b, a + "\n", a + "\n../wrong:look",
+                    a + "\n" + "other:guest:robe:" + new String(new char[97]).replace((char) 0, 'x'))) {
+                try {
+                    store.replace(b, malformed);
+                    throw new AssertionError("Malformed secondary record persisted");
+                } catch (IOException expected) {
+                    check(b.equals(store.read()), "Malformed replacement damaged prior selection");
+                }
+            }
             Files.write(record, "../wrong:look".getBytes(StandardCharsets.US_ASCII));
             try {
                 store.replace(null, a);

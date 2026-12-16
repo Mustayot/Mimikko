@@ -36,6 +36,47 @@ fails closed rather than choosing a different catalog entry. There is no media
 discovery, fixture fallback, automatic catalog registration or Android role
 change.
 
+## Current assistant
+
+**PROVISIONAL, M122 → M124 / #11.** In the pinned official APK, compiled
+`r/s/ax.xml` puts the current assistant row (`0x7f0a0308`) before outfit
+and color. `r/s/bi.xml` contains the list; `r/s/gv.xml` uses a 97 dp row,
+13 sp name and separate status action (`0x7f0a05ab`). The L3
+[chooser](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+and [presenter](../../reference/source/com/mimikko/servant/function/choose/b.java)
+bind status 1 for the current character and 0 for another installed
+character. Only the latter switches. The 6 dp gap and Chinese strings
+follow the L3 resources (`mz`, `a7v`, `a2_`, `a2b`). A placeholder in an
+XML file is not a catalog, portrait, level or affection score.
+
+**My Assistant → Current assistant** uses that order and status action.
+Only separately reviewed single-character exports can be combined using
+`ClassicExport.roster`. The provider supplies names and source order with
+the original default first. The old unnamed single export shows just the
+current row. No original provider is configured: the ordinary build
+reports unavailability; the private floating proxy has no Home owner and
+disables this entry. No transfers, file removal, service calls or grants
+were added.
+
+Select loads the target's last committed look (otherwise its own default)
+with that character's qualified profile. An outfit or color trial still
+cannot cross character or voice boundaries. Back returns to the same
+parent; a staged change surrenders only its live parent and uses the
+existing Home first-frame transaction. This local Home return is
+provisional: L3 refreshes the status list after a service exchange.
+Missing or incompatible saved data never triggers an automatic reset.
+The same atomic record keeps the active row first, then the last look
+of each previously used assistant in source order, separated by LF. Old
+single-row records remain valid. A failed frame or rejected write leaves
+the previous selection intact.
+
+Run `ClassicWardrobeTest` and `python3 tests/ci/test_my_assistant_entry.py`
+for synthetic cold returns, failed loads and writes, stale callbacks and
+parent ownership. Host validation is not device evidence. Original
+portraits, progress, catalog/defaults, download states, native geometry
+(including expanded status touch targets), actual playback, accessibility
+and paired 2.7.6 behavior remain unverified.
+
 ## Explicit original export handoff
 
 The guarded owner can wire a `ClassicExport.catalog` into

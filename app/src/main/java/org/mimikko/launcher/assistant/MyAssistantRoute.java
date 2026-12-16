@@ -45,13 +45,16 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
         menu = prompt;
         content.findViewById(R.id.my_assistant_settings)
                 .setOnClickListener(v -> openSettings(prompt));
+        View assistant = content.findViewById(R.id.my_assistant_role);
         View outfit = content.findViewById(R.id.my_assistant_outfit);
         View color = content.findViewById(R.id.my_assistant_color);
         if (wardrobe == null) {
+            assistant.setEnabled(false);
             outfit.setEnabled(false);
             color.setEnabled(false);
             content.findViewById(R.id.my_assistant_wardrobe_home).setVisibility(View.VISIBLE);
         } else {
+            assistant.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.ASSISTANT));
             outfit.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.OUTFIT));
             color.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.COLOR));
         }

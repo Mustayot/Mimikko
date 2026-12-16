@@ -2,9 +2,9 @@ package org.mimikko.launcher.companion;
 
 import android.view.View;
 
-/** An apparel entry on the owning My Assistant page, not a second renderer or catalog. */
+/** A local character or apparel entry on the owning My Assistant page, not a second renderer or catalog. */
 public interface ClassicWardrobeEntry {
-    enum Row { OUTFIT, COLOR }
+    enum Row { OUTFIT, COLOR, ASSISTANT }
 
     interface Owner {
         View source();

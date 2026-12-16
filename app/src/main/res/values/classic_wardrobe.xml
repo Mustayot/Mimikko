@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="classic_role_current">Current assistant</string>
+    <string name="classic_role_use">Select</string>
+    <string name="classic_role_active">In use</string>
+    <string name="classic_role_status">%1$s, %2$s</string>
+    <string name="classic_role_changed">Assistant changed</string>
+    <string name="classic_role_open">View assistants</string>
+    <string name="classic_role_ready">The original assistant is available.</string>
+    <string name="classic_role_disabled">Turn on the desktop companion in settings first.</string>
     <string name="classic_wardrobe_title">Companion wardrobe</string>
     <string name="classic_wardrobe_outfit">Outfit</string>
     <string name="classic_wardrobe_color">Outfit color</string>

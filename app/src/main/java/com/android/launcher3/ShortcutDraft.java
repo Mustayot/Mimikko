@@ -16,13 +16,15 @@ final class ShortcutDraft<T> {
     final Item<T> original;
     final List<Item<T>> options;
     private final List<ShortcutSelection.Pin> baseline;
+    private final List<Item<T>> available;
     private Item<T> pending;
     private boolean open = true;
 
     private ShortcutDraft(ShortcutSelection state, Item<T> original, List<Item<T>> choices) {
         this.original = original;
         pending = original;
-        options = Collections.unmodifiableList(choices);
+        available = choices;
+        options = Collections.unmodifiableList(available);
         baseline = state.pins();
     }
 
@@ -33,7 +35,6 @@ final class ShortcutDraft<T> {
 
         List<Item<T>> pinned = catalog.pinned(state);
         Map<String, Item<T>> unique = new LinkedHashMap<>();
-        if (original != null) unique.put(original.target(), original);
         for (Item<T> option : catalog.options()) {
             boolean sameId = original != null && original.preset.id.equals(option.preset.id);
             if (containsTarget(pinned, option) || (!sameId && state.find(option.preset.id) >= 0)) {
@@ -46,7 +47,15 @@ final class ShortcutDraft<T> {
     }
 
     boolean stage(Item<T> offered) {
-        if (!open || !options.contains(offered)) return false;
+        return exchange(available.indexOf(offered), offered);
+    }
+
+    // L3 ShortcutMenuContainer.f: swap the last preview into this very cell.
+    // A virtual Add has no previous target. Reject taps from a recycled or stale view.
+    boolean exchange(int index, Item<T> offered) {
+        if (!open || index < 0 || index >= available.size() || available.get(index) != offered) return false;
+        if (pending == null) available.remove(index);
+        else available.set(index, pending);
         pending = offered;
         return true;
     }

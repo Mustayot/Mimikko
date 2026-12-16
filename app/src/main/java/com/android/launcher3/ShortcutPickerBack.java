@@ -8,7 +8,7 @@ import android.view.Window;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
-/** Turns only an explicit Back event from this showing picker into a staged-choice commit. */
+/** Deliver one explicit Back to the current inline mode. Never dismiss the enclosing menu. */
 final class ShortcutPickerBack {
     private final AlertDialog owner;
     private final Runnable apply;
@@ -63,7 +63,6 @@ final class ShortcutPickerBack {
         if (!ownsFocusedWindow()) return;
         close();
         apply.run();
-        owner.dismiss();
     }
 
     @TargetApi(Build.VERSION_CODES.TIRAMISU)

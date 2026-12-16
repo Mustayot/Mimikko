@@ -43,7 +43,9 @@ final class HomeMenuDialog extends AlertDialog {
     private final ViewTreeObserver.OnPreDrawListener firstLayout = this::animateFirstLayout;
     private ViewTreeObserver awaitingLayout;
     private AlertDialog settings;
-    private AlertDialog editor;
+    private final FrameLayout content;
+    private final FrameLayout normal;
+    private HomeShortcutEditor editor;
     private AlertDialog exchange;
     private final Button[] exchangeButtons = new Button[OldQuickMenuCatalog.DEFAULTS.size()];
     private HomeMenuVersion version;
@@ -75,19 +77,23 @@ final class HomeMenuDialog extends AlertDialog {
                 if (!closing && tiles.layoutChanged(first, count)) tiles.cancel();
             }
         });
-        grid.setOnItemClickListener((parent, view, index, id) -> openItem(view, index));
+        grid.setOnItemClickListener((parent, view, index, id) -> {
+            if (editor == null) openItem(view, index);
+        });
         grid.setOnItemLongClickListener((parent, view, index, id) -> openEditor());
-        FrameLayout content = new FrameLayout(getContext());
+        content = new FrameLayout(getContext());
+        normal = new FrameLayout(getContext());
+        content.addView(normal, new FrameLayout.LayoutParams(-1, -1));
         empty = new TextView(getContext());
         empty.setGravity(Gravity.CENTER);
         empty.setMinHeight(Math.round(56 * home.getResources().getDisplayMetrics().density));
-        content.addView(grid, new FrameLayout.LayoutParams(-1, -1));
-        content.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+        normal.addView(grid, new FrameLayout.LayoutParams(-1, -1));
+        normal.addView(empty, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
         oldScroll = new ScrollView(getContext());
         oldRows = new LinearLayout(getContext());
         oldRows.setOrientation(LinearLayout.VERTICAL);
         oldScroll.addView(oldRows, new ScrollView.LayoutParams(-1, -2));
-        content.addView(oldScroll, new FrameLayout.LayoutParams(-1, -1));
+        normal.addView(oldScroll, new FrameLayout.LayoutParams(-1, -1));
         grid.setEmptyView(empty);
         setView(content);
         bind();
@@ -98,6 +104,7 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     private void bind() {
+        if (editor != null) return; // Mode 2/3 owns the chrome until the explicit return.
         stopWaitingForLayout();
         tiles.cancel();
         HomeMenuVersion selected = prefs.version();
@@ -234,12 +241,26 @@ final class HomeMenuDialog extends AlertDialog {
 
     private boolean openEditor() {
         if (closing || version != HomeMenuVersion.SHORTCUT) return false;
-        if (editor != null && editor.isShowing()) return true;
+        if (editor != null) return true;
         stopWaitingForLayout();
         tiles.cancel();
         motion.cancel();
-        editor = HomeShortcutEditor.open(home, shortcuts, this::bind, this::openEditorSettings);
+        normal.setVisibility(View.GONE);
+        editor = new HomeShortcutEditor(this, content, shortcuts, this::leaveEditor, this::openEditorSettings);
+        editor.show();
         return true;
+    }
+
+    private void leaveEditor() {
+        if (editor == null) return;
+        editor.close();
+        editor = null;
+        if (closing || !isShowing()) return;
+        normal.setVisibility(View.VISIBLE);
+        bind();
+        setTitle(home.getString(R.string.home_menu_title, home.getString(version.label)));
+        normalButtons();
+        if (version == HomeMenuVersion.SHORTCUT && !pinned.isEmpty()) grid.requestFocus();
     }
 
     private AlertDialog openEditorSettings(Runnable returned) {
@@ -249,6 +270,15 @@ final class HomeMenuDialog extends AlertDialog {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        normalButtons();
+    }
+
+    private void normalButtons() {
+        setCanceledOnTouchOutside(true);
+        getButton(BUTTON_NEGATIVE).setVisibility(View.VISIBLE);
+        getButton(BUTTON_NEGATIVE).setOnClickListener(v -> dismiss());
+        getButton(BUTTON_NEUTRAL).setVisibility(View.VISIBLE);
+        getButton(BUTTON_POSITIVE).setText(R.string.shortcut_pool_edit);
         getButton(BUTTON_POSITIVE).setVisibility(
                 version == HomeMenuVersion.SHORTCUT ? View.VISIBLE : View.GONE);
         getButton(BUTTON_POSITIVE).setOnClickListener(v -> openEditor());
@@ -286,7 +316,10 @@ final class HomeMenuDialog extends AlertDialog {
         stopWaitingForLayout();
         tiles.cancel();
         if (settings != null) settings.dismiss();
-        if (editor != null) editor.dismiss();
+        if (editor != null) {
+            editor.close();
+            editor = null;
+        }
         AlertDialog oldExchange = exchange;
         exchange = null;
         if (oldExchange != null) oldExchange.dismiss();
@@ -305,6 +338,15 @@ final class HomeMenuDialog extends AlertDialog {
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         if (closing) return true;
+        HomeShortcutEditor editing = editor;
+        if (editing != null) {
+            editing.beforeTouch(event);
+            try {
+                return super.dispatchTouchEvent(event);
+            } finally {
+                editing.afterTouch(event);
+            }
+        }
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
             captured = false;
             motion.cancel();

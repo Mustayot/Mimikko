@@ -212,8 +212,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
         if (surface != texture || target == null || playback == null) return;
-        if (position != null && position.ownsStream() && !playback.touchable()) cancelGesture();
-        if (trackingScene != null && trackingScene.point != null && !playback.touchable()) clearLook();
+        if (position != null && position.ownsStream() && !playback.canTrackPose()) cancelGesture();
+        if (trackingScene != null && trackingScene.point != null && !playback.canTrackPose()) clearLook();
         Scene scene = trackingScene;
         if (workspaceWindow != null) workspaceWindow.accept(Graphics.LOOP.inputWindow(target));
         playback.activityFrame(target.lease());
@@ -288,7 +288,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         // stroke or a newer tap awaiting confirmation. Explicit owner revoke remains independent.
         boolean placing = position != null && position.ownsStream() && downTime == strokeDownTime;
         if (!newStroke && !activeStroke && !pendingTap && !placing) return false;
-        if (playback == null || !playback.touchable() || target == null) {
+        if (playback == null || !playback.canTrackPose() || target == null) {
             cancelGesture();
             return false;
         }
@@ -315,7 +315,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             if (stroke != null) stroke.cancel();
             singleTap = null;
             doubleTap = false;
-            stroke = ClassicGesture.begin(target, event.getX(), event.getY(), slop);
+            stroke = ClassicGesture.begin(target, event.getX(), event.getY(), slop, playback.touchable());
             if (stroke == null) {
                 cancelGesture();
                 return false;

@@ -110,6 +110,10 @@ final class ClassicHomePlayback {
 
     boolean touchable() { return home.canUseClassicTouch(view) && performer.canDispatch(); }
 
+    // L3 gates hit reactions separately from looking at the pointer and adjusting position.
+    // canDispatch includes the exact live presentation and Home's current visibility/ownership.
+    boolean canTrackPose() { return usesL3Activities() ? performer.canDispatch() : touchable(); }
+
     void refreshPresentation() { performer.refreshPresentation(); }
 
     void voicePolicyChanged() { performer.voicePolicyChanged(); }

@@ -22,8 +22,9 @@ session timer, or voice.
 
 Only an admitted one-pointer DOWN/MOVE in the current window supplies a point.
 UI publishes its latest finite sample to that window's existing GL loop, with
-no separate draw queue. UP, cancellation, disabled touch, lost ownership and
-long-press editing clear the sample. A recreated surface starts neutral;
+no separate draw queue. UP, cancellation, a change to Touch, lost ownership
+and long-press editing clear the sample. In a prepared L3 Home, a new stroke
+with [reactions off](m123-display.md#touch-reactions) still drives gaze. A recreated surface starts neutral;
 it does not resurrect a finger from an older window. Pager interception still
 wins. The integrated Home requires the passive Workspace observer; the
 standalone surface test is not evidence of that registration.

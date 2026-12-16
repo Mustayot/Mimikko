@@ -25,6 +25,7 @@ final class ClassicHomePlayback {
     ClassicHomePlayback(ClassicPerformer performer) { this.performer = performer; }
 
     boolean touchable() { return performer.canDispatch(); }
+    boolean canTrackPose() { return touchable(); }
 
     boolean hit(ClassicGesture.Hit input) {
         return performer.hit(input);

@@ -6,6 +6,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Keep [gaze and unlocked placement](experiments/classic-runtime/m123-display.md#touch-reactions)
+  available when touch reactions are off in a prepared L3 Home. Changing
+  the switch cancels the old gesture; it cannot trigger a late reaction.
+
 - Restore [two-finger placement and position lock/reset](experiments/classic-runtime/m123-display.md#home-position)
   for a prepared local Classic Home. [Gaze](experiments/classic-runtime/gaze.md)
   follows one finger and then the pair. A canceled lift restores the saved

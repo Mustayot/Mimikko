@@ -37,26 +37,33 @@ final class ClassicGesture {
     private final ClassicPerformer.Presentation source;
     private final BooleanSupplier window;
     private final float downX, downY, slop;
-    private final boolean holdRegion;
+    private final boolean reactions, holdRegion;
     private float lastX, lastY;
     private boolean tapCandidate = true;
     private boolean crossedFlick;
     private String flickAction;
     private boolean ended;
 
-    private ClassicGesture(ClassicPerformer.Presentation source, float x, float y, float slop) {
+    private ClassicGesture(ClassicPerformer.Presentation source, float x, float y, float slop,
+            boolean reactions) {
         this.source = source;
         window = source.lease();
         downX = lastX = x;
         downY = lastY = y;
         this.slop = slop;
         // Only launcher editing keeps the down-hit filter. Animated touch areas are tested later.
-        holdRegion = source.acceptsTap(x, y);
+        this.reactions = reactions;
+        holdRegion = reactions && source.acceptsTap(x, y);
     }
 
     static ClassicGesture begin(ClassicPerformer.Presentation source, float x, float y, float slop) {
+        return begin(source, x, y, slop, true);
+    }
+
+    static ClassicGesture begin(ClassicPerformer.Presentation source, float x, float y, float slop,
+            boolean reactions) {
         if (source == null || !source.canTrack(x, y) || !Float.isFinite(slop) || slop < 0) return null;
-        return new ClassicGesture(source, x, y, slop);
+        return new ClassicGesture(source, x, y, slop, reactions);
     }
 
     void move(float currentX, float currentY) {
@@ -70,6 +77,8 @@ final class ClassicGesture {
         }
         lastX = currentX;
         lastY = currentY;
+        // Never arm a flick or tap after a tracking-only DOWN, even if enabled before UP.
+        if (!reactions) return;
         if (distance > slop) tapCandidate = false;
         if (!crossedFlick && distance > L3_FLICK_PIXELS) {
             // L3 tests the current pose at this single crossing even when the outcome is a miss.
@@ -95,7 +104,7 @@ final class ClassicGesture {
     Hit up(ClassicPerformer.Presentation current) {
         if (ended) return null;
         ended = true;
-        if (source != current || !window.getAsBoolean()) return null;
+        if (!reactions || source != current || !window.getAsBoolean()) return null;
         // L3 flick is recognized on MOVE. Defer only the dispatch so the pager can still cancel.
         if (crossedFlick) {
             return flickAction == null ? null

@@ -48,6 +48,29 @@ public final class ClassicGestureTest {
         assertFalse(stroke.canTrackPose(view));
     }
 
+    @Test public void trackingOnlyKeepsThePoseButCannotArmTapHoldOrFlick() {
+        ClassicGesture tap = ClassicGesture.begin(view, 120, 250, SLOP, false);
+        assertNotNull(tap);
+        assertFalse(tap.mayHold());
+        tap.move(124, 248);
+        assertTrue(tap.canTrackPose(view));
+        assertEquals(124f, tap.gazeX(), 0f);
+        assertEquals(-248f, tap.gazeY(), 0f);
+        assertNull(tap.up(view));
+        assertFalse(tap.canTrackPose(view));
+
+        ClassicGesture flick = ClassicGesture.begin(view, 300, 20, SLOP, false);
+        flick.move(190, 20);
+        assertTrue(flick.canTrackPose(view));
+        assertEquals(190f, flick.gazeX(), 0f);
+        assertNull(flick.up(view));
+
+        ClassicGesture stale = ClassicGesture.begin(view, 120, 250, SLOP, false);
+        view.lost();
+        assertFalse(stale.canTrackPose(view));
+        assertNull(stale.up(view));
+    }
+
     @Test public void strictL3FlickThresholdAndOriginalHitOrigin() {
         ClassicGesture gesture = ClassicGesture.begin(view, 300, 20, SLOP);
         assertNotNull(gesture);

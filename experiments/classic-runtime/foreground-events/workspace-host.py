@@ -17,8 +17,14 @@ class ClassicReadiness {
     }
 }
 class HomeCompanion {
-    static class Playback {
+    class Playback {
         boolean observed;
+        final Playback performer = this;
+        final HomeCompanion home = HomeCompanion.this;
+        final Object view = new Object();
+        boolean usesL3Activities() { return l3; }
+        boolean canDispatch() { return enabled; }
+        // TRACKING
         int seen, cancelled;
         void setWorkspaceTouchObserved(boolean value) { observed = value; }
         void observeWorkspaceTouch(MotionEvent sample) {
@@ -36,7 +42,8 @@ class HomeCompanion {
     }
     boolean enabled = true, mounted = true;
     ClassicAttachment classic = new ClassicAttachment();
-    boolean canUseClassicTouch(ClassicAttachment view) { return enabled; }
+    boolean l3 = true, reactions = true;
+    boolean canUseClassicTouch(Object view) { return enabled && reactions; }
     WorkspaceInput workspaceInput, installed;
     int updates;
     TouchRegistration touchRegistration = (home, input) -> {
@@ -100,6 +107,19 @@ class HomeCompanion {
         old.cancel();
         installed.observe(new MotionEvent());
         check(classic.playback.seen == 1 && classic.playback.cancelled == 0);
+        reactions = false;
+        updateInput(classic, resized);
+        check(installed != null && classic.playback.observed && !classic.playback.touchable());
+        enabled = false;
+        updateInput(classic, resized);
+        check(installed == null && !classic.playback.observed);
+        enabled = true;
+        l3 = false;
+        updateInput(classic, resized);
+        check(installed == null && !classic.playback.observed);
+        reactions = true;
+        updateInput(classic, resized);
+        check(installed != null && classic.playback.observed);
         enabled = false;
         installed.observe(new MotionEvent());
         check(installed == null && !classic.playback.observed && classic.playback.seen == 1);
@@ -113,9 +133,12 @@ class HomeCompanion {
 def main():
     source = SOURCE.read_text(encoding="utf-8")
     adapter = source[source.index("public interface TouchRegistration"):source.index("    boolean canReact()")]
+    playback = SOURCE.with_name("ClassicHomePlayback.java").read_text(encoding="utf-8")
+    tracking = playback[playback.index("    boolean touchable()"):playback.index("    void refreshPresentation()")]
     with tempfile.TemporaryDirectory() as tmp:
         test = Path(tmp) / "HomeCompanion.java"
-        test.write_text(HOST.replace("// PRODUCTION", adapter), encoding="utf-8")
+        test.write_text(HOST.replace("// PRODUCTION", adapter).replace("// TRACKING", tracking),
+                        encoding="utf-8")
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-encoding", "UTF-8",
                         "-d", tmp, test], check=True)
         subprocess.run(["java", "-cp", tmp, "HomeCompanion"], check=True)

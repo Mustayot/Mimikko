@@ -19,11 +19,36 @@ Turning Show off cancels Home's preparation and any uncommitted wardrobe
 trial, retires visible playback and hides the underlay. It does not erase
 the last valid appearance or change touch/voice preferences. Turning it on
 uses normal Home eligibility, settled presentation and readiness; it cannot
-enable missing original content. Touch off clears the admitted gesture/gaze
-and blocks new taps or flicks without changing master or touch-voice settings.
+enable missing original content. Touch off blocks new taps or flicks
+without changing master or touch-voice settings.
 Leaving a dialog or rebinding Home does not read from stale view state or
 replay a previously canceled gesture. Changes from a detached dialog are
 ignored. No new service, permission, event authority or replacement content.
+
+## Touch reactions
+
+**PROVISIONAL L3, M123 → P2.** The description of Touch (a_9, 0x7f120554)
+refers to responses to touch. [ServantManager](../../reference/source/def/ServantManager.java#L242)
+reads cNQ for reactions and cNR for position lock. The [hit handler](../../reference/source/com/mimikko/live2d/view/a.java#L247)
+checks the former for both taps and flicks. [Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L109)
+uses the resumed view for gaze and checks only the lock for two-pointer
+adjustment. The [original event branches](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1025)
+show the same split. These are L3 inputs, not an official observation.
+
+In a prepared L3 Home, a new stroke with reactions off can still move
+the eyes and head. Two fingers can still move and scale the view unless
+locked. That stroke cannot arm a hold, tap or flick, so it requests no
+action, lip track or voice. Changing Touch either way retires the existing
+stroke and any pending tap. Native pager or child takeover cancels a drag
+without saving it. The live window and blank-cell requirements still apply.
+Non-L3 input and the test figure keep their previous behavior.
+
+Run `python3 -B experiments/classic-runtime/foreground-events/workspace-host.py`
+and `ClassicGestureTest`. Host doubles also exercised the combined Workspace
+and Home owners: switching during a gesture, one accepted position save,
+rollback on pager takeover, lock and stale-window rejection. Android and
+paired L1 are NOT_RUN. On target compare gaze, tap and flick reactions,
+long press and persisted placement with Touch and Lock in all four states.
 
 ## P9 and wardrobe integration boundary
 

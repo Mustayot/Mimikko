@@ -142,7 +142,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
         if (touchChanged) {
             if (figure != null) figure.setTouchEnabled(touch);
-            if (!touch && classic != null) {
+            // Neither a pending tap nor a tracking-only stroke can cross a policy change.
+            if (classic != null) {
                 revokeInput(classic);
                 classic.playback.cancelWorkspaceTouch();
             }
@@ -889,7 +890,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private boolean acceptsInput(ClassicAttachment owner) {
         return owner == classic && owner.resumed && owner.trial == null
-                && owner.snapshot.isPreparedOriginal() && canUseClassicTouch(owner.view());
+                && owner.snapshot.isPreparedOriginal() && owner.playback.canTrackPose();
     }
 
     private void revokeInput(ClassicAttachment owner) {

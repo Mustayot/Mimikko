@@ -25,6 +25,29 @@ public final class ClassicGestureTest {
 
     public ClassicGestureTest() { view.present(frame(), live); }
 
+    @Test public void onlyGazeInvertsTheLastAcceptedScreenY() {
+        ClassicGesture stroke = ClassicGesture.begin(view, 120, 250, SLOP);
+        assertNotNull(stroke);
+        assertEquals(120f, stroke.gazeX(), 0f);
+        assertEquals(-250f, stroke.gazeY(), 0f);
+        stroke.move(124, 248);
+        assertTrue(stroke.canTrackPose(view));
+        assertEquals(124f, stroke.gazeX(), 0f);
+        assertEquals(-248f, stroke.gazeY(), 0f);
+
+        ClassicGaze gaze = new ClassicGaze(new ClassicGaze.View(1f, 1f, 0f, 0f));
+        gaze.point(stroke.gazeX(), stroke.gazeY(), 400, 400);
+        for (int i = 0; i < 60; i++) gaze.update(33L * i);
+        assertEquals(-.38f, gaze.x(), .001f);
+        assertEquals(-.24f, gaze.y(), .001f);
+
+        ClassicGesture.Hit hit = stroke.up(view);
+        assertEquals(124f, hit.x, 0f);
+        assertEquals(248f, hit.y, 0f);
+        assertEquals("tap_face", hit.action(view));
+        assertFalse(stroke.canTrackPose(view));
+    }
+
     @Test public void strictL3FlickThresholdAndOriginalHitOrigin() {
         ClassicGesture gesture = ClassicGesture.begin(view, 300, 20, SLOP);
         assertNotNull(gesture);

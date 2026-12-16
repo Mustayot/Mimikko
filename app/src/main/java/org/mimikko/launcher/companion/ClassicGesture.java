@@ -83,6 +83,11 @@ final class ClassicGesture {
         return !ended && source == current && window.getAsBoolean();
     }
 
+    // L3 TouchManager.z/A store (x, -y) for Live2dView.aT/aU. Keep the
+    // accepted screen point unchanged for tap, flick and hold geometry.
+    float gazeX() { return lastX; }
+    float gazeY() { return -lastY; }
+
     boolean mayHold() { return !ended && holdRegion && tapCandidate && window.getAsBoolean(); }
 
     void cancel() { ended = true; }

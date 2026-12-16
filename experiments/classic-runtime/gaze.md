@@ -4,11 +4,13 @@
 uses `C` (DOWN) and `A` (MOVE) to set a target in the unprojected view;
 `Zw` (UP/CANCEL) sets it back to zero. `setupView`, `aT` and `aU` compose
 the [matrix operations](../../archived/decoded/smali/com/mimikko/live2d/framework/f.smali)
-using the device width on both axes. The archived Y path is unusual: it
-translates by +half-height and scales by **positive** 2/width. This checkpoint
-keeps that literal static behavior instead of substituting a model hit
-coordinate or a conventional Y-up clip position. Verify both drag directions
-in official L1 rather than treating the L3 result as the oracle.
+using the device width on both axes. Before that transform,
+[TouchManager.z and A](../../archived/decoded/smali_classes3/def/aul.smali)
+store the local point as `(x, -y)`. The positive half-height translation and
+positive scale therefore give `(height - 2*y) / width` before removing view
+translation and scale. For example, local (30, 30) on a 100 × 100 identity
+view targets (−0.4, 0.4), not (−0.4, 1.6). Only the gaze copy changes sign.
+Tap, hold and flick still use Android coordinates in the displayed frame.
 
 The [target point](../../archived/decoded/smali/com/mimikko/live2d/framework/m.smali)
 moves toward the point with elapsed-time acceleration, speed and braking
@@ -23,19 +25,25 @@ UI publishes its latest finite sample to that window's existing GL loop, with
 no separate draw queue. UP, cancellation, disabled touch, lost ownership and
 long-press editing clear the sample. A recreated surface starts neutral;
 it does not resurrect a finger from an older window. Pager interception still
-wins. The passive Workspace observer remains unregistered; pinch and gesture
-ownership are unchanged.
+wins. The integrated Home requires the passive Workspace observer; the
+standalone surface test is not evidence of that registration.
+[Pair handoff](m123-display.md#home-position) retains the last signed
+target until the first admitted two-finger MOVE.
 
 Playback proof V2 pins the unprojected view scale and translation in addition
 to model placement and the byte/profile/row identity. An image projection
 matrix alone cannot establish original input calibration. No provider,
 original model or reviewed receipt is registered.
 
-**Evidence:** 28 scoped JVM cases passed with platform signature stubs,
-including first elapsed step, literal portrait mapping, damped release,
-fresh-window neutrality, invalid samples, stale gesture lease and mutation
-of the pinned gaze view. Official API 35 source compile, paired Android
-movement and native gesture interception were **NOT_RUN**. The next paired
-check needs one qualified readable original set: compare both drag axes and
-release-to-center, then repeat with pager capture, touch disabled, editing,
-and window recreation; verify an audible original tap without an extra action.
+**Host evidence:** Run `ClassicGestureTest` and `ClassicGazeTest` for the
+screen-to-view mapping, positive tap coordinates, velocity and release.
+A host probe with synthetic events exercised the surface through
+`Scene.draw` and `ClassicGles.look`, stopping before a GL draw. It reproduced
+the identity example above and a restored 120 × 210 view (scale 1.25,
+offset 0.25, −0.5): (90, 165) targeted (0.2, −0.4). Revocation, resize and
+a stale MOVE did not transfer the target to the next window.
+
+Android rendering and paired official 2.7.6 comparison are **NOT_RUN**.
+Compare both drag axes and release-to-center, then repeat with pager
+capture, touch disabled, editing and window recreation. Check the original
+tap response without an extra action.

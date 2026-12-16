@@ -222,10 +222,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
 
-    private void look(float x, float y) {
+    private void trackStroke() {
         if (trackingScene == null) return;
         trackingScene.point = stroke != null && stroke.canTrackPose(target)
-                && Float.isFinite(x) && Float.isFinite(y) ? new LookPoint(x, y) : null;
+                ? new LookPoint(stroke.gazeX(), stroke.gazeY()) : null;
     }
 
     private void cancelGesture() {
@@ -322,7 +322,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             }
             pointer = event.getPointerId(0);
             strokeDownTime = event.getDownTime();
-            look(event.getX(), event.getY());
+            trackStroke();
             // The Workspace owns its normal blank-cell long press when it supplies passive input.
             if (!workspaceTouchObserved && stroke.mayHold()) {
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
@@ -335,7 +335,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         } else if (action == MotionEvent.ACTION_MOVE) {
             // Original Live2dView evaluates the current MOVE position once, not coalesced history.
             stroke.move(event.getX(), event.getY());
-            look(event.getX(), event.getY());
+            trackStroke();
             if (!stroke.mayHold()) removeCallbacks(hold);
         } else if (action == MotionEvent.ACTION_UP) {
             ClassicGesture.Hit hit = stroke.up(target);

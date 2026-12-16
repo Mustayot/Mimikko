@@ -35,6 +35,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private final Workspace workspace;
     private final ServiceCards cards;
     private final SharedPreferences settings;
+    final ClassicReturnInput returnInput;
     private final CompanionPanel panel;
     private final CompanionVoiceControls voiceControls;
     private final CompanionDisplayControls displayControls;
@@ -65,6 +66,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
         settings = CompanionVoiceControls.preferences(launcher);
+        returnInput = new ClassicReturnInput(settings);
         View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
         controls.setSaveFromParentEnabled(false); // Preferences, not stale hierarchy snapshots.
         panel = new CompanionPanel(this, controls);
@@ -813,6 +815,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void setResumed(boolean value) {
+        returnInput.setResumed(value);
         resumed = value;
         if (value) cards.refreshWeather();
         if (!value) {

@@ -33,7 +33,7 @@ public final class ClassicPerformerTest {
     private final ClassicPerformer performer = new ClassicPerformer(
             new ClassicActions(Arrays.asList(row("idle", 1), row("tap_face", 3),
                     row("tap_face_day", 4), row("shake", 6), row("charging", 5), row("charged", 4), row("lowpower", 7),
-                    row("sleeping", 1), row("awake", 5),
+                    row("sleeping", 1), row("awake", 5), row("resume_short_day", 4),
                     row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
             new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
                     LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
@@ -46,6 +46,21 @@ public final class ClassicPerformerTest {
     private static ClassicActions.Row row(String name, int priority) {
         return new ClassicActions.Row(name, "s", "zh", 1, "",
                 new ClassicSession.Order(priority, 100, name, "l-" + name, "b-" + name, 0, 70));
+    }
+
+    @Test public void returnActionRequiresAVisibleMatchingRowAndCancelsPendingIdle() {
+        assertFalse(performer.request("resume_short"));
+        resumeVisible();
+        Runnable idle = clock.task;
+        assertFalse(performer.request("resume_long"));
+        assertSame(idle, clock.task);
+        touch = false;
+        assertTrue(performer.request("resume_short"));
+        idle.run();
+        expect("resume", "stop", "resume_short_day:10:100", "l-resume_short_day:10",
+                "b-resume_short_day:2000:70:10");
+        session.pause();
+        assertFalse(performer.request("resume_short"));
     }
 
     @Test public void oneClockAcrossQueuesAndOnlyAcceptedHitSupersedesIdle() {

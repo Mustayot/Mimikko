@@ -21,7 +21,7 @@ final class ClassicActionTiming {
             this.code = Objects.requireNonNull(code);
         }
 
-        private boolean matches(LocalTime local) {
+        boolean matches(LocalTime local) {
             int hour = local.getHour(), minute = local.getMinute();
             int first = start.getHour(), last = end.getHour();
             // TimeCodeFinder tests endpoints independently, using hours and minutes only.

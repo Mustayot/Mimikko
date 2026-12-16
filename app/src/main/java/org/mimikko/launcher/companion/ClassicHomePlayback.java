@@ -109,6 +109,7 @@ final class ClassicHomePlayback {
     void activityFrame(BooleanSupplier window) {
         if (!usesL3Activities()) return;
         BooleanSupplier live = () -> window.getAsBoolean() && performer.canDispatch();
+        if (live.getAsBoolean()) home.returnInput.frame(home.getContext(), performer);
         shake.frame(live, performer::shake);
         power.frame(live, action -> {
             if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);

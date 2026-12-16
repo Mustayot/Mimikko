@@ -56,6 +56,45 @@ voice, body and lip. At night a tap requests `awake`; idle uses the recovered
 20-second sleep interval. A replaced order cannot reenter through a late idle
 callback or queued voice.
 
+## Returning to Home
+
+PROVISIONAL #11. The [L3 resume service](../../reference/source/com/mimikko/servant/utils/ResumeUtils.java)
+and [machine names](../../archived/decoded/smali_classes3/def/beo.smali) distinguish
+a birthday or morning greeting after a change of day-of-year or a previous
+resume before 06:00, a short absence (over one through three hours) and a
+long absence (over five hours). A pause under 150 ms of elapsed time or
+master mute skips the return. At 23:00–05:59 the return updates the local
+day marker but does not wake the character. The absence calculation uses
+wall time and the original float divisions, not the monotonic cooldown.
+
+For other returns [TimeCodeFinder](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/d.java)
+filters by profile, flags and local minute. In resource ID order
+`0x7f150019`–`0x7f15001b`, [freelancer](../../archived/decoded/res/xml/z.xml),
+[student](../../archived/decoded/res/xml/a0.xml) and [office](../../archived/decoded/res/xml/a1.xml)
+have separate ordered pools. No minute match falls back to all enabled
+rows. One draw below 250 out of 1000 both admits and indexes the notice
+after strictly more than 10 seconds. This is separate from the named
+suffix lookup and does not add local reminder jobs.
+
+Home arms the event on Activity resume, not a focus, wardrobe or EGL
+restart. Unlike the old global service, only a live L3 Home window can
+consume it; the wall clock is sampled on that first eligible frame, and
+only an interval with a live frame records a pause. Cooldown is scoped
+to this Home owner. The existing guide profile supplies career and birthday;
+unparseable dates have no birthday match. The notice switches read private
+preferences with L3 defaults; no new settings UI. Playback still requires a
+real eligible row, priority and media admission. A miss is not rerolled.
+
+Focused JUnit (`ClassicReturnTest`, `ClassicPerformerTest`,
+`ClassicActionTimingTest`, `ClassicSessionTest`) passed 36 cases. A host
+cross-check compared all 1,440 minutes × 64 masks × 3 original XML tables,
+including order and fallback. Twelve preference/lifecycle controls on doubles
+passed, as did the existing 30 cold-attachment assertions. The playback slice
+compiled against API 35 with a Home boundary double. No default provider,
+original media, real Android return/audio or paired 2.7.6 result is established.
+Replay must compare actual unmute, pause/return, day transition and selected
+body, lip and voice against the same original profile and variant.
+
 ## Remaining real input
 
 The schedule above is readable and matched to the L3 named-action resource.

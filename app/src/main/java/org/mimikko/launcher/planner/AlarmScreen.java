@@ -36,6 +36,7 @@ final class AlarmScreen {
     private AlarmTone tone;
     private boolean windowFocused;
     private final AlarmTonePlayback signal;
+    private final AlarmVibration vibration;
     private Runnable pendingCompletion;
 
     AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
@@ -48,6 +49,7 @@ final class AlarmScreen {
         this.target = target;
         this.worker = worker;
         signal = new AlarmTonePlayback(owner);
+        vibration = new AlarmVibration(owner);
         View surface = owner.getLayoutInflater().inflate(R.layout.planner_alarm_alert, host, false);
         type = surface.findViewById(R.id.alarm_alert_type);
         label = surface.findViewById(R.id.alarm_alert_label);
@@ -79,7 +81,7 @@ final class AlarmScreen {
         visible = false;
         entry = null;
         tone = null;
-        signal.stop();
+        stopSignals();
         reads++;
         hideDetails();
     }
@@ -109,7 +111,7 @@ final class AlarmScreen {
                 if (current == null) showStatus(error ? R.string.plan_error : R.string.alarm_alert_unavailable);
                 else {
                     tone = setting;
-                    if (tone == null) signal.stop();
+                    if (tone == null) stopSignals();
                     show(current);
                     offerSignal();
                 }
@@ -119,16 +121,27 @@ final class AlarmScreen {
 
     void focusChanged(boolean focused) {
         windowFocused = focused;
-        if (!focused) signal.stop();
+        if (!focused) stopSignals();
         else offerSignal();
     }
 
     private void offerSignal() {
         AlarmTone expected = tone;
-        if (expected == null || (expected.mode != AlarmTone.Mode.CUSTOM && expected.mode != AlarmTone.Mode.SYSTEM)
-                || !signalOwner(expected)) return;
+        if (expected == null) return;
+        boolean audible = expected.mode == AlarmTone.Mode.CUSTOM || expected.mode == AlarmTone.Mode.SYSTEM;
+        if ((!expected.vibrate && !audible) || !signalOwner(expected)) return;
+        if (expected.vibrate) {
+            vibration.play(() -> Toast.makeText(owner, R.string.schedule_vibration_unavailable,
+                    Toast.LENGTH_SHORT).show());
+        }
+        if (!audible) return;
         signal.play(expected, () -> currentSignal(expected), () -> signalOwner(expected), () ->
                 Toast.makeText(owner, R.string.schedule_tone_play_unavailable, Toast.LENGTH_SHORT).show());
+    }
+
+    private void stopSignals() {
+        vibration.stop();
+        signal.stop();
     }
 
     private boolean signalOwner(AlarmTone expected) {
@@ -173,7 +186,7 @@ final class AlarmScreen {
     private void showStatus(int text) {
         entry = null;
         tone = null;
-        signal.stop();
+        stopSignals();
         type.setText(R.string.plan_title);
         hideDetails();
         status.setText(text);
@@ -183,7 +196,7 @@ final class AlarmScreen {
     private void submit(AlarmAction action) {
         if (!visible || entry == null || busy || resolved) return;
         busy = true;
-        signal.stop();
+        stopSignals();
         snooze.setEnabled(false);
         clear.setEnabled(false);
         worker.execute(() -> {

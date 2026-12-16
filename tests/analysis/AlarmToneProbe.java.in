@@ -53,6 +53,18 @@ public final class AlarmToneProbe {
         AlarmTone.Request third = draft.request();
         check(draft.complete(third,AlarmTone.custom(B,OURS)), "owned validated selection is staged");
         check(draft.current().source.equals(B), "staged identity");
+        draft.select(AlarmTone.restore(3, null, OURS));
+        draft.vibration(false);
+        check(draft.current().vibrate && draft.current().source == null, "vibration-only is forced");
+        draft.select(AlarmTone.restore(1, null, OURS));
+        check(draft.current().vibrate, "changing to system lost the previous vibration flag");
+        AlarmTone.Request pick = draft.request();
+        draft.vibration(false);
+        check(draft.complete(pick, AlarmTone.custom(B, OURS)) && draft.current().vibrate,
+                "picker lost the independent flag");
+        draft.vibration(false);
+        check(draft.current().equals(AlarmTone.custom(B, OURS)), "switch changed the custom source");
+        check(!AlarmTone.restore(99, null, OURS).withVibration(true).vibrate, "damaged mode opted in");
         AlarmTone.Request last = draft.request();
         draft.retire();
         check(!draft.complete(last,AlarmTone.custom(A,OURS)), "discarded owner cannot overwrite");

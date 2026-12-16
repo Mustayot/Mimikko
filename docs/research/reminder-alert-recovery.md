@@ -29,7 +29,8 @@ the detail never reconciles or schedules. Clear commits only dismissal of that
 generation. Snooze requests ten minutes from the user's tap through the existing
 transaction. A pending command cannot be submitted twice. A denied request shows
 that the snooze was saved but not scheduled. No background launch, unlock,
-privileged alarm, auto-snooze, new permission, provider or manifest route.
+privileged alarm, auto-snooze, provider or manifest route. The [foreground signal](schedule-alert-tone.md)
+uses the normal VIBRATE permission, not a scheduling privilege.
 The delayed notification's deliberate Cancel action keeps its existing meaning.
 
 ## Checks and limits

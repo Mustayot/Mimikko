@@ -60,7 +60,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     private Planner(Application context) {
-        super(context, "planner.db", null, 8);
+        super(context, "planner.db", null, 9);
         app = context;
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
@@ -74,13 +74,13 @@ final class Planner extends SQLiteOpenHelper {
                 + "template TEXT, week INTEGER NOT NULL DEFAULT 0, "
                 + "snooze_until INTEGER NOT NULL DEFAULT 0, alert_open INTEGER NOT NULL DEFAULT 0, todo_document TEXT, "
                 + "note_document TEXT, note_updated INTEGER NOT NULL DEFAULT 0,note_parent INTEGER,"
-                + "alert_mode INTEGER NOT NULL DEFAULT -1, alert_source TEXT)");
+                + "alert_mode INTEGER NOT NULL DEFAULT -1, alert_source TEXT, alert_vibrate INTEGER NOT NULL DEFAULT 0)");
         FolderStore.create(db);
         db.execSQL(AlarmToneGrants.CREATE_GRANTS);
     }
 
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
-        if (oldVersion < 1 || oldVersion > 7 || newVersion != 8) {
+        if (oldVersion < 1 || oldVersion > 8 || newVersion != 9) {
             throw new IllegalStateException("Unknown journal version");
         }
         if (oldVersion == 1) {
@@ -101,9 +101,12 @@ final class Planner extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE entries ADD COLUMN note_parent INTEGER");
             FolderStore.create(db);
         }
-        db.execSQL(AlarmToneGrants.ADD_MODE);
-        db.execSQL(AlarmToneGrants.ADD_SOURCE);
-        db.execSQL(AlarmToneGrants.CREATE_GRANTS);
+        if (oldVersion <= 7) {
+            db.execSQL(AlarmToneGrants.ADD_MODE);
+            db.execSQL(AlarmToneGrants.ADD_SOURCE);
+            db.execSQL(AlarmToneGrants.CREATE_GRANTS);
+        }
+        db.execSQL(AlarmToneGrants.ADD_VIBRATION);
     }
 
     synchronized List<Reminder> entries() {
@@ -287,7 +290,8 @@ final class Planner extends SQLiteOpenHelper {
         if (incomingGrant != null && !incomingGrant.equals(selected.source)) {
             throw new IllegalArgumentException();
         }
-        if (changedTone != null && changedTone.mode == AlarmTone.Mode.CUSTOM && incomingGrant == null) {
+        if (changedTone != null && changedTone.mode == AlarmTone.Mode.CUSTOM
+                && !changedTone.source.equals(before.source) && incomingGrant == null) {
             throw new AlarmToneGrants.Unavailable();
         }
         long due = week == 0 ? time
@@ -343,6 +347,7 @@ final class Planner extends SQLiteOpenHelper {
         if (tone != null) {
             row.put("alert_mode", tone.mode.code);
             row.put("alert_source", tone.source);
+            row.put("alert_vibrate", tone.vibrate ? 1 : 0);
         }
         SQLiteDatabase db = getWritableDatabase();
         long id;

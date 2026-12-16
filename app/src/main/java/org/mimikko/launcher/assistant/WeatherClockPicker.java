@@ -3,6 +3,7 @@ package org.mimikko.launcher.assistant;
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -53,9 +54,15 @@ public final class WeatherClockPicker extends Activity {
 
     private void select(WeatherCityIndex.City city) {
         if (!resumed || browser == null || !browser.view.isAttachedToWindow()
-                || !browser.view.hasWindowFocus() || !current() || index.find(city.key) != city) return;
+                || !browser.view.hasWindowFocus() || index.find(city.key) != city) return;
+        if (!current()) {
+            finish();
+            return;
+        }
         resumed = false;
-        WeatherClock.select(this, id, revision, city);
+        if (WeatherClock.select(this, id, revision, city)) {
+            setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
+        }
         finish();
     }
 

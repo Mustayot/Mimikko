@@ -38,9 +38,15 @@ binds the time, date, weekday and city in [m0](../../archived/decoded/res/layout
 uses local HH:mm and MM月dd日; the launcher presenter supplies the weekday.
 
 [provisional] **Widgets → Weather and time** adds a standard Android
-Home widget, not the old private plugin bridge. TextClock displays local
-time and date without polling. Tap the panel to choose or replace the
-city. The picker holds the exact installed widget and revision, ignores
+Home widget, not the old private plugin bridge. Like L3
+[base.awb()](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/b.java),
+Mimikko opens the private city picker after a successful Android binding
+and before placing this widget. Back cancels the pending drop. A returned
+choice must still pass the ordinary host profile, provider, ID and vacancy
+checks. Other providers keep their own configuration path. Other launchers
+can add the clock without an initial city; tap the panel to configure it.
+TextClock displays local time and date without polling. Tap an existing
+panel to change its city. The picker holds the exact installed widget and revision, ignores
 superseded rows, and saves only a selected public city name and its
 Romanized label. Back leaves the choice alone. Removing an instance
 retires its choice. No city is copied to or from Services. The remote
@@ -52,7 +58,10 @@ art and other plugin variants are not restored.
 checks the resource and manifest wiring and runs provider and picker
 code with Android doubles. Controls include two instances, a changed
 index, stale picker revisions, pause/detach, deletion and ID reuse.
-API 35 signature compilation uses generated resource constants.
+The extracted HostedWidgets.advance method with production WidgetDrop
+checks setup, cancellation, lost placement, mismatched results and other
+providers. API 35 signature compilation for the clock and picker uses
+generated resource constants, not the full launcher build.
 [unverified] Exercise the actual Widgets picker, grant and refusal, city
 choice, locale and timezone changes, rebind after restart and removal on
 Android. Neither host controls nor static L3 evidence establishes L1 parity.

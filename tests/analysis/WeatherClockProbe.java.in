@@ -25,7 +25,27 @@ final class WeatherClockProbe {
         Context context = new Context();
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         WeatherClock provider = new WeatherClock();
+        manager.ids = new int[] {12, 49, 72};
+        // Mimikko may receive the grant before Android sends APPWIDGET_UPDATE.
+        var drop = new WeatherClockPicker();
+        drop.intent = WeatherClock.configuration(context, 72);
+        drop.onCreate(null);
+        drop.onResume();
+        check(drop.view != null && !drop.finished);
+        provider.onUpdate(context, manager, new int[] {72});
+        drop.view.pick.accept(drop.view.index.find("nanjing"));
+        check(drop.finished && drop.result.getIntExtra("id", 0) == 72);
+        check(AppWidgetManager.views.get(72).city.equals("Nanjing"));
         manager.ids = new int[] {12, 49};
+        provider.onDeleted(context, new int[] {72});
+        AppWidgetManager.views.clear();
+        Executors.run();
+        try {
+            WeatherClock.configuration(context, 72);
+            throw new AssertionError("deleted binding cannot launch setup");
+        } catch (IllegalStateException expected) {
+            check(true);
+        }
         provider.onUpdate(context, manager, new int[] {12, 49, 22});
         var views = AppWidgetManager.views;
         check(views.size() == 2 && !views.containsKey(22));
@@ -36,7 +56,7 @@ final class WeatherClockProbe {
         abandoned.onPause();
         abandoned.onDestroy();
         Executors.run();
-        check(abandoned.view.closed && !abandoned.view.loaded);
+        check(abandoned.view.closed && !abandoned.view.loaded && abandoned.result == null);
         check(views.get(12).city.equals("Choose city"));
 
         var first = tap(12);
@@ -62,6 +82,7 @@ final class WeatherClockProbe {
         check(views.get(49).city.equals("Choose city"));
         second.view.pick.accept(second.view.index.find("beijing"));
         check(views.get(12).city.equals("Wuhan"));
+        check(second.finished && second.result == null);
         second.onResume();
         check(second.finished);
 
@@ -141,6 +162,7 @@ class ComponentName {
 }
 class Intent {
     Map<String, Object> extras = new HashMap<>();
+    Intent() {}
     Intent(Context c, Class<?> type) {
         if (type != WeatherClockPicker.class) throw new AssertionError();
     }
@@ -182,7 +204,13 @@ class R {
 }
 class Bundle {}
 class Activity extends Context {
+    static final int RESULT_OK = -1;
     Intent intent;
+    Intent result;
+    void setResult(int code, Intent data) {
+        if (code != RESULT_OK) throw new AssertionError();
+        result = data;
+    }
     WeatherCityBrowser view;
     boolean finished;
     Intent getIntent() { return intent; }

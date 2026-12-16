@@ -1,0 +1,96 @@
+package com.android.launcher3;
+
+/** Execute HostedWidgets.advance with real WidgetDrop rules, fake launcher and Android seams. */
+public final class WeatherDropProbe {
+    static final String EXTRA_APPWIDGET_ID = "id";
+    static final int INVALID_APPWIDGET_ID = 0, BIND = 11, CONFIGURE = 5;
+    static int checks;
+    final WeatherDropProbe home = this, host = this;
+    PendingRequestArgs waiting;
+    boolean vacant = true, placed, rejected;
+    int starts, externalStarts, writes;
+    LauncherAppWidgetProviderInfo source = new LauncherAppWidgetProviderInfo();
+
+    record ComponentName(Object home, Class<?> type) {}
+    record Intent(int id, ComponentName component) {
+        int getIntExtra(String key, int fallback) { return id; }
+        ComponentName getComponent() { return component; }
+    }
+    record PendingRequestArgs(int code, Intent identity) {
+        static final int user = 0;
+        int getRequestCode() { return code; }
+        Intent getPendingIntent() { return identity; }
+        static PendingRequestArgs forIntent(int code, Intent identity, PendingRequestArgs old) {
+            return new PendingRequestArgs(code, identity);
+        }
+    }
+    static class WeatherClock {
+        static Intent configuration(Object home, int id) { return new Intent(id, null); }
+    }
+    class LauncherAppWidgetProviderInfo {
+        ComponentName provider = new ComponentName(home, WeatherClock.class);
+        Object configure;
+    }
+    static class LauncherAppWidgetInfo {
+        int itemType, container, screenId, cellX, cellY;
+        LauncherAppWidgetInfo(int id, Object provider) {}
+        void copyFrom(PendingRequestArgs args) {}
+    }
+    static class LauncherSettings { static class Favorites { static final int ITEM_TYPE_APPWIDGET = 4; } }
+    static class R { static class string { static final int item_added_to_workspace = 9; } }
+    static class Log { static void w(String tag, String value) { throw new AssertionError(value); } }
+    static class AppWidgetHostView { void announceForAccessibility(String message) {} }
+    String getText(int resource) { return ""; }
+    void setWaitingForResult(PendingRequestArgs pending) { waiting = pending; }
+    void finish(int id, boolean accepted) { placed = accepted; rejected = !accepted; waiting = null; }
+    void startActivityForResult(Intent edit, int code) { check(edit.id == 9 && code == CONFIGURE); starts++; }
+    void startAppWidgetConfigureActivityForResult(Object h, int id, int flags, int code, Object args) {
+        check(id == 9 && code == CONFIGURE);
+        externalStarts++;
+    }
+    WeatherDropProbe getWorkspace() { return this; }
+    WeatherDropProbe getModelWriter() { return this; }
+    WeatherDropProbe getModel() { return this; }
+    Object getWidgetForAppWidgetId(int id) { return null; }
+    void forceReload() {}
+    void addInScreen(Object view, Object item) {}
+    void editPlacement(Runnable action) { action.run(); }
+    void addItemToDatabase(Object item, int... where) { writes++; }
+    boolean vacant(PendingRequestArgs args) { return vacant; }
+    AppWidgetHostView create(Object item, Object provider) { return new AppWidgetHostView(); }
+    LauncherAppWidgetProviderInfo resolve(int id, ComponentName component, int user) {
+        return source != null && source.provider.equals(component) ? source : null;
+    }
+
+$ADVANCE
+
+    static void check(boolean ok) {
+        if (!ok) throw new AssertionError("drop assertion " + (checks + 1));
+        checks++;
+    }
+    void bind() {
+        advance(new PendingRequestArgs(BIND, new Intent(9, source.provider)), true, null);
+    }
+    public static void main(String[] args) {
+        for (String result : new String[] {"ready", "back", "occupied", "removed", "foreign"}) {
+            var p = new WeatherDropProbe();
+            p.bind();
+            check(p.starts == 1 && p.externalStarts == 0 && p.writes == 0 && p.waiting.code == CONFIGURE);
+            if (result.equals("occupied")) p.vacant = false;
+            if (result.equals("removed")) p.source = null;
+            p.advance(p.waiting, !result.equals("back"), new Intent(result.equals("foreign") ? 10 : 9, null));
+            check(p.waiting == null && p.starts == 1 && p.externalStarts == 0);
+            check(result.equals("ready") ? p.placed && p.writes == 1 : p.rejected && p.writes == 0);
+        }
+        var ordinary = new WeatherDropProbe();
+        ordinary.source.provider = new ComponentName(ordinary, String.class);
+        ordinary.bind();
+        check(ordinary.writes == 1 && ordinary.starts == 0 && ordinary.externalStarts == 0);
+        var external = new WeatherDropProbe();
+        external.source.provider = new ComponentName(external, String.class);
+        external.source.configure = new Object();
+        external.bind();
+        check(external.writes == 0 && external.starts == 0 && external.externalStarts == 1);
+        System.out.println("P8 widget pending drop controls: " + checks);
+    }
+}

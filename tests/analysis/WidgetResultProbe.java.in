@@ -104,6 +104,7 @@ $LAUNCHER_METHODS
     }
 
     static final class Workspace {
+        void ensureOverviewAddPage() {}
         int getChildCount() { return 0; }
         long getScreenIdForPageIndex(int page) { return 0; }
         int getNextPage() { return 0; }

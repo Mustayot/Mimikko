@@ -56,3 +56,17 @@ class WeatherClockTest(unittest.TestCase):
                            check=True, timeout=30)
             subprocess.run(["java", "-cp", out, "org.mimikko.launcher.assistant.WeatherClockProbe"],
                            check=True, timeout=30)
+
+    def test_mimikko_drop_requires_city_and_rechecks_placement(self):
+        launcher = MAIN / "java/com/android/launcher3"
+        hosted = (launcher / "HostedWidgets.java").read_text()
+        start = hosted.index("    private void advance(")
+        advance = hosted[start:hosted.index("\n    }", start) + 6]
+        probe = (ROOT / "tests/analysis/WeatherDropProbe.java.in").read_text()
+        with tempfile.TemporaryDirectory() as out:
+            source = Path(out) / "WeatherDropProbe.java"
+            source.write_text(probe.replace("$ADVANCE", advance))
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", out,
+                            source, launcher / "WidgetDrop.java"], check=True, timeout=30)
+            subprocess.run(["java", "-cp", out, "com.android.launcher3.WeatherDropProbe"],
+                           check=True, timeout=30)

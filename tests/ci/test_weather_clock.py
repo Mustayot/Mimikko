@@ -34,8 +34,14 @@ class WeatherClockTest(unittest.TestCase):
             self.assertEqual(item.get(A + "format12Hour"), item.get(A + "format24Hour"))
         self.assertEqual("HH:mm", clocks[0].get(A + "format24Hour"))
         self.assertEqual("@string/weather_clock_date", clocks[1].get(A + "format24Hour"))
+        toolbar = ET.parse(MAIN / "res/layout/weather_clock_toolbar.xml").getroot()
+        back = toolbar.find("ImageButton[@" + A + "id='@+id/weather_clock_back']")
+        self.assertEqual("@string/weather_clock_back", back.get(A + "contentDescription"))
+        self.assertEqual("?android:attr/homeAsUpIndicator", back.get(A + "src"))
+        self.assertEqual("true", toolbar.find("TextView").get(A + "layout_centerInParent"))
         for locale in ("values", "values-zh-rCN"):
             strings = ET.parse(MAIN / "res" / locale / "weather_clock.xml")
+            self.assertTrue(strings.find("string[@name='weather_clock_back']").text)
             date = strings.find("string[@name='weather_clock_date']").text
             self.assertIn("EEEE", date)
             if locale.endswith("rCN"):

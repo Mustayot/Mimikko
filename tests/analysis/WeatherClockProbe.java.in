@@ -21,12 +21,29 @@ final class WeatherClockProbe {
         return owner;
     }
 
+    private static void cancelCity(WeatherClockPicker owner) {
+        Map<String, String> before = new HashMap<>(Context.stored.map);
+        check(owner.view.view.header != null && owner.view.view.header.back != null);
+        owner.view.view.header.back.accept(owner.view.view.header);
+        check(owner.finished && owner.result == null);
+        // A draw or catalog delivery queued just before finish cannot turn Cancel into OK.
+        owner.view.pick.accept(owner.view.index.find("beijing"));
+        Executors.run();
+        check(owner.result == null && before.equals(Context.stored.map));
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         WeatherClock provider = new WeatherClock();
         manager.ids = new int[] {12, 49, 72};
         // Mimikko may receive the grant before Android sends APPWIDGET_UPDATE.
+        var pending = new WeatherClockPicker();
+        pending.intent = WeatherClock.configuration(context, 72);
+        pending.onCreate(null);
+        pending.onResume();
+        cancelCity(pending);
+        check(!pending.view.loaded && AppWidgetManager.views.isEmpty());
         var drop = new WeatherClockPicker();
         drop.intent = WeatherClock.configuration(context, 72);
         drop.onCreate(null);
@@ -86,6 +103,11 @@ final class WeatherClockProbe {
         second.onResume();
         check(second.finished);
 
+        var editing = tap(12);
+        Executors.run();
+        check(editing.view.loaded);
+        cancelCity(editing);
+        check(views.get(12).city.equals("Wuhan"));
         Context.locale = Locale.CHINA;
         new WeatherClock().onUpdate(context, manager, manager.ids);
         check(views.get(12).city.equals("武汉"));
@@ -198,8 +220,8 @@ class RemoteViews {
     }
 }
 class R {
-    static class layout { static final int weather_clock = 1; }
-    static class id { static final int weather_clock_panel = 2, weather_clock_city = 3; }
+    static class layout { static final int weather_clock = 1, weather_clock_toolbar = 6; }
+    static class id { static final int weather_clock_panel = 2, weather_clock_city = 3, weather_clock_back = 7; }
     static class string { static final int weather_select_city = 4, weather_clock_setup = 5; }
 }
 class Bundle {}
@@ -218,23 +240,34 @@ class Activity extends Context {
     boolean isFinishing() { return finished; }
     boolean isDestroyed() { return false; }
     void runOnUiThread(Runnable task) { task.run(); }
+    Activity getLayoutInflater() { return this; }
+    View inflate(int layout, LinearLayout parent, boolean attach) {
+        if (layout != R.layout.weather_clock_toolbar || attach) throw new AssertionError();
+        return new View();
+    }
     void setContentView(LinearLayout root) {}
     protected void onCreate(Bundle state) {}
     protected void onResume() {}
     protected void onPause() {}
     protected void onDestroy() {}
 }
+class View {
+    Consumer<View> back;
+    View findViewById(int id) {
+        if (id != R.id.weather_clock_back) throw new AssertionError();
+        return this;
+    }
+    void setOnClickListener(Consumer<View> listener) { back = listener; }
+}
 class LinearLayout {
+    View header;
+    void addView(View toolbar, int index) {
+        if (index != 0 || header != null) throw new AssertionError();
+        header = toolbar;
+    }
     boolean focused = true, attached = true;
     boolean hasWindowFocus() { return focused; }
     boolean isAttachedToWindow() { return attached; }
-    static class LayoutParams { LayoutParams(int w, int h) {} }
-    void addView(TextView title, int index, LayoutParams params) {}
-}
-class TextView {
-    TextView(Context c) {}
-    void setText(int id) {}
-    void setTextSize(int size) {}
 }
 class Executors {
     static final List<Runnable> queue = new ArrayList<>();

@@ -5,8 +5,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.view.View;
 
 import com.android.launcher3.R;
 
@@ -32,10 +31,12 @@ public final class WeatherClockPicker extends Activity {
         }
         browser = new WeatherCityBrowser(this, index, true, this::select);
         browser.fillWindow();
-        TextView title = new TextView(this);
-        title.setText(R.string.weather_clock_setup);
-        title.setTextSize(18);
-        browser.view.addView(title, 0, new LinearLayout.LayoutParams(-1, -2));
+        View toolbar = getLayoutInflater().inflate(R.layout.weather_clock_toolbar, browser.view, false);
+        toolbar.findViewById(R.id.weather_clock_back).setOnClickListener(v -> {
+            resumed = false;
+            finish();
+        });
+        browser.view.addView(toolbar, 0);
         setContentView(browser.view);
         Context app = getApplicationContext();
         LOADER.execute(() -> {

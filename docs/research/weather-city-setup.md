@@ -41,7 +41,12 @@ uses local HH:mm and MM月dd日; the launcher presenter supplies the weekday.
 Home widget, not the old private plugin bridge. Like L3
 [base.awb()](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/plugins/base/b.java),
 Mimikko opens the private city picker after a successful Android binding
-and before placing this widget. Back cancels the pending drop. A returned
+and before placing this widget. Toolbar and system Back both cancel the
+pending drop. The toolbar follows [d4](../../archived/decoded/res/layout/d4.xml)
+and [CityPickerToolbar](../../reference/source/com/mimikko/mimikkoui/city_picker/CityPickerToolbar.java):
+a centered title and a leading Back control that finishes without a result.
+The local icon uses the theme indicator and an accessible button; exact
+art and geometry remain unverified. A returned
 choice must still pass the ordinary host profile, provider, ID and vacancy
 checks. Other providers keep their own configuration path. Other launchers
 can add the clock without an initial city; tap the panel to configure it.

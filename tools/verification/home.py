@@ -71,12 +71,18 @@ def manifest_audit(path):
     require(root.get("package") == PACKAGE, "Unexpected package")
     app = root.find("application")
     require(app.get(ANDROID + "allowBackup") == "false", "Shared backup must be disabled")
-    permissions = [node.get(ANDROID + "name") for node in root
-                   if node.tag.startswith("uses-permission")]
-    require(sorted(permissions) == ["android.permission.POST_NOTIFICATIONS",
-                                    "android.permission.RECEIVE_BOOT_COMPLETED",
-                                    "android.permission.SET_WALLPAPER_HINTS"], "Unexpected permissions")
+    permissions = [node for node in root if node.tag.startswith("uses-permission")]
+    require(all(node.tag == "uses-permission" and set(node.attrib) == {ANDROID + "name"}
+                and not len(node) for node in permissions), "Unexpected permissions")
+    require(sorted(node.get(ANDROID + "name") for node in permissions) == [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.SET_WALLPAPER",
+        "android.permission.SET_WALLPAPER_HINTS",
+        "android.permission.VIBRATE",
+    ], "Unexpected permissions")
     activities = {a.get(ANDROID + "name"): a for a in app.findall("activity")}
+    require(len(activities) == len(app.findall("activity")), "Duplicate activity")
     exported = {k for k, v in activities.items() if v.get(ANDROID + "exported") == "true"}
     require(exported == {HOME, SETUP}, "Unexpected exports")
     require(all(a.get(ANDROID + "exported") in ("true", "false") for a in activities.values()),
@@ -90,17 +96,31 @@ def manifest_audit(path):
         require(actual == {"android.intent.category." + c for c in categories}, "Wrong route")
     provider_audit(app)
     receivers = app.findall("receiver")
-    require(len(receivers) == 1 and receivers[0].get(ANDROID + "exported") == "false"
-            and receivers[0].get(ANDROID + "name") == PACKAGE + ".planner.ReminderReceiver",
-            "Expected only the private planner receiver")
-    actions = [node.get(ANDROID + "name") for node in receivers[0].findall("intent-filter/action")]
+    planner = PACKAGE + ".planner.ReminderReceiver"
+    clock = PACKAGE + ".assistant.WeatherClock"
+    by_name = {node.get(ANDROID + "name"): node for node in receivers}
+    require(len(receivers) == 2 and set(by_name) == {planner, clock}
+            and all(node.get(ANDROID + "exported") == "false" for node in receivers),
+            "Expected only the private planner and weather clock receivers")
+    actions = [node.get(ANDROID + "name") for node in by_name[planner].findall("intent-filter/action")]
     require(sorted(actions) == ["android.intent.action." + name for name in
                                 ("BOOT_COMPLETED", "MY_PACKAGE_REPLACED", "TIMEZONE_CHANGED", "TIME_SET")],
             "Unexpected planner trigger")
+    widget = by_name[clock]
+    trigger = widget.find("intent-filter")
+    metadata = widget.find("meta-data")
+    require(len(widget) == 2 and trigger is not None and not trigger.attrib
+            and len(trigger) == 1 and trigger[0].tag == "action" and not len(trigger[0])
+            and trigger[0].attrib == {ANDROID + "name": "android.appwidget.action.APPWIDGET_UPDATE"},
+            "Unexpected weather clock trigger")
+    require(metadata is not None and not len(metadata) and metadata.attrib == {
+        ANDROID + "name": "android.appwidget.provider",
+        ANDROID + "resource": "@xml/weather_clock",
+    }, "Unexpected weather clock metadata")
     require(not any(app.findall(tag) for tag in ("service", "activity-alias")),
             "Unexpected background or entry component")
     print(f"activities={len(activities)} exported={len(exported)} private_providers=3 "
-          "permissions=3 internet=0 services=0 receivers=1")
+          f"permissions={len(permissions)} internet=0 services=0 receivers={len(receivers)}")
 
 
 def apk_audit(path):

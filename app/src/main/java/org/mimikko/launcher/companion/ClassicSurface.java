@@ -15,6 +15,7 @@ import android.view.ViewConfiguration;
 
 import org.mimikko.launcher.companion.ClassicPositionInput.LookPoint;
 
+import java.nio.ByteBuffer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -364,6 +365,37 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean performClick() { return super.performClick(); }
 
+    private static final class HeldBuffer implements ClassicHeldFrame.Buffer {
+        private final GL10 gl;
+
+        HeldBuffer(GL10 gl) { this.gl = gl; }
+
+        @Override public boolean hasError() { return gl.glGetError() != GL10.GL_NO_ERROR; }
+        @Override public int alphaBits() { return getInteger(GL10.GL_ALPHA_BITS); }
+        @Override public int packAlignment() { return getInteger(GL10.GL_PACK_ALIGNMENT); }
+
+        @Override public void packAlignment(int alignment) {
+            gl.glPixelStorei(GL10.GL_PACK_ALIGNMENT, alignment);
+        }
+
+        @Override public void readRgba(int x, int y, int columns, int rows, ByteBuffer pixels) {
+            gl.glReadPixels(x, y, columns, rows, GL10.GL_RGBA, GL10.GL_UNSIGNED_BYTE, pixels);
+        }
+
+        @Override public void clearTransparent() {
+            gl.glDisable(GL10.GL_SCISSOR_TEST);
+            gl.glColorMask(true, true, true, true);
+            gl.glClearColor(0, 0, 0, 0);
+            gl.glClear(GL10.GL_COLOR_BUFFER_BIT);
+        }
+
+        private int getInteger(int name) {
+            int[] value = {0};
+            gl.glGetIntegerv(name, value, 0);
+            return value[0];
+        }
+    }
+
     private final class Scene implements ClassicRenderLoop.Scene {
         private final SurfaceTexture surface;
         private final int w, h;
@@ -401,7 +433,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             // A transparent test swap keeps TextureView laid out normally without exposing the trial
             // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
             if (holdPresentation) {
-                ClassicHeldFrame.mask(gl, w, h, window.width(), window.height());
+                ClassicHeldFrame.mask(new HeldBuffer(gl), w, h, window.width(), window.height());
             }
             window.swap();
             return result;

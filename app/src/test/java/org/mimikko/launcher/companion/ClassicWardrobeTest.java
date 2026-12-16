@@ -6,7 +6,6 @@ import org.junit.Test;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry.Row;
 
 import java.io.IOException;
-import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,8 +17,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-
-import javax.microedition.khronos.opengles.GL10;
 
 /** Invented identifiers and prepared markers only: no production catalog or rendering. */
 public final class ClassicWardrobeTest {
@@ -520,43 +517,50 @@ public final class ClassicWardrobeTest {
             @Override public void nextFrame(Runnable work, long delayMillis) { frames.add(work); }
         }, p.ui::add);
         ClassicPerformer.Presentation target = new ClassicPerformer.Presentation((owner, visible) -> {});
-        int[] pack = {8}, glError = {0}, reads = {0}, swaps = {0}, failures = {0};
+        int[] pack = {8}, reads = {0}, clears = {0}, swaps = {0}, failures = {0};
         boolean[] held = {true};
-        GL10 api = (GL10) Proxy.newProxyInstance(GL10.class.getClassLoader(),
-                new Class<?>[] {GL10.class}, (proxy, method, args) -> {
-                    switch (method.getName()) {
-                        case "glGetError":
-                            int nextError = glError[0];
-                            glError[0] = 0;
-                            return nextError;
-                        case "glGetIntegerv":
-                            ((int[]) args[1])[(int) args[2]] = (int) args[0] == GL10.GL_ALPHA_BITS ? 8 : pack[0];
-                            return null;
-                        case "glPixelStorei":
-                            pack[0] = (int) args[1];
-                            return null;
-                        case "glReadPixels":
-                            reads[0]++;
-                            ByteBuffer bytes = (ByteBuffer) args[6];
-                            bytes.put(0, (byte) 255); // Hidden RGB is not proof of coverage.
-                            bytes.put(3, (byte) alpha);
-                            if (readFails) glError[0] = GL10.GL_INVALID_OPERATION;
-                            return null;
-                        case "glDisable":
-                        case "glColorMask":
-                        case "glClearColor":
-                        case "glClear":
-                            return null;
-                        default: throw new AssertionError("Unexpected GL10 action " + method.getName());
-                    }
-                });
+        List<String> operations = new ArrayList<>();
+        ClassicHeldFrame.Buffer buffer = new ClassicHeldFrame.Buffer() {
+            private boolean error;
+
+            @Override public boolean hasError() {
+                operations.add("error");
+                boolean observed = error;
+                error = false;
+                return observed;
+            }
+
+            @Override public int alphaBits() { operations.add("alpha"); return 8; }
+            @Override public int packAlignment() { operations.add("get pack"); return pack[0]; }
+            @Override public void packAlignment(int alignment) {
+                operations.add("pack " + alignment);
+                pack[0] = alignment;
+            }
+
+            @Override public void readRgba(int x, int y, int columns, int rows, ByteBuffer bytes) {
+                check(x == 0 && y == 0 && columns == 1 && rows == 1 && bytes.limit() == 4
+                                && pack[0] == 1,
+                        "The held trial did not read the exact RGBA pixel with tight packing");
+                operations.add("read");
+                reads[0]++;
+                bytes.put(0, (byte) 255); // Hidden RGB is not proof of coverage.
+                bytes.put(3, (byte) alpha);
+                error = readFails;
+            }
+
+            @Override public void clearTransparent() {
+                check(pack[0] == 8, "Mask ran before restoring pack alignment");
+                operations.add("clear");
+                clears[0]++;
+            }
+        };
         loop.start(target, new ClassicRenderLoop.Scene() {
             @Override public void open() {}
             @Override public void idle() {}
             @Override public void body(String key, int fadeIn, int fadeOut, long start) {}
             @Override public void lip(String key, long start) {}
             @Override public ClassicFrame draw() {
-                if (held[0]) ClassicHeldFrame.mask(api, 1, 1, 1, 1);
+                if (held[0]) ClassicHeldFrame.mask(buffer, 1, 1, 1, 1);
                 swaps[0]++;
                 return null;
             }
@@ -568,6 +572,12 @@ public final class ClassicWardrobeTest {
         }, true);
         drawWork.remove().run();
         p.flush();
+        List<String> expectedOperations = new ArrayList<>(Arrays.asList(
+                "error", "alpha", "error", "get pack", "error", "pack 1", "error",
+                "read", "error", "pack 8"));
+        if (!readFails) expectedOperations.add("error");
+        if (!readFails && alpha != 0) Collections.addAll(expectedOperations, "clear", "error");
+        check(operations.equals(expectedOperations), "Held framebuffer sequence changed: " + operations);
         check(reads[0] == 1 && pack[0] == 8 && frames.isEmpty(),
                 "held frame read more than once, lost pack state or scheduled another draw");
         check(p.store.writes == 1 && p.state.current() == saved
@@ -575,11 +585,11 @@ public final class ClassicWardrobeTest {
                 "a candidate wrote or retired the previous committed selection before admission");
         BooleanSupplier presented = target.lease();
         if (alpha == 0 || readFails) {
-            check(failures[0] == 1 && swaps[0] == 0 && !presented.getAsBoolean()
+            check(failures[0] == 1 && clears[0] == 0 && swaps[0] == 0 && !presented.getAsBoolean()
                             && p.state.commit(candidate, presented) == null,
                     "blank or failed read published an eligible receipt or attempted a swap");
         } else {
-            check(failures[0] == 0 && swaps[0] == 1 && presented.getAsBoolean(),
+            check(failures[0] == 0 && clears[0] == 1 && swaps[0] == 1 && presented.getAsBoolean(),
                     "one alpha unit did not reach the existing held receipt");
             check(p.state.commit(candidate, presented) != null && p.store.writes == 2
                             && "r2:servant:robe:rose".equals(p.store.record),
@@ -588,7 +598,8 @@ public final class ClassicWardrobeTest {
             check(loop.accept(target, presented), "accepted candidate could not enter regular drawing");
             drawWork.remove().run();
             p.flush();
-            check(swaps[0] == 2 && reads[0] == 1 && frames.size() == 1,
+            check(swaps[0] == 2 && reads[0] == 1 && clears[0] == 1 && frames.size() == 1
+                            && operations.equals(expectedOperations),
                     "regular frame repeated the held coverage diagnostic");
         }
     }

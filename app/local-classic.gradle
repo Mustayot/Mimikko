@@ -124,4 +124,46 @@ marks.each { name, digest ->
 new File(values, 'notebook_art.xml').setText(
         catalog.append('</array></resources>').toString(), 'UTF-8')
 
+// Notebook root, nested folders and title search use the same gh/gi adapter.
+// The final file icon is the existing default stationery thumbnail, not the selected paper.
+def listArt = [
+        'iq': 'f16e37c81af02947984adf08faf9cd722e646c8fd00b4d0218dac795297caadf',
+        'ir': '1ed40834ae7730b059f90087d5e944de549f04d4cb3e129d409a93e936feab85',
+        'io': 'd1df54b88ffe0075aae48a75bde2671153cb88931bda1037ecb203332f35a5d5',
+        'ip': 'd6a826f6d92a8560a860f7bf96e8315d0b3e9a4f10b010a399298c08e7c5fee9',
+        'in': '7c32af51aa6a3c34360f2e1f24758be477c03df7a4195f887d58fbd0b6fb4956',
+        'iz': '42ea623a2635ca4454d722defd70608a5ae0b9cf6e1ae76aff6d64440f404ef5',
+        'j0': 'a92031d86e710f091b7bc29b078c2280b549643c2e9e818a7fddd7256ffb0d1b',
+        'hf': '99b35ee8852f3e0a7b8c5b7807734659843556dbd05415fc37eda305a4848d65',
+]
+def listValues = new StringBuilder('<resources><array name="book_list_art">')
+listArt.each { name, digest ->
+    new File(artwork, 'classic_book_' + name + '.xml').bytes =
+            read('res/drawable/' + name + '.xml', digest)
+    listValues.append('<item>@drawable/classic_book_').append(name).append('</item>')
+}
+listValues.append('<item>@drawable/classic_note_thumb_letter_0</item></array>')
+
+// Pin the bundled, read-only -11 example. Retain inert paragraphs only, never markup.
+def introSource = new String(read('res/raw/g.json',
+        'c8f1ccd8f1fd4ac6d512c1771243a8018ec0f75818c475ade5b3dfbe208e8956'), 'UTF-8')
+def preset = new groovy.json.JsonSlurper().parseText(introSource).find { it.id == -11 }
+if (preset?.parentId != -200 || preset.flag != 27 || preset.type != 0) {
+    throw new GradleException('Unexpected Notebook preset.')
+}
+def lines = []
+preset.content.eachMatch(/<div(?: style="text-align: (center|right);")?>([^<>]*|<br>)<\/div>/) {
+        full, alignment, line ->
+    lines.add(line == '<br>' ? '' : line.replace('&nbsp;', '\u00a0'))
+}
+if (lines.size() != 20 || lines.first() != preset.title) {
+    throw new GradleException('Unexpected Notebook paragraph shape.')
+}
+listValues.append('<string-array name="book_introduction">')
+lines.each { line ->
+    listValues.append('<item>"').append(line.replace('&', '&amp;')).append('"</item>')
+}
+new File(values, 'notebook_list.xml').setText(
+        listValues.append('</string-array></resources>').toString(), 'UTF-8')
+
 android.sourceSets.debug.res.srcDir(res)

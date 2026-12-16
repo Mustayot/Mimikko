@@ -6,11 +6,11 @@
     <string name="book_back">返回</string>
     <string name="book_search">搜索</string>
     <string name="book_search_title">搜索备忘录</string>
-    <string name="book_search_hint">搜索备忘录、待办和文件夹标题</string>
-    <string name="book_no_results">没有找到匹配的标题</string>
-    <string name="book_empty">这里没有内容</string>
+    <string name="book_search_hint">搜索文件夹或备忘录</string>
+    <string name="book_no_results">阁下，什么都没找到呢.....</string>
+    <string name="book_empty">阁下,这里没有内容哦~</string>
     <string name="book_date">MM月dd日 HH:mm</string>
-    <string name="book_count">%1$d 条内容</string>
+    <string name="book_count">%1$d条内容</string>
     <string name="book_create">+ %1$s</string>
     <string name="book_choice">编辑器：%1$s</string>
     <string name="book_save_failed">更改未保存，请检查条目和可用存储空间。</string>

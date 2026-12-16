@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Recovered gh row: the file arrow is invisible, not gone. No protected entries. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:background="?android:attr/selectableItemBackground"
+    android:focusable="true"
+    android:minHeight="72dp"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+    <ImageView
+        android:id="@+id/book_row_image"
+        android:importantForAccessibility="no"
+        android:scaleType="center"
+        android:layout_width="42dp"
+        android:layout_height="42dp"
+        android:layout_margin="15dp" />
+    <LinearLayout
+        android:orientation="vertical"
+        android:gravity="center_vertical"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:layout_width="0dp"
+        android:layout_weight="1"
+        android:layout_height="wrap_content">
+        <TextView
+            android:id="@+id/book_row_title"
+            android:importantForAccessibility="no"
+            android:textSize="14sp"
+            android:textColor="#ff333333"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/book_row_summary"
+            android:importantForAccessibility="no"
+            android:textSize="11sp"
+            android:textColor="#34000000"
+            android:layout_marginTop="8dp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+    </LinearLayout>
+    <ImageView
+        android:id="@+id/book_row_arrow"
+        android:importantForAccessibility="no"
+        android:tint="#19000000"
+        android:paddingStart="5dp"
+        android:paddingEnd="10dp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content" />
+</LinearLayout>

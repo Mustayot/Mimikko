@@ -19,6 +19,8 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.planner.NotebookRows.Kind;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
@@ -32,6 +34,8 @@ final class NotebookView {
     private final Planner planner;
     private final LinearLayout page;
     private final LinearLayout rows;
+    private final NotebookRows list;
+    private final NotebookIntroduction introduction;
     private final LinearLayout chooser;
     private final FrameLayout drawer;
     private final BooleanSupplier ownsDrawer;
@@ -64,6 +68,8 @@ final class NotebookView {
         rows = column();
         chooser = column();
         settings = NotebookPaper.preferences(activity);
+        list = new NotebookRows(activity, rows);
+        introduction = new NotebookIntroduction(actions, settings);
         originalBackground = page.getBackground();
         stationery = new NotebookPaperPicker(actions, settings, this::ownsStationery,
                 () -> NotebookPaper.paint(settings, page));
@@ -202,14 +208,20 @@ final class NotebookView {
         displayedFolders = index;
         if (heading != null) heading.setText(index.get(book.parent()).title);
         rows.removeAllViews();
+        SimpleDateFormat date = new SimpleDateFormat(activity.getString(R.string.book_date), Locale.getDefault());
         if (!book.searching() && book.parent() == Notebook.ROOT) {
-            category(Notebook.MEMOS);
-            category(Notebook.CHECKLISTS);
-            category(Notebook.DIARY);
+            category(Notebook.MEMOS, Kind.MEMO);
+            category(Notebook.CHECKLISTS, Kind.CHECKLIST);
+            category(Notebook.DIARY, Kind.DIARY);
+            String preset = introduction.title();
+            if (preset != null) {
+                View row = list.add(Kind.FILE, preset, date.format(new Date(NotebookIntroduction.UPDATED)));
+                bind(row, introduction::read, () -> introduction.options(() -> current(row), this::refresh));
+            }
             return;
         }
         if (book.results() && book.query().isEmpty()) {
-            label(rows, R.string.book_search_hint);
+            list.empty(Kind.PROMPT, R.string.book_search_hint);
             return;
         }
         int count = 0;
@@ -219,52 +231,74 @@ final class NotebookView {
             count++;
         }
         if (move != null) {
-            if (count == 0) label(rows, R.string.book_empty);
+            if (count == 0) list.empty(Kind.EMPTY, R.string.book_empty);
             return;
         }
         List<Notebook.Entry> entries = planner.notebook(book.parent(), book.query());
         if (entries.isEmpty() && count == 0) {
-            label(rows, book.results() ? R.string.book_no_results : R.string.book_empty);
+            if (book.results()) list.empty(Kind.MISS, R.string.book_no_results);
+            else list.empty(Kind.EMPTY, R.string.book_empty);
             return;
         }
-        SimpleDateFormat date = new SimpleDateFormat(activity.getString(R.string.book_date), Locale.getDefault());
         for (Notebook.Entry entry : entries) {
             Reminder item = entry.item;
-            String text = item.text;
-            if (entry.updated > 0) text += "\n" + date.format(new Date(entry.updated));
-            Button row = button(rows, text, () -> {
-                if (!book.accept(SystemClock.elapsedRealtime())) return;
-                if (menu != null) menu.dismissFromRow();
-                else if (!book.searching()) choices();
-                actions.edit(item.kind, item, null);
-            });
-            if (!book.searching()) {
-                row.setOnLongClickListener(v -> {
-                    actions.guard(() -> {
-                        if (menu != null) menu.dismissFromRow();
-                        actions.options(item, entry.typed ? () -> startMove(null, item) : null);
-                    });
-                    return true;
-                });
-            }
+            String updated = entry.updated > 0 ? date.format(new Date(entry.updated)) : "";
+            View row = list.add(Kind.FILE, item.text, updated);
+            bind(row, () -> actions.edit(item.kind, item, null),
+                    () -> actions.options(item, entry.typed ? () -> {
+                        if (current(row)) startMove(null, item);
+                    } : null));
         }
     }
 
     private void folderRow(FolderIndex.Folder folder) {
-        String text = activity.getString(R.string.book_folder_row, folder.title) + "\n"
-                + activity.getString(R.string.book_count, planner.childCount(folder.id));
-        Button row = button(rows, text, () -> {
-            if (!book.accept(SystemClock.elapsedRealtime())) return;
+        View row = list.add(Kind.FOLDER, folder.title, count(folder.id));
+        bind(row, () -> {
             if (move != null && !move.opened.current(folder)) throw new Planner.StaleEdit();
             book.open(folder);
             show();
-        });
-        if (move == null && !book.searching()) {
-            row.setOnLongClickListener(v -> {
-                actions.guard(() -> dialogs.options(folder, () -> startMove(folder, null)));
-                return true;
+        }, () -> dialogs.options(folder, () -> {
+            if (current(row)) startMove(folder, null);
+        }));
+    }
+
+    private String count(int id) {
+        return activity.getString(R.string.book_count, planner.childCount(id));
+    }
+
+    private void category(int category, Kind kind) {
+        View row = list.add(kind, activity.getString(title(category)), count(category));
+        bind(row, () -> {
+            book.enter(category);
+            show();
+        }, null);
+    }
+
+    // A journal refresh replaces every child. A detached row must not act on the new list,
+    // even when the same window, title, parent or local record ID is still visible.
+    private boolean current(View row) {
+        return !released && row.getParent() == rows && rows.getParent() == page
+                && row.isAttachedToWindow() && window != null && !activity.isFinishing()
+                && !activity.isDestroyed() && window.peekDecorView() == row.getRootView()
+                && (window.getAttributes().flags & WindowManager.LayoutParams.FLAG_SECURE) != 0
+                && (drawer == null ? window == activity.getWindow() : ownsDrawer.getAsBoolean());
+    }
+
+    private void bind(View row, Runnable open, Runnable options) {
+        row.setOnClickListener(v -> actions.guard(() -> {
+            if (!current(row) || !book.accept(SystemClock.elapsedRealtime())) return;
+            if (menu != null) menu.dismissFromRow();
+            open.run();
+        }));
+        if (options == null || move != null || book.searching()) return;
+        row.setOnLongClickListener(v -> {
+            actions.guard(() -> {
+                if (!current(row)) return;
+                if (menu != null) menu.dismissFromRow();
+                options.run();
             });
-        }
+            return true;
+        });
     }
 
     private void startMove(FolderIndex.Folder folder, Reminder file) {
@@ -282,16 +316,6 @@ final class NotebookView {
     private void finishMove() {
         move = null;
         show();
-    }
-
-    private void category(int category) {
-        String text = activity.getString(title(category)) + "\n"
-                + activity.getString(R.string.book_count, planner.childCount(category));
-        button(rows, text, () -> {
-            if (!book.accept(SystemClock.elapsedRealtime())) return;
-            book.enter(category);
-            show();
-        });
     }
 
     private void syncFloatingMenu() {

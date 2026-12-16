@@ -34,7 +34,7 @@ public final class ClassicPerformerTest {
             new ClassicActions(Arrays.asList(row("idle", 1), row("tap_face", 3),
                     row("tap_face_day", 4), row("shake", 6), row("charging", 5), row("charged", 4), row("lowpower", 7),
                     row("sleeping", 1), row("awake", 5), row("resume_short_day", 4),
-                    row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
+                    row("dressup_day", 4), row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
             new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
                     LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
             clock, () -> local, () -> presentable, this::allowsVoice, new Scene(), new Speech());
@@ -46,6 +46,45 @@ public final class ClassicPerformerTest {
     private static ClassicActions.Row row(String name, int priority) {
         return new ClassicActions.Row(name, "s", "zh", 1, "",
                 new ClassicSession.Order(priority, 100, name, "l-" + name, "b-" + name, 0, 70));
+    }
+
+    @Test public void acceptedOutfitOrdersExactlyOnceInFirstWindowCallback() {
+        ClassicAppearance old = new ClassicAppearance("s", "winter", "blue");
+        ClassicAppearance next = new ClassicAppearance("s", "spring", "pink");
+        performer.onWindowPresented(window -> {
+            assertTrue(window.getAsBoolean());
+            assertTrue(performer.outfitChanged(old, next));
+        });
+        resumeVisible();
+        expect("resume", "stop", "dressup_day:10:100", "l-dressup_day:10",
+                "b-dressup_day:2000:70:10");
+    }
+
+    @Test public void outfitRejectsColorReselectForeignRoleAndStalePresentation() {
+        ClassicAppearance old = new ClassicAppearance("s", "winter", "blue");
+        ClassicAppearance next = new ClassicAppearance("s", "spring", "blue");
+        assertFalse(performer.outfitChanged(old, next));
+        resumeVisible();
+        Runnable idle = clock.task;
+        assertFalse(performer.outfitChanged(old, old));
+        assertFalse(performer.outfitChanged(old, new ClassicAppearance("s", "winter", "red")));
+        assertFalse(performer.outfitChanged(old, new ClassicAppearance("other", "spring", "blue")));
+        assertSame(idle, clock.task);
+        muted = true;
+        assertTrue(performer.outfitChanged(old, next));
+        expect("resume", "stop", "l-dressup_day:10", "b-dressup_day:2000:70:10");
+        session.pause();
+        assertFalse(performer.outfitChanged(old, next));
+    }
+
+    @Test public void absentOutfitActionPreservesIdleWithoutSubstitution() {
+        local = LocalTime.of(14, 0); // No timed or ordinary dressup row.
+        resumeVisible();
+        Runnable idle = clock.task;
+        assertFalse(performer.outfitChanged(new ClassicAppearance("s", "winter", "blue"),
+                new ClassicAppearance("s", "spring", "pink")));
+        assertSame(idle, clock.task);
+        expect("resume");
     }
 
     @Test public void returnActionRequiresAVisibleMatchingRowAndCancelsPendingIdle() {

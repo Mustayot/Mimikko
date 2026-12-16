@@ -87,6 +87,13 @@ final class ClassicHomePlayback {
 
     void acceptPresentation(BooleanSupplier presented) { surface.acceptPresentation(presented); }
 
+    void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
+            BooleanSupplier window) {
+        if (usesL3Activities() && window.getAsBoolean() && CompanionVoiceControls.dressUpEnabled(settings)) {
+            performer.outfitChanged(before.wardrobe().appearance(), after.wardrobe().appearance());
+        }
+    }
+
     void setWorkspaceTouchObserved(boolean observed) { surface.setWorkspaceTouchObserved(observed); }
 
     void observeWorkspaceTouch(MotionEvent localEvent) { surface.observeWorkspaceTouch(localEvent); }

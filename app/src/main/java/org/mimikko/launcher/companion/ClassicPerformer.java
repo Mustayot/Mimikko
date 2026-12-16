@@ -142,6 +142,12 @@ final class ClassicPerformer implements ClassicSession.Backend {
         return submit(action, now, sleeping, touch ? VoiceSource.TOUCH : VoiceSource.REGULAR);
     }
 
+    // Appearance.axu compares the outfit ID, not the color or translated label.
+    boolean outfitChanged(ClassicAppearance previous, ClassicAppearance selected) {
+        return previous.servant.equals(selected.servant) && !previous.skin.equals(selected.skin)
+                && request("dressup");
+    }
+
     boolean shake() {
         if (!canDispatch()) return false;
         LocalTime now = localTime.get();
@@ -181,13 +187,14 @@ final class ClassicPerformer implements ClassicSession.Backend {
                 cancelIdle();
                 speaker.stop();
             } else {
+                Speech interrupted = currentVoice;
                 onWindowPresented.accept(source.lease());
                 if (!canDispatch()) return;
                 if (idleDue) {
                     scheduleIdle();
-                } else if (currentVoice != null) {
-                    // A recreated window re-seeks a live order, not a new voice selection.
-                    speak(currentVoice);
+                } else if (interrupted != null && currentVoice == interrupted) {
+                    // Re-seek an interrupted order, never one just issued by the acceptance callback.
+                    speak(interrupted);
                 }
             }
         } catch (RuntimeException failure) {

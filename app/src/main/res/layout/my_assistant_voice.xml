@@ -26,11 +26,37 @@
             android:text="@string/bird_voice" />
 
         <CheckBox
+            android:id="@+id/my_assistant_dressup_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/my_assistant_dressup_voice" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_shake_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/classic_shake_voice_title" />
+
+        <CheckBox
             android:id="@+id/my_assistant_touch_voice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="@string/bird_touch_voice" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_battery_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/classic_battery_voice_title" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/my_assistant_activity_hint" />
 
         <Button
             android:id="@+id/my_assistant_notices"

@@ -690,7 +690,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         active = true;
         voiceControls.refresh();
         owner.playback.acceptPresentation(live);
-        if (previous != null) previous.release();
+        if (previous != null) {
+            previous.release();
+            if (classic == owner && canDispatchClassic(owner.view())) {
+                owner.playback.outfitApplied(previous.snapshot, accepted, live);
+            }
+        }
         owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         announceForAccessibility(getContext().getString(R.string.classic_wardrobe_applied));
         invalidate();

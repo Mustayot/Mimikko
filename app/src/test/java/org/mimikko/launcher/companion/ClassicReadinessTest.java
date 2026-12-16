@@ -93,6 +93,6 @@ public final class ClassicReadinessTest {
         assertTrue(home.isEmpty());
         assertEquals(1, results.size());
         assertTrue(results.get(0).ready);
-        assertEquals(ClassicWardrobeStatus.Status.ERROR, gate.status(true, false, false));
+        assertEquals(ClassicWardrobeStatus.Status.ERROR, gate.status(true, true, false, false));
     }
 }

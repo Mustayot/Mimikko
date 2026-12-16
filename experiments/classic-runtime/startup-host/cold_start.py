@@ -56,7 +56,11 @@ final class ColdStartHomeProbe {
         static boolean hasOriginalSource(){return configured;}
         static Snapshot current(){return current;}
         static Request prepare(Object c, Consumer<Snapshot> callback){work=callback;return ()->{};}
-        static Snapshot commit(Trial t, BooleanSupplier present){ throw new AssertionError("startup committed wardrobe"); }
+        static Snapshot replacement;
+        static Snapshot commit(Trial t, BooleanSupplier present){
+            if (replacement==null) throw new AssertionError("startup committed wardrobe");
+            return t.base==current && present.getAsBoolean() ? current=replacement : null;
+        }
         static void failed(Snapshot expected){ if(expected==current){current=new Snapshot();current.ready=false;}}
     }
     static final class ClassicWardrobeStatus {
@@ -71,7 +75,13 @@ final class ColdStartHomeProbe {
         boolean closed(){return closed;}
     }
     static final class Playback {
-        int holds, accepts;
+        int holds, accepts, outfits;
+        void outfitApplied(ClassicReadiness.Snapshot before, ClassicReadiness.Snapshot after,
+                BooleanSupplier window){
+            check(accepts==1 && before!=after && after==ClassicReadiness.current && window.getAsBoolean(),
+                    "outfit notification preceded acceptance or used stale snapshots");
+            outfits++;
+        }
         final Session session=new Session();
         void holdPresentation(){ holds++; }
         void refreshPresentation(){}
@@ -140,7 +150,10 @@ final class ColdStartHomeProbe {
     void wardrobeFailed(){}
     void cancelWardrobe(){}
     void invalidate(){invalidations++;}
-    void announceForAccessibility(Object ignored){throw new AssertionError("startup announced wardrobe");}
+    boolean canDispatchClassic(View view){return active && classic.view()==view && candidate==null;}
+    void announceForAccessibility(Object ignored){
+        if(ClassicReadiness.replacement==null) throw new AssertionError("startup announced wardrobe");
+    }
     void detachClassic(){classic=null;}
     void stop(){figure.setActive(false);figure.setVisibility(INVISIBLE);active=false;}
     boolean postDelayed(Runnable r,long delay){if(failPosting)return false;queued.add(r);return true;}
@@ -208,6 +221,24 @@ after = """
                 "live first frame did not hand off exactly once");
         oldTimer.run();
         check(home.classic==first && first.releases==0, "older timeout retired the live original");
+
+        ClassicAttachment newLook=new ClassicAttachment();
+        newLook.trial=new ClassicReadiness.Trial();
+        newLook.trial.base=first.snapshot;
+        home.candidate=newLook;
+        ClassicReadiness.replacement=new ClassicReadiness.Snapshot();
+        home.presented(newLook, ()->true);
+        home.presented(newLook, ()->true);
+        check(first.releases==1 && first.playback.outfits==0 && home.classic==newLook
+                && newLook.playback.outfits==1, "replacement reaction was missed or repeated");
+        ClassicAttachment failed=new ClassicAttachment();
+        failed.trial=new ClassicReadiness.Trial();
+        failed.trial.base=newLook.snapshot;
+        home.candidate=failed;
+        home.presented(failed, ()->false);
+        check(failed.playback.outfits==0 && home.classic==newLook
+                && newLook.playback.outfits==1, "rejected replacement issued an outfit reaction");
+        ClassicReadiness.replacement=null;
 
         ColdStartHomeProbe modal=new ColdStartHomeProbe();
         test=modal;

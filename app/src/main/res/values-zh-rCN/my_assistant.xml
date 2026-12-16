@@ -11,4 +11,6 @@
     <string name="notice_birthday">他人生日提醒</string>
     <string name="notice_daily">不定时日常提醒</string>
     <string name="my_assistant_notices_description">开启或者关闭助手非定时提醒语音</string>
+    <string name="my_assistant_dressup_voice">换装语音</string>
+    <string name="my_assistant_activity_hint">换装、摇晃和电量反馈需要已启用的原版角色及对应动作资源。</string>
 </resources>

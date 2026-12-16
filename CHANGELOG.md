@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Connect [outfit reactions](docs/research/companion-audio-settings.md#outfit-change-reactions) to accepted Classic wardrobe changes and expose outfit, shake and battery preferences in My assistant.
+
 - Recover [unscheduled reminder choices](docs/research/companion-audio-settings.md#unscheduled-reminders) in My assistant and use them on Classic Home return.
 
 - Restore the [make-up calendar and date confirmation](app/README.md#journal-and-collection-runtime-record) over existing local check-ins, provisionally following the v19 client.

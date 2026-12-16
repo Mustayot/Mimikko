@@ -36,6 +36,35 @@ original content. L1 and Android M123 runtime: NOT_RUN.
 
 The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercises the P9 route and exact controller against platform signatures: opening causes no writes, each user change reaches the current Home owner once, master mute gates entry to the touch choice without replacing it, returning and reopening retains the choice, external edits refresh both control pairs without extra writes, a delayed callback cannot let stale touch input bypass master mute, detach releases mounted dialogs, and stale controls cannot write or reopen after disposal. The exact shared preference binding was exercised with the route; Home’s attachment and playback callback source wiring was also checked. It does not emulate Android windows, state restoration or sound. In an isolated install, open the service card, change touch then master, Back twice, verify the existing Home settings, and cold-reopen both routes. Compare the original preparation branch, settings list, labels and Android focus separately. This route, native sound and the official 2.7.6 comparison are NOT_RUN. No new character data, hidden M123 controls or original renderer are supplied.
 
+## Outfit change reactions
+
+**PROVISIONAL M123 → Classic Home, #11.** My assistant now includes outfit,
+shake and battery choices in the [L3 order](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L116).
+The master disables these switches without erasing their selections. Shake
+and battery share the Home voice gates. The outfit choice starts off
+([status initialization](../../reference/source/com/mimikko/servant/utils/f.java#L84-L87)).
+The Chinese labels use [archived string IDs](../../archived/decoded/res/values/public.xml)
+0x7f120528, 0x7f12052a and 0x7f120525. The explanation of required actions
+and the English translations are provisional.
+
+The [appearance presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java#L110-L119)
+checks a changed outfit ID, successful apply and the saved choice before
+[requesting dressup](../../archived/decoded/smali_classes2/com/mimikko/servant/function/appearance/b.smali#L432-L465).
+This is an order gate, not just a volume setting. The candidate sends that
+request from the newly accepted L3-enabled Home session after the durable
+wardrobe change. Startup, color-only changes and rejected replacements do
+not trigger it. Master mute still gates speech. Existing sleep, time, action
+priority and catalog checks apply. There is no replacement track or retry.
+
+Host tests exercise [settings](../../tests/ci/test_my_assistant_entry.py),
+[Home acceptance](../../experiments/classic-runtime/startup-host/cold_start.py)
+and [action selection](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java)
+with doubles or synthetic orders. A newly started voice must not be
+restarted by window restoration. A real dressup row, Android output and
+paired 2.7.6 behavior remain unverified. Compare fresh defaults, successful
+outfit and color transitions, denied changes, mute and window recreation
+with matched content; record audio separately from body and lip motion.
+
 ## Unscheduled reminders
 
 **PROVISIONAL M123 / #11.** My assistant → Assistant settings →

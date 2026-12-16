@@ -11,4 +11,6 @@
     <string name="notice_birthday">Other people’s birthdays</string>
     <string name="notice_daily">Occasional daily reminders</string>
     <string name="my_assistant_notices_description">Choose which unscheduled reminders your assistant can say.</string>
+    <string name="my_assistant_dressup_voice">Outfit change voice</string>
+    <string name="my_assistant_activity_hint">Outfit, shake and battery reactions require an active original character with matching actions.</string>
 </resources>

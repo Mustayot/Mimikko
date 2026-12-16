@@ -77,6 +77,52 @@ portraits, progress, catalog/defaults, download states, native geometry
 (including expanded status touch targets), actual playback, accessibility
 and paired 2.7.6 behavior remain unverified.
 
+## Voice packages
+
+**PROVISIONAL M122, #11.** From **Services → My Assistant**, open
+**Voice language**, **Voice level** or **Form of address**. Check a package
+and confirm with OK. Back discards the check. A change must keep the same
+assistant, skin and color. A missing package for that look is not a reason to
+reset the outfit. Only rows with alternatives appear. The ordinary build,
+a local proxy without Home ownership, and unnamed single-profile catalogs
+do not offer a switch.
+
+The [L3 activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L472)
+stages a single choice until OK.
+[The presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L284)
+and [its bytecode](../../archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali#L3571)
+keep level fixed for a language change, language fixed for numerically
+ordered levels, and lock both choices for a non-default salutation.
+Changing the salutation does not change the saved level or language.
+Language and salutation use source order. The labels 语种, 语音等级 and
+称呼 correspond to archived strings a1i, a1j and a1q. This local route
+does not reproduce login, vendor rewards, download state or the full
+legacy status display. Voice level does not award progression.
+
+The optional source provides a [VoicePackage](../../app/src/main/java/org/mimikko/launcher/companion/ClassicExport.java)
+per independently pinned profile, with an opaque stable ID, display labels
+and a single qualified catalog. The first is the original default and must
+match the prior profile for a legacy four-field selection. Keep IDs stable;
+never reassign an ID to a different profile under the same revision. A
+multi-profile assistant stores a fifth field, the package ID, in its existing
+selection row. No names or media are persisted there. A stale ID, unavailable
+look or mismatched prepared profile is an error, not a fallback. A choice
+uses the existing staged Home trial; publication and the atomic write still
+require the live first frame. Outfit changes retain the selected profile.
+
+[Wardrobe tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicWardrobeTest.java)
+exercise independent axes, cross-assistant cold reads, a missing color,
+substitution, stale input and rejected writes with synthetic profiles.
+[Route](../../tests/ci/test_my_assistant_entry.py) and
+[cold Home](startup-host/cold_start.py) probes cover the owning rows and
+announcement priority with doubles. These do not establish audible results.
+On an isolated Android image with qualified inputs, check Back and OK on
+each axis, verify the named lock, listen to a supported tap and observe lip
+timing after each apply. Change outfits, switch roles and cold-return. Verify
+the remembered voice, master mute and failed replacement against the prior
+working selection. This journey is outside the default replay. Native sound,
+focus, available packages, official defaults and 2.7.6 comparison: NOT_RUN.
+
 ## Explicit original export handoff
 
 The guarded owner can wire a `ClassicExport.catalog` into

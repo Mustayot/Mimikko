@@ -42,6 +42,9 @@ public final class MyAssistantRouteProbe {
         int opens;
         int closes;
         boolean mayOpen = true;
+        boolean voicePackages;
+
+        @Override public boolean hasVoiceChoices(Row choice) { return voicePackages; }
 
         @Override public boolean openAppearance(Row choice, Owner owner) {
             if (!mayOpen || active != null) return false;
@@ -84,6 +87,42 @@ public final class MyAssistantRouteProbe {
         check(!old.leaveForApply() && menu.isShowing(), "old assistant chooser left a new owner");
         check(port.active.leaveForApply() && !menu.isShowing() && port.closes == 1,
                 "assistant selection did not surrender the parent window");
+        route.dispose();
+    }
+
+    private static void checkVoicePackages(Context context) {
+        View service = new View();
+        WardrobePort port = new WardrobePort();
+        MyAssistantRoute route = new MyAssistantRoute(context, service, port);
+        int[] ids = {R.id.my_assistant_language, R.id.my_assistant_level, R.id.my_assistant_salutation};
+        ClassicWardrobeEntry.Row[] kinds = {ClassicWardrobeEntry.Row.LANGUAGE,
+                ClassicWardrobeEntry.Row.LEVEL, ClassicWardrobeEntry.Row.SALUTATION};
+        route.open();
+        AlertDialog menu = AlertDialog.latest;
+        for (int id : ids) {
+            View row = menu.content.findViewById(id);
+            check(row.getVisibility() == View.GONE && !row.performClick(), "No packages but a voice route");
+        }
+        service.attach(false);
+        service.attach(true);
+        port.voicePackages = true;
+        route.open();
+        menu = AlertDialog.latest;
+        for (int i = 0; i < ids.length; i++) {
+            View row = menu.content.findViewById(ids[i]);
+            row.focused = false;
+            row.performClick();
+            check(port.active == null, "Unfocused voice route");
+            row.focused = true;
+            row.performClick();
+            check(row.getVisibility() == View.VISIBLE && port.row == kinds[i]
+                    && port.active.source() == row && port.active.current(), "Wrong voice route");
+            port.back();
+        }
+        menu.content.findViewById(ids[0]).performClick();
+        service.attach(false);
+        check(port.active == null && !menu.isShowing() && context.prefs.writes == 0,
+                "Voice chooser escaped the old assistant");
         route.dispose();
     }
 
@@ -561,6 +600,7 @@ public final class MyAssistantRouteProbe {
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
         checkAssistantSwitch(new Context());
+        checkVoicePackages(new Context());
         checkAppearanceRoutes(new Context());
         checkDisplayRoutes();
         checkNoticeRoutes();

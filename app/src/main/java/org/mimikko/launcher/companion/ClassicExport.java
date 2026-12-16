@@ -65,7 +65,12 @@ final class ClassicExport {
     static final class ApprovedCatalog {
         private final ClassicWardrobe.Roster roster;
 
-        private ApprovedCatalog(ClassicWardrobe.Roster roster) { this.roster = roster; }
+        private final ClassicVoiceProfile singleProfile;
+
+        private ApprovedCatalog(ClassicWardrobe.Roster roster, ClassicVoiceProfile singleProfile) {
+            this.roster = roster;
+            this.singleProfile = singleProfile;
+        }
 
         ClassicReadiness.Prepared loadSelected(ClassicWardrobe.Store store) throws IOException {
             return roster.loadSelected(store);
@@ -74,13 +79,32 @@ final class ClassicExport {
 
     private ClassicExport() {}
 
+    /** The local source supplies stable IDs and display labels, not profile eligibility. */
+    static final class VoicePackage {
+        private final ClassicWardrobe.Voice voice;
+
+        VoicePackage(String id, String language, String level, ApprovedCatalog source) {
+            if (source.singleProfile == null) throw new IllegalArgumentException("Expected one pinned profile");
+            voice = new ClassicWardrobe.Voice(id, language, level, source.singleProfile,
+                    source.roster.roles.get(0).wardrobe);
+        }
+    }
+
     /** Only previously pinned single-character catalogs may supply a named chooser row. */
     static final class Assistant {
         private final ClassicWardrobe.Role role;
 
         Assistant(String name, ApprovedCatalog source) {
-            if (source.roster.roles.size() != 1) throw new IllegalArgumentException("Expected one assistant");
+            if (source.singleProfile == null) throw new IllegalArgumentException("Expected one assistant");
             role = new ClassicWardrobe.Role(name, source.roster.roles.get(0).wardrobe);
+        }
+
+        // First is the original package for this assistant, including legacy four-field records.
+        Assistant(String name, List<VoicePackage> ordered) {
+            if (ordered.isEmpty()) throw new IllegalArgumentException("Missing default voice");
+            List<ClassicWardrobe.Voice> voices = new ArrayList<>();
+            for (VoicePackage entry : ordered) voices.add(entry.voice);
+            role = new ClassicWardrobe.Role(name, voices);
         }
     }
 
@@ -88,7 +112,7 @@ final class ClassicExport {
     static ApprovedCatalog roster(List<Assistant> ordered) {
         List<ClassicWardrobe.Role> roles = new ArrayList<>();
         for (Assistant assistant : ordered) roles.add(assistant.role);
-        return new ApprovedCatalog(new ClassicWardrobe.Roster(roles));
+        return new ApprovedCatalog(new ClassicWardrobe.Roster(roles), null);
     }
 
     /** Only a privately reviewed provider can call this with independently recorded receipts. */
@@ -120,6 +144,6 @@ final class ClassicExport {
         }
         ClassicWardrobe wardrobe = new ClassicWardrobe(release, choices, originalDefault);
         return new ApprovedCatalog(new ClassicWardrobe.Roster(
-                Collections.singletonList(new ClassicWardrobe.Role(wardrobe))));
+                Collections.singletonList(new ClassicWardrobe.Role(wardrobe))), profile);
     }
 }

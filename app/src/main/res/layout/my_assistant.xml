@@ -1,54 +1,89 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="24dp"
-    android:paddingEnd="24dp"
-    android:paddingTop="8dp">
-
-    <Button
-        android:id="@+id/my_assistant_role"
-        style="?android:attr/borderlessButtonStyle"
+    android:fillViewport="true">
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:minHeight="48dp"
-        android:text="@string/classic_role_current" />
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="8dp">
 
-    <Button
-        android:id="@+id/my_assistant_outfit"
-        style="?android:attr/borderlessButtonStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:minHeight="48dp"
-        android:text="@string/classic_wardrobe_outfit" />
+        <Button
+            android:id="@+id/my_assistant_role"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/classic_role_current" />
 
-    <Button
-        android:id="@+id/my_assistant_color"
-        style="?android:attr/borderlessButtonStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:minHeight="48dp"
-        android:text="@string/classic_wardrobe_color" />
+        <Button
+            android:id="@+id/my_assistant_outfit"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/classic_wardrobe_outfit" />
 
-    <TextView
-        android:id="@+id/my_assistant_wardrobe_home"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="4dp"
-        android:paddingBottom="8dp"
-        android:text="@string/my_assistant_wardrobe_home"
-        android:visibility="gone" />
+        <Button
+            android:id="@+id/my_assistant_color"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/classic_wardrobe_color" />
 
-    <Button
-        android:id="@+id/my_assistant_settings"
-        style="?android:attr/borderlessButtonStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="start|center_vertical"
-        android:minHeight="48dp"
-        android:text="@string/my_assistant_settings" />
-</LinearLayout>
+        <TextView
+            android:id="@+id/my_assistant_wardrobe_home"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="4dp"
+            android:paddingBottom="8dp"
+            android:text="@string/my_assistant_wardrobe_home"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/my_assistant_language"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/classic_voice_language" />
+
+        <Button
+            android:id="@+id/my_assistant_level"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/classic_voice_level" />
+
+        <Button
+            android:id="@+id/my_assistant_salutation"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/classic_voice_salutation" />
+
+        <Button
+            android:id="@+id/my_assistant_settings"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="start|center_vertical"
+            android:minHeight="48dp"
+            android:text="@string/my_assistant_settings" />
+    </LinearLayout>
+</ScrollView>

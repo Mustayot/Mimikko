@@ -100,6 +100,11 @@ public final class ClassicReadiness {
         return Process.STATE.switchRole(expected, target, callback, Process.DEADLINES, aborted);
     }
 
+    static Request switchVoice(Snapshot expected, ClassicWardrobe.Voice voice,
+            Consumer<Trial> callback, Runnable aborted) {
+        return Process.STATE.switchVoice(expected, voice, callback, Process.DEADLINES, aborted);
+    }
+
     static Snapshot commit(Trial trial, BooleanSupplier presented) {
         return Process.STATE.commit(trial, presented);
     }
@@ -188,25 +193,32 @@ public final class ClassicReadiness {
 
         Request select(Snapshot expected, ClassicWardrobe.Choice choice, Consumer<Trial> callback,
                 ClassicSession.Timer clock, Runnable aborted) {
-            return select(expected, choice, null, callback, clock, aborted, false);
+            return select(expected, choice, null, null, callback, clock, aborted, false);
         }
 
         Request selectFromColorSheet(Snapshot expected, ClassicWardrobe.Choice choice,
                 Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
-            return select(expected, choice, null, callback, clock, aborted, true);
+            return select(expected, choice, null, null, callback, clock, aborted, true);
         }
 
         Request switchRole(Snapshot expected, ClassicWardrobe.Role target,
                 Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
-            return select(expected, null, target, callback, clock, aborted, false);
+            return select(expected, null, target, null, callback, clock, aborted, false);
         }
 
-        private Request select(Snapshot expected, ClassicWardrobe.Choice choice, ClassicWardrobe.Role target,
+        Request switchVoice(Snapshot expected, ClassicWardrobe.Voice voice,
+                Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted) {
+            return select(expected, null, null, voice, callback, clock, aborted, false);
+        }
+
+        private Request select(Snapshot expected, ClassicWardrobe.Choice choice,
+                ClassicWardrobe.Role target, ClassicWardrobe.Voice voice,
                 Consumer<Trial> callback, ClassicSession.Timer clock, Runnable aborted, boolean reselectCurrent) {
             // An already active role, stale window or foreign catalog cannot retire a live trial.
             // Check identity before touching the timer; the worker rechecks on load.
             ClassicWardrobe.Binding source = expected == current ? expected.wardrobe() : null;
-            boolean valid = source != null && (target != null ? source.canSwitch(target)
+            boolean valid = source != null && (voice != null ? source.canUseVoice(voice)
+                    : target != null ? source.canSwitch(target)
                     : choice != null && source.catalog.option(choice.look) == choice
                             && (reselectCurrent || !choice.look.equals(source.appearance())));
             if (!valid) {
@@ -228,7 +240,9 @@ public final class ClassicReadiness {
                 if (request.cancelled) return;
                 ClassicWardrobe.Binding staged;
                 try {
-                    staged = target == null ? source.stage(choice) : source.switchRole(target);
+                    if (voice != null) staged = source.switchVoice(voice);
+                    else if (target != null) staged = source.switchRole(target);
+                    else staged = source.stage(choice);
                 } catch (IOException | RuntimeException | LinkageError unavailable) {
                     staged = null;
                 }

@@ -328,12 +328,19 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return showClassicWardrobeChoices(null);
     }
 
+    @Override public boolean hasVoiceChoices(Row row) {
+        return hasClassicWardrobe() && classic.snapshot.wardrobe().voices(row).size() > 1;
+    }
+
     private boolean showClassicWardrobeChoices(Row row) {
         if (!hasClassicWardrobe() || wardrobeRequest != null) return false;
         ClassicReadiness.Snapshot base = classic.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
         ClassicWardrobe.Choice selected = binding.catalog.option(binding.appearance());
         if (selected == null) return false;
+        if (row == Row.LANGUAGE || row == Row.LEVEL || row == Row.SALUTATION) {
+            return openVoices(base, binding, row);
+        }
         if (row == Row.ASSISTANT) {
             openAssistants(base, binding);
             return true;
@@ -365,6 +372,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (row == null || origin == null || !origin.current() || disposed || !resumed
                 || !isAttachedToWindow() || !origin.source().hasWindowFocus()
                 || wardrobeRequest != null || wardrobeDialog != null) return false;
+        if ((row == Row.LANGUAGE || row == Row.LEVEL || row == Row.SALUTATION)
+                && !hasVoiceChoices(row)) return false;
         // My Assistant is the foreground Dialog, not the Home Activity window.
         wardrobeOrigin = origin;
         wardrobeOriginPage = workspace.getCurrentPage();
@@ -459,12 +468,40 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         if (action != 0) positive.setText(action);
     }
 
+    private boolean openVoices(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding, Row row) {
+        List<ClassicWardrobe.Voice> packages = binding.voices(row);
+        if (packages.size() < 2) return false;
+        String[] labels = new String[packages.size()];
+        int selected = -1;
+        for (int i = 0; i < packages.size(); i++) {
+            ClassicWardrobe.Voice voice = packages.get(i);
+            labels[i] = voice.label(row);
+            if (voice.profile.equals(binding.voiceProfile())) selected = i;
+        }
+        if (selected < 0) return false;
+        int[] pending = {selected};
+        int title = row == Row.LANGUAGE ? R.string.classic_voice_language
+                : row == Row.LEVEL ? R.string.classic_voice_level : R.string.classic_voice_salutation;
+        showWardrobeDialog(new AlertDialog.Builder(getContext()).setTitle(title)
+                .setSingleChoiceItems(labels, selected, (shown, index) -> {
+                    if (ownsWardrobeDialog(shown) && index >= 0 && index < packages.size()) pending[0] = index;
+                })
+                .setPositiveButton(android.R.string.ok, (shown, which) -> {
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
+                            || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage) return;
+                    ClassicWardrobe.Voice voice = packages.get(pending[0]);
+                    if (binding.canUseVoice(voice)) startSelection(base, null, null, voice);
+                })
+                .setNegativeButton(android.R.string.cancel, null).create());
+        return true;
+    }
+
     private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
         showWardrobeDialog(ClassicRoleChooser.create(getContext(), binding, (shown, target) -> {
             if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
                     || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage
                     || !binding.canSwitch(target)) return false;
-            return startSelection(base, null, target);
+            return startSelection(base, null, target, null);
         }));
     }
 
@@ -536,11 +573,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private boolean selectClassic(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option) {
-        return startSelection(base, option, null);
+        return startSelection(base, option, null, null);
     }
 
     private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
-            ClassicWardrobe.Role target) {
+            ClassicWardrobe.Role target, ClassicWardrobe.Voice voice) {
         if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return false;
         Object owner = new Object();
         wardrobeOwner = owner;
@@ -587,9 +624,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             invalidate();
             wardrobeFailed();
         };
-        wardrobeRequest = target == null
-                ? ClassicReadiness.selectFromColorSheet(base, option, accept, abort)
-                : ClassicReadiness.switchRole(base, target, accept, abort);
+        if (voice != null) wardrobeRequest = ClassicReadiness.switchVoice(base, voice, accept, abort);
+        else if (target != null) wardrobeRequest = ClassicReadiness.switchRole(base, target, accept, abort);
+        else wardrobeRequest = ClassicReadiness.selectFromColorSheet(base, option, accept, abort);
         return true;
     }
 
@@ -742,8 +779,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
         owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         boolean switched = previous != null && previous.snapshot.wardrobe().active != accepted.wardrobe().active;
-        announceForAccessibility(getContext().getString(switched
-                ? R.string.classic_role_changed : R.string.classic_wardrobe_applied));
+        boolean changedVoice = previous != null
+                && !previous.snapshot.wardrobe().voiceProfile().equals(accepted.wardrobe().voiceProfile());
+        announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
+                : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
         invalidate();
     }
 

@@ -48,6 +48,10 @@ final class ColdStartHomeProbe {
             boolean ready = true;
             String reason = "ready";
             final Object prepared = new Object();
+            Object active = "first";
+            String voice = "standard";
+            Snapshot wardrobe(){return this;}
+            String voiceProfile(){return voice;}
         }
         static final class Trial { Snapshot base; }
         static boolean configured = true;
@@ -151,7 +155,9 @@ final class ColdStartHomeProbe {
     void cancelWardrobe(){}
     void invalidate(){invalidations++;}
     boolean canDispatchClassic(View view){return active && classic.view()==view && candidate==null;}
-    void announceForAccessibility(Object ignored){
+    Object announcement;
+    void announceForAccessibility(Object message){
+        announcement=message;
         if(ClassicReadiness.replacement==null) throw new AssertionError("startup announced wardrobe");
     }
     void detachClassic(){classic=null;}
@@ -165,7 +171,7 @@ final class ColdStartHomeProbe {
 $HOLD
         return owner;
     }
-    static final class R { static final class string {static final int classic_wardrobe_applied=0;} }
+    static final class R { static final class string {static final int classic_wardrobe_applied=0, classic_role_changed=1, classic_voice_changed=2;} }
     static int checks;
     static void check(boolean good,String what){checks++;if(!good)throw new AssertionError(what);}
     static ColdStartHomeProbe test;
@@ -183,7 +189,7 @@ $TESTS
     }
 }
 """.replace("Object getContext(){return context;}", """
-    static final class Context {String getString(int id){return "";}}
+    static final class Context {String getString(int id){return String.valueOf(id);}}
     Context getContext(){return new Context();}
 """)
 after = """
@@ -238,6 +244,23 @@ after = """
         home.presented(failed, ()->false);
         check(failed.playback.outfits==0 && home.classic==newLook
                 && newLook.playback.outfits==1, "rejected replacement issued an outfit reaction");
+        check("0".equals(home.announcement), "appearance announcement changed");
+        ClassicAttachment speaking=new ClassicAttachment();
+        speaking.trial=new ClassicReadiness.Trial();
+        speaking.trial.base=newLook.snapshot;
+        home.candidate=speaking;
+        ClassicReadiness.replacement=new ClassicReadiness.Snapshot();
+        ClassicReadiness.replacement.voice="other";
+        home.presented(speaking, ()->true);
+        check("2".equals(home.announcement) && home.classic==speaking, "voice change announced appearance");
+        ClassicAttachment assistant=new ClassicAttachment();
+        assistant.trial=new ClassicReadiness.Trial();
+        assistant.trial.base=speaking.snapshot;
+        home.candidate=assistant;
+        ClassicReadiness.replacement=new ClassicReadiness.Snapshot();
+        ClassicReadiness.replacement.active="second";
+        home.presented(assistant, ()->true);
+        check("1".equals(home.announcement) && home.classic==assistant, "role change announced voice");
         ClassicReadiness.replacement=null;
 
         ColdStartHomeProbe modal=new ColdStartHomeProbe();

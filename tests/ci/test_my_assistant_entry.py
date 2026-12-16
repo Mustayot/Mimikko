@@ -100,7 +100,8 @@ DOUBLES = {
                         my_assistant_notices=17, notice_random=18, notice_identity=19, notice_official=20,
                         notice_cute=21, notice_birthday=22, notice_daily=23,
                         my_assistant_dressup_voice=24, my_assistant_shake_voice=25, my_assistant_battery_voice=26,
-                        my_assistant_network_voice=27, my_assistant_role=28;
+                        my_assistant_network_voice=27, my_assistant_role=28,
+                        my_assistant_language=29, my_assistant_level=30, my_assistant_salutation=31;
             }
         }
     """,
@@ -183,6 +184,9 @@ DOUBLES = {
                 if (id == R.layout.my_assistant) {
                     view.add(R.id.my_assistant_settings, new View());
                     view.add(R.id.my_assistant_role, new View());
+                    view.add(R.id.my_assistant_language, new View());
+                    view.add(R.id.my_assistant_level, new View());
+                    view.add(R.id.my_assistant_salutation, new View());
                     view.add(R.id.my_assistant_outfit, new View());
                     view.add(R.id.my_assistant_color, new View());
                     View explanation = new View();
@@ -329,7 +333,10 @@ class MyAssistantEntryTest(unittest.TestCase):
         layout = ROOT / "app/src/main/res/layout/my_assistant.xml"
         android = "{http://schemas.android.com/apk/res/android}"
         rows = {row.get(android + "id"): row.get(android + "text")
-                for row in ET.parse(layout).getroot()}
+                for row in ET.parse(layout).getroot().iter()}
+        self.assertEqual(rows.get("@+id/my_assistant_language"), "@string/classic_voice_language")
+        self.assertEqual(rows.get("@+id/my_assistant_level"), "@string/classic_voice_level")
+        self.assertEqual(rows.get("@+id/my_assistant_salutation"), "@string/classic_voice_salutation")
         self.assertEqual(rows.get("@+id/my_assistant_role"), "@string/classic_role_current")
         self.assertEqual(rows.get("@+id/my_assistant_outfit"), "@string/classic_wardrobe_outfit")
         self.assertEqual(rows.get("@+id/my_assistant_color"), "@string/classic_wardrobe_color")
@@ -424,7 +431,7 @@ class MyAssistantEntryTest(unittest.TestCase):
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("128 Android-signature host assertions passed", result.stdout)
+            self.assertIn("138 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

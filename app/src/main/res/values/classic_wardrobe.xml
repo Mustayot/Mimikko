@@ -16,7 +16,7 @@
     <string name="classic_wardrobe_save">Save</string>
     <string name="classic_wardrobe_apply">Apply</string>
     <string name="classic_wardrobe_applied">Companion appearance changed</string>
-    <string name="classic_wardrobe_failed">Could not apply this appearance. Your previous choice was kept.</string>
+    <string name="classic_wardrobe_failed">Could not apply this change. Your previous choice was kept.</string>
     <string name="classic_wardrobe_disabled">Turn on the desktop companion in settings to use its wardrobe.</string>
     <string name="classic_wardrobe_unavailable">The original companion is not available on this device.</string>
     <string name="classic_wardrobe_preparing">Checking the original companion on this device…</string>
@@ -25,4 +25,8 @@
     <string name="classic_wardrobe_ready">The companion wardrobe is available.</string>
     <string name="classic_wardrobe_retry">Retry</string>
     <string name="classic_wardrobe_open">Open wardrobe</string>
+    <string name="classic_voice_language">Voice language</string>
+    <string name="classic_voice_level">Voice level</string>
+    <string name="classic_voice_salutation">Form of address</string>
+    <string name="classic_voice_changed">Assistant voice changed</string>
 </resources>

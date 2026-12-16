@@ -58,10 +58,22 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
             outfit.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.OUTFIT));
             color.setOnClickListener(v -> openAppearance(prompt, v, ClassicWardrobeEntry.Row.COLOR));
         }
+        bindVoice(prompt, content.findViewById(R.id.my_assistant_language), ClassicWardrobeEntry.Row.LANGUAGE);
+        bindVoice(prompt, content.findViewById(R.id.my_assistant_level), ClassicWardrobeEntry.Row.LEVEL);
+        bindVoice(prompt, content.findViewById(R.id.my_assistant_salutation), ClassicWardrobeEntry.Row.SALUTATION);
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });
         prompt.show();
+    }
+
+    private void bindVoice(AlertDialog parent, View view, ClassicWardrobeEntry.Row row) {
+        if (wardrobe == null || !wardrobe.hasVoiceChoices(row)) {
+            view.setVisibility(View.GONE);
+            return;
+        }
+        view.setVisibility(View.VISIBLE);
+        view.setOnClickListener(v -> openAppearance(parent, v, row));
     }
 
     private void openAppearance(AlertDialog parent, View row, ClassicWardrobeEntry.Row choice) {

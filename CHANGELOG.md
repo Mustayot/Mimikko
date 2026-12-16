@@ -6,6 +6,11 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Restore [local voice selection](experiments/classic-runtime/wardrobe.md#voice-packages)
+  for qualified My Assistant catalogs. Language, voice level and form of
+  address keep the current look and survive a return to the character.
+  No recordings, catalog or remote service are included.
+
 - Restore [Current assistant](experiments/classic-runtime/wardrobe.md#current-assistant)
   in My Assistant. A qualified local roster remembers each character's last
   outfit and color across changes. No playable original ships in this change.

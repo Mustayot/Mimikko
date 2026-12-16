@@ -2,13 +2,18 @@ package org.mimikko.launcher.companion;
 
 import android.content.Context;
 
+import org.mimikko.launcher.companion.ClassicWardrobeEntry.Row;
+
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -140,22 +145,104 @@ final class ClassicWardrobe {
         return new Roster(Collections.singletonList(new Role(this))).loadSelected(store);
     }
 
+    /** A local package is another qualified binding, never a change to action filters in place. */
+    static final class Voice {
+        final String id;
+        final String language;
+        final String level;
+        final ClassicVoiceProfile profile;
+        final ClassicWardrobe catalog;
+
+        Voice(String id, String language, String level, ClassicVoiceProfile profile, ClassicWardrobe catalog) {
+            this.id = ClassicAppearance.checkedId(id);
+            this.language = Choice.label(language);
+            this.level = Choice.label(level);
+            this.profile = Objects.requireNonNull(profile);
+            Choice.label(profile.salutation);
+            this.catalog = Objects.requireNonNull(catalog);
+        }
+
+        String label(Row row) {
+            switch (row) {
+                case LANGUAGE: return language;
+                case LEVEL: return level;
+                case SALUTATION: return profile.salutation;
+                default: throw new IllegalArgumentException("Not a voice row");
+            }
+        }
+
+        boolean matches(Row row, ClassicVoiceProfile current) {
+            boolean sameLanguage = profile.language.equals(current.language);
+            boolean sameLevel = profile.level == current.level;
+            if (row == Row.SALUTATION) return sameLanguage && sameLevel;
+            if (!"默认称呼".equals(current.salutation) || !current.salutation.equals(profile.salutation)) {
+                return false;
+            }
+            return (row == Row.LANGUAGE && sameLevel) || (row == Row.LEVEL && sameLanguage);
+        }
+    }
+
     /** A status row, not another outfit. A legacy single-catalog source has no public name. */
     static final class Role {
         final String name;
         final ClassicWardrobe wardrobe;
+        private final List<Voice> packages;
+        private final Map<Choice, Voice> owners = new LinkedHashMap<>();
 
         Role(String name, ClassicWardrobe wardrobe) {
-            this.name = Choice.label(name);
-            this.wardrobe = Objects.requireNonNull(wardrobe);
+            this(Choice.label(name), wardrobe, Collections.emptyList());
         }
 
         Role(ClassicWardrobe wardrobe) {
-            this.name = null;
+            this(null, wardrobe, Collections.emptyList());
+        }
+
+        Role(String name, List<Voice> packages) {
+            this(Choice.label(name), packages.get(0).catalog, packages);
+        }
+
+        private Role(String name, ClassicWardrobe wardrobe, List<Voice> ordered) {
+            this.name = name;
             this.wardrobe = Objects.requireNonNull(wardrobe);
+            packages = Collections.unmodifiableList(new ArrayList<>(ordered));
+            Set<String> ids = new HashSet<>();
+            Set<ClassicVoiceProfile> profiles = new HashSet<>();
+            for (Voice voice : packages) {
+                if (!id().equals(voice.catalog.defaultChoice.look.servant)
+                        || !ids.add(voice.id) || !profiles.add(voice.profile)) {
+                    throw new IllegalArgumentException("Ambiguous or foreign voice package");
+                }
+                for (Choice choice : voice.catalog.inOrder) {
+                    if (owners.put(choice, voice) != null) {
+                        throw new IllegalArgumentException("Reused voice loader");
+                    }
+                }
+            }
         }
 
         private String id() { return wardrobe.defaultChoice.look.servant; }
+
+        private Choice saved(String row, String[] key) {
+            if (key.length == 4) return wardrobe.keys.get(row);
+            for (Voice voice : packages) {
+                if (voice.id.equals(key[4])) return voice.catalog.keys.get(row.substring(0, row.lastIndexOf(':')));
+            }
+            return null;
+        }
+
+        private String record(Choice choice) {
+            Voice voice = owners.get(choice);
+            return voice == null ? wardrobe.record(choice.look) : voice.catalog.record(choice.look) + ":" + voice.id;
+        }
+
+        private ClassicReadiness.Prepared prepare(Choice choice) throws IOException {
+            ClassicReadiness.Prepared loaded = load(choice);
+            Voice voice = owners.get(choice);
+            if (voice != null && !voice.profile.equals(loaded.voiceProfile())) {
+                throw new IOException("Prepared voice does not match the selected package");
+            }
+            return loaded;
+        }
     }
 
     /** Keep each character's wardrobe and reviewed voice profile separate, in source order. */
@@ -180,8 +267,8 @@ final class ClassicWardrobe {
             if (saved != null) {
                 for (String row : saved.split("\n", -1)) {
                     String[] key = row.split(":", -1);
-                    Role role = key.length == 4 ? byId.get(key[1]) : null;
-                    Choice choice = role == null ? null : role.wardrobe.keys.get(row);
+                    Role role = (key.length == 4 || key.length == 5) ? byId.get(key[1]) : null;
+                    Choice choice = role == null ? null : role.saved(row, key);
                     if (choice == null || looks.put(role.id(), choice) != null) {
                         throw new IOException("Saved Classic appearance unavailable");
                     }
@@ -190,16 +277,16 @@ final class ClassicWardrobe {
             }
             Choice selected = looks.getOrDefault(active.id(), active.wardrobe.defaultChoice);
             looks.put(active.id(), selected);
-            return new Binding(this, active, looks, store, saved, load(selected));
+            return new Binding(this, active, looks, store, saved, active.prepare(selected));
         }
 
-        // The first record is active. One row remains byte-identical to the original store.
+        // The first record is active. Legacy catalogs retain the four-field format.
         private String record(Role target, Map<String, Choice> looks) {
-            StringBuilder result = new StringBuilder(target.wardrobe.record(looks.get(target.id()).look));
+            StringBuilder result = new StringBuilder(target.record(looks.get(target.id())));
             for (Role role : roles) {
                 Choice previous = looks.get(role.id());
                 if (role != target && previous != null) {
-                    result.append('\n').append(role.wardrobe.record(previous.look));
+                    result.append('\n').append(role.record(previous));
                 }
             }
             return result.toString();
@@ -228,7 +315,8 @@ final class ClassicWardrobe {
                 String expected, ClassicReadiness.Prepared prepared) {
             this.roster = roster;
             this.active = active;
-            this.catalog = active.wardrobe;
+            Voice selected = active.owners.get(looks.get(active.id()));
+            this.catalog = selected == null ? active.wardrobe : selected.catalog;
             this.looks = Collections.unmodifiableMap(looks);
             this.store = store;
             this.expected = expected;
@@ -239,11 +327,35 @@ final class ClassicWardrobe {
             if (catalog.choices.get(choice.look) != choice) {
                 throw new IOException("Classic choice no longer belongs to this catalog");
             }
-            ClassicReadiness.Prepared replacement = load(choice);
+            ClassicReadiness.Prepared replacement = active.prepare(choice);
             if (!voiceProfile().equals(replacement.voiceProfile())) {
                 throw new IOException("Classic wardrobe must retain the current voice profile");
             }
             return withSelection(active, choice, replacement);
+        }
+
+        List<Voice> voices(Row row) {
+            List<Voice> rows = new ArrayList<>();
+            for (Voice voice : active.packages) {
+                if (voice.matches(row, voiceProfile()) && voice.catalog.option(appearance()) != null) {
+                    rows.add(voice);
+                }
+            }
+            if (row == Row.LEVEL) rows.sort(Comparator.comparingInt(v -> v.profile.level));
+            return rows;
+        }
+
+        boolean canUseVoice(Voice target) {
+            return target != null && !target.profile.equals(voiceProfile())
+                    && active.packages.contains(target) && target.catalog.option(appearance()) != null
+                    && (target.matches(Row.LANGUAGE, voiceProfile()) || target.matches(Row.LEVEL, voiceProfile())
+                    || target.matches(Row.SALUTATION, voiceProfile()));
+        }
+
+        Binding switchVoice(Voice target) throws IOException {
+            if (!canUseVoice(target)) throw new IOException("Unavailable voice package");
+            Choice choice = target.catalog.option(appearance());
+            return withSelection(active, choice, active.prepare(choice));
         }
 
         boolean canSwitch(Role target) {
@@ -253,7 +365,7 @@ final class ClassicWardrobe {
         Binding switchRole(Role target) throws IOException {
             if (!canSwitch(target)) throw new IOException("Unavailable assistant");
             Choice choice = looks.getOrDefault(target.id(), target.wardrobe.defaultChoice);
-            return withSelection(target, choice, load(choice));
+            return withSelection(target, choice, target.prepare(choice));
         }
 
         private Binding withSelection(Role target, Choice choice, ClassicReadiness.Prepared replacement) {

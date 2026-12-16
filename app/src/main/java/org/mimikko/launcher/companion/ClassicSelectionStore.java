@@ -64,7 +64,7 @@ final class ClassicSelectionStore implements ClassicWardrobe.Store {
         try {
             for (String row : selection.split("\n", -1)) {
                 String[] parts = row.split(":", -1);
-                if (parts.length != 4 || !roles.add(parts[1])) {
+                if ((parts.length != 4 && parts.length != 5) || !roles.add(parts[1])) {
                     throw new IOException("Invalid Classic selection record");
                 }
                 for (String part : parts) ClassicAppearance.checkedId(part);

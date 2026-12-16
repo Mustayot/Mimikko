@@ -721,6 +721,152 @@ public final class ClassicWardrobeTest {
         }
     }
 
+    private static final class Voices {
+        final ClassicVoiceProfile base = new ClassicVoiceProfile("zh", 1, "默认称呼");
+        final ClassicVoiceProfile other = new ClassicVoiceProfile("ja", 1, "默认称呼");
+        final ClassicVoiceProfile named = new ClassicVoiceProfile("ja", 1, "Test");
+        final ClassicVoiceProfile upper = new ClassicVoiceProfile("ja", 2, "默认称呼");
+        final ClassicWardrobe.Voice zh = voice("one", "Chinese", "First", base);
+        final ClassicWardrobe.Voice ja = voice("two", "Japanese", "First", other);
+        final ClassicWardrobe.Voice level = voice("three", "Japanese", "Second", upper);
+        final ClassicWardrobe.Voice name = voice("four", "Japanese", "First", named);
+        final ClassicWardrobe.Role role = new ClassicWardrobe.Role("One", Arrays.asList(zh, level, ja, name));
+        final RosterProbe r = new RosterProbe();
+        final ClassicWardrobe.Roster roster = new ClassicWardrobe.Roster(Arrays.asList(role, r.guest));
+        boolean wrong;
+        int loads;
+
+        ClassicWardrobe.Voice voice(String id, String language, String label, ClassicVoiceProfile profile) {
+            List<ClassicWardrobe.Choice> choices = new ArrayList<>();
+            for (ClassicAppearance look : Arrays.asList(A, B)) {
+                choices.add(new ClassicWardrobe.Choice(look, "Coat", look.color, () -> {
+                    loads++;
+                    return prepared(look, wrong ? base : profile);
+                }));
+            }
+            return new ClassicWardrobe.Voice(id, language, label, profile, new ClassicWardrobe("r2", choices, A));
+        }
+
+        void open(ClassicWardrobe.Store store) {
+            r.state = new ClassicReadiness.State(r.p.worker::add, r.p.ui::add);
+            r.state.prepare(() -> roster.loadSelected(store), ignored -> {});
+            r.p.flush();
+        }
+
+        ClassicReadiness.Trial trial(ClassicWardrobe.Voice next) {
+            r.state.switchVoice(r.state.current(), next, r.trials::add, r.p.deadline, () -> r.p.aborts++);
+            r.p.flush();
+            return r.trials.get(r.trials.size() - 1);
+        }
+
+        ClassicWardrobe.Binding current() { return r.state.current().wardrobe(); }
+
+        void change(ClassicWardrobe.Voice next) {
+            check(r.state.commit(trial(next), () -> true) != null, "Rejected valid package");
+        }
+    }
+
+    @Test public void languageLevelAndNameAreIndependentAndColdRestoreEachAssistant() throws Exception {
+        Voices v = new Voices();
+        Path root = Files.createTempDirectory("voice-test");
+        Path file = root.resolve("record");
+        try {
+            ClassicSelectionStore store = new ClassicSelectionStore(file);
+            store.replace(null, "r2:servant:coat:rose");
+            v.open(store);
+            check(v.loads == 1 && v.current().appearance().equals(B), "Legacy row or eager package load");
+            check(v.current().voices(ClassicWardrobeEntry.Row.LANGUAGE).equals(Arrays.asList(v.zh, v.ja)),
+                    "Language escaped the current level");
+            check(v.trial(v.level) == null && v.trial(v.name) == null && v.trial(v.zh) == null
+                    && v.loads == 1, "Skipped an axis or reloaded current");
+            ClassicReadiness.Trial trial = v.trial(v.ja);
+            check(trial != null && v.r.state.commit(trial, () -> false) == null
+                    && store.read().equals("r2:servant:coat:rose"), "Before first frame");
+            check(v.r.state.commit(trial, () -> true) != null && v.current().appearance().equals(B)
+                    && v.current().voiceProfile().equals(v.other), "Lost the color or wrong voice");
+            check(v.current().voices(ClassicWardrobeEntry.Row.LEVEL).equals(Arrays.asList(v.ja, v.level)),
+                    "Level order is not numeric");
+            v.change(v.level);
+            check(v.trial(v.name) == null, "Nickname changed the level");
+            v.change(v.ja);
+            v.change(v.name);
+            check(v.current().voices(ClassicWardrobeEntry.Row.LEVEL).isEmpty()
+                    && v.current().voices(ClassicWardrobeEntry.Row.LANGUAGE).isEmpty()
+                    && v.current().voices(ClassicWardrobeEntry.Row.SALUTATION).equals(Arrays.asList(v.ja, v.name))
+                    && v.trial(v.zh) == null && v.trial(v.level) == null, "Named voice bypassed lock");
+            v.r.wear(v.name.catalog.option(A));
+            check(v.r.state.commit(v.r.switchTo(v.r.guest), () -> true) != null, "Guest not selected");
+            v.open(new ClassicSelectionStore(file));
+            check(v.current().active == v.r.guest, "Forgot guest");
+            check(v.r.state.commit(v.r.switchTo(v.role), () -> true) != null, "Cannot restore owner");
+            v.open(new ClassicSelectionStore(file));
+            check(v.current().voiceProfile().equals(v.named) && v.current().appearance().equals(A),
+                    "Lost per-role nickname or look");
+            v.change(v.ja);
+            v.change(v.zh);
+            check(v.current().voiceProfile().equals(v.base), "Default not restored");
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(root);
+        }
+    }
+
+    @Test public void failedOrForeignVoiceCannotReplaceTheExactLiveTrial() throws Exception {
+        Voices v = new Voices();
+        Store store = v.r.p.store;
+        v.open(store);
+        v.wrong = true;
+        check(v.trial(v.ja) == null && store.record == null, "Accepted substituted loader");
+        v.wrong = false;
+        ClassicReadiness.Trial live = v.trial(v.ja);
+        check(v.trial(new Voices().ja) == null && v.r.p.aborts == 0, "Foreign voice retired the live trial");
+        store.reject = true;
+        check(v.r.state.commit(live, () -> true) == null && store.record == null
+                && v.current().voiceProfile().equals(v.base), "Rejected write replaced the live package");
+        store.reject = false;
+        v.change(v.ja);
+        v.wrong = true;
+        try {
+            v.roster.loadSelected(store);
+            throw new AssertionError("Cold loader substituted another package");
+        } catch (IOException expected) {
+            check(v.current().voiceProfile().equals(v.other), "Live package changed");
+        }
+        store.record = "r2:servant:coat:amber:unknown";
+        try {
+            v.roster.loadSelected(store);
+            throw new AssertionError("Unknown voice fell back to default");
+        } catch (IOException expected) {
+            check(store.writes == 1, "Repaired a missing package without consent");
+        }
+    }
+
+    @Test public void packageRosterRejectsAmbiguityAndDoesNotSwitchTheLookToFillAGap() throws Exception {
+        Voices v = new Voices();
+        ClassicWardrobe limited = new ClassicWardrobe("r2", Collections.singletonList(
+                new ClassicWardrobe.Choice(A, "Coat", "Amber", () -> prepared(A, v.other))), A);
+        ClassicWardrobe.Voice partial = new ClassicWardrobe.Voice("two", "Japanese", "First", v.other, limited);
+        ClassicWardrobe.Role role = new ClassicWardrobe.Role("One", Arrays.asList(v.zh, partial));
+        Store store = new Store();
+        store.record = "r2:servant:coat:rose";
+        ClassicWardrobe.Binding binding = new ClassicWardrobe.Roster(Collections.singletonList(role))
+                .loadSelected(store);
+        check(binding.voices(ClassicWardrobeEntry.Row.LANGUAGE).equals(Collections.singletonList(v.zh))
+                && !binding.canUseVoice(partial), "Incomplete package reset the active color");
+        for (ClassicWardrobe.Voice invalid : Arrays.asList(
+                v.voice("one", "Japanese", "First", v.other),
+                v.voice("another", "Chinese", "First", v.base),
+                new ClassicWardrobe.Voice("bad", "Japanese", "First", v.other, v.r.other),
+                new ClassicWardrobe.Voice("bad", "Japanese", "First", v.other, v.zh.catalog))) {
+            try {
+                new ClassicWardrobe.Role("One", Arrays.asList(v.zh, invalid));
+                throw new AssertionError("Accepted ambiguous or foreign voice");
+            } catch (IllegalArgumentException expected) {
+                check(store.writes == 0, "Invalid package caused a write");
+            }
+        }
+    }
+
     @Test public void atomicStorePersistsOnlyTheExpectedRecordAndRejectsCorruption() throws Exception {
         Path root = Files.createTempDirectory("classic-selection-test");
         Path record = root.resolve("choice");
@@ -732,6 +878,7 @@ public final class ClassicWardrobeTest {
             check(!store.replace(null, b) && a.equals(store.read()), "Stale record overwritten");
             check(store.replace(a, b) && b.equals(new ClassicSelectionStore(record).read()), "Cold write lost");
             for (String malformed : Arrays.asList(a + "\n" + b, a + "\n", a + "\n../wrong:look",
+                    a + ":", a + ":x:y", a + ":../bad", a + ":one\n" + b + ":two",
                     a + "\n" + "other:guest:robe:" + new String(new char[97]).replace((char) 0, 'x'))) {
                 try {
                     store.replace(b, malformed);

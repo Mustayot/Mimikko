@@ -215,6 +215,7 @@ $SURFACE
         panel.owner.denied = false;
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         check(panel.back(), "Back failed to discard draft");
+        check(!panel.back(), "second Back must leave the selector for its launching screen");
         panel.drain();
         check(!panel.editing && panel.photo == null && !store.read().custom(), "late image rebound the abandoned draft");
 

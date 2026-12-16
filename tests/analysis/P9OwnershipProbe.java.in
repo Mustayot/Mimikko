@@ -114,7 +114,15 @@ $RESOURCES
     static class Launcher {
         boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
         final Workspace workspace = new Workspace();
-        int mine, settings, sign, roster, guest, wallpaper;
+        int mine, settings, sign, roster, guest, wallpaper, themes;
+        int refusal;
+        void startActivity(Intent intent) {
+            check(intent.owner == this && intent.target == DesktopTools.class
+                    && intent.theme, "must open only the private Settings theme pane");
+            if (refusal == 1) throw new ActivityNotFoundException();
+            if (refusal == 2) throw new SecurityException();
+            themes++;
+        }
         CharSequence getText(int label) { return String.valueOf(label); }
         String getString(int label) { return String.valueOf(label); }
         String getString(int label, String title) { return label + ":" + title; }
@@ -125,7 +133,22 @@ $RESOURCES
         boolean isOnCustomContent() { return onServices; }
         Workspace getWorkspace() { return workspace; }
     }
-    static class DesktopTools { static void open(Launcher host) { host.settings++; } }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class Intent {
+        final Launcher owner;
+        final Class<?> target;
+        boolean theme;
+        Intent(Launcher owner, Class<?> target) { this.owner = owner; this.target = target; }
+        Intent putExtra(String key, boolean value) {
+            check("settings_theme".equals(key) && value && !theme, "unexpected Settings extra");
+            theme = true;
+            return this;
+        }
+    }
+    static class DesktopTools {
+        static void open(Launcher host) { host.settings++; }
+$THEME_ROUTE
+    }
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
     static class WallpaperSlotsActivity { static void open(Launcher host) { host.wallpaper++; } }
     static class LocalMineActivity {
@@ -141,6 +164,8 @@ $RESOURCES
     }
     static final class SystemClock {
         static long uptimeMillis() { return 10; }
+        static long now;
+        static long elapsedRealtime() { return now; }
     }
     static final class GuestAvatarDisplay {
         static void observe(ImageView avatar, int fallback) { avatar.avatarFallback = fallback; }
@@ -177,6 +202,7 @@ $HEADING_METHODS
     static class Holder {
         final View itemView;
         int adapterPosition;
+$SKIN_CLOCK
         Holder(View view) { itemView = view; }
         int getAdapterPosition() { return adapterPosition; }
     }
@@ -333,7 +359,11 @@ $HOME
     private static void service() {
         for (boolean art : new boolean[]{false, true}) {
             Service service = new Service(art);
-            View panel = service.onCreateViewHolder(new ViewGroup(), Card.USER.type).itemView;
+            Holder user = service.onCreateViewHolder(new ViewGroup(), Card.USER.type);
+            service.card = Card.USER;
+            View panel = user.itemView;
+            View skin = panel.findViewById(R.id.service_skin);
+            SystemClock.now = 0;
             View login = panel.findViewById(R.id.service_login);
             View title = panel.findViewById(R.id.service_heading);
             headingOwnership(service, title);
@@ -344,11 +374,55 @@ $HOME
             check(service.launcher.mine == 1 && service.launcher.settings == 1
                     && service.launcher.sign == 1 && service.launcher.guest == 0,
                     "Mine, Settings and check-in must use their distinct entry points");
-            check(service.unavailable.equals(java.util.Arrays.asList(String.valueOf(R.id.service_store),
-                    String.valueOf(R.id.service_skin))), "store/skin must remain offline");
+            check(service.launcher.themes == 1 && service.unavailable.equals(
+                    java.util.Collections.singletonList(String.valueOf(R.id.service_store))),
+                    "skin must open local Settings, Store must remain offline");
+            SystemClock.now = 499;
+            skin.tap();
+            check(service.launcher.themes == 1, "double tap opened two selectors");
+            SystemClock.now = 500;
+            service.controls.focus = false;
+            skin.tap();
+            service.controls.focus = true;
+            service.launcher.onServices = false;
+            skin.tap();
+            service.launcher.onServices = true;
+            service.launcher.workspace.nextPage = 4;
+            skin.tap();
+            service.launcher.workspace.nextPage = 1;
+            service.launcher.workspaceLocked = true;
+            skin.tap();
+            service.launcher.workspaceLocked = false;
+            skin.shown = false;
+            skin.tap();
+            skin.shown = true;
+            skin.attached = false;
+            skin.tap();
+            skin.attached = true;
+            user.adapterPosition = RecyclerView.NO_POSITION;
+            skin.tap();
+            user.adapterPosition = 0;
+            service.card = Card.DAILY;
+            skin.tap();
+            service.card = Card.USER;
+            check(service.launcher.themes == 1, "inactive or rebound card opened a selector");
+            skin.tap();
+            check(service.launcher.themes == 2, "same P9 card was not usable on return at the boundary");
+            for (int failure : new int[]{1, 2}) {
+                SystemClock.now += 500;
+                service.launcher.refusal = failure;
+                skin.tap();
+                check(service.unavailable.get(failure).equals(String.valueOf(R.id.service_skin)),
+                        "missing or disabled skin route did not report refusal");
+            }
+            service.launcher.refusal = 0;
+            SystemClock.now += 500;
+            skin.tap();
+            check(service.launcher.themes == 3 && service.launcher.settings == 1,
+                    "failed skin return lost its owner or opened root Settings");
             service.launcher.checkIn = false;
             panel.findViewById(R.id.service_sign).tap();
-            check(service.unavailable.get(2).equals(String.valueOf(R.string.service_grid_sign)),
+            check(service.unavailable.get(3).equals(String.valueOf(R.string.service_grid_sign)),
                     "a rejected check-in must be honest");
             service.controls.attached = false;
             login.tap();
@@ -379,13 +453,13 @@ $HOME
             service.card = Card.BANGUMI;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
-            check(service.launcher.roster == 1 && service.unavailable.size() == 4,
+            check(service.launcher.roster == 1 && service.unavailable.size() == 5,
                     "recycled unavailable tile retained a live schedule callback");
             service.card = Card.WALLPAPER;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
             check(service.launcher.wallpaper == 1 && service.launcher.roster == 1
-                    && service.unavailable.size() == 4, "Wallpaper must enter only its private offline section");
+                    && service.unavailable.size() == 5, "Wallpaper must enter only its private offline section");
             tile.adapterPosition = RecyclerView.NO_POSITION;
             tile.itemView.tap();
             tile.adapterPosition = 0;
@@ -403,6 +477,10 @@ $HOME
             checkHeadingTap(title, false, "disposed service accepted stale heading callback");
             tile.itemView.tap();
             check(service.launcher.wallpaper == 1, "disposed P9 cannot open Wallpaper");
+            service.card = Card.USER;
+            SystemClock.now += 500;
+            skin.tap();
+            check(service.launcher.themes == 3, "disposed P9 opened skin selector");
             login.tap();
             panel.findViewById(R.id.service_mine).tap();
             check(service.list.adapter == null && service.launcher.guest == 2

@@ -105,9 +105,8 @@ final class SettingsThemePanel {
                 if (phase == Phase.UNAVAILABLE) labelButton(R.string.settings_theme_retry, this::load, true);
                 return;
             }
-            text(saved.custom() ? R.string.settings_theme_custom_active : R.string.settings_theme_default_active);
-            labelButton(R.string.settings_theme_default, this::selectDefault, phase == Phase.READY);
-            labelButton(R.string.settings_theme_custom, this::edit, phase == Phase.READY);
+            SettingsThemeChoices.bind(content, saved.custom(), phase == Phase.READY,
+                    this::selectDefault, this::edit);
             if (phase == Phase.APPLYING) text(R.string.settings_theme_saving);
             return;
         }
@@ -158,7 +157,7 @@ final class SettingsThemePanel {
     }
 
     private void edit() {
-        if (phase != Phase.READY || saved == null) return;
+        if (phase != Phase.READY || saved == null || !owns(action)) return;
         editing = true;
         color = saved.color;
         opacity = saved.custom() ? saved.opacity : 151;

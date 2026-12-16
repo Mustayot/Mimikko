@@ -76,6 +76,16 @@ public final class DesktopTools extends Activity {
         context.startActivity(intent);
     }
 
+    /** P9 Custom skin opens the selector directly. Back returns to this same Home task. */
+    public static boolean openSettingsTheme(Launcher home) {
+        try {
+            home.startActivity(new Intent(home, DesktopTools.class).putExtra(SETTINGS_THEME, true));
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
     /** The local destination of the original New shortcut /eys_shield/settings. */
     public static void openEyeComfort(Context context) {
         context.startActivity(new Intent(context, DesktopTools.class).putExtra(HOME_TINT, true));

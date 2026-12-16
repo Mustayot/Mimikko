@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only the isolated Classic profile supplies the two original M203 preview images. -->
+    <array name="settings_theme_previews" />
+</resources>

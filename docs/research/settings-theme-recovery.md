@@ -5,6 +5,11 @@ companion wardrobe, Home-only eye tint or Android system wallpaper.
 
 ## Source
 
+- [P9 user card](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L154-L158)
+  binds Custom skin to `aD`, not the shop or wardrobe. The [L3 route](../../archived/decoded/smali/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.smali#L238)
+  spells the destination `/user/skin/seleted`. Its [click window](../../archived/decoded/smali/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.smali#L1045-L1048)
+  accepts the first tap per 500 ms.
+
 - [SelectedSkinActivity](../../reference/source/com/mimikko/user/function/skin/SelectedSkinActivity.java)
   and [layout bh](../../archived/decoded/res/layout/bh.xml) show separate
   Default and Custom choices. `aca` loads the active mode, `bh/aCc` selects
@@ -21,8 +26,21 @@ companion wardrobe, Home-only eye tint or Android system wallpaper.
 
 ## Local journey
 
-**Desktop tools → Settings theme.** The same private settings stack separates
-the active Default/Custom description from the Custom draft. With no saved
+**Services → Custom skin** opens M203 directly. **Desktop tools → Settings
+theme** still opens the same private selector. The current user card must
+belong to a focused, settled Services page. A missing or denied destination
+leaves the user there; no external fallback or automatic retry. M203 Back
+returns to the caller without replacing the Home task.
+
+[SelectedSkinActivity.fA](../../archived/decoded/smali_classes2/com/mimikko/user/function/skin/SelectedSkinActivity.smali#L412-L428)
+projects the active mode into complementary checks. Each whole column is a
+single accessible action; only a successful save changes the checks. The
+isolated Classic profile displays the two static examples from bh.xml
+(default a0z then custom a0y, each 138 × 247 dp at full size), not a user's
+photo. Ordinary builds have labels and checks without the original images.
+The local reset retains explicit confirmation instead of immediately
+discarding the user's saved photo. The Custom choice enters M202.
+With no saved
 custom image, entering Custom opens Android's local image picker. A saved
 image reopens without a grant. Adjust the source palette, opacity range and
 quantized blur in the preview. Apply requires an actual chosen color and image.
@@ -47,10 +65,21 @@ Android window capture. A
 center crop and software box blur are provisional, and shell labels have a
 fixed contrast overlay. Default leaves the previous shell paints unchanged.
 No global wallpaper, broader gallery/storage permission, remote account write,
-new provider, P9 route, wardrobe or snapshot category. Local images are not
+new provider, wardrobe or snapshot category. Local images are not
 included in the existing settings backup.
 
 ## Evidence and remaining gaps
+
+[verified, host only] The [P9 ownership probe](../../tests/ci/test_my_assistant_entry.py)
+checks direct private routing, stale cards, focus, pager transitions, the
+499/500 ms boundary, both handler failures and re-entry. Selector controls
+cover both saved modes, disabled and retired cards, and both resource profiles.
+A scoped API 35 compile used the actual P9 adapter, selector, theme panel,
+extracted Settings entry and unrelated stand-ins. An isolated Groovy extraction
+and AAPT2 link resolved zero ordinary and two Classic examples. This is not
+an APK or device check. Compare the Home → Services → Custom skin → editor →
+selector → Services stack, TalkBack, scaling, art and cold return on Android
+and the paired official build. M46 launcher replay does not cover these.
 
 [verified, host] The [composed Settings probe](../../tests/ci/test_settings_theme.py)
 runs the candidate picker, Apply, owner checks and shell behavior against

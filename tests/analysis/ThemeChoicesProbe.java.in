@@ -1,0 +1,153 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class ThemeChoicesProbe {
+    static int checks;
+
+    static void check(boolean ok) {
+        checks++;
+        if (!ok) throw new AssertionError("choice control " + checks);
+    }
+
+    static class android { static class R { static class drawable { static int list_selector_background = 1; } } }
+    static class R {
+        static class string { static int settings_theme_default = 11, settings_theme_custom = 12; }
+        static class array { static int settings_theme_previews = 3; }
+    }
+    static class TypedArray {
+        int length;
+        boolean released;
+        int length() { return length; }
+        int getResourceId(int index, int fallback) {
+            check(index < length && !released);
+            return index + 70;
+        }
+        void recycle() { released = true; }
+    }
+    static class Context {
+        float density = 3;
+        TypedArray array = new TypedArray();
+        Context getResources() { return this; }
+        Context getDisplayMetrics() { return this; }
+        int getText(int label) { return label; }
+        TypedArray obtainTypedArray(int id) { check(id == 3); return array; }
+    }
+    static class AccessibilityNodeInfo {
+        boolean checkable, checked;
+        void setClassName(String name) { check(name.equals(RadioButton.class.getName())); }
+        void setCheckable(boolean value) { checkable = value; }
+        void setChecked(boolean value) { checked = value; }
+    }
+    static class RadioButton {}
+    static class Gravity { static int CENTER_HORIZONTAL = 1; }
+    static class View {
+        static int IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
+        static class AccessibilityDelegate {
+            public void onInitializeAccessibilityNodeInfo(View view, AccessibilityNodeInfo info) {}
+        }
+        boolean attached = true, focus = true, shown = true, enabled, focusable;
+        Context context;
+        View parent;
+        int description;
+        Consumer<View> tap;
+        AccessibilityDelegate delegate;
+        View(Context context) { this.context = context; }
+        Context getContext() { return context; }
+        View getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focus; }
+        void setBackgroundResource(int id) { check(id == 1); }
+        void setMinimumHeight(int value) { check(value >= 144); }
+        void setImportantForAccessibility(int mode) { check(mode == 2); }
+        void setEnabled(boolean value) { enabled = value; }
+        void setFocusable(boolean value) { focusable = value; }
+        void setContentDescription(int value) { description = value; }
+        void setPadding(int l, int t, int r, int b) {}
+        void setOnClickListener(Consumer<View> click) { tap = click; }
+        void setAccessibilityDelegate(AccessibilityDelegate value) { delegate = value; }
+        void click() { tap.accept(this); }
+    }
+    static class LinearLayout extends View {
+        static int HORIZONTAL = 0, VERTICAL = 1;
+        static class LayoutParams {
+            int topMargin;
+            LayoutParams(int width, int height) {}
+            LayoutParams(int width, int height, int weight) { check(width == 0 && weight == 1); }
+        }
+        final List<View> children = new ArrayList<>();
+        int direction;
+        LinearLayout(Context c) { super(c); }
+        void addView(View v, LayoutParams params) { v.parent = this; children.add(v); }
+        void setGravity(int value) { check(value == 1); }
+        void setOrientation(int value) { direction = value; }
+    }
+    static class CheckBox extends View {
+        boolean checked;
+        int label;
+        CheckBox(Context c) { super(c); }
+        void setText(int value) { label = value; }
+        void setTextSize(int size) { check(size == 14); }
+        void setChecked(boolean value) { checked = value; }
+        void setClickable(boolean value) { check(!value); }
+        void setSaveEnabled(boolean value) { check(!value); }
+    }
+    static class ImageView extends View {
+        int image;
+        ImageView(Context c) { super(c); }
+        void setImageResource(int id) { image = id; }
+        void setAdjustViewBounds(boolean value) { check(value); }
+        void setMaxWidth(int w) { check(w == 414); }
+        void setMaxHeight(int h) { check(h == 741); }
+    }
+
+$CHOICES
+
+    static void exercise(int art, int selected, boolean enabled) {
+        Context context = new Context();
+        context.array.length = art;
+        int[] actions = new int[2];
+        LinearLayout content = new LinearLayout(context);
+        SettingsThemeChoices.bind(content, selected == 1, enabled, () -> actions[0]++, () -> actions[1]++);
+        LinearLayout row = (LinearLayout) content.children.get(0);
+        check(context.array.released && row.direction == 0 && row.children.size() == 2);
+        for (int i = 0; i < 2; i++) {
+            LinearLayout card = (LinearLayout) row.children.get(i);
+            check(card.direction == 1 && card.enabled == enabled && card.focusable);
+            check(card.children.size() == (art == 2 ? 2 : 1));
+            if (art == 2) check(((ImageView) card.children.get(0)).image == 70 + i);
+            CheckBox mark = (CheckBox) card.children.get(card.children.size() - 1);
+            check(mark.checked == (i == selected) && !mark.focusable && mark.enabled == enabled);
+            check(mark.label == 11 + i && card.description == mark.label);
+            AccessibilityNodeInfo info = new AccessibilityNodeInfo();
+            card.delegate.onInitializeAccessibilityNodeInfo(card, info);
+            check(info.checkable && info.checked == mark.checked);
+            card.focus = false;
+            card.click();
+            card.focus = true;
+            card.attached = false;
+            card.click();
+            card.attached = true;
+            card.shown = false;
+            card.click();
+            card.shown = true;
+            check(actions[i] == 0);
+            card.click();
+            check(actions[i] == (enabled ? 1 : 0) && mark.checked == (i == selected));
+        }
+        row.parent = null;
+        for (View card : row.children) card.click();
+        for (int count : actions) check(count == (enabled ? 1 : 0));
+    }
+
+    public static void main(String[] args) {
+        for (int count : new int[]{0, 1, 2}) {
+            for (int selected : new int[]{0, 1}) {
+                exercise(count, selected, true);
+                exercise(count, selected, false);
+            }
+        }
+        System.out.println("Theme selector: " + checks + " checks");
+    }
+}

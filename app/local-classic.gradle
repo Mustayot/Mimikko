@@ -124,6 +124,16 @@ marks.each { name, digest ->
 new File(values, 'notebook_art.xml').setText(
         catalog.append('</array></resources>').toString(), 'UTF-8')
 
+// M203 bh.xml shows the default card first. Both images are static examples, not user photos.
+new File(png, 'settings_preview_default.png').bytes = read('res/drawable-xxhdpi/a0z.png',
+        '12377c33c6615ce78002ac874730a5171e6b840906da17fb3265f621ca71b5de')
+new File(png, 'settings_preview_custom.png').bytes = read('res/drawable-xxhdpi/a0y.png',
+        '346dfa1ac0daace738930e3b135e8a0cee492013710d3668b2aa8841aa850294')
+new File(values, 'settings_previews.xml').setText(
+        '<resources><array name="settings_theme_previews">' +
+        '<item>@drawable/settings_preview_default</item><item>@drawable/settings_preview_custom</item>' +
+        '</array></resources>', 'UTF-8')
+
 // Notebook root, nested folders and title search use the same gh/gi adapter.
 // The final file icon is the existing default stationery thumbnail, not the selected paper.
 def listArt = [

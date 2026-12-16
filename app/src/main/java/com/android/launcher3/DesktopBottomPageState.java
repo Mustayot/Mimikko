@@ -22,10 +22,6 @@ final class DesktopBottomPageState {
         Action(int sourceId) {
             this.sourceId = sourceId;
         }
-
-        boolean supported() {
-            return this != HELP;
-        }
     }
 
     private enum Phase { OPEN, EXITING, CLOSED }
@@ -52,7 +48,7 @@ final class DesktopBottomPageState {
 
     boolean exit(Action action, int page) {
         if (!isOpen()) return false;
-        if (action != null && (!action.supported() || page < 0 || page >= pages.size()
+        if (action != null && (page < 0 || page >= pages.size()
                 || !pages.get(page).contains(action))) return false;
         phase = Phase.EXITING;
         selected = action;

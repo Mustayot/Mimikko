@@ -185,7 +185,34 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 | 3 / 4 | `公告签到` (announcements and check-in) → `/checkin/sign` | #16 missing from workspace dialog |
 | 4 / 11 | `隐藏应用` (hide apps) → `/apphider/password` | #12 visibility control; password route unverified |
 | 5 / 8 | `系统设置` (system settings) → Android settings | #14 app management is a different target |
-| 6 / 0 | `帮助` (help) → `/launcher_settings/help/main` | #17 missing from workspace dialog |
+| 6 / 0 | `帮助` (help) → `/launcher_settings/help/main` | [Offline Help and Feedback](#p6-help-and-feedback) |
+
+### P6 Help and Feedback
+
+[Verified, L3 static] Both the [Overview help button](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java)
+and [bottom presenter action 0](../../archived/decoded/smali_classes3/def/ayu.smali)
+route to M154. The original [Help activity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_settings/ui/activity/HelpActivity.java)
+binds Feedback separately from the network-backed category, question and
+header requests. The original [manifest](../../archived/decoded/AndroidManifest.xml)
+uses label o5. The action label a80 maps to text_feedback. Its destination
+is /user/feedback, not the default Home guide.
+
+[PROVISIONAL #12/#17/#33] From the Classic Overview header or the sixth
+Bottom panel tile, open Help. With no original service, [the private
+screen](../../app/src/main/java/com/android/launcher3/LauncherHelpActivity.java)
+explains the unavailable articles instead of inventing content or retrying
+a request. Feedback opens the existing [local draft](local-feedback-draft.md)
+directly; it does not impersonate the original history, submit or log in.
+Back or Keep in the editor returns to Help. Back there finishes Help. The
+other Discovery guides and M157 fallback are separate. No original list,
+hero, refresh, web details, portrait lock or exact skin is claimed.
+
+[Host only] DesktopBottomPageStateTest and test_launcher_help.py exercise
+one-shot selection, retirement, label identity, both Help handlers,
+focus loss, replacement, unavailable destinations, recreation and Back
+with synthetic owners. On a disposable Android target compare both entries,
+swipe cancellation, drag interruption, large text, task reentry, draft
+retention and the two Back steps. Installed and paired 2.7.6: NOT_RUN.
 
 ### P6 trigger and M167 version
 

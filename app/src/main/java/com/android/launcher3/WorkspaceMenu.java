@@ -358,6 +358,7 @@ public final class WorkspaceMenu {
             case SYSTEM_SETTINGS:
                 return openSystemSettings();
             case HELP:
+                return LauncherHelpActivity.open(home);
             default:
                 return false;
         }

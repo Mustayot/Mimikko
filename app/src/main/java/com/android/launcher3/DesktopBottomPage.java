@@ -169,7 +169,7 @@ final class DesktopBottomPage extends Dialog {
         for (int i = 0; i < tiles.size(); i++) {
             View tile = tiles.get(i);
             tile.animate().cancel();
-            float targetAlpha = entering ? (tile.isEnabled() ? 1f : 0.55f) : 0f;
+            float targetAlpha = entering ? 1f : 0f;
             if (entering) {
                 tile.setTranslationY(offset);
                 tile.setAlpha(0);
@@ -243,15 +243,8 @@ final class DesktopBottomPage extends Dialog {
             Drawable icon = context.getDrawable(icon(action));
             if (icon != null) tile.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
         }
-        if (action.supported()) {
-            tile.setFocusable(true);
-            tile.setOnClickListener(view -> exit(action));
-        } else {
-            // L3 Help fetches its categories, questions and hero from the vendor.
-            tile.setEnabled(false);
-            tile.setAlpha(0.55f);
-            tile.setContentDescription(context.getText(R.string.desktop_bottom_help_unavailable));
-        }
+        tile.setFocusable(true);
+        tile.setOnClickListener(view -> exit(action));
         return tile;
     }
 

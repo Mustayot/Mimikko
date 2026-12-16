@@ -6,6 +6,9 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Keep [Classic breathing and sway](experiments/classic-runtime/action-input.md#frame-timing)
+  on the original clock across model reloads and deduct rendering time
+  from each frame wait. Host checks only; no device frame rate claim.
 - Keep active [character motion blends](experiments/classic-runtime/action-input.md#surface-recreation)
   across an in-place resize in the opt-in Classic runtime. No new content
   or default binding. Android and paired playback remain unverified.

@@ -7,7 +7,8 @@ import java.util.function.Consumer;
 final class ClassicRenderLoop {
     interface Queue {
         void post(Runnable work);
-        void nextFrame(Runnable work);
+        long nowMillis();
+        void nextFrame(Runnable work, long delayMillis);
     }
 
     interface Scene {
@@ -106,6 +107,7 @@ final class ClassicRenderLoop {
         @Override public void run() {
             if (this != current || failed) return;
             try {
+                long started = gl.nowMillis();
                 if (owner != this) {
                     owner = this;
                     scene.open();
@@ -125,7 +127,12 @@ final class ClassicRenderLoop {
                         target.present(frame, liveWindow);
                     }
                 });
-                if (!sealed) gl.nextFrame(this);
+                // L3 Live2dRenderer waits only the remainder of a 16 ms frame. Even
+                // an overrun posts one queued frame, never a synchronous catch-up loop.
+                if (!sealed && live()) {
+                    long spent = gl.nowMillis() - started;
+                    gl.nextFrame(this, Math.max(0L, 16L - spent));
+                }
             } catch (RuntimeException | LinkageError failure) {
                 fail();
             }

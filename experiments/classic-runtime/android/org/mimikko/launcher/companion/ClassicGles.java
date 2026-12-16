@@ -47,7 +47,7 @@ final class ClassicGles implements ClassicSurface.Model {
     private btw model;
     private ClassicPack pack;
     private ClassicVisualPack visual;
-    private long opened;
+    private long physicsStarted;
     private long atlasPixels;
     private boolean clearProbeAtlases;
     private float roll;
@@ -155,10 +155,10 @@ final class ClassicGles implements ClassicSurface.Model {
                 }
                 if (!matched) throw new IllegalArgumentException("Original tap does not resolve to the model");
             }
+            physicsStarted = bvl.aMt();
             JSONArray physics = metadata(variant.physics).getJSONArray("physics_hair");
             if (physics.length() > 128) throw new IllegalArgumentException("Unsupported physics count");
             for (int i = 0; i < physics.length(); i++) addHair(physics.getJSONObject(i));
-            opened = SystemClock.elapsedRealtime();
             model.aLf();
         } catch (IOException | JSONException invalid) {
             throw new IllegalArgumentException("Incomplete classic variant", invalid);
@@ -318,22 +318,24 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     @Override public ClassicFrame draw(int width, int height) {
-        long now = SystemClock.elapsedRealtime();
-        bvl.di(now);
+        // L3 Live2dModel never sets the inherited pose epoch. Keep its free-running
+        // clock separate from both per-load hair physics and the elapsed media override.
+        long poseMillis = bvl.aMt();
+        bvl.di(SystemClock.elapsedRealtime());
         try {
             model.aLe();
             body.b(model);
             lip.b(model);
             model.aLf();
-            gaze.update(now);
+            gaze.update(poseMillis);
             float lookX = gaze.x(), lookY = gaze.y();
             model.d("PARAM_ANGLE_X", 30 * lookX, 1);
             model.d("PARAM_ANGLE_Y", 30 * lookY, 1);
-            model.d("PARAM_ANGLE_Z", -30 * lookX * lookY, 1);
+            model.d("PARAM_ANGLE_Z", lookX * lookY * -30, 1);
             model.d("PARAM_BODY_ANGLE_X", 10 * lookX, 1);
             model.d("PARAM_EYE_BALL_X", lookX, 1);
             model.d("PARAM_EYE_BALL_Y", lookY, 1);
-            double phase = (now - opened) * (2 * Math.PI / 1000);
+            double phase = poseMillis / 1000.0 * 2 * Math.PI;
             model.d("PARAM_ANGLE_X", (float) (15 * Math.sin(phase / 6.5345)), .5f);
             model.d("PARAM_ANGLE_Y", (float) (8 * Math.sin(phase / 3.5345)), .5f);
             model.d("PARAM_ANGLE_Z", (float) (10 * Math.sin(phase / 5.5345)), .5f);
@@ -341,7 +343,7 @@ final class ClassicGles implements ClassicSurface.Model {
             model.c("PARAM_BREATH", (float) (.5 + .5 * Math.sin(phase / 3.2345)), 1);
             // L3 adds gravity to the existing motion, gaze and idle pose before hair physics.
             if (roll != 0f) model.d("PARAM_ANGLE_Z", roll, .5f);
-            for (PhysicsHair strand : hair) strand.a(model, now - opened);
+            for (PhysicsHair strand : hair) strand.a(model, poseMillis - physicsStarted);
             model.update();
             if (Live2D.getError() != 0) throw new IllegalStateException("Model update failed");
         } finally {

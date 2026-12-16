@@ -95,6 +95,32 @@ compare a resize partway through a tap interrupted by shake, another after
 the shorter fade ends, then a full Home pause and re-entry. Actual EGL,
 original media and paired 2.7.6 remain NOT_RUN.
 
+## Frame timing
+
+PROVISIONAL #11. The L3 [renderer](../../reference/source/com/mimikko/live2d/view/b.java)
+deducts draw time from a 16 ms wait. The Classic GL worker now queues
+only the remainder, including the candidate’s swap in that cost. A slow
+frame queues one successor, not a catch-up burst. The first draw and
+accepted trial still start immediately. No work is scheduled by a sealed
+trial until acceptance.
+
+The [original model](../../reference/source/def/Live2dModel.java) reads
+the [base model’s](../../reference/source/com/mimikko/live2d/framework/c.java)
+zero-initialized epoch. Sway and breathing follow the [runtime clock](../../reference/source/def/bvl.java),
+not time since the last texture load. Only [hair physics](../../reference/source/com/mimikko/live2d/framework/j.java)
+starts a fresh local timeline. Sample the awake clock once per pose,
+including gaze, while retaining elapsed realtime for the audio and motion
+queues. This does not restore a retired strand’s velocity or old gaze.
+
+Run `python3 -B experiments/classic-runtime/scene_clock_host.py` and
+`ClassicRenderLoopTest`. With synthetic input and a parameter double,
+the original update and candidate frame slices matched on 2,880 samples
+across 12 loads using staged PhysicsHair. At frame costs of 5, 15, 16,
+60 and 0 ms, requested delays were 11, 1, 0, 0 and 16 ms. These are
+host decisions, not measured frame rates. Compare a visible idle pose,
+a resize, a full return and an outfit swap under load on Android.
+Device pacing, original media and paired 2.7.6 remain NOT_RUN.
+
 ## Returning to Home
 
 PROVISIONAL #11. The [L3 resume service](../../reference/source/com/mimikko/servant/utils/ResumeUtils.java)

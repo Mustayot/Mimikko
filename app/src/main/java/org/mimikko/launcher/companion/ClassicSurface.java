@@ -45,7 +45,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         static final Handler UI = new Handler(Looper.getMainLooper());
         static final ClassicRenderLoop LOOP = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
             @Override public void post(Runnable work) { WORK.post(work); }
-            @Override public void nextFrame(Runnable work) { WORK.postDelayed(work, 16); }
+            @Override public long nowMillis() { return System.nanoTime() / 1_000_000L; }
+            @Override public void nextFrame(Runnable work, long delayMillis) {
+                WORK.postDelayed(work, delayMillis);
+            }
         }, UI::post);
 
         private static Handler worker() {

@@ -17,9 +17,15 @@ public final class ClassicRenderLoopTest {
     private final ArrayDeque<Runnable> ui = new ArrayDeque<>();
     private final ArrayDeque<Runnable> frames = new ArrayDeque<>();
     private final List<String> trace = new ArrayList<>();
+    private final List<Long> delays = new ArrayList<>();
+    private long now;
     private final ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
         @Override public void post(Runnable work) { gl.add(work); }
-        @Override public void nextFrame(Runnable work) { frames.add(work); }
+        @Override public long nowMillis() { return now; }
+        @Override public void nextFrame(Runnable work, long delay) {
+            delays.add(delay);
+            frames.add(work);
+        }
     }, ui::add);
     private final ClassicPerformer.Presentation first = new ClassicPerformer.Presentation((source, visible) -> {});
     private final ClassicPerformer.Presentation second = new ClassicPerformer.Presentation((source, visible) -> {});
@@ -55,6 +61,30 @@ public final class ClassicRenderLoopTest {
 
     private static void drain(ArrayDeque<Runnable> tasks) {
         while (!tasks.isEmpty()) tasks.remove().run();
+    }
+
+    @Test public void elapsedDrawingConsumesFrameBudgetWithoutDebtOrReplay() {
+        now = 2_147_483_646L;
+        int[] costs = {5, 15, 16, 60, 0};
+        start(first, new Scene("home") {
+            int frame;
+
+            @Override public ClassicFrame draw() {
+                now += costs[frame++];
+                return super.draw();
+            }
+        });
+        drain(gl);
+        for (int i = 1; i < costs.length; i++) {
+            assertEquals(1, frames.size());
+            now += delays.get(i - 1) + 5; // Late handler wake-up is not a catch-up request.
+            frames.remove().run();
+        }
+        assertEquals(Arrays.asList(11L, 1L, 0L, 0L, 16L), delays);
+        loop.stop(first);
+        drain(frames);
+        drain(gl);
+        assertEquals(5, delays.size());
     }
 
     @Test public void inboundHomeOwnsOnlyContextAndRejectsRetiredCommands() {

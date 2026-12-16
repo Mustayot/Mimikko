@@ -19,6 +19,7 @@ final class ClassicExport {
         final String outfit;
         final String color;
         private final Integer swatchArgb;
+        private final int coverRes;
         private final Map<String, ClassicVerifiedFiles.Pin> pins;
         private final float[] placement;
         private final ClassicGaze.View view;
@@ -35,6 +36,14 @@ final class ClassicExport {
         Variant(ClassicAppearance look, String outfit, String color, Integer swatchArgb,
                 Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view,
                 ClassicPlaybackProof proof, Backend backend) {
+            this(look, outfit, color, swatchArgb, 0, pins, placement, view, proof, backend);
+        }
+
+        // Optional reviewed local drawable for this outfit, never an inferred URL or atlas.
+        Variant(ClassicAppearance look, String outfit, String color, Integer swatchArgb, int coverRes,
+                Map<String, ClassicVerifiedFiles.Pin> pins, float[] placement, ClassicGaze.View view,
+                ClassicPlaybackProof proof, Backend backend) {
+            this.coverRes = coverRes;
             this.look = Objects.requireNonNull(look);
             this.outfit = outfit;
             this.color = color;
@@ -73,7 +82,7 @@ final class ClassicExport {
         for (Variant variant : variants) {
             variant.proof.verify(release, variant.look, profile, variant.pins, variant.placement, variant.view);
             choices.add(new ClassicWardrobe.Choice(variant.look, variant.outfit, variant.color,
-                    variant.swatchArgb, () -> {
+                    variant.swatchArgb, variant.coverRes, () -> {
                 ClassicVerifiedFiles files = ClassicVerifiedFiles.read(appFiles, release, variant.pins);
                 ClassicPack pack = new ClassicPack(files, variant.look.skin, variant.look.color,
                         profile.language, profile.level, profile.salutation, new Random());

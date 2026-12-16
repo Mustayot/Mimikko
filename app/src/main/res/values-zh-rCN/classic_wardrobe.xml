@@ -5,6 +5,7 @@
     <string name="classic_wardrobe_color">服装颜色</string>
     <string name="classic_wardrobe_outfit_row">服装：%1$s</string>
     <string name="classic_wardrobe_color_row">服装颜色：%1$s</string>
+    <string name="classic_wardrobe_save">保存</string>
     <string name="classic_wardrobe_apply">应用</string>
     <string name="classic_wardrobe_applied">已更换助手外观</string>
     <string name="classic_wardrobe_failed">无法应用此外观，已保留之前的选择。</string>

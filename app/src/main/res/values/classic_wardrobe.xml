@@ -5,6 +5,7 @@
     <string name="classic_wardrobe_color">Outfit color</string>
     <string name="classic_wardrobe_outfit_row">Outfit: %1$s</string>
     <string name="classic_wardrobe_color_row">Outfit color: %1$s</string>
+    <string name="classic_wardrobe_save">Save</string>
     <string name="classic_wardrobe_apply">Apply</string>
     <string name="classic_wardrobe_applied">Companion appearance changed</string>
     <string name="classic_wardrobe_failed">Could not apply this appearance. Your previous choice was kept.</string>

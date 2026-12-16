@@ -24,6 +24,7 @@ final class ClassicWardrobe {
         final String outfit;
         final String color;
         final Integer swatchArgb;
+        final int coverRes;
         private final ClassicReadiness.Loader loader;
 
         Choice(ClassicAppearance look, String outfit, String color, ClassicReadiness.Loader loader) {
@@ -32,6 +33,12 @@ final class ClassicWardrobe {
 
         Choice(ClassicAppearance look, String outfit, String color, Integer swatchArgb,
                 ClassicReadiness.Loader loader) {
+            this(look, outfit, color, swatchArgb, 0, loader);
+        }
+
+        Choice(ClassicAppearance look, String outfit, String color, Integer swatchArgb,
+                int coverRes, ClassicReadiness.Loader loader) {
+            this.coverRes = coverRes;
             this.look = Objects.requireNonNull(look);
             this.outfit = label(outfit);
             this.color = label(color);
@@ -67,8 +74,9 @@ final class ClassicWardrobe {
             records.put(record(choice.look), choice);
             List<Choice> colors = grouped.computeIfAbsent(
                     choice.look.servant + ":" + choice.look.skin, ignored -> new ArrayList<>());
-            if (!colors.isEmpty() && !colors.get(0).outfit.equals(choice.outfit)) {
-                throw new IllegalArgumentException("Conflicting outfit labels");
+            if (!colors.isEmpty() && (!colors.get(0).outfit.equals(choice.outfit)
+                    || colors.get(0).coverRes != choice.coverRes)) {
+                throw new IllegalArgumentException("Conflicting outfit presentation");
             }
             colors.add(choice);
         }
@@ -90,6 +98,40 @@ final class ClassicWardrobe {
             }
         }
         return Collections.emptyList();
+    }
+
+    /** One dialog, one exact binding. A check is transient, not a color change or a trial. */
+    static final class OutfitPick {
+        private final Binding opened;
+        private final int original;
+        private int checked;
+        private boolean closed;
+
+        OutfitPick(Binding opened) {
+            this.opened = opened;
+            ClassicWardrobe catalog = opened.catalog;
+            original = catalog.outfits.indexOf(catalog.colors(opened.appearance()));
+            if (original < 0) throw new IllegalArgumentException("Unknown current outfit");
+            checked = original;
+        }
+
+        int checked() { return checked; }
+        int size() { return opened.catalog.outfits.size(); }
+
+        // The source-ordered first color represents the outfit. Never sort by label or ID.
+        Choice card(int index) { return opened.catalog.outfits.get(index).get(0); }
+
+        void checkRow(int index) {
+            if (!closed && index >= 0 && index < size()) checked = index;
+        }
+
+        void cancel() { closed = true; }
+
+        Choice save(Binding current) {
+            if (closed) return null;
+            closed = true;
+            return current == opened && checked != original ? card(checked) : null;
+        }
     }
 
     private String record(ClassicAppearance look) { return revision + ":" + look.key(); }

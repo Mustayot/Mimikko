@@ -126,6 +126,79 @@ public final class ClassicWardrobeTest {
         }
     }
 
+    @Test public void outfitChecksStayLocalUntilSaveAndDoNotResetAnotherColorOfTheSameSkin() throws Exception {
+        Probe p = new Probe();
+        ClassicReadiness.Snapshot rose = p.state.commit(p.trial(p.b), () -> true);
+        ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(rose.wardrobe());
+        check(pick.checked() == 1 && pick.card(1) == p.a, "Checked color instead of outfit");
+        pick.checkRow(0);
+        check(pick.checked() == 0 && p.worker.isEmpty() && p.store.writes == 1, "Tap started a trial");
+        pick.checkRow(1);
+        check(pick.save(rose.wardrobe()) == null && p.store.writes == 1
+                        && p.state.current() == rose && B.equals(rose.prepared.appearance()),
+                "Saving the original outfit reset its non-first color");
+        pick.checkRow(0);
+        check(pick.save(rose.wardrobe()) == null, "Dismissed picker reopened");
+    }
+
+    @Test public void changedOutfitSavesFirstSourceColorOnlyThroughTheExistingHomeTrial() throws Exception {
+        Probe p = new Probe();
+        ClassicReadiness.Snapshot robe = p.state.commit(p.trial(p.c), () -> true);
+        ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(robe.wardrobe());
+        pick.checkRow(1);
+        pick.checkRow(-1);
+        pick.checkRow(pick.size());
+        check(pick.checked() == 1 && p.worker.isEmpty(), "Invalid index displaced selection");
+        ClassicWardrobe.Choice change = pick.save(robe.wardrobe());
+        check(change == p.a && pick.save(robe.wardrobe()) == null, "Expected original first row once");
+        ClassicReadiness.Trial trial = p.trial(change);
+        check(robe == p.state.current() && p.store.writes == 1, "Staging persisted prematurely");
+        check(p.state.commit(trial, () -> false) == null && p.store.writes == 1
+                        && C.equals(p.catalog.loadSelected(p.store).appearance()),
+                "Failed first frame did not preserve the previous outfit");
+        ClassicWardrobe.OutfitPick retry = new ClassicWardrobe.OutfitPick(robe.wardrobe());
+        retry.checkRow(1);
+        ClassicReadiness.Trial again = p.trial(retry.save(robe.wardrobe()));
+        check(p.state.commit(again, () -> true) != null && p.store.writes == 2
+                        && A.equals(p.catalog.loadSelected(p.store).appearance()),
+                "New outfit did not survive cold load");
+    }
+
+    @Test public void cancelledOrReplacedPickerCannotReuseEqualIdsOrLabelsFromAnotherOwner() throws Exception {
+        Probe p = new Probe();
+        ClassicWardrobe.Binding current = p.initial.wardrobe();
+        ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(current);
+        pick.checkRow(0);
+        ClassicWardrobe.Binding reloaded = (ClassicWardrobe.Binding) p.catalog.loadSelected(p.store);
+        check(pick.save(reloaded) == null && pick.save(current) == null, "Reused an old owner");
+        ClassicWardrobe.OutfitPick cancel = new ClassicWardrobe.OutfitPick(current);
+        cancel.checkRow(0);
+        cancel.cancel();
+        check(cancel.save(current) == null && p.store.writes == 0 && p.worker.isEmpty(),
+                "Cancelled outfit touched the selection");
+    }
+
+    @Test public void interleavedRowsWithDuplicateLabelsPreserveExactCardIdentity() throws Exception {
+        ClassicWardrobe.Choice a = new ClassicWardrobe.Choice(A, "Same", "First", null, 10, () -> prepared(A));
+        ClassicWardrobe.Choice b = new ClassicWardrobe.Choice(B, "Same", "Second", null, 10, () -> prepared(B));
+        ClassicWardrobe.Choice c = new ClassicWardrobe.Choice(C, "Same", "Second", null, 20, () -> prepared(C));
+        ClassicWardrobe catalog = new ClassicWardrobe("r2", Arrays.asList(a, c, b), B);
+        ClassicWardrobe.Binding owner = (ClassicWardrobe.Binding) catalog.loadSelected(new Store());
+        ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(owner);
+        check(pick.size() == 2 && pick.card(0).coverRes == 10 && pick.card(1).coverRes == 20,
+                "Labels or colors replaced exact outfit covers");
+        pick.checkRow(1);
+        check(pick.save(owner) == c, "Duplicate name obscured the other outfit");
+        ClassicWardrobe.Choice conflict =
+                new ClassicWardrobe.Choice(B, "Same", "Second", null, 20, () -> prepared(B));
+        try {
+            new ClassicWardrobe("r2", Arrays.asList(a, conflict), A);
+            throw new AssertionError("A color replaced its outfit's cover");
+        } catch (IllegalArgumentException expected) {
+            // Inconsistent per-outfit presentation is not an ordered source catalog.
+        }
+    }
+
     @Test public void loadAndFirstSwapKeepSelectionPrivateUntilCommitAndColdReopen() throws Exception {
         Probe p = new Probe();
         check(p.catalog.inOrder.equals(Arrays.asList(p.c, p.a, p.b)), "Original catalog order changed");

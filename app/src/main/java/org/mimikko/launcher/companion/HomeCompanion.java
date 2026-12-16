@@ -453,17 +453,24 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void openOutfits(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
-        List<List<ClassicWardrobe.Choice>> outfits = binding.catalog.outfits;
-        String[] labels = new String[outfits.size()];
-        List<ClassicWardrobe.Choice> current = binding.catalog.colors(binding.appearance());
-        for (int i = 0; i < outfits.size(); i++) labels[i] = outfits.get(i).get(0).outfit;
-        showWardrobeDialog(new AlertDialog.Builder(getContext())
+        ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(binding);
+        AlertDialog dialog = new AlertDialog.Builder(getContext())
                 .setTitle(R.string.classic_wardrobe_outfit)
-                .setSingleChoiceItems(labels, outfits.indexOf(current), (shown, index) -> {
-                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot) return;
-                    openColors(base, binding, outfits.get(index));
+                .setView(ClassicOutfitGrid.create(getContext(), pick))
+                .setPositiveButton(R.string.classic_wardrobe_save, (shown, which) -> {
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe()
+                            || base != classic.snapshot || wardrobeRequest != null
+                            || (wardrobeOrigin != null && workspace.getCurrentPage() != wardrobeOriginPage)) {
+                        pick.cancel();
+                        return;
+                    }
+                    ClassicWardrobe.Choice choice = pick.save(classic.snapshot.wardrobe());
+                    if (choice != null) selectClassic(base, choice);
                 })
-                .setNegativeButton(android.R.string.cancel, null).create());
+                .setNegativeButton(android.R.string.cancel, (shown, which) -> pick.cancel())
+                .create();
+        dialog.setOnCancelListener(shown -> pick.cancel());
+        showWardrobeDialog(dialog);
     }
 
     private void openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,
@@ -520,7 +527,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         wardrobeApplyOrigin = origin;
         wardrobeRequest = ClassicReadiness.selectFromColorSheet(base, option, trial -> {
             if (wardrobeOwner != owner) return;
-            if ((origin != null && !origin.current()) || !hasClassicWardrobe() || classic.snapshot != base) {
+            if ((origin != null && (!origin.current() || workspace.getCurrentPage() != wardrobeOriginPage))
+                    || !hasClassicWardrobe() || classic.snapshot != base) {
                 cancelWardrobe();
                 return;
             }

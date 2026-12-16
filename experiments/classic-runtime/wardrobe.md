@@ -10,7 +10,7 @@ the service page's launcher-skin entry. L3 does not establish official L1
 catalog membership/order, labels, defaults, preview artwork or timing.
 
 The maintained companion owns a dormant My Assistant entry seam. It exposes
-a native single-choice outfit list and separately labeled outfit colors only
+a three-column, single-choice outfit grid and separately labeled outfit colors only
 when a fixed, qualified catalog is attached. Selection retains the approved
 catalog order and the model settings retain the original atlas slot order.
 The application uses the same per-variant pack's hit, physics, language,
@@ -157,3 +157,40 @@ host contract passed six methods and 69 assertions. Sixty companion Java
 sources compiled against API 35 with adjacent Launcher and resource
 signatures. No Android dialog drawing, TalkBack, qualified original model
 selection, actual playable pack, or L1 acceptance was run.
+
+## Outfit grid and Save
+
+**L1 static.** In the [pinned original](../../docs/research/classic-reference.md#reference-pins),
+the compiled resource `r/s/gu.xml` (SHA-256
+`14b0a98b4747aa4ab9a679c3536f4aec864ba8b69d12f78e9af5d9881087a173`)
+contains a square StaticRatioImageView, a non-clickable 13 dp indicator
+inset 7 dp from its end and bottom, and a centered single-line label
+6 dp below it. Their IDs match the [L3 layout](../../archived/decoded/res/layout/gu.xml).
+The packaged resource is evidence of card anatomy, not observed selection
+behavior. There is no L1 `assets/previews/` directory; the [v19 pipeline
+images](../../docs/architecture/character-assets.md) are not original covers.
+
+**L3 static.** [AppearanceListActivity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java#L51-L86)
+uses three columns, 10 dp spacing, item checks and a separate Save action.
+The [appearance presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java#L67-L81)
+changes pending selection locally. [Save](../../archived/decoded/smali_classes2/com/mimikko/servant/function/appearance/b.smali#L390-L454)
+finishes without replacing the existing outfit; [the change path](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/g.smali#L638-L784)
+takes the new outfit's first color. This is not the separate direct color sheet.
+
+**PROVISIONAL #11, P9 → My Assistant → Outfit.** A qualified Home binding
+owns the [grid](../../app/src/main/java/org/mimikko/launcher/companion/ClassicOutfitGrid.java).
+Keep the true first color for each admitted outfit at the front of its
+source-ordered group; do not substitute an arbitrary surviving color from a
+partial export. Optional cover resources belong to the reviewed local build
+and must agree across colors. No remote fetch or substitute art. The dialog
+uses a native radio indicator and, without a supplied image, a compact
+label and mark. It is not the original full Activity, skin or download UI.
+The ordinary and opt-in sources still ship no qualified provider.
+
+[Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicWardrobeTest.java)
+cover pending taps, cancellation, stale owners, duplicate labels, interleaved
+colors, conflicting covers, unchanged non-first colors, failed frame and cold
+reload. Existing My Assistant and color sheet probes still pass. No Android
+layout, focus, accessibility, cover rendering, device swap, speech or paired
+selection persisted across official and candidate restarts was tested. The
+entry replay does not exercise this grid.

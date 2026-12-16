@@ -32,7 +32,6 @@ final class ClassicHomePlayback {
     private final PreparedSurface surface;
     private final ClassicShakeInput shake;
     private final ClassicPowerInput power;
-    private final ClassicConnectivityInput network;
     private final SharedPreferences settings;
     final View view;
     final ClassicSession session;
@@ -62,7 +61,7 @@ final class ClassicHomePlayback {
                     LocalTime::now, () -> home.canDispatchClassic(view),
                     voice::canSpeak, surface, voice);
             ClassicSession session = new ClassicSession(performer, clock, released);
-            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities, ui);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities);
             performer.bind(session);
             performer.onWindowPresented(presented);
             surface.bind(playback);
@@ -74,7 +73,7 @@ final class ClassicHomePlayback {
     }
 
     private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, PreparedSurface surface,
-            View view, ClassicSession session, SharedPreferences settings, boolean l3Activities, Handler ui) {
+            View view, ClassicSession session, SharedPreferences settings, boolean l3Activities) {
         this.home = home;
         this.performer = performer;
         this.surface = surface;
@@ -82,7 +81,6 @@ final class ClassicHomePlayback {
         this.session = session;
         this.settings = settings;
         shake = l3Activities ? new ClassicShakeInput(home.getContext(), view) : null;
-        network = l3Activities ? new ClassicConnectivityInput(home.getContext(), ui) : null;
         power = l3Activities ? new ClassicPowerInput(home.getContext()) : null;
     }
 
@@ -125,7 +123,6 @@ final class ClassicHomePlayback {
         BooleanSupplier live = () -> window.getAsBoolean() && performer.canDispatch();
         if (live.getAsBoolean()) home.returnInput.frame(home.getContext(), performer);
         shake.frame(live, performer::shake);
-        network.frame(live, settings, performer);
         power.frame(live, action -> {
             if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);
         });
@@ -136,7 +133,6 @@ final class ClassicHomePlayback {
     void stopActivities() {
         if (shake != null) shake.stop();
         if (power != null) power.stop();
-        if (network != null) network.stop();
     }
 
     void hold() { if (touchable()) home.editPage(); }

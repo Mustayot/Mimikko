@@ -54,3 +54,52 @@ or check an item, hide the keyboard, press Back, then reopen after restart.
 Check the parent folder, displayed title and saved contents. Repeat with
 Cancel, a pause before Back and a stale write. Android Back gestures, IME,
 secure rendering, lifecycle timing and paired 2.7.6 behavior remain NOT_RUN.
+
+## Notebook operations and return
+
+[verified, L3 static] [NoteListFragment](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java)
+binds search, the toolbar and a bottom action pair. Its method `g` orders
+Delete, Move and folder-only Rename according to the [entry flags](../../reference/source/def/NoteModel.java).
+Lock is conditional and not part of this ordinary local profile. The
+[presenter](../../reference/source/com/mimikko/mimikkoui/note/ui/list/b.java)
+uses modes 0, 1 and 2 for browse, search and move. Long-press is enabled
+only in normal mode. In move mode it excludes the source, uses Back for
+folder navigation and keeps the top of the category in place. Cancel
+and commit return to ordinary browsing at the displayed destination.
+
+[verified, L3 static] [Menu h](../../archived/decoded/res/menu/h.xml)
+orders Search, New folder, Paper and a conditional Store. [Layout f1](../../archived/decoded/res/layout/f1.xml)
+places the search field above a weighted list and the Cancel / Move here
+pair below it, with equal widths and a 1 dp divider. Its [aj](../../archived/decoded/res/drawable/aj.xml)
+surface uses a 7 dp lower-right corner. [bd](../../archived/decoded/res/drawable/bd.xml)
+supplies the search field shape. See [colors](../../archived/decoded/res/values/colors.xml)
+hv, hw and hx and [strings](../../archived/decoded/res/values/strings.xml)
+v3, v5, v6, v8, vs and vt.
+
+[provisional] Both secured hosts now use [one Notebook](../../app/src/main/java/org/mimikko/launcher/planner/NotebookView.java)
+with a fixed title, a separate scrolling region and a fixed move bar.
+The toolbar uses text actions and the search field retains an explicit
+submit button. Ordinary entries expose the recovered operation order.
+Keep Planner's separate Edit and Done actions in the Planner list.
+Preserve confirmation before deletion, including subtree checks. Keep
+untyped legacy files in place until edited, offer only destinations in
+the same category and disable a no-op move. A prior bar cannot confirm
+or cancel after navigation, even on return to the same folder. No
+account, lock or Store operation is supplied.
+
+[verified, host] Run `python3 -B -m unittest discover -s tests/ci -p 'test_notebook*.py'`
+and `test_roster_confirmation.py` separately. Controls exercise the
+actual list, operation and confirmation callbacks with synthetic views
+and records, not a native window. A separate disposable SQLite check
+used the existing FolderStore with a JDBC adapter: moving both folder
+trees and typed children, refusing changed routes and preserving
+renamed titles and document payloads across process restart.
+
+[unverified] No existing Classic replay checkpoint qualifies this route.
+On isolated Home and Planner installations, enter from a cold launch,
+open a long category, rename a folder, move it into a second folder,
+then move a formatted memo and a checklist within their own categories.
+Check Cancel, Back, keyboard search, stale selections, repeated taps,
+rotation, restart and TalkBack. Compare the exact skin, insets, button
+placement, motion and visible options against official 2.7.6. Android
+and paired L1 comparison NOT_RUN.

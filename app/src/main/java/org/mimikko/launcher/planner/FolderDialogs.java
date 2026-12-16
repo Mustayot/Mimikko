@@ -9,6 +9,8 @@ import android.widget.EditText;
 
 import com.android.launcher3.R;
 
+import java.util.function.BooleanSupplier;
+
 final class FolderDialogs {
     private final NotebookActions actions;
     private final Activity activity;
@@ -20,27 +22,43 @@ final class FolderDialogs {
         this.planner = actions.planner;
     }
 
-    void options(FolderIndex.Folder source, Runnable move) {
-        FolderIndex opened = planner.folderIndex();
-        if (!opened.current(source)) throw new Planner.StaleEdit();
-        String rename = activity.getString(R.string.book_folder_rename);
-        String moveLabel = activity.getString(R.string.book_folder_move);
-        String[] items = {rename, moveLabel, activity.getString(R.string.plan_delete)};
-        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
+    // L3 NoteListFragment.g: Delete, Move, then Rename for directories.
+    // Legacy untyped files cannot be moved until saved through their editor.
+    void fileOptions(Reminder item, boolean typed, BooleanSupplier current, Runnable move) {
+        String delete = activity.getString(R.string.plan_delete);
+        String[] items = typed ? new String[]{delete, activity.getString(R.string.book_folder_move)}
+                : new String[]{delete};
+        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
                 .setItems(items, (dialog, which) -> actions.guard(() -> {
-                    if (which == 0) name(source.parent, source);
-                    else if (which == 1) move.run();
-                    else if (which == 2) confirmDelete(opened, source);
+                    if (!current.getAsBoolean()) return;
+                    if (which == 0) actions.confirmFileDelete(item, current);
+                    else if (typed && which == 1) move.run();
                 })).setNegativeButton(android.R.string.cancel, null).create());
     }
 
-    private void confirmDelete(FolderIndex opened, FolderIndex.Folder source) {
+    void options(FolderIndex.Folder source, BooleanSupplier current, Runnable move) {
+        FolderIndex opened = planner.folderIndex();
+        if (!opened.current(source)) throw new Planner.StaleEdit();
+        String[] items = {activity.getString(R.string.plan_delete), activity.getString(R.string.book_folder_move),
+                activity.getString(R.string.book_folder_rename)};
+        actions.privateDialog(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
+                .setItems(items, (dialog, which) -> actions.guard(() -> {
+                    if (!current.getAsBoolean()) return;
+                    if (which == 0) confirmDelete(opened, source, current);
+                    else if (which == 1) move.run();
+                    else if (which == 2) name(source.parent, source);
+                })).setNegativeButton(android.R.string.cancel, null).create());
+    }
+
+    private void confirmDelete(FolderIndex opened, FolderIndex.Folder source, BooleanSupplier current) {
         FolderStore.Deletion deletion = planner.prepareFolderDeletion(opened, source);
         actions.privateDialog(new AlertDialog.Builder(activity).setTitle(source.title)
                 .setMessage(deletion.hasContents()
                         ? R.string.book_folder_confirm_contents : R.string.book_folder_confirm)
                 .setPositiveButton(R.string.plan_delete,
-                        (d, i) -> actions.guard(() -> planner.deleteFolder(deletion)))
+                        (d, i) -> actions.guard(() -> {
+                            if (current.getAsBoolean()) planner.deleteFolder(deletion);
+                        }))
                 .setNegativeButton(android.R.string.cancel, null).create());
     }
 
@@ -54,7 +72,7 @@ final class FolderDialogs {
         name.setHint(R.string.book_folder_name);
         if (source != null) {
             name.setText(source.title);
-            name.setSelection(0, source.title.length());
+            name.setSelection(source.title.length());
         }
         AlertDialog prompt = new AlertDialog.Builder(activity)
                 .setTitle(source == null ? R.string.book_folder_new : R.string.book_folder_rename)

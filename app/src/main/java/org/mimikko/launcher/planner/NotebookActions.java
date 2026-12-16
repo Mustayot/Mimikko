@@ -10,6 +10,7 @@ import com.android.launcher3.R;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** Shared private editors and menus. No journal payload crosses the launcher boundary. */
@@ -43,11 +44,8 @@ final class NotebookActions {
         guard(requestClose);
     }
 
-    void options(Reminder item, Runnable move) {
-        AlertDialog.Builder actions = new AlertDialog.Builder(activity);
-        if (move == null) actions.setMessage(item.text);
-        else actions.setTitle(item.text).setItems(new String[]{activity.getString(R.string.book_folder_move)},
-                (dialog, which) -> guard(move));
+    void options(Reminder item) {
+        AlertDialog.Builder actions = new AlertDialog.Builder(activity).setMessage(item.text);
         privateDialog(actions.setPositiveButton(R.string.plan_edit, (d, i) -> guard(() -> {
                     if (Reminder.timed(item.kind)) editTimed.accept(item);
                     else edit(item.kind, item, null);
@@ -56,24 +54,25 @@ final class NotebookActions {
                     planner.save(item, item.kind, item.text, item.due, true);
                     refresh.run();
                 }))
-                .setNegativeButton(R.string.plan_delete, (d, i) -> guard(() -> confirmDelete(item))).create());
+                .setNegativeButton(R.string.plan_delete,
+                        (d, i) -> guard(() -> confirmDelete(item, false, () -> true))).create());
     }
 
     void confirmRosterDelete(Reminder item) {
-        if (Reminder.timed(item.kind)) confirmDelete(item, true);
+        if (Reminder.timed(item.kind)) confirmDelete(item, true, () -> true);
     }
 
-    private void confirmDelete(Reminder item) {
-        confirmDelete(item, false);
+    void confirmFileDelete(Reminder item, BooleanSupplier current) {
+        if (!Reminder.timed(item.kind) && current.getAsBoolean()) confirmDelete(item, true, current);
     }
 
-    private void confirmDelete(Reminder item, boolean showTask) {
+    private void confirmDelete(Reminder item, boolean showTitle, BooleanSupplier current) {
         if (!ownsConfirmation()) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(activity).setMessage(R.string.plan_confirm);
-        if (showTask) builder.setTitle(item.text);
+        if (showTitle) builder.setTitle(item.text);
         privateDialog(builder
                 .setPositiveButton(R.string.plan_delete, (dialog, which) -> guard(() -> {
-                    if (!ownsConfirmation()) return;
+                    if (!ownsConfirmation() || !current.getAsBoolean()) return;
                     planner.delete(item);
                     refresh.run();
                 })).setNegativeButton(android.R.string.cancel, null).create());

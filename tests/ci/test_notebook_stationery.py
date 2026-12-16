@@ -62,10 +62,10 @@ class NotebookStationeryTest(unittest.TestCase):
         self.assertEqual(ordinary.findtext("array[@name='book_paper_art']/item"), "@null")
 
     def test_actual_mounts_and_lifetime_share_paper_without_touching_edit_storage(self):
-        self.assertIn("new NotebookView(actions, list)", self.text("PlannerActivity"))
+        self.assertIn("new NotebookView(actions, notebookPage)", self.text("PlannerActivity"))
         self.assertIn("new NotebookView(actions, list, surface, shell, this::valid)", self.text("NotebookPane"))
         view = self.text("NotebookView")
-        self.assertRegex(view, r"else if \(!book.searching\(\)\) \{[\s\S]*?stationery::open")
+        self.assertRegex(view, r"else if \(!book.searching\(\) && move == null\) \{[\s\S]*?stationery::open")
         self.assertIn("return !released && move == null && !book.searching() && page.isAttachedToWindow();", view)
         self.assertIn("page.setBackground(originalBackground);", view)
         self.assertIn("NotebookPaper.paint(settings, page);", view)

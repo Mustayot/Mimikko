@@ -56,11 +56,16 @@ class NotebookListTest(unittest.TestCase):
         methods = []
         for signature in ("private void refreshRows()", "private void folderRow(",
                           "private String count(", "private void category(", "private boolean current(",
-                          "private void bind(", "void back()", "private int title(", "private void startMove(",
+                          "private boolean ownsPage()", "private boolean activeControl(", "private void moveBar(",
+                          "private boolean ownsMove(", "private void commitMove()", "private void bind(",
+                          "void back()", "private int title(", "private void startMove(",
                           "private void finishMove()"):
             start = view.index("    " + signature)
             methods.append(view[start:view.index("\n    }", start) + 6])
         code = template.replace("$METHODS", "\n".join(methods))
+        dialogs = (PLANNER / "FolderDialogs.java").read_text(encoding="utf-8")
+        code = code.replace("$OPTIONS", dialogs[dialogs.index("    void fileOptions("):
+                                                dialogs.index("    private void confirmDelete(")])
         code = code.replace("$INTRO", "static " + intro[intro.index("final class NotebookIntroduction"):])
         code = code.replace("android.R.string.cancel", "77").replace("android.R.string.ok", "78")
         others = [PLANNER / (name + ".java") for name in

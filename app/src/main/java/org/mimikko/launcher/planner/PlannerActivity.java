@@ -11,6 +11,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -37,6 +38,7 @@ public final class PlannerActivity extends Activity {
     private static final String NOTES_BACKUP = "notes_backup";
     private static final String BACKUP_PENDING = "notes_backup_pending";
     private LinearLayout list;
+    private ScrollView plannerPage;
     private boolean roster;
     private Planner planner;
     private RosterView rosterView;
@@ -110,6 +112,7 @@ public final class PlannerActivity extends Activity {
             return;
         }
         scroll.addView(list);
+        plannerPage = scroll;
         setContentView(scroll);
     }
 
@@ -182,8 +185,12 @@ public final class PlannerActivity extends Activity {
 
     void closeNotebook() {
         notebook = null;
-        if (getIntent().getBooleanExtra(OPEN_NOTEBOOK, false)) finish();
-        else render();
+        if (getIntent().getBooleanExtra(OPEN_NOTEBOOK, false)) {
+            finish();
+        } else {
+            setContentView(plannerPage);
+            render();
+        }
     }
 
     private void render() {
@@ -254,9 +261,30 @@ public final class PlannerActivity extends Activity {
     }
 
     private void showNotebook() {
-        NotebookView view = new NotebookView(actions, list);
-        view.show();
-        notebook = view;
+        if (notebook != null || isFinishing() || isDestroyed()) return;
+        LinearLayout notebookPage = new LinearLayout(this);
+        notebookPage.setOrientation(LinearLayout.VERTICAL);
+        notebookPage.setFitsSystemWindows(true);
+        notebookPage.setSaveFromParentEnabled(false);
+        notebookPage.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        NotebookView view = new NotebookView(actions, notebookPage);
+        setContentView(notebookPage);
+        try {
+            view.show();
+            notebook = view;
+            // Direct Notebook launch can render in onResume before decor attachment.
+            // Mount the chooser only once the same page belongs to the secure window.
+            if (!notebookPage.isAttachedToWindow()) {
+                notebookPage.post(() -> {
+                    if (notebook == view && notebookPage.isAttachedToWindow()
+                            && !isFinishing() && !isDestroyed()) guard(view::refresh);
+                });
+            }
+        } catch (RuntimeException failure) {
+            if (getIntent().getBooleanExtra(OPEN_NOTEBOOK, false)) finish();
+            else setContentView(plannerPage);
+            throw failure;
+        }
     }
 
     private void button(String text, Runnable action) {
@@ -268,7 +296,7 @@ public final class PlannerActivity extends Activity {
     }
 
     void options(Reminder item) {
-        actions.options(item, null);
+        actions.options(item);
     }
 
     static String delayLabel(Context context, Reminder item) {

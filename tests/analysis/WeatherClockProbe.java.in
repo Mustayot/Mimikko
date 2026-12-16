@@ -116,6 +116,23 @@ final class WeatherClockProbe {
         check(views.get(49).city.equals("北京") && views.get(12).city.equals("武汉"));
         Executors.run();
         check(!another.view.loaded);
+        // Simulate a second indexed row outside the popular list and a cold provider.
+        var full = tap(49);
+        Executors.run();
+        var selected = full.view.index.search("xian").get(0);
+        check(selected == full.view.index.find("index:xian"));
+        full.view.pick.accept(selected);
+        check(full.finished && full.result.getIntExtra("id", 0) == 49);
+        Context.locale = Locale.US;
+        views.clear();
+        new WeatherClock().onUpdate(context, manager, manager.ids);
+        check(views.get(49).city.equals("Xian") && views.get(12).city.equals("Wuhan"));
+        var again = tap(49);
+        Executors.run();
+        cancelCity(again);
+        Context.locale = Locale.CHINA;
+        new WeatherClock().onUpdate(context, manager, manager.ids);
+        check(views.get(49).city.equals("西安") && views.get(12).city.equals("武汉"));
         var stale = tap(12);
         manager.ids = new int[] {49};
         stale.view.pick.accept(stale.view.index.find("tianjin"));
@@ -125,7 +142,7 @@ final class WeatherClockProbe {
         provider.onUpdate(context, manager, manager.ids);
         stale.view.pick.accept(stale.view.index.find("shenzhen"));
         check(views.get(12).city.equals("Choose city"));
-        check(views.get(49).city.equals("北京"));
+        check(views.get(49).city.equals("西安"));
         var retired = new WeatherClockPicker();
         retired.intent = stale.intent;
         retired.onCreate(null);
@@ -278,6 +295,7 @@ class WeatherCityAsset {
     static WeatherCityIndex load(Context context) {
         List<String[]> cities = new ArrayList<>();
         for (var c : WeatherCities.values()) cities.add(new String[] {c.name, c.key});
+        cities.add(new String[]{"西安", "xian"});
         return WeatherCityIndex.fromRows(cities, cities.size());
     }
 }
@@ -295,7 +313,5 @@ class WeatherCityBrowser {
     void fillWindow() {}
     void updateIndex(WeatherCityIndex replacement) { index = replacement; loaded = true; }
     void close() { closed = true; }
-    static String label(WeatherCityIndex.City city, boolean chinese) {
-        return chinese ? city.name : WeatherCities.read(city.key).romanized;
-    }
+$LABEL
 }

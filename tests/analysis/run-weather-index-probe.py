@@ -28,13 +28,18 @@ def main():
         probe = folder / "WeatherIndexProbe.java"
         probe.write_text(Path(__file__).with_name("WeatherIndexProbe.java.in").read_text())
         view = (ASSISTANT / "WeatherCityBrowser.java").read_text()
+        rail = (ASSISTANT / "WeatherCityRail.java").read_text()
+        touch = rail[rail.index("    @Override public boolean onTouchEvent("):]
+        touch = touch[:touch.index("    @Override public void onWindowFocusChanged")].replace("@Override ", "")
         asset = (ASSISTANT / "WeatherCityAsset.java").read_text()
         modelled = [method(view, signature) for signature in ("void updateIndex(", "void close(",
+                    "private void choose(", "private void scrub(", "private void updateNavigation(",
                     "private void jump(", "private boolean browsing()", "private void renderQuery()")]
         pinned = re.findall(r"^    private static final .* (?:SHA256|SIZE) = .*;$", asset, re.M)
         assert len(pinned) == 2 and DIGEST in "\n".join(pinned)
         browser = folder / "WeatherBrowserProbe.java"
         browser.write_text(Path(__file__).with_name("WeatherBrowserProbe.java.in").read_text()
+                           .replace("$TOUCH", touch)
                            .replace("$BROWSER", "\n".join(modelled))
                            .replace("$ASSET", "\n".join(pinned)
                                     + "\n" + method(asset, "private static boolean copyQualified(")))
@@ -53,7 +58,7 @@ def main():
             cmd.append(str(output))
             asset_copy = folder / "test-only-city-table.db"
             asset_copy.write_bytes(raw)
-            ui.append(str(asset_copy))
+            ui.extend([str(asset_copy), str(output)])
         subprocess.run(cmd, check=True)
         subprocess.run(ui, check=True)
 

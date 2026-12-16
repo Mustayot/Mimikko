@@ -16,8 +16,8 @@ choice per widget. Forecasting is not available.
   and pinyin and compares the first pinyin letter when sorting. The exact
   archived input has 374 distinct city names and pinyin keys, grouped into
   22 sections. The maintained browser keeps the source alphabetical groups
-  and stable ID order within each group; its letter strip is horizontal
-  rather than a claim of original sidebar geometry. Search matches literal
+  and stable ID order within each group. The [index rail](#browse-search-and-return)
+  applies to the full-screen picker. Search matches literal
   substrings instead of treating user-entered punctuation as wildcards.
 - [WeatherPluginProvider](../../reference/source/com/mimikko/mimikkoui/weather_widget_feature/provider/WeatherPluginProvider.java)
   launches the original M309 for a pending plugin, consumes its result and
@@ -70,6 +70,43 @@ generated resource constants, not the full launcher build.
 [unverified] Exercise the actual Widgets picker, grant and refusal, city
 choice, locale and timezone changes, rebind after restart and removal on
 Android. Neither host controls nor static L3 evidence establishes L1 parity.
+
+## Browse, search and return
+
+[verified, L3 static] The [original layout](../../archived/decoded/res/layout/ag.xml)
+stacks separate all-city and search lists, a 120 dp centered overlay and
+the trailing index. [SideLetterBar](../../archived/decoded/smali_classes2/com/zaaach/citypicker/view/SideLetterBar.smali)
+maps Down and Move by height to location, popular and A–Z. Its overlay
+clears on release. [CityListAdapter](../../reference/source/def/CityListAdapter.java)
+inserts the two headers before mapping a letter to its first city.
+The 36 dp width, 12 sp letters, two grays, 48 sp overlay and translucent
+rounded shape come from nb/na, dj/dk and [ch](../../archived/decoded/res/drawable/ch.xml).
+These are not measurements of official 2.7.6.
+
+[provisional] P8 opens the [full browser](../../app/src/main/java/org/mimikko/launcher/assistant/WeatherCityBrowser.java).
+Slide along the [rail](../../app/src/main/java/org/mimikko/launcher/assistant/WeatherCityRail.java)
+to jump, without picking. Empty letters show the overlay without sending a
+negative list position. Location jumps only to the unavailable notice.
+Cancel, another pointer or losing focus ends the scrub. Short windows,
+accessibility services and the smaller Services dialog retain the larger
+horizontal buttons. Search covers rather than replaces the browse list;
+Clear reveals that list without resetting it to the first row. Only the
+visible list can return its exact current city. Back from the picker
+leaves an installed widget unchanged or cancels a pending drop.
+
+[verified, host] The former single adapter failed the clear-after-jump
+regression. The index probe below exercises the production touch and list
+handlers with view doubles: all 28 positions, 22 populated sections, 374
+name selections, canceled drags, stale items and a retired owner. The
+widget tests also cover a non-popular selection, provider recreation,
+locale change and Back on a second visit. This is not Android execution.
+
+[unverified] On a disposable Classic installation, bind two clocks. Drag
+to X, search, clear and compare the actual scroll offset. Select Xi'an,
+reopen and cancel another search; cold start and compare both clocks and
+Services. Repeat with the keyboard open, touch exploration and rotation.
+Android input, typography, display geometry, recreation and paired L1
+remain NOT_RUN. No forecast or location request is part of this route.
 
 ## Qualified input and local result
 

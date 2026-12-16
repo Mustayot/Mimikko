@@ -18,13 +18,26 @@ companion wardrobe, Home-only eye tint or Android system wallpaper.
   [Array d](../../archived/decoded/res/values/arrays.xml#L36) contains the 17
   colors in order. The source presenter uses the screen aspect for crop, checks
   for a chosen color, and can apply through local or account-backed paths.
+- [Display helper](../../archived/decoded/smali_classes3/def/bhk.smali) `gj/gl/gm`
+  reads the real display width and height, not the dialog. The presenter
+  passes both pairs to [crop dispatch](../../archived/decoded/smali_classes3/def/bec.smali):
+  one path, size and aspect, Durban request 200. The result flows through
+  `CustomSkinActivity.onActivityResult` → `u` → `O` before a separate Apply.
+  On a missing background, `aBY` sets `dtr` and opens the album; its cancellation
+  calls `onFinish`. This is distinct from dismissing the crop itself.
 
 ## Local journey
 
 **Desktop tools → Settings theme.** The same private settings stack separates
 the active Default/Custom description from the Custom draft. With no saved
 custom image, entering Custom opens Android's local image picker. A saved
-image reopens without a grant. Adjust the source palette, opacity range and
+image reopens without a grant. Canceling the initial picker returns to the
+selector. A replacement picker leaves the existing draft intact on cancel.
+Frame the selected image in the private [crop editor](square-crop.md):
+move, pinch, rotate or double-tap; Adjust has equivalent step controls.
+The frame follows the display aspect at selection, independent of dialog size.
+Back from framing preserves the previous draft. Confirming the frame renders
+a temporary preview, not a saved theme. Adjust the source palette, opacity range and
 quantized blur in the preview. Apply requires an actual chosen color and image.
 Canceling the picker or losing read access does not replace the prior draft.
 Back from the editor discards uncommitted changes. The saved mode and appearance
@@ -43,8 +56,10 @@ into the replacement screen.
 
 The active theme paints the settings shell backdrop and toolbar accent. The
 picker preview/editor and a shell showing a private background opt out of
-Android window capture. A
-center crop and software box blur are provisional, and shell labels have a
+Android window capture. The preview fits the entire confirmed frame; the
+actual shell fills its bounds. The shared framing controls, local 640-pixel
+long-edge cap, JPEG encoding and software box blur are provisional, not an
+exact Durban export or the original preview art. Shell labels have a
 fixed contrast overlay. Default leaves the previous shell paints unchanged.
 No global wallpaper, broader gallery/storage permission, remote account write,
 new provider, P9 route, wardrobe or snapshot category. Local images are not
@@ -68,6 +83,16 @@ last drawn blur and cannot apply an unseen effect, and the shell keeps its
 previous or default paint. Only the current owner gets a recovery message.
 The probe also checks retry, stale owner and no committed change on failed
 import. It throws dummy errors instead of allocating large images.
+
+[verified, host] The screen-crop delta exercises initial versus replacement
+picker cancellation, dismissing and replacing a frame, a duplicate result,
+dialog/encoding failure, Back during encoding and closing an active editor.
+The probe uses the production geometry and selection transitions with UI and
+codec doubles. [JVM geometry tests](../../app/src/test/java/com/android/launcher3/SquareCropTest.java)
+cover non-square display ratios, pan limits and rotated source bounds while
+retaining the existing square Photo contract. Scoped API 35 compilation
+covered the theme and photo sources with generated resource identifiers,
+DesktopTools and FileProvider stand-ins. This is not a device result.
 
 Android, actual chooser/media permissions, layout and matched 2.7.6 behavior
 are **NOT_RUN**. Compare the original two-card thumbnail art and theme selection,

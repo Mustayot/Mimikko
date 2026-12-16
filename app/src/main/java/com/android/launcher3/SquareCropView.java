@@ -8,6 +8,7 @@ import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.os.SystemClock;
+import android.util.DisplayMetrics;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
@@ -31,9 +32,40 @@ final class SquareCropView extends View {
 
     static AlertDialog open(Activity owner, Bitmap image, Consumer<Bitmap> apply,
             Consumer<AlertDialog> dismissed) {
-        SquareCropView view = new SquareCropView(owner, image);
+        SquareCrop start = new SquareCrop(image.getWidth(), image.getHeight());
+        return show(owner, image, start, R.string.photo_square, crop -> {
+            Bitmap result;
+            try {
+                result = copy(image, crop, crop.outputSize());
+            } catch (RuntimeException | OutOfMemoryError failed) {
+                Toast.makeText(owner, R.string.tool_failed, Toast.LENGTH_LONG).show();
+                return false;
+            }
+            apply.accept(result);
+            return true;
+        }, dismissed);
+    }
+
+    @SuppressWarnings("deprecation") // L3 bhk.gj uses real display pixels, not the dialog bounds.
+    static AlertDialog openScreen(Activity owner, Bitmap image, Consumer<SquareCrop> accept,
+            Consumer<AlertDialog> dismissed) {
+        DisplayMetrics metrics = new DisplayMetrics();
+        owner.getWindowManager().getDefaultDisplay().getRealMetrics(metrics);
+        SquareCrop start = SquareCrop.screen(image.getWidth(), image.getHeight(),
+                metrics.widthPixels, metrics.heightPixels);
+        return show(owner, image, start, R.string.settings_theme_crop, crop -> {
+            accept.accept(crop); // Immutable geometry; the editor renders it off the UI thread.
+            return true;
+        }, dismissed);
+    }
+
+    private interface Confirm { boolean use(SquareCrop crop); }
+
+    private static AlertDialog show(Activity owner, Bitmap image, SquareCrop start, int title,
+            Confirm confirm, Consumer<AlertDialog> dismissed) {
+        SquareCropView view = new SquareCropView(owner, image, start);
         AlertDialog editor = new AlertDialog.Builder(owner)
-                .setTitle(R.string.photo_square)
+                .setTitle(title)
                 .setView(view)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.photo_adjust, null)
@@ -56,15 +88,7 @@ final class SquareCropView extends View {
         editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> view.performClick());
         editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
-            Bitmap result;
-            try {
-                result = view.copy();
-            } catch (RuntimeException | OutOfMemoryError failed) {
-                Toast.makeText(owner, R.string.tool_failed, Toast.LENGTH_LONG).show();
-                return;
-            }
-            apply.accept(result);
-            editor.dismiss();
+            if (confirm.use(view.crop)) editor.dismiss();
         });
         return editor;
     }
@@ -74,10 +98,10 @@ final class SquareCropView extends View {
         dialog.show();
     }
 
-    private SquareCropView(Activity activity, Bitmap image) {
+    private SquareCropView(Activity activity, Bitmap image, SquareCrop start) {
         super(activity);
         this.image = image;
-        crop = new SquareCrop(image.getWidth(), image.getHeight());
+        crop = start;
         setFocusable(true);
         setContentDescription(activity.getString(R.string.photo_gestures));
         float density = getResources().getDisplayMetrics().density;
@@ -100,14 +124,16 @@ final class SquareCropView extends View {
     }
 
     private float side() {
-        return Math.max(1, Math.min(getWidth(), getHeight()) - 2 * inset);
+        return (float) Math.max(1, Math.min((getWidth() - 2 * inset) / crop.frameX,
+                (getHeight() - 2 * inset) / crop.frameY));
     }
 
-    private Bitmap copy() {
-        int side = crop.outputSize();
-        Bitmap result = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
-        matrix.setValues(crop.projection(side, side / 2f, side / 2f));
-        new Canvas(result).drawBitmap(image, matrix, photo);
+    static Bitmap copy(Bitmap image, SquareCrop selection, int limit) {
+        Bitmap result = Bitmap.createBitmap(selection.outputWidth(limit),
+                selection.outputHeight(limit), Bitmap.Config.ARGB_8888);
+        Matrix transform = new Matrix();
+        transform.setValues(selection.outputProjection(limit));
+        new Canvas(result).drawBitmap(image, transform, new Paint(Paint.FILTER_BITMAP_FLAG));
         return result;
     }
 
@@ -118,22 +144,23 @@ final class SquareCropView extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
-        float size = side(), l = cx - size / 2, t = cy - size / 2;
+        float size = side(), w = (float) (size * crop.frameX), h = (float) (size * crop.frameY);
+        float l = cx - w / 2, t = cy - h / 2;
         matrix.setValues(crop.projection(size, cx, cy));
         canvas.drawBitmap(image, matrix, photo);
         canvas.save();
-        canvas.clipOutRect(l, t, l + size, t + size);
+        canvas.clipOutRect(l, t, l + w, t + h);
         canvas.drawColor(0x8c000000);
         canvas.restore();
         overlay.setStyle(Paint.Style.STROKE);
         overlay.setColor(0x80ffffff);
         for (int i = 1; i <= 2; i++) {
-            float delta = size * i / 3;
-            canvas.drawLine(l, t + delta, l + size, t + delta, overlay);
-            canvas.drawLine(l + delta, t, l + delta, t + size, overlay);
+            float dx = w * i / 3, dy = h * i / 3;
+            canvas.drawLine(l, t + dy, l + w, t + dy, overlay);
+            canvas.drawLine(l + dx, t, l + dx, t + h, overlay);
         }
         overlay.setColor(0xffffffff);
-        canvas.drawRect(l, t, l + size, t + size, overlay);
+        canvas.drawRect(l, t, l + w, t + h, overlay);
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {

@@ -6,6 +6,7 @@
     <string name="settings_theme_default_active">Default theme is applied</string>
     <string name="settings_theme_custom_active">Custom theme is applied</string>
     <string name="settings_theme_default_confirm">Restore the default Settings theme? This clears the saved custom theme.</string>
+    <string name="settings_theme_crop">Frame background for this screen</string>
     <string name="settings_theme_image">Choose a background image</string>
     <string name="settings_theme_empty">No background image selected</string>
     <string name="settings_theme_preview">Theme preview</string>

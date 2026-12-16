@@ -1,0 +1,79 @@
+name: Pinned Home lint classification b94dc1e0
+
+on:
+  push:
+    branches: ['diagnostic/home-lint-176-b94dc1e0']
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    if: github.repository == 'Mustayot/Mimikko' && github.event.created && github.run_attempt == 1 && github.ref == 'refs/heads/diagnostic/home-lint-176-b94dc1e0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          ref: b94dc1e0700b8f53ab4a05d4c61798ae3c5d182c
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout: |
+            app
+            gradle
+            tests/device
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Check exact target and run only standalone lint
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+        run: |
+          test "$(git rev-parse HEAD)" = 'b94dc1e0700b8f53ab4a05d4c61798ae3c5d182c'
+          test "$(git rev-parse 'HEAD^{tree}')" = '030e83dbff5854fcb431c1d43de22985a531880b'
+          python3 -B tools/build/ci_compiler.py > "$RUNNER_TEMP/compiler.log" 2>&1
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/sdk.log" 2>&1
+          status=0
+          ./gradlew --no-daemon --dependency-verification strict :app:lintDebug > "$RUNNER_TEMP/home.log" 2>&1 || status=$?
+          python3 -B - <<'PY'
+          import pathlib, re, subprocess, xml.etree.ElementTree as ET
+          def classify():
+              root = pathlib.Path.cwd()
+              report = root / 'app/build/reports/lint-results-debug.xml'
+              if not report.is_file():
+                  print('No lint XML report')
+                  return
+              tracked = set(subprocess.check_output(['git', 'ls-files', '--', 'app/src']).decode().splitlines())
+              for issue in ET.parse(report).iter('issue'):
+                  if issue.get('severity') not in ('Fatal', 'Error'):
+                      continue
+                  code = issue.get('id', '')
+                  if not re.fullmatch(r'[A-Z][A-Za-z0-9_]{1,70}', code):
+                      code = 'Unknown'
+                  for loc in issue.findall('location'):
+                      p = loc.get('file', '')
+                      n = loc.get('line', '')
+                      if not re.fullmatch(r'[1-9]\d{0,6}', n, re.ASCII):
+                          continue
+                      for base in (root, root / 'app'):
+                          file = (base / p).resolve()
+                          if not file.is_relative_to(root):
+                              continue
+                          path = file.relative_to(root).as_posix()
+                          if path in tracked and re.fullmatch(r'app/src/[a-zA-Z0-9_/.-]+\.(java|xml|kt)', path):
+                              print('Lint error', code, path, n)
+                              break
+                      else:
+                          continue
+                      break
+                  else:
+                      print('Lint error', code)
+          try:
+              classify()
+          except Exception:
+              print('Unable to classify lint report')
+          PY
+          exit "$status"

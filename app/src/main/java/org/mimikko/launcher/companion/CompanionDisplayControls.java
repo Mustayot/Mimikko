@@ -7,6 +7,9 @@ import java.util.function.BooleanSupplier;
 
 /** M123's independent display/touch rows, shared by the settings route and its Home owner. */
 public final class CompanionDisplayControls implements SharedPreferences.OnSharedPreferenceChangeListener {
+    static final String LOCK = "key_servant_locked";
+    static final String PLACED = "classic_home_position_set";
+    private CheckBox lock;
     private static final String SHOW = "key_servant_enable";
     private static final String TOUCH = "key_servant_touchable";
 
@@ -42,6 +45,22 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     static boolean showsCharacter(SharedPreferences settings) { return settings.getBoolean(SHOW, true); }
     static boolean allowsTouch(SharedPreferences settings) { return settings.getBoolean(TOUCH, true); }
 
+    public void bindPositionLock(CheckBox control) {
+        lock = control;
+        render();
+        lock.setOnClickListener(v -> {
+            if (active() && lock == control && settings.getBoolean(LOCK, false) != lock.isChecked()) {
+                settings.edit().putBoolean(LOCK, lock.isChecked()).apply();
+            }
+            refresh();
+        });
+    }
+
+    public void resetPosition() {
+        // The saved coordinates stay dormant until overwritten together by the next drag.
+        if (active() && settings.getBoolean(PLACED, false)) settings.edit().putBoolean(PLACED, false).apply();
+    }
+
     public void attach() {
         if (observing) return;
         observing = true;
@@ -67,7 +86,7 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences source, String key) {
-        if (source == settings && (key == null || SHOW.equals(key) || TOUCH.equals(key))) refresh();
+        if (source == settings && (key == null || SHOW.equals(key) || TOUCH.equals(key) || LOCK.equals(key))) refresh();
     }
 
     private void refresh() {
@@ -85,5 +104,6 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     private void render() {
         show.setChecked(shown);
         touch.setChecked(touchable);
+        if (lock != null) lock.setChecked(settings.getBoolean(LOCK, false));
     }
 }

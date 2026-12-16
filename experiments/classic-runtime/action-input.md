@@ -44,7 +44,7 @@ for an uncancelled UP before dispatching that action so Launcher3 interception
 cannot also play the character. This dispatch timing difference requires paired
 comparison. Multi-pointer, cancellation, recognition misses, stale windows,
 workspace transitions and long-press editing submit no companion action.
-Pinch/drag position and accelerometer gesture recovery are not claimed.
+For two-finger placement see [Home position](m123-display.md#home-position).
 
 The current prepared variant resolves the hit name through its language, level
 and salutation, named time band and priority admission. Keep L3's existing

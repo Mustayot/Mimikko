@@ -39,6 +39,8 @@ final class ClassicGles implements ClassicSurface.Model {
     private final List<PhysicsHair> hair = new ArrayList<>();
     private final float[] transform;
     private final ClassicGaze gaze;
+    private final ClassicGaze.View baseView;
+    private ClassicGaze.View currentView;
     private final String witnessedTap;
     private final List<Hit> hits = new ArrayList<>();
     private GL10 gl;
@@ -54,6 +56,7 @@ final class ClassicGles implements ClassicSurface.Model {
 
     private ClassicGles(float[] matrix, String witnessedTap, ClassicGaze.View view) {
         transform = matrix.clone();
+        baseView = currentView = view;
         gaze = new ClassicGaze(view);
         this.witnessedTap = witnessedTap;
     }
@@ -91,7 +94,8 @@ final class ClassicGles implements ClassicSurface.Model {
 
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {
-                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view), failed);
+                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view),
+                        failed, l3Activities ? view : null);
             }
             @Override public List<ClassicActionTiming.Band> schedule() { return timing; }
         };
@@ -287,6 +291,11 @@ final class ClassicGles implements ClassicSurface.Model {
         }
     }
 
+    @Override public void position(ClassicGaze.View current) {
+        currentView = current;
+        gaze.position(current);
+    }
+
     @Override public void look(boolean tracking, float px, float py, int width, int height) {
         if (tracking) gaze.point(px, py, width, height);
         else gaze.center();
@@ -323,6 +332,7 @@ final class ClassicGles implements ClassicSurface.Model {
             bvl.aMr();
         }
         float[] matrix = transform.clone();
+        ClassicPosition.apply(matrix, baseView, currentView);
         for (int j = 0; j < 16; j += 4) {
             matrix[j + 1] *= (float) width / height;
             matrix[j + 2] *= 2;

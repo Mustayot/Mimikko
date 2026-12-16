@@ -101,7 +101,8 @@ DOUBLES = {
                         notice_cute=21, notice_birthday=22, notice_daily=23,
                         my_assistant_dressup_voice=24, my_assistant_shake_voice=25, my_assistant_battery_voice=26,
                         my_assistant_network_voice=27, my_assistant_role=28,
-                        my_assistant_language=29, my_assistant_level=30, my_assistant_salutation=31;
+                        my_assistant_language=29, my_assistant_level=30, my_assistant_salutation=31,
+                        my_assistant_lock=32, my_assistant_position_reset=33;
             }
         }
     """,
@@ -225,6 +226,8 @@ DOUBLES = {
                     view.add(R.id.my_assistant_notices, new View());
                     view.add(R.id.my_assistant_show_character, new CheckBox());
                     view.add(R.id.my_assistant_touch_character, new CheckBox());
+                    view.add(R.id.my_assistant_lock, new CheckBox());
+                    view.add(R.id.my_assistant_position_reset, new View());
                 }
                 if (id == R.layout.my_assistant_notices) {
                     for (int row : new int[]{R.id.notice_random, R.id.notice_identity, R.id.notice_official,
@@ -382,7 +385,8 @@ class MyAssistantEntryTest(unittest.TestCase):
                                 "@string/my_assistant_activity_hint",
                                 "@string/my_assistant_notices", "@string/my_assistant_notices_description",
                                 "@string/companion_other_settings",
-                                "@string/companion_show_character", "@string/companion_touch_character"])
+                                "@string/companion_show_character", "@string/companion_touch_character",
+                                "@string/my_assistant_lock", "@string/my_assistant_position_reset"])
         self.assertEqual(tree.tag, "ScrollView")
 
     def test_notice_rows_and_l3_chinese_labels(self):
@@ -458,7 +462,7 @@ class MyAssistantEntryTest(unittest.TestCase):
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("161 Android-signature host assertions passed", result.stdout)
+            self.assertIn("168 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

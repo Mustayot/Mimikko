@@ -20,12 +20,15 @@ final class ClassicGaze {
         }
     }
 
-    private final View view;
+    private View view;
     private float targetX, targetY, x, y, vx, vy;
     private long previous;
     private boolean initialized;
 
     ClassicGaze(View view) { this.view = view; }
+
+    // Keep the tracked point velocity on a view movement, as in L3.
+    void position(View current) { view = current; }
 
     void point(float px, float py, int width, int height) {
         // Live2dView.setupView, aT and aU. Both axes use the device width;

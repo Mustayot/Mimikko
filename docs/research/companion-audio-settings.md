@@ -146,8 +146,8 @@ existing service-page checkboxes, so a hidden or untouchable figure cannot
 prevent access to its settings. Both binders belong to one exact dialog
 instance; Back, detach and disposal revoke both, and old dismiss callbacks
 cannot remove a new binding. This is not visual parity or recovery of every
-M123 row. Position Lock and Reset still need a verified movable position
-round trip. No additional reminder rows are advertised by this route.
+M123 row. The [position lock and reset](../../experiments/classic-runtime/m123-display.md#home-position)
+are provisional for a qualified local Home view. No additional reminder rows are advertised by this route.
 
 The preferences are persisted independently. Hide suspends presentation, idle and playback without removing the selected look; returning to Home and showing the character again retains the touch preference. Disabling touch leaves presentation available but rejects new physical and accessibility reactions and cancels queued gesture recognition. The fixture-only accessibility link back to settings remains non-reactive. The prepared Classic attachment also checks current visibility and touch before accepting a hit; loading and exercising an original character is still separate.
 

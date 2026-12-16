@@ -98,5 +98,19 @@
             android:layout_height="wrap_content"
             android:minHeight="48dp"
             android:text="@string/companion_touch_character" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_lock"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/my_assistant_lock" />
+
+        <Button
+            android:id="@+id/my_assistant_position_reset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/my_assistant_position_reset" />
     </LinearLayout>
 </ScrollView>

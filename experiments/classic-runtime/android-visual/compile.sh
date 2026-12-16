@@ -25,7 +25,7 @@ PYTHON
 java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xlint:-options \
     -encoding UTF-8 -cp "$api:$out/classes" -d "$out/classes" "@$out/core.args" \
     "$prod/ClassicExport.java" "$prod/ClassicReadiness.java" "$prod/ClassicRuntime.java" \
-    "$prod/ClassicSelectionStore.java" "$prod/ClassicWardrobe.java" \
+    "$prod/ClassicSelectionStore.java" "$prod/ClassicWardrobe.java" "$prod/ClassicWardrobeEntry.java" \
     "$runtime/android/org/mimikko/launcher/companion/ClassicGles.java" \
     "$dir/ClassicAndroidVisualProbe.java" "$dir/VisualProbeSpec.java" \
     "$dir/VisualSurfaceLease.java" "$dir/VisualTrialPair.java" "$dir/VisualProbeActivity.java" "$dir/VisualProbeRunner.java"

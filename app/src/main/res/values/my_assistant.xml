@@ -14,4 +14,6 @@
     <string name="my_assistant_dressup_voice">Outfit change voice</string>
     <string name="my_assistant_network_voice">Network reminders</string>
     <string name="my_assistant_activity_hint">Outfit, shake, battery and network reactions require an active original character with matching actions.</string>
+    <string name="my_assistant_lock">Lock position</string>
+    <string name="my_assistant_position_reset">Reset assistant position</string>
 </resources>

@@ -28,6 +28,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
         default void look(boolean tracking, float px, float py, int width, int height) {}
+        default void position(ClassicGaze.View current) {}
         default void tilt(float degrees) {}
         ClassicFrame draw(int width, int height);
         void release();
@@ -53,6 +54,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final ClassicPack pack;
     private final Factory factory;
     private final Consumer<BooleanSupplier> failed;
+    private final ClassicPositionInput position;
     private final int slop;
     private final GestureDetector taps;
     private ClassicHomePlayback playback;
@@ -81,7 +83,14 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     ClassicSurface(Context context, ClassicPack pack, Factory factory,
             Consumer<BooleanSupplier> failed) {
+        this(context, pack, factory, failed, null);
+    }
+
+    ClassicSurface(Context context, ClassicPack pack, Factory factory,
+            Consumer<BooleanSupplier> failed, ClassicGaze.View homeView) {
         super(context);
+        position = ClassicPosition.movable(homeView)
+                ? new ClassicPositionInput(CompanionVoiceControls.preferences(context), homeView) : null;
         this.pack = pack;
         this.factory = factory;
         this.failed = failed;
@@ -126,6 +135,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
+        if (position != null) position.start();
         trackingScene = new Scene(texture, width, height);
         Graphics.LOOP.start(target, trackingScene,
                 motion.restore(SystemClock::elapsedRealtime), failed, holdPresentation);
@@ -135,6 +145,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (workspaceWindow != null) workspaceWindow.accept(null);
         cancelGesture();
         trackingScene = null;
+        if (position != null) position.stop();
         if (playback != null) playback.stopActivities();
         if (target != null) Graphics.LOOP.stop(target);
     }
@@ -215,6 +226,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     private void cancelGesture() {
+        if (position != null) position.cancel();
         clearLook();
         removeCallbacks(hold);
         if (stroke != null) stroke.cancel();
@@ -271,10 +283,24 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         boolean newStroke = action == MotionEvent.ACTION_DOWN && event.getPointerCount() == 1;
         // Do not translate an old producer's terminal event into a hard revoke of the current
         // stroke or a newer tap awaiting confirmation. Explicit owner revoke remains independent.
-        if (!newStroke && !activeStroke && !pendingTap) return false;
+        boolean moving = position != null && position.moving() && downTime == strokeDownTime;
+        if (!newStroke && !activeStroke && !pendingTap && !moving) return false;
         if (playback == null || !playback.touchable() || target == null) {
             cancelGesture();
             return false;
+        }
+        if (newStroke && position != null && position.moving()) cancelGesture();
+        if (moving && !newStroke) {
+            position.sample(event);
+            return true;
+        }
+        if (activeStroke && position != null && action == MotionEvent.ACTION_POINTER_DOWN
+                && stroke.canTrackPose(target) && !holdPresentation) {
+            // The second finger irrevocably retires the single-tap, hold, flick and gaze.
+            // The observer never claims native input, even if the placement is locked.
+            cancelGesture();
+            position.begin(event, pointer, width, height, target.lease());
+            return true;
         }
         if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
             cancelGesture();
@@ -358,6 +384,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         }
 
         @Override public ClassicFrame draw() {
+            if (position != null) model.position(position.frame());
             LookPoint sample = point;
             if (sample == null) model.look(false, 0, 0, w, h);
             else model.look(true, sample.x, sample.y, w, h);

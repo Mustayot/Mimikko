@@ -426,6 +426,38 @@ public final class MyAssistantRouteProbe {
                 && context.prefs.observers() == 0, "stale dialog wrote or reopened");
     }
 
+    private static void checkPosition() {
+        Context context = new Context();
+        MyAssistantRoute route = new MyAssistantRoute(context, new View(), new WardrobePort());
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog first = AlertDialog.latest;
+        CheckBox lock = control(first, R.id.my_assistant_lock);
+        View reset = first.content.findViewById(R.id.my_assistant_position_reset);
+        check(!lock.isChecked() && context.prefs.writes == 0, "No initial position writes");
+        childMaster(first).performClick();
+        lock.performClick();
+        check(context.prefs.getBoolean("key_servant_locked", false), "Mute blocked position lock");
+        context.prefs.edit().putBoolean("classic_home_position_set", true).apply();
+        reset.performClick();
+        check(!context.prefs.getBoolean("classic_home_position_set", true) && lock.isChecked(),
+                "Reset either did not clear placement or unlocked the character");
+        first.dismiss();
+        settingsRow(parent).performClick();
+        CheckBox fresh = control(AlertDialog.latest, R.id.my_assistant_lock);
+        check(fresh.isChecked(), "Cold lock lost");
+        context.prefs.edit().putBoolean("key_servant_locked", false).apply();
+        check(!fresh.isChecked(), "Failed to refresh lock");
+        context.prefs.edit().putBoolean("classic_home_position_set", true).apply();
+        int before = context.prefs.writes;
+        lock.performClick();
+        reset.performClick();
+        check(before == context.prefs.writes, "Stale position callback wrote to newer owner");
+        route.dispose();
+        check(context.prefs.observers() == 0, "Position observer leak");
+    }
+
     private static void checkDisplayRoutes() {
         Context context = new Context();
         View service = new View();
@@ -665,6 +697,7 @@ public final class MyAssistantRouteProbe {
         checkVoicePackages(new Context());
         checkAppearanceRoutes(new Context());
         checkDisplayRoutes();
+        checkPosition();
         checkNoticeRoutes();
         checkActivityRows();
         checkFloatingProxy();

@@ -49,8 +49,7 @@ own lifecycle, recheck that the owning Service page is attached, resumed
 and focused, and pass its same-window entry. Cancel must not reopen an
 old dialog or force a different Home/Service page. Real renderer qualification,
 operator input, Workspace observation and paired playback remain gated.
-The separate original Lock and Reset position controls need a verified
-movable view/position round trip; no nonfunctional controls are added.
+See [Home position](#home-position) for the separate placement controls.
 
 ## Evidence
 
@@ -70,3 +69,47 @@ and check Show remains off and mute remains unchanged. The persisted file
 is a disposable host test adapter, **not** Android SharedPreferences or a
 native device restart. P9 layout and actual Back/reopen remain the downstream
 C donor's Android acceptance scenarios.
+
+## Home position
+
+**PROVISIONAL #11/M123, L3 static.** My Assistant → Assistant settings →
+Lock position blocks two-finger adjustment, not single-finger reactions.
+Reset assistant position returns Home to its reviewed initial view even
+while locked. Both settings remain available when muted. The [builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L83)
+and archived string keys a_0 and a_4 give the order and Chinese labels.
+[ServantManager](../../reference/source/def/ServantManager.java#L215)
+loads, saves, resets and reads the default-off lock independently of
+the character's outfit. Original reset uses the servant matrix or shared
+fallback; the local adaptation uses only the prepared default view and
+does not recreate the success prompt.
+
+[Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L90)
+ignores POINTER_DOWN, changes view during unlocked two-pointer MOVE and
+saves on POINTER_UP. The first MOVE seeds [TouchManager](../../reference/source/def/TouchManager.java#L64).
+Later moves use the separation ratio to the power 0.75 and the smaller
+same-direction travel on each axis, inverted vertically. Scale about the
+origin, translate by 2/width units per pixel and constrain the ±8 rectangle.
+The [Smali branches](../../archived/decoded/smali/com/mimikko/live2d/framework/n.smali)
+in j(FFF) preserve the 0.6 and 2.2 bounds lost in decompiled Java.
+
+[ClassicPositionInput](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPositionInput.java)
+stages the current uniform view in memory. A matching pair release under
+the same live owner saves one private Home setting. Losing ownership,
+replacement fingers, lock or cancellation restore the last saved view.
+[ClassicGles](android/org/mimikko/launcher/companion/ClassicGles.java)
+replaces only the view term before projection; hits use that frame's
+matrix, and gaze uses the same adjustment. This path requires an accepted
+L3-enabled local export. A managed Home additionally needs the integration
+branch's paired blank-cell observer. The observer must not claim native
+events or override overview, widgets, icons or pager ownership.
+The isolated trial and stock configuration do not gain placement.
+
+Run ClassicPositionTest, ClassicFrameTest and ClassicGestureTest in the
+app unit tests and python3 -B tests/ci/test_my_assistant_entry.py for the
+settings owner. Check the source closure with android-visual/compile.sh.
+These do not exercise Android. On a matched install compare pinch bounds,
+opposite and common motion, canceled drags, pager and overview contention,
+cold reopen, lock during drag, reset under lock and after an outfit change.
+Check gaze and taps at the new position and confirm the old target misses.
+Device input, first-frame alignment, native persistence and the official
+2.7.6 comparison are NOT_RUN.

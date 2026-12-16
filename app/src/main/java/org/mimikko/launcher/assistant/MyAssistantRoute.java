@@ -145,6 +145,8 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
                     body.findViewById(R.id.my_assistant_battery_voice),
                     body.findViewById(R.id.my_assistant_network_voice), () -> isCurrent(this));
             display = new CompanionDisplayControls(prefs, show, touch, () -> isCurrent(this));
+            display.bindPositionLock(body.findViewById(R.id.my_assistant_lock));
+            body.findViewById(R.id.my_assistant_position_reset).setOnClickListener(v -> display.resetPosition());
             body.findViewById(R.id.my_assistant_notices).setOnClickListener(v -> openNotices(prefs));
         }
 

@@ -50,7 +50,9 @@ public final class MotionEvent {
     public int getFlags() { return flags; }
     public int getActionMasked() { return action; }
     public int getActionIndex() { return index; }
-    public int getPointerCount() { return action == ACTION_UP ? 1 : 2; }
+    private boolean solo;
+    public MotionEvent solo() { solo = true; return this; }
+    public int getPointerCount() { return solo || action == ACTION_UP ? 1 : 2; }
     public int getPointerId(int i) { return (i == 0) != reverse ? 8 : 12; }
     public int getToolType(int i) { return TOOL_TYPE_FINGER; }
     public float getX(int i) { return getPointerId(i) == 8 ? x : x + 20; }
@@ -188,6 +190,8 @@ public final class Probe {
         check(CompanionDisplayControls.allowsTouch(store) && changes.size() == 4
                         && "true:true:false:true".equals(changes.get(3)),
                 "Re-enabled touch remains independent of mute and updates the one Home owner");
+        for (int test = 0; test < 9; test++) followThrough(test);
+        System.out.println("M123 placement: 9 follow-through scenarios passed");
         System.out.println("M123 display/input: 6 focused host control groups passed");
     }
 
@@ -203,6 +207,46 @@ public final class Probe {
         for (int n = 0; n < 60; n++) gaze.update(n * 33);
         check(Math.abs(gaze.x() - expectedLookX) < .001f && Math.abs(gaze.y() - .3f) < .001f,
                 "gaze uses post-movement transform");
+    }
+
+    private static void followThrough(int test) {
+        Store store = new Store();
+        ClassicGaze.View base = new ClassicGaze.View(1, 1, 0, 0);
+        ClassicPositionInput position = new ClassicPositionInput(store, base);
+        position.start();
+        boolean[] live = {true};
+        pair(position, 45, 0, live);
+        boolean keepSecond = test == 1;
+        position.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, keepSecond ? 0 : 1, 0, false, 45));
+        check(store.writes == 1, "first adjustment committed");
+        if (test != 2) {
+            position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, keepSecond, 46).solo());
+            ClassicPositionInput.LookPoint point = position.pose().point;
+            check(point != null && point.x == (keepSecond ? 66 : 46) && point.y == -35,
+                    "remaining pointer follows actual ID");
+        }
+        if (test == 3) live[0] = false;
+        if (test == 4) store.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply();
+        int writes = store.writes;
+        position.sample(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, test == 5 ? 0 : 1,
+                test == 6 ? MotionEvent.FLAG_CANCELED : 0, keepSecond, 46));
+        boolean accepted = test < 2 || test >= 7;
+        check(position.moving() == accepted, "rejoin admission: " + test);
+        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, true, 49));
+        check(Math.abs(position.frame().offsetX - .10f) < .0001f, "no jump on reseed");
+        position.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 51));
+        if (accepted) check(Math.abs(position.frame().offsetX - .14f) < .0001f, "second preview");
+        if (test == 7) live[0] = false;
+        position.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 0,
+                test == 8 ? MotionEvent.FLAG_CANCELED : 0, true, 51));
+        position.sample(new MotionEvent(MotionEvent.ACTION_UP, 0, 0, false, 51));
+        check(!position.ownsStream() && position.pose().point == null, "tail ended");
+        check(store.writes == writes + (test < 2 ? 1 : 0), "no spurious follow-through save");
+        position.stop();
+        position.start();
+        check(Math.abs(position.frame().offsetX - (test < 2 ? .14f : .10f)) < .0001f,
+                "restore last accepted view");
+        position.stop();
     }
 
     private static void placement(String phase, Store store) {

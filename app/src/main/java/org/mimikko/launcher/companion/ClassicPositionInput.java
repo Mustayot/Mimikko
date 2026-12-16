@@ -32,6 +32,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private volatile Pose pose;
     private ClassicPosition drag;
     private int a, b;
+    private int width, height;
+    private boolean survivorMoved;
     private BooleanSupplier window;
     private boolean active;
 
@@ -58,6 +60,7 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     void cancel() {
         window = null;
         drag = null;
+        survivorMoved = false;
         pose = new Pose(saved, null);
     }
 
@@ -97,14 +100,23 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             LookPoint previous) {
         cancel();
         if (!active || !lease.getAsBoolean() || prefs.getBoolean(CompanionDisplayControls.LOCK, false)
-                || event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN
-                || !pair(event) || width <= 0 || height <= 0) return false;
-        int index = event.getActionIndex();
-        if (index > 1 || index < 0 || event.getPointerId(1 - index) != first) return false;
+                || (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0
+                || width <= 0 || height <= 0) return false;
+        this.width = width;
+        this.height = height;
         a = first;
-        b = event.getPointerId(index);
+        if (!startPair(event)) return false;
         window = lease;
         pose = new Pose(saved, previous);
+        return true;
+    }
+
+    private boolean startPair(MotionEvent event) {
+        if (event.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN || !pair(event)) return false;
+        int index = event.getActionIndex();
+        if (index > 1 || index < 0 || event.getPointerId(1 - index) != a) return false;
+        b = event.getPointerId(index);
+        survivorMoved = false;
         drag = new ClassicPosition(saved, width, height);
         return true;
     }
@@ -125,12 +137,15 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
             return;
         }
         if (drag == null) {
-            // No new stroke, tap, hold, flick or position write after the first lift.
+            // L3 TouchManager.A resets distance on a one-finger MOVE. Only after
+            // that sample may a fresh pair seed a new separation without jumping.
+            // The original window, remaining ID and gesture epoch never change.
             if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1
                     && event.getPointerId(0) == a && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
                     && Float.isFinite(event.getX(0)) && Float.isFinite(event.getY(0))) {
                 pose = new Pose(saved, new LookPoint(event.getX(0), -event.getY(0)));
-            } else {
+                survivorMoved = true;
+            } else if (!survivorMoved || !startPair(event)) {
                 cancel();
             }
             return;

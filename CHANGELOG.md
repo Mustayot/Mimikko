@@ -6,6 +6,10 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Allow another [Home position adjustment](experiments/classic-runtime/m123-display.md#home-position)
+  after the remaining finger moves, without restarting tap or flick
+  detection. The managed Home observer is a separate integration input;
+  device verification is outstanding.
 - Keep [gaze and unlocked placement](experiments/classic-runtime/m123-display.md#touch-reactions)
   available when touch reactions are off in a prepared L3 Home. Changing
   the switch cancels the old gesture; it cannot trigger a late reaction.

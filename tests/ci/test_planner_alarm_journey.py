@@ -123,6 +123,26 @@ DOUBLES = {
             private static final java.util.ArrayDeque<Runnable> QUEUE = new java.util.ArrayDeque<>();
             public Handler(Looper looper) {}
             public void post(Runnable task) { QUEUE.add(task); }
+            private static final java.util.Map<Runnable,Long> timers = new java.util.LinkedHashMap<>();
+            private static long now;
+            public boolean postDelayed(Runnable task, long delay) {
+                if (timers.put(task, now + delay) != null) throw new AssertionError("duplicate posting");
+                return true;
+            }
+            public void removeCallbacks(Runnable task) { timers.remove(task); }
+            public static void resetTime() { timers.clear(); now = 0; }
+            public static int pending() { return timers.size(); }
+            public static Runnable pendingTask() { return timers.keySet().iterator().next(); }
+            public static void advance(long delta) {
+                now += delta;
+                for (Runnable task : new java.util.ArrayList<>(timers.keySet())) {
+                    if (timers.containsKey(task) && timers.get(task) <= now) {
+                        timers.remove(task);
+                        task.run();
+                    }
+                }
+                drain();
+            }
             public static void drain() { while (!QUEUE.isEmpty()) QUEUE.remove().run(); }
         }""",
     "android/app/Activity.java": """package android.app;

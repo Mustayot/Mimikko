@@ -16,6 +16,7 @@ import java.util.concurrent.Executors;
 
 /** M222 detail in the existing private planner, opened only by an explicit tap. */
 final class AlarmScreen {
+    private static final long UNANSWERED_MS = 120_000L;
     private static final Executor WORK = Executors.newSingleThreadExecutor();
     private final Activity owner;
     private final Planner journal;
@@ -38,6 +39,8 @@ final class AlarmScreen {
     private final AlarmTonePlayback signal;
     private final AlarmVibration vibration;
     private Runnable pendingCompletion;
+    private Runnable unanswered;
+    private boolean answered;
 
     AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
         this(owner, host, journal, target, WORK);
@@ -59,7 +62,10 @@ final class AlarmScreen {
         clear = surface.findViewById(R.id.alarm_alert_clear);
         snooze.setOnClickListener(v -> submit(AlarmAction.SNOOZE));
         clear.setOnClickListener(v -> submit(AlarmAction.CLEAR));
-        surface.findViewById(R.id.alarm_alert_back).setOnClickListener(v -> owner.finish());
+        surface.findViewById(R.id.alarm_alert_back).setOnClickListener(v -> {
+            cancelTimeout();
+            owner.finish();
+        });
         host.addView(surface);
         showStatus(R.string.alarm_alert_checking);
     }
@@ -79,6 +85,7 @@ final class AlarmScreen {
 
     void pause() {
         visible = false;
+        cancelTimeout();
         entry = null;
         tone = null;
         stopSignals();
@@ -121,8 +128,44 @@ final class AlarmScreen {
 
     void focusChanged(boolean focused) {
         windowFocused = focused;
-        if (!focused) stopSignals();
-        else offerSignal();
+        if (!focused) {
+            cancelTimeout();
+            stopSignals();
+        } else {
+            armTimeout();
+            offerSignal();
+        }
+    }
+
+    // M222: the original screen schedules Delay once. Only an explicitly opened,
+    // continuously foreground roster alert owns it here, never a generic journal row.
+    private boolean canAutoDelay() {
+        return visible && windowFocused && !answered && !busy && !resolved
+                && entry != null && entry.template != null
+                && !owner.isFinishing() && !owner.isDestroyed();
+    }
+
+    private void armTimeout() {
+        if (unanswered != null || !canAutoDelay()) return;
+        Runnable timeout = new Runnable() {
+            @Override public void run() {
+                if (unanswered != this) return;
+                cancelTimeout();
+                if (canAutoDelay()) submit(AlarmAction.SNOOZE);
+            }
+        };
+        if (main.postDelayed(timeout, UNANSWERED_MS)) {
+            unanswered = timeout;
+            status.setText(R.string.alarm_alert_auto_delay);
+            status.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void cancelTimeout() {
+        if (unanswered == null) return;
+        main.removeCallbacks(unanswered);
+        unanswered = null;
+        status.setVisibility(View.GONE);
     }
 
     private void offerSignal() {
@@ -168,7 +211,8 @@ final class AlarmScreen {
         label.setText(current.text);
         label.setVisibility(View.VISIBLE);
         clock.setVisibility(View.VISIBLE);
-        status.setVisibility(View.GONE);
+        if (unanswered == null) status.setVisibility(View.GONE);
+        armTimeout();
         snooze.setVisibility(View.VISIBLE);
         clear.setVisibility(View.VISIBLE);
         snooze.setEnabled(true);
@@ -184,6 +228,7 @@ final class AlarmScreen {
     }
 
     private void showStatus(int text) {
+        cancelTimeout();
         entry = null;
         tone = null;
         stopSignals();
@@ -194,7 +239,11 @@ final class AlarmScreen {
     }
 
     private void submit(AlarmAction action) {
-        if (!visible || entry == null || busy || resolved) return;
+        if (!visible || entry == null || busy || resolved
+                || owner.isFinishing() || owner.isDestroyed()) return;
+        // A write may fail after committing. Never retry automatically from the refresh.
+        answered = true;
+        cancelTimeout();
         busy = true;
         stopSignals();
         snooze.setEnabled(false);

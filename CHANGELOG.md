@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Restore the [two-minute timeout for an unanswered Duty roster alert](docs/research/reminder-alert-recovery.md#unanswered-duty-roster-alerts) while the detail screen stays in focus.
+
 - Recover the [Notebook list and read-only introduction](app/README.md#notebook-list-and-introduction) across Home and Planner. Original artwork and preset content stay in the isolated Classic build.
 
 - Connect [classic first run, settings and desktop journeys](docs/research/first-run-recovery.md#broad-integration-freeze) in one structural debug candidate. Keep original character loading unavailable until a matched runtime and content are proven.

@@ -37,7 +37,7 @@ $RESULT
     AlarmTone alertTone(AlarmTarget target) { return target.find(rows) == null ? null : setting; }
     int writes, clears;
     long scheduleClock;
-    boolean deny, failClose;
+    boolean deny, failClose, failWrite;
 
     List<Reminder> entries() { return new ArrayList<>(rows); }
     String[] key(Reminder item) { return new String[]{"" + item.id, "" + item.version}; }
@@ -60,6 +60,7 @@ $RESULT
         return 0;
     }
     void write(Reminder prior, Reminder next) {
+        if (failWrite) throw new IllegalStateException();
         Reminder saved = new Reminder(prior == null ? rows.size() + 1 : next.id,
                 next.version, next.kind, next.text, next.due,
                 next.state == WAITING ? (deny ? BLOCKED : REQUESTED) : next.state,
@@ -221,6 +222,134 @@ public final class PlannerAlarmProbe {
                     && stage.planner.rows.get(0).state == CONSUMED,
                     "cancel delay did not restore an ended single occurrence");
         }
+    }
+
+    private static Stage foreground(Reminder item) {
+        Handler.resetTime();
+        Stage stage = new Stage(item);
+        stage.screen.resume();
+        stage.screen.focusChanged(true);
+        check(Handler.pending() == 0, "timer armed while loading");
+        stage.drain();
+        return stage;
+    }
+
+    private static void unansweredRoster() {
+        Reminder weekly = alert(67, 9, true);
+        Reminder once = new Reminder(68, 5, Reminder.Kind.EVENT, SAMPLE_TITLE,
+                System.currentTimeMillis() - 100_000, CONSUMED, Roster.Template.DATE, 0, 0, true);
+        for (Reminder task : new Reminder[]{weekly, once}) {
+            for (boolean deny : new boolean[]{false, true}) {
+                Stage stage = foreground(task);
+                stage.planner.deny = deny;
+                check(Handler.pending() == 1, "visible Duty roster alert lacks its two-minute timeout");
+                check(stage.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_auto_delay),
+                        "no notice of the automatic action");
+                Handler.advance(119_999);
+                stage.screen.refresh();
+                stage.drain();
+                stage.screen.focusChanged(true);
+                check(stage.work.isEmpty() && Handler.pending() == 1, "early or duplicate timeout");
+                long before = System.currentTimeMillis();
+                Handler.advance(1);
+                stage.tap(R.id.alarm_alert_clear);
+                check(stage.work.size() == 1 && Handler.pending() == 0, "tap raced or refresh reset the clock");
+                stage.drain();
+                Reminder next = stage.planner.rows.get(0);
+                check(stage.planner.writes == 1 && stage.planner.clears == 0 && !next.alertOpen
+                        && next.version == task.version + 1 && next.due == task.due
+                        && next.snoozeUntil >= before + 600_000
+                        && next.snoozeUntil <= System.currentTimeMillis() + 600_000, "wrong automatic delay");
+                check(next.state == (deny ? BLOCKED : REQUESTED) && stage.activity.isFinishing() != deny,
+                        "automatic snooze lost scheduling outcome");
+                if (deny) check(stage.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_blocked),
+                        "denied delay looked armed");
+                check(stage.planner.act(task.id, next.version, AlarmAction.CANCEL_DELAY)
+                        == Planner.ActionResult.CANCELLED_DELAY, "cancel failed");
+                Reminder restored = stage.planner.rows.get(0);
+                check(restored.snoozeUntil == 0 && restored.due == task.due
+                        && restored.pending() == (task.week != 0), "cancel changed the weekly clock");
+            }
+        }
+    }
+
+    private static void timeoutOwners() {
+        Stage ordinary = foreground(alert(90, 1, false));
+        Handler.advance(240_000);
+        check(ordinary.work.isEmpty() && Handler.pending() == 0, "journal alarm gained a roster policy");
+
+        Reminder task = alert(91, 1, true);
+        Stage overlay = foreground(task);
+        Runnable lostFocus = Handler.pendingTask();
+        Handler.advance(119_999);
+        overlay.screen.focusChanged(false);
+        check(Handler.pending() == 0, "obscured owner kept timer");
+        overlay.screen.focusChanged(true);
+        lostFocus.run();
+        Handler.advance(1);
+        check(overlay.work.isEmpty() && Handler.pending() == 1, "stale callback took over");
+        overlay.screen.pause();
+        Handler.advance(240_000);
+        check(overlay.work.isEmpty() && Handler.pending() == 0, "paused owner delayed");
+        overlay.screen.resume();
+        overlay.drain();
+        Handler.advance(119_999);
+        check(overlay.work.isEmpty() && Handler.pending() == 1, "resume inherited old time");
+        overlay.tap(R.id.alarm_alert_back);
+        Handler.advance(1);
+        check(Handler.pending() == 0 && overlay.work.isEmpty() && overlay.planner.rows.get(0).alertOpen,
+                "Back did not leave the original alert available");
+        Stage reopened = foreground(task);
+        Handler.advance(120_000);
+        reopened.drain();
+        check(reopened.planner.writes == 1, "explicit reopen could not own a fresh clock");
+
+        for (int control : new int[]{R.id.alarm_alert_snooze, R.id.alarm_alert_clear}) {
+            Stage manual = foreground(task);
+            Handler.advance(119_999);
+            manual.tap(control);
+            check(Handler.pending() == 0, "manual action did not retire timer");
+            Handler.advance(1);
+            manual.drain();
+            check(manual.planner.clears + manual.planner.writes == 1, "manual action lost exclusivity");
+        }
+
+        Stage retired = foreground(task);
+        retired.planner.rows.clear();
+        retired.screen.refresh();
+        retired.drain();
+        check(Handler.pending() == 0 && retired.text(R.id.alarm_alert_status)
+                .equals("" + R.string.alarm_alert_unavailable), "retired alert kept a timer");
+        Stage external = foreground(task);
+        external.activity.finish();
+        Handler.advance(120_000);
+        check(external.work.isEmpty(), "finishing owner rewrote the alert before pause");
+        Stage paused = foreground(task);
+        paused.planner.deny = true;
+        Handler.advance(120_000);
+        paused.screen.pause();
+        paused.drain();
+        paused.screen.resume();
+        check(paused.text(R.id.alarm_alert_status).equals("" + R.string.alarm_alert_blocked)
+                && paused.planner.writes == 1 && Handler.pending() == 0,
+                "paused timeout replayed or lost denial");
+
+        Stage stale = foreground(task);
+        Handler.advance(120_000);
+        stale.planner.rows.set(0, alert(task.id, task.version + 1, true));
+        stale.drain();
+        check(stale.planner.writes == 0 && stale.text(R.id.alarm_alert_status)
+                .equals("" + R.string.alarm_alert_unavailable), "expired task mutated a replacement");
+        Stage error = foreground(task);
+        error.planner.failWrite = true;
+        Handler.advance(120_000);
+        error.drain();
+        Handler.advance(120_000);
+        check(error.work.isEmpty() && Handler.pending() == 0, "automatic retry after ambiguous write");
+        error.planner.failWrite = false;
+        error.tap(R.id.alarm_alert_snooze);
+        error.drain();
+        check(error.planner.writes == 1, "manual retry after failed timeout unavailable");
     }
 
     private static void stale() {
@@ -422,6 +551,8 @@ public final class PlannerAlarmProbe {
     }
 
     public static void main(String[] args) {
+        unansweredRoster();
+        timeoutOwners();
         notices();
         clearAndBack();
         snooze();

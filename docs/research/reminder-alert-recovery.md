@@ -32,13 +32,40 @@ Motion stops while hidden or unfocused and respects disabled animation.
 Read the exact
 current row off the UI thread. A stale row shows unavailable and cannot bind a
 later occurrence. Back closes only the screen, retaining the alert; opening
-the detail never reconciles or schedules. Clear commits only dismissal of that
-generation. Snooze requests ten minutes from the user's tap through the existing
-transaction. A pending command cannot be submitted twice. A denied request shows
+the detail does not immediately reconcile or schedule a system alarm. Clear commits only dismissal of that
+generation. Manual or automatic Snooze requests ten minutes from the action through
+the existing transaction. A pending command cannot be submitted twice. A denied request shows
 that the snooze was saved but not scheduled. No background launch, unlock,
-privileged alarm, auto-snooze, provider or manifest route. The [foreground signal](schedule-alert-tone.md)
+privileged alarm, provider or manifest route. The [foreground signal](schedule-alert-tone.md)
 uses the normal VIBRATE permission, not a scheduling privilege.
 The delayed notification's deliberate Cancel action keeps its existing meaning.
+
+## Unanswered Duty roster alerts
+
+[verified, L3 static] In [the activity](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/AlarmScreenActivity.smali),
+creation posts the callback after `0x1d4c0` milliseconds and destruction
+removes it. [The callback](../../archived/decoded/smali_classes2/com/mimikko/schedule/activity/AlarmScreenActivity$1.smali)
+reaches the same `awF` Delay action as the button, not Clear.
+
+[provisional] Only a confirmed Duty roster alert opened in the foreground
+shows the automatic snooze notice and starts a two-minute timer. Unrelated
+journal refreshes do not extend it. Leaving the screen, losing focus or
+retiring the row cancels the timer. Reopening a still-active alert starts
+a fresh interval; no timer survives process death. Back retains the alert,
+and ordinary journal reminders stay manual. Expiry uses the same generation
+check, denial message, weekly schedule and delay cancellation as the button.
+A failed write never starts an automatic retry on that screen.
+The notice and focus boundary are compatibility choices, not observed
+original UI. Screen-off and system-dialog dismissal do **not** submit actions.
+
+[verified, host] `python -B -m unittest discover -s tests/ci -p test_planner_alarm_journey.py`
+exercised 140 controls in the complete probe. With the new checks the old
+screen failed at the absent timeout. A simulated main queue covers 119,999
+and 120,000 ms, focus replacement, manual/automatic races, a stale generation,
+Back, pause and reopen, single and weekly cancellation and denied scheduling.
+No actual alarm was created. On device compare these transitions, screen-off
+and background return separately. The existing first-run replay does not
+visit this screen.
 
 ## Checks and limits
 
@@ -82,5 +109,5 @@ deny notification permission, revoke it after a request, verify one actual
 delivery, open from notification and roster, then exercise Back, Clear, Snooze,
 delay cancellation, rotation and cold return with edited and deleted rows.
 Record the Android timing and audio separately. M218 audio library, original
-playback/vibration, full-screen wake, automatic delay and ring appearance
+playback/vibration, full-screen wake, screen-off behavior and ring appearance
 remain unmatched.

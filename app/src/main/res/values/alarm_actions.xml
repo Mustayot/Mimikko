@@ -8,6 +8,7 @@
     <string name="alarm_alert_open">Open alert: %1$s</string>
     <string name="alarm_alert_checking">Checking reminder…</string>
     <string name="alarm_alert_unavailable">This alert is no longer active.</string>
+    <string name="alarm_alert_auto_delay">After 2 minutes here, the app will request a 10-minute snooze. Go back to leave this alert open.</string>
     <string name="alarm_alert_requested">Snooze requested. Android may delay delivery.</string>
     <string name="alarm_alert_blocked">Snooze saved, but Android did not schedule it. Check notification settings in Planner.</string>
 </resources>

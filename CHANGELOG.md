@@ -6,6 +6,9 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Restore the [character's exit and return](experiments/classic-runtime/m123-display.md#editing-the-desktop)
+  for Overview and spring-loaded drag on prepared L3 Home. The original
+  runtime remains opt-in. Device appearance and timing still need comparison.
 - Allow another [Home position adjustment](experiments/classic-runtime/m123-display.md#home-position)
   after the remaining finger moves, without restarting tap or flick
   detection. The managed Home observer is a separate integration input;

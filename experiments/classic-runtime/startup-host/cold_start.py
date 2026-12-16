@@ -104,6 +104,7 @@ final class ColdStartHomeProbe {
         Runnable startupTimeout;
         long startupBy;
         View view(){return view;}
+        void resetTravel(){}
         void pause(boolean hide){resumed=false;pauses++;}
         void resume(){resumed=true;generation++;}
         BooleanSupplier renderLease() {
@@ -142,6 +143,7 @@ final class ColdStartHomeProbe {
     Object getContext(){return context;}
     boolean canPrepareClassic(){return eligible&&!disposed;}
     boolean canPresentCharacter(){return visible&&canPrepareClassic();}
+    boolean travel(ClassicAttachment owner){return false;} // Not in edit mode.
     boolean canPresentFixture(){return figureEnabled&&canPresentCharacter();}
     boolean post(Runnable work){queued.add(work);return true;}
     void prepareClassic(){prepareClassic(null);}

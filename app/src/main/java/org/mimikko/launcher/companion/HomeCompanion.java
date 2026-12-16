@@ -219,6 +219,74 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         boolean resumed;
         Runnable startupTimeout;
         long startupBy;
+        // A slide belongs to one already accepted Home, never a startup or wardrobe trial.
+        boolean away;
+        long returnAt;
+        boolean animateReturn;
+        Object slide;
+
+        private void cancelSlide() {
+            if (slide == null) return;
+            slide = null;
+            view().animate().cancel();
+        }
+
+        private void slideTo(int y, boolean animated) {
+            cancelSlide();
+            View layer = view();
+            if (!animated) {
+                layer.setTranslationY(y);
+                if (away) layer.setVisibility(INVISIBLE);
+                return;
+            }
+            Object ticket = new Object();
+            slide = ticket;
+            layer.animate().translationY(y).setDuration(300L).withEndAction(() -> {
+                if (slide != ticket || classic != this) return;
+                slide = null;
+                if (away) layer.setVisibility(INVISIBLE);
+                invalidate();
+            }).start();
+        }
+
+        void resetTravel() {
+            if (!away && slide == null) return;
+            cancelSlide();
+            away = false;
+            returnAt = 0;
+            view().setTranslationY(0);
+        }
+
+        int travelHeight() {
+            return Math.max(view().getHeight(), view().getRootView().getHeight());
+        }
+
+        void leaveWorkspace() {
+            returnAt = 0;
+            if (away) return;
+            away = true;
+            // Move only the last texture. Retire touch, audio and GL work immediately.
+            active = false;
+            pause(false);
+            slideTo(travelHeight(), workspace.isSwitchingState());
+        }
+
+        void waitForWorkspace() {
+            long now = SystemClock.uptimeMillis();
+            if (returnAt == 0) {
+                returnAt = now + 500;
+                animateReturn = workspace.isSwitchingState();
+                postInvalidateDelayed(500);
+            }
+            if (now < returnAt || !canPresentCharacter()) return;
+            returnAt = 0;
+            cancelSlide();
+            away = false;
+            view().setTranslationY(travelHeight());
+            active = true;
+            resume();
+            slideTo(0, animateReturn);
+        }
 
         ClassicAttachment(ClassicReadiness.Snapshot snapshot, ClassicReadiness.Trial trial) {
             this.snapshot = snapshot;
@@ -236,13 +304,17 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
         void pause(boolean hide) {
             revokeInput(this);
-            if (hide) view().setVisibility(INVISIBLE);
+            if (hide) {
+                resetTravel();
+                view().setVisibility(INVISIBLE);
+            }
             if (!resumed) return;
             resumed = false;
             playback.session.pause();
         }
 
         void release() {
+            resetTravel();
             revokeInput(this);
             playback.session.release();
             removeView(view());
@@ -931,7 +1003,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     boolean canDispatchClassic(View view) {
         return active && classic != null && classic.view() == view && candidate == null
-                && !classic.playback.session.closed() && canPresentCharacter()
+                && classic.slide == null && !classic.playback.session.closed() && canPresentCharacter()
                 && classic.snapshot == ClassicReadiness.current();
     }
 
@@ -1029,6 +1101,25 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         else invalidate();
     }
 
+    /** L3 ServantViewProxy: only Overview and spring-loaded drag send the hide event. */
+    private boolean travel(ClassicAttachment owner) {
+        Workspace.State mode = workspace.getState();
+        boolean editing = mode == Workspace.State.OVERVIEW || mode == Workspace.State.SPRING_LOADED;
+        if (!editing && (!owner.away || mode != Workspace.State.NORMAL)) return false;
+        if (candidate != null || !owner.playback.usesL3Activities()
+                || owner.playback.session.closed() || !showCharacter() || !resumed || disposed
+                || !isAttachedToWindow() || !hasWindowFocus() || getWindowVisibility() != VISIBLE
+                || !isShown() || launcher.isWorkspaceLocked()
+                || AbstractFloatingView.getTopOpenView(launcher) != null) return false;
+        if (editing) {
+            if (!owner.away && !active) return false;
+            owner.leaveWorkspace();
+        } else {
+            owner.waitForWorkspace();
+        }
+        return true;
+    }
+
     @Override
     public boolean onPreDraw() {
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
@@ -1047,10 +1138,13 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                     failAttachment(previous);
                     prepareClassic();
                 });
+            } else if (travel(previous)) {
+                return true;
             } else if (!canPresentCharacter() || previous.playback.session.closed()) {
                 stop();
             } else if (candidate != null) {
                 active = false;
+                previous.resetTravel();
                 previous.pause(false); // Freeze the old view, never run both GL scenes.
                 candidate.resume();
             } else if (!active) {

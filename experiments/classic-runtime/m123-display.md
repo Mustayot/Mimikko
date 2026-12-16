@@ -25,6 +25,42 @@ Leaving a dialog or rebinding Home does not read from stale view state or
 replay a previously canceled gesture. Changes from a detached dialog are
 ignored. No new service, permission, event authority or replacement content.
 
+## Editing the desktop
+
+**PROVISIONAL #11, P2/P3 → C1–C9.** In L3,
+[MimikkoLauncher](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L635)
+sends the hide event on [Overview](../../reference/source/com/android/launcher3/Launcher.java#L2138)
+and [spring-loaded drag](../../reference/source/com/android/launcher3/Launcher.java#L2210).
+A changed return to Workspace sends show outside the quick-menu exception.
+[ServantViewProxy](../../reference/source/def/ServantViewProxy.java) moves
+the layer down by the [real display height](../../reference/source/def/ScreenInfoUtil.java)
+and hides it at the end. Its [300 ms translation](../../archived/decoded/smali/def/azi.smali#L238)
+runs in either direction when animated. [Hide cancels a pending show](../../archived/decoded/smali/def/azi.smali#L427);
+the [500 ms show delay](../../archived/decoded/smali/def/azi.smali#L564)
+applies even without animation.
+
+Home observes the first pre-draw in each Workspace state, not the legacy
+event bus. A running Workspace transition selects motion. Only a previously
+active, accepted L3 character takes this path. Departure freezes the last
+texture and stops input, GL work and voice immediately, rather than pausing
+after the slide. The travel distance uses the larger of the layer and root
+window heights, not a physical screen outside the current window. Return
+waits for both 500 ms and the settled companion page. While returning the
+model can draw, but a translated layer cannot accept input or activities.
+Leaving again cancels the return. Page scrolling alone never requests this
+transition. Focus loss, hiding the character or replacing the owner cancels
+the current motion. This does not change the ordinary figure or provide
+an original package.
+
+Run `python3 -B experiments/classic-runtime/foreground-events/travel-host.py`
+and `python3 -B experiments/classic-runtime/startup-host/cold_start.py`.
+The first drives the real Home pre-draw and attachment methods against
+synthetic Workspace, view, animator, clock and playback boundaries. The
+second checks the non-edit startup path. Android and paired L1 are NOT_RUN.
+Compare exit and return frames, partial reversals, a drop onto another
+page, reduced motion, focus interruptions, insets and the first reactive
+frame on the device. The legacy quick-menu exception is not modeled.
+
 ## Touch reactions
 
 **PROVISIONAL L3, M123 → P2.** The description of Touch (a_9, 0x7f120554)

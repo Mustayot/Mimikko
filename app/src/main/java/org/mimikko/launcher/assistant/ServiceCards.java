@@ -17,6 +17,8 @@ import com.android.launcher3.BuildConfig;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.ClassicWardrobeEntry;
+
 import org.mimikko.launcher.assistant.CardDeck.Card;
 import org.mimikko.launcher.assistant.CardDeck.City;
 
@@ -40,11 +42,15 @@ public final class ServiceCards {
     private boolean disposed;
 
     public ServiceCards(Launcher launcher, View page) {
+        this(launcher, page, null);
+    }
+
+    public ServiceCards(Launcher launcher, View page, ClassicWardrobeEntry wardrobe) {
         this.launcher = launcher;
         if (com.android.launcher3.DesktopStore.classic(launcher)) page.setBackgroundColor(0xffffedf1);
         container = page.findViewById(R.id.service_cards);
         prefs = launcher.getSharedPreferences("service_cards.v1", Context.MODE_PRIVATE);
-        service = new ServicePage(launcher, page, prefs);
+        service = new ServicePage(launcher, page, prefs, wardrobe);
         weatherSettings = new WeatherSettingsEntry(launcher, page);
         View fixtures = page.findViewById(R.id.service_fixtures);
         View toggle = page.findViewById(R.id.service_fixture_toggle);

@@ -5,12 +5,11 @@ import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
+import android.media.MediaDataSource;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 
-import java.io.FileInputStream;
-import java.io.IOException;
 import java.util.function.BooleanSupplier;
 
 /** Local speech only. All player and focus state belongs to one media looper. */
@@ -24,11 +23,11 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private volatile Request current;
 
     private static final class Request {
-        final boolean touch;
+        final ClassicPerformer.VoiceSource source;
         final BooleanSupplier window;
 
-        Request(boolean touch, BooleanSupplier window) {
-            this.touch = touch;
+        Request(ClassicPerformer.VoiceSource source, BooleanSupplier window) {
+            this.source = source;
             this.window = window;
         }
     }
@@ -39,9 +38,28 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         this.settings = settings;
         this.pack = pack;
         this.manager = manager;
-        thread.start();
-        worker = new Handler(thread.getLooper());
-        settings.registerOnSharedPreferenceChangeListener(this);
+        boolean registering = false;
+        try {
+            thread.start();
+            worker = new Handler(thread.getLooper());
+            registering = true;
+            settings.registerOnSharedPreferenceChangeListener(this);
+        } catch (RuntimeException | Error failure) {
+            // Registration can fail after adding the listener. Unwind even a partial voice.
+            if (registering) {
+                try {
+                    settings.unregisterOnSharedPreferenceChangeListener(this);
+                } catch (RuntimeException | Error cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+            }
+            try {
+                thread.quitSafely();
+            } catch (RuntimeException | Error cleanup) {
+                if (cleanup != failure) failure.addSuppressed(cleanup);
+            }
+            throw failure;
+        }
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
@@ -49,22 +67,47 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         if (request != null && !allowed(request)) stop();
     }
 
-    @Override public void play(String key, long start, int duration, boolean touch,
+    @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
             BooleanSupplier currentWindow) {
-        Request request = new Request(touch, currentWindow);
+        Request request = new Request(source, currentWindow);
         current = request;
         worker.post(() -> open(request, key, start, duration));
     }
 
+    static boolean allows(SharedPreferences settings, ClassicPerformer.VoiceSource source) {
+        if (CompanionVoiceControls.muted(settings)) return false;
+        switch (source) {
+            case TOUCH: return CompanionVoiceControls.touchEnabled(settings);
+            case SHAKE: return CompanionVoiceControls.shakeEnabled(settings);
+            case NETWORK: return CompanionVoiceControls.systemNoticesEnabled(settings)
+                    && CompanionVoiceControls.networkEnabled(settings);
+            case BATTERY: return CompanionVoiceControls.systemNoticesEnabled(settings)
+                    && CompanionVoiceControls.batteryEnabled(settings);
+            default: return true;
+        }
+    }
+
+    // L3 ServantControllerService suppresses speech while ringing or in a call.
+    // Audio mode is a provisional local signal, not access to private telephony state.
+    boolean canSpeak(ClassicPerformer.VoiceSource source) {
+        try {
+            return manager != null && allows(settings, source)
+                    && manager.getMode() == AudioManager.MODE_NORMAL;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     private boolean allowed(Request request) {
-        return current == request && request.window.getAsBoolean() && !CompanionVoiceControls.muted(settings)
-                && (!request.touch || CompanionVoiceControls.touchEnabled(settings));
+        // The mode query can cross a process boundary. Recheck the request and lease afterwards.
+        return current == request && canSpeak(request.source)
+                && current == request && request.window.getAsBoolean();
     }
 
     private void open(Request request, String key, long start, int duration) {
         dispose();
-        if (!allowed(request) || manager == null || SystemClock.elapsedRealtime() - start >= duration) return;
-        try (FileInputStream stream = new FileInputStream(pack.file(key))) {
+        if (!allowed(request) || SystemClock.elapsedRealtime() - start >= duration) return;
+        try {
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
@@ -89,20 +132,29 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                         dispose();
                         return;
                     }
+                    // A seek or focus acquisition may outlive a short clip while the body continues.
+                    long end = start + (length > 0 ? Math.min(length, duration) : duration);
                     if (elapsed > 0) {
                         ready.setOnSeekCompleteListener(seeked ->
-                                start(seeked, request, attributes, start + duration));
+                                start(seeked, request, attributes, end));
                         ready.seekTo(elapsed, MediaPlayer.SEEK_CLOSEST);
                     } else {
-                        start(ready, request, attributes, start + duration);
+                        start(ready, request, attributes, end);
                     }
                 } catch (RuntimeException unavailable) {
                     finish(ready);
                 }
             });
-            candidate.setDataSource(stream.getFD());
+            int size = pack.size(key);
+            candidate.setDataSource(new MediaDataSource() {
+                @Override public int readAt(long position, byte[] buffer, int offset, int length) {
+                    return pack.readAt(key, position, buffer, offset, length);
+                }
+                @Override public long getSize() { return size; }
+                @Override public void close() { /* This immutable snapshot owns no external handle. */ }
+            });
             candidate.prepareAsync();
-        } catch (IOException | RuntimeException unavailable) {
+        } catch (RuntimeException unavailable) {
             // An unavailable voice must not interrupt the independently scheduled body or lip.
             dispose();
         }
@@ -138,10 +190,16 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     }
 
     @Override public void release() {
-        settings.unregisterOnSharedPreferenceChangeListener(this);
         current = null;
-        worker.post(this::dispose);
-        thread.quitSafely();
+        try {
+            settings.unregisterOnSharedPreferenceChangeListener(this);
+        } finally {
+            try {
+                worker.post(this::dispose);
+            } finally {
+                thread.quitSafely();
+            }
+        }
     }
 
     private void finish(MediaPlayer source) {

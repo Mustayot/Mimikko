@@ -57,4 +57,21 @@ public final class ClassicActionTimingTest {
     private static ClassicActionTiming.Band band(String start, String end, String code) {
         return new ClassicActionTiming.Band(LocalTime.parse(start), LocalTime.parse(end), code);
     }
+    @Test public void readableL3BandsUseSourceOrderAndDoNotInventAnOvernightWrap() {
+        ClassicActionTiming timing = new ClassicActionTiming(ClassicActionTiming.l3NamedActionBands());
+        assertEquals("", timing.timeCode(LocalTime.of(6, 0)));
+        assertEquals("morning", timing.timeCode(LocalTime.of(6, 1)));
+        assertEquals("", timing.timeCode(LocalTime.of(9, 0)));
+        assertEquals("noon", timing.timeCode(LocalTime.of(12, 0)));
+        assertEquals("night", timing.timeCode(LocalTime.of(19, 0)));
+        assertEquals("", timing.timeCode(LocalTime.of(23, 0)));
+        assertEquals("latenight", timing.timeCode(LocalTime.of(23, 1)));
+        assertEquals("", timing.timeCode(LocalTime.of(0, 1)));
+        assertTrue(ClassicActionTiming.sleeping(LocalTime.of(0, 1)));
+        assertEquals("sleeping", timing.idleAction(LocalTime.of(23, 1), 10));
+        assertEquals("sleeping", timing.idleAction(LocalTime.of(23, 1), 20_009));
+        assertEquals("sleep_idle", timing.idleAction(LocalTime.of(23, 1), 20_010));
+        assertEquals("idle", timing.idleAction(LocalTime.of(6, 0), 21_000));
+    }
+
 }

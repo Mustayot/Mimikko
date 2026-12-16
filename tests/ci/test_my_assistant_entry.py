@@ -77,7 +77,9 @@ DOUBLES = {
             }
             public static final class id {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
-                        my_assistant_voice_master=10, my_assistant_touch_voice=11;
+                        my_assistant_voice_master=10, my_assistant_touch_voice=11, my_assistant_role=12,
+                        my_assistant_outfit=13, my_assistant_color=14, my_assistant_language=15,
+                        my_assistant_level=16, my_assistant_salutation=17;
             }
         }
     """,
@@ -92,7 +94,13 @@ DOUBLES = {
                 void onViewAttachedToWindow(View view);
                 void onViewDetachedFromWindow(View view);
             }
-            public boolean attached = true;
+            public static final int VISIBLE = 0, GONE = 8;
+            public boolean attached = true, focused = true;
+            public int visibility;
+            private final ViewTreeObserver tree = new ViewTreeObserver();
+            public ViewTreeObserver getViewTreeObserver() { return tree; }
+            public boolean hasWindowFocus() { return focused; }
+            public void setVisibility(int next) { visibility = next; }
             private final List<OnAttachStateChangeListener> lifecycle = new ArrayList<>();
             public void addOnAttachStateChangeListener(OnAttachStateChangeListener value) {
                 lifecycle.add(value);
@@ -124,6 +132,35 @@ DOUBLES = {
             }
         }
     """,
+    "ViewTreeObserver.java": """package android.view;
+        public final class ViewTreeObserver {
+            public interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+            private OnWindowFocusChangeListener listener;
+            public boolean isAlive() { return true; }
+            public boolean observing() { return listener != null; }
+            public void addOnWindowFocusChangeListener(OnWindowFocusChangeListener value) { listener=value; }
+            public void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener value) {
+                if (listener == value) listener=null;
+            }
+            public void focus(boolean value) { if (listener != null) listener.onWindowFocusChanged(value); }
+        }
+    """,
+    "TextView.java": """package android.widget;
+        import android.view.View;
+        public class TextView extends View {
+            private CharSequence text = "Title";
+            public CharSequence getText() { return text; }
+            public void setText(CharSequence value) { text = value; }
+            public void setAllCaps(boolean value) {}
+            public void setSingleLine(boolean value) {}
+        }
+    """,
+    "ClassicReadiness.java": """package org.mimikko.launcher.companion;
+        public final class ClassicReadiness {
+            public static boolean configured;
+            public static boolean hasOriginalSource() { return configured; }
+        }
+    """,
     "CheckBox.java": """package android.widget;
         import android.view.View;
         import java.util.function.Consumer;
@@ -146,12 +183,22 @@ DOUBLES = {
     "LayoutInflater.java": """package android.view;
         import android.content.Context;
         import android.widget.CheckBox;
+        import android.widget.TextView;
         import com.android.launcher3.R;
         public final class LayoutInflater {
             public static LayoutInflater from(Context context) { return new LayoutInflater(); }
             public View inflate(int id, View unused) {
                 View view = new View();
-                if (id == R.layout.my_assistant) view.add(R.id.my_assistant_settings, new View());
+                if (id == R.layout.my_assistant) {
+                    view.add(R.id.my_assistant_settings, new View());
+                    for (int row : new int[] {R.id.my_assistant_role, R.id.my_assistant_outfit,
+                            R.id.my_assistant_color, R.id.my_assistant_language, R.id.my_assistant_level,
+                            R.id.my_assistant_salutation}) {
+                        TextView button = new TextView();
+                        button.setVisibility(View.GONE);
+                        view.add(row, button);
+                    }
+                }
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
                     view.add(R.id.my_assistant_touch_voice, new CheckBox());
@@ -253,6 +300,7 @@ class MyAssistantEntryTest(unittest.TestCase):
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
+        wardrobe = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -268,7 +316,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, harness] + files,
+                            "-d", work, actual, binding, wardrobe, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
@@ -276,6 +324,7 @@ class MyAssistantEntryTest(unittest.TestCase):
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("29 Android-signature host assertions passed", result.stdout)
+            self.assertIn("Assistant original-owner controls passed", result.stdout)
 
 
 if __name__ == "__main__":

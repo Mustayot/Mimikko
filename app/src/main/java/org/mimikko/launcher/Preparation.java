@@ -10,6 +10,7 @@ final class Preparation {
         boolean verified();
         void prepare(Preparation attempt);
         void load(Preparation attempt);
+        default void detach(Preparation attempt) {}
     }
 
     // No qualified #11 input. Do not start a file operation, show progress or claim readiness.
@@ -73,17 +74,31 @@ final class Preparation {
             unavailable();
             return;
         }
-        recordVersion.run();
-        show(State.READY);
+        try {
+            recordVersion.run();
+        } catch (RuntimeException unavailable) {
+            error();
+            return;
+        }
+        if (active()) {
+            if (source.verified()) show(State.READY);
+            else unavailable();
+        }
     }
 
     void error() { if (active()) show(State.ERROR); }
-    void cancel() { if (active()) show(State.CANCELLED); }
+    void cancel() {
+        if (!active()) return;
+        state = State.CANCELLED;
+        source.detach(this);
+        if (render != null) render.run();
+    }
     void unavailable() { if (active()) show(State.UNAVAILABLE); }
 
     void detach() {
         render = null;
         if (active()) state = State.CANCELLED;
+        source.detach(this);
     }
 
     private void show(State result) {

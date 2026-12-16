@@ -7,10 +7,13 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewConfiguration;
+
+import org.mimikko.launcher.companion.ClassicPositionInput.LookPoint;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -26,6 +29,11 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void idle();
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
+        // A backend without a blend queue must not replay an interrupted motion as current.
+        default void fadingBody(String key, int in, int out, long start, long interrupted) {}
+        default void look(boolean tracking, float px, float py, int width, int height) {}
+        default void position(ClassicGaze.View current) {}
+        default void tilt(float degrees) {}
         ClassicFrame draw(int width, int height);
         void release();
     }
@@ -37,7 +45,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         static final Handler UI = new Handler(Looper.getMainLooper());
         static final ClassicRenderLoop LOOP = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
             @Override public void post(Runnable work) { WORK.post(work); }
-            @Override public void nextFrame(Runnable work) { WORK.postDelayed(work, 16); }
+            @Override public long nowMillis() { return System.nanoTime() / 1_000_000L; }
+            @Override public void nextFrame(Runnable work, long delayMillis) {
+                WORK.postDelayed(work, delayMillis);
+            }
         }, UI::post);
 
         private static Handler worker() {
@@ -50,43 +61,99 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final ClassicPack pack;
     private final Factory factory;
     private final Consumer<BooleanSupplier> failed;
+    private final ClassicPositionInput position;
     private final int slop;
+    private final GestureDetector taps;
     private ClassicHomePlayback playback;
     private ClassicPerformer.Presentation target;
     private SurfaceTexture texture;
+    private Scene trackingScene;
     private int width, height;
     private boolean released;
+    private Consumer<BooleanSupplier> workspaceWindow;
+    private boolean workspaceTouchObserved;
+    private volatile boolean holdPresentation;
     private final ClassicMotionState motion = new ClassicMotionState();
-    private ClassicPerformer.Presentation down;
-    private float startX, startY;
+    private ClassicGesture stroke;
+    private ClassicGesture.Hit singleTap;
+    private long tapDownTime;
+    private long strokeDownTime;
+    private boolean doubleTap;
+    private int pointer;
     private final Runnable hold = () -> {
-        if (down != null && down == target && playback != null) playback.hold();
-        down = null;
+        if (stroke != null && stroke.mayHold() && playback != null && playback.touchable()) {
+            stroke.cancel();
+            clearLook();
+            playback.hold();
+        }
     };
 
     ClassicSurface(Context context, ClassicPack pack, Factory factory,
             Consumer<BooleanSupplier> failed) {
+        this(context, pack, factory, failed, null);
+    }
+
+    ClassicSurface(Context context, ClassicPack pack, Factory factory,
+            Consumer<BooleanSupplier> failed, ClassicGaze.View homeView) {
         super(context);
+        position = ClassicPosition.movable(homeView)
+                ? new ClassicPositionInput(CompanionVoiceControls.preferences(context), homeView) : null;
         this.pack = pack;
         this.factory = factory;
         this.failed = failed;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        taps = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent event) { return true; }
+
+            @Override public boolean onDoubleTap(MotionEvent event) {
+                singleTap = null;
+                doubleTap = true;
+                return true;
+            }
+
+            @Override public boolean onSingleTapConfirmed(MotionEvent event) {
+                if (singleTap == null || event.getDownTime() != tapDownTime) return false;
+                ClassicGesture.Hit hit = singleTap;
+                singleTap = null;
+                return dispatch(hit);
+            }
+        });
+        taps.setIsLongpressEnabled(false); // Retain Home's existing long-press editing gate.
         setOpaque(false);
         setSurfaceTextureListener(this);
     }
 
+    /** Only an unbound rehearsal may probe coordinates on this exact presented surface. */
+    boolean rehearsalTap(ClassicPerformer performer, float x, float y) {
+        return playback == null && !released && !holdPresentation
+                && performer.hit(target, ClassicHitAreas.TAP, x, y);
+    }
+
     @Override public View view() { return this; }
     @Override public ClassicPack pack() { return pack; }
+    @Override public void holdPresentation() { holdPresentation = true; }
+
+    @Override public void acceptPresentation(BooleanSupplier presented) {
+        if (!holdPresentation || !presented.getAsBoolean()) return;
+        holdPresentation = false;
+        if (!Graphics.LOOP.accept(target, presented)) holdPresentation = true;
+    }
     @Override public void bind(ClassicHomePlayback owner) { playback = owner; }
 
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
-        Graphics.LOOP.start(target, new Scene(texture, width, height),
-                motion.restore(SystemClock::elapsedRealtime), failed);
+        if (position != null) position.start();
+        trackingScene = new Scene(texture, width, height);
+        Graphics.LOOP.start(target, trackingScene,
+                motion.restore(SystemClock::elapsedRealtime), failed, holdPresentation);
     }
 
     private void stop() {
+        if (workspaceWindow != null) workspaceWindow.accept(null);
         cancelGesture();
+        trackingScene = null;
+        if (position != null) position.stop();
+        if (playback != null) playback.stopActivities();
         if (target != null) Graphics.LOOP.stop(target);
     }
 
@@ -106,6 +173,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (released) return;
         released = true;
         pause();
+        workspaceWindow = null;
         playback = null;
     }
 
@@ -147,40 +215,150 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return false;
     }
 
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
-
-    private void cancelGesture() {
-        removeCallbacks(hold);
-        down = null;
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {
+        if (surface != texture || target == null || playback == null) return;
+        if (position != null && position.ownsStream() && !playback.canTrackPose()) cancelGesture();
+        if (trackingScene != null && trackingScene.point != null && !playback.canTrackPose()) clearLook();
+        Scene scene = trackingScene;
+        if (workspaceWindow != null) workspaceWindow.accept(Graphics.LOOP.inputWindow(target));
+        playback.activityFrame(target.lease());
+        if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = playback.tilt();
     }
 
+    private void clearLook() { if (trackingScene != null) trackingScene.point = null; }
+
+    private void trackStroke() {
+        if (trackingScene == null) return;
+        trackingScene.point = stroke != null && stroke.canTrackPose(target)
+                ? new LookPoint(stroke.gazeX(), stroke.gazeY()) : null;
+    }
+
+    private void cancelGesture() {
+        if (position != null) position.cancel();
+        clearLook();
+        removeCallbacks(hold);
+        if (stroke != null) stroke.cancel();
+        stroke = null;
+        singleTap = null;
+        doubleTap = false;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0, 0, 0);
+        try {
+            taps.onTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
+        }
+    }
+
+    private boolean dispatch(ClassicGesture.Hit hit) {
+        if (playback == null || !playback.touchable() || !hit.live(target)
+                || !playback.hit(hit)) return false;
+        if (hit.kind == ClassicHitAreas.TAP) performClick();
+        return true;
+    }
+
+    @Override public void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener) {
+        if (workspaceWindow != null || target != null || listener == null) {
+            throw new IllegalStateException("Workspace owner must bind once before resume");
+        }
+        workspaceWindow = listener;
+    }
+
+    @Override public void setWorkspaceTouchObserved(boolean observed) {
+        if (workspaceTouchObserved == observed) return;
+        cancelGesture();
+        workspaceTouchObserved = observed;
+    }
+
+    @Override public void observeWorkspaceTouch(MotionEvent localEvent) {
+        if (workspaceTouchObserved) sampleTouch(localEvent);
+    }
+
+    @Override public void cancelWorkspaceTouch() { cancelGesture(); }
+
     @Override public boolean onTouchEvent(MotionEvent event) {
-        float x = event.getX(), y = event.getY();
-        if (playback == null || !playback.touchable() || target == null) {
+        // Exactly one producer. Passive input never makes this View the framework touch target.
+        // A registered Home uses the native blank-cell fallback even while the next window is
+        // pending. Never claim a direct stream during a wardrobe/resize/observer handoff.
+        return workspaceWindow == null && !workspaceTouchObserved && sampleTouch(event);
+    }
+
+    private boolean sampleTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        long downTime = event.getDownTime();
+        boolean activeStroke = stroke != null && downTime == strokeDownTime;
+        boolean pendingTap = singleTap != null && downTime == tapDownTime;
+        boolean newStroke = action == MotionEvent.ACTION_DOWN && event.getPointerCount() == 1;
+        // Do not translate an old producer's terminal event into a hard revoke of the current
+        // stroke or a newer tap awaiting confirmation. Explicit owner revoke remains independent.
+        boolean placing = position != null && position.ownsStream() && downTime == strokeDownTime;
+        if (!newStroke && !activeStroke && !pendingTap && !placing) return false;
+        if (playback == null || !playback.canTrackPose() || target == null) {
             cancelGesture();
             return false;
         }
-        switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                cancelGesture();
-                if (!target.acceptsTap(x, y)) return false;
-                down = target;
-                startX = x;
-                startY = y;
-                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
-                break;
-            case MotionEvent.ACTION_MOVE:
-                if (Math.hypot(x - startX, y - startY) > slop) cancelGesture();
-                break;
-            case MotionEvent.ACTION_UP:
-                ClassicPerformer.Presentation origin = down;
-                cancelGesture();
-                if (origin == target && Math.hypot(x - startX, y - startY) <= slop
-                        && playback.hit(origin, ClassicHitAreas.TAP, x, y)) performClick();
-                break;
-            default:
-                cancelGesture();
+        if (newStroke && position != null && position.ownsStream()) cancelGesture();
+        if (placing && !newStroke) {
+            position.sample(event);
+            return true;
         }
+        if (activeStroke && position != null && action == MotionEvent.ACTION_POINTER_DOWN
+                && stroke.canTrackPose(target) && !holdPresentation) {
+            // Retire tap, hold and flick. L3 leaves the previous target in place
+            // until the first two-finger MOVE. A declined pair retains nothing.
+            LookPoint previous = trackingScene == null ? null : trackingScene.point;
+            cancelGesture();
+            position.begin(event, pointer, width, height, target.lease(), previous);
+            return true;
+        }
+        if (action == MotionEvent.ACTION_CANCEL || event.getPointerCount() != 1) {
+            cancelGesture();
+            return true;
+        }
+        if (newStroke) {
+            removeCallbacks(hold);
+            if (stroke != null) stroke.cancel();
+            singleTap = null;
+            doubleTap = false;
+            stroke = ClassicGesture.begin(target, event.getX(), event.getY(), slop, playback.touchable());
+            if (stroke == null) {
+                cancelGesture();
+                return false;
+            }
+            pointer = event.getPointerId(0);
+            strokeDownTime = event.getDownTime();
+            trackStroke();
+            // The Workspace owns its normal blank-cell long press when it supplies passive input.
+            if (!workspaceTouchObserved && stroke.mayHold()) {
+                postDelayed(hold, ViewConfiguration.getLongPressTimeout());
+            }
+        } else if (!activeStroke) {
+            return false; // A regular sample cannot change a tap already awaiting confirmation.
+        } else if (event.getPointerId(0) != pointer) {
+            cancelGesture();
+            return false;
+        } else if (action == MotionEvent.ACTION_MOVE) {
+            // Original Live2dView evaluates the current MOVE position once, not coalesced history.
+            stroke.move(event.getX(), event.getY());
+            trackStroke();
+            if (!stroke.mayHold()) removeCallbacks(hold);
+        } else if (action == MotionEvent.ACTION_UP) {
+            ClassicGesture.Hit hit = stroke.up(target);
+            stroke = null;
+            clearLook();
+            removeCallbacks(hold);
+            if (hit != null && hit.kind == ClassicHitAreas.FLICK) {
+                cancelGesture(); // It cannot be followed by a pending tap from this stream.
+                dispatch(hit);
+                return true;
+            }
+            singleTap = doubleTap ? null : hit;
+            tapDownTime = event.getDownTime();
+        } else {
+            cancelGesture();
+            return true;
+        }
+        taps.onTouchEvent(event);
         return true;
     }
 
@@ -190,7 +368,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         private final SurfaceTexture surface;
         private final int w, h;
         private ClassicGlWindow window;
+        private GL10 gl;
         private Model model;
+        volatile ClassicShake.Tilt tilt;
+        volatile LookPoint point; // Latest sample, no queued MOVE work surviving this window.
 
         Scene(SurfaceTexture surface, int w, int h) {
             this.surface = surface;
@@ -200,13 +381,28 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
         @Override public void open() {
             window = new ClassicGlWindow();
-            GL10 gl = window.open(surface);
+            gl = window.open(surface);
             model = factory.create();
             model.load(gl, pack);
         }
 
         @Override public ClassicFrame draw() {
+            LookPoint sample = point;
+            if (position != null) {
+                ClassicPositionInput.Pose current = position.pose();
+                model.position(current.view);
+                if (current.point != null) sample = current.point;
+            }
+            if (sample == null) model.look(false, 0, 0, w, h);
+            else model.look(true, sample.x, sample.y, w, h);
+            ClassicShake.Tilt input = tilt;
+            model.tilt(input == null ? 0f : input.degrees(SystemClock.elapsedRealtime()));
             ClassicFrame result = model.draw(w, h);
+            // A transparent test swap keeps TextureView laid out normally without exposing the trial
+            // frame before the exact selection has committed. Do not rely on alpha-zero View drawing.
+            if (holdPresentation) {
+                ClassicHeldFrame.mask(gl, w, h, window.width(), window.height());
+            }
             window.swap();
             return result;
         }
@@ -215,6 +411,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         @Override public void lip(String key, long start) { model.lip(key, start); }
         @Override public void body(String key, int in, int out, long start) {
             model.body(key, in, out, start);
+        }
+
+        @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+            model.fadingBody(key, in, out, start, interrupted);
         }
 
         @Override public void close() {

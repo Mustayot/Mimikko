@@ -90,6 +90,9 @@ final class ClassicSession {
                 || (client != lastClient && !audible);
     }
 
+    /** Preserve the legacy voice-key exception; even a declared lip file does not run for it. */
+    static boolean usesLip(String voice) { return voice != null && !voice.contains("complete"); }
+
     boolean submit(int client, Order order, boolean soundAllowed) {
         if (!active || closed || client < 0 || order.duration < 0 || !backend.canDispatch()) return false;
         if (!admits(client, order.priority)) return false;
@@ -102,7 +105,7 @@ final class ClassicSession {
             // Manager.a and aud.eS: mute affects audio, not the existence of a lip track.
             if (audible) backend.voice(order.voice);
             if (order.voice != null) {
-                backend.lip(order.voice.contains("complete") ? null : order.lip, 0, 0);
+                backend.lip(usesLip(order.voice) ? order.lip : null, 0, 0);
             }
             if (order.body != null) backend.body(order.body, order.fadeIn, order.fadeOut);
 

@@ -4,9 +4,12 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.TextView;
 
 import com.android.launcher3.R;
 
+import org.mimikko.launcher.companion.ClassicReadiness;
+import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 public final class MyAssistantRouteProbe {
@@ -27,6 +30,81 @@ public final class MyAssistantRouteProbe {
 
     private static CheckBox childTouch(AlertDialog child) {
         return child.content.findViewById(R.id.my_assistant_touch_voice);
+    }
+
+    private static void originalOwner(Context context, View page) {
+        class Wardrobe implements ClassicWardrobeEntry {
+            Owner current;
+            Row requested;
+            int opens, retires;
+            String name = "Synthetic original A";
+            @Override public String currentLabel(Row row) {
+                return row == Row.ASSISTANT ? name : row == Row.LANGUAGE ? "Recorded language" : null;
+            }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                if (!owner.current() || current != null) return false;
+                current = owner; requested = row; opens++;
+                return true;
+            }
+            @Override public void closeAppearance(Owner owner) {
+                if (owner != current) throw new AssertionError("closed a different wardrobe owner");
+                current = null; retires++;
+            }
+        }
+        Wardrobe wardrobe = new Wardrobe();
+        MyAssistantRoute route = new MyAssistantRoute(context, page, wardrobe);
+        route.open();
+        AlertDialog ordinary = AlertDialog.latest;
+        TextView hidden = ordinary.content.findViewById(R.id.my_assistant_role);
+        check(hidden.visibility == View.GONE && !hidden.performClick(), "ordinary profile opened original controls");
+        ordinary.dismiss();
+
+        ClassicReadiness.configured = true;
+        route.open();
+        AlertDialog original = AlertDialog.latest;
+        TextView role = original.content.findViewById(R.id.my_assistant_role);
+        check(role.visibility == View.VISIBLE && role.getText().toString().endsWith(wardrobe.name), "no role label");
+        TextView language = original.content.findViewById(R.id.my_assistant_language);
+        check(language.visibility == View.VISIBLE && !language.isEnabled(), "only known voice value not shown read-only");
+        TextView level = original.content.findViewById(R.id.my_assistant_level);
+        check(level.visibility == View.GONE && !level.performClick(), "missing voice looked selectable");
+        role.focused = false;
+        role.performClick();
+        check(wardrobe.opens == 0, "unfocused row opened wardrobe");
+        role.focused = true;
+        role.performClick();
+        check(wardrobe.opens == 1 && wardrobe.current.current()
+                && wardrobe.requested == ClassicWardrobeEntry.Row.ASSISTANT, "wrong original owner");
+        settingsRow(original).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        check(wardrobe.current == null && wardrobe.retires == 1 && settings != original,
+                "settings failed to revoke prior role chooser");
+        role.performClick();
+        check(wardrobe.opens == 1, "underlying role retained authority while settings was open");
+        settings.dismiss();
+
+        wardrobe.name = "Synthetic original B";
+        original.content.getViewTreeObserver().focus(true);
+        check(role.getText().toString().equals("Title\nSynthetic original B"), "old label survived returning focus");
+        role.performClick();
+        ClassicWardrobeEntry.Owner admitted = wardrobe.current;
+        check(admitted.leaveForApply() && !original.isShowing()
+                && !original.content.getViewTreeObserver().observing(), "apply did not release native menu");
+        check(!admitted.leaveForApply() && wardrobe.retires == 2, "old apply reused a closed owner");
+
+        route.open();
+        AlertDialog next = AlertDialog.latest;
+        View outfit = next.content.findViewById(R.id.my_assistant_outfit);
+        outfit.performClick();
+        ClassicWardrobeEntry.Owner detached = wardrobe.current;
+        page.attach(false);
+        check(!detached.current() && !detached.leaveForApply() && wardrobe.current == null,
+                "detached service allowed delayed apply");
+        outfit.performClick();
+        check(wardrobe.opens == 3, "dead row reopened selection");
+        route.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant original-owner controls passed");
     }
 
     public static void main(String[] args) {
@@ -123,5 +201,6 @@ public final class MyAssistantRouteProbe {
         home.detach();
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
+        originalOwner(context, service);
     }
 }

@@ -1,0 +1,202 @@
+# M123 companion display and touch
+
+**PROVISIONAL L3 / #11 / M123.** The [original settings builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
+puts Show and Touch in category 2, **Other settings**, after the voice
+section. Its mute check only disables category 1 rows. The source string
+IDs resolve through [public.xml](../../archived/decoded/res/values/public.xml)
+to the archived [Chinese strings](../../archived/decoded/res/values/strings.xml):
+voice section `0x7f120551/a_6` 助手语音提醒, other settings
+`0x7f12054e/a_3` 助手其他设置, Show `0x7f120549/a9y` 是否展示角色,
+and Touch `0x7f120553/a_8` 触碰开关. The three existing candidates match
+the Chinese source. The new `classic_companion_voice_section` label matches
+the archived Chinese voice heading; its English wording is a translation,
+not a recovered official English label. The candidate already
+has both display switches in Home's companion controls. The same private
+preference keys now drive both those controls and an optional M123 dialog
+owner, without requiring Home to own the currently focused window.
+
+Turning Show off cancels Home's preparation and any uncommitted wardrobe
+trial, retires visible playback and hides the underlay. It does not erase
+the last valid appearance or change touch/voice preferences. Turning it on
+uses normal Home eligibility, settled presentation and readiness; it cannot
+enable missing original content. Touch off blocks new taps or flicks
+without changing master or touch-voice settings.
+Leaving a dialog or rebinding Home does not read from stale view state or
+replay a previously canceled gesture. Changes from a detached dialog are
+ignored. No new service, permission, event authority or replacement content.
+
+## Editing the desktop
+
+**PROVISIONAL #11, P2/P3 → C1–C9.** In L3,
+[MimikkoLauncher](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L635)
+sends the hide event on [Overview](../../reference/source/com/android/launcher3/Launcher.java#L2138)
+and [spring-loaded drag](../../reference/source/com/android/launcher3/Launcher.java#L2210).
+A changed return to Workspace sends show outside the quick-menu exception.
+[ServantViewProxy](../../reference/source/def/ServantViewProxy.java) moves
+the layer down by the [real display height](../../reference/source/def/ScreenInfoUtil.java)
+and hides it at the end. Its [300 ms translation](../../archived/decoded/smali/def/azi.smali#L238)
+runs in either direction when animated. [Hide cancels a pending show](../../archived/decoded/smali/def/azi.smali#L427);
+the [500 ms show delay](../../archived/decoded/smali/def/azi.smali#L564)
+applies even without animation.
+
+Home observes the first pre-draw in each Workspace state, not the legacy
+event bus. A running Workspace transition selects motion. Only a previously
+active, accepted L3 character takes this path. Departure freezes the last
+texture and stops input, GL work and voice immediately, rather than pausing
+after the slide. The travel distance uses the larger of the layer and root
+window heights, not a physical screen outside the current window. Return
+waits for both 500 ms and the settled companion page. While returning the
+model can draw, but a translated layer cannot accept input or activities.
+Leaving again cancels the return. Page scrolling alone never requests this
+transition. Focus loss, hiding the character or replacing the owner cancels
+the current motion. This does not change the ordinary figure or provide
+an original package.
+
+Run `python3 -B experiments/classic-runtime/foreground-events/travel-host.py`
+and `python3 -B experiments/classic-runtime/startup-host/cold_start.py`.
+The first drives the real Home pre-draw and attachment methods against
+synthetic Workspace, view, animator, clock and playback boundaries. The
+second checks the non-edit startup path. Android and paired L1 are NOT_RUN.
+Compare exit and return frames, partial reversals, a drop onto another
+page, reduced motion, focus interruptions, insets and the first reactive
+frame on the device. The legacy quick-menu exception is not modeled.
+
+## Touch reactions
+
+**PROVISIONAL L3, M123 → P2.** The description of Touch (a_9, 0x7f120554)
+refers to responses to touch. [ServantManager](../../reference/source/def/ServantManager.java#L242)
+reads cNQ for reactions and cNR for position lock. The [hit handler](../../reference/source/com/mimikko/live2d/view/a.java#L247)
+checks the former for both taps and flicks. [Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L109)
+uses the resumed view for gaze and checks only the lock for two-pointer
+adjustment. The [original event branches](../../archived/decoded/smali/com/mimikko/live2d/view/Live2dView.smali#L1025)
+show the same split. These are L3 inputs, not an official observation.
+
+In a prepared L3 Home, a new stroke with reactions off can still move
+the eyes and head. Two fingers can still move and scale the view unless
+locked. That stroke cannot arm a hold, tap or flick, so it requests no
+action, lip track or voice. Changing Touch either way retires the existing
+stroke and any pending tap. Native pager or child takeover cancels a drag
+without saving it. The live window and blank-cell requirements still apply.
+Non-L3 input and the test figure keep their previous behavior.
+
+Run `python3 -B experiments/classic-runtime/foreground-events/workspace-host.py`
+and `ClassicGestureTest`. Host doubles also exercised the combined Workspace
+and Home owners: switching during a gesture, one accepted position save,
+rollback on pager takeover, lock and stale-window rejection. Android and
+paired L1 are NOT_RUN. On target compare gaze, tap and flick reactions,
+long press and persisted placement with Touch and Lock in all four states.
+
+## P9 and wardrobe integration boundary
+
+The current [P9 My Assistant route](../../app/src/main/java/org/mimikko/launcher/assistant/MyAssistantRoute.java)
+mounts only its existing voice rows. When C owns the downstream M123 mount,
+use the localized `classic_companion_voice_section` heading before the
+existing voice controls, then add the separate **Other settings** group with the existing
+`companion_show_character` and `companion_touch_character` labels. Bind
+`new CompanionDisplayControls(CompanionVoiceControls.preferences(context),
+showView, touchView, currentDialogOwner)`. Attach only after that dialog
+shows; detach before dismissal, detach of Service, or route disposal.
+Keep the previous voice binder and existing Back transition. Do not make
+Show or Touch subordinate to mute and do not put this group in the
+launcher-skin or fixture entry. The launcher-owned route is not modified here.
+
+Wardrobe is a distinct My Assistant apparel entry, not **Other settings** or
+P9's launcher-skin tile. Keep it dormant until an explicit P9 owner handoff
+and a [qualified readable pair](README.md#what-unlocks-one-real-variant) with
+the independent digest/profile/placement/gaze/idle/tap/Ogg proof V2. Never
+pass a nested M123 dialog button to `HomeCompanion.openClassicWardrobeFromSettings`:
+it has a different Window token. Dismiss the settings/menu through their
+own lifecycle, recheck that the owning Service page is attached, resumed
+and focused, and pass its same-window entry. Cancel must not reopen an
+old dialog or force a different Home/Service page. Real renderer qualification,
+operator input, Workspace observation and paired playback remain gated.
+See [Home position](#home-position) for the separate placement controls.
+
+## Evidence
+
+`sh experiments/classic-runtime/display-controls-host.sh` ran six focused
+host cases against the actual binder and signature stubs: default-on without
+writes, changes applied from an exact current M123 owner under mute, duplicate
+callback rejection, retired-dialog rejection, detached/Home-reopen behavior,
+and independent touch re-enable. Official API 35 compilation, Android
+presentation/focus, the downstream P9 route, and official L1 replay are
+**NOT_RUN** for this change. No original model, device, provider, APK or CI
+was used.
+
+The reproducible host probe also launches three separate JVMs: toggle both
+choices while muted, leave the dialog and check the Home owner; cold-read
+both choices in a new process and enable only Touch; then cold-read again
+and check Show remains off and mute remains unchanged. The persisted file
+is a disposable host test adapter, **not** Android SharedPreferences or a
+native device restart. P9 layout and actual Back/reopen remain the downstream
+C donor's Android acceptance scenarios.
+
+## Home position
+
+**PROVISIONAL #11/M123, L3 static.** My Assistant → Assistant settings →
+Lock position blocks two-finger adjustment, not single-finger reactions.
+Reset assistant position returns Home to its reviewed initial view even
+while locked. Both settings remain available when muted. The [builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L83)
+and archived string keys a_0 and a_4 give the order and Chinese labels.
+[ServantManager](../../reference/source/def/ServantManager.java#L215)
+loads, saves, resets and reads the default-off lock independently of
+the character's outfit. Original reset uses the servant matrix or shared
+fallback; the local adaptation uses only the prepared default view and
+does not recreate the success prompt.
+
+[Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L90)
+ignores POINTER_DOWN, changes view during unlocked two-pointer MOVE and
+saves on POINTER_UP. The first MOVE seeds [TouchManager](../../reference/source/def/TouchManager.java#L64).
+Later moves use the separation ratio to the power 0.75 and the smaller
+same-direction travel on each axis, inverted vertically. Scale about the
+origin, translate by 2/width units per pixel and constrain the ±8 rectangle.
+The [Smali branches](../../archived/decoded/smali/com/mimikko/live2d/framework/n.smali)
+in j(FFF) preserve the 0.6 and 2.2 bounds lost in decompiled Java.
+
+[ClassicPositionInput](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPositionInput.java)
+stages the current uniform view in memory. A matching pair release under
+the same live owner saves one private Home setting. Losing ownership,
+unexpected pointer changes, lock or cancellation restore the last saved view.
+On modern Android this includes a POINTER_UP marked FLAG_CANCELED (for
+example, palm rejection), even without a separate ACTION_CANCEL. This
+modern input correction is not an assertion about the archived build.
+
+[Live2dView.h](../../reference/source/com/mimikko/live2d/view/Live2dView.java#L276)
+sets the look target after changing the view. Preserve the previous look
+on an admitted second DOWN, then send the pair midpoint with inverted Y
+through the adjusted view on each MOVE. A normal first lift saves without
+centering; final UP or lost ownership clears the target. No new tap, hold
+or flick is armed. A one-finger MOVE by the surviving pointer follows
+that finger again. As in [TouchManager.A and h](../../reference/source/def/TouchManager.java#L57),
+this resets the previous separation. A new second finger may then join the
+same stream: keep the look point, seed the next distance on MOVE and
+adjust from the saved view. A new pair without an intervening one-finger
+MOVE is declined rather than guessing at a stale separation. This is a
+provisional difference from L3. A cancelled second adjustment returns to
+the first saved pose.
+
+The workstream branch covers the direct input owner. Managed Home also
+needs the combined Workspace observer to retain exactly the surviving
+finger on a normal first lift. It must still verify the native cell and
+both blank points on each new pair. This was exercised with host doubles
+only, not by changing the default Launcher registration.
+[ClassicGles](android/org/mimikko/launcher/companion/ClassicGles.java)
+replaces only the view term before projection; hits use that frame's
+matrix, and gaze uses the same adjustment. This path requires an accepted
+L3-enabled local export. A managed Home additionally needs the integration
+branch's paired blank-cell observer. The observer must not claim native
+events or override overview, widgets, icons or pager ownership.
+The isolated trial and stock configuration do not gain placement.
+
+Run ClassicPositionTest, ClassicFrameTest and ClassicGestureTest in the
+app unit tests and python3 -B tests/ci/test_my_assistant_entry.py for the
+settings owner. Run sh experiments/classic-runtime/display-controls-host.sh
+for synthetic two-finger movement, gaze, lift flags, repeated adjustments
+and cold store readback.
+Check the source closure with android-visual/compile.sh.
+These do not exercise Android. On a matched install compare pinch bounds,
+opposite and common motion, canceled drags, pager and overview contention,
+cold reopen, lock during drag, reset under lock and after an outfit change.
+Check gaze and taps at the new position and confirm the old target misses.
+Device input, first-frame alignment, native persistence and the official
+2.7.6 comparison are NOT_RUN.

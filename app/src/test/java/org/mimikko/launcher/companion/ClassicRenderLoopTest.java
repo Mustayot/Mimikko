@@ -17,9 +17,15 @@ public final class ClassicRenderLoopTest {
     private final ArrayDeque<Runnable> ui = new ArrayDeque<>();
     private final ArrayDeque<Runnable> frames = new ArrayDeque<>();
     private final List<String> trace = new ArrayList<>();
+    private final List<Long> delays = new ArrayList<>();
+    private long now;
     private final ClassicRenderLoop loop = new ClassicRenderLoop(new ClassicRenderLoop.Queue() {
         @Override public void post(Runnable work) { gl.add(work); }
-        @Override public void nextFrame(Runnable work) { frames.add(work); }
+        @Override public long nowMillis() { return now; }
+        @Override public void nextFrame(Runnable work, long delay) {
+            delays.add(delay);
+            frames.add(work);
+        }
     }, ui::add);
     private final ClassicPerformer.Presentation first = new ClassicPerformer.Presentation((source, visible) -> {});
     private final ClassicPerformer.Presentation second = new ClassicPerformer.Presentation((source, visible) -> {});
@@ -47,11 +53,38 @@ public final class ClassicRenderLoopTest {
         @Override public void idle() { trace.add(name + " idle"); }
         @Override public void body(String key, int in, int out, long start) { trace.add(key); }
         @Override public void lip(String key, long start) { trace.add(key); }
+        @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+            trace.add(key + ":" + in + "/" + out + "@" + start + "->" + interrupted);
+        }
         @Override public void close() { trace.add(name + " close"); }
     }
 
     private static void drain(ArrayDeque<Runnable> tasks) {
         while (!tasks.isEmpty()) tasks.remove().run();
+    }
+
+    @Test public void elapsedDrawingConsumesFrameBudgetWithoutDebtOrReplay() {
+        now = 2_147_483_646L;
+        int[] costs = {5, 15, 16, 60, 0};
+        start(first, new Scene("home") {
+            int frame;
+
+            @Override public ClassicFrame draw() {
+                now += costs[frame++];
+                return super.draw();
+            }
+        });
+        drain(gl);
+        for (int i = 1; i < costs.length; i++) {
+            assertEquals(1, frames.size());
+            now += delays.get(i - 1) + 5; // Late handler wake-up is not a catch-up request.
+            frames.remove().run();
+        }
+        assertEquals(Arrays.asList(11L, 1L, 0L, 0L, 16L), delays);
+        loop.stop(first);
+        drain(frames);
+        drain(gl);
+        assertEquals(5, delays.size());
     }
 
     @Test public void inboundHomeOwnsOnlyContextAndRejectsRetiredCommands() {
@@ -189,4 +222,111 @@ public final class ClassicRenderLoopTest {
         assertEquals(Arrays.asList("b close", "c open", "c draw"),
                 trace.subList(trace.size() - 3, trace.size()));
     }
+    @Test public void resizePreservesOnlyLiveBodyBlendsAndOneMouthBeforeFirstDraw() {
+        ClassicMotionState motion = new ClassicMotionState();
+        motion.body("idle", 50, 800, 100, 2000);
+        motion.lip("first", 300, 2000);
+        motion.body("tap", 100, 50, 300, 2000);
+        motion.lip("second", 350, 2000);
+        motion.body("shake", 250, 200, 350, 2000);
+        long[] now = {375};
+        loop.start(first, new Scene("one"), motion.restore(() -> now[0]), error);
+        drain(gl);
+        assertEquals(Arrays.asList("one open", "second", "idle:50/800@100->300",
+                "tap:100/50@300->350", "shake", "one draw"), trace);
+        trace.clear();
+        loop.start(first, new Scene("two"), motion.restore(() -> now[0]), error);
+        now[0] = 400; // Tap expires during setup. Do not move idle's cutoff to shake's start.
+        drain(gl);
+        assertEquals(Arrays.asList("one close", "two open", "second", "idle:50/800@100->300",
+                "shake", "two draw"), trace);
+        trace.clear();
+        now[0] = 1100;
+        loop.start(first, new Scene("three"), motion.restore(() -> now[0]), error);
+        drain(gl);
+        assertEquals(Arrays.asList("two close", "three open", "second", "shake", "three draw"), trace);
+    }
+
+    @Test public void orderEndCapsFadeAndNoRetiredWindowCanLeakIntoNextOwner() {
+        ClassicMotionState motion = new ClassicMotionState();
+        motion.body("brief", 10, 800, 100, 50);
+        motion.body("tap", 20, 70, 130, 1000);
+        motion.restore(() -> 150).accept(new Scene("current"));
+        assertEquals(Collections.singletonList("tap"), trace);
+        trace.clear();
+        loop.start(first, new Scene("retired"), motion.restore(() -> 140), error);
+        loop.stop(first);
+        motion.clear();
+        loop.start(second, new Scene("new"), motion.restore(() -> 145), error);
+        drain(gl);
+        drain(ui);
+        assertEquals(Arrays.asList("new open", "new draw"), trace);
+    }
+
+    @Test public void workspaceRequiresAnUnmaskedPublicationAndTheSameLiveRun() {
+        loop.start(first, new Scene("trial"), ignored -> {}, error, true);
+        drain(gl);
+        drain(ui);
+        assertNull(loop.inputWindow(first)); // Sealed trial draws into a transparent window.
+        assertTrue(loop.accept(first, first.lease()));
+        assertNull(loop.inputWindow(first));
+        drain(gl);
+        assertNull(loop.inputWindow(first)); // No visible pose has reached the UI yet.
+        drain(ui);
+        BooleanSupplier live = loop.inputWindow(first);
+        assertTrue(live.getAsBoolean());
+        assertNull(loop.inputWindow(second));
+        frames.remove().run();
+        drain(ui);
+        assertSame(live, loop.inputWindow(first)); // Animated frames keep the same lease.
+        start(first, new Scene("resize"));
+        assertFalse(live.getAsBoolean());
+        assertNull(loop.inputWindow(first));
+        drain(gl);
+        drain(ui);
+        BooleanSupplier next = loop.inputWindow(first);
+        assertTrue(next.getAsBoolean());
+        assertNotSame(live, next);
+        loop.command(first, scene -> { throw new IllegalStateException(); });
+        drain(gl);
+        assertFalse(next.getAsBoolean());
+        assertNull(loop.inputWindow(first)); // Failure precedes the UI error delivery.
+        drain(ui);
+    }
+
+    @Test public void sealedTrialDoesNotAcceptBeforePublishOrUseTheLeaseOfAReplacedRun() {
+        loop.start(first, new Scene("a"), ignored -> {}, error, true);
+        drain(gl);
+        assertFalse(loop.accept(first, first.lease()));
+        assertTrue(frames.isEmpty());
+        assertEquals(Arrays.asList("a open", "a draw"), trace);
+        drain(ui);
+        BooleanSupplier retired = first.lease();
+
+        loop.start(first, new Scene("b"), ignored -> {}, error, true);
+        drain(gl);
+        drain(ui);
+        assertFalse(retired.getAsBoolean());
+        assertFalse(loop.accept(first, retired));
+        assertTrue(frames.isEmpty());
+
+        BooleanSupplier committed = first.lease();
+        assertTrue(loop.accept(first, committed));
+        assertFalse(loop.accept(first, committed));
+        drain(gl);
+        assertEquals(1, frames.size());
+        assertEquals(Arrays.asList("a open", "a draw", "a close", "b open", "b draw", "b draw"), trace);
+    }
+
+    @Test public void maskedTrialFailureBeforeFirstSwapNeverPublishesThenAbortsTheExactRun() {
+        loop.start(first, new Scene("a") {
+            @Override public ClassicFrame draw() { throw new IllegalStateException("failed first swap"); }
+        }, ignored -> {}, error, true);
+        drain(gl);
+        drain(ui);
+        assertFalse(loop.accept(first, first.lease()));
+        assertTrue(frames.isEmpty());
+        assertEquals(Arrays.asList("a open", "a close", "error"), trace);
+    }
+
 }

@@ -33,10 +33,11 @@ folder state or accounts.
 In the [Home Notes drawer](notes-drawer-recovery.md) or the ordinary Notebook, tap
 **Choose stationery** during ordinary browsing (not search or Move). The
 [secure native dialog](../../app/src/main/java/org/mimikko/launcher/planner/NotebookPaperPicker.java)
-presents the three color swatches with selected-state radio controls. Cancel and
+presents the three color swatches in ordinary builds and the original type-0 grid
+in the isolated Classic profile. Cancel and
 untouched confirmation perform no write. A valid changed confirmation includes
 a compare with the opening preference and one successful private commit before
-refreshing the Notebook canvas. The same color is read when opening either
+refreshing the Notebook canvas. The same selection is read when opening either
 editor or remounting the notebook. Browse path, editor contents, FAB choice,
 alarms and launcher theme are untouched.
 
@@ -45,14 +46,41 @@ rewriting it. A changed snapshot, closed pane or obsolete dialog cannot write.
 A failed commit restores the prior memory value, attempts a private rollback,
 and shows failure or uncertainty. No data durability is asserted for interrupted
 platform writes. Reopening the chooser starts fresh; it does not preserve
-an unconfirmed choice across activity recreation. The radio list and painted
-content area are native adaptations, not equivalents to the original grid,
-tab layout, sheet thumbnails or patterned backgrounds. No archive image,
-membership request or remote store is bundled by this change.
+an unconfirmed choice across activity recreation. The ordinary radio list remains a native
+fallback. Neither build exposes membership rows, account rights or a remote store.
+
+## Type-0 art in local Classic
+
+The [private Classic overlay](../../app/local-classic.gradle) pins each of
+13 thumbnails, 10 full-resolution nine-patches and two check marks by SHA-256.
+The existing offline debug guard and isolated output apply. No copied binary is
+tracked. [L3 fields](../../archived/decoded/smali_classes3/def/bbe%24h.smali)
+and [public IDs](../../archived/decoded/res/values/public.xml) identify the
+drawables. Names come from the original type-0 rows, including 1003, 1001
+and 1002 in that order, not a file suffix or a numeric range. A missing or
+changed original fails the opted-in build's normal input checks.
+
+[NoteSelectorLetterView](../../reference/source/com/mimikko/mimikkoui/note/widgets/NoteSelectorLetterView.java)
+splits the catalog. [id](../../archived/decoded/res/layout/id.xml) and
+[gg](../../archived/decoded/res/layout/gg.xml) establish three columns,
+67 dp previews and a 13 dp corner mark above a 12 sp name.
+[NoteLetterAdapter](../../reference/source/com/mimikko/mimikkoui/note/adapter/NoteLetterAdapter.java)
+binds the preview separately from the full sheet. The local grid keeps one
+accessible radio control per cell. Widths stretch, labels may wrap, the marks
+retain their source tint and the membership tab is absent. The maintained
+[binding](../../app/src/main/java/org/mimikko/launcher/planner/NotebookPaper.java)
+uses the full nine-patch directly, as in [bbb](../../archived/decoded/smali_classes3/def/bbb.smali),
+while keeping the surface's existing padding. With no complete art table, a
+stored pattern reads as Default without overwriting its ID. Returning to
+Classic can show it again.
 
 ## Checks
 
-The API 35 Java slice and focused AAPT2 bilingual resource link are host-only.
+The earlier three-color API 35 Java slice and AAPT2 link were host-only.
+For the expanded grid, targeted API 35 Java with resource/glue stand-ins,
+catalog pins, and host callbacks cover all 13 positions, positive and canceled
+edits, stale saves, reentry and incomplete overlays. The original 2.7.6 art
+pixels, private Gradle run, AAPT2 nine-patch linking and Android remain **NOT_RUN**.
 [NotebookPaperTest](../../app/src/test/java/org/mimikko/launcher/planner/NotebookPaperTest.java)
 uses independent memory/disk doubles for defaults, cancellation, cold read,
 concurrent sheets and failed write with rollback. The
@@ -60,6 +88,9 @@ concurrent sheets and failed write with rollback. The
 picker callbacks and independently check the real Notebook and editor bindings.
 
 On a disposable product build: P5 → Pink → Cancel; verify Default is unchanged.
+In Classic, confirm 趴趴梦梦奈; open both editors, a nested folder and the
+other entry. Verify the same full sheet, reopen the grid, cancel another
+choice and verify the previous mark. Check the lower row on small screens.
 Select Blue and confirm from inside a nested folder; verify the note and to-do
 bodies open in Blue, and Back returns to the same folder. Reopen via Desktop tools,
 check both bodies again, return Home and cold reopen P5. Change the setting back

@@ -1,0 +1,4 @@
+<resources>
+    <!-- Only local Classic supplies full thumbnail / nine-patch pairs in L3 order. -->
+    <array name="book_paper_art"><item>@null</item></array>
+</resources>

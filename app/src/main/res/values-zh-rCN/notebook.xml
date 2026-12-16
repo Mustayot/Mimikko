@@ -18,6 +18,17 @@
     <string name="book_paper_default">默认</string>
     <string name="book_paper_pink">粉色</string>
     <string name="book_paper_blue">蓝色</string>
+    <string name="book_paper_bili_blue">bilibili蓝色</string>
+    <string name="book_paper_bili_pink">bilibili粉色</string>
+    <string name="book_paper_bili_yellow">bilibili黄色</string>
+    <string name="book_paper_miluku">趴趴米露可</string>
+    <string name="book_paper_naimuli">趴趴奈姆利</string>
+    <string name="book_paper_mengmengnai">趴趴梦梦奈</string>
+    <string name="book_paper_energy">能量魔药</string>
+    <string name="book_paper_love">爱情魔药</string>
+    <string name="book_paper_health">健康魔药</string>
+    <string name="book_paper_luck">幸运魔药</string>
+    <string name="book_paper_membership">此离线版本暂不提供会员信纸。</string>
     <string name="book_paper_unavailable">此离线版本暂不提供图案信纸和会员信纸。</string>
     <string name="book_paper_failed">无法保存信纸设置，请重试。</string>
     <string name="book_paper_uncertain">无法确认信纸是否已保存，请重新打开备忘录查看。</string>

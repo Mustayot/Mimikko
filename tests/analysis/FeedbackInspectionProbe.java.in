@@ -1,0 +1,191 @@
+import java.util.*;
+import java.util.function.*;
+
+/** Real grid bindings + viewer callbacks; the synthetic display never reads a file or starts Android. */
+final class FeedbackInspectionProbe {
+    static class R {
+        static class string {
+            static int feedback_done, feedback_manage, feedback_photo, feedback_remove_number,
+                    feedback_add, feedback_add_count;
+        }
+    }
+    static class android { static class R { static class drawable { static int ic_menu_close_clear_cancel; } } }
+    static class Gravity { static int TOP, END; }
+    static class Uri {}
+    static class Bitmap {}
+    static class View {
+        static int VISIBLE = 0, GONE = 8;
+        Consumer<View> tap;
+        Predicate<View> hold;
+        boolean enabled;
+        int visibility;
+        final List<View> children = new ArrayList<>();
+        View(Object owner) {}
+        void setVisibility(int value) { visibility = value; }
+        void setEnabled(boolean value) { enabled = value; }
+        void setContentDescription(String value) {}
+        void setOnClickListener(Consumer<View> action) { tap = action; }
+        void setOnLongClickListener(Predicate<View> action) { hold = action; }
+        void addView(View view, Object layout) { children.add(view); }
+        void removeAllViews() { children.clear(); }
+    }
+    static class FrameLayout extends View {
+        FrameLayout() { super(null); }
+        static class LayoutParams { LayoutParams(int... args) {} }
+    }
+    static class LinearLayout extends FrameLayout {}
+    static class Button extends View {
+        Button(Object owner) { super(owner); }
+        void setText(int label) {}
+        void setAllCaps(boolean value) {}
+    }
+    static class ImageButton extends View {
+        ImageButton(Object owner) { super(owner); }
+        void setImageResource(int icon) {}
+    }
+
+    static class Screen {
+        final Map<Uri, Bitmap> photos = new LinkedHashMap<>();
+        final LinearLayout attachments = new LinearLayout();
+        final Button manage = new Button(this);
+        static final int PHOTO_LIMIT = 5;
+        boolean resumed = true, managing, picking, blocked;
+        Object read, pendingPhoto;
+        int exits, picks;
+        Bitmap inspected, removal;
+        int dp(int size) { return size; }
+        String getString(int id, int... ints) { return "fixture"; }
+        boolean alive() { return resumed; }
+        boolean canShow() { return alive() && !blocked; }
+        void pick() { picks++; }
+        void preview(Uri uri, Bitmap snapshot) { inspected = snapshot; }
+        void confirmRemove(Uri uri, Bitmap snapshot) { removal = snapshot; }
+        void finishDraft(boolean discard) { exits++; }
+        LinearLayout photoRow() {
+            LinearLayout row = new LinearLayout();
+            attachments.addView(row, null);
+            return row;
+        }
+        FrameLayout photoCell(LinearLayout row) {
+            FrameLayout cell = new FrameLayout();
+            row.addView(cell, null);
+            return cell;
+        }
+        View child(int n, int index) {
+            return attachments.children.get(n / 3).children.get(n % 3).children.get(index);
+        }
+$GRID
+    }
+
+    static class RectF {
+        float l, t, r, b;
+        void set(float a, float y, float x, float z) { l = a; t = y; r = x; b = z; }
+        boolean contains(float x, float y) { return x >= l && x < r && y >= t && y < b; }
+        float width() { return r - l; }
+        float height() { return b - t; }
+        boolean isEmpty() { return width() <= 0 || height() <= 0; }
+    }
+    static class Drawable {
+        int getIntrinsicWidth() { return 800; }
+        int getIntrinsicHeight() { return 400; }
+    }
+    static class ImageView extends View {
+        enum ScaleType { CENTER_CROP }
+        boolean attached = true, zoomed;
+        BiPredicate<View, MotionEvent> dispatch;
+        ImageView(Object owner) { super(owner); }
+        void setScaleType(ScaleType scale) {}
+        void setImageBitmap(Bitmap bmp) {}
+        void setFocusable(boolean on) {}
+        void setOnTouchListener(BiPredicate<View, MotionEvent> action) { dispatch = action; }
+        Object getContext() { return null; }
+        boolean isAttachedToWindow() { return attached; }
+        Drawable getDrawable() { return new Drawable(); }
+        ImageView getImageMatrix() { return this; }
+        int getWidth() { return 400; }
+        int getHeight() { return 600; }
+        void mapRect(RectF r) {
+            if (zoomed) r.set(-200, 100, 600, 500);
+            else r.set(0, 200, 400, 400);
+        }
+        boolean post(Runnable r) { r.run(); return true; }
+    }
+    static class MotionEvent {
+        static final int ACTION_DOWN = 0;
+        final int count, y;
+        MotionEvent(int count, int y) { this.count = count; this.y = y; }
+        int getActionMasked() { return count == 1 ? ACTION_DOWN : 5; }
+        float getX() { return 100; }
+        float getY() { return y; }
+        int getPointerCount() { return count; }
+    }
+    static class GestureDetector {
+        static class SimpleOnGestureListener {
+            public boolean onDown(MotionEvent e) { return false; }
+            public boolean onSingleTapConfirmed(MotionEvent e) { return false; }
+            public boolean onFling(MotionEvent s, MotionEvent e, float x, float y) { return false; }
+        }
+        static SimpleOnGestureListener listener;
+        GestureDetector(Object context, SimpleOnGestureListener input) { listener = input; }
+        void setIsLongpressEnabled(boolean enabled) {}
+        void onTouchEvent(MotionEvent event) {}
+    }
+    static $INSPECT
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    public static void main(String[] args) {
+        Screen s = new Screen();
+        Uri first = new Uri();
+        Bitmap original = new Bitmap();
+        for (int n = 0; n <= 5; n++) {
+            if (n > 0) s.photos.put(n == 1 ? first : new Uri(), n == 1 ? original : new Bitmap());
+            s.displayPhotos();
+            check(s.attachments.children.size() == n / 3 + 1);
+            for (View row : s.attachments.children) check(row.children.size() == 3);
+            check(s.child(n, 0) instanceof Button && s.child(n, 0).enabled == (n < 5));
+            check(s.manage.visibility == (n == 0 ? View.GONE : View.VISIBLE));
+        }
+        View old = s.child(0, 0);
+        old.tap.accept(old);
+        check(s.inspected == original);
+        check(old.hold.test(old) && s.managing);
+        for (int n = 0; n < 5; n++) check(s.child(n, 1) instanceof ImageButton);
+        s.child(0, 1).tap.accept(s.child(0, 1));
+        check(s.removal == original && s.photos.size() == 5);
+        s.backFromDraft();
+        check(!s.managing && s.exits == 0);
+        s.photos.put(first, new Bitmap());
+        check(!old.hold.test(old));
+        s.remove(first, original);
+        check(s.photos.size() == 5);
+        s.resumed = false;
+        s.remove(first, s.photos.get(first));
+        check(s.photos.size() == 5);
+        s.resumed = true;
+        s.toggleManagement();
+        for (Uri key : new ArrayList<>(s.photos.keySet())) s.remove(key, s.photos.get(key));
+        check(s.photos.isEmpty() && !s.managing && s.child(0, 0).enabled);
+        s.backFromDraft();
+        check(s.exits == 1);
+
+        int[] closes = {0};
+        ImageView image = new ImageView(null);
+        FeedbackInspection.bind(image, () -> closes[0]++);
+        GestureDetector.SimpleOnGestureListener detector = GestureDetector.listener;
+        MotionEvent inside = new MotionEvent(1, 240), above = new MotionEvent(1, 130);
+        check(!image.dispatch.test(image, inside));
+        check(!detector.onSingleTapConfirmed(inside));
+        check(detector.onSingleTapConfirmed(above));
+        check(detector.onFling(inside, above, 100, 100));
+        image.zoomed = true;
+        check(!detector.onSingleTapConfirmed(above));
+        check(!detector.onFling(inside, above, 100, 100));
+        image.zoomed = false;
+        check(!image.dispatch.test(image, new MotionEvent(2, 50)));
+        check(!detector.onFling(inside, above, 100, 100));
+        image.dispatch.test(image, inside);
+        image.attached = false;
+        check(!detector.onSingleTapConfirmed(above) && !detector.onFling(inside, above, 100, 100));
+        check(closes[0] == 2);
+    }
+}

@@ -13,6 +13,10 @@
     <string name="feedback_add">添加照片</string>
     <string name="feedback_add_count">添加照片（%1$d/%2$d）</string>
     <string name="feedback_photo">预览第 %1$d 张照片</string>
+    <string name="feedback_manage">管理照片</string>
+    <string name="feedback_done">完成</string>
+    <string name="feedback_remove_number">移除第 %1$d 张照片</string>
+    <string name="feedback_inspect">双指或双击缩放，原始比例下轻扫或点击照片外侧可关闭。</string>
     <string name="feedback_preview">照片预览</string>
     <string name="feedback_remove">移除照片</string>
     <string name="feedback_remove_confirm">从草稿预览中移除此照片？</string>

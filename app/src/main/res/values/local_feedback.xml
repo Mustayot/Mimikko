@@ -13,6 +13,10 @@
     <string name="feedback_add">Add photo</string>
     <string name="feedback_add_count">Add photo (%1$d/%2$d)</string>
     <string name="feedback_photo">Preview photo %1$d</string>
+    <string name="feedback_manage">Manage photos</string>
+    <string name="feedback_done">Done</string>
+    <string name="feedback_remove_number">Remove photo %1$d</string>
+    <string name="feedback_inspect">Pinch or double-tap to zoom. Fling at the original scale or tap outside the photo to close.</string>
     <string name="feedback_preview">Photo preview</string>
     <string name="feedback_remove">Remove photo</string>
     <string name="feedback_remove_confirm">Remove this photo from the draft preview?</string>

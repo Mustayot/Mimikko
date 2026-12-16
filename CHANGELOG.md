@@ -6,6 +6,9 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Keep active [character motion blends](experiments/classic-runtime/action-input.md#surface-recreation)
+  across an in-place resize in the opt-in Classic runtime. No new content
+  or default binding. Android and paired playback remain unverified.
 - Restore the [character's exit and return](experiments/classic-runtime/m123-display.md#editing-the-desktop)
   for Overview and spring-loaded drag on prepared L3 Home. The original
   runtime remains opt-in. Device appearance and timing still need comparison.

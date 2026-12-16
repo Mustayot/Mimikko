@@ -47,6 +47,9 @@ public final class ClassicRenderLoopTest {
         @Override public void idle() { trace.add(name + " idle"); }
         @Override public void body(String key, int in, int out, long start) { trace.add(key); }
         @Override public void lip(String key, long start) { trace.add(key); }
+        @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+            trace.add(key + ":" + in + "/" + out + "@" + start + "->" + interrupted);
+        }
         @Override public void close() { trace.add(name + " close"); }
     }
 
@@ -189,6 +192,47 @@ public final class ClassicRenderLoopTest {
         assertEquals(Arrays.asList("b close", "c open", "c draw"),
                 trace.subList(trace.size() - 3, trace.size()));
     }
+    @Test public void resizePreservesOnlyLiveBodyBlendsAndOneMouthBeforeFirstDraw() {
+        ClassicMotionState motion = new ClassicMotionState();
+        motion.body("idle", 50, 800, 100, 2000);
+        motion.lip("first", 300, 2000);
+        motion.body("tap", 100, 50, 300, 2000);
+        motion.lip("second", 350, 2000);
+        motion.body("shake", 250, 200, 350, 2000);
+        long[] now = {375};
+        loop.start(first, new Scene("one"), motion.restore(() -> now[0]), error);
+        drain(gl);
+        assertEquals(Arrays.asList("one open", "second", "idle:50/800@100->300",
+                "tap:100/50@300->350", "shake", "one draw"), trace);
+        trace.clear();
+        loop.start(first, new Scene("two"), motion.restore(() -> now[0]), error);
+        now[0] = 400; // Tap expires during setup. Do not move idle's cutoff to shake's start.
+        drain(gl);
+        assertEquals(Arrays.asList("one close", "two open", "second", "idle:50/800@100->300",
+                "shake", "two draw"), trace);
+        trace.clear();
+        now[0] = 1100;
+        loop.start(first, new Scene("three"), motion.restore(() -> now[0]), error);
+        drain(gl);
+        assertEquals(Arrays.asList("two close", "three open", "second", "shake", "three draw"), trace);
+    }
+
+    @Test public void orderEndCapsFadeAndNoRetiredWindowCanLeakIntoNextOwner() {
+        ClassicMotionState motion = new ClassicMotionState();
+        motion.body("brief", 10, 800, 100, 50);
+        motion.body("tap", 20, 70, 130, 1000);
+        motion.restore(() -> 150).accept(new Scene("current"));
+        assertEquals(Collections.singletonList("tap"), trace);
+        trace.clear();
+        loop.start(first, new Scene("retired"), motion.restore(() -> 140), error);
+        loop.stop(first);
+        motion.clear();
+        loop.start(second, new Scene("new"), motion.restore(() -> 145), error);
+        drain(gl);
+        drain(ui);
+        assertEquals(Arrays.asList("new open", "new draw"), trace);
+    }
+
     @Test public void workspaceRequiresAnUnmaskedPublicationAndTheSameLiveRun() {
         loop.start(first, new Scene("trial"), ignored -> {}, error, true);
         drain(gl);

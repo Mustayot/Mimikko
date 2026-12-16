@@ -14,6 +14,7 @@ final class ClassicRenderLoop {
         void open();
         void idle();
         void body(String key, int fadeIn, int fadeOut, long start);
+        default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         void lip(String key, long start);
         ClassicFrame draw();
         void close();

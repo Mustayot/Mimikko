@@ -56,6 +56,45 @@ voice, body and lip. At night a tap requests `awake`; idle uses the recovered
 20-second sleep interval. A replaced order cannot reenter through a late idle
 callback or queued voice.
 
+## Surface recreation
+
+**PROVISIONAL #11, P2 → C1–C9.** In L3 [Live2dModel.c and eS](../../reference/source/def/Live2dModel.java),
+body commands enter a shared queue, while a new mouth command clears
+the previous mouth queue. The [queue](../../archived/decoded/smali_classes2/jp/live2d/motion/d.smali#L40)
+first shortens every existing deadline, then returns without adding a
+motion if the new argument is null. [Entry.dg](../../reference/source/jp/live2d/motion/d.java#L38)
+keeps the earlier deadline. This is evidence for the blend, not for how
+the original launcher handled every modern resize.
+
+In the opt-in Classic renderer, resizing a texture during an interrupted
+action used to restore only the latest body. Home now snapshots the
+unexpired fading bodies in admission order and replays their original
+interruption times before drawing. This preserves an earlier fade even
+if the body that interrupted it has already expired. The order end caps
+each restoration; the runtime can finish a shorter motion earlier.
+A lip change still replaces rather than stacks. No prior speech is
+requested for a fading body. Pause, release and explicit rest clear the
+snapshot; this does not carry a pose to a new owner or outfit.
+
+Run the focused ClassicRenderLoopTest and ClassicPerformerTest, then
+compare with the recovered motion queue in a fresh directory:
+
+```sh
+p=experiments/classic-runtime/android-visual
+sh "$p/compile.sh" "$ANDROID_JAR" "$OUT"
+javac -proc:none -cp "$OUT/classes:$ANDROID_JAR" -d "$OUT/classes" "$p/BodyBlendHost.java"
+java -cp "$OUT/classes:$ANDROID_JAR" org.mimikko.launcher.companion.BodyBlendHost
+```
+
+The host oracle uses synthetic curves with the staged queue, not original
+motion files. For idle → tap → shake, 750 of 851 sample times lost nonzero
+weights before the change. All 851 now match the uninterrupted queue
+in both layer order and weight. This does not test decoded model pixels,
+per-parameter overrides, hair physics continuity or audio onset. On Android
+compare a resize partway through a tap interrupted by shake, another after
+the shorter fade ends, then a full Home pause and re-entry. Actual EGL,
+original media and paired 2.7.6 remain NOT_RUN.
+
 ## Returning to Home
 
 PROVISIONAL #11. The [L3 resume service](../../reference/source/com/mimikko/servant/utils/ResumeUtils.java)

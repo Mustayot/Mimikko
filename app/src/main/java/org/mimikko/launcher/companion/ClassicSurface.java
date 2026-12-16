@@ -29,6 +29,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         void idle();
         void lip(String key, long start);
         void body(String key, int fadeIn, int fadeOut, long start);
+        // A backend without a blend queue must not replay an interrupted motion as current.
+        default void fadingBody(String key, int in, int out, long start, long interrupted) {}
         default void look(boolean tracking, float px, float py, int width, int height) {}
         default void position(ClassicGaze.View current) {}
         default void tilt(float degrees) {}
@@ -406,6 +408,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         @Override public void lip(String key, long start) { model.lip(key, start); }
         @Override public void body(String key, int in, int out, long start) {
             model.body(key, in, out, start);
+        }
+
+        @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+            model.fadingBody(key, in, out, start, interrupted);
         }
 
         @Override public void close() {

@@ -270,6 +270,22 @@ final class ClassicGles implements ClassicSurface.Model {
         queue(body, key, fadeIn, fadeOut, start);
     }
 
+    @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+        body(key, in, out, start);
+        fadeAt(body, interrupted);
+    }
+
+    // L3 d.a first shortens existing deadlines, even with no successor to enqueue.
+    // Preserve the exact interruption time without decoding an expired intermediate body.
+    static void fadeAt(d channel, long interrupted) {
+        bvl.di(interrupted);
+        try {
+            channel.a(null, false);
+        } finally {
+            bvl.aMr();
+        }
+    }
+
     @Override public void lip(String key, long start) {
         lip.aLZ();
         if (key != null) queue(lip, key, 0, 0, start);

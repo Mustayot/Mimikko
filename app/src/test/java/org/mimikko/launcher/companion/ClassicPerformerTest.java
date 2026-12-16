@@ -15,6 +15,7 @@ import org.junit.Test;
 /** Single Home client; deterministic media and display traces, not rendered frames. */
 public final class ClassicPerformerTest {
     private final Clock clock = new Clock();
+    private final ClassicMotionState motion = new ClassicMotionState();
     private final List<String> calls = new ArrayList<>();
     private final ClassicHitAreas frame = new ClassicHitAreas(Collections.singletonList(
             ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
@@ -222,6 +223,36 @@ public final class ClassicPerformerTest {
         clock.advance();
         clock.advance();
         assertTrue(calls.stream().anyMatch(s -> s.startsWith("idle:")));
+    }
+
+    @Test public void visibleTapInterruptedByShakeKeepsBothBodiesButOnlyLatestVoiceAndLip() {
+        resumeVisible();
+        assertTrue(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        clock.now = 30;
+        assertTrue(performer.shake());
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        calls.clear();
+        screen.lost();
+        clock.now = 60;
+        ClassicRenderLoop.Scene resized = new ClassicRenderLoop.Scene() {
+            @Override public void open() {}
+            @Override public void close() {}
+            @Override public void idle() { fail(); }
+            @Override public ClassicFrame draw() { return displayed; }
+            @Override public void lip(String key, long start) { calls.add(key + ":" + start); }
+            @Override public void body(String key, int in, int out, long start) {
+                calls.add(key + ":" + start);
+            }
+            @Override public void fadingBody(String key, int in, int out, long start, long at) {
+                calls.add(key + ":" + start + "->" + at);
+            }
+        };
+        motion.restore(clock::now).accept(resized);
+        screen.present(resized.draw(), () -> true);
+        expect("stop", "l-shake:30", "b-tap_face_day:10->30", "b-shake:30", "shake:30:100");
+        session.pause();
+        motion.restore(clock::now).accept(resized);
+        expect("stop", "pause");
     }
 
     @Test public void muteOrTouchPolicyRevokesSpeechWithoutLosingAdmittedMotion() {
@@ -436,12 +467,16 @@ public final class ClassicPerformerTest {
             screen = target;
             calls.add("resume");
         }
-        @Override public void pause() { calls.add("pause"); }
+        @Override public void pause() { motion.clear(); calls.add("pause"); }
         @Override public void release() { calls.add("release surface"); }
         @Override public void idle() { calls.add("rest"); }
-        @Override public void lip(String key, long start, int duration) { calls.add(key + ":" + start); }
+        @Override public void lip(String key, long start, int duration) {
+            motion.lip(key, start, duration);
+            calls.add(key + ":" + start);
+        }
         @Override public void body(String key, int in, int out, long start, int duration) {
             if (failBody) throw new IllegalStateException();
+            motion.body(key, in, out, start, duration);
             calls.add(key + ":" + in + ":" + out + ":" + start);
         }
     }

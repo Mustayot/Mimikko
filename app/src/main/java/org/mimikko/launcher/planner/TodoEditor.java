@@ -1,7 +1,6 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.graphics.Paint;
 import android.text.InputType;
 import android.view.KeyEvent;
@@ -27,7 +26,7 @@ final class TodoEditor {
     private final EditText title;
     private final LinearLayout entries;
     private final List<EditText> fields = new ArrayList<>();
-    private final AlertDialog dialog;
+    private final NotebookEditorDialog dialog;
     private TodoDocument saved;
     private final FolderIndex.Folder folder;
     private Reminder item;
@@ -57,21 +56,12 @@ final class TodoEditor {
         TextView note = new TextView(activity);
         note.setText(R.string.todo_autosave);
         body.addView(note);
-        dialog = new AlertDialog.Builder(activity).setTitle(R.string.plan_todo)
-                .setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, null).create();
+        dialog = new NotebookEditorDialog(activity, scroll, R.string.plan_todo, item, this::save);
         bind();
     }
 
     void show(Runnable closed) {
-        NotebookActions.secure(dialog);
-        dialog.setOnDismissListener(d -> closed.run());
-        dialog.show();
-        // Keep the editor and draft open on a rejected write.
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (dialog.isShowing() && save()) dialog.dismiss();
-        });
+        dialog.showEditor(closed);
     }
 
     boolean onPause() {

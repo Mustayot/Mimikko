@@ -27,3 +27,30 @@ A committed opening creates a separate dialog Window. FLAG_SECURE is required be
 The pinned Launcher3 archive passes the repository's canonical tree check and the complete candidate patch applies with the same zero-context/whitespace checks as the build. Only the Launcher, CellLayout and DragLayer patch blocks change. 38 host tests qualify the timing, arithmetic, shell security and opening/closing ownership; five more exercise exact patched Launcher/DragLayer methods with synthetic Android and a no-data seam double. Negative controls reproduce unconfirmed blank/stale viewport capture, insecure mount, pre-detached Window, missing close swipe and child disallow handling before fixes. The 11 edge and settle cases are also maintained as JVM tests. A fresh joint run of production host and exact NotebookPane code passed 37 checks on a new synthetic SQLite database: wrong or insecure attach, nested Back, one synthetic edit on detach, RTL outward close, pre-draw invalidation and obsolete close. The pane stayed empty until attached to the matching secure decor. On exit it stops observers, attempts to save a changed draft, dismisses child dialogs and clears the shell; a rejected save leaves the prior record intact. No real note data, release shell, device, screenshots or vendor service were used.
 
 Retest system and gesture navigation, RTL, occupied or widget-owned cells, P6, rotation, editor IME, secure recents, Back/Home and rejected saves on isolated API 27 and current supported Android. Check the neutral preview contains no content and compare original sizing, visuals and accessible navigation against an authorized L1 baseline. L1 defaults remain UNKNOWN and paired fidelity BLOCKED.
+
+## Back from a note or checklist (M252 / M258)
+
+[verified, L3 static] In the archived Java reading aid under
+`reference/source/com/mimikko/mimikkoui/`, `fetaure_note/activities/NoteEditActivity`
+forwards Back to `note/ui/edit/NoteEditFragment`. Its Back handler and toolbar
+finish the Activity, and pause requests the current document. The toolbar in
+`note/ui/todo/NoteTodoFragment` also finishes the Activity; pause requests the
+checklist. Both show the stored title for an existing entry. This is not a
+runtime observation of the official APK or proof of its write timing.
+
+[provisional] Both P5 and Planner use a dialog, so closing the editor need not
+pause the Activity. [NotebookEditorDialog](../../app/src/main/java/org/mimikko/launcher/planner/NotebookEditorDialog.java)
+sends Back and OK through the editor’s existing save before closing. A rejected
+write keeps the editor open. An outside tap no longer discards work. Cancel
+still discards changes since the last successful save. Existing titles appear
+inside the protected dialog, not as window titles. Pausing the host and
+retiring a drawer keep their separate save and teardown paths.
+
+[verified, host only] The [callback probe](../../tests/ci/test_notebook_editor_return.py)
+exercises the production dialog against doubles, not Android dispatch.
+No Classic replay checkpoint covers either editor. On a disposable device,
+open both kinds from a nested folder in each host. Edit text and formatting
+or check an item, hide the keyboard, press Back, then reopen after restart.
+Check the parent folder, displayed title and saved contents. Repeat with
+Cancel, a pause before Back and a stale write. Android Back gestures, IME,
+secure rendering, lifecycle timing and paired 2.7.6 behavior remain NOT_RUN.

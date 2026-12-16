@@ -1,7 +1,7 @@
 <resources>
     <string name="todo_title">Title (defaults to the first item)</string>
     <string name="todo_insert">Add item</string>
-    <string name="todo_autosave">Leaving Planner saves changed, nonempty lists. Cancel discards only unsaved edits.</string>
+    <string name="todo_autosave">Back, OK and leaving the app save changed, nonempty lists. Cancel discards only unsaved edits.</string>
     <string name="todo_empty">Enter an item. An empty list cannot erase the saved one.</string>
     <string name="todo_stale">This list changed elsewhere. Reopen it before editing again.</string>
     <string name="todo_limit">A list can contain up to 128 items.</string>

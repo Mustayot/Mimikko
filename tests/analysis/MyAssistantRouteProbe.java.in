@@ -138,16 +138,22 @@ public final class MyAssistantRouteProbe {
         CheckBox dress = control(settings, R.id.my_assistant_dressup_voice);
         CheckBox shake = control(settings, R.id.my_assistant_shake_voice);
         CheckBox battery = control(settings, R.id.my_assistant_battery_voice);
+        CheckBox network = control(settings, R.id.my_assistant_network_voice);
+        check(network.isChecked() && network.isEnabled(), "network notices default");
         check(!dress.isChecked() && shake.isChecked() && battery.isChecked()
                 && context.prefs.writes == 0, "launch changed L3 activity defaults");
         dress.performClick();
         shake.performClick();
         battery.performClick();
+        network.performClick();
+        check(!context.prefs.getBoolean("key_servant_network_notice", true),
+                "network voice choice was not stored");
         check(context.prefs.getBoolean("key_servant_dressup_notice", false)
                 && !context.prefs.getBoolean("key_servant_gravity_notice", true)
                 && !context.prefs.getBoolean("key_servant_battery_notice", true)
                 && childTouch(settings).isChecked(), "wrong activity preference owner");
         childMaster(settings).performClick();
+        check(!network.isEnabled() && !network.isChecked(), "network row while muted");
         check(!dress.isEnabled() && !shake.isEnabled() && !battery.isEnabled()
                 && dress.isChecked() && !shake.isChecked() && !battery.isChecked(),
                 "mute erased or left a live activity choice");
@@ -155,7 +161,7 @@ public final class MyAssistantRouteProbe {
         context.prefs.deferNotification = true;
         context.prefs.edit().putBoolean("muted", true).apply();
         dress.performClick();
-        check(!dress.isEnabled() && dress.isChecked() && context.prefs.writes == 6,
+        check(!dress.isEnabled() && dress.isChecked() && context.prefs.writes == 7,
                 "late notification admitted a muted activity edit");
         context.prefs.deferNotification = false;
         context.prefs.edit().putBoolean("muted", false).apply();
@@ -165,10 +171,13 @@ public final class MyAssistantRouteProbe {
         settingsRow(menu).performClick();
         AlertDialog current = AlertDialog.latest;
         dress.performClick();
+        network.performClick();
+        check(!control(current, R.id.my_assistant_network_voice).isChecked(),
+                "stale network row changed reopened choice");
         check(control(current, R.id.my_assistant_dressup_voice).isChecked()
                 && control(current, R.id.my_assistant_shake_voice).isChecked()
                 && !control(current, R.id.my_assistant_battery_voice).isChecked()
-                && context.prefs.writes == 8, "stale settings changed reopened choices");
+                && context.prefs.writes == 9, "stale settings changed reopened choices");
         route.dispose();
         check(context.prefs.observers() == 0, "activity choices leaked their owner");
     }

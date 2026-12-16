@@ -99,7 +99,8 @@ DOUBLES = {
                         my_assistant_show_character=14, my_assistant_touch_character=15, my_assistant_wardrobe_home=16,
                         my_assistant_notices=17, notice_random=18, notice_identity=19, notice_official=20,
                         notice_cute=21, notice_birthday=22, notice_daily=23,
-                        my_assistant_dressup_voice=24, my_assistant_shake_voice=25, my_assistant_battery_voice=26;
+                        my_assistant_dressup_voice=24, my_assistant_shake_voice=25, my_assistant_battery_voice=26,
+                        my_assistant_network_voice=27;
             }
         }
     """,
@@ -193,6 +194,7 @@ DOUBLES = {
                     view.add(R.id.my_assistant_dressup_voice, new CheckBox());
                     view.add(R.id.my_assistant_shake_voice, new CheckBox());
                     view.add(R.id.my_assistant_battery_voice, new CheckBox());
+                    view.add(R.id.my_assistant_network_voice, new CheckBox());
                     view.add(R.id.my_assistant_notices, new View());
                     view.add(R.id.my_assistant_show_character, new CheckBox());
                     view.add(R.id.my_assistant_touch_character, new CheckBox());
@@ -340,7 +342,8 @@ class MyAssistantEntryTest(unittest.TestCase):
         self.assertEqual(rows, ["@string/classic_companion_voice_section",
                                 "@string/bird_voice", "@string/my_assistant_dressup_voice",
                                 "@string/classic_shake_voice_title", "@string/bird_touch_voice",
-                                "@string/classic_battery_voice_title", "@string/my_assistant_activity_hint",
+                                "@string/classic_battery_voice_title", "@string/my_assistant_network_voice",
+                                "@string/my_assistant_activity_hint",
                                 "@string/my_assistant_notices", "@string/my_assistant_notices_description",
                                 "@string/companion_other_settings",
                                 "@string/companion_show_character", "@string/companion_touch_character"])
@@ -419,7 +422,7 @@ class MyAssistantEntryTest(unittest.TestCase):
                 ["java", "-cp", work, "org.mimikko.launcher.assistant.MyAssistantRouteProbe"],
                 capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn("118 Android-signature host assertions passed", result.stdout)
+            self.assertIn("122 Android-signature host assertions passed", result.stdout)
 
 
 if __name__ == "__main__":

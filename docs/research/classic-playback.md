@@ -17,6 +17,41 @@
 3. [ClassicPerformer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java) drives one Home client. The [timing source](../../app/src/main/java/org/mimikko/launcher/companion/ClassicActionTiming.java) and its unit test are unchanged from [#124 at 2f87eda](https://github.com/Mustayot/Mimikko/pull/124/commits/2f87edab6ae070dd77a2bec05c73677b6c87b63b). Supply actual time bands, not inferred defaults. After resume or completion post one idle choice outside session dispatch. A new order or pause invalidates it. At night a wake request resets the 20-second sleep-idle delay. Apply master mute to all orders and the touch preference to tap requests.
 4. [ClassicVoice](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java) prepares a local Ogg descriptor on one media looper. Pass the same elapsed start to motion and mouth, seek past preparation lag and drop expired starts. Stop on replacement, mute, focus loss or pause. Release each focus request on completion or interruption. Motion remains independent of speaker availability. These are provisional host choices, not measured device synchronization. See [MediaPlayer](https://developer.android.com/reference/android/media/MediaPlayer), [supported formats](https://developer.android.com/media/platform/supported-formats) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
 
+### Foreground transport reactions
+
+[PROVISIONAL L3, #11/M123] The [settings rows](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
+place network reminders immediately after battery. The archived strings
+a98/a99 and the [preference key cNL](../../archived/decoded/smali_classes3/def/bep.smali)
+identify the default-on speech setting. In [NetworkReceiver](../../reference/source/com/mimikko/servant/receivers/NetworkReceiver.java)
+the two disconnects have different names: leaving Wi-Fi for no active
+network uses wifi_no; losing mobile uses network_no. Switching to Wi-Fi
+uses wifi_yes and switching to cellular uses network_yes. A settled change
+enters the same category, time-band, sleep and priority rules as the other
+orders; muting its voice does not remove lip or body tracks.
+
+Only the [private runtime profile](../../app/classic-runtime.gradle) adds
+ACCESS_NETWORK_STATE via a debug manifest overlay. It does not add INTERNET,
+read identifiers or SSIDs, probe the network, or monitor outside a qualified
+foreground window. The ordinary app can store the switch, not make a
+renderer available. This role branch supplies the adapter; exercising the
+profile also needs the integrated localClassic build wiring.
+
+Unlike L3 broadcasts, the default-route callback samples a baseline without
+announcing it, waits 500 ms for transport handoff and ignores duplicate
+states. It does not infer the home-network go_home action or equate a VPN,
+mixed or unsupported transport with a disconnect. The first known state
+after an unsupported route is a baseline. The private and ordinary APK
+manifests, real callback timing, matched media and paired 2.7.6 comparison
+remain NOT_RUN. With the [trial classes](../../experiments/classic-runtime/playback-trial/README.md#source-check-and-synthetic-controls)
+already compiled, run:
+
+```sh
+python3 -B experiments/classic-runtime/foreground-events/network-host.py "$sdk" "$new_classes_output/classes"
+```
+
+This exercises the actual callback, preference policy, performer, session
+and speaker against host doubles, not Android or sound playback.
+
 ### Call and clip boundaries
 
 [Verified, L3 static] [ServantControllerService](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L368)

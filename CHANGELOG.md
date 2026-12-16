@@ -6,6 +6,7 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Restore [foreground Wi-Fi and mobile reactions](docs/research/classic-playback.md#foreground-transport-reactions) and the M123 network voice setting for the private Classic runtime.
 - Suppress [Classic speech during calls](docs/research/classic-playback.md#call-and-clip-boundaries) and discard late starts after a shorter voice clip expires, without dropping body or lip motion.
 
 - Connect [outfit reactions](docs/research/companion-audio-settings.md#outfit-change-reactions) to accepted Classic wardrobe changes and expose outfit, shake and battery preferences in My assistant.

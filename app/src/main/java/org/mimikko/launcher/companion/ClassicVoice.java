@@ -79,6 +79,8 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         switch (source) {
             case TOUCH: return CompanionVoiceControls.touchEnabled(settings);
             case SHAKE: return CompanionVoiceControls.shakeEnabled(settings);
+            case NETWORK: return CompanionVoiceControls.systemNoticesEnabled(settings)
+                    && CompanionVoiceControls.networkEnabled(settings);
             case BATTERY: return CompanionVoiceControls.systemNoticesEnabled(settings)
                     && CompanionVoiceControls.batteryEnabled(settings);
             default: return true;

@@ -32,3 +32,6 @@ def stage = tasks.register('stageClassicRuntime', Exec) {
 android.sourceSets.debug.java.srcDir(files(generated).builtBy(stage))
 android.sourceSets.debug.java.srcDir(new File(experiment, 'android'))
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(stage) }
+
+// The ordinary launcher, visual probe and playback rehearsal do not observe connectivity.
+android.sourceSets.debug.manifest.srcFile(new File(experiment, 'foreground-events/AndroidManifest.xml'))

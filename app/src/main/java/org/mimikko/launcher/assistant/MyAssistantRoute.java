@@ -102,7 +102,8 @@ public final class MyAssistantRoute implements View.OnAttachStateChangeListener 
             voice = CompanionVoiceControls.forAssistant(prefs, master,
                     body.findViewById(R.id.my_assistant_dressup_voice),
                     body.findViewById(R.id.my_assistant_shake_voice), touchVoice,
-                    body.findViewById(R.id.my_assistant_battery_voice), () -> isCurrent(this));
+                    body.findViewById(R.id.my_assistant_battery_voice),
+                    body.findViewById(R.id.my_assistant_network_voice), () -> isCurrent(this));
             display = new CompanionDisplayControls(prefs, show, touch, () -> isCurrent(this));
             body.findViewById(R.id.my_assistant_notices).setOnClickListener(v -> openNotices(prefs));
         }

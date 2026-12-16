@@ -53,6 +53,13 @@
             android:minHeight="48dp"
             android:text="@string/classic_battery_voice_title" />
 
+        <CheckBox
+            android:id="@+id/my_assistant_network_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/my_assistant_network_voice" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

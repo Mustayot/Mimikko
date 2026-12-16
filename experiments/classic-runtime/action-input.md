@@ -1,0 +1,174 @@
+# Classic named actions and Home gesture input
+
+**PROVISIONAL #11.** This extends the qualified Classic path only. The
+development fixture, ordinary readiness and Launcher3 input ownership do not
+change.
+
+## Recovered readable action schedule
+
+[L3 resource constants](../../archived/decoded/smali_classes3/def/ben%24a.smali)
+identify `times = 0x7f15001c`; [public.xml](../../archived/decoded/res/values/public.xml)
+maps it to [xml/a2](../../archived/decoded/res/xml/a2.xml). This ordinary,
+readable original input gives the ordered named-action bands:
+
+| Named suffix | Start | End |
+| --- | --- | --- |
+| morning | 06:00 | 09:00 |
+| noon | 11:00 | 13:00 |
+| night | 18:00 | 20:00 |
+| latenight | 23:00 | 06:00 |
+
+[TimeCodeFinder](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/d.java)
+compares hours and minutes with strict endpoint rules and takes the first
+match. In particular, its independently tested endpoints do **not** turn
+23:00→06:00 into a conventional wrapped range; 23:01 has `latenight`,
+00:01 has no suffix, but is still sleeping. The L3 adapter can explicitly
+bind these ported bands to a qualified L3 pack. The general adapter still
+requires supplied verified bands, and no missing L1 default is inferred.
+Career/reminder time windows are separate from named actions and are not
+substituted here.
+
+## Action input and interruption
+
+[Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java),
+[TouchManager](../../archived/decoded/smali_classes3/def/aul.smali) and
+[Live2dManager](../../reference/source/com/mimikko/live2d/view/a.java) establish
+confirmed single tap and a one-shot flick after radial displacement strictly
+above 100 physical pixels. Tap confirmation tests the last DOWN/MOVE point in
+the displayed pose, never the UP location. Flick tests the original DOWN
+point against the pose on the first MOVE crossing the threshold: a hit freezes
+its action on that MOVE, and a miss consumes the crossing. No hit at DOWN is
+required. A later overlapping hit area cannot override the first region, and
+no later pose can replace the captured flick action. Home deliberately waits
+for an uncancelled UP before dispatching that action so Launcher3 interception
+cannot also play the character. This dispatch timing difference requires paired
+comparison. Multi-pointer, cancellation, recognition misses, stale windows,
+workspace transitions and long-press editing submit no companion action.
+For two-finger placement see [Home position](m123-display.md#home-position).
+
+The current prepared variant resolves the hit name through its language, level
+and salutation, named time band and priority admission. Keep L3's existing
+inclusive order deadline and duration + 10 ms idle scheduling, not a guessed
+tap debounce. A higher priority flick can preempt a tap. A suppressed tap
+can still run body and mouth; a distinct flick name does not use the L3
+`tap_`-only voice gate. The same existing monotonic order start reaches
+voice, body and lip. At night a tap requests `awake`; idle uses the recovered
+20-second sleep interval. A replaced order cannot reenter through a late idle
+callback or queued voice.
+
+## Surface recreation
+
+**PROVISIONAL #11, P2 → C1–C9.** In L3 [Live2dModel.c and eS](../../reference/source/def/Live2dModel.java),
+body commands enter a shared queue, while a new mouth command clears
+the previous mouth queue. The [queue](../../archived/decoded/smali_classes2/jp/live2d/motion/d.smali#L40)
+first shortens every existing deadline, then returns without adding a
+motion if the new argument is null. [Entry.dg](../../reference/source/jp/live2d/motion/d.java#L38)
+keeps the earlier deadline. This is evidence for the blend, not for how
+the original launcher handled every modern resize.
+
+In the opt-in Classic renderer, resizing a texture during an interrupted
+action used to restore only the latest body. Home now snapshots the
+unexpired fading bodies in admission order and replays their original
+interruption times before drawing. This preserves an earlier fade even
+if the body that interrupted it has already expired. The order end caps
+each restoration; the runtime can finish a shorter motion earlier.
+A lip change still replaces rather than stacks. No prior speech is
+requested for a fading body. Pause, release and explicit rest clear the
+snapshot; this does not carry a pose to a new owner or outfit.
+
+Run the focused ClassicRenderLoopTest and ClassicPerformerTest, then
+compare with the recovered motion queue in a fresh directory:
+
+```sh
+p=experiments/classic-runtime/android-visual
+sh "$p/compile.sh" "$ANDROID_JAR" "$OUT"
+javac -proc:none -cp "$OUT/classes:$ANDROID_JAR" -d "$OUT/classes" "$p/BodyBlendHost.java"
+java -cp "$OUT/classes:$ANDROID_JAR" org.mimikko.launcher.companion.BodyBlendHost
+```
+
+The host oracle uses synthetic curves with the staged queue, not original
+motion files. For idle → tap → shake, 750 of 851 sample times lost nonzero
+weights before the change. All 851 now match the uninterrupted queue
+in both layer order and weight. This does not test decoded model pixels,
+per-parameter overrides, hair physics continuity or audio onset. On Android
+compare a resize partway through a tap interrupted by shake, another after
+the shorter fade ends, then a full Home pause and re-entry. Actual EGL,
+original media and paired 2.7.6 remain NOT_RUN.
+
+## Frame timing
+
+PROVISIONAL #11. The L3 [renderer](../../reference/source/com/mimikko/live2d/view/b.java)
+deducts draw time from a 16 ms wait. The Classic GL worker now queues
+only the remainder, including the candidate’s swap in that cost. A slow
+frame queues one successor, not a catch-up burst. The first draw and
+accepted trial still start immediately. No work is scheduled by a sealed
+trial until acceptance.
+
+The [original model](../../reference/source/def/Live2dModel.java) reads
+the [base model’s](../../reference/source/com/mimikko/live2d/framework/c.java)
+zero-initialized epoch. Sway and breathing follow the [runtime clock](../../reference/source/def/bvl.java),
+not time since the last texture load. Only [hair physics](../../reference/source/com/mimikko/live2d/framework/j.java)
+starts a fresh local timeline. Sample the awake clock once per pose,
+including gaze, while retaining elapsed realtime for the audio and motion
+queues. This does not restore a retired strand’s velocity or old gaze.
+
+Run `python3 -B experiments/classic-runtime/scene_clock_host.py` and
+`ClassicRenderLoopTest`. With synthetic input and a parameter double,
+the original update and candidate frame slices matched on 2,880 samples
+across 12 loads using staged PhysicsHair. At frame costs of 5, 15, 16,
+60 and 0 ms, requested delays were 11, 1, 0, 0 and 16 ms. These are
+host decisions, not measured frame rates. Compare a visible idle pose,
+a resize, a full return and an outfit swap under load on Android.
+Device pacing, original media and paired 2.7.6 remain NOT_RUN.
+
+## Returning to Home
+
+PROVISIONAL #11. The [L3 resume service](../../reference/source/com/mimikko/servant/utils/ResumeUtils.java)
+and [machine names](../../archived/decoded/smali_classes3/def/beo.smali) distinguish
+a birthday or morning greeting after a change of day-of-year or a previous
+resume before 06:00, a short absence (over one through three hours) and a
+long absence (over five hours). A pause under 150 ms of elapsed time or
+master mute skips the return. At 23:00–05:59 the return updates the local
+day marker but does not wake the character. The absence calculation uses
+wall time and the original float divisions, not the monotonic cooldown.
+
+For other returns [TimeCodeFinder](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/d.java)
+filters by profile, flags and local minute. In resource ID order
+`0x7f150019`–`0x7f15001b`, [freelancer](../../archived/decoded/res/xml/z.xml),
+[student](../../archived/decoded/res/xml/a0.xml) and [office](../../archived/decoded/res/xml/a1.xml)
+have separate ordered pools. No minute match falls back to all enabled
+rows. One draw below 250 out of 1000 both admits and indexes the notice
+after strictly more than 10 seconds. This is separate from the named
+suffix lookup and does not add local reminder jobs.
+
+Home arms the event on Activity resume, not a focus, wardrobe or EGL
+restart. Unlike the old global service, only a live L3 Home window can
+consume it; the wall clock is sampled on that first eligible frame, and
+only an interval with a live frame records a pause. Cooldown is scoped
+to this Home owner. The existing guide profile supplies career and birthday;
+unparseable dates have no birthday match. The notice switches read private
+preferences with L3 defaults set through [My assistant](../../docs/research/companion-audio-settings.md#unscheduled-reminders). Playback still requires a
+real eligible row, priority and media admission. A miss is not rerolled.
+
+Focused JUnit (`ClassicReturnTest`, `ClassicPerformerTest`,
+`ClassicActionTimingTest`, `ClassicSessionTest`) passed 36 cases. A host
+cross-check compared all 1,440 minutes × 64 masks × 3 original XML tables,
+including order and fallback. Twelve preference/lifecycle controls on doubles
+passed, as did the existing 30 cold-attachment assertions. The playback slice
+compiled against API 35 with a Home boundary double. No default provider,
+original media, real Android return/audio or paired 2.7.6 result is established.
+Replay must compare actual unmute, pause/return, day transition and selected
+body, lip and voice against the same original profile and variant.
+
+## Remaining real input
+
+The schedule above is readable and matched to the L3 named-action resource.
+It is not a usable character bundle. The single missing dependency remains a
+qualified, readable original variant export with a matching model settings,
+ordered atlases, hit/physics definitions and the per-profile idle, tap and
+flick action/body/lip/Ogg files. See [binding checklist](README.md#what-unlocks-one-real-variant).
+No protected payload was opened. No new settings or service routes were
+registered. The four ported literals match the tracked XML exactly. The 62
+focused JVM cases passed with synthetic action rows and signature-only host
+stand-ins; Android gesture timing,
+original playback and official L1 parity are **NOT_RUN**.

@@ -2,18 +2,30 @@ package org.mimikko.launcher.companion;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.view.View;
 import android.widget.CheckBox;
 
 import java.util.function.BooleanSupplier;
 
-/** The two M123 voice controls, backed by the same private preferences on every surface. */
+/** M123 voice controls backed by one private preference store. */
 public final class CompanionVoiceControls implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static final String MUTED = "muted";
     private static final String TOUCH_VOICE = "touch_voice";
+    private static final String DRESS_UP = "key_servant_dressup_notice";
+    private static final String SHAKE_VOICE = "key_servant_gravity_notice";
+    private static final String BATTERY_VOICE = "key_servant_battery_notice";
+    private static final String NETWORK_VOICE = "key_servant_network_notice";
+    private static final String NOTICES = "key_servant_notice";
+    private static final String SYSTEM_NOTICES = "key_servant_system_notice";
 
     private final SharedPreferences settings;
     private final CheckBox master;
     private final CheckBox touch;
+    private final CheckBox dressUp;
+    private final CheckBox shake;
+    private final CheckBox battery;
+    private final CheckBox network;
+    private final BooleanSupplier showActivities;
     private final BooleanSupplier visibleOwner;
     private final Runnable onRefresh;
     private boolean observing;
@@ -30,11 +42,57 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         return settings.getBoolean(TOUCH_VOICE, true);
     }
 
+    static boolean dressUpEnabled(SharedPreferences settings) {
+        return settings.getBoolean(DRESS_UP, false);
+    }
+
+    static boolean shakeEnabled(SharedPreferences settings) {
+        return settings.getBoolean(SHAKE_VOICE, true);
+    }
+
+    static boolean systemNoticesEnabled(SharedPreferences settings) {
+        return settings.getBoolean(NOTICES, true) && settings.getBoolean(SYSTEM_NOTICES, true);
+    }
+
+    static boolean networkEnabled(SharedPreferences settings) {
+        return settings.getBoolean(NETWORK_VOICE, true);
+    }
+
+    static boolean batteryEnabled(SharedPreferences settings) {
+        return settings.getBoolean(BATTERY_VOICE, true);
+    }
+
     public CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
+        this(settings, master, touch, null, null, () -> false, visibleOwner, onRefresh);
+    }
+
+    CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
+            CheckBox shake, CheckBox battery, BooleanSupplier showActivities,
+            BooleanSupplier visibleOwner, Runnable onRefresh) {
+        this(settings, master, touch, null, shake, battery, null, showActivities, visibleOwner, onRefresh);
+    }
+
+    public static CompanionVoiceControls forAssistant(SharedPreferences settings, CheckBox master,
+            CheckBox dressUp, CheckBox shake, CheckBox touch, CheckBox battery, CheckBox network,
+            BooleanSupplier owner) {
+        // M123 can save these choices before an original is active. Home only exposes live rows.
+        return new CompanionVoiceControls(settings, master, touch, dressUp, shake, battery, network,
+                () -> true, owner, () -> { });
+    }
+
+    private CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
+            CheckBox dressUp, CheckBox shake, CheckBox battery, CheckBox network,
+            BooleanSupplier showActivities,
+            BooleanSupplier visibleOwner, Runnable onRefresh) {
+        this.dressUp = dressUp;
         this.settings = settings;
         this.master = master;
         this.touch = touch;
+        this.shake = shake;
+        this.battery = battery;
+        this.network = network;
+        this.showActivities = showActivities;
         this.visibleOwner = visibleOwner;
         this.onRefresh = onRefresh;
         master.setOnClickListener(v -> {
@@ -52,7 +110,29 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
                 refresh();
             }
         });
+        bindActivityVoice(dressUp, DRESS_UP);
+        bindActivityVoice(shake, SHAKE_VOICE);
+        bindActivityVoice(battery, BATTERY_VOICE);
+        bindActivityVoice(network, NETWORK_VOICE);
         render();
+    }
+
+    private void bindActivityVoice(CheckBox control, String key) {
+        if (control == null) return;
+        control.setOnClickListener(v -> {
+            if (!active()) return;
+            boolean requested = control.isChecked();
+            if (showActivities.getAsBoolean() && !muted(settings)
+                    && activityEnabled(key) != requested) {
+                settings.edit().putBoolean(key, requested).apply();
+            } else {
+                refresh();
+            }
+        });
+    }
+
+    private boolean activityEnabled(String key) {
+        return DRESS_UP.equals(key) ? dressUpEnabled(settings) : settings.getBoolean(key, true);
     }
 
     public void attach() {
@@ -73,12 +153,14 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
-        if (preferences == settings && (key == null || MUTED.equals(key) || TOUCH_VOICE.equals(key))) {
+        if (preferences == settings && (key == null || MUTED.equals(key) || TOUCH_VOICE.equals(key)
+                || DRESS_UP.equals(key) || SHAKE_VOICE.equals(key) || BATTERY_VOICE.equals(key)
+                || NETWORK_VOICE.equals(key) || NOTICES.equals(key) || SYSTEM_NOTICES.equals(key))) {
             refresh();
         }
     }
 
-    private void refresh() {
+    void refresh() {
         if (!active()) return;
         render();
         onRefresh.run();
@@ -89,5 +171,17 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         master.setChecked(!muted);
         touch.setChecked(touchEnabled(settings));
         touch.setEnabled(!muted);
+        boolean shown = showActivities.getAsBoolean();
+        renderActivityVoice(dressUp, DRESS_UP, shown, muted);
+        renderActivityVoice(shake, SHAKE_VOICE, shown, muted);
+        renderActivityVoice(battery, BATTERY_VOICE, shown, muted);
+        renderActivityVoice(network, NETWORK_VOICE, shown, muted);
+    }
+
+    private void renderActivityVoice(CheckBox control, String key, boolean shown, boolean muted) {
+        if (control == null) return;
+        control.setVisibility(shown ? View.VISIBLE : View.GONE);
+        control.setChecked(activityEnabled(key));
+        control.setEnabled(shown && !muted);
     }
 }

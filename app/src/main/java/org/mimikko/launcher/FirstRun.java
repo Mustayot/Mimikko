@@ -3,6 +3,7 @@ package org.mimikko.launcher;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Application;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -64,7 +65,22 @@ public final class FirstRun {
     private Toast emptyNameToast;
     private ValueAnimator transition;
     private static final String DRAFT = "org.mimikko.launcher.guide";
-    private final ClassicSource source;
+    private final Preparation.Source source;
+    private boolean observingPreparation;
+    private final Application.ActivityLifecycleCallbacks preparationLifecycle =
+            new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityCreated(Activity a, Bundle saved) {}
+                @Override public void onActivityStarted(Activity a) {}
+                @Override public void onActivityResumed(Activity a) {}
+                @Override public void onActivityPaused(Activity a) {
+                    if (a == home && attempt != null) attempt.cancel();
+                }
+                @Override public void onActivityStopped(Activity a) {}
+                @Override public void onActivitySaveInstanceState(Activity a, Bundle out) {}
+                @Override public void onActivityDestroyed(Activity a) {
+                    if (a == home) dispose();
+                }
+            };
     private GuideSky sky;
     private String draftName;
     private boolean returning;
@@ -79,7 +95,7 @@ public final class FirstRun {
 
     public FirstRun(Activity home, Bundle saved) {
         this.home = home;
-        source = new ClassicSource(home);
+        source = ClassicPreparation.forOwner(home);
         profile = new GuideProfile(home.getSharedPreferences(GuideProfile.FILE, Context.MODE_PRIVATE));
         guide = new GuidePresenter(new GregorianCalendar(), home.getString(R.string.guide_initial_name));
         Bundle draft = saved == null ? null : saved.getBundle(DRAFT);
@@ -129,6 +145,10 @@ public final class FirstRun {
         Window window = dialog.getWindow();
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
+        if (source != Preparation.MISSING) {
+            home.getApplication().registerActivityLifecycleCallbacks(preparationLifecycle);
+            observingPreparation = true;
+        }
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
         if (Build.VERSION.SDK_INT >= 33) {
             window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -166,10 +186,15 @@ public final class FirstRun {
         guide.dispose();
         cancelEmptyNameToast();
         closeSky();
-        source.close();
+        if (observingPreparation) {
+            observingPreparation = false;
+            home.getApplication().unregisterActivityLifecycleCallbacks(preparationLifecycle);
+        }
         callbacks.removeCallbacksAndMessages(null);
         if (transition != null) transition.cancel();
-        if (attempt != null) attempt.detach();
+        Preparation previous = attempt;
+        attempt = null;
+        if (previous != null) previous.detach();
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;

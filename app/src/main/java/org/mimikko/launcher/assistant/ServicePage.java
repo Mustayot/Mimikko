@@ -18,6 +18,8 @@ import android.widget.Toast;
 import com.android.launcher3.DesktopTools;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.R;
+
+import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import com.android.launcher3.WallpaperSlotsActivity;
 
 import org.mimikko.launcher.GuestAvatarDisplay;
@@ -53,12 +55,13 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     private final boolean originalArt;
     private final MyAssistantRoute myAssistant;
 
-    ServicePage(Launcher launcher, View controls, SharedPreferences prefs) {
+    ServicePage(Launcher launcher, View controls, SharedPreferences prefs,
+            ClassicWardrobeEntry wardrobe) {
         this.launcher = launcher;
         this.controls = controls;
         originalArt = controls.getResources().getBoolean(R.bool.desktop_service_art);
         this.prefs = prefs;
-        myAssistant = new MyAssistantRoute(launcher, controls);
+        myAssistant = new MyAssistantRoute(launcher, controls, wardrobe);
         // ath.bJu starts false. Do not infer a later operator switch or import legacy preferences.
         grid = new ServiceGrid(prefs.getString(ServiceGrid.KEY, null),
                 EnumSet.complementOf(EnumSet.of(Card.GAMES)));

@@ -17,6 +17,8 @@ public final class ClassicVariantTest {
     private static final String COLOR = "skins/outfit/color/";
     private static final String VOICE = "sounds/greeting.mimikko.ogg";
     private static final String BODY = "motions/tilt.mimikko.mtn";
+    private static final String BUILTIN_PHYSICS = "assets/servants/servant_model.physics.json";
+    private static final String BUILTIN_HITS = "assets/servants/servant_model.hitarea.json";
     private static final String LIP = "lipsync/greeting.mimikko.mtn";
 
     private final Map<String, Object> setting = fields(
@@ -100,6 +102,40 @@ public final class ClassicVariantTest {
             assertThrows(IllegalArgumentException.class, this::prepare);
             pack.put(key, saved);
         }
+    }
+
+    @Test public void omittedGeometryFieldsCanUseTheirIndependentlyPinnedOriginalDefaults() {
+        pack.put(BUILTIN_PHYSICS, new Object());
+        pack.put(BUILTIN_HITS, new Object());
+        // Defaults are not substitutes when the descriptor picks its own geometry.
+        assertEquals("skins/outfit/outfit.physics.json", prepare().physics);
+        assertEquals("skins/outfit/outfit.hitarea.json", prepare().hitAreas);
+        setting.remove("physics");
+        assertEquals(BUILTIN_PHYSICS, prepare().physics);
+        assertEquals("skins/outfit/outfit.hitarea.json", prepare().hitAreas);
+        setting.remove("hit_areas");
+        assertEquals(BUILTIN_HITS, prepare().hitAreas);
+        assertEquals("skins/outfit/outfit.moc", prepare().model);
+    }
+
+    @Test public void noFallbackForMissingDeclaredWrongTypedOrUnpinnedGeometry() {
+        pack.put(BUILTIN_PHYSICS, new Object());
+        pack.put(BUILTIN_HITS, new Object());
+        pack.remove("skins/outfit/outfit.physics.json");
+        assertThrows(IllegalArgumentException.class, this::prepare);
+        setting.put("physics", null);
+        assertThrows(IllegalArgumentException.class, this::prepare);
+        setting.put("physics", "");
+        assertThrows(IllegalArgumentException.class, this::prepare);
+        setting.put("physics", "assets/servants/servant_model.physics.json");
+        assertThrows(IllegalArgumentException.class, this::prepare);
+        setting.remove("physics");
+        pack.remove(BUILTIN_PHYSICS);
+        assertThrows(IllegalArgumentException.class, this::prepare);
+        pack.put(BUILTIN_PHYSICS, new Object());
+        setting.remove("hit_areas");
+        pack.remove(BUILTIN_HITS);
+        assertThrows(IllegalArgumentException.class, this::prepare);
     }
 
     @Test public void rejectCrossBindingsEvenWhenTargetsExist() {

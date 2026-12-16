@@ -15,6 +15,7 @@ import org.junit.Test;
 /** Single Home client; deterministic media and display traces, not rendered frames. */
 public final class ClassicPerformerTest {
     private final Clock clock = new Clock();
+    private final ClassicMotionState motion = new ClassicMotionState();
     private final List<String> calls = new ArrayList<>();
     private final ClassicHitAreas frame = new ClassicHitAreas(Collections.singletonList(
             ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
@@ -26,15 +27,18 @@ public final class ClassicPerformerTest {
     private BooleanSupplier voiceWindow;
     private boolean muted;
     private boolean touch = true;
+    private boolean shakeVoice = true;
+    private boolean powerVoice = true;
     private boolean failBody;
     private LocalTime local = LocalTime.NOON;
     private final ClassicPerformer performer = new ClassicPerformer(
             new ClassicActions(Arrays.asList(row("idle", 1), row("tap_face", 3),
-                    row("tap_face_day", 4), row("sleeping", 1), row("awake", 5),
-                    row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
+                    row("tap_face_day", 4), row("shake", 6), row("charging", 5), row("charged", 4), row("lowpower", 7),
+                    row("sleeping", 1), row("awake", 5), row("resume_short_day", 4),
+                    row("dressup_day", 4), row("sleep_idle", 1)), "s", "zh", 1, "", new Random(1)),
             new ClassicActionTiming(Collections.singletonList(new ClassicActionTiming.Band(
                     LocalTime.of(8, 30), LocalTime.of(13, 15), "day"))),
-            clock, () -> local, () -> presentable, () -> muted, () -> touch, new Scene(), new Speech());
+            clock, () -> local, () -> presentable, this::allowsVoice, new Scene(), new Speech());
     private final ClassicSession session = new ClassicSession(performer, clock,
             () -> calls.add("detached"));
 
@@ -43,6 +47,60 @@ public final class ClassicPerformerTest {
     private static ClassicActions.Row row(String name, int priority) {
         return new ClassicActions.Row(name, "s", "zh", 1, "",
                 new ClassicSession.Order(priority, 100, name, "l-" + name, "b-" + name, 0, 70));
+    }
+
+    @Test public void acceptedOutfitOrdersExactlyOnceInFirstWindowCallback() {
+        ClassicAppearance old = new ClassicAppearance("s", "winter", "blue");
+        ClassicAppearance next = new ClassicAppearance("s", "spring", "pink");
+        performer.onWindowPresented(window -> {
+            assertTrue(window.getAsBoolean());
+            assertTrue(performer.outfitChanged(old, next));
+        });
+        resumeVisible();
+        expect("resume", "stop", "dressup_day:10:100", "l-dressup_day:10",
+                "b-dressup_day:2000:70:10");
+    }
+
+    @Test public void outfitRejectsColorReselectForeignRoleAndStalePresentation() {
+        ClassicAppearance old = new ClassicAppearance("s", "winter", "blue");
+        ClassicAppearance next = new ClassicAppearance("s", "spring", "blue");
+        assertFalse(performer.outfitChanged(old, next));
+        resumeVisible();
+        Runnable idle = clock.task;
+        assertFalse(performer.outfitChanged(old, old));
+        assertFalse(performer.outfitChanged(old, new ClassicAppearance("s", "winter", "red")));
+        assertFalse(performer.outfitChanged(old, new ClassicAppearance("other", "spring", "blue")));
+        assertSame(idle, clock.task);
+        muted = true;
+        assertTrue(performer.outfitChanged(old, next));
+        expect("resume", "stop", "l-dressup_day:10", "b-dressup_day:2000:70:10");
+        session.pause();
+        assertFalse(performer.outfitChanged(old, next));
+    }
+
+    @Test public void absentOutfitActionPreservesIdleWithoutSubstitution() {
+        local = LocalTime.of(14, 0); // No timed or ordinary dressup row.
+        resumeVisible();
+        Runnable idle = clock.task;
+        assertFalse(performer.outfitChanged(new ClassicAppearance("s", "winter", "blue"),
+                new ClassicAppearance("s", "spring", "pink")));
+        assertSame(idle, clock.task);
+        expect("resume");
+    }
+
+    @Test public void returnActionRequiresAVisibleMatchingRowAndCancelsPendingIdle() {
+        assertFalse(performer.request("resume_short"));
+        resumeVisible();
+        Runnable idle = clock.task;
+        assertFalse(performer.request("resume_long"));
+        assertSame(idle, clock.task);
+        touch = false;
+        assertTrue(performer.request("resume_short"));
+        idle.run();
+        expect("resume", "stop", "resume_short_day:10:100", "l-resume_short_day:10",
+                "b-resume_short_day:2000:70:10");
+        session.pause();
+        assertFalse(performer.request("resume_short"));
     }
 
     @Test public void oneClockAcrossQueuesAndOnlyAcceptedHitSupersedesIdle() {
@@ -167,6 +225,36 @@ public final class ClassicPerformerTest {
         assertTrue(calls.stream().anyMatch(s -> s.startsWith("idle:")));
     }
 
+    @Test public void visibleTapInterruptedByShakeKeepsBothBodiesButOnlyLatestVoiceAndLip() {
+        resumeVisible();
+        assertTrue(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        clock.now = 30;
+        assertTrue(performer.shake());
+        assertFalse(performer.hit(screen, ClassicHitAreas.TAP, 1, 2));
+        calls.clear();
+        screen.lost();
+        clock.now = 60;
+        ClassicRenderLoop.Scene resized = new ClassicRenderLoop.Scene() {
+            @Override public void open() {}
+            @Override public void close() {}
+            @Override public void idle() { fail(); }
+            @Override public ClassicFrame draw() { return displayed; }
+            @Override public void lip(String key, long start) { calls.add(key + ":" + start); }
+            @Override public void body(String key, int in, int out, long start) {
+                calls.add(key + ":" + start);
+            }
+            @Override public void fadingBody(String key, int in, int out, long start, long at) {
+                calls.add(key + ":" + start + "->" + at);
+            }
+        };
+        motion.restore(clock::now).accept(resized);
+        screen.present(resized.draw(), () -> true);
+        expect("stop", "l-shake:30", "b-tap_face_day:10->30", "b-shake:30", "shake:30:100");
+        session.pause();
+        motion.restore(clock::now).accept(resized);
+        expect("stop", "pause");
+    }
+
     @Test public void muteOrTouchPolicyRevokesSpeechWithoutLosingAdmittedMotion() {
         for (boolean master : new boolean[] {true, false}) {
             resumeVisible();
@@ -216,6 +304,130 @@ public final class ClassicPerformerTest {
         expect("stop", "idle:123:100", "l-idle:123", "b-idle:2000:70:123");
     }
 
+    @Test public void l3BandsAndGestureHitsDriveOneInterruptibleBodyLipVoiceClock() {
+        local = LocalTime.of(7, 15);
+        ClassicPerformer original = new ClassicPerformer(
+                new ClassicActions(Arrays.asList(row("idle_morning", 1), row("tap_face", 3),
+                        row("tap_face_morning", 4), row("flick_bell", 2),
+                        row("flick_bell_morning", 7), row("sleeping_latenight", 1),
+                        row("awake", 5)), "s", "zh", 1, "", new Random(1)),
+                new ClassicActionTiming(ClassicActionTiming.l3NamedActionBands()),
+                clock, () -> local, () -> presentable, this::allowsVoice, new Scene(), new Speech());
+        ClassicSession owner = new ClassicSession(original, clock, () -> {});
+        original.bind(owner);
+        owner.resume();
+        ClassicHitAreas hits = new ClassicHitAreas(Arrays.asList(
+                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.TAP, "tap_face",
+                        2, 2, new float[] {0, 0, 1, 2}),
+                ClassicHitAreas.Region.fromVertices(ClassicHitAreas.FLICK, "flick_bell",
+                        2, 2, new float[] {1, 0, 2, 2})));
+        screen.present(new ClassicFrame(hits, new float[] {
+                1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1}, 400, 400), () -> true);
+        clock.advance();
+        expect("resume", "stop", "idle_morning:10:100", "l-idle_morning:10", "b-idle_morning:2000:70:10");
+
+        ClassicGesture tapStroke = ClassicGesture.begin(screen, 30, 20, 8);
+        tapStroke.move(32, 20);
+        ClassicGesture.Hit tap = tapStroke.up(screen);
+        assertTrue(original.hit(tap));
+        Runnable retired = clock.task;
+        assertFalse(original.hit(tap));
+        assertSame(retired, clock.task);
+        expect("stop", "tap_face_morning:13:100", "l-tap_face_morning:13", "b-tap_face_morning:2000:70:13");
+
+        touch = false; // L3 touch-voice switch affects names containing tap_, not a distinct flick.
+        ClassicGesture flick = ClassicGesture.begin(screen, 300, 20, 8);
+        flick.move(190, 20);
+        ClassicGesture.Hit stroke = flick.up(screen);
+        assertTrue(original.hit(stroke));
+        Runnable pending = clock.task;
+        retired.run();
+        assertSame(pending, clock.task);
+        expect("stop", "flick_bell_morning:16:100", "l-flick_bell_morning:16", "b-flick_bell_morning:2000:70:16");
+
+        clock.now = 118;
+        assertFalse(original.hit(tap));
+        clock.now = 119; // Exact inclusive priority deadline, not an added debounce.
+        assertTrue(original.hit(tap));
+        expect("stop", "l-tap_face_morning:119", "b-tap_face_morning:2000:70:119");
+        local = LocalTime.of(23, 1);
+        clock.advance();
+        clock.advance();
+        assertTrue(calls.stream().anyMatch(line -> line.startsWith("sleeping_latenight:")));
+        touch = true;
+        assertTrue(original.hit(tap));
+        assertTrue(calls.stream().anyMatch(line -> line.startsWith("awake:")));
+    }
+
+    @Test public void shakeVoiceHasItsOwnPolicyAndKeepsTheOriginalActionClock() {
+        assertFalse(performer.shake());
+        resumeVisible();
+        touch = false;
+        assertTrue(performer.shake());
+        expect("resume", "stop", "shake:10:100", "l-shake:10", "b-shake:2000:70:10");
+        Runnable pending = clock.task;
+        assertFalse(performer.shake()); // No second admission before the duration deadline.
+        assertSame(pending, clock.task);
+        shakeVoice = false;
+        performer.voicePolicyChanged();
+        expect("stop");
+        screen.lost();
+        shakeVoice = true;
+        screen.present(displayed, () -> true);
+        expect("stop"); // Neither recreation nor toggling back restarts revoked speech.
+        clock.now = 113;
+        shakeVoice = false;
+        assertTrue(performer.shake());
+        expect("stop", "l-shake:113", "b-shake:2000:70:113"); // Voice off, motion and lip intact.
+        session.pause();
+        assertFalse(performer.shake());
+    }
+
+    @Test public void nighttimeShakeRoutesToSleepingIdleNotWake() {
+        local = LocalTime.of(23, 30);
+        resumeVisible();
+        shakeVoice = false;
+        assertTrue(performer.shake());
+        expect("resume", "stop", "l-sleep_idle:10", "b-sleep_idle:2000:70:10");
+    }
+
+    @Test public void batteryEdgesUseTheirOwnSpeechGateAndNormalInterruptionRules() {
+        assertFalse(performer.power(ClassicPower.Action.CHARGING));
+        resumeVisible();
+        touch = false;
+        shakeVoice = false;
+        assertTrue(performer.power(ClassicPower.Action.CHARGING));
+        expect("resume", "stop", "charging:10:100", "l-charging:10", "b-charging:2000:70:10");
+        Runnable replaced = clock.task;
+        assertFalse(performer.power(ClassicPower.Action.CHARGED)); // Original priority/deadline.
+        powerVoice = false;
+        performer.voicePolicyChanged();
+        assertTrue(performer.power(ClassicPower.Action.LOW_POWER));
+        Runnable current = clock.task;
+        replaced.run();
+        assertSame(current, clock.task);
+        expect("stop", "stop", "l-lowpower:13", "b-lowpower:2000:70:13");
+        powerVoice = true;
+        screen.lost();
+        screen.present(displayed, () -> true);
+        expect("stop"); // Sound that was not admitted is not replayed.
+        session.pause();
+        assertFalse(performer.power(ClassicPower.Action.CHARGING));
+    }
+
+    @Test public void chargingAtNightDoesNotInventAnAwakeRequest() {
+        local = LocalTime.of(23, 30);
+        resumeVisible();
+        assertTrue(performer.power(ClassicPower.Action.CHARGING));
+        expect("resume", "stop", "sleep_idle:10:100", "l-sleep_idle:10", "b-sleep_idle:2000:70:10");
+    }
+
+    private boolean allowsVoice(ClassicPerformer.VoiceSource source) {
+        return !muted && (source != ClassicPerformer.VoiceSource.TOUCH || touch)
+                && (source != ClassicPerformer.VoiceSource.SHAKE || shakeVoice)
+                && (source != ClassicPerformer.VoiceSource.BATTERY || powerVoice);
+    }
+
     private void resumeVisible() {
         session.resume();
         screen.present(displayed, () -> true);
@@ -255,18 +467,22 @@ public final class ClassicPerformerTest {
             screen = target;
             calls.add("resume");
         }
-        @Override public void pause() { calls.add("pause"); }
+        @Override public void pause() { motion.clear(); calls.add("pause"); }
         @Override public void release() { calls.add("release surface"); }
         @Override public void idle() { calls.add("rest"); }
-        @Override public void lip(String key, long start, int duration) { calls.add(key + ":" + start); }
+        @Override public void lip(String key, long start, int duration) {
+            motion.lip(key, start, duration);
+            calls.add(key + ":" + start);
+        }
         @Override public void body(String key, int in, int out, long start, int duration) {
             if (failBody) throw new IllegalStateException();
+            motion.body(key, in, out, start, duration);
             calls.add(key + ":" + in + ":" + out + ":" + start);
         }
     }
 
     private final class Speech implements ClassicPerformer.Speaker {
-        @Override public void play(String key, long start, int duration, boolean touchOnly,
+        @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
                 BooleanSupplier currentWindow) {
             voiceWindow = currentWindow;
             calls.add(key + ":" + start + ":" + duration);

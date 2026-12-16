@@ -1,14 +1,24 @@
 package org.mimikko.launcher.companion;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import org.mimikko.launcher.assistant.ServiceCards;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.BuildConfig;
@@ -18,91 +28,135 @@ import com.android.launcher3.R;
 import com.android.launcher3.Workspace;
 
 /** One underlay for one bound desktop. The service page contains controls, not a second renderer. */
-public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener {
-    private static final String SHOW_CHARACTER = "key_servant_enable";
-    private static final String TOUCH_CHARACTER = "key_servant_touchable";
+public final class HomeCompanion extends FrameLayout implements ViewTreeObserver.OnPreDrawListener, ClassicWardrobeEntry {
     private static final String OMIT = "debug_omit_figure";
 
     private final Launcher launcher;
     private final Workspace workspace;
     private final ServiceCards cards;
     private final SharedPreferences settings;
+    final ClassicReturnInput returnInput;
     private final CompanionPanel panel;
     private final CompanionVoiceControls voiceControls;
+    private final CompanionDisplayControls displayControls;
     private BirdSelection.Look bound;
     private HomeFigure figure;
-    private View classicSurface;
-    private ClassicSession classic;
-    private ClassicHomePlayback classicPlayback;
+    private ClassicAttachment classic;
+    private ClassicAttachment candidate;
+    private ClassicAttachment startup;
+    private final ClassicWardrobeStatus wardrobeStatus = new ClassicWardrobeStatus(SystemClock::elapsedRealtime);
     private ClassicReadiness.Request preparation;
-    private ClassicReadiness.Snapshot attached;
-    private Object surfaceToken;
+    private Runnable preparationDeadline;
+    private ClassicWardrobeStatus.Attempt manualPreparation;
+    private ClassicReadiness.Request wardrobeRequest;
+    private Object wardrobeOwner;
+    private AlertDialog wardrobeDialog;
+    private AlertDialog wardrobeStatusDialog;
+    private Row statusRow;
+    private Owner wardrobeOrigin;
+    private Owner wardrobeApplyOrigin;
+    private int wardrobeOriginPage;
+    private long wardrobeDialogRevision;
     private boolean resumed;
     private boolean active;
+    private final TouchRegistration touchRegistration;
+    private WorkspaceInput workspaceInput;
     private boolean disposed;
 
-    public HomeCompanion(Context context) {
+    public HomeCompanion(Context context) { this(context, null); }
+
+    public HomeCompanion(Context context, TouchRegistration touchRegistration) {
         super(context);
+        this.touchRegistration = touchRegistration;
         launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
         settings = CompanionVoiceControls.preferences(launcher);
+        returnInput = new ClassicReturnInput(settings);
         View controls = launcher.getLayoutInflater().inflate(R.layout.home_services, this, false);
         controls.setSaveFromParentEnabled(false); // Preferences, not stale hierarchy snapshots.
         panel = new CompanionPanel(this, controls);
         controls.findViewById(R.id.bird_missing_clip).setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
         CheckBox voice = controls.findViewById(R.id.bird_mute);
         CheckBox touchVoice = controls.findViewById(R.id.bird_touch_voice);
-        voiceControls = new CompanionVoiceControls(settings, voice, touchVoice,
-                () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
         CheckBox show = controls.findViewById(R.id.companion_show_character);
         CheckBox touch = controls.findViewById(R.id.companion_touch_character);
-        show.setChecked(showCharacter());
-        touch.setChecked(touchCharacter());
-        show.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(SHOW_CHARACTER, checked).apply();
-            if (!checked) {
-                cancelPreparation();
-                stop();
-            } else {
-                prepareClassic();
-            }
-            invalidate();
-        });
-        touch.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(TOUCH_CHARACTER, checked).apply();
-            if (figure != null) figure.setTouchEnabled(checked);
-        });
+        CheckBox shakeVoice = addActivityVoiceRow(touch, R.layout.classic_shake_voice);
+        CheckBox batteryVoice = addActivityVoiceRow(shakeVoice == null ? touch : shakeVoice,
+                R.layout.classic_battery_voice);
+        voiceControls = new CompanionVoiceControls(settings, voice, touchVoice, shakeVoice, batteryVoice,
+                this::showActivityVoice, () -> !disposed && isAttachedToWindow(), this::refreshFigureVoice);
+        displayControls = new CompanionDisplayControls(settings, show, touch,
+                () -> !disposed && isAttachedToWindow(), this::displayPolicyChanged);
         CheckBox omit = controls.findViewById(R.id.bird_omit);
         omit.setVisibility(BuildConfig.DEBUG ? VISIBLE : GONE);
         omit.setChecked(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
         omit.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(OMIT, checked).apply();
             if (checked) {
+                cancelStartup();
                 cancelPreparation();
+                wardrobeStatus.reset();
+                cancelWardrobe();
                 detachClassic();
             }
             bindFigure(!checked);
             if (!checked) prepareClassic();
         });
-        cards = new ServiceCards(launcher, controls);
+        cards = new ServiceCards(launcher, controls, this);
         controls.findViewById(R.id.bird_return).setOnClickListener(v -> showPage(HomePages.COMPANION));
         launcher.addToCustomContentPage(controls, null, launcher.getString(R.string.service_title));
         bindFigure(!omit.isChecked());
         panel.start();
     }
 
+    private CheckBox addActivityVoiceRow(CheckBox beside, int layout) {
+        if (!(beside.getParent() instanceof ViewGroup)) return null;
+        ViewGroup parent = (ViewGroup) beside.getParent();
+        CheckBox row = (CheckBox) launcher.getLayoutInflater()
+                .inflate(layout, parent, false);
+        parent.addView(row, parent.indexOfChild(beside) + 1);
+        return row;
+    }
+
+    private boolean showActivityVoice() {
+        return classic != null && classic.snapshot == ClassicReadiness.current()
+                && !classic.playback.session.closed() && classic.playback.usesL3Activities();
+    }
+
     boolean isMuted() { return CompanionVoiceControls.muted(settings); }
 
     private void refreshFigureVoice() {
-        if (classicPlayback != null) classicPlayback.voicePolicyChanged();
+        if (classic != null) classic.playback.voicePolicyChanged();
         if (figure == null) return;
         figure.setMuted(isMuted());
         figure.setTouchVoiceEnabled(CompanionVoiceControls.touchEnabled(settings));
     }
 
-    private boolean showCharacter() { return settings.getBoolean(SHOW_CHARACTER, true); }
+    private void displayPolicyChanged(boolean show, boolean touch, boolean displayChanged, boolean touchChanged) {
+        if (displayChanged && !show) {
+            cancelStartup();
+            cancelPreparation();
+            wardrobeStatus.reset();
+            cancelWardrobe();
+            stop();
+        }
+        if (touchChanged) {
+            if (figure != null) figure.setTouchEnabled(touch);
+            // Neither a pending tap nor a tracking-only stroke can cross a policy change.
+            if (classic != null) {
+                revokeInput(classic);
+                classic.playback.cancelWorkspaceTouch();
+            }
+        }
+        if (displayChanged) {
+            if (show) prepareClassic();
+            invalidate();
+        }
+    }
 
-    private boolean touchCharacter() { return settings.getBoolean(TOUCH_CHARACTER, true); }
+    private boolean showCharacter() { return CompanionDisplayControls.showsCharacter(settings); }
+
+    private boolean touchCharacter() { return CompanionDisplayControls.allowsTouch(settings); }
 
     boolean hasFigure() { return figure != null; }
 
@@ -155,98 +209,791 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     void editPage() {
         CellLayout page = workspace.getScreenWithId(HomePages.COMPANION);
-        if ((canReact() || canUseClassicTouch()) && page != null) page.performLongClick();
+        if ((canReact() || (classic != null && canUseClassicTouch(classic.view()))) && page != null) page.performLongClick();
     }
 
-    private void prepareClassic() {
-        if (disposed || preparation != null || classic != null || !isAttachedToWindow()
-                || !resumed || !showCharacter() || (BuildConfig.DEBUG && settings.getBoolean(OMIT, false))) {
-            return;
+    private final class ClassicAttachment {
+        ClassicReadiness.Snapshot snapshot;
+        ClassicReadiness.Trial trial;
+        ClassicHomePlayback playback;
+        boolean resumed;
+        Runnable startupTimeout;
+        long startupBy;
+        // A slide belongs to one already accepted Home, never a startup or wardrobe trial.
+        boolean away;
+        long returnAt;
+        boolean animateReturn;
+        Object slide;
+
+        private void cancelSlide() {
+            if (slide == null) return;
+            slide = null;
+            view().animate().cancel();
         }
-        preparation = ClassicReadiness.prepare(getContext(), snapshot -> {
-            preparation = null;
-            if (disposed || !isAttachedToWindow() || !resumed || !showCharacter()
-                    || classic != null || !snapshot.ready || snapshot != ClassicReadiness.current()) return;
-            ClassicHomePlayback.PreparedSurface surface = null;
-            try {
-                Object token = new Object();
-                surface = snapshot.prepared.create(getContext(), ClassicWindowFailure.defer(this::post,
-                        () -> surfaceToken == token, () -> failClassic(snapshot)));
-                ClassicHomePlayback playback = ClassicHomePlayback.attach(this, surface,
-                        snapshot.prepared.schedule());
-                if (playback == null) return;
-                classicPlayback = playback;
-                attached = snapshot;
-                surfaceToken = token;
-                surface = null; // Owned by ClassicSession from this point on.
+
+        private void slideTo(int y, boolean animated) {
+            cancelSlide();
+            View layer = view();
+            if (!animated) {
+                layer.setTranslationY(y);
+                if (away) layer.setVisibility(INVISIBLE);
+                return;
+            }
+            Object ticket = new Object();
+            slide = ticket;
+            layer.animate().translationY(y).setDuration(300L).withEndAction(() -> {
+                if (slide != ticket || classic != this) return;
+                slide = null;
+                if (away) layer.setVisibility(INVISIBLE);
                 invalidate();
-            } catch (RuntimeException | LinkageError unavailable) {
-                ClassicReadiness.failed(snapshot);
-                detachClassic();
-            } finally {
-                if (surface != null) surface.release();
+            }).start();
+        }
+
+        void resetTravel() {
+            if (!away && slide == null) return;
+            cancelSlide();
+            away = false;
+            returnAt = 0;
+            view().setTranslationY(0);
+        }
+
+        int travelHeight() {
+            return Math.max(view().getHeight(), view().getRootView().getHeight());
+        }
+
+        void leaveWorkspace() {
+            returnAt = 0;
+            if (away) return;
+            away = true;
+            // Move only the last texture. Retire touch, audio and GL work immediately.
+            active = false;
+            pause(false);
+            slideTo(travelHeight(), workspace.isSwitchingState());
+        }
+
+        void waitForWorkspace() {
+            long now = SystemClock.uptimeMillis();
+            if (returnAt == 0) {
+                returnAt = now + 500;
+                animateReturn = workspace.isSwitchingState();
+                postInvalidateDelayed(500);
+            }
+            if (now < returnAt || !canPresentCharacter()) return;
+            returnAt = 0;
+            cancelSlide();
+            away = false;
+            view().setTranslationY(travelHeight());
+            active = true;
+            resume();
+            slideTo(0, animateReturn);
+        }
+
+        ClassicAttachment(ClassicReadiness.Snapshot snapshot, ClassicReadiness.Trial trial) {
+            this.snapshot = snapshot;
+            this.trial = trial;
+        }
+
+        View view() { return playback.view; }
+
+        void resume() {
+            if (resumed) return;
+            resumed = true;
+            view().setVisibility(VISIBLE);
+            playback.session.resume();
+        }
+
+        void pause(boolean hide) {
+            revokeInput(this);
+            if (hide) {
+                resetTravel();
+                view().setVisibility(INVISIBLE);
+            }
+            if (!resumed) return;
+            resumed = false;
+            playback.session.pause();
+        }
+
+        void release() {
+            resetTravel();
+            revokeInput(this);
+            playback.session.release();
+            removeView(view());
+        }
+    }
+
+    private boolean canPrepareClassic() {
+        return !disposed && isAttachedToWindow() && resumed && showCharacter()
+                && !(BuildConfig.DEBUG && settings.getBoolean(OMIT, false));
+    }
+
+    private void prepareClassic() { prepareClassic(null); }
+
+    private void prepareClassic(AlertDialog explicitOwner) {
+        if (classic != null || startup != null || preparation != null
+                || !ClassicReadiness.hasOriginalSource()) return;
+        if (explicitOwner != null && (wardrobeStatusDialog != explicitOwner
+                || !ownsWardrobeDialog(explicitOwner))) return;
+        ClassicWardrobeStatus.Attempt attempt = wardrobeStatus.start(canPrepareClassic(), explicitOwner,
+                ClassicReadiness.current().ready);
+        if (attempt == null) return;
+        if (explicitOwner != null) manualPreparation = attempt;
+        preparation = ClassicReadiness.prepare(getContext(), snapshot -> {
+            // Dismissal can precede OnDismiss delivery. A queued success is not allowed
+            // to attach to that already-closed dialog or to any later dialog instance.
+            if (!acceptsPreparation(attempt)) {
+                cancelPreparation(attempt, false);
+                return;
+            }
+            if (!wardrobeStatus.finish(attempt, "error".equals(snapshot.reason))) {
+                preparationTimedOut(attempt);
+                return;
+            }
+            clearPreparation(attempt, false);
+            if (canPrepareClassic() && classic == null && startup == null && snapshot.ready
+                    && snapshot == ClassicReadiness.current()) {
+                try {
+                    // Preparation proves the files, not the first window. Keep the fallback owner
+                    // until a held original scene has drawn and swapped its exact covered buffer.
+                    startup = attachClassic(snapshot.prepared, snapshot, null);
+                    invalidate();
+                } catch (RuntimeException | LinkageError unavailable) {
+                    ClassicReadiness.failed(snapshot);
+                    wardrobeStatus.markError();
+                }
+            }
+            refreshWardrobeStatus();
+        });
+        preparationDeadline = () -> preparationTimedOut(attempt);
+        if (!postDelayed(preparationDeadline, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
+            cancelPreparation(attempt, false);
+            wardrobeStatus.markError();
+        }
+        refreshWardrobeStatus();
+    }
+
+    private boolean acceptsPreparation(ClassicWardrobeStatus.Attempt attempt) {
+        AlertDialog dialog = wardrobeStatusDialog;
+        return wardrobeStatus.accepts(attempt, dialog,
+                ownsWardrobeDialog(dialog));
+    }
+
+    private void preparationTimedOut(ClassicWardrobeStatus.Attempt attempt) {
+        if (!acceptsPreparation(attempt)) {
+            cancelPreparation(attempt, false);
+        } else if (wardrobeStatus.timeout(attempt)) {
+            // Cancel only Home's ticket. First Run or other callers sharing the worker keep theirs.
+            clearPreparation(attempt, true);
+            refreshWardrobeStatus();
+        }
+    }
+
+    /** True only for the attached original catalog. The fixture deck is not a wardrobe. */
+    public boolean hasClassicWardrobe() {
+        return canPrepareClassic() && classic != null
+                && !classic.playback.session.closed() && classic.snapshot == ClassicReadiness.current()
+                && classic.snapshot.wardrobe() != null;
+    }
+
+    /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */
+    public boolean openClassicWardrobe() {
+        if (!hasClassicWardrobe() || wardrobeRequest != null) return false;
+        if (wardrobeDialog != null) return true;
+        return showClassicWardrobeChoices(null);
+    }
+
+    @Override public String currentLabel(Row row) {
+        return hasClassicWardrobe() ? classic.snapshot.wardrobe().currentLabel(row) : null;
+    }
+
+    @Override public boolean hasVoiceChoices(Row row) {
+        return hasClassicWardrobe() && classic.snapshot.wardrobe().voices(row).size() > 1;
+    }
+
+    private boolean showClassicWardrobeChoices(Row row) {
+        if (!hasClassicWardrobe() || wardrobeRequest != null) return false;
+        ClassicReadiness.Snapshot base = classic.snapshot;
+        ClassicWardrobe.Binding binding = base.wardrobe();
+        ClassicWardrobe.Choice selected = binding.catalog.option(binding.appearance());
+        if (selected == null) return false;
+        if (row == Row.LANGUAGE || row == Row.LEVEL || row == Row.SALUTATION) {
+            return openVoices(base, binding, row);
+        }
+        if (row == Row.ASSISTANT) {
+            openAssistants(base, binding);
+            return true;
+        }
+        if (row == Row.OUTFIT) {
+            openOutfits(base, binding);
+            return true;
+        }
+        if (row == Row.COLOR) {
+            openColors(base, binding, binding.catalog.colors(selected.look));
+            return true;
+        }
+        String[] rows = {
+                getContext().getString(R.string.classic_wardrobe_outfit_row, selected.outfit),
+                getContext().getString(R.string.classic_wardrobe_color_row, selected.color)
+        };
+        showWardrobeDialog(new AlertDialog.Builder(getContext())
+                .setTitle(R.string.classic_wardrobe_title)
+                .setItems(rows, (shown, index) -> {
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot) return;
+                    if (index == 0) openOutfits(base, binding);
+                    else openColors(base, binding, binding.catalog.colors(selected.look));
+                })
+                .setNegativeButton(android.R.string.cancel, null).create());
+        return true;
+    }
+
+    @Override public boolean openAppearance(Row row, Owner origin) {
+        if (row == null || origin == null || !origin.current() || disposed || !resumed
+                || !isAttachedToWindow() || !origin.source().hasWindowFocus()
+                || wardrobeRequest != null || wardrobeDialog != null) return false;
+        if ((row == Row.LANGUAGE || row == Row.LEVEL || row == Row.SALUTATION)
+                && !hasVoiceChoices(row)) return false;
+        // My Assistant is the foreground Dialog, not the Home Activity window.
+        wardrobeOrigin = origin;
+        wardrobeOriginPage = workspace.getCurrentPage();
+        if (showClassicWardrobeChoices(row)) return true;
+        statusRow = row;
+        AlertDialog dialog = new AlertDialog.Builder(getContext())
+                .setTitle(row == Row.ASSISTANT ? R.string.classic_role_current : R.string.classic_wardrobe_title)
+                .setMessage(R.string.classic_wardrobe_unavailable)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.classic_wardrobe_retry, null).create();
+        wardrobeStatusDialog = dialog;
+        showWardrobeDialog(dialog);
+        View message = dialog.findViewById(android.R.id.message);
+        if (message != null) message.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (wardrobeStatusDialog != dialog || !ownsWardrobeDialog(dialog)) return;
+            switch (currentWardrobeStatus()) {
+                case READY:
+                    showClassicWardrobeChoices(row);
+                    break;
+                case ERROR:
+                case UNAVAILABLE:
+                    prepareClassic(dialog);
+                    break;
+                default:
+                    break;
             }
         });
+        refreshWardrobeStatus();
+        return true;
     }
 
-    private void failClassic(ClassicReadiness.Snapshot snapshot) {
-        if (attached != snapshot || disposed) return;
-        ClassicReadiness.failed(snapshot);
-        detachClassic();
-        invalidate();
+    @Override public void closeAppearance(Owner origin) {
+        if (origin == null) return;
+        if (wardrobeOrigin == origin) {
+            wardrobeOrigin = null;
+            AlertDialog previous = wardrobeDialog;
+            wardrobeDialog = null;
+            wardrobeStatusDialog = null;
+            if (manualPreparation != null) cancelPreparation(manualPreparation, false);
+            if (previous != null) previous.dismiss();
+        }
+        if (wardrobeApplyOrigin == origin) cancelWardrobe();
     }
 
-    private void cancelPreparation() {
-        if (preparation != null) preparation.cancel();
-        preparation = null;
+    private boolean ownsWardrobeDialog(DialogInterface dialog) {
+        return !disposed && resumed && isAttachedToWindow()
+                && dialog != null && dialog == wardrobeDialog && wardrobeDialog.isShowing()
+                && (wardrobeOrigin == null || wardrobeOrigin.current());
     }
 
-    /** Only a separately qualified, already prepared surface may replace the fixture. */
-    ClassicSession attachClassic(View surface, ClassicSession.Backend backend) {
-        if (disposed || classic != null || backend == null || surface == null
-                || surface.getParent() != null || surface == this) return null;
-        stop();
-        surface.setVisibility(INVISIBLE);
-        addView(surface, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
-        classicSurface = surface;
-        classic = new ClassicSession(backend, new ClassicSession.Timer() {
-            @Override public long now() { return SystemClock.elapsedRealtime(); }
-            @Override public boolean schedule(Runnable callback, long delay) {
-                return postDelayed(callback, delay);
+    private ClassicWardrobeStatus.Status currentWardrobeStatus() {
+        return wardrobeStatus.status(canPrepareClassic(), ClassicReadiness.hasOriginalSource(),
+                hasClassicWardrobe(), wardrobeRequest != null);
+    }
+
+    private void refreshWardrobeStatus() {
+        AlertDialog dialog = wardrobeStatusDialog;
+        if (!ownsWardrobeDialog(dialog)) return;
+        int message;
+        int action = 0;
+        boolean choosing = statusRow == Row.ASSISTANT;
+        switch (currentWardrobeStatus()) {
+            case DISABLED:
+                message = choosing ? R.string.classic_role_disabled : R.string.classic_wardrobe_disabled;
+                break;
+            case PREPARING:
+                message = R.string.classic_wardrobe_preparing;
+                break;
+            case ERROR:
+                message = R.string.classic_wardrobe_error;
+                action = R.string.classic_wardrobe_retry;
+                break;
+            case APPLYING:
+                message = R.string.classic_wardrobe_applying;
+                break;
+            case READY:
+                message = choosing ? R.string.classic_role_ready : R.string.classic_wardrobe_ready;
+                action = choosing ? R.string.classic_role_open : R.string.classic_wardrobe_open;
+                break;
+            case UNAVAILABLE:
+                message = R.string.classic_wardrobe_unavailable;
+                action = R.string.classic_wardrobe_retry;
+                break;
+            default: // No provider is registered. Nothing local can change by retrying.
+                message = R.string.classic_wardrobe_unavailable;
+                break;
+        }
+        dialog.setMessage(getContext().getText(message));
+        Button positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        positive.setVisibility(action == 0 ? GONE : VISIBLE);
+        if (action != 0) positive.setText(action);
+    }
+
+    private boolean openVoices(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding, Row row) {
+        List<ClassicWardrobe.Voice> packages = binding.voices(row);
+        if (packages.size() < 2) return false;
+        String[] labels = new String[packages.size()];
+        int selected = -1;
+        for (int i = 0; i < packages.size(); i++) {
+            ClassicWardrobe.Voice voice = packages.get(i);
+            labels[i] = voice.label(row);
+            if (voice.profile.equals(binding.voiceProfile())) selected = i;
+        }
+        if (selected < 0) return false;
+        int[] pending = {selected};
+        int title = row == Row.LANGUAGE ? R.string.classic_voice_language
+                : row == Row.LEVEL ? R.string.classic_voice_level : R.string.classic_voice_salutation;
+        showWardrobeDialog(new AlertDialog.Builder(getContext()).setTitle(title)
+                .setSingleChoiceItems(labels, selected, (shown, index) -> {
+                    if (ownsWardrobeDialog(shown) && index >= 0 && index < packages.size()) pending[0] = index;
+                })
+                .setPositiveButton(android.R.string.ok, (shown, which) -> {
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
+                            || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage) return;
+                    ClassicWardrobe.Voice voice = packages.get(pending[0]);
+                    if (binding.canUseVoice(voice)) startSelection(base, null, null, voice);
+                })
+                .setNegativeButton(android.R.string.cancel, null).create());
+        return true;
+    }
+
+    private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
+        showWardrobeDialog(ClassicRoleChooser.create(getContext(), binding, (shown, target) -> {
+            if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
+                    || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage
+                    || !binding.canSwitch(target)) return false;
+            return startSelection(base, null, target, null);
+        }));
+    }
+
+    private void openOutfits(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
+        ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(binding);
+        AlertDialog dialog = new AlertDialog.Builder(getContext())
+                .setTitle(R.string.classic_wardrobe_outfit)
+                .setView(ClassicOutfitGrid.create(getContext(), pick))
+                .setPositiveButton(R.string.classic_wardrobe_save, (shown, which) -> {
+                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe()
+                            || base != classic.snapshot || wardrobeRequest != null
+                            || (wardrobeOrigin != null && workspace.getCurrentPage() != wardrobeOriginPage)) {
+                        pick.cancel();
+                        return;
+                    }
+                    ClassicWardrobe.Choice choice = pick.save(classic.snapshot.wardrobe());
+                    if (choice != null) selectClassic(base, choice);
+                })
+                .setNegativeButton(android.R.string.cancel, (shown, which) -> pick.cancel())
+                .create();
+        dialog.setOnCancelListener(shown -> pick.cancel());
+        showWardrobeDialog(dialog);
+    }
+
+    private void openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,
+            List<ClassicWardrobe.Choice> colors) {
+        if (colors.isEmpty()) return;
+        List<ClassicWardrobeColorSheet.Row<ClassicWardrobe.Choice>> rows = new ArrayList<>();
+        int checked = -1;
+        for (ClassicWardrobe.Choice color : colors) {
+            if (color.look.equals(binding.appearance())) checked = rows.size();
+            rows.add(new ClassicWardrobeColorSheet.Row<>(color, color.color, color.swatchArgb));
+        }
+        // A row click requests the existing trial; only the eligible first frame can commit it.
+        showWardrobeDialog(ClassicWardrobeColorSheet.create(getContext(), rows, checked,
+                (shown, choice) -> {
+                    if (!ownsWardrobeDialog(shown)) return false;
+                    if (hasClassicWardrobe() && base == classic.snapshot) selectClassic(base, choice);
+                    // Only this owned sheet closes, even if Home lost the catalog before the tap.
+                    return true;
+                }));
+    }
+
+    private void showWardrobeDialog(AlertDialog dialog) {
+        AlertDialog previous = wardrobeDialog;
+        long revision = ++wardrobeDialogRevision;
+        wardrobeDialog = dialog;
+        if (wardrobeStatusDialog != dialog) wardrobeStatusDialog = null;
+        if (previous != null) previous.dismiss();
+        dialog.setOnDismissListener(shown -> {
+            if (wardrobeDialog != dialog) return;
+            wardrobeDialog = null;
+            if (wardrobeStatusDialog == dialog) {
+                wardrobeStatusDialog = null;
+                if (manualPreparation != null) cancelPreparation(manualPreparation, false);
             }
-            @Override public void cancel(Runnable callback) { removeCallbacks(callback); }
-        }, () -> {
-            if (classicSurface != surface) return;
-            surface.setVisibility(INVISIBLE);
-            // A failed resume may occur during pre-draw. Remove outside dispatch.
-            post(() -> {
-                if (classicSurface == surface && classic.closed()) {
-                    if (attached != null) ClassicReadiness.failed(attached);
-                    detachClassic();
+            Owner origin = wardrobeOrigin;
+            int page = wardrobeOriginPage;
+            wardrobeOrigin = null;
+            if (origin != null && origin != wardrobeApplyOrigin) origin.source().post(() -> {
+                if (wardrobeDialogRevision == revision && wardrobeDialog == null && !disposed
+                        && resumed && workspace.getCurrentPage() == page && origin.current()
+                        && origin.source().isShown()) {
+                    origin.source().requestFocus();
                 }
             });
         });
-        return classic;
+        dialog.show();
+    }
+
+    private boolean selectClassic(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option) {
+        return startSelection(base, option, null, null);
+    }
+
+    private boolean startSelection(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice option,
+            ClassicWardrobe.Role target, ClassicWardrobe.Voice voice) {
+        if (!hasClassicWardrobe() || base != classic.snapshot || wardrobeRequest != null) return false;
+        Object owner = new Object();
+        wardrobeOwner = owner;
+        Owner origin = wardrobeOrigin;
+        wardrobeApplyOrigin = origin;
+        java.util.function.Consumer<ClassicReadiness.Trial> accept = trial -> {
+            if (wardrobeOwner != owner) return;
+            if ((origin != null && (!origin.current() || workspace.getCurrentPage() != wardrobeOriginPage))
+                    || !hasClassicWardrobe() || classic.snapshot != base) {
+                cancelWardrobe();
+                return;
+            }
+            if (trial == null) {
+                cancelWardrobe();
+                wardrobeFailed();
+                return;
+            }
+            try {
+                ClassicAttachment staged = attachClassic(trial.prepared(), null, trial);
+                if (wardrobeOwner != owner) {
+                    staged.release();
+                    return;
+                }
+                candidate = staged;
+                // A native modal above Home prevents the candidate's first-frame admission.
+                // Only an admitted staged result can close its exact My Assistant parent.
+                wardrobeApplyOrigin = null;
+                boolean left = origin == null || origin.leaveForApply();
+                if (wardrobeOwner != owner) return;
+                if (!left || !hasClassicWardrobe() || classic.snapshot != base) {
+                    cancelWardrobe();
+                    return;
+                }
+                showPage(HomePages.COMPANION);
+                invalidate();
+            } catch (RuntimeException | LinkageError unavailable) {
+                cancelWardrobe();
+                wardrobeFailed();
+            }
+        };
+        Runnable abort = () -> {
+            if (wardrobeOwner != owner) return;
+            cancelWardrobe();
+            invalidate();
+            wardrobeFailed();
+        };
+        if (voice != null) wardrobeRequest = ClassicReadiness.switchVoice(base, voice, accept, abort);
+        else if (target != null) wardrobeRequest = ClassicReadiness.switchRole(base, target, accept, abort);
+        else wardrobeRequest = ClassicReadiness.selectFromColorSheet(base, option, accept, abort);
+        return true;
+    }
+
+    private ClassicAttachment attachClassic(ClassicReadiness.Prepared prepared,
+            ClassicReadiness.Snapshot snapshot, ClassicReadiness.Trial trial) {
+        ClassicAttachment owner = new ClassicAttachment(snapshot, trial);
+        ClassicHomePlayback.PreparedSurface surface = prepared.create(getContext(),
+                ClassicWindowFailure.defer(this::post, () -> owns(owner), () -> failAttachment(owner)));
+        if (surface == null) throw new IllegalArgumentException("Classic surface unavailable");
+        boolean consumed = false;
+        try {
+            if (surface.view() == null || surface.view() == this || surface.view().getParent() != null) {
+                throw new IllegalArgumentException("Classic surface already owned");
+            }
+            ClassicAppearance expected = prepared.appearance();
+            if (expected != null && (surface.pack() == null
+                    || !expected.equals(surface.pack().variant.appearance)
+                    || !surface.pack().profile.equals(prepared.voiceProfile()))) {
+                throw new IllegalArgumentException("Classic surface pack does not match selection");
+            }
+            owner.playback = ClassicHomePlayback.create(this, surface, prepared.schedule(), prepared.l3Activities(),
+                    live -> presented(owner, live), () -> post(() -> failAttachment(owner)));
+            consumed = true;
+            if (touchRegistration != null) {
+                surface.setWorkspaceWindowListener(window -> updateInput(owner, window));
+            }
+            View view = owner.view();
+            view.setVisibility(INVISIBLE);
+            // Both initial admission and a wardrobe replacement use one non-blank test swap
+            // while the previous view remains in place. This is not a TextureView latch receipt.
+            owner.playback.holdPresentation();
+            view.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            addView(view, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+            return owner;
+        } catch (RuntimeException | LinkageError failure) {
+            if (consumed) owner.release();
+            else surface.release();
+            throw failure;
+        }
+    }
+
+    private boolean owns(ClassicAttachment owner) {
+        return owner == classic || owner == candidate || owner == startup;
+    }
+
+    private void resumeStartup() {
+        ClassicAttachment pending = startup;
+        if (pending == null || !canPresentCharacter()) return;
+        if (pending.snapshot != ClassicReadiness.current()) {
+            cancelStartup();
+            return;
+        }
+        if (pending.resumed) return;
+        pending.startupBy = SystemClock.elapsedRealtime() + ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS;
+        pending.startupTimeout = new Runnable() {
+            @Override public void run() {
+                if (startup != pending || pending.startupTimeout != this) return;
+                if (pending.snapshot != ClassicReadiness.current()) cancelStartup();
+                else if (!canPresentCharacter()) suspendStartup();
+                else failAttachment(pending);
+            }
+        };
+        if (!postDelayed(pending.startupTimeout, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
+            failAttachment(pending);
+            return;
+        }
+        pending.resume();
+    }
+
+    private void suspendStartup() {
+        ClassicAttachment pending = startup;
+        if (pending == null || (!pending.resumed && pending.startupTimeout == null)) return;
+        if (pending.startupTimeout != null) removeCallbacks(pending.startupTimeout);
+        pending.startupTimeout = null;
+        pending.pause(true);
+    }
+
+    private void cancelStartup() {
+        ClassicAttachment pending = startup;
+        if (pending == null) return;
+        startup = null; // Revoke ownership before either session or native callbacks can run.
+        if (pending.startupTimeout != null) removeCallbacks(pending.startupTimeout);
+        pending.startupTimeout = null;
+        pending.release();
+    }
+
+    private void presentStartup(ClassicAttachment owner, BooleanSupplier live) {
+        if (owner.snapshot != ClassicReadiness.current()) {
+            cancelStartup();
+            return;
+        }
+        if (owner.startupTimeout == null || !live.getAsBoolean()) return;
+        if (!canPresentCharacter()) {
+            // The held window publishes only once. A modal can clear before the next predraw,
+            // so revoke this exact window now to allow a fresh receipt, rather than wait it out.
+            suspendStartup();
+            return;
+        }
+        if (SystemClock.elapsedRealtime() >= owner.startupBy) {
+            failAttachment(owner);
+            return;
+        }
+        removeCallbacks(owner.startupTimeout);
+        owner.startupTimeout = null;
+        startup = null;
+        classic = owner; // Retain exact failure/release ownership before exposing it to View work.
+        owner.playback.acceptPresentation(live);
+        stopFixture();
+        if (classic != owner || !owner.resumed || owner.playback.session.closed()) return;
+        active = true;
+        voiceControls.refresh();
+        owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        refreshWardrobeStatus();
+        invalidate();
+    }
+
+    private void presented(ClassicAttachment owner, BooleanSupplier live) {
+        if (startup == owner) {
+            presentStartup(owner, live);
+            return;
+        }
+        if (candidate != owner) return;
+        if (!canPresentCharacter() || owner.trial.base != ClassicReadiness.current()) {
+            // This window is no longer eligible for selection; the old attachment still owns Home.
+            cancelWardrobe();
+            invalidate();
+            return;
+        }
+        ClassicReadiness.Snapshot accepted = ClassicReadiness.commit(owner.trial, live);
+        if (accepted == null) {
+            // A stale, rejected or failed durable write must not move the visible selection.
+            failAttachment(owner);
+            return;
+        }
+        ClassicAttachment previous = classic;
+        candidate = null;
+        wardrobeRequest = null;
+        wardrobeOwner = null;
+        owner.trial = null;
+        owner.snapshot = accepted;
+        classic = owner;
+        active = true;
+        voiceControls.refresh();
+        owner.playback.acceptPresentation(live);
+        if (previous != null) {
+            previous.release();
+            if (classic == owner && canDispatchClassic(owner.view())) {
+                owner.playback.outfitApplied(previous.snapshot, accepted, live);
+            }
+        }
+        owner.view().setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        boolean switched = previous != null && previous.snapshot.wardrobe().active != accepted.wardrobe().active;
+        boolean changedVoice = previous != null
+                && !previous.snapshot.wardrobe().voiceProfile().equals(accepted.wardrobe().voiceProfile());
+        announceForAccessibility(getContext().getString(switched ? R.string.classic_role_changed
+                : changedVoice ? R.string.classic_voice_changed : R.string.classic_wardrobe_applied));
+        invalidate();
+    }
+
+    private void failAttachment(ClassicAttachment owner) {
+        if (disposed || !owns(owner)) return;
+        if (owner == startup) {
+            cancelStartup();
+            if (owner.snapshot == ClassicReadiness.current()) {
+                ClassicReadiness.failed(owner.snapshot);
+                wardrobeStatus.markError();
+            }
+            refreshWardrobeStatus();
+            invalidate();
+        } else if (owner == candidate) {
+            cancelWardrobe();
+            invalidate();
+            wardrobeFailed();
+        } else {
+            cancelWardrobe();
+            if (owner.snapshot == ClassicReadiness.current()) {
+                ClassicReadiness.failed(owner.snapshot);
+                wardrobeStatus.markError();
+            }
+            detachClassic();
+            invalidate();
+        }
+    }
+
+    private void wardrobeFailed() {
+        Toast.makeText(getContext(), R.string.classic_wardrobe_failed, Toast.LENGTH_SHORT).show();
+    }
+
+    private void cancelWardrobe() {
+        wardrobeOwner = null;
+        wardrobeApplyOrigin = null;
+        if (wardrobeRequest != null) wardrobeRequest.cancel();
+        wardrobeRequest = null;
+        if (wardrobeDialog != null) wardrobeDialog.dismiss();
+        ClassicAttachment stale = candidate;
+        candidate = null;
+        if (stale != null) stale.release();
+    }
+
+    private void cancelPreparation() { cancelPreparation(wardrobeStatus.pending(), true); }
+
+    private void cancelPreparation(ClassicWardrobeStatus.Attempt attempt, boolean retryOnResume) {
+        if (wardrobeStatus.cancel(attempt, retryOnResume)) clearPreparation(attempt, true);
+    }
+
+    private void clearPreparation(ClassicWardrobeStatus.Attempt attempt, boolean cancel) {
+        if (preparationDeadline != null) removeCallbacks(preparationDeadline);
+        preparationDeadline = null;
+        ClassicReadiness.Request pending = preparation;
+        preparation = null;
+        if (manualPreparation == attempt) manualPreparation = null;
+        if (cancel && pending != null) pending.cancel();
     }
 
     private void detachClassic() {
         if (classic == null) return;
-        ClassicSession previous = classic;
-        View surface = classicSurface;
+        ClassicAttachment previous = classic;
         classic = null;
-        classicPlayback = null;
-        attached = null;
-        surfaceToken = null;
-        classicSurface = null;
         active = false;
         previous.release();
-        removeView(surface);
+        voiceControls.refresh();
+    }
+
+    /** Launcher installs the native blank-cell observer; null removes it for this Home only. */
+    public interface TouchRegistration {
+        boolean set(HomeCompanion home, WorkspaceInput input);
+    }
+
+    /** A callback is valid only for its exact original, selection and published GL window. */
+    public final class WorkspaceInput {
+        private final ClassicAttachment owner;
+        private final ClassicReadiness.Snapshot selection;
+        private final BooleanSupplier window;
+
+        private WorkspaceInput(ClassicAttachment owner, BooleanSupplier window) {
+            this.owner = owner;
+            selection = owner.snapshot;
+            this.window = window;
+        }
+
+        private boolean current() {
+            return workspaceInput == this && owner.snapshot == selection && window.getAsBoolean()
+                    && acceptsInput(owner);
+        }
+
+        public void observe(MotionEvent local) {
+            if (workspaceInput != this) return;
+            if (local != null && current()) owner.playback.observeWorkspaceTouch(local);
+            else revokeInput(owner);
+        }
+
+        public void cancel() {
+            if (workspaceInput == this) owner.playback.cancelWorkspaceTouch();
+        }
+    }
+
+    private boolean acceptsInput(ClassicAttachment owner) {
+        return owner == classic && owner.resumed && owner.trial == null
+                && owner.snapshot.isPreparedOriginal() && owner.playback.canTrackPose();
+    }
+
+    private void revokeInput(ClassicAttachment owner) {
+        if (workspaceInput == null || workspaceInput.owner != owner) return;
+        workspaceInput = null;
+        // This switch synchronously cancels a stroke or a pending tap, even after native UP.
+        owner.playback.setWorkspaceTouchObserved(false);
+        touchRegistration.set(this, null);
+    }
+
+    private void updateInput(ClassicAttachment owner, BooleanSupplier window) {
+        if (window == null || !window.getAsBoolean() || !acceptsInput(owner)) {
+            revokeInput(owner);
+            return;
+        }
+        WorkspaceInput previous = workspaceInput;
+        if (previous != null) {
+            if (previous.owner == owner && previous.window == window && previous.current()) return;
+            revokeInput(previous.owner);
+        }
+        WorkspaceInput input = new WorkspaceInput(owner, window);
+        if (touchRegistration.set(this, input)) {
+            workspaceInput = input;
+            owner.playback.setWorkspaceTouchObserved(true);
+        }
     }
 
     boolean canReact() { return touchCharacter() && canPresentFixture(); }
 
-    boolean canUseClassicTouch() {
-        return touchCharacter() && canDispatchClassic();
+    boolean canUseClassicTouch(View view) {
+        return touchCharacter() && canDispatchClassic(view);
     }
 
     boolean canPresentFixture() {
@@ -254,9 +1001,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && !com.android.launcher3.DesktopStore.hideBird(launcher);
     }
 
-    boolean canDispatchClassic() {
-        return active && classic != null && !classic.closed() && canPresentCharacter()
-                && attached != null && attached == ClassicReadiness.current();
+    boolean canDispatchClassic(View view) {
+        return active && classic != null && classic.view() == view && candidate == null
+                && classic.slide == null && !classic.playback.session.closed() && canPresentCharacter()
+                && classic.snapshot == ClassicReadiness.current();
     }
 
     private boolean canPresentCharacter() { return showCharacter() && canPresent(); }
@@ -277,10 +1025,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     public void setResumed(boolean value) {
+        returnInput.setResumed(value);
         resumed = value;
         if (value) cards.refreshWeather();
         if (!value) {
+            wardrobeDialogRevision++;
+            wardrobeOrigin = null;
+            cancelStartup();
             cancelPreparation();
+            cancelWardrobe();
             stop();
         } else {
             prepareClassic();
@@ -289,12 +1042,19 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private void stop() {
-        if (!active) return;
-        active = false;
+        suspendStartup();
+        if (candidate != null) candidate.pause(true);
         if (classic != null) {
-            classicSurface.setVisibility(INVISIBLE);
-            classic.pause();
+            active = false;
+            classic.pause(true);
         } else {
+            stopFixture();
+        }
+    }
+
+    private void stopFixture() {
+        if (active && figure != null) {
+            active = false;
             figure.setActive(false);
             figure.setVisibility(INVISIBLE);
         }
@@ -305,6 +1065,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         super.onAttachedToWindow();
         if (!disposed) {
             voiceControls.attach();
+            displayControls.attach();
             prepareClassic();
         }
         getViewTreeObserver().addOnPreDrawListener(this);
@@ -312,11 +1073,17 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override
     protected void onDetachedFromWindow() {
+        wardrobeDialogRevision++;
+        wardrobeOrigin = null;
+        cancelStartup();
         cancelPreparation();
+        cancelWardrobe();
+        displayControls.detach();
         voiceControls.detach();
         getViewTreeObserver().removeOnPreDrawListener(this);
         stop();
         detachClassic();
+        wardrobeStatus.reset();
         super.onDetachedFromWindow();
     }
 
@@ -334,26 +1101,60 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         else invalidate();
     }
 
+    /** L3 ServantViewProxy: only Overview and spring-loaded drag send the hide event. */
+    private boolean travel(ClassicAttachment owner) {
+        Workspace.State mode = workspace.getState();
+        boolean editing = mode == Workspace.State.OVERVIEW || mode == Workspace.State.SPRING_LOADED;
+        if (!editing && (!owner.away || mode != Workspace.State.NORMAL)) return false;
+        if (candidate != null || !owner.playback.usesL3Activities()
+                || owner.playback.session.closed() || !showCharacter() || !resumed || disposed
+                || !isAttachedToWindow() || !hasWindowFocus() || getWindowVisibility() != VISIBLE
+                || !isShown() || launcher.isWorkspaceLocked()
+                || AbstractFloatingView.getTopOpenView(launcher) != null) return false;
+        if (editing) {
+            if (!owner.away && !active) return false;
+            owner.leaveWorkspace();
+        } else {
+            owner.waitForWorkspace();
+        }
+        return true;
+    }
+
     @Override
     public boolean onPreDraw() {
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
-        // Never schedule a frame here: idle Home has no playback loop.
+        // Only an already prepared original can begin a bounded first-window test here.
+        // Preserve the existing fallback render path until that exact test is admitted.
+        if (startup != null) {
+            if (canPresentCharacter()) resumeStartup();
+            else suspendStartup();
+        }
         if (classic != null) {
-            if (attached != null && attached != ClassicReadiness.current()) {
+            ClassicAttachment previous = classic;
+            if (previous.snapshot != ClassicReadiness.current()) {
                 stop();
-                ClassicReadiness.Snapshot stale = attached;
-                post(() -> failClassic(stale));
-            } else if (!canPresentCharacter() || classic.closed()) {
+                post(() -> {
+                    if (classic != previous) return;
+                    failAttachment(previous);
+                    prepareClassic();
+                });
+            } else if (travel(previous)) {
+                return true;
+            } else if (!canPresentCharacter() || previous.playback.session.closed()) {
                 stop();
+            } else if (candidate != null) {
+                active = false;
+                previous.resetTravel();
+                previous.pause(false); // Freeze the old view, never run both GL scenes.
+                candidate.resume();
             } else if (!active) {
                 active = true;
-                classicSurface.setVisibility(VISIBLE);
-                classic.resume();
-            } else if (classicPlayback != null) {
-                classicPlayback.refreshPresentation();
+                previous.resume();
+            } else {
+                previous.playback.refreshPresentation();
             }
         } else if (!canPresentFixture()) {
-            stop();
+            stopFixture();
         } else if (!active) {
             active = true;
             figure.setVisibility(VISIBLE);
@@ -366,7 +1167,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         panel.dispose();
         stop();
         disposed = true;
+        cancelStartup();
         cancelPreparation();
+        cancelWardrobe();
+        displayControls.detach();
         voiceControls.detach();
         detachClassic();
         cards.dispose();

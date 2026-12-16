@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.mimikko.classic.smoke"
+    android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
+    <application android:label="Classic synthetic smoke"
+        android:allowBackup="false" android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+        <activity android:name="org.mimikko.launcher.companion.SmokeActivity"
+            android:exported="false" />
+    </application>
+    <instrumentation android:name="org.mimikko.launcher.companion.SmokeRunner"
+        android:targetPackage="org.mimikko.classic.smoke"
+        android:label="Classic synthetic smoke" />
+</manifest>

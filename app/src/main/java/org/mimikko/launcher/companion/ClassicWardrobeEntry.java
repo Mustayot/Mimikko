@@ -1,0 +1,23 @@
+package org.mimikko.launcher.companion;
+
+import android.view.View;
+
+/** A local character or apparel entry on the owning My Assistant page, not a second renderer or catalog. */
+public interface ClassicWardrobeEntry {
+    enum Row { OUTFIT, COLOR, ASSISTANT, LANGUAGE, LEVEL, SALUTATION }
+
+    interface Owner {
+        View source();
+        boolean current();
+        boolean leaveForApply();
+    }
+
+    /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */
+    default String currentLabel(Row row) { return null; }
+
+    /** Only offer a voice change with named, prepared alternatives for this look. */
+    default boolean hasVoiceChoices(Row row) { return false; }
+
+    boolean openAppearance(Row row, Owner owner);
+    void closeAppearance(Owner owner);
+}

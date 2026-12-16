@@ -96,7 +96,7 @@ def replay(lines, desktop):
     print("PASS: synthetic opaque pixel counts", samples)
 
 
-def run(lines, desktop):
+def with_context(width, height, desktop, draw):
     display = require(function("eglGetPlatformDisplayEXT", P, U, P, P)(
         0x31DD, None, None), "surfaceless display")
     require(function("eglInitialize", U, P, P, P)(display, None, None), "initialize")
@@ -111,11 +111,11 @@ def run(lines, desktop):
         require(select(display, attributes, c.byref(chosen), 1, c.byref(count)) and count.value,
                 "RGBA pbuffer configuration")
         surface = require(function("eglCreatePbufferSurface", P, P, P, P)(
-            display, chosen, config(0x3057, 64, 0x3056, 64)), "surface")
+            display, chosen, config(0x3057, width, 0x3056, height)), "surface")
         context = require(function("eglCreateContext", P, P, P, P, P)(
             display, chosen, None, config(0x3098, 2 if desktop else 1)), "context")
         require(make_current(display, surface, surface, context), "current context")
-        replay(lines, desktop)
+        return draw()
     finally:
         make_current(display, None, None, None)
         if context:
@@ -135,4 +135,5 @@ if __name__ == "__main__":
     cp = os.pathsep.join(map(str, (args.classes, args.android)))
     result = subprocess.run(["java", "-cp", cp, "RuntimeSmoke", "--trace"],
                             text=True, check=True, capture_output=True, timeout=10)
-    run(result.stdout.splitlines(), args.desktop_compat)
+    with_context(64, 64, args.desktop_compat,
+                 lambda: replay(result.stdout.splitlines(), args.desktop_compat))

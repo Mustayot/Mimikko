@@ -10,6 +10,10 @@ import java.util.function.IntPredicate;
 
 /** Prepared ServantControllerService.ak lookup for one character and profile. No file or DB I/O. */
 final class ClassicActions {
+    interface SelectionGate {
+        boolean allows(String request, String category, ClassicSession.Order selected);
+    }
+
     // The caller joins each action to its category ID and resolves permitted tracks before use.
     static final class Row {
         final String categoryName;
@@ -41,11 +45,25 @@ final class ClassicActions {
 
     private final Map<String, Category> categories = new HashMap<>();
     private final Random random;
+    private final SelectionGate gate;
+
+    private ClassicActions(ClassicActions source, SelectionGate gate) {
+        categories.putAll(source.categories);
+        random = source.random;
+        this.gate = Objects.requireNonNull(gate);
+    }
+
+    /** Preserve row order, time rules, priorities and random choice. Reject only after selection. */
+    ClassicActions guardSelection(SelectionGate gate) {
+        if (this.gate != null) throw new IllegalStateException("Already guarded");
+        return new ClassicActions(this, gate);
+    }
 
     // Build off the UI thread. Preserve source order and multiplicity within each query result.
     ClassicActions(List<Row> rows, String servant, String language, int level, String nickname,
             Random random) {
         this.random = Objects.requireNonNull(random);
+        gate = null;
         Objects.requireNonNull(servant);
         Objects.requireNonNull(language);
         Objects.requireNonNull(nickname);
@@ -70,20 +88,50 @@ final class ClassicActions {
         if (action == null || action.isEmpty()) return null;
         if (sleeping && !action.contains("sleep")) {
             boolean wake = action.contains("tap_") || action.equals("awake");
-            return pick(wake ? "awake" : "sleep_idle", admits);
+            String category = wake ? "awake" : "sleep_idle";
+            return checked(action, category, pick(category, admits));
         }
         if (timeCode != null && !timeCode.isEmpty()) {
-            ClassicSession.Order timed = pick(action + "_" + timeCode, admits);
-            if (timed != null) return timed;
+            String category = action + "_" + timeCode;
+            ClassicSession.Order timed = pick(category, admits);
+            if (timed != null) return checked(action, category, timed);
         }
-        return pick(action, admits);
+        return checked(action, action, pick(action, admits));
+    }
+
+    private ClassicSession.Order checked(String request, String category, ClassicSession.Order selected) {
+        // A rejected choice is not a missing category. Never fall back, re-roll, or synthesize.
+        return selected == null || gate == null || gate.allows(request, category, selected)
+                ? selected : null;
+    }
+
+    // Membership of the exact witnessed rows in the non-timecoded effective profile pools.
+    // Does not choose a random row or confer anything about rendering/audio by itself.
+    boolean matchesPlaybackProof(ClassicPlaybackProof proof) {
+        return matchesBasePair(proof.idle, proof.tapName, proof.tap);
+    }
+
+    boolean matchesBasePair(ClassicSession.Order idle, String tapName, ClassicSession.Order tap) {
+        return includes("idle", idle) && includes(tapName, tap);
+    }
+
+    private boolean includes(String name, ClassicSession.Order order) {
+        Category category = categories.get(name);
+        if (category == null) return false;
+        for (ClassicSession.Order row : effective(category)) {
+            if (ClassicPlaybackProof.sameOrder(order, row)) return true;
+        }
+        return false;
+    }
+
+    private static List<ClassicSession.Order> effective(Category group) {
+        return group.preferred.isEmpty() ? group.fallback : group.preferred;
     }
 
     private ClassicSession.Order pick(String name, IntPredicate admits) {
         Category group = categories.get(name);
         if (group == null || !admits.test(group.priority)) return null;
-        List<ClassicSession.Order> choices = group.preferred.isEmpty()
-                ? group.fallback : group.preferred;
+        List<ClassicSession.Order> choices = effective(group);
         return choices.get(random.nextInt(choices.size()));
     }
 }

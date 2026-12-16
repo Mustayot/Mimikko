@@ -262,6 +262,7 @@ $SERVICE
         final BooleanSupplier owned;
         boolean connected;
         CompanionVoiceControls(VoiceSettings prefs, Object master, Object touch,
+                Object shake, Object battery, BooleanSupplier activities,
                 BooleanSupplier owned, Runnable changed) {
             this.changed = changed;
             this.owned = owned;
@@ -293,14 +294,31 @@ $SERVICE
         int disposed;
         void dispose() { disposed++; }
     }
+    static class DisplayControls {
+        boolean connected;
+        void attach() { connected = true; }
+        void detach() { connected = false; }
+    }
+    static class Attachment {
+        final Playback playback = new Playback();
+    }
+    static class WardrobeStatus {
+        int resets;
+        void reset() { resets++; }
+    }
     static class Home extends VoiceHost {
         boolean disposed;
         final VoiceSettings settings = new VoiceSettings();
         final Object voice = new Object(), touchVoice = new Object();
+        final Object shakeVoice = new Object(), batteryVoice = new Object();
+        final DisplayControls displayControls = new DisplayControls();
+        final WardrobeStatus wardrobeStatus = new WardrobeStatus();
+        Object wardrobeOrigin = new Object();
+        int wardrobeDialogRevision, startupCancels, wardrobeCancels;
         final CompanionVoiceControls voiceControls;
         final Figure figure = new Figure();
         final Observer observer = new Observer();
-        final Playback classicPlayback = new Playback();
+        final Attachment classic = new Attachment();
         final Teardown panel = new Teardown(), cards = new Teardown();
         int prepares, cancels, stops, detaches;
         Home() {
@@ -311,6 +329,9 @@ $VOICE_ASSIGNMENT
             check(voiceControls.connected, "prepared before attaching the owned voice binding");
             prepares++;
         }
+        boolean showActivityVoice() { return false; }
+        void cancelStartup() { startupCancels++; }
+        void cancelWardrobe() { wardrobeCancels++; }
         void cancelPreparation() { cancels++; }
         void stop() { stops++; }
         void detachClassic() { detaches++; }
@@ -530,24 +551,29 @@ $HOME
     private static void home() {
         Home home = new Home();
         home.onAttachedToWindow();
-        check(home.voiceControls.connected && home.prepares == 1 && home.observer.installed,
+        check(home.voiceControls.connected && home.displayControls.connected
+                && home.prepares == 1 && home.observer.installed,
                 "live Home did not attach voice and preparation owners");
         home.settings.muted = true;
         home.settings.touch = false;
         home.voiceControls.changed();
-        check(home.figure.mute && !home.figure.touch && home.classicPlayback.changes == 1,
+        check(home.figure.mute && !home.figure.touch && home.classic.playback.changes == 1,
                 "voice choice did not reach both bound playback paths");
         home.onDetachedFromWindow();
         home.voiceControls.changed();
         check(!home.voiceControls.connected && !home.observer.installed && home.cancels == 1
-                && home.detaches == 1 && home.figure.writes == 2,
+                && home.detaches == 1 && home.figure.writes == 2
+                && !home.displayControls.connected && home.startupCancels == 1
+                && home.wardrobeCancels == 1 && home.wardrobeDialogRevision == 1
+                && home.wardrobeOrigin == null && home.wardrobeStatus.resets == 1,
                 "detached Home retained an observer, preparation or playback callback");
         home.onAttachedToWindow();
         home.settings.touch = true;
         home.voiceControls.changed();
         check(home.figure.touch && home.prepares == 2, "live reattach lost latest voice policy");
         home.dispose();
-        check(!home.observer.installed && !home.voiceControls.connected,
+        check(!home.observer.installed && !home.voiceControls.connected
+                && !home.displayControls.connected && home.wardrobeCancels == 2,
                 "dispose did not remove predraw and disconnect voice before detach");
         home.onDetachedFromWindow();
         home.onAttachedToWindow();

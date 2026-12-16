@@ -17,9 +17,12 @@ final class ClassicFrame {
         this.height = height;
     }
 
+    boolean contains(float x, float y) {
+        return Float.isFinite(x) && Float.isFinite(y) && x >= 0 && y >= 0 && x < width && y < height;
+    }
+
     String actionAt(int gesture, float x, float y) {
-        if (!Float.isFinite(x) || !Float.isFinite(y)
-                || x < 0 || y < 0 || x >= width || y >= height) return null;
+        if (!contains(x, y)) return null;
         double u = 2.0 * x / width - 1;
         double v = 1 - 2.0 * y / height;
         // Solve clipX = u * clipW and clipY = v * clipW for the original model point.

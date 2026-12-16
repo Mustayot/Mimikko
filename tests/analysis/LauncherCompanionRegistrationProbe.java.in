@@ -1,0 +1,83 @@
+package com.android.launcher3;
+
+import android.view.MotionEvent;
+import android.view.View;
+
+final class LauncherCompanionRegistrationProbe {
+    static class HomePages { static final long COMPANION = 1; }
+    static class HomeCompanion extends View {
+        interface TouchRegistration {
+            boolean set(HomeCompanion owner, WorkspaceInput input);
+        }
+        static class WorkspaceInput {
+            int seen, cancelled;
+            void observe(MotionEvent local) { seen++; }
+            void cancel() { cancelled++; }
+        }
+        final TouchRegistration registration;
+        HomeCompanion(LauncherCompanionRegistrationProbe owner) { this(owner, null); }
+        HomeCompanion(LauncherCompanionRegistrationProbe owner, TouchRegistration registration) {
+            super(null, 10, 20);
+            this.registration = registration;
+        }
+        boolean isAttachedToWindow() { return getParent() != null; }
+        void setResumed(boolean resumed) {}
+    }
+
+    static class Callbacks {
+        void populateCustomContentContainer() { throw new AssertionError("unexpected extension"); }
+    }
+    final class Workspace {
+        CellLayout getScreenWithId(long screenId) {
+            return screenId == HomePages.COMPANION ? page : null;
+        }
+    }
+
+    Callbacks mLauncherCallbacks;
+    HomeCompanion mHomeCompanion;
+    Workspace mWorkspace = new Workspace();
+    final CellLayout page = new CellLayout();
+    final WorkspaceCompanionTouch mCompanionTouch = new WorkspaceCompanionTouch();
+    boolean mHomeResumed = true;
+
+$POPULATE
+$REGISTER
+
+    void input(MotionEvent ev, boolean nativeHandled) {
+        mCompanionTouch.beforeDispatch(ev);
+        if (nativeHandled) mCompanionTouch.recordCellTouch(page, ev);
+        mCompanionTouch.afterDispatch(ev, nativeHandled, page);
+        if (ev.getX() != 40 || ev.recycled) throw new AssertionError("modified native event");
+    }
+
+    public static void main(String[] ignored) {
+        LauncherCompanionRegistrationProbe launcher = new LauncherCompanionRegistrationProbe();
+        launcher.populateCustomContentContainer();
+        HomeCompanion home = launcher.mHomeCompanion;
+        HomeCompanion.WorkspaceInput target = new HomeCompanion.WorkspaceInput();
+        if (home.registration == null || launcher.mCompanionTouch.hasObserver()) {
+            throw new AssertionError("wrong ordinary registration state");
+        }
+        HomeCompanion foreign = new HomeCompanion(launcher);
+        launcher.page.bindUnderlay(foreign);
+        if (home.registration.set(foreign, target) || !home.registration.set(home, target)) {
+            throw new AssertionError("registration was not scoped to mounted current Home");
+        }
+        MotionEvent down = new MotionEvent(MotionEvent.ACTION_DOWN, 1, 1, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30);
+        launcher.input(down, true);
+        if (target.seen != 1 || home.registration.set(foreign, null)
+                || !home.registration.set(home, null) || launcher.mCompanionTouch.hasObserver()
+                || target.cancelled != 1) {
+            throw new AssertionError("routing or retirement lost the exact owner");
+        }
+        launcher.page.occupied = true;
+        if (!home.registration.set(home, target)) throw new AssertionError("cannot re-register");
+        launcher.input(new MotionEvent(MotionEvent.ACTION_DOWN, 2, 2, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30), true);
+        launcher.input(new MotionEvent(MotionEvent.ACTION_DOWN, 3, 3, 0, 1,
+                MotionEvent.TOOL_TYPE_FINGER, 40, 30), false);
+        if (target.seen != 1) throw new AssertionError("occupied/unhandled down escaped native ownership");
+        System.out.println("Launcher exact registration glue: ordinary, current owner, clear, occupied and unhandled PASS");
+    }
+}

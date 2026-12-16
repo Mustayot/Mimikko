@@ -17,11 +17,9 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import java.io.File;
-import java.io.FileInputStream;
+import java.io.InputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -40,28 +38,64 @@ final class ClassicGles implements ClassicSurface.Model {
     private final d lip = new d();
     private final List<PhysicsHair> hair = new ArrayList<>();
     private final float[] transform;
+    private final ClassicGaze gaze;
+    private final ClassicGaze.View baseView;
+    private ClassicGaze.View currentView;
+    private final String witnessedTap;
     private final List<Hit> hits = new ArrayList<>();
     private GL10 gl;
     private btw model;
     private ClassicPack pack;
-    private long opened;
+    private ClassicVisualPack visual;
+    private long physicsStarted;
+    private long atlasPixels;
+    private boolean clearProbeAtlases;
+    private float roll;
 
-    private ClassicGles(float[] matrix) { transform = matrix.clone(); }
+    @Override public void tilt(float degrees) { roll = degrees; }
 
-    // This factory is not readiness evidence. Only publish a binding after actual
-    // model, texture, action and playback qualification of this exact export.
-    static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
-            List<ClassicActionTiming.Band> bands) {
+    private ClassicGles(float[] matrix, String witnessedTap, ClassicGaze.View view) {
+        transform = matrix.clone();
+        baseView = currentView = view;
+        gaze = new ClassicGaze(view);
+        this.witnessedTap = witnessedTap;
+    }
+
+    /** The pinned owner takes this path after qualifying the exact export and transform. */
+    static ClassicExport.Backend exportBackend(List<ClassicActionTiming.Band> bands, boolean l3Activities) {
+        List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
+        return (pack, witnessedTap, matrix, view) -> binding(pack, matrix, timing, l3Activities, witnessedTap, view);
+    }
+
+    // Only the isolated trial calls this. The pack was already pinned and row-checked.
+    static ClassicSurface trialSurface(Context context, ClassicPack pack, float[] placement,
+            ClassicGaze.View view, String witnessedTap, Consumer<BooleanSupplier> failed) {
+        float[] matrix = checkedTransform(placement);
+        return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view), failed);
+    }
+
+    private static float[] checkedTransform(float[] viewTimesModel) {
         if (viewTimesModel.length != 16) throw new IllegalArgumentException("Missing transform");
         float[] matrix = viewTimesModel.clone();
         for (float value : matrix) {
             if (!Float.isFinite(value)) throw new IllegalArgumentException("Invalid transform");
         }
+        return matrix;
+    }
+
+    private static ClassicReadiness.Prepared binding(ClassicPack pack, float[] viewTimesModel,
+            List<ClassicActionTiming.Band> bands, boolean l3Activities, String witnessedTap, ClassicGaze.View view) {
+        float[] matrix = checkedTransform(viewTimesModel);
         List<ClassicActionTiming.Band> timing = Collections.unmodifiableList(new ArrayList<>(bands));
         return new ClassicReadiness.Prepared() {
+            @Override public ClassicAppearance appearance() { return pack.variant.appearance; }
+            @Override public ClassicVoiceProfile voiceProfile() { return pack.profile; }
+            @Override public boolean l3Activities() { return l3Activities; }
+
             @Override public ClassicHomePlayback.PreparedSurface create(Context context,
                     Consumer<BooleanSupplier> failed) {
-                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix), failed);
+                return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view),
+                        failed, l3Activities ? view : null);
             }
             @Override public List<ClassicActionTiming.Band> schedule() { return timing; }
         };
@@ -69,30 +103,62 @@ final class ClassicGles implements ClassicSurface.Model {
 
     @Override public void load(GL10 target, ClassicPack input) {
         pack = input;
+        loadVisual(target, input.visual);
+    }
+
+    /** Same model/atlas/physics setup, without a playback session or a readiness provider. */
+    static ClassicGles openVisualProbe(GL10 target, ClassicVisualPack visual, float[] placement,
+            ClassicGaze.View view, boolean clearAtlases) {
+        ClassicGles probe = new ClassicGles(checkedTransform(placement), null, view);
+        probe.clearProbeAtlases = clearAtlases;
+        boolean opened = false;
+        try {
+            probe.loadVisual(target, visual);
+            opened = true;
+            return probe;
+        } finally {
+            if (!opened) probe.release();
+        }
+    }
+
+    private void loadVisual(GL10 target, ClassicVisualPack input) {
+        visual = input;
         gl = target;
         Live2D.init();
         Live2D.getError();
-        ClassicVariant variant = pack.variant;
-        try (FileInputStream stream = new FileInputStream(pack.file(variant.model))) {
+        ClassicGeometry variant = visual.geometry;
+        try (InputStream stream = visual.open(variant.model)) {
             model = btw.F(stream);
-            if (!(model.getCanvasWidth() > 0 && model.getCanvasHeight() > 0)) {
+            if (!dimension(model.getCanvasWidth()) || !dimension(model.getCanvasHeight())) {
                 throw new IllegalArgumentException("Empty canvas");
             }
             model.d(gl);
             model.gs(true);
             for (int i = 0; i < variant.textures.size(); i++) {
-                upload(i, pack.file(variant.textures.get(i)));
+                upload(i, variant.textures.get(i));
             }
             JSONArray areas = metadata(variant.hitAreas).getJSONArray("hitareas");
+            if (areas.length() > 128) throw new IllegalArgumentException("Unsupported hit count");
             for (int i = 0; i < areas.length(); i++) {
                 JSONObject row = areas.getJSONObject(i);
                 int part = model.mK(row.getString("areaId"));
                 if (part >= 0) hits.add(new Hit(part, row.getInt("action"), row.getString("actionName")));
             }
-            if (hits.isEmpty()) throw new IllegalArgumentException("No model hits");
+            if (witnessedTap != null) {
+                if (hits.isEmpty()) throw new IllegalArgumentException("No model hits");
+                boolean matched = false;
+                for (Hit hit : hits) {
+                    if (hit.gesture == ClassicHitAreas.TAP && witnessedTap.equals(hit.action)) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (!matched) throw new IllegalArgumentException("Original tap does not resolve to the model");
+            }
+            physicsStarted = bvl.aMt();
             JSONArray physics = metadata(variant.physics).getJSONArray("physics_hair");
+            if (physics.length() > 128) throw new IllegalArgumentException("Unsupported physics count");
             for (int i = 0; i < physics.length(); i++) addHair(physics.getJSONObject(i));
-            opened = SystemClock.elapsedRealtime();
             model.aLf();
         } catch (IOException | JSONException invalid) {
             throw new IllegalArgumentException("Incomplete classic variant", invalid);
@@ -100,16 +166,33 @@ final class ClassicGles implements ClassicSurface.Model {
     }
 
     private JSONObject metadata(String key) throws IOException, JSONException {
-        byte[] bytes = Files.readAllBytes(pack.file(key).toPath());
+        byte[] bytes = new byte[visual.size(key)];
+        if (visual.readAt(key, 0, bytes, 0, bytes.length) != bytes.length) throw new IOException("Incomplete JSON");
         return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
     }
 
-    private void upload(int slot, File file) throws IOException {
+    private static boolean dimension(float value) { return value > 0 && value <= 4096; }
+
+    private void upload(int slot, String key) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = visual.open(key)) {
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (!"image/png".equals(bounds.outMimeType) || !dimension(bounds.outWidth)
+                || !dimension(bounds.outHeight)) {
+            throw new IOException("Unsupported atlas format or dimensions");
+        }
+        atlasPixels += (long) bounds.outWidth * bounds.outHeight;
+        if (atlasPixels > 24L * 1024 * 1024) throw new IOException("Unsupported total atlas size");
         int[] id = new int[1];
-        try (FileInputStream input = new FileInputStream(file)) {
+        try (InputStream input = visual.open(key)) {
             Bitmap image = BitmapFactory.decodeStream(input);
             if (image == null) throw new IOException("Invalid atlas");
             try {
+                if (image.getWidth() != bounds.outWidth || image.getHeight() != bounds.outHeight) {
+                    throw new IOException("Atlas dimensions unavailable");
+                }
                 gl.glGenTextures(1, id, 0);
                 if (id[0] == 0) throw new IOException("No GL texture");
                 model.co(slot, id[0]);
@@ -123,7 +206,18 @@ final class ClassicGles implements ClassicSurface.Model {
                 gl.glTexParameterf(texture, GL10.GL_TEXTURE_WRAP_S, GL10.GL_CLAMP_TO_EDGE);
                 gl.glTexParameterf(texture, GL10.GL_TEXTURE_WRAP_T, GL10.GL_CLAMP_TO_EDGE);
                 gl.glTexEnvf(GL10.GL_TEXTURE_ENV, GL10.GL_TEXTURE_ENV_MODE, GL10.GL_MODULATE);
-                GLUtils.texImage2D(texture, 0, image, 0);
+                if (clearProbeAtlases) {
+                    Bitmap blank = Bitmap.createBitmap(bounds.outWidth, bounds.outHeight,
+                            Bitmap.Config.ARGB_8888);
+                    try {
+                        blank.eraseColor(0);
+                        GLUtils.texImage2D(texture, 0, blank, 0);
+                    } finally {
+                        blank.recycle();
+                    }
+                } else {
+                    GLUtils.texImage2D(texture, 0, image, 0);
+                }
                 if (gl.glGetError() != GL10.GL_NO_ERROR) throw new IOException("Atlas upload failed");
             } finally {
                 image.recycle();
@@ -176,13 +270,29 @@ final class ClassicGles implements ClassicSurface.Model {
         queue(body, key, fadeIn, fadeOut, start);
     }
 
+    @Override public void fadingBody(String key, int in, int out, long start, long interrupted) {
+        body(key, in, out, start);
+        fadeAt(body, interrupted);
+    }
+
+    // L3 d.a first shortens existing deadlines, even with no successor to enqueue.
+    // Preserve the exact interruption time without decoding an expired intermediate body.
+    static void fadeAt(d channel, long interrupted) {
+        bvl.di(interrupted);
+        try {
+            channel.a(null, false);
+        } finally {
+            bvl.aMr();
+        }
+    }
+
     @Override public void lip(String key, long start) {
         lip.aLZ();
         if (key != null) queue(lip, key, 0, 0, start);
     }
 
     private void queue(d channel, String key, int fadeIn, int fadeOut, long start) {
-        try (FileInputStream input = new FileInputStream(pack.file(key))) {
+        try (InputStream input = pack.open(key)) {
             b motion = b.H(input);
             motion.rh(fadeIn);
             motion.ri(fadeOut);
@@ -197,27 +307,50 @@ final class ClassicGles implements ClassicSurface.Model {
         }
     }
 
+    @Override public void position(ClassicGaze.View current) {
+        currentView = current;
+        gaze.position(current);
+    }
+
+    @Override public void look(boolean tracking, float px, float py, int width, int height) {
+        if (tracking) gaze.point(px, py, width, height);
+        else gaze.center();
+    }
+
     @Override public ClassicFrame draw(int width, int height) {
-        long now = SystemClock.elapsedRealtime();
-        bvl.di(now);
+        // L3 Live2dModel never sets the inherited pose epoch. Keep its free-running
+        // clock separate from both per-load hair physics and the elapsed media override.
+        long poseMillis = bvl.aMt();
+        bvl.di(SystemClock.elapsedRealtime());
         try {
             model.aLe();
             body.b(model);
             lip.b(model);
             model.aLf();
-            double phase = (now - opened) * (2 * Math.PI / 1000);
+            gaze.update(poseMillis);
+            float lookX = gaze.x(), lookY = gaze.y();
+            model.d("PARAM_ANGLE_X", 30 * lookX, 1);
+            model.d("PARAM_ANGLE_Y", 30 * lookY, 1);
+            model.d("PARAM_ANGLE_Z", lookX * lookY * -30, 1);
+            model.d("PARAM_BODY_ANGLE_X", 10 * lookX, 1);
+            model.d("PARAM_EYE_BALL_X", lookX, 1);
+            model.d("PARAM_EYE_BALL_Y", lookY, 1);
+            double phase = poseMillis / 1000.0 * 2 * Math.PI;
             model.d("PARAM_ANGLE_X", (float) (15 * Math.sin(phase / 6.5345)), .5f);
             model.d("PARAM_ANGLE_Y", (float) (8 * Math.sin(phase / 3.5345)), .5f);
             model.d("PARAM_ANGLE_Z", (float) (10 * Math.sin(phase / 5.5345)), .5f);
             model.d("PARAM_BODY_ANGLE_X", (float) (4 * Math.sin(phase / 15.5345)), .5f);
             model.c("PARAM_BREATH", (float) (.5 + .5 * Math.sin(phase / 3.2345)), 1);
-            for (PhysicsHair strand : hair) strand.a(model, now - opened);
+            // L3 adds gravity to the existing motion, gaze and idle pose before hair physics.
+            if (roll != 0f) model.d("PARAM_ANGLE_Z", roll, .5f);
+            for (PhysicsHair strand : hair) strand.a(model, poseMillis - physicsStarted);
             model.update();
             if (Live2D.getError() != 0) throw new IllegalStateException("Model update failed");
         } finally {
             bvl.aMr();
         }
         float[] matrix = transform.clone();
+        ClassicPosition.apply(matrix, baseView, currentView);
         for (int j = 0; j < 16; j += 4) {
             matrix[j + 1] *= (float) width / height;
             matrix[j + 2] *= 2;

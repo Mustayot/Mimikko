@@ -1,0 +1,41 @@
+package org.mimikko.launcher.companion;
+
+import android.view.MotionEvent;
+import android.view.View;
+
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** Standalone smoke replaces only the Launcher3 UI bridge; no product source set contains this. */
+final class ClassicHomePlayback {
+    interface PreparedSurface extends ClassicPerformer.Surface {
+        void bind(ClassicHomePlayback playback);
+        View view();
+        ClassicPack pack();
+        void holdPresentation();
+        void acceptPresentation(BooleanSupplier presented);
+        void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
+        void setWorkspaceTouchObserved(boolean observed);
+        void observeWorkspaceTouch(MotionEvent localEvent);
+        void cancelWorkspaceTouch();
+    }
+
+    private final ClassicPerformer performer;
+
+    ClassicHomePlayback(ClassicPerformer performer) { this.performer = performer; }
+
+    boolean touchable() { return performer.canDispatch(); }
+    boolean canTrackPose() { return touchable(); }
+
+    boolean hit(ClassicGesture.Hit input) {
+        return performer.hit(input);
+    }
+
+    void activityFrame(BooleanSupplier window) {} // This smoke never installs Android activity inputs.
+
+    ClassicShake.Tilt tilt() { return null; }
+
+    void stopActivities() {}
+
+    void hold() {}
+}

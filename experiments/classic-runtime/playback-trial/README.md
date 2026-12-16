@@ -9,6 +9,12 @@ selection record, readiness, settings or app manifest.
 
 ## Source check and synthetic controls
 
+The call host runs the actual action, session, performer and speaker code
+against synchronous Android doubles and a synthetic pack. On the host, 99
+checks across 18 lip/body orders passed, including muted and call-time taps,
+late focus and seek callbacks, stale focus loss and normal replacement. No
+audio is decoded, and this does not qualify Android or any actual asset.
+
 Use a preexisting API 35 compile jar and a disposable directory outside
 the checkout. Use new output paths:
 
@@ -20,6 +26,7 @@ java -cp "$new_classes_output/classes:$sdk" \
 java -cp "$new_classes_output/classes:$sdk" \
     org.mimikko.launcher.companion.PlaybackTrialOwnerHost
 python3 -B "$trial/voice-construction-host.py" "$sdk" "$new_classes_output/classes"
+python3 -B "$trial/voice-call-host.py" "$sdk" "$new_classes_output/classes"
 ```
 
 The host uses the real pinned-file reader, persistence reader, typed

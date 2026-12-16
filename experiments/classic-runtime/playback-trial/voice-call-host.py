@@ -1,0 +1,271 @@
+"""Replay call, seek and focus transitions through ClassicSession, ClassicPerformer and ClassicVoice."""
+import argparse
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+
+MEDIA = {
+    "SystemClock": """package android.os;
+public class SystemClock {
+    public static long now;
+    public static long elapsedRealtime() { return now; }
+}""",
+    "AudioAttributes": """package android.media;
+public class AudioAttributes {
+    public static final int USAGE_MEDIA = 1, CONTENT_TYPE_SPEECH = 1;
+    public static class Builder {
+        public Builder setUsage(int value) { return this; }
+        public Builder setContentType(int value) { return this; }
+        public AudioAttributes build() { return new AudioAttributes(); }
+    }
+}""",
+    "AudioManager": """package android.media;
+public class AudioManager {
+    public static final int AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK = 3, AUDIOFOCUS_REQUEST_GRANTED = 1;
+    public static final int MODE_NORMAL = 0;
+    public int mode, requests, drops;
+    public boolean denied;
+    public Runnable during = () -> {};
+    public Runnable reading = () -> {};
+    public int getMode() {
+        reading.run();
+        if (mode == -1) throw new SecurityException();
+        return mode;
+    }
+    public interface OnAudioFocusChangeListener { void onAudioFocusChange(int change); }
+    public AudioFocusRequest held;
+    public int requestAudioFocus(AudioFocusRequest next) {
+        requests++;
+        during.run();
+        if (denied) return 0;
+        if (held != null) throw new AssertionError("leaked focus");
+        held = next;
+        return AUDIOFOCUS_REQUEST_GRANTED;
+    }
+    public int abandonAudioFocusRequest(AudioFocusRequest old) {
+        if (old != held) throw new AssertionError("wrong focus");
+        drops++;
+        held = null;
+        return 1;
+    }
+}""",
+    "AudioFocusRequest": """package android.media;
+public class AudioFocusRequest {
+    public AudioManager.OnAudioFocusChangeListener listener;
+    public static class Builder {
+        private final AudioFocusRequest result = new AudioFocusRequest();
+        public Builder(int type) {}
+        public Builder setAudioAttributes(AudioAttributes attributes) { return this; }
+        public Builder setWillPauseWhenDucked(boolean value) { return this; }
+        public Builder setOnAudioFocusChangeListener(AudioManager.OnAudioFocusChangeListener listener,
+                android.os.Handler handler) { result.listener = listener; return this; }
+        public AudioFocusRequest build() { return result; }
+    }
+}""",
+    "MediaDataSource": """package android.media;
+public abstract class MediaDataSource {
+    public abstract int readAt(long pos, byte[] dest, int offset, int length);
+    public abstract long getSize();
+    public abstract void close();
+}""",
+    "MediaPlayer": """package android.media;
+public class MediaPlayer {
+    public static final int SEEK_CLOSEST = 3;
+    public interface Prepared { void accept(MediaPlayer source); }
+    public interface Error { boolean error(MediaPlayer source, int what, int extra); }
+    public static MediaPlayer last;
+    public Prepared prepared, seeked, finished;
+    public boolean released;
+    public int starts;
+    public long position;
+    public MediaPlayer() { last = this; }
+    public void setAudioAttributes(AudioAttributes attr) {}
+    public void setOnPreparedListener(Prepared callback) { prepared = callback; }
+    public void setOnSeekCompleteListener(Prepared callback) { seeked = callback; }
+    public void setOnCompletionListener(Prepared callback) { finished = callback; }
+    public void setOnErrorListener(Error callback) {}
+    public void setDataSource(MediaDataSource source) {}
+    public void prepareAsync() {}
+    public int getDuration() { return 70; }
+    public void seekTo(long position, int mode) { this.position = position; }
+    public void start() {
+        if (released) throw new AssertionError("released");
+        starts++;
+    }
+    public void release() {
+        if (released) throw new AssertionError("released twice");
+        released = true;
+    }
+}""",
+    "ClassicPack": """package org.mimikko.launcher.companion;
+final class ClassicPack {
+    int size(String key) {
+        if (!"voice".equals(key)) throw new AssertionError(key);
+        return 1;
+    }
+    int readAt(String key, long position, byte[] dest, int offset, int length) {
+        throw new AssertionError("no media in a host test");
+    }
+}""",
+}
+
+TEST = """package org.mimikko.launcher.companion;
+import android.content.SharedPreferences;
+import android.media.*;
+import android.os.SystemClock;
+import java.lang.reflect.Proxy;
+import java.time.LocalTime;
+import java.util.*;
+
+public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer {
+    final AudioManager audio = new AudioManager();
+    boolean muted;
+    final SharedPreferences prefs = (SharedPreferences) Proxy.newProxyInstance(
+            getClass().getClassLoader(), new Class<?>[] {SharedPreferences.class},
+            (receiver, method, args) -> {
+                switch (method.getName()) {
+                    case "registerOnSharedPreferenceChangeListener":
+                    case "unregisterOnSharedPreferenceChangeListener": return null;
+                    case "getBoolean": return "muted".equals(args[0]) ? muted : args[1];
+                    default: throw new AssertionError(method.getName());
+                }
+            });
+    final ClassicVoice voice = new ClassicVoice(new ClassicPack(), audio, prefs);
+    final ClassicSession.Order order = new ClassicSession.Order(1, 100, "voice", "lip", "body", 0, 0);
+    final ClassicActions actions = new ClassicActions(Collections.singletonList(
+            new ClassicActions.Row("tap_face", "s", "zh", 1, "", order)), "s", "zh", 1, "", new Random(1));
+    final ClassicPerformer performer = new ClassicPerformer(actions,
+            new ClassicActionTiming(Collections.emptyList()), this, () -> LocalTime.NOON,
+            () -> true, voice::canSpeak, this, voice);
+    final ClassicSession session = new ClassicSession(performer, this, () -> {});
+    ClassicPerformer.Presentation screen;
+    int checks, lips, bodies;
+    boolean visible = true;
+    public long now() { return SystemClock.now; }
+    public boolean schedule(Runnable callback, long delay) { return true; }
+    public void cancel(Runnable callback) {}
+    public void resume(ClassicPerformer.Presentation current) { screen = current; }
+    public void idle() {}
+    public void pause() {}
+    public void release() {}
+    public void lip(String key, long start, int duration) {
+        check("lip".equals(key) && start == now() && duration == 100, "lip clock");
+        lips++;
+    }
+    public void body(String key, int in, int out, long start, int duration) {
+        check("body".equals(key) && start == now() && duration == 100, "body clock");
+        bodies++;
+    }
+    void check(boolean ok, String reason) {
+        if (!ok) throw new AssertionError(reason);
+        checks++;
+    }
+    MediaPlayer tap(int mode) {
+        SystemClock.now += 101;
+        audio.mode = mode;
+        MediaPlayer.last = null;
+        int before = lips;
+        check(performer.request("tap_face"), "rejected tap");
+        check(lips == before + 1 && bodies == lips, "lost motion");
+        return MediaPlayer.last;
+    }
+    void run() {
+        performer.bind(session);
+        session.resume();
+        screen.present(null, () -> visible);
+        for (int mode : new int[] {1, 2, 3, 4, 5, 6, -1}) {
+            check(tap(mode) == null, "played during call or unavailable mode " + mode);
+            audio.mode = 0;
+            screen.lost();
+            screen.present(null, () -> visible);
+            check(MediaPlayer.last == null, "revived suppressed speech on a second window");
+        }
+        MediaPlayer pending = tap(0);
+        audio.mode = 1;
+        pending.prepared.accept(pending);
+        check(pending.released && audio.requests == 0, "call while preparing");
+        MediaPlayer seeking = tap(0);
+        SystemClock.now += 14;
+        seeking.prepared.accept(seeking);
+        check(seeking.position == 14, "incorrect seek");
+        audio.mode = 2;
+        seeking.seeked.accept(seeking);
+        check(seeking.released && audio.requests == 0, "call during seek");
+        MediaPlayer shortClip = tap(0);
+        SystemClock.now += 5;
+        shortClip.prepared.accept(shortClip);
+        SystemClock.now += 65;
+        shortClip.seeked.accept(shortClip);
+        check(shortClip.released && audio.requests == 0, "expired clip restarted during order");
+        MediaPlayer late = tap(0);
+        audio.during = () -> audio.mode = 3;
+        late.prepared.accept(late);
+        check(late.released && late.starts == 0 && audio.held == null && audio.drops == 1,
+                "call during focus");
+        MediaPlayer expired = tap(0);
+        audio.during = () -> SystemClock.now += 70;
+        expired.prepared.accept(expired);
+        check(expired.released && expired.starts == 0 && audio.drops == 2, "clip expired during focus");
+        audio.during = () -> {};
+        audio.denied = true;
+        MediaPlayer denied = tap(0);
+        denied.prepared.accept(denied);
+        check(denied.released && denied.starts == 0 && audio.drops == 2, "focus denied");
+        audio.denied = false;
+        MediaPlayer stale = tap(0);
+        visible = false;
+        stale.prepared.accept(stale);
+        check(stale.released && stale.starts == 0, "revoked window");
+        visible = true;
+        MediaPlayer revoking = tap(0);
+        audio.during = () -> audio.reading = () -> visible = false;
+        revoking.prepared.accept(revoking);
+        check(revoking.released && revoking.starts == 0 && audio.drops == 3, "revoked during mode query");
+        audio.during = audio.reading = () -> {};
+        visible = true;
+        MediaPlayer normal = tap(0);
+        normal.prepared.accept(normal);
+        check(normal.starts == 1 && audio.held != null, "normal speech missing");
+        AudioFocusRequest previous = audio.held;
+        MediaPlayer replacement = tap(0);
+        replacement.prepared.accept(replacement);
+        previous.listener.onAudioFocusChange(-1);
+        normal.finished.accept(normal);
+        check(normal.released && !replacement.released && replacement.starts == 1, "stale loss");
+        audio.held.listener.onAudioFocusChange(-2);
+        check(replacement.released && audio.held == null && audio.drops == 5, "focus loss");
+        muted = true;
+        check(tap(0) == null, "mute");
+        session.release();
+        System.out.println("PASS: " + checks + " checks; " + bodies + " body/lip orders");
+    }
+    public static void main(String[] args) { new CallHost().run(); }
+}"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("api", type=Path)
+    parser.add_argument("classes", type=Path)
+    args = parser.parse_args()
+    here = Path(__file__).resolve()
+    lifecycle = runpy.run_path(str(here.with_name("voice-construction-host.py")))
+    source = here.parents[3] / "app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java"
+    with tempfile.TemporaryDirectory(prefix="classic-call-host-") as out:
+        root = Path(out)
+        files = dict(MEDIA, CallHost=TEST, Handler=lifecycle["HANDLER"],
+                     HandlerThread=lifecycle["THREAD"], Looper=lifecycle["LOOPER"])
+        for name, data in files.items():
+            (root / (name + ".java")).write_text(data, encoding="utf-8")
+        cp = os.pathsep.join(map(str, (args.classes.resolve(), args.api.resolve())))
+        subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
+                        "-cp", cp, "-d", out, str(source),
+                        *(str(file) for file in sorted(root.glob("*.java")))], check=True)
+        subprocess.run(["java", "-cp", out + os.pathsep + cp,
+                        "org.mimikko.launcher.companion.CallHost"], check=True)
+
+
+if __name__ == "__main__":
+    main()

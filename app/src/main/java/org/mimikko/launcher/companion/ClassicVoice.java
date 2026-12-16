@@ -85,13 +85,26 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         }
     }
 
+    // L3 ServantControllerService suppresses speech while ringing or in a call.
+    // Audio mode is a provisional local signal, not access to private telephony state.
+    boolean canSpeak(ClassicPerformer.VoiceSource source) {
+        try {
+            return manager != null && allows(settings, source)
+                    && manager.getMode() == AudioManager.MODE_NORMAL;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     private boolean allowed(Request request) {
-        return current == request && request.window.getAsBoolean() && allows(settings, request.source);
+        // The mode query can cross a process boundary. Recheck the request and lease afterwards.
+        return current == request && canSpeak(request.source)
+                && current == request && request.window.getAsBoolean();
     }
 
     private void open(Request request, String key, long start, int duration) {
         dispose();
-        if (!allowed(request) || manager == null || SystemClock.elapsedRealtime() - start >= duration) return;
+        if (!allowed(request) || SystemClock.elapsedRealtime() - start >= duration) return;
         try {
             AudioAttributes attributes = new AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -117,12 +130,14 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                         dispose();
                         return;
                     }
+                    // A seek or focus acquisition may outlive a short clip while the body continues.
+                    long end = start + (length > 0 ? Math.min(length, duration) : duration);
                     if (elapsed > 0) {
                         ready.setOnSeekCompleteListener(seeked ->
-                                start(seeked, request, attributes, start + duration));
+                                start(seeked, request, attributes, end));
                         ready.seekTo(elapsed, MediaPlayer.SEEK_CLOSEST);
                     } else {
-                        start(ready, request, attributes, start + duration);
+                        start(ready, request, attributes, end);
                     }
                 } catch (RuntimeException unavailable) {
                     finish(ready);

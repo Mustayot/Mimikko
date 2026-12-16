@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Suppress [Classic speech during calls](docs/research/classic-playback.md#call-and-clip-boundaries) and discard late starts after a shorter voice clip expires, without dropping body or lip motion.
+
 - Connect [outfit reactions](docs/research/companion-audio-settings.md#outfit-change-reactions) to accepted Classic wardrobe changes and expose outfit, shake and battery preferences in My assistant.
 
 - Recover [unscheduled reminder choices](docs/research/companion-audio-settings.md#unscheduled-reminders) in My assistant and use them on Classic Home return.

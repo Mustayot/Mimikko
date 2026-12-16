@@ -163,7 +163,7 @@ final class ClassicPlaybackTrial {
                 ClassicVoice voice = new ClassicVoice(pack, audio, testOnlySettings);
                 owner.ownVoice(voice::release);
                 ClassicPerformer performer = new ClassicPerformer(actions, timing, clock, localTime,
-                        mayPresent, source -> ClassicVoice.allows(testOnlySettings, source), surface, voice);
+                        mayPresent, voice::canSpeak, surface, voice);
                 ClassicSession session = new ClassicSession(performer, clock, () -> owner.sessionReleased(onReleased));
                 performer.bind(session);
                 performer.onWindowPresented(presented);

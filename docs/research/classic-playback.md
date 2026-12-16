@@ -17,6 +17,28 @@
 3. [ClassicPerformer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java) drives one Home client. The [timing source](../../app/src/main/java/org/mimikko/launcher/companion/ClassicActionTiming.java) and its unit test are unchanged from [#124 at 2f87eda](https://github.com/Mustayot/Mimikko/pull/124/commits/2f87edab6ae070dd77a2bec05c73677b6c87b63b). Supply actual time bands, not inferred defaults. After resume or completion post one idle choice outside session dispatch. A new order or pause invalidates it. At night a wake request resets the 20-second sleep-idle delay. Apply master mute to all orders and the touch preference to tap requests.
 4. [ClassicVoice](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java) prepares a local Ogg descriptor on one media looper. Pass the same elapsed start to motion and mouth, seek past preparation lag and drop expired starts. Stop on replacement, mute, focus loss or pause. Release each focus request on completion or interruption. Motion remains independent of speaker availability. These are provisional host choices, not measured device synchronization. See [MediaPlayer](https://developer.android.com/reference/android/media/MediaPlayer), [supported formats](https://developer.android.com/media/platform/supported-formats) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
 
+### Call and clip boundaries
+
+[Verified, L3 static] [ServantControllerService](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L368)
+uses [g.hf](../../reference/source/com/mimikko/servant/utils/g.java#L615) to
+suppress speech when the phone is ringing or off hook. The order itself can
+still drive mouth and body. [PROVISIONAL] Classic Home and the isolated
+playback trial use the local audio mode, not phone state. A non-normal or
+unavailable mode suppresses speech at admission and before a pending start.
+This needs no new permission but may also suppress a VoIP session, and may
+miss a call that leaves the reported mode normal. Once playing, interruption
+uses audio focus, not an ongoing call monitor.
+
+If the decoder reports a positive clip length, both seek completion and focus
+acquisition must finish before the earlier of the clip and order deadlines,
+measured from the original motion start. Unknown lengths keep the order
+deadline. No clip is inferred from a body, lip or later voice pack.
+
+[Host controls](../../experiments/classic-runtime/playback-trial/README.md#source-check-and-synthetic-controls)
+exercise call transitions, lease loss during a mode query, focus interruption
+and late seek completion. No real call, sound, Android or paired 2.7.6
+observation was made. Verify them separately with matched tracks on a device.
+
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
 ## Named actions

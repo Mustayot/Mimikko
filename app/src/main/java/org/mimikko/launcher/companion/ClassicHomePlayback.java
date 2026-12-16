@@ -21,6 +21,7 @@ final class ClassicHomePlayback {
         ClassicPack pack();
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
+        void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
         void setWorkspaceTouchObserved(boolean observed);
         void observeWorkspaceTouch(MotionEvent localEvent);
         void cancelWorkspaceTouch();

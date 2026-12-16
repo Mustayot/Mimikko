@@ -55,6 +55,14 @@ final class ClassicRenderLoop {
         return true;
     }
 
+    // The initial held swap is transparent, even though it has a valid action frame.
+    // UI only: expose one stable lease after the first *unmasked* pose has been published.
+    BooleanSupplier inputWindow(ClassicPerformer.Presentation target) {
+        Run run = current;
+        return run != null && run.target == target && run.inputReady && run.live()
+                ? run.liveWindow : null;
+    }
+
     void stop(ClassicPerformer.Presentation target) {
         Run run = current;
         if (run == null || run.target != target) return;
@@ -83,7 +91,7 @@ final class ClassicRenderLoop {
         final Consumer<BooleanSupplier> onError;
         final BooleanSupplier liveWindow = this::live;
         volatile boolean held;
-        boolean published; // UI only
+        boolean published, inputReady; // UI only
 
         Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
                 Consumer<BooleanSupplier> onError, boolean held) {
@@ -112,6 +120,7 @@ final class ClassicRenderLoop {
                 ui.accept(() -> {
                     if (live()) {
                         published = true;
+                        inputReady = !sealed && frame != null;
                         target.present(frame, liveWindow);
                     }
                 });

@@ -58,11 +58,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private long wardrobeDialogRevision;
     private boolean resumed;
     private boolean active;
-    private boolean workspaceTouchObserved;
+    private final TouchRegistration touchRegistration;
+    private WorkspaceInput workspaceInput;
     private boolean disposed;
 
-    public HomeCompanion(Context context) {
+    public HomeCompanion(Context context) { this(context, null); }
+
+    public HomeCompanion(Context context, TouchRegistration touchRegistration) {
         super(context);
+        this.touchRegistration = touchRegistration;
         launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
         settings = CompanionVoiceControls.preferences(launcher);
@@ -137,7 +141,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
         if (touchChanged) {
             if (figure != null) figure.setTouchEnabled(touch);
-            if (!touch && classic != null) classic.playback.cancelWorkspaceTouch();
+            if (!touch && classic != null) {
+                revokeInput(classic);
+                classic.playback.cancelWorkspaceTouch();
+            }
         }
         if (displayChanged) {
             if (show) prepareClassic();
@@ -226,6 +233,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
 
         void pause(boolean hide) {
+            revokeInput(this);
             if (hide) view().setVisibility(INVISIBLE);
             if (!resumed) return;
             resumed = false;
@@ -233,6 +241,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
 
         void release() {
+            revokeInput(this);
             playback.session.release();
             removeView(view());
         }
@@ -571,7 +580,9 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
             owner.playback = ClassicHomePlayback.create(this, surface, prepared.schedule(), prepared.l3Activities(),
                     live -> presented(owner, live), () -> post(() -> failAttachment(owner)));
             consumed = true;
-            owner.playback.setWorkspaceTouchObserved(workspaceTouchObserved);
+            if (touchRegistration != null) {
+                surface.setWorkspaceWindowListener(window -> updateInput(owner, window));
+            }
             View view = owner.view();
             view.setVisibility(INVISIBLE);
             // Both initial admission and a wardrobe replacement use one non-blank test swap
@@ -765,24 +776,67 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         voiceControls.refresh();
     }
 
-    /** Owner-only opt-in after the launcher has installed a matching non-consuming observer. */
-    public void setClassicWorkspaceTouchObserved(boolean observed) {
-        if (disposed || workspaceTouchObserved == observed) return;
-        workspaceTouchObserved = observed;
-        if (classic != null) classic.playback.setWorkspaceTouchObserved(observed);
-        if (candidate != null) candidate.playback.setWorkspaceTouchObserved(observed);
+    /** Launcher installs the native blank-cell observer; null removes it for this Home only. */
+    public interface TouchRegistration {
+        boolean set(HomeCompanion home, WorkspaceInput input);
     }
 
-    /** Observe one post-arbitration blank Companion stream in Home view coordinates without owning it. */
-    public void observeClassicWorkspaceTouch(MotionEvent homeLocal) {
-        if (!workspaceTouchObserved || disposed || homeLocal == null || classic == null) return;
-        if (canUseClassicTouch(classic.view())) classic.playback.observeWorkspaceTouch(homeLocal);
-        else classic.playback.cancelWorkspaceTouch();
+    /** A callback is valid only for its exact original, selection and published GL window. */
+    public final class WorkspaceInput {
+        private final ClassicAttachment owner;
+        private final ClassicReadiness.Snapshot selection;
+        private final BooleanSupplier window;
+
+        private WorkspaceInput(ClassicAttachment owner, BooleanSupplier window) {
+            this.owner = owner;
+            selection = owner.snapshot;
+            this.window = window;
+        }
+
+        private boolean current() {
+            return workspaceInput == this && owner.snapshot == selection && window.getAsBoolean()
+                    && acceptsInput(owner);
+        }
+
+        public void observe(MotionEvent local) {
+            if (workspaceInput != this) return;
+            if (local != null && current()) owner.playback.observeWorkspaceTouch(local);
+            else revokeInput(owner);
+        }
+
+        public void cancel() {
+            if (workspaceInput == this) owner.playback.cancelWorkspaceTouch();
+        }
     }
 
-    /** Revoke the stream and any delayed single-tap confirmation, including after UP. */
-    public void cancelClassicWorkspaceTouch() {
-        if (classic != null) classic.playback.cancelWorkspaceTouch();
+    private boolean acceptsInput(ClassicAttachment owner) {
+        return owner == classic && owner.resumed && owner.trial == null
+                && owner.snapshot.isPreparedOriginal() && canUseClassicTouch(owner.view());
+    }
+
+    private void revokeInput(ClassicAttachment owner) {
+        if (workspaceInput == null || workspaceInput.owner != owner) return;
+        workspaceInput = null;
+        // This switch synchronously cancels a stroke or a pending tap, even after native UP.
+        owner.playback.setWorkspaceTouchObserved(false);
+        touchRegistration.set(this, null);
+    }
+
+    private void updateInput(ClassicAttachment owner, BooleanSupplier window) {
+        if (window == null || !window.getAsBoolean() || !acceptsInput(owner)) {
+            revokeInput(owner);
+            return;
+        }
+        WorkspaceInput previous = workspaceInput;
+        if (previous != null) {
+            if (previous.owner == owner && previous.window == window && previous.current()) return;
+            revokeInput(previous.owner);
+        }
+        WorkspaceInput input = new WorkspaceInput(owner, window);
+        if (touchRegistration.set(this, input)) {
+            workspaceInput = input;
+            owner.playback.setWorkspaceTouchObserved(true);
+        }
     }
 
     boolean canReact() { return touchCharacter() && canPresentFixture(); }

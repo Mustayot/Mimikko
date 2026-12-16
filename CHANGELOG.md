@@ -6,6 +6,8 @@ Notable engineering changes to the reconstruction repository are recorded here. 
 
 ### Changed
 
+- Bind [passive Home gesture input](docs/research/classic-playback.md#workspace-input) to a committed original and its unmasked window. The optional launcher connection requires the combined source; no renderer or device result is enabled by this checkpoint.
+
 - Restore [foreground Wi-Fi and mobile reactions](docs/research/classic-playback.md#foreground-transport-reactions) and the M123 network voice setting for the private Classic runtime.
 - Suppress [Classic speech during calls](docs/research/classic-playback.md#call-and-clip-boundaries) and discard late starts after a shorter voice clip expires, without dropping body or lip motion.
 

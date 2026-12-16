@@ -17,6 +17,37 @@
 3. [ClassicPerformer](../../app/src/main/java/org/mimikko/launcher/companion/ClassicPerformer.java) drives one Home client. The [timing source](../../app/src/main/java/org/mimikko/launcher/companion/ClassicActionTiming.java) and its unit test are unchanged from [#124 at 2f87eda](https://github.com/Mustayot/Mimikko/pull/124/commits/2f87edab6ae070dd77a2bec05c73677b6c87b63b). Supply actual time bands, not inferred defaults. After resume or completion post one idle choice outside session dispatch. A new order or pause invalidates it. At night a wake request resets the 20-second sleep-idle delay. Apply master mute to all orders and the touch preference to tap requests.
 4. [ClassicVoice](../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java) prepares a local Ogg descriptor on one media looper. Pass the same elapsed start to motion and mouth, seek past preparation lag and drop expired starts. Stop on replacement, mute, focus loss or pause. Release each focus request on completion or interruption. Motion remains independent of speaker availability. These are provisional host choices, not measured device synchronization. See [MediaPlayer](https://developer.android.com/reference/android/media/MediaPlayer), [supported formats](https://developer.android.com/media/platform/supported-formats) and [audio focus](https://developer.android.com/media/optimize/audio-focus).
 
+### Workspace input
+
+[L3 static] [MimikkoWorkspace.dispatchTouchEvent](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/workspace/MimikkoWorkspace.java#L121)
+forwards a scroll-aware sample and leaves the native return value to its
+superclass. [Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+distinguishes confirmed taps and movement. See the [pose and displacement
+rules](../../experiments/classic-runtime/action-input.md#action-input-and-interruption).
+
+[PROVISIONAL] The [Home constructor](../../app/src/main/java/org/mimikko/launcher/companion/HomeCompanion.java)
+accepts a launcher registration function. The one-argument constructor has
+no such registration. Integration passes an adapter to the native blank-cell
+observer, not a second gesture recognizer. A managed surface declines direct
+touch even between windows. Only a texture update after UI publication of
+an unmasked frame can register an exact prepared original. A transparent
+wardrobe trial cannot take over; a lost window or replaced selection cannot
+deliver a late tap to the next one. Motion and optional voice still require
+a matching named action in the selected profile.
+
+The combined source experiment observes **after** native dispatch, not before
+as in L3. Only an unclaimed, handled blank Companion cell is eligible; menu,
+notes, widget and pager ownership take precedence. Android delivery, moving
+pose alignment, long press, accessibility, speech and paired L1 are NOT_RUN.
+This branch alone does not install the launcher adapter or a renderer.
+
+Run `python3 -B experiments/classic-runtime/foreground-events/workspace-host.py`
+for [registration and revocation controls](../../experiments/classic-runtime/foreground-events/workspace-host.py),
+and [ClassicRenderLoopTest](../../app/src/test/java/org/mimikko/launcher/companion/ClassicRenderLoopTest.java)
+for sealed, resized and failed windows. These test doubles cannot qualify
+an Android gesture. Use the [combined checklist](../../experiments/classic-runtime/shake-input.md#blank-space-workspace-gate-before-enabling-a-real-catalog)
+when exercising a real target.
+
 ### Foreground transport reactions
 
 [PROVISIONAL L3, #11/M123] The [settings rows](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)

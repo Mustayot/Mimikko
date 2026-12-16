@@ -4,6 +4,7 @@ import android.view.MotionEvent;
 import android.view.View;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Standalone smoke replaces only the Launcher3 UI bridge; no product source set contains this. */
 final class ClassicHomePlayback {
@@ -13,6 +14,7 @@ final class ClassicHomePlayback {
         ClassicPack pack();
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
+        void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
         void setWorkspaceTouchObserved(boolean observed);
         void observeWorkspaceTouch(MotionEvent localEvent);
         void cancelWorkspaceTouch();

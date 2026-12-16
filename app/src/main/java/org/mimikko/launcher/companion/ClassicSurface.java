@@ -61,6 +61,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private Scene trackingScene;
     private int width, height;
     private boolean released;
+    private Consumer<BooleanSupplier> workspaceWindow;
     private boolean workspaceTouchObserved;
     private volatile boolean holdPresentation;
     private final ClassicMotionState motion = new ClassicMotionState();
@@ -131,6 +132,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     }
 
     private void stop() {
+        if (workspaceWindow != null) workspaceWindow.accept(null);
         cancelGesture();
         trackingScene = null;
         if (playback != null) playback.stopActivities();
@@ -153,6 +155,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (released) return;
         released = true;
         pause();
+        workspaceWindow = null;
         playback = null;
     }
 
@@ -198,6 +201,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (surface != texture || target == null || playback == null) return;
         if (trackingScene != null && trackingScene.point != null && !playback.touchable()) clearLook();
         Scene scene = trackingScene;
+        if (workspaceWindow != null) workspaceWindow.accept(Graphics.LOOP.inputWindow(target));
         playback.activityFrame(target.lease());
         if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = playback.tilt();
     }
@@ -233,6 +237,13 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         return true;
     }
 
+    @Override public void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener) {
+        if (workspaceWindow != null || target != null || listener == null) {
+            throw new IllegalStateException("Workspace owner must bind once before resume");
+        }
+        workspaceWindow = listener;
+    }
+
     @Override public void setWorkspaceTouchObserved(boolean observed) {
         if (workspaceTouchObserved == observed) return;
         cancelGesture();
@@ -247,7 +258,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public boolean onTouchEvent(MotionEvent event) {
         // Exactly one producer. Passive input never makes this View the framework touch target.
-        return !workspaceTouchObserved && sampleTouch(event);
+        // A registered Home uses the native blank-cell fallback even while the next window is
+        // pending. Never claim a direct stream during a wardrobe/resize/observer handoff.
+        return workspaceWindow == null && !workspaceTouchObserved && sampleTouch(event);
     }
 
     private boolean sampleTouch(MotionEvent event) {

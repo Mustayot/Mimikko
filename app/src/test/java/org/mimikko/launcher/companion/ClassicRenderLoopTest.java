@@ -189,6 +189,37 @@ public final class ClassicRenderLoopTest {
         assertEquals(Arrays.asList("b close", "c open", "c draw"),
                 trace.subList(trace.size() - 3, trace.size()));
     }
+    @Test public void workspaceRequiresAnUnmaskedPublicationAndTheSameLiveRun() {
+        loop.start(first, new Scene("trial"), ignored -> {}, error, true);
+        drain(gl);
+        drain(ui);
+        assertNull(loop.inputWindow(first)); // Sealed trial draws into a transparent window.
+        assertTrue(loop.accept(first, first.lease()));
+        assertNull(loop.inputWindow(first));
+        drain(gl);
+        assertNull(loop.inputWindow(first)); // No visible pose has reached the UI yet.
+        drain(ui);
+        BooleanSupplier live = loop.inputWindow(first);
+        assertTrue(live.getAsBoolean());
+        assertNull(loop.inputWindow(second));
+        frames.remove().run();
+        drain(ui);
+        assertSame(live, loop.inputWindow(first)); // Animated frames keep the same lease.
+        start(first, new Scene("resize"));
+        assertFalse(live.getAsBoolean());
+        assertNull(loop.inputWindow(first));
+        drain(gl);
+        drain(ui);
+        BooleanSupplier next = loop.inputWindow(first);
+        assertTrue(next.getAsBoolean());
+        assertNotSame(live, next);
+        loop.command(first, scene -> { throw new IllegalStateException(); });
+        drain(gl);
+        assertFalse(next.getAsBoolean());
+        assertNull(loop.inputWindow(first)); // Failure precedes the UI error delivery.
+        drain(ui);
+    }
+
     @Test public void sealedTrialDoesNotAcceptBeforePublishOrUseTheLeaseOfAReplacedRun() {
         loop.start(first, new Scene("a"), ignored -> {}, error, true);
         drain(gl);

@@ -61,16 +61,12 @@ neutral re-entry, independent motion, hair response and no duplicate action.
 
 ## Blank-space Workspace gate before enabling a real catalog
 
-The full-size qualified TextureView still has to observe a blank DOWN today
-to allow a hit area to animate into the original flick origin. This still
-needs an ownership check on a paired disposable device; there is no current
-qualified binding and no change to Workspace/CellLayout or #171.
-
-The B-side opt-in `setClassicWorkspaceTouchObserved(true)` makes direct
-TextureView touch handling yield. A launcher-owned adapter can then send
-`observeClassicWorkspaceTouch(homeLocal)` events and revoke them with
-`cancelClassicWorkspaceTouch()`. No B code registers that adapter, and there
-is no effect without qualified content. The connector must observe only the
+The [optional Home registration](../../docs/research/classic-playback.md#workspace-input)
+makes a managed TextureView yield direct touch and accepts a passive observer
+only for a separately qualified window. Its WorkspaceInput.observe and cancel
+callbacks belong to that selection, attachment and window, not just the
+Home container. There is no Launcher registration on this donor alone.
+The combined adapter must observe only the
 actual unoccupied Companion-cell stream in the bound underlay's local
 coordinates; it must not consume, intercept, or suppress launcher menus or
 notes. It passes an eligible DOWN and MOVEs, and either uncancelled
@@ -80,7 +76,7 @@ native long press, detachment or exact model-window loss. Passive B does not
 schedule its own long press, and never runs a second simultaneous listener.
 Raw terminal events must match the current stroke or pending tap by DOWN
 time; a genuine launcher owner revoke uses the explicit, unconditional
-`cancelClassicWorkspaceTouch()` callback. An ignored stale cancel or pointer
+`WorkspaceInput.cancel()` callback. An ignored stale cancel or pointer
 change must not erase the later stroke or delayed confirmation. On that target, compare blank tap, blank menu hold, horizontal
 page switch, app/icon open, drag and accessibility focus; then repeat
 with a moving model hit appearing at an initially blank origin, including a

@@ -36,7 +36,12 @@ fallbacks. Account and companion stores are neither read nor written here.
 Tap **Personal info** to open the existing M188 editor. No valid guide profile means
 the Mine page shows the explicit unavailable state without creating a record.
 The editor owns the staged birthday and dirty Save/Discard; the activity saves
-only a still-current uncommitted draft for recreation. It dismisses its editor on
+only a still-current uncommitted draft for recreation. If a birthday or occupation
+chooser is open, reopen the last staged selection separately from its confirmed
+field. A choice still requires OK; Cancel returns to the parent draft. Do not
+restore a dismissed dialog, pending save or stale profile. This does not carry
+uncommitted IME text inside a spinner or the position of a drag before release.
+The activity dismisses its editor on
 destroy, observes private field changes only while started, and rereads committed
 fields on return. [P9](../../app/src/main/java/org/mimikko/launcher/ServiceIdentityLabel.java)
 rereads on reattachment and window focus rather than caching a second identity.
@@ -48,6 +53,11 @@ doubles and check private manifest/art routing. The existing
 tap methods, including the separate My Assistant, check-in, Settings and roster
 paths. Focused API 35 links and Java compilation covered both resource profiles,
 the native editor and its wheel; no full app/hosted CI or installed test.
+[Host dialog replay](../../tests/ci/test_birthday_handoff.py) uses the real
+draft owner and picker callbacks with synthetic views, profile and bundles.
+It checks repeated recreation with a leap date, changes of input method,
+role confirmation, stale revisions and ignored invalid selections. This is
+a compatibility adaptation, not evidence of original rotation behavior.
 No current classic replay checkpoint covers Mine. Android/paired L1 NOT_RUN:
 test tap → edit (discard, staged birthday and Save) → guest header → P9 →
 cold reopen, including interrupted save, recreation, insets and focus.

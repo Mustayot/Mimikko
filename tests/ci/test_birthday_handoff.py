@@ -23,8 +23,10 @@ class BirthdayHandoffTest(unittest.TestCase):
             "$GUIDE": section("GuidePresenter", "final class GuidePresenter"),
             "$WHEEL": section("BirthdayWheel", "final class BirthdayWheel"),
             "$PICKER": section("BirthdayPicker", "final class BirthdayPicker", "private final class Drum"),
-            "$BIRTHDAY": section("LauncherInfo", "static final class Birthday", "private static boolean valid"),
-            "$MODAL": section("LauncherInfoEditor", "private void chooseDay()", "private void save()"),
+            "$INFO": section("LauncherInfo", "final class LauncherInfo"),
+            "$FIELDS": section("LauncherInfoEditor", "private GuidePresenter.Career role;", "public static void attach"),
+            "$RESTORE": section("LauncherInfoEditor", "public static LauncherInfoEditor open(", "private LauncherInfoEditor("),
+            "$MODAL": section("LauncherInfoEditor", "private void chooseRole()", "private void save()"),
             "$INLINE": section("FirstRun", "private View datePicker(", "private void styleField("),
         }
         for token, source in parts.items():

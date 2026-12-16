@@ -1,4 +1,6 @@
 import java.time.*;
+import java.time.format.*;
+import java.util.concurrent.Executor;
 import java.util.*;
 import java.util.function.*;
 
@@ -31,6 +33,9 @@ final class BirthdayHandoffProbe {
         }
     }
     static final class Context {
+        static final int MODE_PRIVATE = 0;
+        final SharedPreferences prefs = new SharedPreferences();
+        SharedPreferences getSharedPreferences(String file, int mode) { return prefs; }
         final Configuration config = new Configuration();
         final AccessibilityManager services = new AccessibilityManager();
         <T> T getSystemService(Class<T> type) { return type.cast(services); }
@@ -42,7 +47,7 @@ final class BirthdayHandoffProbe {
     static final class Gravity { static final int CENTER = 1; }
     static final class Color { static final int WHITE = -1; }
     static final class R {
-        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3; }
+        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4; }
         static class layout { static final int guide_birthday = 4; }
     }
     static final class android {
@@ -132,31 +137,94 @@ final class BirthdayHandoffProbe {
             listener = callback;
         }
     }
-    static final class Builder {
+    static class AlertDialog {
+        boolean showing;
+        int selected = -1;
         BirthdayPicker view;
-        BiConsumer<Builder, Integer> ok;
+        BiConsumer<AlertDialog, Integer> ok;
+        boolean isShowing() { return showing; }
+        void dismiss() {
+            if (view != null) view.onDetachedFromWindow();
+            showing = false;
+        }
+        AlertDialog getListView() { return selected < 0 ? null : this; }
+        int getCheckedItemPosition() { return selected; }
+        AlertDialog getWindow() { return this; }
+        void clearFlags(int flags) {}
+    }
+    static final class Builder extends AlertDialog {
         Builder(Context c) {}
         Builder setTitle(int id) { return this; }
         Builder setView(BirthdayPicker picker) { view = picker; return this; }
-        Builder setNegativeButton(int id, BiConsumer<Builder, Integer> cancel) {
+        Builder setNegativeButton(int id, BiConsumer<AlertDialog, Integer> cancel) {
             check(cancel == null, "Cancel must not publish");
             return this;
         }
-        Builder setPositiveButton(int id, BiConsumer<Builder, Integer> f) { ok = f; return this; }
-        Builder show() { view.onAttachedToWindow(); return this; }
-        Builder getWindow() { return this; }
-        void clearFlags(int flags) {}
+        Builder setPositiveButton(int id, BiConsumer<AlertDialog, Integer> f) { ok = f; return this; }
+        Builder setSingleChoiceItems(String[] labels, int index, Object listener) {
+            selected = index;
+            return this;
+        }
+        Builder show() {
+            showing = true;
+            if (view != null) view.onAttachedToWindow();
+            return this;
+        }
     }
     static $GUIDE
     static $WHEEL
     static $PICKER
         final class Drum extends View { Drum(Context c, int field) { super(c); } }
     }
-    $BIRTHDAY
-    static final class Owner {
-        final Context context = new Context();
-        Builder prompt;
-        Birthday selectedDay = new Birthday(LocalDate.of(2000, 1, 31), "old");
+    static class GuideProfile {
+        static final String FILE = "local", NAME = "name", CAREER = "career",
+                BIRTHDAY = "day", INITIALIZED = "ready";
+    }
+    static class SharedPreferences {
+        final Map<String, Object> fields = new HashMap<>();
+        SharedPreferences() {
+            fields.put("name", "Guest");
+            fields.put("career", "OFFICE");
+            fields.put("day", "2000年01月31日");
+            fields.put("ready", true);
+        }
+        Map<String, Object> getAll() { return fields; }
+        SharedPreferences edit() { throw new AssertionError("unexpected write"); }
+        SharedPreferences putString(String key, String value) { return this; }
+        boolean commit() { throw new AssertionError("unexpected commit"); }
+    }
+    static class Bundle extends HashMap<String, Object> {
+        void putString(String k, String v) { put(k, v); }
+        void putInt(String k, int v) { put(k, v); }
+        void putLong(String k, long v) { put(k, v); }
+        String getString(String k) { return (String) get(k); }
+        int getInt(String k, int fallback) { return (int) getOrDefault(k, fallback); }
+        long getLong(String k, long fallback) { return (long) getOrDefault(k, fallback); }
+    }
+    static class Name {
+        String text;
+        void setText(String value) { text = value; }
+        String getText() { return text; }
+        int length() { return text.length(); }
+        void setSelection(int end) {}
+    }
+    static $INFO
+    static final class LauncherInfoEditor {
+        final Context context;
+        final Name name = new Name();
+        final LauncherInfo initial;
+        $FIELDS
+        LauncherInfoEditor(Context c, SharedPreferences prefs, Executor worker, LauncherInfo info) {
+            context = c;
+            initial = info;
+            name.setText(info.name);
+            role = info.career;
+            selectedDay = new LauncherInfo.Birthday(info.date, "old");
+        }
+        boolean isShowing() { return true; }
+        void open() {}
+        String[] roles() { return new String[3]; }
+        $RESTORE
         final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2000, 0, 31), "Guest");
         Context getContext() { return context; }
         int dp(int n) { return n; }
@@ -166,7 +234,10 @@ final class BirthdayHandoffProbe {
     }
 
     static void check(boolean pass, String reason) { if (!pass) throw new AssertionError(reason); }
-    static BirthdayPicker inline(Owner owner) {
+    static LauncherInfoEditor owner() {
+        return LauncherInfoEditor.open(new Context(), Runnable::run, null);
+    }
+    static BirthdayPicker inline(LauncherInfoEditor owner) {
         BirthdayPicker view = (BirthdayPicker) owner.datePicker(owner.context);
         view.onAttachedToWindow();
         view.resize(190);
@@ -175,7 +246,7 @@ final class BirthdayHandoffProbe {
     }
 
     public static void main(String[] args) {
-        Owner owner = new Owner();
+        LauncherInfoEditor owner = owner();
         BirthdayPicker p = inline(owner);
         AccessibilityManager services = owner.context.services;
         check(p.child instanceof LinearLayout, "ordinary inline wheel lost");
@@ -193,7 +264,7 @@ final class BirthdayHandoffProbe {
         p.drain();
         check(p.child == spinner, "replaced active native editor");
 
-        Owner modal = new Owner();
+        LauncherInfoEditor modal = owner();
         for (boolean commit : new boolean[] {false, true}) {
             modal.context.services.set(false);
             modal.chooseDay();
@@ -214,7 +285,7 @@ final class BirthdayHandoffProbe {
             check(modal.selectedDay.label.equals(commit ? "2000-03-20" : "old"), "OK or Cancel");
         }
 
-        Owner dialog = new Owner();
+        LauncherInfoEditor dialog = owner();
         dialog.chooseDay();
         p = dialog.prompt.view;
         p.resize(209);
@@ -223,13 +294,13 @@ final class BirthdayHandoffProbe {
         dialog.prompt.ok.accept(dialog.prompt, 1);
         check(dialog.selectedDay.label.equals("old"), "unchanged modal OK changed the label");
 
-        Owner nativeFirst = new Owner();
+        LauncherInfoEditor nativeFirst = owner();
         nativeFirst.context.services.set(true);
         p = inline(nativeFirst);
         check(p.child instanceof DatePicker && nativeFirst.context.services.listeners.isEmpty(),
                 "initial native editor was replaced or observed");
 
-        Owner narrow = new Owner();
+        LauncherInfoEditor narrow = owner();
         p = inline(narrow);
         p.resize(189);
         p.resize(190);
@@ -240,7 +311,7 @@ final class BirthdayHandoffProbe {
         check(p.child instanceof DatePicker, "clipped inline controls");
 
         for (boolean keyboard : new boolean[] {false, true}) {
-            Owner changed = new Owner();
+            LauncherInfoEditor changed = owner();
             p = inline(changed);
             Configuration config = changed.context.config;
             if (keyboard) config.keyboard = Configuration.KEYBOARD_QWERTY;
@@ -250,7 +321,7 @@ final class BirthdayHandoffProbe {
             check(p.child instanceof DatePicker, "input configuration ignored");
         }
 
-        Owner stale = new Owner();
+        LauncherInfoEditor stale = owner();
         p = inline(stale);
         services = stale.context.services;
         services.set(true);
@@ -268,7 +339,7 @@ final class BirthdayHandoffProbe {
         p.drain();
         check(p.child instanceof DatePicker, "missed reattach while assisted");
 
-        Owner tap = new Owner();
+        LauncherInfoEditor tap = owner();
         p = inline(tap);
         p.child.click.accept(p.child);
         p.onDetachedFromWindow();
@@ -278,6 +349,50 @@ final class BirthdayHandoffProbe {
         p.child.click.accept(p.child);
         p.drain();
         check(p.child instanceof DatePicker, "fresh tap failed");
+        LauncherInfoEditor edit = owner();
+        edit.name.setText("Still editing");
+        edit.chooseDay();
+        edit.prompt.view.wheel.release(Calendar.MONTH, 1, -20, 20);
+        Bundle saved = edit.saveDraft();
+        edit.prompt.dismiss();
+        Context context = edit.context;
+        LauncherInfoEditor again = LauncherInfoEditor.open(context, Runnable::run, saved);
+        check(again.prompt != null && again.prompt.isShowing(), "missing pending dialog on recreation");
+        check(again.prompt.view.wheel.date().equals(LocalDate.of(2000, 2, 29)), "lost pending day");
+        check(again.selectedDay.label.equals("old"), "rotation confirmed a pending date");
+        check(again.name.getText().equals("Still editing"), "lost name");
+        again.prompt.dismiss();
+        check(LauncherInfoEditor.open(context, Runnable::run, again.saveDraft()).prompt == null,
+                "cancel reopened a chooser");
+        context.services.set(true);
+        again = LauncherInfoEditor.open(context, Runnable::run, saved);
+        spinner = (DatePicker) again.prompt.view.child;
+        check(spinner.seed.equals(LocalDate.of(2000, 2, 29)), "assisted restore changed date");
+        spinner.listener.changed(spinner, 2001, 2, 5);
+        again = LauncherInfoEditor.open(context, Runnable::run, again.saveDraft());
+        again.prompt.ok.accept(again.prompt, 1);
+        again.prompt.dismiss();
+        check(again.selectedDay.label.equals("2001-03-05"), "restored OK lost date");
+        again.chooseRole();
+        again.prompt.selected = 2;
+        again = LauncherInfoEditor.open(context, Runnable::run, again.saveDraft());
+        check(again.prompt.selected == 2 && again.role.ordinal() == 1, "pending occupation promoted");
+        again.prompt.ok.accept(again.prompt, 1);
+        again.prompt.dismiss();
+        check(again.role.ordinal() == 2, "confirmed occupation lost");
+        Bundle closed = again.saveDraft();
+        check(LauncherInfoEditor.open(context, Runnable::run, closed).prompt == null, "OK reopened");
+        closed.putLong("pending_day", Long.MAX_VALUE);
+        check(LauncherInfoEditor.open(context, Runnable::run, closed).prompt == null, "invalid day");
+        closed.remove("pending_day");
+        closed.putInt("pending_career", 3);
+        check(LauncherInfoEditor.open(context, Runnable::run, closed).prompt == null, "invalid role");
+        again.saving = true;
+        check(again.saveDraft() == null, "saving dialog reopened");
+        saved.putInt("pending_career", 1);
+        check(LauncherInfoEditor.open(context, Runnable::run, saved).prompt == null, "two selections");
+        context.prefs.fields.put("name", "Changed");
+        check(LauncherInfoEditor.open(context, Runnable::run, saved) == null, "stale profile restored");
         System.out.println("Guide and profile handoff controls passed");
     }
 }

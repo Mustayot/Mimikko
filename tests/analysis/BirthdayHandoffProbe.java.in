@@ -1,0 +1,283 @@
+import java.time.*;
+import java.util.*;
+import java.util.function.*;
+
+// Exact view handoff and owner methods with a synthetic row, settings, dialog and post queue.
+// The drum's drawing/touch internals and Android focus/IME behavior are not simulated.
+final class BirthdayHandoffProbe {
+    static final class Preparation { static final int VERSION = 0; }
+    static final class Configuration {
+        static final int KEYBOARD_QWERTY = 2;
+        int keyboard, screenWidthDp = 360;
+        float fontScale = 1;
+        List<Locale> getLocales() { return Collections.singletonList(Locale.US); }
+    }
+    static final class AccessibilityManager {
+        interface AccessibilityStateChangeListener { void onAccessibilityStateChanged(boolean on); }
+        final List<AccessibilityStateChangeListener> listeners = new ArrayList<>();
+        boolean enabled;
+        boolean isEnabled() { return enabled; }
+        boolean addAccessibilityStateChangeListener(AccessibilityStateChangeListener l) {
+            return listeners.add(l);
+        }
+        boolean removeAccessibilityStateChangeListener(AccessibilityStateChangeListener l) {
+            return listeners.remove(l);
+        }
+        void set(boolean on) {
+            enabled = on;
+            for (AccessibilityStateChangeListener l : new ArrayList<>(listeners)) {
+                l.onAccessibilityStateChanged(on);
+            }
+        }
+    }
+    static final class Context {
+        final Configuration config = new Configuration();
+        final AccessibilityManager services = new AccessibilityManager();
+        <T> T getSystemService(Class<T> type) { return type.cast(services); }
+        Context getResources() { return this; }
+        Configuration getConfiguration() { return config; }
+        String getString(int id) { return "date"; }
+    }
+    static final class GuideForm { static int dp(Context c, int n) { return n; } }
+    static final class Gravity { static final int CENTER = 1; }
+    static final class Color { static final int WHITE = -1; }
+    static final class R {
+        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3; }
+        static class layout { static final int guide_birthday = 4; }
+    }
+    static final class android {
+        static class R { static class string { static final int ok = 1, cancel = 0; } }
+    }
+    static final class WindowManager {
+        static class LayoutParams { static final int FLAG_ALT_FOCUSABLE_IM = 1; }
+    }
+    static class View {
+        static final class MeasureSpec {
+            static final int UNSPECIFIED = 0;
+            static int makeMeasureSpec(int size, int mode) { return size; }
+        }
+        final Context context;
+        View(Context c) { context = c; }
+        static View inflate(Context c, int id, Object owner) { return new DatePicker(c); }
+        Context getContext() { return context; }
+        Context getResources() { return context; }
+        View parent, child;
+        View getParent() { return parent; }
+        boolean attached, enabled = true, focused;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isEnabled() { return enabled; }
+        boolean requestFocus() { return focused = true; }
+        void clearFocus() { focused = false; }
+        void setFocusable(boolean value) {}
+        Consumer<View> click;
+        void setOnClickListener(Consumer<View> f) { click = f; }
+        void setContentDescription(String s) {}
+        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        boolean post(Runnable r) { return queue.add(r); }
+        boolean removeCallbacks(Runnable r) { return queue.removeIf(item -> item == r); }
+        void drain() { while (!queue.isEmpty()) queue.remove().run(); }
+        void onAttachedToWindow() { attached = true; }
+        void onDetachedFromWindow() { attached = false; }
+        void onConfigurationChanged(Configuration config) {}
+        int width;
+        int getWidth() { return width; }
+        void onSizeChanged(int w, int h, int oldW, int oldH) { width = w; }
+        void resize(int width) { onSizeChanged(width, 240, this.width, 240); }
+        int padding;
+        void setPadding(int l, int t, int r, int b) { padding = l; }
+    }
+    static class HorizontalScrollView extends View {
+        static class LayoutParams { static final int WRAP_CONTENT = -2; }
+        HorizontalScrollView(Context c) { super(c); }
+        void addView(View view, int w, int h) {
+            check(child == null, "second child");
+            child = view;
+            child.parent = this;
+        }
+        void removeView(View view) {
+            check(child == view, "foreign child");
+            child.parent = null;
+            child = null;
+        }
+        void setFillViewport(boolean value) {}
+    }
+    static final class LinearLayout extends View {
+        LinearLayout(Context c) { super(c); }
+        static final class LayoutParams {
+            LayoutParams(int w, int h) {}
+            void setMarginStart(int n) {}
+            void setMarginEnd(int n) {}
+        }
+        void setGravity(int n) {}
+        void setMotionEventSplittingEnabled(boolean enabled) {}
+        void addView(View v, Object... args) {}
+        void measure(int w, int h) {}
+        int getMeasuredWidth() { return 190; }
+    }
+    static final class TextView extends View {
+        TextView(Context c) { super(c); }
+        void setText(int value) {}
+        void setTextColor(int value) {}
+    }
+    static final class DatePicker extends View {
+        interface Listener { void changed(DatePicker v, int y, int m, int d); }
+        LocalDate seed;
+        Listener listener;
+        DatePicker(Context c) { super(c); }
+        void setMinimumHeight(int h) {}
+        void setMinDate(long t) {}
+        void setMaxDate(long t) {}
+        void init(int y, int m, int d, Listener callback) {
+            seed = LocalDate.of(y, m + 1, d);
+            listener = callback;
+        }
+    }
+    static final class Builder {
+        BirthdayPicker view;
+        BiConsumer<Builder, Integer> ok;
+        Builder(Context c) {}
+        Builder setTitle(int id) { return this; }
+        Builder setView(BirthdayPicker picker) { view = picker; return this; }
+        Builder setNegativeButton(int id, BiConsumer<Builder, Integer> cancel) {
+            check(cancel == null, "Cancel must not publish");
+            return this;
+        }
+        Builder setPositiveButton(int id, BiConsumer<Builder, Integer> f) { ok = f; return this; }
+        Builder show() { view.onAttachedToWindow(); return this; }
+        Builder getWindow() { return this; }
+        void clearFlags(int flags) {}
+    }
+    static $GUIDE
+    static $WHEEL
+    static $PICKER
+        final class Drum extends View { Drum(Context c, int field) { super(c); } }
+    }
+    $BIRTHDAY
+    static final class Owner {
+        final Context context = new Context();
+        Builder prompt;
+        Birthday selectedDay = new Birthday(LocalDate.of(2000, 1, 31), "old");
+        final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2000, 0, 31), "Guest");
+        Context getContext() { return context; }
+        int dp(int n) { return n; }
+        void render() {}
+        $MODAL
+        $INLINE
+    }
+
+    static void check(boolean pass, String reason) { if (!pass) throw new AssertionError(reason); }
+    static BirthdayPicker inline(Owner owner) {
+        BirthdayPicker view = (BirthdayPicker) owner.datePicker(owner.context);
+        view.onAttachedToWindow();
+        view.resize(190);
+        view.drain();
+        return view;
+    }
+
+    public static void main(String[] args) {
+        Owner owner = new Owner();
+        BirthdayPicker p = inline(owner);
+        AccessibilityManager services = owner.context.services;
+        check(p.child instanceof LinearLayout, "ordinary inline wheel lost");
+        p.wheel.release(Calendar.MONTH, 1, -20, 20);
+        services.set(true);
+        p.drain();
+        check(p.child instanceof DatePicker, "already open guide did not follow assistance");
+        DatePicker spinner = (DatePicker) p.child;
+        check(spinner.seed.equals(LocalDate.of(2000, 2, 29)), "lost guide leap day");
+        check(spinner.focused && services.listeners.isEmpty(), "native owner not settled");
+        spinner.listener.changed(spinner, 2000, 3, 24);
+        check(owner.guide.birthday().get(Calendar.DAY_OF_MONTH) == 24, "inline edit lost");
+        services.set(false);
+        p.resize(165);
+        p.drain();
+        check(p.child == spinner, "replaced active native editor");
+
+        Owner modal = new Owner();
+        for (boolean commit : new boolean[] {false, true}) {
+            modal.context.services.set(false);
+            modal.chooseDay();
+            p = modal.prompt.view;
+            p.resize(210);
+            p.drain();
+            check(p.child instanceof LinearLayout && p.padding == 10, "modal fit boundary");
+            p.wheel.release(Calendar.MONTH, 1, -20, 20);
+            modal.context.services.set(true);
+            p.resize(209);
+            p.drain();
+            spinner = (DatePicker) p.child;
+            check(spinner.seed.equals(LocalDate.of(2000, 2, 29)) && p.padding == 0, "modal draft lost");
+            spinner.listener.changed(spinner, 2000, 2, 20);
+            check(modal.selectedDay.label.equals("old"), "premature publish");
+            if (commit) modal.prompt.ok.accept(modal.prompt, 1);
+            p.onDetachedFromWindow();
+            check(modal.selectedDay.label.equals(commit ? "2000-03-20" : "old"), "OK or Cancel");
+        }
+
+        Owner dialog = new Owner();
+        dialog.chooseDay();
+        p = dialog.prompt.view;
+        p.resize(209);
+        p.drain();
+        check(p.child instanceof DatePicker, "modal width alone did not switch");
+        dialog.prompt.ok.accept(dialog.prompt, 1);
+        check(dialog.selectedDay.label.equals("old"), "unchanged modal OK changed the label");
+
+        Owner nativeFirst = new Owner();
+        nativeFirst.context.services.set(true);
+        p = inline(nativeFirst);
+        check(p.child instanceof DatePicker && nativeFirst.context.services.listeners.isEmpty(),
+                "initial native editor was replaced or observed");
+
+        Owner narrow = new Owner();
+        p = inline(narrow);
+        p.resize(189);
+        p.resize(190);
+        p.drain();
+        check(p.child instanceof LinearLayout, "stale clip");
+        p.resize(189);
+        p.drain();
+        check(p.child instanceof DatePicker, "clipped inline controls");
+
+        for (boolean keyboard : new boolean[] {false, true}) {
+            Owner changed = new Owner();
+            p = inline(changed);
+            Configuration config = changed.context.config;
+            if (keyboard) config.keyboard = Configuration.KEYBOARD_QWERTY;
+            else config.fontScale = 1.25f;
+            p.onConfigurationChanged(config);
+            p.drain();
+            check(p.child instanceof DatePicker, "input configuration ignored");
+        }
+
+        Owner stale = new Owner();
+        p = inline(stale);
+        services = stale.context.services;
+        services.set(true);
+        services.set(false);
+        p.drain();
+        check(p.child instanceof LinearLayout, "transient assistance forced editor");
+        services.set(true);
+        p.enabled = false;
+        p.drain();
+        check(p.child instanceof LinearLayout, "outgoing disabled guide took focus");
+        p.onDetachedFromWindow();
+        check(services.listeners.isEmpty(), "detached observer retained");
+        p.enabled = true;
+        p.onAttachedToWindow();
+        p.drain();
+        check(p.child instanceof DatePicker, "missed reattach while assisted");
+
+        Owner tap = new Owner();
+        p = inline(tap);
+        p.child.click.accept(p.child);
+        p.onDetachedFromWindow();
+        p.onAttachedToWindow();
+        p.drain();
+        check(p.child instanceof LinearLayout, "old tap survived a detach");
+        p.child.click.accept(p.child);
+        p.drain();
+        check(p.child instanceof DatePicker, "fresh tap failed");
+        System.out.println("Guide and profile handoff controls passed");
+    }
+}

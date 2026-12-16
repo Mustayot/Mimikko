@@ -36,6 +36,12 @@ final class BirthdayPicker extends HorizontalScrollView {
     private final Supplier<DatePicker> editor;
     private final LinearLayout row;
     private final Drum day;
+    private final AccessibilityManager services;
+    private final Runnable editRequested = this::edit;
+    private final Runnable checkEditor = this::checkInput;
+    private final AccessibilityManager.AccessibilityStateChangeListener assistance = enabled -> {
+        if (enabled && isAttachedToWindow()) post(checkEditor);
+    };
 
     BirthdayPicker(Context context, GuidePresenter guide, Supplier<DatePicker> editor) {
         this(context, new BirthdayWheel(guide, new GregorianCalendar().get(Calendar.YEAR)), editor);
@@ -51,18 +57,15 @@ final class BirthdayPicker extends HorizontalScrollView {
         addField(Calendar.YEAR, R.string.guide_year);
         addField(Calendar.MONTH, R.string.guide_month);
         day = addField(Calendar.DAY_OF_MONTH, R.string.guide_day);
-        row.setOnClickListener(v -> post(BirthdayPicker.this::edit));
+        row.setOnClickListener(v -> post(editRequested));
         row.setFocusable(true);
         row.setContentDescription(context.getString(R.string.guide_date));
         int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         row.measure(free, free);
         int inset = wheel.modal ? dp(10) : 0;
         desiredWidth = row.getMeasuredWidth() + 2 * inset;
-        Configuration config = getResources().getConfiguration();
-        AccessibilityManager services = context.getSystemService(AccessibilityManager.class);
-        if (BirthdayWheel.useEditor(desiredWidth, dp(config.screenWidthDp),
-                services != null && services.isEnabled(),
-                config.keyboard == Configuration.KEYBOARD_QWERTY, config.fontScale > 1f)) {
+        services = context.getSystemService(AccessibilityManager.class);
+        if (needsEditor()) {
             addView(editor.get(), LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         } else if (wheel.modal) {
             setFillViewport(true);
@@ -73,12 +76,45 @@ final class BirthdayPicker extends HorizontalScrollView {
         }
     }
 
+    private boolean needsEditor() {
+        Configuration config = getResources().getConfiguration();
+        int width = getWidth() > 0 ? getWidth() : dp(config.screenWidthDp);
+        return BirthdayWheel.useEditor(desiredWidth, width, services != null && services.isEnabled(),
+                config.keyboard == Configuration.KEYBOARD_QWERTY, config.fontScale > 1f);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (row.getParent() != this) return;
+        if (services != null) services.addAccessibilityStateChangeListener(assistance);
+        post(checkEditor);
+    }
+
+    @Override protected void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (row.getParent() == this) post(checkEditor);
+    }
+
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
-        // A dialog may be narrower than the screen. Don't leave a hidden drum off the edge.
-        if (wheel.modal && width > 0 && width < desiredWidth && row.getParent() == this) {
-            post(this::edit);
-        }
+        // The guide column and the profile dialog can both be narrower than the screen.
+        if (width > 0 && width < desiredWidth && row.getParent() == this) post(checkEditor);
+    }
+
+    private void checkInput() {
+        // A resize or service change may already have been reversed by the time layout finishes.
+        if (needsEditor()) edit();
+    }
+
+    private void stopWatching() {
+        removeCallbacks(checkEditor);
+        removeCallbacks(editRequested);
+        if (services != null) services.removeAccessibilityStateChangeListener(assistance);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        stopWatching();
+        super.onDetachedFromWindow();
     }
 
     private int dp(int value) {
@@ -101,6 +137,7 @@ final class BirthdayPicker extends HorizontalScrollView {
 
     private void edit() {
         if (!isEnabled() || !isAttachedToWindow() || row.getParent() != this) return;
+        stopWatching();
         removeView(row);
         if (wheel.modal) setPadding(0, 0, 0, 0);
         DatePicker picker = editor.get();
@@ -140,7 +177,7 @@ final class BirthdayPicker extends HorizontalScrollView {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setColor(Color.WHITE);
             if (!wheel.modal) setPadding(dp(6), 0, dp(6), 0);
-            setOnClickListener(v -> post(BirthdayPicker.this::edit));
+            setOnClickListener(v -> BirthdayPicker.this.post(editRequested));
             reset();
         }
 

@@ -465,10 +465,7 @@ public final class FeedbackDraftActivity extends Activity {
         image.setContentDescription(getString(R.string.feedback_inspect));
         image.display(snapshot);
         AlertDialog viewer = new AlertDialog.Builder(this).setTitle(R.string.feedback_preview).setView(image)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.feedback_remove, (d, i) -> {
-                    if (dialog == d) remove(uri, snapshot);
-                }).create();
+                .setNegativeButton(android.R.string.cancel, null).create();
         FeedbackInspection.bind(image, () -> {
             if (dialog == viewer && alive() && photos.get(uri) == snapshot) viewer.dismiss();
         });

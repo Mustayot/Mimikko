@@ -70,9 +70,10 @@ mode before leaving the draft. Picker cancellation retains every prior row.
 Tap to inspect the in-memory still. Pinch, double-tap or drag via the
 [shared photo control](photo-review.md). Tap outside the transformed image
 or fling at fit scale to dismiss; multi-touch is not a dismissal. There
-is no adjacent photo navigation or read. Removal targets the same preview
-instance rather than whichever item has the old index. The original
-photo, URI, permissions and file paths are not retained or changed. A recreated
+is no adjacent photo navigation or read. The viewer is read-only. Only the
+grid's confirmed removal drops an attachment, matching the exact in-memory
+snapshot rather than a possibly stale index. The live draft uses the URI
+as an in-memory key; it does not persist the URI or modify the source file. A recreated
 screen may restore the text draft but clears photos; no personal identifiers,
 media or provider details are logged.
 
@@ -82,7 +83,7 @@ cover labels/ownership, limit boundaries, canceled and rejected picker results,
 late reads, cold text, stale draft, rollback and discard.
 The [attachment probe](../../tests/analysis/FeedbackInspectionProbe.java.in)
 checks the actual grid bindings for zero through five stills, edit mode,
-stale removal and viewer callbacks with host doubles. It does not exercise
+viewer dismissal, cancellation and owner-bound removal with host doubles. It does not exercise
 Android layout or event dispatch. The grid update compiled against API 35
 with resource and external glue stand-ins and checked EN/ZH resource keys;
 no APK build or resource link was run for this delta.

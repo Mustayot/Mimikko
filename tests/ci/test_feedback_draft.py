@@ -70,6 +70,8 @@ class FeedbackDraftRoute(unittest.TestCase):
         activity = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
         inspect = (JAVA / "FeedbackInspection.java").read_text(encoding="utf-8")
         names = ("private void toggleManagement()", "private void displayPhotos()",
+                 "private boolean alive()", "private boolean canShow()", "private void show(AlertDialog owner)",
+                 "private void preview(Uri uri, Bitmap snapshot)", "private void confirmRemove(Uri uri, Bitmap snapshot)",
                  "private void remove(Uri uri, Bitmap snapshot)", "private void backFromDraft()")
         code = (ROOT / "tests/analysis/FeedbackInspectionProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$GRID", "\n".join(method(activity, n) for n in names))

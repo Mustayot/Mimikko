@@ -50,6 +50,9 @@ class WeatherClockTest(unittest.TestCase):
 
     def test_widget_ownership(self):
         probe = (ROOT / "tests/analysis/WeatherClockProbe.java.in").read_text()
+        browser = (JAVA / "WeatherCityBrowser.java").read_text()
+        start = browser.index("    static String label(")
+        probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])
         for name in ("WeatherClock", "WeatherClockPicker"):
             source = (JAVA / (name + ".java")).read_text()
             body = source[source.index("public final class "):]

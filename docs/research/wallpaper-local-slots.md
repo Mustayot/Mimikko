@@ -29,6 +29,38 @@ and does not replace wallpaper scrolling, contrast or workspace settings.
   scheduled work, or background apply. The local mode selects which
   deck the user configures, not a running automation.
 
+## Home shortcuts
+
+[verified, static] Both P6 shortcuts resolve to the same `/wallpaper/main`
+as Services. [Old x.xml](../../archived/decoded/res/xml/x.xml#L3) starts
+with 壁纸库. [New y.xml](../../archived/decoded/res/xml/y.xml#L5) names the
+one-span tile 兽耳壁纸. New's [stock order](shortcut-pool-recovery.md#recovered-contract)
+puts it third after two unsupported wide entries and before Schedule. It
+is not a package alias, an external URI or the demonstration gallery.
+
+[provisional, #12/#17] On a clear workspace, open Quick apps and choose
+Wallpaper. Old keeps its six positions. In New, existing private edits,
+including an intentionally empty menu, are not backfilled. Each menu can
+restore the shortcut through its own editor. Only the active window may
+request launch. Dismissal hands off to the same focused, settled Home
+page after checking the saved selection again. A removed choice,
+replaced page or rejected activity starts no substitute. Entry opens
+only the existing private M235. Back from idle M234 returns to M235;
+another Back returns to the caller. No picker, import or system write is
+requested on entry. The explicit actions below remain separate.
+
+[verified, host] Run `python3 -B tests/analysis/run-shortcut-local-tools-probe.py`
+for the production dispatch, extracted intent and Back handlers with
+window, preferences and Activity doubles. Both versions passed default
+and changed orders, re-add, delayed focus, stale and denied cases.
+`python3 -B -m unittest discover -s tests/ci -p 'test_wallpaper*.py'`
+exercises the existing store, explicit transport and interruption controls.
+No device wallpaper changed. [unverified] On Android compare both menu
+versions with P9 after a cold launch, confirm the same saved deck,
+try canceled picking and Back, then compare default labels, artwork,
+gesture and focus transitions separately with L1 and L3. The platform
+gallery glyph is provisional. Android and paired 2.7.6 remain NOT_RUN.
+
 ## Connected path
 
 Open P9 **Wallpaper → Wallpaper Settings**. Pick one still image for a

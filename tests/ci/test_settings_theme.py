@@ -1,5 +1,6 @@
 """Compose the maintained Settings theme transitions with disposable host results and images."""
 
+import hashlib
 from pathlib import Path
 import re
 import shutil
@@ -28,7 +29,8 @@ class SettingsThemeTest(unittest.TestCase):
 
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
-            "owns", "back", "close", "pick", "onPhotoResult", "applyCustom", "commit", "requestBlur", "canApply", "work")))
+            "owns", "back", "close", "edit", "pick", "choosePhoto", "onPhotoResult", "framePhoto", "acceptFrame",
+            "applyCustom", "commit", "requestBlur", "canApply", "work")))
         code = code.replace("$SURFACE", "\n\n".join(method(surface, n) for n in ("display", "refresh", "owns", "showRetainedTheme")))
         for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
             found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
@@ -48,10 +50,10 @@ class SettingsThemeTest(unittest.TestCase):
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
             build = subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
-                                   "-d", root, probe, JAVA / "SettingsTheme.java"],
+                                   "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "import", "blur", "shell"):
+            for mode in ("ordinary", "frame", "import", "blur", "shell"):
                 with self.subTest(mode=mode):
                     exercised = subprocess.run(
                         ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],
@@ -71,3 +73,32 @@ class SettingsThemeTest(unittest.TestCase):
         en, zh = [{node.get("name") for node in ET.parse(RES / locale / "settings_theme.xml").getroot()}
                   for locale in ("values", "values-zh-rCN")]
         self.assertEqual(en, zh)
+
+    def test_legacy_cards_and_ordinary_boundary(self):
+        frozen = ROOT / "archived/decoded/res"
+        art = ET.parse(frozen / "layout/bh.xml").findall(".//ImageView")
+        aliases = [view.get("{http://schemas.android.com/apk/res/android}src") for view in art]
+        self.assertEqual(aliases, ["@drawable/a0z", "@drawable/a0y"])
+        ordinary = ET.parse(RES / "values/settings_previews.xml")
+        self.assertEqual(len(ordinary.find("array[@name='settings_theme_previews']")), 0)
+        script = (ROOT / "app/local-classic.gradle").read_text(encoding="utf-8")
+        for mode, key in (("default", "a0z"), ("custom", "a0y")):
+            path = f"drawable-xxhdpi/{key}.png"
+            digest = hashlib.sha256((frozen / path).read_bytes()).hexdigest()
+            self.assertIn(f"'settings_preview_{mode}.png').bytes = read('res/{path}',\n        '{digest}'", script)
+        self.assertIn("<item>@drawable/settings_preview_default</item>"
+                      "<item>@drawable/settings_preview_custom</item>", script)
+
+    def test_selector_ownership_and_saved_mode(self):
+        source = (JAVA / "SettingsThemeChoices.java").read_text(encoding="utf-8")
+        panel = (JAVA / "SettingsThemePanel.java").read_text(encoding="utf-8")
+        self.assertRegex(panel, r"SettingsThemeChoices.bind\(content, saved.custom\(\), phase == Phase.READY,"
+                                r"\s+this::selectDefault, this::edit\)")
+        template = (ROOT / "tests/analysis/ThemeChoicesProbe.java.in").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as temp:
+            probe = Path(temp) / "ThemeChoicesProbe.java"
+            probe.write_text(template.replace("$CHOICES", "static " + source[source.index("final class "):]),
+                             encoding="utf-8")
+            run = subprocess.run(["java", str(probe)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("Theme selector:", run.stdout)

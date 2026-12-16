@@ -42,17 +42,19 @@ final class RosterTaskPicker {
         TextView notice = new TextView(activity);
         notice.setText(R.string.roster_notice);
         choices.addView(notice);
+        RosterTemplates templates = new RosterTemplates(activity, choices, notice);
         String[] names = activity.getResources().getStringArray(R.array.roster_templates);
         LinearLayout line = null;
         for (Roster.Template type : Roster.Template.values()) {
             if (type.ordinal() % 3 == 0) {
-                line = new LinearLayout(activity);
+                line = templates.row();
                 choices.addView(line);
             }
             String label = names[type.ordinal()];
             Button option = new Button(activity);
             option.setAllCaps(false);
             option.setText(label);
+            templates.decorate(option, type);
             option.setOnClickListener(v -> choose(option, type, type == Roster.Template.CUSTOM ? "" : label));
             options.add(option);
             line.addView(option, new LinearLayout.LayoutParams(0, -2, 1));
@@ -71,6 +73,7 @@ final class RosterTaskPicker {
         dialog = window;
         try {
             window.show();
+            templates.expand(window);
         } catch (RuntimeException unavailable) {
             close();
             throw unavailable;

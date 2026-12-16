@@ -57,11 +57,45 @@ final class SettingsThemeProbe {
     static final class DesktopTools {
         static boolean external(Uri data) { return data != null && "content".equals(data.scheme); }
     }
+    static final class PhotoActivity {
+        static Bitmap decode(InputStream input) throws IOException {
+            if (SettingsThemeImage.refuseImport) throw new OutOfMemoryError("synthetic decoder failure");
+            return new Bitmap(input.read());
+        }
+    }
+    static final class AlertDialog {
+        final java.util.function.Consumer<SquareCrop> accept;
+        final java.util.function.Consumer<AlertDialog> dismissed;
+        boolean visible = true;
+        AlertDialog(java.util.function.Consumer<SquareCrop> accept,
+                java.util.function.Consumer<AlertDialog> dismissed) {
+            this.accept = accept;
+            this.dismissed = dismissed;
+        }
+        boolean isShowing() { return visible; }
+        void dismiss() { visible = false; dismissed.accept(this); }
+        void confirm() {
+            accept.accept(SquareCrop.screen(800, 600, 1080, 2400).change(0, 0, -2, 0, 1, 0));
+            dismiss();
+        }
+    }
+    static final class SquareCropView {
+        static boolean refuse;
+        static AlertDialog openScreen(Activity owner, Bitmap image,
+                java.util.function.Consumer<SquareCrop> accept,
+                java.util.function.Consumer<AlertDialog> dismissed) {
+            if (refuse) throw new IllegalStateException("synthetic dialog failure");
+            return new AlertDialog(accept, dismissed);
+        }
+    }
     static final class SettingsThemeImage {
         static boolean refuseImport, refuseOpen, refuseBlur;
-        static byte[] importPhoto(InputStream input) throws IOException {
-            if (refuseImport) throw new OutOfMemoryError("synthetic importer allocation failure");
-            return new byte[]{(byte) input.read()};
+        static boolean refuseCrop;
+        static byte[] importPhoto(Bitmap image, SquareCrop selection) {
+            if (refuseCrop) throw new OutOfMemoryError("synthetic crop allocation failure");
+            check(selection.x == 665 && selection.outputWidth(640) == 270,
+                    "confirmed crop did not reach the encoder");
+            return new byte[]{(byte) image.pixel};
         }
         static Bitmap open(byte[] bytes) {
             if (refuseOpen) throw new OutOfMemoryError("synthetic stored-image allocation failure");
@@ -126,6 +160,7 @@ final class SettingsThemeProbe {
         int action, previewVersion, color = -1, opacity = 79, blur = 0, notices, shellRepaints;
         int previewedRadius;
         boolean editing = true;
+        AlertDialog frame;
 
         Panel(SettingsTheme store) throws IOException { this.store = store; saved = store.read(); }
         void render() {}
@@ -184,6 +219,10 @@ $SURFACE
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         panel.drain();
+        check(panel.frame != null && panel.photo == null && !store.read().custom(),
+                "chooser bypassed crop confirmation");
+        panel.frame.confirm();
+        panel.drain();
         check(panel.owner.reads == 1 && panel.photo[0] == 8 && !store.read().custom(), "image selection wrote or replayed");
         panel.applyCustom();
         check(ForkJoinPool.work.isEmpty(), "apply accepted an absent theme color");
@@ -215,6 +254,7 @@ $SURFACE
         panel.owner.denied = false;
         panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         check(panel.back(), "Back failed to discard draft");
+        check(!panel.back(), "second Back must leave the selector for its launching screen");
         panel.drain();
         check(!panel.editing && panel.photo == null && !store.read().custom(), "late image rebound the abandoned draft");
 
@@ -275,7 +315,81 @@ $SURFACE
         retry.pick();
         retry.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
         retry.drain();
+        retry.frame.confirm();
+        retry.drain();
         check(retry.photo[0] == 8 && !store.read().custom(), "could not retry a dismissed allocation failure");
+    }
+
+    static void framing(Path root) throws Exception {
+        SettingsTheme store = new SettingsTheme(root.toFile());
+        Panel panel = new Panel(store);
+        panel.editing = false;
+        panel.edit();
+        panel.onPhotoResult(0, null);
+        check(!panel.editing && panel.owner.reads == 0 && !store.read().custom(),
+                "initial picker cancel did not return to the chooser");
+        panel.edit();
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.drain();
+        panel.frame.dismiss();
+        check(panel.editing && panel.photo == null && !panel.canApply(),
+                "crop dismissal was mistaken for initial picker cancellation");
+        panel.photo = new byte[]{12};
+        panel.original = panel.rendered = new Bitmap(12);
+        panel.color = 9;
+        panel.blur = 30;
+        panel.pick();
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.drain();
+        AlertDialog first = panel.frame;
+        panel.applyCustom();
+        check(first.isShowing() && ForkJoinPool.work.isEmpty(), "applied during crop");
+        check(panel.back(), "crop did not consume Back");
+        panel.drain();
+        check(!first.visible && panel.frame == null && panel.editing && panel.canApply()
+                && panel.previewedRadius == 3 && panel.photo[0] == 12 && panel.original.pixel == 12
+                && !store.read().custom(), "crop Back did not preserve draft and resume blur");
+
+        panel.pick();
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.drain();
+        AlertDialog second = panel.frame;
+        first.confirm();
+        check(panel.frame == second && ForkJoinPool.work.isEmpty(), "retired dialog took ownership");
+        SettingsThemeImage.refuseCrop = true;
+        second.confirm();
+        second.confirm();
+        check(ForkJoinPool.work.size() == 1, "duplicate crop started another encode");
+        panel.drain();
+        SettingsThemeImage.refuseCrop = false;
+        check(panel.canApply() && panel.photo[0] == 12 && panel.notices == 1 && !store.read().custom(),
+                "crop error lost draft");
+
+        SquareCropView.refuse = true;
+        panel.pick();
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.drain();
+        SquareCropView.refuse = false;
+        check(panel.frame == null && panel.canApply() && panel.notices == 2 && panel.photo[0] == 12,
+                "dialog failure left editor blocked");
+        panel.pick();
+        panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        panel.drain();
+        panel.frame.confirm();
+        check(panel.back(), "cannot abandon a pending crop");
+        panel.drain();
+        check(panel.photo == null && !panel.editing && !store.read().custom(), "late crop revived draft");
+
+        Panel old = new Panel(store);
+        old.pick();
+        old.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        old.drain();
+        AlertDialog shown = old.frame;
+        old.close();
+        shown.confirm();
+        old.drain();
+        check(!shown.visible && old.frame == null && old.photo == null && !store.read().custom(),
+                "stopped owner retained the framing window or committed a late crop");
     }
 
     static void allocationInPreview(Path root) throws Exception {
@@ -344,6 +458,7 @@ $SURFACE
         switch (ignored[0]) {
             case "ordinary": chooserAndCommit(Files.createDirectory(root.resolve("apply")));
                 interruptedSelection(Files.createDirectory(root.resolve("pick"))); realShellRoute(); break;
+            case "frame": framing(root); break;
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;
             case "shell": allocationInShell(root); break;

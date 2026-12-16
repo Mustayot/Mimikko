@@ -34,11 +34,38 @@ class NotebookStationeryTest(unittest.TestCase):
         for id_name, item in zip(("default", "pink", "blue"), list(classic)[:3]):
             self.assertEqual(zh.findtext(f"string[@name='book_paper_{id_name}']"), item.get("desc"))
 
+    def test_local_grid_matches_all_and_only_type_zero_resource_pairs(self):
+        reference = ROOT / "archived/decoded/res"
+        rows = [r for r in ET.parse(reference / "xml/u.xml").getroot() if r.get("type") == "0"]
+        self.assertEqual(len(rows), 13)
+        source = self.text("NotebookPaper")
+        choices = re.findall(r'^    [A-Z_]+\("(\d+)", .*?R.string.(book_paper_\w+)\)', source, re.M)
+        self.assertEqual([i for i, key in choices], [r.get("id") for r in rows])
+        zh = ET.parse(RES / "values-zh-rCN/notebook.xml")
+        self.assertEqual([zh.findtext(f"string[@name='{key}']") for i, key in choices],
+                         [r.get("desc") for r in rows])
+        expected = []
+        for row in rows:
+            thumb = row.get("thumbUri").rsplit("/", 1)[1]
+            bg = row.get("bgUri")
+            if bg.startswith("color:"):
+                expected.append(f"drawable/{thumb}.xml")
+            else:
+                expected.append(f"drawable-xxhdpi/{thumb}.png")
+                expected.append(f'drawable-xxhdpi/{bg.rsplit("/", 1)[1]}.9.png')
+        script = (ROOT / "app/local-classic.gradle").read_text(encoding="utf-8")
+        pins = re.findall(r"'(drawable[^']*/note_[^']+)': '([a-f0-9]{64})'", script)
+        self.assertEqual([p for p, digest in pins], expected)
+        self.assertEqual(len(set(digest for p, digest in pins)), 23)
+        self.assertIn("read('res/' + path, digest)", script)
+        ordinary = ET.parse(RES / "values/notebook_art.xml")
+        self.assertEqual(ordinary.findtext("array[@name='book_paper_art']/item"), "@null")
+
     def test_actual_mounts_and_lifetime_share_paper_without_touching_edit_storage(self):
-        self.assertIn("new NotebookView(actions, list)", self.text("PlannerActivity"))
+        self.assertIn("new NotebookView(actions, notebookPage)", self.text("PlannerActivity"))
         self.assertIn("new NotebookView(actions, list, surface, shell, this::valid)", self.text("NotebookPane"))
         view = self.text("NotebookView")
-        self.assertRegex(view, r"else if \(!book.searching\(\)\) \{[\s\S]*?stationery::open")
+        self.assertRegex(view, r"else if \(!book.searching\(\) && move == null\) \{[\s\S]*?stationery::open")
         self.assertIn("return !released && move == null && !book.searching() && page.isAttachedToWindow();", view)
         self.assertIn("page.setBackground(originalBackground);", view)
         self.assertIn("NotebookPaper.paint(settings, page);", view)
@@ -59,7 +86,7 @@ class NotebookStationeryTest(unittest.TestCase):
         inputs = paper[paper.index("enum NotebookPaper"):] + picker[picker.index("final class NotebookPaperPicker"):]
         names = sorted(set(re.findall(r"(?<!android\.)R\.string\.(\w+)", inputs)))
         fields = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
-        probe = probe.replace("$RESOURCES", "static class R { static class string {" + fields + "} }")
+        probe = probe.replace("$RESOURCES", "static class R { static class array { static final int book_paper_art = 0; } static class string {" + fields + "} }")
         probe = probe.replace("$PAPER", paper[paper.index("enum NotebookPaper"):])
         probe = probe.replace("$PICKER", picker[picker.index("final class NotebookPaperPicker"):])
         probe = probe.replace("android.R.string.cancel", "30").replace("android.R.string.ok", "31")

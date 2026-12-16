@@ -101,4 +101,41 @@ public final class SquareCropTest {
         drag.reset();
         assertSame(start, drag.move(start, 7, .1, .1));
     }
+
+    @Test public void screenCropUsesFullAspectNotSquareOrDialogBounds() {
+        SquareCrop c = SquareCrop.screen(800, 600, 1080, 2400);
+        assertEquals(600, c.span, EPS);
+        assertEquals(270, c.outputWidth(640));
+        assertEquals(600, c.outputHeight(640));
+        SquareCrop p = c.change(0, 0, -2, 0, 1, 0);
+        assertEquals(665, p.x, EPS);
+        assertEquals(400, c.x, EPS);
+        assertEquals(300, p.y, EPS);
+        assertEquals(640, SquareCrop.screen(1024, 1024, 2400, 1080).outputWidth(640));
+        assertEquals(288, SquareCrop.screen(1024, 1024, 2400, 1080).outputHeight(640));
+        assertEquals(200, new SquareCrop(800, 600).outputSize());
+    }
+
+    @Test public void screenCropRemainsCoveredAtAnyAngleAndInBothOrientations() {
+        Random r = new Random(202);
+        for (int[] frame : new int[][] {{1080, 2400}, {1920, 1080}, {1024, 1024}}) {
+            SquareCrop c = SquareCrop.screen(913, 601, frame[0], frame[1]);
+            for (int i = 0; i < 1000; i++) {
+                c = c.change(.2, -.1, r.nextDouble() - .5, r.nextDouble() - .5,
+                        .35 + r.nextDouble() * 1.4, r.nextDouble() * 360 - 180);
+                int w = c.outputWidth(640), h = c.outputHeight(640);
+                assertTrue(w > 0 && h > 0 && Math.max(w, h) <= 640);
+                // The short edge rounds once, to the nearest pixel at the emitted long edge.
+                if (w >= h) assertEquals((double) w * frame[1] / frame[0], h, .500001);
+                else assertEquals((double) h * frame[0] / frame[1], w, .500001);
+                float[] m = c.outputProjection(640);
+                double det = m[0] * m[4] - m[1] * m[3];
+                for (int x : new int[]{0, w}) for (int y : new int[]{0, h}) {
+                    double u = ((x - m[2]) * m[4] - (y - m[5]) * m[1]) / det;
+                    double v = ((y - m[5]) * m[0] - (x - m[2]) * m[3]) / det;
+                    assertTrue(u > -.001 && u < 913.001 && v > -.001 && v < 601.001);
+                }
+            }
+        }
+    }
 }

@@ -7,7 +7,6 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -38,7 +37,7 @@ final class PhotoReviewDialog {
     private final BiConsumer<Uri, Bitmap> use;
     private final Consumer<PhotoReviewDialog> dismissed;
     private final AlertDialog dialog;
-    private final ImageView preview;
+    private final PhotoReviewImage preview;
     private final TextView status;
     private final Button previous, next;
     private FutureTask<Void> task;
@@ -64,8 +63,7 @@ final class PhotoReviewDialog {
 
         status = new TextView(context);
         body.addView(status);
-        preview = new ImageView(context);
-        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview = new PhotoReviewImage(context, this::turn);
         preview.setContentDescription(owner.getText(R.string.photo_review_preview));
         body.addView(preview, LinearLayout.LayoutParams.MATCH_PARENT, inset * 16);
         LinearLayout controls = new LinearLayout(context);
@@ -87,16 +85,18 @@ final class PhotoReviewDialog {
         load();
     }
 
+    private void turn(int delta) {
+        int target = position + delta;
+        if (owns() && target >= 0 && target < sources.size()) {
+            position = target;
+            load();
+        }
+    }
+
     private Button step(LinearLayout controls, int label, int delta) {
         Button button = new Button(controls.getContext());
         button.setText(label);
-        button.setOnClickListener(v -> {
-            int target = position + delta;
-            if (owns() && target >= 0 && target < sources.size()) {
-                position = target;
-                load();
-            }
-        });
+        button.setOnClickListener(v -> turn(delta));
         controls.addView(button, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         return button;
@@ -111,7 +111,7 @@ final class PhotoReviewDialog {
         int token = ++generation;
         Uri source = sources.get(position);
         candidate = null;
-        preview.setImageBitmap(null);
+        preview.display(null);
         status.setText(owner.getString(R.string.photo_review_loading, position + 1, sources.size()));
         previous.setEnabled(position > 0);
         next.setEnabled(position + 1 < sources.size());
@@ -141,7 +141,7 @@ final class PhotoReviewDialog {
         task = null;
         loading = null;
         candidate = image;
-        preview.setImageBitmap(image);
+        preview.display(image);
         status.setText(owner.getString(image == null ? R.string.photo_review_unavailable
                 : R.string.photo_review_position, position + 1, sources.size()));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(image != null);
@@ -169,7 +169,7 @@ final class PhotoReviewDialog {
         closed = true;
         cancelDecode();
         candidate = null;
-        preview.setImageBitmap(null);
+        preview.display(null);
         dialog.dismiss();
         dismissed.accept(this);
     }

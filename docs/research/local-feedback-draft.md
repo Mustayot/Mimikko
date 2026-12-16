@@ -24,11 +24,20 @@ text, a type and a module are retained locally when the user keeps the draft.
   [On destruction](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java#L355-L369)
   M207 records the draft; the maintained path keeps text on Back or explicit
   Keep. Discard explicitly deletes the local text draft.
+- The [M207 form](../../archived/decoded/res/layout/aj.xml) specifies three
+  columns. [Attachment](../../archived/decoded/res/layout/fv.xml) and
+  [footer](../../archived/decoded/res/layout/fw.xml) frames are 96 dp with
+  8 dp margins. Presenter `q` toggles delete state across the list and
+  `r` removes the chosen item. The local equivalent drops only a temporary
+  in-memory image and never a file.
 - [M211 PhotoBrowserActivity](../../reference/source/com/mimikko/user/function/feedback/PhotoBrowserActivity.java)
-  displays a photo in a separate viewer with gesture handling. The local
-  preview is deliberately only a read-only dialog presenting the selected
-  image. It is not a reconstruction of the original remote browser gestures,
-  navigation or access rules, and local M207 preview is an offline adaptation.
+  enables zoom and finishes on an outside tap or single fling. Its
+  [fling listener](../../archived/decoded/smali/com/github/chrisbanes/photoview/j$1.smali)
+  gates on minimum scale and pointer count, and the
+  [tap listener](../../archived/decoded/smali/com/github/chrisbanes/photoview/j$2.smali)
+  checks the transformed photo bounds. The local M207 → M211-style viewer
+  is an offline adaptation, **not** a claim that a tap on an unfinished
+  local attachment opened that original remote route.
 - AAPT2 2.19-12782657 checked both [pinned package
   digests](classic-reference.md#reference-pins). Ordered typed XML matched
   across L1 and L3 for aj (draft), b4 (browser), fv/fw (attachment/delete and add
@@ -53,19 +62,34 @@ read runs only for the current resumed draft with a cancellation signal; leaving
 the foreground aborts old callbacks. Reuse the
 [bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java)
 and a 768 px preview cap. Thumbnail and photo preview exist only in memory.
-Tap to preview; close keeps it in-session, removal affects only the selected
-preview, and picker cancellation leaves all prior rows unchanged. The original
-photo, URI, permissions and file paths are not retained or changed. A recreated
+The three-column grid reserves the last used cell for Add photo, disabled
+at capacity. Cells can shrink to fit. Hold a photo or choose Manage photos
+to show removal controls, then confirm a single removal. Back leaves this
+mode before leaving the draft. Picker cancellation retains every prior row.
+
+Tap to inspect the in-memory still. Pinch, double-tap or drag via the
+[shared photo control](photo-review.md). Tap outside the transformed image
+or fling at fit scale to dismiss; multi-touch is not a dismissal. There
+is no adjacent photo navigation or read. The viewer is read-only. Only the
+grid's confirmed removal drops an attachment, matching the exact in-memory
+snapshot rather than a possibly stale index. The live draft uses the URI
+as an in-memory key; it does not persist the URI or modify the source file. A recreated
 screen may restore the text draft but clears photos; no personal identifiers,
 media or provider details are logged.
 
 [Host source and receipt replay](../../tests/ci/test_feedback_draft.py) and
 [draft tests](../../app/src/test/java/com/android/launcher3/FeedbackDraftTest.java)
 cover labels/ownership, limit boundaries, canceled and rejected picker results,
-late reads, cold text, stale draft, rollback and discard. Focused API 35
-compilation and bilingual resource link are separate from installed behavior.
+late reads, cold text, stale draft, rollback and discard.
+The [attachment probe](../../tests/analysis/FeedbackInspectionProbe.java.in)
+checks the actual grid bindings for zero through five stills, edit mode,
+viewer dismissal, cancellation and owner-bound removal with host doubles. It does not exercise
+Android layout or event dispatch. The grid update compiled against API 35
+with resource and external glue stand-ins and checked EN/ZH resource keys;
+no APK build or resource link was run for this delta.
 On a disposable target use throwaway text and generated stills only: walk from
 P9 to Mine, exercise all three types and module cancellation, 499 units plus a
-supplementary character, picker cancel/preview/remove, Back and cold reopen,
+supplementary character, picker cancel, fill the grid, inspect and zoom,
+fling at fit and while zoomed, manage and remove, Back and cold reopen,
 recreate during picker/decode, and confirm discard. The app must never send a
 request or display a server result. Android and paired 2.7.6 are **NOT_RUN**.

@@ -64,3 +64,19 @@ class FeedbackDraftRoute(unittest.TestCase):
             path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
             path.write_text(code, encoding="utf-8")
             subprocess.run(["java", str(path)], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_attachment_grid_and_inspection(self):
+        activity = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        inspect = (JAVA / "FeedbackInspection.java").read_text(encoding="utf-8")
+        names = ("private void toggleManagement()", "private void displayPhotos()",
+                 "private boolean alive()", "private boolean canShow()", "private void show(AlertDialog owner)",
+                 "private void preview(Uri uri, Bitmap snapshot)", "private void confirmRemove(Uri uri, Bitmap snapshot)",
+                 "private void remove(Uri uri, Bitmap snapshot)", "private void backFromDraft()")
+        code = (ROOT / "tests/analysis/FeedbackInspectionProbe.java.in").read_text(encoding="utf-8")
+        code = code.replace("$GRID", "\n".join(method(activity, n) for n in names))
+        code = code.replace("$INSPECT", inspect[inspect.index("final class FeedbackInspection"):])
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "FeedbackInspectionProbe.java"
+            path.write_text(code, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)

@@ -1,0 +1,128 @@
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** The actual P6 Help handlers and M154 toolbar, with synthetic activity and focus ownership. */
+final class LauncherHelpProbe {
+    static class R {
+        static class layout { static int launcher_help = 1; }
+        static class id {
+            static int launcher_help_title = 0, launcher_help_back = 1, launcher_help_feedback = 2;
+        }
+        static class string { static int tool_unavailable; }
+    }
+    static class Bundle {}
+    static class Context {}
+    static class View {
+        boolean shown = true, focus = true;
+        Consumer<View> click;
+        void setOnClickListener(Consumer<View> callback) { click = callback; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focus; }
+        void tap() { click.accept(this); }
+    }
+    static class ActivityNotFoundException extends RuntimeException {}
+    static class Intent {
+        static final int FLAG_ACTIVITY_SINGLE_TOP = 1;
+        final Class<?> target;
+        int flags;
+        Intent(Activity owner, Class<?> target) { this.target = target; }
+        Intent addFlags(int value) { flags |= value; return this; }
+    }
+    static class Activity extends Context {
+        final View[] views = {new View(), new View(), new View()};
+        boolean focused = true, finishing, destroyed, denied;
+        int opened;
+        Class<?> target;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        boolean hasWindowFocus() { return focused; }
+        void finish() { finishing = true; }
+        protected void onCreate(Bundle saved) {}
+        void setContentView(int layout) { check(layout == R.layout.launcher_help); }
+        View findViewById(int id) { return views[id]; }
+        void startActivity(Intent intent) {
+            if (denied) throw new SecurityException();
+            check(intent.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            target = intent.target;
+            opened++;
+        }
+        Object getWidgetsButton() { throw new AssertionError(); }
+        void onClickAddWidgetButton(Object widget) { throw new AssertionError(); }
+        boolean openBottomCheckIn() { throw new AssertionError(); }
+    }
+    static class Toast {
+        static final int LENGTH_SHORT = 0;
+        static int count;
+        static Toast makeText(Context owner, int label, int duration) { return new Toast(); }
+        void show() { count++; }
+    }
+    static class DesktopTools { static void open(Activity owner) { throw new AssertionError(); } }
+    static class LauncherSettingsMenu { static void markHeading(View view) {} }
+    static class FeedbackDraftActivity {
+$FEEDBACK
+    }
+    static $HELP
+
+    static class DesktopBottomPageState {
+        enum Action { WIDGETS, DESKTOP_SETTINGS, CHECK_IN, HIDDEN_APPS, SYSTEM_SETTINGS, HELP }
+    }
+    final Activity home = new Activity();
+    final View help = new View();
+    boolean classicChrome = true, visible = true;
+    BooleanSupplier overview = () -> visible;
+    Object dropPage;
+    float alpha = 1f;
+    float getAlpha() { return alpha; }
+    Activity getContext() { return home; }
+    boolean openSystemSettings() { throw new AssertionError(); }
+    void showHiddenChoices() { throw new AssertionError(); }
+$HEADER
+$PANEL
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    public static void main(String[] ignored) {
+        LauncherHelpProbe header = new LauncherHelpProbe();
+        for (int mode = 0; mode < 9; mode++) {
+            LauncherHelpProbe retired = new LauncherHelpProbe();
+            retired.classicChrome = mode != 0;
+            retired.visible = mode != 1;
+            retired.help.shown = mode != 2;
+            retired.help.focus = mode != 3;
+            if (mode == 4) retired.dropPage = new Object();
+            if (mode == 5) retired.alpha = 0f;
+            retired.home.finishing = mode == 6;
+            retired.home.destroyed = mode == 7;
+            retired.home.focused = mode != 8;
+            retired.openHelp();
+            check(retired.home.opened == 0);
+        }
+        header.openHelp();
+        check(header.home.opened == 1 && header.home.target == LauncherHelpActivity.class);
+        LauncherHelpProbe panel = new LauncherHelpProbe();
+        check(panel.openBottomDestination(DesktopBottomPageState.Action.HELP));
+        check(panel.home.opened == 1 && panel.home.target == LauncherHelpActivity.class);
+        panel.home.denied = true;
+        check(!panel.openBottomDestination(DesktopBottomPageState.Action.HELP));
+        check(!LauncherHelpActivity.open(new Context()));
+        for (Bundle saved : new Bundle[]{null, new Bundle()}) {
+            LauncherHelpActivity screen = new LauncherHelpActivity();
+            screen.onCreate(saved);
+            check(screen.opened == 0);
+            View feedback = screen.findViewById(R.id.launcher_help_feedback);
+            screen.focused = false;
+            feedback.tap();
+            check(screen.opened == 0);
+            screen.focused = true;
+            screen.denied = true;
+            int before = Toast.count;
+            feedback.tap();
+            check(Toast.count == before + 1 && screen.opened == 0 && !screen.finishing);
+            screen.denied = false;
+            feedback.tap();
+            check(screen.target == FeedbackDraftActivity.class && screen.opened == 1 && !screen.finishing);
+            screen.findViewById(R.id.launcher_help_back).tap();
+            feedback.tap();
+            check(screen.finishing && screen.opened == 1);
+        }
+    }
+}

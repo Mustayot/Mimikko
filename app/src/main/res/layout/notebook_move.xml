@@ -1,0 +1,38 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/notebook_move_surface"
+    android:orientation="horizontal">
+    <Button
+        style="?android:attr/borderlessButtonStyle"
+        android:id="@+id/book_move_cancel"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:text="@string/book_folder_cancel"
+        android:textAllCaps="false"
+        android:textColor="#ff666666" />
+    <View
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="10dp"
+        android:background="#ffd8d8d8" />
+    <Button
+        style="?android:attr/borderlessButtonStyle"
+        android:id="@+id/book_move_here"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:text="@string/book_folder_here"
+        android:textAllCaps="false"
+        android:textColor="#fff7657c" />
+</LinearLayout>

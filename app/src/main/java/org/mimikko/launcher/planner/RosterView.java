@@ -1,8 +1,6 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.graphics.Color;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -30,7 +28,8 @@ final class RosterView {
     private ZoneId zone;
     private ScheduleCalendar calendar;
     private RosterTaskPicker picker;
-    private Button calendarButton;
+    private View calendarButton, addButton;
+    private boolean active;
     private RosterTaskRow openRow;
     private int rowsVersion;
     private final DateTimeFormatter clock = DateTimeFormatter.ofPattern("HH:mm");
@@ -51,23 +50,31 @@ final class RosterView {
         this.refresh = refresh;
     }
 
+    // M217 bd: keep both commands outside the scrolling entries, across journal refreshes.
+    void bind(View calendarAction, View createAction) {
+        calendarButton = calendarAction;
+        addButton = createAction;
+        calendarAction.setOnClickListener(v -> {
+            if (v == calendarButton && canOpen(v)) calendar();
+        });
+        createAction.setOnClickListener(v -> {
+            if (v == addButton && canOpen(v)) newTask();
+        });
+    }
+
+    private boolean canOpen(View action) {
+        return active && action.isAttachedToWindow() && action.isShown() && action.hasWindowFocus()
+                && !activity.isFinishing() && !activity.isDestroyed() && picker == null && calendar == null;
+    }
+
     void render(LinearLayout list, List<Reminder> items) {
         suspendRows();
         this.items = items;
         zone = ZoneId.systemDefault();
-        LinearLayout bar = new LinearLayout(activity);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(ACCENT);
-        TextView title = text(activity.getString(R.string.roster_tasks), 20);
-        title.setTextColor(Color.WHITE);
-        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        calendarButton = button(activity.getString(R.string.roster_calendar), this::calendar);
-        bar.addView(calendarButton);
-        list.addView(bar, -1, dp(60));
         list.addView(text(activity.getString(R.string.roster_notice), 13));
-        list.addView(button(activity.getString(R.string.roster_new), this::newTask));
         rows(list, null);
         if (calendar != null) calendar.refresh();
+        active = true;
     }
 
     private void rows(LinearLayout container, LocalDate selected) {
@@ -156,18 +163,20 @@ final class RosterView {
     }
 
     void suspendRows() {
+        active = false;
         rowsVersion++;
         closeOpenRow();
     }
 
     private void newTask() {
-        if (picker != null || calendar != null || activity.isFinishing() || activity.isDestroyed()) return;
         closeOpenRow();
         RosterTaskPicker opened = new RosterTaskPicker(activity, create, refresh);
         picker = opened;
         try {
             opened.show(() -> {
-                if (picker == opened) picker = null;
+                if (picker != opened) return;
+                picker = null;
+                if (active && !activity.isFinishing() && !activity.isDestroyed()) addButton.requestFocus();
             });
         } catch (RuntimeException unavailable) {
             if (picker == opened) picker = null;
@@ -176,7 +185,6 @@ final class RosterView {
     }
 
     private void calendar() {
-        if (calendar != null || picker != null || activity.isFinishing() || activity.isDestroyed()) return;
         closeOpenRow();
         ScheduleCalendar opened = new ScheduleCalendar(activity, LocalDate.now(zone),
                 day -> !Roster.entries(items, day, zone).isEmpty(), this::rows);

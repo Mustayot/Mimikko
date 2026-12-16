@@ -1,0 +1,71 @@
+package com.android.launcher3;
+
+/** M301 display geometry and page ownership. No image/URI fixtures. */
+final class PhotoReviewViewportProbe {
+    private static int checks;
+    private static void expect(boolean value) {
+        if (!value) throw new AssertionError("case " + checks);
+        checks++;
+    }
+    private static boolean near(float a, float b) { return Math.abs(a - b) < .01f; }
+
+    public static void main(String[] args) {
+        PhotoReviewViewport v = new PhotoReviewViewport(300, 200, 100, 100);
+        expect(near(v.scale(), 2) && near(v.left(), 50) && near(v.top(), 0));
+        v.begin();
+        v.drag(-45, 2);
+        expect(v.release(44) == 1 && v.release(44) == 0);
+        v.begin();
+        v.drag(80, 90);
+        expect(v.release(44) == 0);
+        v.begin();
+        v.drag(30, 0);
+        expect(v.release(44) == 0);
+        v.begin();
+        v.drag(45, -2);
+        expect(v.release(44) == -1);
+        expect(v.nextZoom() == 1.75f);
+        v.zoom(v.nextZoom(), 150, 110);
+        expect(near(v.scale(), 3.5f) && near(v.left(), -25) && near(v.top(), -82.5f));
+        expect(v.nextZoom() == 3);
+        v.zoom(v.nextZoom(), 150, 110);
+        expect(near(v.left(), -150) && near(v.top(), -220));
+        v.begin();
+        v.drag(-140, 10);
+        expect(v.release(44) == 0 && near(v.left(), -290));
+        v.begin();
+        v.drag(-18, 0);
+        expect(v.release(44) == 0 && near(v.left(), -300));
+        v.begin();
+        v.drag(-80, 0);
+        expect(v.release(44) == 1);
+        v.begin();
+        v.drag(400, 0);
+        v.cancel();
+        expect(v.release(44) == 0 && near(v.left(), 0));
+        v.begin();
+        v.drag(80, 0);
+        v.drag(-35, 0);
+        expect(v.release(44) == 0);
+        v.begin();
+        v.drag(-500, 0);
+        v.zoom(v.nextZoom(), 80, 40);
+        expect(v.release(44) == 0 && near(v.scale(), 2) && near(v.left(), 50));
+        java.util.Random r = new java.util.Random(301);
+        for (int i = 0; i < 300; i++) {
+            int w = r.nextInt(2048)+1, h = r.nextInt(2048)+1;
+            int x = r.nextInt(2048)+1, y = r.nextInt(2048)+1;
+            v = new PhotoReviewViewport(w,h,x,y);
+            for (int count = 0; count < 20; count++) {
+                v.zoom(r.nextFloat()*5, r.nextFloat()*w, r.nextFloat()*h);
+                v.begin();
+                v.drag(r.nextFloat()*400-200, r.nextFloat()*400-200);
+                expect(v.zoom() >= 1 && v.zoom() <= 3);
+                float width = x*v.scale(), height = y*v.scale();
+                expect(width <= w ? near(2*v.left()+width, w) : v.left() <= .001f && v.left()+width >= w-.001f);
+                expect(height <= h ? near(2*v.top()+height, h) : v.top() <= .001f && v.top()+height >= h-.001f);
+            }
+        }
+        System.out.println("M301 geometry and edge handoff: " + checks + " checks");
+    }
+}

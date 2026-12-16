@@ -95,8 +95,10 @@ final class OldQuickMenu<T> {
         }
 
         boolean available() {
-            return activity != null || preset.destination == Destination.ROSTER
-                    || preset.destination == Destination.SYSTEM_SETTINGS;
+            return activity != null || preset.destination == Destination.WALLPAPER
+                    || preset.destination == Destination.ROSTER
+                    || preset.destination == Destination.SYSTEM_SETTINGS
+                    || preset.destination == Destination.MY_ASSISTANT;
         }
 
         private String target() {

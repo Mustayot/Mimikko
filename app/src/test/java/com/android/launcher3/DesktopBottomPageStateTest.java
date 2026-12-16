@@ -30,9 +30,9 @@ public final class DesktopBottomPageStateTest {
         assertTrue(DesktopBottomPageState.paginate(ids).isEmpty());
     }
 
-    @Test public void unsupportedHelpAndUnsettledPageCannotChooseADestination() {
+    @Test public void unsettledPageCannotChooseADestination() {
         DesktopBottomPageState state = new DesktopBottomPageState();
-        assertFalse(state.exit(HELP, 0));
+        assertFalse(state.exit(HELP, -1));
         assertFalse(state.exit(WIDGETS, -1));
         assertFalse(state.exit(WIDGETS, 1));
         assertTrue(state.isOpen());
@@ -41,6 +41,18 @@ public final class DesktopBottomPageStateTest {
         assertFalse(state.exit(null, 0));
         assertEquals(WIDGETS, state.finish());
         assertNull(state.finish());
+    }
+
+    @Test public void helpIsOneShotAndCannotOutliveTheShowingPanel() {
+        DesktopBottomPageState panel = new DesktopBottomPageState();
+        assertTrue(panel.exit(HELP, 0));
+        assertFalse(panel.exit(HELP, 0));
+        assertEquals(HELP, panel.finish());
+        assertNull(panel.finish());
+        DesktopBottomPageState replaced = new DesktopBottomPageState();
+        assertTrue(replaced.exit(HELP, 0));
+        replaced.revoke();
+        assertNull(replaced.finish());
     }
 
     @Test public void backNeverCarriesASelectionAndReopenHasANewOwner() {

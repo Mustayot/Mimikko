@@ -16,6 +16,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.Toast;
 
 import com.android.launcher3.dragndrop.DragLayer;
 
@@ -51,9 +52,8 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         normal.setGravity(Gravity.CENTER_VERTICAL);
         normal.setVisibility(classicChrome ? VISIBLE : GONE);
 
-        help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help_unavailable);
-        help.setEnabled(false);
-        help.setAlpha(0.55f);
+        help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help);
+        help.setOnClickListener(view -> openHelp());
         normal.addView(help, buttonParams());
 
         FrameLayout center = new FrameLayout(context);
@@ -105,6 +105,14 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         } else {
             help.clearColorFilter();
             settings.clearColorFilter();
+        }
+    }
+
+    private void openHelp() {
+        if (!classicChrome || !overview.getAsBoolean() || !help.isShown() || !help.hasWindowFocus()
+                || getAlpha() <= 0f || dropPage != null) return;
+        if (!LauncherHelpActivity.open(getContext())) {
+            Toast.makeText(getContext(), R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
         }
     }
 

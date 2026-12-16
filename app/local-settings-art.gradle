@@ -13,6 +13,8 @@ if (start.projectProperties[classic ? 'localClassic' : 'localSettingsArt'] != 't
 
 // Reviewed L3 drawable XMLs only. A missing, altered or redirected source fails the opt-in build.
 def approved = [
+        hq: '62af0ed8b66dd6da6c07290adff3ba5f7aac887404c7e14e12be3af44dafa4e6',
+        hr: 'a4836a3b198dcaf95816d086ff269f0c23d8ad3a07063984380fdf8a4e71c1ae',
         ic_launcher_setting_eye_shield_28dp: 'cefe2faed542603d1fe23a6582f8c0b2c98599fec8d3eeb0f9f30055998e7b7f',
         al: 'f410c688e0a4c02f89aa833e3b83f23ad92820a4f80ab8d89417436eb4b1b0b6',
         fk: '2a339d66414b4ae81f50a70e94b843e0fb2ab81e409bd505f6ef5a9a0483833a',
@@ -131,6 +133,7 @@ def density = new File(res, 'drawable-xxhdpi')
 density.mkdir()
 cards.each { name, data -> new File(density, 'tint_card_' + name + '.png').bytes = data }
 def symbols = [d1: 'launcher_settings_up', m7: 'launcher_dock_checked', m9: 'launcher_dock_unchecked',
+               hq: 'scroll_effect_icon', hr: 'scroll_companion_icon',
                al: 'tint_frame', fk: 'tint_help_icon']
 verified.each { name, data ->
     def symbol = symbols.get(name) ?: name

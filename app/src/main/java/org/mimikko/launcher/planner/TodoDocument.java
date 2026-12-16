@@ -5,6 +5,7 @@ import java.util.List;
 
 /** Editable copy of the v19 todo document. The journal title is separate from row zero. */
 final class TodoDocument {
+    static final int ROW_LIMIT = -1, REPLY_LIMIT = -2;
     static final int MAX_ROWS = 128;
     static final int MAX_CHARS = 65536;
 
@@ -64,6 +65,32 @@ final class TodoDocument {
         if (rows.size() >= MAX_ROWS) throw new IllegalStateException();
         rows.add(index + 1, new Row("", false, 1));
         return index + 1;
+    }
+
+    /** The original Enter handler matches the entire active row, not the caret prefix.
+     * It prepends entries in reverse order, so the first allocated ID (focus) is last. */
+    int enter(int index, String[] rules) {
+        String text = rows.get(index).content;
+        for (String rule : rules) {
+            String[] fields = rule.split("\\|", -1);
+            if (fields.length < 3 || fields[1].isEmpty()) continue;
+            String key = fields[1];
+            boolean matched = ("contains".equals(fields[0]) && text.contains(key))
+                    || ("prefix".equals(fields[0]) && text.startsWith(key))
+                    || ("exact".equals(fields[0]) && text.equals(key));
+            if (!matched) continue;
+            int count = fields.length - 2;
+            if (count > MAX_ROWS - rows.size()) return ROW_LIMIT;
+            int remaining = MAX_CHARS;
+            for (Row row : rows) remaining -= row.content.length();
+            for (int i = 2; i < fields.length; i++) remaining -= fields[i].length();
+            if (remaining < 0) return REPLY_LIMIT;
+            for (int i = 2; i < fields.length; i++) {
+                rows.add(index + i - 1, new Row(fields[i], false, 1));
+            }
+            return index + count;
+        }
+        return rows.size() < MAX_ROWS ? insertAfter(index) : ROW_LIMIT;
     }
 
     int remove(int index) {

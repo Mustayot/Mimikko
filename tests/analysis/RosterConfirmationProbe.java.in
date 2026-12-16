@@ -86,11 +86,24 @@ public final class RosterConfirmationProbe {
         wrongKind.unchanged("untimed synthetic record remains unchanged");
 
         Owner options = new Owner();
-        options.actions.options(TASK, null);
+        options.actions.options(TASK);
         options.activity.shown.press(DialogInterface.BUTTON_POSITIVE);
         check(options.edits.size() == 1 && options.edits.get(0) == TASK, "ordinary timed Edit remains available");
         options.unchanged("ordinary timed Edit does not delete");
         System.out.println("Roster confirmation: 10 controls passed");
+
+        Owner file = new Owner();
+        boolean[] current = {true};
+        file.actions.confirmFileDelete(NOTE, () -> current[0]);
+        check(NOTE.text.equals(file.activity.shown.title), "address only the selected file");
+        current[0] = false;
+        file.activity.shown.press(DialogInterface.BUTTON_POSITIVE);
+        file.unchanged("a replaced Notebook row cannot confirm a stale deletion");
+        current[0] = true;
+        file.actions.confirmFileDelete(NOTE, () -> current[0]);
+        file.activity.shown.press(DialogInterface.BUTTON_POSITIVE);
+        check(file.planner.deleted.size() == 1 && file.planner.deleted.get(0) == NOTE
+                        && file.refreshes == 1, "valid file confirmation remains usable");
     }
 
     private static void check(boolean pass, String reason) {

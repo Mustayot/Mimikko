@@ -1,0 +1,54 @@
+"""P6 to M154 and private M207. No device or original service access."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from xml.etree import ElementTree as ET
+
+
+ROOT = Path(__file__).resolve().parents[2]
+MAIN = ROOT / "app/src/main"
+JAVA = MAIN / "java/com/android/launcher3"
+A = "{http://schemas.android.com/apk/res/android}"
+
+
+def method(source, signature):
+    start = source.index("    " + signature + " {")
+    return source[start:source.index("\n    }", start) + 6]
+
+
+class LauncherHelp(unittest.TestCase):
+    def test_offline_screen_and_original_labels(self):
+        manifest = ET.parse(MAIN / "AndroidManifest.xml")
+        for target in ("LauncherHelpActivity", "FeedbackDraftActivity"):
+            entry = manifest.find(f".//activity[@{A}name='com.android.launcher3.{target}']")
+            self.assertEqual(entry.get(A + "exported"), "false")
+            self.assertIsNone(entry.find("intent-filter"))
+        toolbar = ET.parse(MAIN / "res/layout/launcher_help.xml")
+        strings = ET.parse(ROOT / "archived/decoded/res/values/strings.xml")
+        zh = ET.parse(MAIN / "res/values-zh-rCN/desktop_bottom.xml")
+        for view, key, original in (("title", "desktop_bottom_help", "o5"),
+                                    ("feedback", "launcher_help_feedback", "a80")):
+            item = toolbar.find(f".//*[@{A}id='@+id/launcher_help_{view}']")
+            self.assertEqual(item.get(A + "text"), "@string/" + key)
+            self.assertEqual(zh.findtext(f"string[@name='{key}']"), strings.findtext(f"string[@name='{original}']"))
+        self.assertIsNone(toolbar.find(".//WebView"))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_actual_home_routes_and_toolbar_callbacks(self):
+        activity = (JAVA / "LauncherHelpActivity.java").read_text(encoding="utf-8")
+        header = (JAVA / "WorkspaceOverviewHeader.java").read_text(encoding="utf-8")
+        workspace = (JAVA / "WorkspaceMenu.java").read_text(encoding="utf-8")
+        feedback = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
+        self.assertIn("help.setOnClickListener(view -> openHelp())", header)
+        probe = (ROOT / "tests/analysis/LauncherHelpProbe.java.in").read_text(encoding="utf-8")
+        probe = probe.replace("$HELP", activity[activity.index("public final class LauncherHelpActivity"):])
+        probe = probe.replace("$HEADER", method(header, "private void openHelp()"))
+        probe = probe.replace("$PANEL", method(workspace,
+                              "private boolean openBottomDestination(DesktopBottomPageState.Action action)"))
+        probe = probe.replace("$FEEDBACK", method(feedback, "public static void open(Activity owner)"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "LauncherHelpProbe.java"
+            path.write_text(probe, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)

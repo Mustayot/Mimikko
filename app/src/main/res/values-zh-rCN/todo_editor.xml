@@ -1,7 +1,7 @@
 <resources>
     <string name="todo_title">标题（默认取第一项）</string>
     <string name="todo_insert">添加一项</string>
-    <string name="todo_autosave">离开计划时自动保存有改动的非空清单。取消仅放弃尚未保存的修改。</string>
+    <string name="todo_autosave">返回、确定或离开应用时保存有改动的非空清单。取消仅放弃尚未保存的修改。</string>
     <string name="todo_empty">请填写待办项，空清单不会覆盖原内容。</string>
     <string name="todo_stale">清单已在别处更改，请重新打开后再编辑。</string>
     <string name="todo_limit">一份清单最多可有 128 项。</string>
@@ -10,4 +10,5 @@
     <string name="todo_remove">×</string>
     <string name="todo_remove_row">删除第 %1$d 项</string>
     <string name="todo_failed">未保存。请检查标题或第一项、文字长度和可用空间。</string>
+    <string name="todo_reply_limit">剩余字数不足，无法插入完整回复。</string>
 </resources>

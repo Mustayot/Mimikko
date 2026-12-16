@@ -9,7 +9,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
@@ -113,11 +112,9 @@ public final class NotebookPane implements AutoCloseable {
             return;
         }
         try {
-            ScrollView scroll = new ScrollView(activity);
             LinearLayout list = new LinearLayout(activity);
             list.setOrientation(LinearLayout.VERTICAL);
-            scroll.addView(list);
-            shell.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+            shell.addView(list, new FrameLayout.LayoutParams(-1, -1));
             planner = Planner.get(activity);
             actions = new NotebookActions(activity, planner, refresh, requestClose, this::guard,
                     item -> { throw new IllegalArgumentException(); });

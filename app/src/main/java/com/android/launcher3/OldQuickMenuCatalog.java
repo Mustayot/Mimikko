@@ -8,7 +8,7 @@ import java.util.Map;
 
 /** L3 xml/x: only catalog identifiers, labels and package aliases. No legacy intent execution. */
 final class OldQuickMenuCatalog {
-    enum Destination { APP, ROSTER, SYSTEM_SETTINGS, UNAVAILABLE }
+    enum Destination { APP, ROSTER, SYSTEM_SETTINGS, MY_ASSISTANT, WALLPAPER }
 
     static final class Preset {
         final String id, label;
@@ -29,13 +29,13 @@ final class OldQuickMenuCatalog {
     private static final Map<String, Preset> CATALOG = new LinkedHashMap<>();
 
     static {
-        add("wallpaper", "壁纸库", Destination.UNAVAILABLE);
+        add("wallpaper", "壁纸库", Destination.WALLPAPER);
         add("schedule", "执勤表", Destination.ROSTER);
         add("yunyinyue", "网易云音乐", Destination.APP, "com.netease.cloudmusic");
         add("bilibili", "哔哩哔哩", Destination.APP, "tv.danmaku.bili");
         add("qq", "QQ", Destination.APP, "com.tencent.mobileqq,com.tencent.qqlite,com.tencent.qq.kddi,com.tencent.mobileqqi");
         add("settings", "系统设置", Destination.SYSTEM_SETTINGS);
-        add("my_servant", "我的助手", Destination.UNAVAILABLE);
+        add("my_servant", "我的助手", Destination.MY_ASSISTANT);
         add("baidu", "百度", Destination.APP, "com.baidu.searchbox");
         add("baidumap", "百度地图", Destination.APP, "com.baidu.BaiduMap");
         add("bengsan", "崩坏三", Destination.APP, "com.miHoYo.enterprise.NGHSoD,com.miHoYo.bh3.vivo,com.miHoYo.bh3.huawei,com.miHoYo.bh3.mz,com.miHoYo.bh3.mi,com.miHoYo.bh3.wdj,com.miHoYo.bh3.nearme.gamecenter,com.miHoYo.bh3.bilibili,com.tencent.tmgp.bh3,com.miHoYo.bh3.uc");

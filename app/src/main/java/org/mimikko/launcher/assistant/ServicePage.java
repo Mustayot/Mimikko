@@ -2,6 +2,7 @@ package org.mimikko.launcher.assistant;
 
 import android.content.SharedPreferences;
 import android.graphics.Rect;
+import android.os.SystemClock;
 import android.support.v7.widget.GridLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.view.Gravity;
@@ -115,11 +116,22 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                 if (!launcher.openServiceCheckIn()) unavailable(launcher.getText(R.string.service_grid_sign));
             });
             panel.findViewById(R.id.service_mine).setOnClickListener(v -> myAssistant.open());
-            for (int id : new int[]{R.id.service_store, R.id.service_skin}) {
-                TextView action = panel.findViewById(id);
-                action.setOnClickListener(v -> unavailable(action.getText()));
-            }
-            return new Holder(panel);
+            TextView store = panel.findViewById(R.id.service_store);
+            store.setOnClickListener(v -> unavailable(store.getText()));
+            Holder user = new Holder(panel);
+            TextView skin = panel.findViewById(R.id.service_skin);
+            skin.setOnClickListener(v -> {
+                int position = user.getAdapterPosition();
+                if (position == RecyclerView.NO_POSITION || cardAt(position) != Card.USER
+                        || !editorOwnerReady() || editor != null || !controls.hasWindowFocus()
+                        || launcher.isWorkspaceLocked() || !v.isAttachedToWindow() || !v.isShown()) return;
+                // UserCardPresenter.aX: a leading 500 ms window per bound action.
+                long now = SystemClock.elapsedRealtime();
+                if (now - user.lastSkinTap < 500) return;
+                user.lastSkinTap = now;
+                if (!DesktopTools.openSettingsTheme(launcher)) unavailable(skin.getText());
+            });
+            return user;
         }
         TextView tile = (TextView) inflater.inflate(R.layout.service_quick, parent, false);
         if (type == CUSTOM) {
@@ -321,6 +333,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
+        private long lastSkinTap = -500;
+
         Holder(View itemView) {
             super(itemView);
         }

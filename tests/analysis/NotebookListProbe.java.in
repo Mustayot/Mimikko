@@ -1,0 +1,372 @@
+package org.mimikko.launcher.planner;
+
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.function.*;
+
+/** Production list paths; synthetic rows, journal, dialog dispatch and preferences. */
+public final class NotebookListProbe {
+    static int assertions;
+    static void check(boolean x) { if (!x) throw new AssertionError(++assertions); assertions++; }
+    static class R {
+        static class string {
+            static int plan_delete = 2, book_folder_move = 3, book_folder_rename = 4;
+            static int book_back, book_more_actions, book_intro_delete, book_folder_top,
+                    book_memos, book_lists, book_title, book_diary, book_count, book_search_hint,
+                    book_no_results, book_empty, book_date = 1;
+        }
+        static class layout { static int notebook_move; }
+        static class id { static int book_move_cancel = 1, book_move_here = 2; }
+        static class array { static int book_introduction; }
+    }
+    static class SystemClock { static long now; static long elapsedRealtime() { return now; } }
+    static class WindowManager { static class LayoutParams { static int FLAG_SECURE = 1; } }
+    static class Window {
+        int flags = 1;
+        Object root = new Object();
+        Object peekDecorView() { return root; }
+        Window getAttributes() { return this; }
+    }
+    static class View {
+        Consumer<View> tap;
+        Predicate<View> hold;
+        Object parent, root;
+        boolean attached = true, visible = true, focus = true, enabled = true;
+        View cancel, here, child;
+        boolean isShown() { return visible; }
+        boolean hasWindowFocus() { return focus; }
+        boolean isEnabled() { return enabled; }
+        void setAlpha(float alpha) { check(alpha == 0.5f); }
+        void setEnabled(boolean b) { enabled = b; }
+        View findViewById(int id) { return id == R.id.book_move_cancel ? cancel : here; }
+        void addView(View bar) { child = bar; bar.parent = this; }
+        Object getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        Object getRootView() { return root; }
+        void setOnClickListener(Consumer<View> c) { tap = c; }
+        void setOnLongClickListener(Predicate<View> c) { hold = c; }
+        void open() { SystemClock.now += 501; tap.accept(this); }
+        void menu() { check(hold.test(this)); }
+        void setBackground(Object o) {}
+    }
+    static class Activity {
+        String[] text;
+        Window surface = new Window();
+        Activity getLayoutInflater() { return this; }
+        View inflate(int id, View page, boolean attach) {
+            View bar = new View();
+            bar.cancel = new View(); bar.here = new View();
+            bar.root = bar.here.root = bar.cancel.root = page.root;
+            return bar;
+        }
+        boolean finishing;
+        float density = 2;
+        Activity getResources() { return this; }
+        Activity getDisplayMetrics() { return this; }
+        String[] getStringArray(int id) { return text; }
+        String getString(int id, Object... args) { return id == 1 ? "yyyyMMdd" : id > 1 ? "" + id : Arrays.toString(args); }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return false; }
+        Window getWindow() { return surface; }
+    }
+    static class SharedPreferences {
+        final Map<String,Boolean> saved;
+        int writes;
+        SharedPreferences(Map<String,Boolean> saved) { this.saved = saved; }
+        boolean getBoolean(String key, boolean fallback) { return saved.getOrDefault(key, fallback); }
+        SharedPreferences edit() { return this; }
+        SharedPreferences putBoolean(String key, boolean value) {
+            check("delete_memo_instr".equals(key) && value);
+            saved.put(key, value);
+            return this;
+        }
+        void apply() { writes++; }
+    }
+    static class Gravity { static int CENTER_HORIZONTAL = 1, LEFT = 2, RIGHT = 3; }
+    static class ScrollView {
+        LinearLayout body;
+        ScrollView(Activity owner) {}
+        void addView(LinearLayout layout) { body = layout; }
+    }
+    static class TextView {
+        String text;
+        int gravity;
+        TextView(Activity owner) {}
+        void setText(String text) { this.text = text; }
+        void setTextColor(int color) {}
+        void setTextSize(int size) {}
+        void setGravity(int gravity) { this.gravity = gravity; }
+    }
+    static class LinearLayout {
+        static int VERTICAL;
+        List<TextView> paragraphs = new ArrayList<>();
+        LinearLayout(Activity owner) {}
+        void setOrientation(int n) {}
+        void setPadding(int l, int t, int r, int b) {}
+        void addView(TextView v, int w, int h) { paragraphs.add(v); }
+    }
+    static class NotebookPaper { static void paint(SharedPreferences p, ScrollView v) {} }
+    static class AlertDialog {
+        BiConsumer<Object,Integer> select, yes;
+        ScrollView body;
+        String[] offered;
+        static class Builder extends AlertDialog {
+            Builder(Activity a) {}
+            Builder setTitle(Object o) { return this; }
+            Builder setMessage(int i) { return this; }
+            Builder setView(ScrollView v) { body = v; return this; }
+            Builder setItems(String[] names, BiConsumer<Object,Integer> c) {
+                offered = names; select = c; return this;
+            }
+            Builder setNegativeButton(int id, Object c) { check(c == null); return this; }
+            Builder setPositiveButton(int id, BiConsumer<Object,Integer> c) { yes = c; return this; }
+            AlertDialog create() { return this; }
+        }
+    }
+    static class NotebookActions {
+        Activity activity = new Activity();
+        AlertDialog dialog;
+        Reminder edited;
+        int requests;
+        int exits;
+        void guard(Runnable run) { run.run(); }
+        void privateDialog(AlertDialog d) { dialog = d; }
+        void closeNotebook() { exits++; }
+        void edit(Reminder.Kind k, Reminder r, Object f) { edited = r; }
+        void confirmFileDelete(Reminder row, BooleanSupplier current) {
+            if (current.getAsBoolean()) requests++;
+        }
+    }
+    $INTRO
+    enum Kind { MEMO, CHECKLIST, DIARY, FOLDER, FILE, EMPTY, PROMPT, MISS }
+    static class Toast {
+        static int LENGTH_LONG;
+        static Toast makeText(Object a, int i, int j) { return new Toast(); }
+        void show() {}
+    }
+    static class Planner {
+        static class StaleEdit extends RuntimeException {}
+        FolderIndex.Folder sub = new FolderIndex.Folder(3, Notebook.MEMOS, 1, "Sub");
+        Reminder item = new Reminder(3, 1, Reminder.Kind.NOTE, "memo", 0, Reminder.State.LOCAL);
+        FolderIndex folderIndex() { return new FolderIndex(Collections.singletonList(sub)); }
+        int writes;
+        boolean stale;
+        void moveFile(FolderIndex index, Reminder file, int destination) {
+            if (stale) throw new StaleEdit();
+            check(index.current(sub) && file == item && destination == sub.id);
+            writes++;
+        }
+        void changeFolder(FolderIndex index, FolderIndex.Folder source, int parent, String title) {
+            throw new AssertionError();
+        }
+        int childCount(int n) { return n == Notebook.MEMOS ? 2 : 0; }
+        List<FolderIndex.Folder> folders(int n, String q) {
+            return (q == null ? n == Notebook.MEMOS : q.equals("Sub"))
+                    ? Collections.singletonList(sub) : Collections.emptyList();
+        }
+        List<Notebook.Entry> notebook(int n, String q) {
+            return (q == null ? n == Notebook.MEMOS : q.equals("memo"))
+                    ? Collections.singletonList(new Notebook.Entry(item, 123456789L, true))
+                    : Collections.emptyList();
+        }
+    }
+    class Row extends View {
+        Kind kind;
+        Row(Kind k) { kind = k; root = window.root; parent = rows; }
+    }
+    class Rows extends View {
+        List<Row> children = new ArrayList<>();
+        void removeAllViews() { for (Row row : children) row.parent = null; children.clear(); }
+        Row add(Kind kind, String n, String summary) {
+            Row row = new Row(kind); children.add(row); return row;
+        }
+        void empty(Kind kind, int id) { add(kind, "", ""); }
+    }
+    static class Menu {
+        boolean expanded;
+        void dismissFromRow() { expanded = false; }
+        boolean back() { boolean old = expanded; expanded = false; return old; }
+    }
+    class Dialogs {
+        int deletes, renames;
+        void confirmDelete(FolderIndex index, FolderIndex.Folder source, BooleanSupplier current) {
+            if (current.getAsBoolean() && index.current(source)) deletes++;
+        }
+        void name(int parent, FolderIndex.Folder source) {
+            if (source.parent == parent) renames++;
+        }
+        $OPTIONS
+    }
+    NotebookActions actions = new NotebookActions();
+    Activity activity = actions.activity;
+    Window window = activity.getWindow();
+    Planner planner = new Planner();
+    Rows rows = new Rows(), list = rows;
+    View page = new View(), scroll = new View();
+    Object drawer, originalBackground;
+    Menu menu = new Menu();
+    Dialogs dialogs = new Dialogs();
+    boolean released, valid = true;
+    BooleanSupplier ownsDrawer = () -> valid;
+    FolderMove move;
+    FolderIndex displayedFolders;
+    TextView heading;
+    Notebook book = new Notebook(0);
+    NotebookIntroduction introduction;
+    SharedPreferences prefs;
+
+    NotebookListProbe(boolean home, int n, Map<String,Boolean> disk) {
+        if (home) { drawer = new Object(); window = new Window(); }
+        page.root = window.root;
+        rows.parent = scroll;
+        scroll.parent = page;
+        prefs = new SharedPreferences(disk);
+        activity.text = new String[n];
+        Arrays.setAll(activity.text, i -> "part " + i);
+        introduction = new NotebookIntroduction(actions, prefs);
+        show();
+    }
+    void show() {
+        if (page.child != null) page.child.parent = null;
+        page.child = null;
+        if (move != null) moveBar(move, book.parent());
+        refreshRows();
+    }
+    void refresh() { refreshRows(); }
+    void removeFloatingMenu() {}
+    Row at(int n) { return rows.children.get(n); }
+    void kinds(Kind... expected) {
+        check(rows.children.size() == expected.length);
+        for (int i = 0; i < expected.length; i++) check(at(i).kind == expected[i]);
+    }
+    $METHODS
+    void readAndRemove() {
+        kinds(Kind.MEMO, Kind.CHECKLIST, Kind.DIARY, Kind.FILE);
+        Row preset = at(3);
+        menu.expanded = true;
+        preset.open();
+        check(!menu.expanded && actions.edited == null && actions.dialog.yes == null);
+        List<TextView> paragraphs = actions.dialog.body.body.paragraphs;
+        check(paragraphs.size() == 20);
+        for (int i = 0; i < 20; i++) {
+            check(paragraphs.get(i).text.equals("part " + i));
+            check(paragraphs.get(i).gravity == (i == 0 ? 1 : i >= 18 ? 3 : 2));
+        }
+        actions.dialog = null; // Back in the inert reader
+        preset.menu();
+        check(actions.dialog.offered.length == 1);
+        actions.dialog.select.accept(null, 0);
+        check(actions.dialog.yes != null && prefs.writes == 0);
+        actions.dialog = null; // Cancel
+        preset.menu();
+        check(actions.dialog.offered.length == 1);
+        actions.dialog.select.accept(null, 0);
+        AlertDialog stale = actions.dialog;
+        refresh();
+        stale.yes.accept(null, 0);
+        preset.open();
+        preset.menu();
+        check(actions.dialog == stale && prefs.writes == 0);
+        at(3).menu();
+        actions.dialog.select.accept(null, 0);
+        AlertDialog active = actions.dialog;
+        active.yes.accept(null, 0);
+        active.yes.accept(null, 0);
+        check(prefs.writes == 1);
+        kinds(Kind.MEMO, Kind.CHECKLIST, Kind.DIARY);
+    }
+    void navigation() {
+        Row row = at(0);
+        window.flags = 0; row.open(); window.flags = 1;
+        row.attached = false; row.open(); row.attached = true;
+        activity.finishing = true; row.open(); activity.finishing = false;
+        row.root = new Object(); row.open(); row.root = window.root;
+        if (drawer != null) { valid = false; row.open(); valid = true; }
+        check(book.parent() == Notebook.ROOT);
+        row.open(); kinds(Kind.FOLDER, Kind.FILE);
+        Row folder = at(0), file = at(1);
+        folder.tap.accept(folder);
+        check(book.parent() == Notebook.MEMOS); // less than 400 ms
+        file.open(); check(actions.edited == planner.item);
+        file.menu(); refresh(); actions.dialog.select.accept(null, 1); check(move == null);
+        at(1).menu(); actions.dialog.select.accept(null, 1);
+        kinds(Kind.FOLDER); check(at(0).hold == null);
+        back(); check(move != null); finishMove();
+        book.search(); show(); kinds(Kind.PROMPT);
+        book.submit("missing"); refresh(); kinds(Kind.MISS);
+        book.submit("Sub"); refresh(); kinds(Kind.FOLDER);
+        check(at(0).hold == null);
+        at(0).open(); kinds(Kind.EMPTY); back(); kinds(Kind.FOLDER);
+        back(); kinds(Kind.FOLDER, Kind.FILE);
+        back(); kinds(Kind.MEMO, Kind.CHECKLIST, Kind.DIARY);
+        back(); check(released && actions.exits == 1);
+        at(0).open(); check(book.parent() == Notebook.ROOT);
+    }
+    void options() {
+        at(0).open();
+        at(0).menu();
+        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3", "4"}));
+        actions.dialog.select.accept(null, 2); check(dialogs.renames == 1);
+        at(0).menu();
+        actions.dialog.select.accept(null, 0); check(dialogs.deletes == 1);
+        at(0).menu(); refresh();
+        actions.dialog.select.accept(null, 0); check(dialogs.deletes == 1);
+        actions.dialog.select.accept(null, 2); check(dialogs.renames == 1);
+        at(0).menu();
+        actions.dialog.select.accept(null, 1);
+        check(move.folder == planner.sub && move.file == null);
+        kinds(Kind.EMPTY);
+        page.child.cancel.open(); check(move == null && planner.writes == 0);
+        at(1).menu();
+        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3"}));
+        actions.dialog.select.accept(null, 0); check(actions.requests == 1);
+        dialogs.fileOptions(planner.item, false, () -> true, () -> { throw new AssertionError(); });
+        check(Arrays.equals(actions.dialog.offered, new String[]{"2"}));
+        actions.dialog.select.accept(null, 1);
+    }
+    void moveJourney() {
+        at(0).open(); at(1).menu(); actions.dialog.select.accept(null, 1);
+        View origin = page.child;
+        check(!origin.here.enabled);
+        origin.here.open();
+        check(planner.writes == 0 && move != null);
+        at(0).open();
+        View previous = page.child;
+        check(previous.here.enabled && book.parent() == 3);
+        origin.cancel.open(); check(move != null);
+        back(); at(0).open(); // same target and same operation, different bar
+        previous.here.open(); previous.cancel.open();
+        check(move != null && planner.writes == 0);
+        View button = page.child.here;
+        window.flags = 0; button.open(); window.flags = 1;
+        button.visible = false; button.open(); button.visible = true;
+        button.attached = false; button.open(); button.attached = true;
+        button.focus = false; button.open(); button.focus = true;
+        activity.finishing = true; button.open(); activity.finishing = false;
+        if (drawer != null) { valid = false; button.open(); valid = true; }
+        check(move != null && planner.writes == 0);
+        page.child.cancel.open(); button.open();
+        check(move == null && planner.writes == 0 && book.parent() == 3);
+        back(); at(1).menu(); actions.dialog.select.accept(null, 1); at(0).open();
+        planner.stale = true;
+        try { page.child.here.open(); throw new AssertionError(); }
+        catch (Planner.StaleEdit expected) { check(move == null && planner.writes == 0); }
+        planner.stale = false;
+        back(); at(1).menu(); actions.dialog.select.accept(null, 1); at(0).open();
+        View confirm = page.child.here;
+        confirm.open(); confirm.open();
+        check(move == null && planner.writes == 1 && book.parent() == 3);
+    }
+    public static void main(String[] args) {
+        for (boolean home : new boolean[]{false, true}) {
+            Map<String,Boolean> disk = new HashMap<>();
+            for (int n : new int[]{0, 19}) new NotebookListProbe(home, n, disk)
+                    .kinds(Kind.MEMO, Kind.CHECKLIST, Kind.DIARY);
+            new NotebookListProbe(home, 20, disk).readAndRemove();
+            new NotebookListProbe(!home, 20, new HashMap<>(disk)).navigation();
+            new NotebookListProbe(home, 20, new HashMap<>(disk)).options();
+            new NotebookListProbe(home, 20, new HashMap<>(disk)).moveJourney();
+        }
+        System.out.println("Notebook list host assertions: " + assertions);
+    }
+}

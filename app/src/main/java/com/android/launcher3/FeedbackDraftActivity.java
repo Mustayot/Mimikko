@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
-import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,6 +21,8 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -56,10 +57,10 @@ public final class FeedbackDraftActivity extends Activity {
     private String[] modules;
     private EditText text;
     private TextView counter;
-    private Button moduleChoice, add, leave;
+    private Button moduleChoice, manage, leave;
     private LinearLayout attachments;
     private AlertDialog dialog;
-    private boolean resumed, picking;
+    private boolean resumed, picking, managing;
     private Uri pendingPhoto;
     private CancellationSignal read;
 
@@ -83,7 +84,7 @@ public final class FeedbackDraftActivity extends Activity {
 
         LinearLayout shell = column();
         shell.setFitsSystemWindows(true);
-        button(shell, R.string.launcher_about_back, () -> finishDraft(false));
+        button(shell, R.string.launcher_about_back, this::backFromDraft);
         ScrollView scroll = new ScrollView(this);
         LinearLayout body = column();
         int inset = dp(16);
@@ -142,7 +143,7 @@ public final class FeedbackDraftActivity extends Activity {
         label(body, R.string.feedback_temporary, 13);
         attachments = column();
         body.addView(attachments);
-        add = button(body, R.string.feedback_add, this::pick);
+        manage = button(body, R.string.feedback_manage, this::toggleManagement);
         displayPhotos();
         moduleChoice = button(body, R.string.feedback_module, this::chooseModule);
         moduleLabel();
@@ -152,7 +153,7 @@ public final class FeedbackDraftActivity extends Activity {
         leave.setVisibility(View.GONE);
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, () -> finishDraft(false));
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::backFromDraft);
         }
     }
 
@@ -226,7 +227,12 @@ public final class FeedbackDraftActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        finishDraft(false);
+        backFromDraft();
+    }
+
+    private void backFromDraft() {
+        if (managing) toggleManagement();
+        else finishDraft(false);
     }
 
     private void finishDraft(boolean discard) {
@@ -375,51 +381,108 @@ public final class FeedbackDraftActivity extends Activity {
                 Math.max(1, height * PREVIEW_EDGE / edge), true);
     }
 
+    private void toggleManagement() {
+        if (!canShow() || photos.isEmpty()) return;
+        managing = !managing;
+        displayPhotos();
+    }
+
     private void displayPhotos() {
         attachments.removeAllViews();
+        if (photos.isEmpty()) managing = false;
+        manage.setVisibility(photos.isEmpty() ? View.GONE : View.VISIBLE);
+        manage.setText(managing ? R.string.feedback_done : R.string.feedback_manage);
         int index = 0;
+        LinearLayout row = null;
+        // M207 aj/fv/fw: three columns, including the permanent add footer.
         for (Map.Entry<Uri, Bitmap> photo : photos.entrySet()) {
+            if (index % 3 == 0) row = photoRow();
             Uri uri = photo.getKey();
+            Bitmap snapshot = photo.getValue();
             int position = ++index;
-            Button row = button(attachments, R.string.feedback_preview, () -> preview(uri));
-            row.setText(getString(R.string.feedback_photo, position));
-            BitmapDrawable thumbnail = new BitmapDrawable(getResources(), photo.getValue());
-            int width = photo.getValue().getWidth(), height = photo.getValue().getHeight();
-            int edge = Math.max(width, height), size = dp(44);
-            thumbnail.setBounds(0, 0, Math.max(1, width * size / edge), Math.max(1, height * size / edge));
-            row.setCompoundDrawablePadding(dp(8));
-            row.setCompoundDrawablesRelative(thumbnail, null, null, null);
-            row.setOnLongClickListener(v -> {
-                confirmRemove(uri);
+            FrameLayout cell = photoCell(row);
+            ImageView thumbnail = new ImageView(this);
+            thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumbnail.setImageBitmap(snapshot);
+            thumbnail.setContentDescription(getString(R.string.feedback_photo, position));
+            thumbnail.setFocusable(true);
+            thumbnail.setOnClickListener(v -> preview(uri, snapshot));
+            thumbnail.setOnLongClickListener(v -> {
+                if (photos.get(uri) != snapshot) return false;
+                toggleManagement();
                 return true;
             });
+            cell.addView(thumbnail, new FrameLayout.LayoutParams(-1, -1));
+            if (managing) {
+                ImageButton remove = new ImageButton(this);
+                remove.setImageResource(android.R.drawable.ic_menu_close_clear_cancel);
+                remove.setContentDescription(getString(R.string.feedback_remove_number, position));
+                remove.setOnClickListener(v -> confirmRemove(uri, snapshot));
+                cell.addView(remove, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END));
+            }
         }
-        add.setText(getString(R.string.feedback_add_count, photos.size(), PHOTO_LIMIT));
-        add.setEnabled(!picking && read == null && pendingPhoto == null && photos.size() < PHOTO_LIMIT);
+        if (index % 3 == 0) row = photoRow();
+        Button add = new Button(this);
+        add.setAllCaps(false);
+        add.setText(R.string.feedback_add);
+        add.setContentDescription(getString(R.string.feedback_add_count, index, PHOTO_LIMIT));
+        add.setEnabled(!picking && read == null && pendingPhoto == null && index < PHOTO_LIMIT);
+        add.setOnClickListener(v -> pick());
+        photoCell(row).addView(add, new FrameLayout.LayoutParams(-1, -1));
+        for (int filled = index % 3 + 1; filled < 3; filled++) {
+            row.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        }
     }
 
-    private void preview(Uri uri) {
-        if (!canShow() || !photos.containsKey(uri)) return;
-        ImageView image = new ImageView(this);
-        image.setAdjustViewBounds(true);
-        image.setMinimumHeight(dp(160));
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        image.setImageBitmap(photos.get(uri));
-        image.setContentDescription(getString(R.string.feedback_preview));
-        show(new AlertDialog.Builder(this).setTitle(R.string.feedback_preview).setView(image)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.feedback_remove, (d, i) -> remove(uri)).create());
+    private LinearLayout photoRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        attachments.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
     }
 
-    private void confirmRemove(Uri uri) {
-        if (!canShow() || !photos.containsKey(uri)) return;
+    private FrameLayout photoCell(LinearLayout row) {
+        FrameLayout slot = new FrameLayout(this);
+        row.addView(slot, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout cell = new FrameLayout(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int size = MeasureSpec.makeMeasureSpec(resolveSize(dp(96), width), MeasureSpec.EXACTLY);
+                super.onMeasure(size, size);
+            }
+        };
+        FrameLayout.LayoutParams box = new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER);
+        int inset = dp(8);
+        box.setMargins(inset, inset, inset, inset);
+        slot.addView(cell, box);
+        return cell;
+    }
+
+    private void preview(Uri uri, Bitmap snapshot) {
+        if (!canShow() || photos.get(uri) != snapshot) return;
+        PhotoReviewImage image = new PhotoReviewImage(this, ignored -> {});
+        image.setMinimumHeight(dp(240));
+        image.setBackgroundColor(0x88000000);
+        image.setContentDescription(getString(R.string.feedback_inspect));
+        image.display(snapshot);
+        AlertDialog viewer = new AlertDialog.Builder(this).setTitle(R.string.feedback_preview).setView(image)
+                .setNegativeButton(android.R.string.cancel, null).create();
+        FeedbackInspection.bind(image, () -> {
+            if (dialog == viewer && alive() && photos.get(uri) == snapshot) viewer.dismiss();
+        });
+        show(viewer);
+    }
+
+    private void confirmRemove(Uri uri, Bitmap snapshot) {
+        if (!canShow() || !managing || photos.get(uri) != snapshot) return;
         show(new AlertDialog.Builder(this).setMessage(R.string.feedback_remove_confirm)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.feedback_remove, (d, i) -> remove(uri)).create());
+                .setPositiveButton(R.string.feedback_remove, (d, i) -> {
+                    if (dialog == d && managing) remove(uri, snapshot);
+                }).create());
     }
 
-    private void remove(Uri uri) {
-        if (!alive()) return;
+    private void remove(Uri uri, Bitmap snapshot) {
+        if (!alive() || photos.get(uri) != snapshot) return;
         photos.remove(uri);
         displayPhotos();
     }

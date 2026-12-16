@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 /** Shortcuts to existing launcher actions, available by button as well as long press. */
 public final class WorkspaceMenu {
@@ -77,9 +78,9 @@ public final class WorkspaceMenu {
                 this::canShowHiddenApp, this::isExactLaunchable, this::publish);
         assistantEntry = new MyAssistantWorkspaceEntry(home);
         shortcuts = new HomeShortcutPool(home, this::availableApps, this::key,
-                this::isExactLaunchable, this::openAssistantShortcut);
+                this::isExactLaunchable, this::openAssistantShortcut, this::openWallpaperShortcut);
         oldMenu = new HomeOldQuickMenu(home, this::availableApps, this::key, this::isExactLaunchable,
-                this::openSystemSettings);
+                this::openSystemSettings, this::openAssistantShortcut, this::openWallpaperShortcut);
         batchAdd = new DrawerBatchAdd(home, this::batchApps, this::isExactLaunchable,
                 () -> home.showWorkspace(true));
         WorkspaceMenu previous = current.get();
@@ -358,6 +359,7 @@ public final class WorkspaceMenu {
             case SYSTEM_SETTINGS:
                 return openSystemSettings();
             case HELP:
+                return LauncherHelpActivity.open(home);
             default:
                 return false;
         }
@@ -386,7 +388,23 @@ public final class WorkspaceMenu {
     }
 
     private boolean openAssistantShortcut(View source, BooleanSupplier stillPinned) {
-        // Only a tile belonging to the currently focused New window may hand off.
+        return requestShortcut(source, stillPinned, assistantEntry::open);
+    }
+
+    private boolean openWallpaperShortcut(View source, BooleanSupplier stillPinned) {
+        return requestShortcut(source, stillPinned, page -> {
+            try {
+                // Same private M235 as Services. Entry itself neither picks nor sets an image.
+                WallpaperSlotsActivity.open(home);
+                return true;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                return false;
+            }
+        });
+    }
+
+    private boolean requestShortcut(View source, BooleanSupplier stillPinned, Predicate<View> open) {
+        // Only the currently focused Old or New window may hand off.
         AlertDialog active = dialog;
         Workspace workspace = home.getWorkspace();
         if (!(active instanceof HomeMenuDialog) || !active.isShowing()
@@ -397,8 +415,8 @@ public final class WorkspaceMenu {
         }
         View page = currentWorkspacePage();
         return requestOnWorkspace(page, () -> !home.isOnCustomContent() && home.canOpenHomeMenu()
-                && !workspace.isTouchActive() && stillPinned.getAsBoolean()
-                && assistantEntry.open(page));
+                && !workspace.isTouchActive() && page.isAttachedToWindow() && page.isShown()
+                && page.hasWindowFocus() && stillPinned.getAsBoolean() && open.test(page));
     }
 
     private boolean requestOnWorkspace(View page, BooleanSupplier action) {

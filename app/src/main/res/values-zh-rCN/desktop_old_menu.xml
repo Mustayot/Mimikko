@@ -7,4 +7,5 @@
     <string name="desktop_old_menu_unavailable">此快捷方式不可用。</string>
     <string name="desktop_old_menu_empty_slot">不可用的快捷方式</string>
     <string name="desktop_old_menu_system">系统设置</string>
+    <string name="desktop_old_menu_wallpaper">壁纸库</string>
 </resources>

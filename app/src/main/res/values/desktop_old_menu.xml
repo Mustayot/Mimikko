@@ -7,4 +7,5 @@
     <string name="desktop_old_menu_unavailable">This shortcut is unavailable.</string>
     <string name="desktop_old_menu_empty_slot">Unavailable shortcut</string>
     <string name="desktop_old_menu_system">System settings</string>
+    <string name="desktop_old_menu_wallpaper">Wallpaper library</string>
 </resources>

@@ -26,7 +26,7 @@ import java.util.concurrent.ForkJoinPool;
 /** Source M203 mode selector and M202 editor, sharing one private Settings panel. */
 final class SettingsThemePanel {
     static final int PHOTO = 12;
-    private enum Phase { READING, READY, PICKING, IMPORTING, APPLYING, UNAVAILABLE }
+    private enum Phase { READING, READY, FIRST_PICK, PICKING, FRAMING, IMPORTING, APPLYING, UNAVAILABLE }
 
     private final Activity owner;
     private final LinearLayout content;
@@ -44,6 +44,7 @@ final class SettingsThemePanel {
     private FrameLayout preview;
     private View accent;
     private Button apply;
+    private AlertDialog frame;
     private final Button[] colors = new Button[SettingsTheme.paletteSize()];
     private final Runnable drawBlur = this::requestBlur;
 
@@ -78,6 +79,10 @@ final class SettingsThemePanel {
     boolean back() {
         if (phase == Phase.APPLYING) return true;
         if (!editing) return false;
+        if (frame != null) {
+            frame.dismiss();
+            return true;
+        }
         action++;
         previewVersion++;
         main.removeCallbacks(drawBlur);
@@ -91,6 +96,10 @@ final class SettingsThemePanel {
 
     void close() {
         action++;
+        if (frame != null) {
+            frame.dismiss();
+            frame = null;
+        }
         previewVersion++;
         main.removeCallbacks(drawBlur);
     }
@@ -105,9 +114,8 @@ final class SettingsThemePanel {
                 if (phase == Phase.UNAVAILABLE) labelButton(R.string.settings_theme_retry, this::load, true);
                 return;
             }
-            text(saved.custom() ? R.string.settings_theme_custom_active : R.string.settings_theme_default_active);
-            labelButton(R.string.settings_theme_default, this::selectDefault, phase == Phase.READY);
-            labelButton(R.string.settings_theme_custom, this::edit, phase == Phase.READY);
+            SettingsThemeChoices.bind(content, saved.custom(), phase == Phase.READY,
+                    this::selectDefault, this::edit);
             if (phase == Phase.APPLYING) text(R.string.settings_theme_saving);
             return;
         }
@@ -158,7 +166,7 @@ final class SettingsThemePanel {
     }
 
     private void edit() {
-        if (phase != Phase.READY || saved == null) return;
+        if (phase != Phase.READY || saved == null || !owns(action)) return;
         editing = true;
         color = saved.color;
         opacity = saved.custom() ? saved.opacity : 151;
@@ -167,7 +175,7 @@ final class SettingsThemePanel {
         original = rendered = savedPhoto;
         previewedRadius = 0;
         render();
-        if (photo == null) pick();
+        if (photo == null) choosePhoto(Phase.FIRST_PICK);
         else requestBlur();
     }
 
@@ -183,10 +191,14 @@ final class SettingsThemePanel {
     }
 
     private void pick() {
+        choosePhoto(Phase.PICKING);
+    }
+
+    private void choosePhoto(Phase request) {
         if (!editing || phase != Phase.READY || !owns(action)) return;
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("image/*");
-        phase = Phase.PICKING;
+        phase = request;
         try {
             owner.startActivityForResult(intent, PHOTO);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
@@ -196,22 +208,58 @@ final class SettingsThemePanel {
     }
 
     void onPhotoResult(int result, Intent data) {
-        if (!editing || phase != Phase.PICKING || !owns(action)) return;
+        boolean initial = phase == Phase.FIRST_PICK;
+        if (!editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
         phase = Phase.READY;
-        if (result != Activity.RESULT_OK) return;
+        if (result != Activity.RESULT_OK) {
+            if (initial) back(); // L3: leave a newly opened editor with no background.
+            else requestBlur();
+            return;
+        }
         Uri uri = data == null ? null : data.getData();
         if (!DesktopTools.external(uri) || (owner.getPackageName() + ".backup_share").equals(uri.getAuthority())) {
             toast(R.string.settings_theme_image_failed);
+            requestBlur();
             return;
         }
         phase = Phase.IMPORTING;
         int ticket = ++action;
         render();
         work(ticket, () -> {
-            byte[] bytes;
+            Bitmap source;
             try (InputStream input = owner.getContentResolver().openInputStream(uri)) {
-                bytes = SettingsThemeImage.importPhoto(input);
+                source = PhotoActivity.decode(input);
             }
+            return () -> framePhoto(ticket, source);
+        }, R.string.settings_theme_image_failed);
+    }
+
+    private void framePhoto(int ticket, Bitmap source) {
+        phase = Phase.FRAMING;
+        try {
+            frame = SquareCropView.openScreen(owner, source,
+                    selection -> acceptFrame(ticket, source, selection), dismissed -> {
+                        if (!owns(ticket) || frame != dismissed) return;
+                        frame = null;
+                        phase = Phase.READY;
+                        render();
+                        requestBlur();
+                    });
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            phase = Phase.READY;
+            render();
+            requestBlur();
+            toast(R.string.settings_theme_image_failed);
+        }
+    }
+
+    private void acceptFrame(int ticket, Bitmap source, SquareCrop selection) {
+        if (!owns(ticket) || phase != Phase.FRAMING || frame == null || !frame.isShowing()) return;
+        frame = null;
+        phase = Phase.IMPORTING;
+        int accepted = ++action;
+        work(accepted, () -> {
+            byte[] bytes = SettingsThemeImage.importPhoto(source, selection);
             Bitmap image = SettingsThemeImage.open(bytes);
             return () -> {
                 photo = bytes;

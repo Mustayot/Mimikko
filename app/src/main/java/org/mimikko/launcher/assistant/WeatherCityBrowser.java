@@ -5,11 +5,13 @@ import android.content.res.Configuration;
 import android.os.Build;
 import android.text.Editable;
 import android.text.TextWatcher;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
@@ -35,7 +37,12 @@ final class WeatherCityBrowser {
     private final LinearLayout letterStrip;
     private final LinearLayout popular;
     private final ListView list;
+    private final ListView searchList;
     private final Rows rows = new Rows();
+    private final Rows results = new Rows();
+    private final LinearLayout viewport;
+    private final WeatherCityRail rail;
+    private boolean fullScreen;
     private WeatherCityIndex index;
     private boolean loading;
     private boolean active = true;
@@ -70,27 +77,39 @@ final class WeatherCityBrowser {
         letters = new HorizontalScrollView(context);
         letters.setFillViewport(false);
         letters.addView(letterStrip);
-        view.addView(letters);
+        viewport = column();
+        view.addView(viewport, new LinearLayout.LayoutParams(-1,
+                dp(Math.min(410, Math.max(120, config.screenHeightDp / 2)))));
+        viewport.addView(letters);
+        FrameLayout surface = new FrameLayout(context);
+        viewport.addView(surface, new LinearLayout.LayoutParams(-1, 0, 1f));
         empty = new TextView(context);
         empty.setText(R.string.weather_city_empty);
         empty.setPadding(0, dp(12), 0, dp(12));
-        view.addView(empty);
         list = new ListView(context);
-        list.setId(R.id.weather_city_results);
-        // The native list recycles source rows. Keep room for controls and the
-        // optional alphabet strip, including short windows and the IME.
-        view.addView(list, new LinearLayout.LayoutParams(-1,
-                dp(Math.min(410, Math.max(120, config.screenHeightDp / 2)))));
+        list.setSaveEnabled(false);
+        TextView location = new TextView(context);
+        location.setText(R.string.weather_location_unavailable);
+        list.addHeaderView(location, null, false);
         popular = column();
         list.addHeaderView(popular, null, false);
         list.setItemsCanFocus(true);
         list.setAdapter(rows);
-        list.setOnItemClickListener((owner, item, position, id) -> {
-            Object current = owner.getItemAtPosition(position);
-            if (active && current instanceof WeatherCityIndex.City && item.getTag() == current) {
-                select.accept((WeatherCityIndex.City) current);
-            }
-        });
+        surface.addView(list);
+
+        TextView overlay = new TextView(context);
+        rail = new WeatherCityRail(context, overlay, this::scrub);
+        surface.addView(overlay, new FrameLayout.LayoutParams(dp(120), dp(120), Gravity.CENTER));
+        surface.addView(rail, new FrameLayout.LayoutParams(dp(36), -1, Gravity.END));
+        viewport.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateNavigation());
+        searchList = new ListView(context);
+        searchList.setSaveEnabled(false);
+        searchList.setAdapter(results);
+        surface.addView(searchList);
+        surface.addView(empty);
+        for (ListView owner : new ListView[]{list, searchList}) {
+            owner.setOnItemClickListener((parent, item, position, id) -> choose(owner, item, position));
+        }
         clear.setOnClickListener(v -> {
             if (active && view.hasWindowFocus()) {
                 query.requestFocus();
@@ -108,7 +127,8 @@ final class WeatherCityBrowser {
 
     /** The full-screen widget route has no dialog to size against. */
     void fillWindow() {
-        list.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
+        fullScreen = true;
+        viewport.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         view.setFitsSystemWindows(true);
     }
 
@@ -122,14 +142,26 @@ final class WeatherCityBrowser {
 
     void close() {
         active = false;
+        rail.cancel();
         list.setOnItemClickListener(null);
+        searchList.setOnItemClickListener(null);
+    }
+
+    private void choose(ListView owner, View item, int position) {
+        if (!active || !view.hasWindowFocus() || !owner.isShown()
+                || owner != (browsing() ? list : searchList)
+                || position < 0 || position >= owner.getCount() || item == null) return;
+        Object current = owner.getItemAtPosition(position);
+        if (current instanceof WeatherCityIndex.City && item.getTag() == current) {
+            select.accept((WeatherCityIndex.City) current);
+        }
     }
 
     private void populateBrowse() {
         popular.removeAllViews();
-        TextView location = new TextView(context);
-        location.setText(R.string.weather_location_unavailable);
-        popular.addView(location);
+        rows.showSections = true;
+        rows.source = index.all();
+        rows.notifyDataSetChanged();
         TextView title = new TextView(context);
         title.setText(R.string.weather_city_hot);
         heading(title);
@@ -147,7 +179,8 @@ final class WeatherCityBrowser {
             Button entry = button(0);
             entry.setText(label(city, chinese));
             entry.setOnClickListener(v -> {
-                if (active && index.find(city.key) == city) select.accept(city);
+                if (active && browsing() && v.isShown() && view.hasWindowFocus()
+                        && index.find(city.key) == city) select.accept(city);
             });
             row.addView(entry, new LinearLayout.LayoutParams(0, -2, 1f));
             used++;
@@ -158,8 +191,29 @@ final class WeatherCityBrowser {
             jump.setText(String.valueOf(letter));
             jump.setContentDescription(context.getString(R.string.weather_city_jump_letter, letter));
             letterStrip.addView(jump, new LinearLayout.LayoutParams(dp(48), -2));
-            jump.setOnClickListener(v -> jump(letter));
+            jump.setOnClickListener(v -> {
+                if (v.isShown()) jump(letter);
+            });
         }
+    }
+
+    private void updateNavigation() {
+        if (!active) return;
+        boolean indexed = browsing() && index.isComplete();
+        boolean vertical = indexed && fullScreen && rail.fits(viewport.getHeight(), dp(36));
+        if (!vertical) rail.cancel();
+        rail.setVisibility(vertical ? View.VISIBLE : View.GONE);
+        letters.setVisibility(indexed && !vertical ? View.VISIBLE : View.GONE);
+        if (!browsing()) return; // Do not reflow the underlying list while searching.
+        int inset = vertical ? dp(36) : 0;
+        if (list.getPaddingEnd() != inset) list.setPaddingRelative(0, 0, inset, 0);
+    }
+
+    private void scrub(int slot) {
+        if (!active || !view.hasWindowFocus() || !browsing() || !index.isComplete()
+                || !rail.isShown() || slot < 0 || slot >= 28) return;
+        if (slot < 2) list.setSelectionFromTop(slot, 0);
+        else jump((char) ('A' + slot - 2));
     }
 
     private void jump(char letter) {
@@ -176,15 +230,19 @@ final class WeatherCityBrowser {
         String text = query.getText().toString();
         boolean browse = browsing();
         clear.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
-        letters.setVisibility(browse && index.isComplete() ? View.VISIBLE : View.GONE);
-        popular.setVisibility(browse ? View.VISIBLE : View.GONE);
+        updateNavigation();
+        // Keep the actual browse list mounted, preserving both its row and pixel offset.
+        list.setVisibility(browse ? View.VISIBLE : View.INVISIBLE);
+        list.setId(browse ? R.id.weather_city_results : View.NO_ID);
+        searchList.setId(browse ? View.NO_ID : R.id.weather_city_results);
+        searchList.setVisibility(browse ? View.GONE : View.VISIBLE);
+
         status.setVisibility(index.isComplete() ? View.GONE : View.VISIBLE);
         status.setText(loading ? R.string.weather_city_index_loading : R.string.weather_city_index_unavailable);
-        rows.source = browse ? index.all() : index.search(text);
-        rows.showSections = browse;
-        rows.notifyDataSetChanged();
-        empty.setVisibility(!browse && rows.source.isEmpty() && !loading ? View.VISIBLE : View.GONE);
-        list.setSelection(0);
+        results.source = browse ? Collections.emptyList() : index.search(text);
+        results.notifyDataSetChanged();
+        empty.setVisibility(!browse && results.source.isEmpty() && !loading ? View.VISIBLE : View.GONE);
+        searchList.setSelection(0);
     }
 
     static String label(WeatherCityIndex.City city, boolean chinese) {

@@ -1,0 +1,817 @@
+name: Ordinary Android M123 replay (one shot)
+'on':
+  push:
+    branches:
+      - 20261217/179-69349-6
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ordinary-android-179-69349-6
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'Mustayot/Mimikko' &&
+      github.repository_id == '1494062877' &&
+      github.repository_owner == 'Mustayot' &&
+      github.repository_owner_id == '86881893' &&
+      github.actor == 'Mustayot' &&
+      github.actor_id == '86881893' &&
+      github.ref == 'refs/heads/20261217/179-69349-6' &&
+      github.event.created == true &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 43
+    steps:
+      - name: Checkout only the integrated ordinary candidate
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          ref: d0b9401a79a13bf4f4b8f483984be2ce348725fd
+          persist-credentials: false
+          sparse-checkout: |
+            app
+            gradle
+            tests/device
+            tools/build
+            tools/verification
+            experiments/launcher3
+            experiments/gradle-recovery/scripts
+      - name: Build the exact ordinary debug APK without BrowserStack secrets
+        timeout-minutes: 26
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = d0b9401a79a13bf4f4b8f483984be2ce348725fd
+          test "$(git rev-parse 'HEAD^{tree}')" = 2d95855aef55b1e15986b70065cc18c4b51462bc
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/20261217/179-69349-6
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python3 -B tools/build/ci_compiler.py
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/ordinary-sdk.log" 2>&1 || {
+            echo "SDK preparation failed; no upload"; exit 1
+          }
+          ./gradlew --no-daemon --dependency-verification strict clean :app:assembleDebug > "$RUNNER_TEMP/ordinary.log" 2>&1 || {
+            status=$?
+            python3 -B tools/verification/home_failure.py gradle "$status" "$RUNNER_TEMP/ordinary.log" || true
+            echo "Standalone build failed; no upload"; exit "$status"
+          }
+          python3 -B tools/verification/home.py
+      - name: Audit the outgoing ordinary APK and bind its digest
+        id: audited
+        shell: /usr/bin/python3 -I -S -B {0}
+        timeout-minutes: 2
+        run: |
+          import hashlib
+          from pathlib import Path, PurePosixPath
+          import os
+          import re
+          import stat
+          import subprocess
+          import sys
+          import zipfile
+
+          APK = Path("app/build/outputs/apk/debug/app-debug.apk")
+          PACKAGE = "org.mimikko.launcher"
+          EXACT_PERMISSIONS = {
+              "android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED",
+              "android.permission.SET_WALLPAPER", "android.permission.SET_WALLPAPER_HINTS",
+              "android.permission.VIBRATE",
+          }
+          NOTICES = {"assets/Launcher3-NOTICE", "assets/protobuf-NOTICE"}
+          # Official pinned Launcher3 51722a31 raw downgrade schema, not a database or model.
+          LAUNCHER_SCHEMA = "res/raw/downgrade_schema.json"
+          LAUNCHER_SCHEMA_SIZE = 1185
+          LAUNCHER_SCHEMA_SHA256 = "73353cdbb7fbf2ee224948f35a950ad7bbaad5269b59471e690b34988ecc19e2"
+          REQUIRED = {"AndroidManifest.xml", "resources.arsc", "classes.dex",
+                      "res/layout/home_services.xml", "res/layout/my_assistant_voice.xml"} | NOTICES
+          DENIED = {".apk", ".aab", ".apks", ".xapk", ".zip", ".jar", ".7z", ".rar", ".gz",
+                    ".tar", ".so", ".dll", ".dylib", ".moc", ".moc3", ".mtn", ".ogg", ".opus",
+                    ".mp3", ".wav", ".flac", ".m4a", ".aac", ".mp4", ".mov", ".webm", ".mpg",
+                    ".jks", ".keystore", ".p12", ".pfx", ".key", ".pem", ".pk8", ".der"}
+
+          class Refusal(Exception):
+              pass
+
+          def need(ok, label):
+              if not ok:
+                  raise Refusal(label)
+
+          def ordinary_apk(path):
+              info = path.lstat()
+              need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+                   and path.resolve() == Path.cwd() / path, "apk-regular-path")
+              need(0 < info.st_size <= 12 * 1024**2, "apk-budget")
+              with zipfile.ZipFile(path) as archive:
+                  entries = archive.infolist()
+                  names = {entry.filename for entry in entries}
+                  need(0 < len(entries) <= 8192 and len(names) == len(entries)
+                       and len({name.lower() for name in names}) == len(names), "apk-duplicate-or-entry-budget")
+                  need(REQUIRED <= names, "missing-ordinary-resources")
+                  need({name for name in names if name.startswith("assets/") and not name.endswith("/")}
+                       == NOTICES, "apk-notice-allowlist")
+                  need(sum(e.file_size for e in entries) <= 64 * 1024**2, "apk-inflated-budget")
+                  for entry in entries:
+                      name = entry.filename
+                      parts = name.rstrip("/").split("/")
+                      mode = stat.S_IFMT(entry.external_attr >> 16)
+                      need("\x00" not in entry.orig_filename and "\\" not in name
+                           and re.fullmatch(r"[A-Za-z0-9_./+$@-]+", name)
+                           and not any(part in ("", ".", "..") for part in parts)
+                           and mode in (0, stat.S_IFREG, stat.S_IFDIR)
+                           and not entry.flag_bits & 1, "apk-unsafe-entry")
+                      need(PurePosixPath(name).suffix.lower() not in DENIED
+                           and parts[0] != "lib"
+                           and (name == LAUNCHER_SCHEMA or not name.startswith(("res/raw/", "res/raw-"))),
+                           "apk-forbidden-payload")
+                      need(entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED),
+                           "apk-forbidden-compression")
+                      if name == LAUNCHER_SCHEMA:
+                          need(entry.file_size == LAUNCHER_SCHEMA_SIZE
+                               and hashlib.sha256(archive.read(entry)).hexdigest() == LAUNCHER_SCHEMA_SHA256,
+                               "apk-launcher-schema-identity")
+                  for name in NOTICES:
+                      data = archive.read(name)
+                      need(0 < len(data) <= 256 * 1024 and "\x00" not in data.decode("utf-8")
+                           and b"PRIVATE KEY" not in data, "apk-notice-content")
+                  need(archive.testzip() is None, "apk-zip-integrity")
+
+          def ordinary_manifest(badging, permissions):
+              need(re.findall(r"^package: name='([^']+)'", badging, re.M) == [PACKAGE],
+                   "apk-package")
+              # SDK Build-Tools 35.0.0 badging uses minSdkVersion (AOSP d228691c8c4e).
+              need(re.findall(r"^minSdkVersion:'([^']+)'$", badging, re.M) == ["27"]
+                   and re.findall(r"^targetSdkVersion:'([^']+)'$", badging, re.M) == ["35"],
+                   "apk-sdk")
+              need(re.findall(r"^launchable-activity: name='([^']+)'", badging, re.M)
+                   == ["org.mimikko.launcher.SetupActivity"], "apk-icon-entry")
+              found = [re.fullmatch(r"uses-permission: name='([^']+)'", line)
+                       for line in permissions.splitlines() if line.startswith("uses-permission")]
+              need(all(found) and len(found) == len(EXACT_PERMISSIONS)
+                   and {value[1] for value in found} == EXACT_PERMISSIONS, "apk-permission-allowlist")
+
+          def main():
+              try:
+                  ordinary_apk(APK)
+                  aapt = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/aapt2"
+                  def dump(topic):
+                      return subprocess.run([str(aapt), "dump", topic, str(APK)], capture_output=True,
+                                            text=True, check=True, timeout=20).stdout
+                  ordinary_manifest(dump("badging"), dump("permissions"))
+                  digest = hashlib.sha256(APK.read_bytes()).hexdigest()
+                  with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                      print("digest=" + digest, file=output)
+                  print("ordinary APK package, min/target SDK, icon, permissions, ZIP, asset and size gates passed")
+                  print("ordinary APK SHA-256:", digest)
+              except (OSError, ValueError, zipfile.BadZipFile, Refusal, subprocess.SubprocessError) as err:
+                  print("ordinary APK rejected:", str(err) if isinstance(err, Refusal) else type(err).__name__)
+                  return 1
+              return 0
+
+          if __name__ == "__main__":
+              sys.exit(main())
+      - name: One S24 real-device replay, quit and exact app deletion
+        timeout-minutes: 13
+        env:
+          APK_DIGEST: ${{ steps.audited.outputs.digest }}
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        shell: /usr/bin/python3 -I -S -B {0}
+        run: |
+          # Sources: BrowserStack App Automate Apps API, Appium 2/gesture reference, and
+          # UiAutomator2 app-management methods. See the qualification handoff.
+          import base64
+          from contextlib import contextmanager
+          import hashlib
+          import http.client
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import secrets
+          import signal
+          import ssl
+          import sys
+          import time
+
+          API = "api-cloud.browserstack.com"
+          HUB = "hub-cloud.browserstack.com"
+          PACKAGE = "org.mimikko.launcher"
+          HOME = "com.android.launcher3.Launcher"
+          SETUP = PACKAGE + ".SetupActivity"
+          DEVICE = "Samsung Galaxy S24"
+          ANDROID = "14.0"
+          APK = Path("app/build/outputs/apk/debug/app-debug.apk")
+          RUN_REF = "refs/heads/20261217/179-69349-6"
+          W3C_ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+          GUIDE_EXIT = "Use Home without the assistant"
+          GUIDE_EXIT_SELECTOR = ('//android.widget.Button[@text="' + GUIDE_EXIT
+                                 + '" or @text="' + GUIDE_EXIT.upper() + '"]')
+          DECLINE_SELECTOR = '//android.widget.RadioButton[@text="Do not set"]'
+          RUN_BUDGET_S = 540
+          CLEANUP_BUDGET_S = 120
+          PREPARE_MISSING = ("The original assistant and its runtime are unavailable in this build. "
+                             "You can still use Home offline.")
+          MASTER = "my_assistant_voice_master"
+          TOUCH = "my_assistant_touch_voice"
+          SHOW = "my_assistant_show_character"
+          LOCK = "my_assistant_position_lock"
+          RESET = "my_assistant_position_reset"
+
+
+          class Stop(Exception):
+              pass
+
+
+          class ServiceStatus(Stop):
+              def __init__(self, status):
+                  self.status = status
+                  super().__init__("service-http-" + str(status))
+
+
+          SESSION_ERROR_LABELS = {
+              "invalid argument": "invalid-argument",
+              "session not created": "session-not-created",
+              "unknown error": "unknown-error",
+              "unsupported operation": "unsupported-operation",
+              "BROWSERSTACK_INVALID_APP_CAP": "provider-app-cap",
+              "BROWSERSTACK_INVALID_APP_URL": "provider-app-url",
+              "BROWSERSTACK_APP_DELETED": "provider-app-deleted",
+              "BROWSERSTACK_INVALID_APP_PACKAGE": "provider-app-package",
+              "BROWSERSTACK_INVALID_DEVICE": "provider-device",
+              "BROWSERSTACK_DEPRECATED_DEVICE_ERROR": "provider-device",
+              "BROWSERSTACK_NO_DEVICE_SPECIFIED": "provider-device",
+              "BROWSERSTACK_INVALID_OS_VERSION": "provider-device-os",
+              "BROWSERSTACK_INCOMPATIBLE_OS_VERSION": "provider-device-os",
+              "BROWSERSTACK_INVALID_LANGUAGE": "provider-language",
+              "BROWSERSTACK_ALL_PARALLELS_IN_USE": "provider-capacity",
+              "BROWSERSTACK_QUEUE_SIZE_EXCEEDED": "provider-capacity",
+              "BROWSERSTACK_FEATURE_NOT_AVAILABLE_IN_CURRENT_PLAN": "provider-entitlement",
+              "BROWSERSTACK_COULD_NOT_LAUNCH_APP": "provider-launch",
+          }
+
+
+          def session_error_label(result):
+              if not isinstance(result, dict):
+                  return "other"
+              nested = result.get("value")
+              nodes = (result, nested) if isinstance(nested, dict) else (result,)
+              reported = []
+              for node in nodes:
+                  for key in ("error", "code", "message"):
+                      value = node.get(key)
+                      if isinstance(value, str):
+                          reported.append(value)
+              for value in reported:
+                  for token_value in re.findall(r"\bBROWSERSTACK_[A-Z_]+\b", value):
+                      label = SESSION_ERROR_LABELS.get(token_value)
+                      if label:
+                          return label
+              for value in reported:
+                  label = SESSION_ERROR_LABELS.get(value)
+                  if label:
+                      return label
+              return "other"
+
+
+          class WallLimit(Stop):
+              pass
+
+
+          def wall_expired(signum, frame):
+              raise WallLimit("wall-time-limit")
+
+
+          @contextmanager
+          def wall_limit(seconds):
+              previous = signal.signal(signal.SIGALRM, wall_expired)
+              try:
+                  signal.setitimer(signal.ITIMER_REAL, seconds)
+                  yield
+              finally:
+                  signal.setitimer(signal.ITIMER_REAL, 0)
+                  signal.signal(signal.SIGALRM, previous)
+
+
+          def need(ok, stage):
+              if not ok:
+                  raise Stop(stage)
+
+
+          def token(value, pattern):
+              return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+
+
+          def body_dict(value):
+              need(type(value) is dict, "unexpected-object")
+              return value
+
+
+          def apk_bytes(path, expected):
+              need(token(expected, "[a-f0-9]{64}"), "invalid-audit-digest")
+              need(path.is_file() and not path.is_symlink() and path.resolve() == Path.cwd() / path
+                   and 0 < path.stat().st_size <= 12 * 1024**2, "invalid-audited-path")
+              data = path.read_bytes()
+              need(hashlib.sha256(data).hexdigest() == expected, "audited-apk-changed")
+              return data
+
+
+          class Wire:
+              def __init__(self, authorization, deadline):
+                  self.authorization = authorization
+                  self.deadline = deadline
+
+              def send(self, host, method, path, data=None, content_type="application/json",
+                       cleanup=False):
+                  need(host in (API, HUB) and path.startswith("/") and not path.startswith("//"), "origin")
+                  budget = self.deadline - time.monotonic()
+                  need(cleanup or budget > 0, "replay-budget")
+                  limit = 140 if path == "/wd/hub/session" else (60 if path.endswith("/upload") else 25)
+                  timeout = limit if cleanup else max(1, min(limit, budget))
+                  connection = http.client.HTTPSConnection(host, timeout=timeout, context=ssl.create_default_context())
+                  headers = {"Authorization": self.authorization, "Accept": "application/json"}
+                  try:
+                      if data is not None:
+                          headers["Content-Type"] = content_type
+                          data = data if isinstance(data, bytes) else json.dumps(data).encode()
+                      connection.request(method, path, data, headers)
+                      response = connection.getresponse()
+                      new_session = host == HUB and method == "POST" and path == "/wd/hub/session"
+                      if not new_session and not 200 <= response.status < 300:
+                          raise ServiceStatus(response.status)
+                      raw = response.read(1_000_001)
+                      need(len(raw) <= 1_000_000, "response-budget")
+                      try:
+                          result = json.loads(raw) if raw else {}
+                      except (ValueError, UnicodeError):
+                          if new_session:
+                              raise Stop("session-http-" + str(response.status) + "-unreadable") from None
+                          raise
+                      if new_session:
+                          nested = result.get("value") if isinstance(result, dict) else None
+                          rejection = (isinstance(result, dict) and
+                                       (result.get("error") or (isinstance(nested, dict) and nested.get("error"))))
+                          if rejection or not 200 <= response.status < 300:
+                              raise Stop("session-http-" + str(response.status) + "-" + session_error_label(result))
+                      if isinstance(result, dict):
+                          value = result.get("value")
+                          need(not result.get("error") and not (isinstance(value, dict) and value.get("error")),
+                               "webdriver-protocol-error")
+                      return result
+                  finally:
+                      connection.close()
+
+
+          def box(value):
+              value = body_dict(value)
+              out = tuple(value.get(key) for key in ("x", "y", "width", "height"))
+              need(all(type(x) is int for x in out) and out[2] > 0 and out[3] > 0, "element-geometry")
+              return out
+
+
+          def drag_points(row, screen, thumb):
+              """A release outside the row plus the touch slop cannot pass as an ordinary click."""
+              x, y, width, height = row
+              sx, sy, sw, sh = screen
+              margin = max(48, height // 2)
+              need(x - margin > sx and x + width <= sx + sw and y > sy
+                   and y + height < sy + sh and width >= 3 * height, "drag-clearance")
+              start = x + width - max(10, height // 5) if thumb else x + width // 2
+              finish = x - margin
+              return start, y + height // 2, finish, y + height // 2
+
+
+          class Device:
+              def __init__(self, net, session):
+                  need(token(session, "[a-fA-F0-9-]{32,64}"), "invalid-session")
+                  self.net = net
+                  self.root = "/wd/hub/session/" + session
+
+              def wd(self, method, tail, data=None):
+                  return body_dict(self.net.send(HUB, method, self.root + tail, data)).get("value")
+
+              def mobile(self, script, **args):
+                  need(script in {"getCurrentPackage", "getCurrentActivity",
+                                  "terminateApp", "queryAppState", "activateApp", "startActivity"}, "mobile-command")
+                  return self.wd("POST", "/execute/sync", {"script": "mobile: " + script, "args": [args]})
+
+              def home(self):
+                  return self.mobile("getCurrentPackage") == PACKAGE and self.mobile("getCurrentActivity") == HOME
+
+              def wait_home(self):
+                  limit = time.monotonic() + 20
+                  while time.monotonic() < limit:
+                      if self.home():
+                          return
+                      time.sleep(0.5)
+                  raise Stop("exported-home-not-foreground")
+
+              def elements(self, using, selector):
+                  value = self.wd("POST", "/elements", {"using": using, "value": selector})
+                  need(type(value) is list and len(value) <= 16, "element-cardinality")
+                  visible = []
+                  for item in value:
+                      element = body_dict(item).get(W3C_ELEMENT)
+                      need(token(element, "[a-zA-Z0-9_-]{1,128}"), "element-id")
+                      if self.wd("GET", "/element/" + element + "/displayed") is True:
+                          visible.append(element)
+                  need(len(visible) <= 1, "ambiguous-visible-control")
+                  return visible[0] if visible else None
+
+              def by_id(self, key):
+                  need(token(key, "[a-z0-9_]{1,75}"), "resource-id")
+                  return self.elements("id", PACKAGE + ":id/" + key)
+
+              def by_text(self, text):
+                  need('"' not in text and "\n" not in text, "text-locator")
+                  return self.elements("xpath", '//*[@text="' + text + '"]')
+
+              def wait(self, find, label, seconds=15):
+                  limit = time.monotonic() + seconds
+                  while time.monotonic() < limit:
+                      item = find()
+                      if item:
+                          return item
+                      time.sleep(0.4)
+                  raise Stop(label)
+
+              def click(self, item):
+                  self.wd("POST", "/element/" + item + "/click", {})
+
+              def back(self):
+                  self.wd("POST", "/back", {})
+
+              def attr(self, item, name):
+                  return self.wd("GET", "/element/" + item + "/attribute/" + name)
+
+              def checked(self, item):
+                  result = self.attr(item, "checked")
+                  need(type(result) is bool or result in ("true", "false"), "switch-checked-attribute")
+                  return result is True or result == "true"
+
+              def enabled(self, item):
+                  result = self.wd("GET", "/element/" + item + "/enabled")
+                  need(type(result) is bool, "switch-enabled-attribute")
+                  return result
+
+              def drag(self, coords, duration=480):
+                  x0, y0, x1, y1 = coords
+                  self.wd("POST", "/actions", {"actions": [{
+                      "type": "pointer", "id": "touch", "parameters": {"pointerType": "touch"},
+                      "actions": [
+                          {"type": "pointerMove", "duration": 0, "origin": "viewport", "x": x0, "y": y0},
+                          {"type": "pointerDown", "button": 0},
+                          {"type": "pointerMove", "duration": duration, "origin": "viewport", "x": x1, "y": y1},
+                          {"type": "pointerUp", "button": 0},
+                      ],
+                  }]})
+
+              def view(self):
+                  return box(self.wd("GET", "/window/rect"))
+
+              def rect(self, item):
+                  return box(self.wd("GET", "/element/" + item + "/rect"))
+
+              def guide_exit(self):
+                  return self.elements("xpath", GUIDE_EXIT_SELECTOR)
+
+              def select_no_default_home(self):
+                  def decline():
+                      return self.elements("xpath", DECLINE_SELECTOR)
+                  self.click(self.wait(decline, "explicit-decline-missing"))
+
+                  def checked_decline():
+                      option = decline()
+                      return option if option and self.checked(option) else None
+
+                  self.wait(checked_decline, "explicit-decline-not-checked", 4)
+
+              def next_guide(self):
+                  self.click(self.wait(lambda: self.by_text("Next"), "guide-next-not-visible"))
+
+              def open_home_after_setup(self):
+                  need(self.mobile("getCurrentPackage") == PACKAGE
+                       and self.mobile("getCurrentActivity") in {SETUP, ".SetupActivity"},
+                       "known-setup-not-foreground")
+                  self.mobile("startActivity", wait=True, action="android.intent.action.MAIN",
+                              component=PACKAGE + "/" + HOME, categories=["android.intent.category.HOME"])
+                  self.wait_home()
+
+              def first_run(self):
+                  self.wait_home()
+                  self.wait(self.guide_exit, "ordinary-guide-not-visible")
+                  self.next_guide()
+                  for heading in ("License agreement", "Choose your occupation", "Set your birthday",
+                                  "Name your Home"):
+                      self.wait(lambda: self.by_text(heading), "guide-page-missing")
+                      time.sleep(0.95)
+                      self.next_guide()
+                  self.wait(lambda: self.by_text("Set as your default Home?"), "home-choice-missing")
+                  time.sleep(0.95)
+                  self.select_no_default_home()
+                  self.next_guide()
+                  self.wait(lambda: self.by_text("Confirm your details"), "guide-summary-missing")
+                  self.wait(lambda: self.by_text("No"), "guide-home-decline-not-shown")
+                  time.sleep(0.95)
+                  self.next_guide()
+                  self.leave_missing_preparation()
+
+              def leave_missing_preparation(self):
+                  self.wait(lambda: self.by_text(PREPARE_MISSING), "expected-unavailable-preparation", 20)
+                  self.click(self.wait(self.guide_exit, "offline-home-control-missing"))
+                  self.wait_home()
+                  self.wait(lambda: self.by_id("workspace"), "workspace-after-offline-exit")
+
+              def services(self):
+                  self.wait_home()
+                  if self.by_id("service_mine"):
+                      return
+                  self.wait(lambda: self.by_id("workspace"), "workspace-before-services")
+                  x, y, width, height = self.view()
+                  self.drag((x + width * 27 // 100, y + height * 43 // 100,
+                             x + width * 80 // 100, y + height * 43 // 100))
+                  self.wait(lambda: self.by_id("service_mine"), "services-assistant-card-missing")
+
+              def assistant_settings(self):
+                  self.click(self.wait(lambda: self.by_id("service_mine"), "assistant-card-missing"))
+                  self.click(self.wait(lambda: self.by_id("my_assistant_settings"), "assistant-settings-missing"))
+                  return self.wait(lambda: self.by_id(MASTER), "m123-master-missing")
+
+              def setting(self, key):
+                  if (item := self.by_id(key)):
+                      return item
+                  # Scroll only inside the known Settings surface, never the device's notification area.
+                  for _ in range(3):
+                      container = self.wait(lambda: self.elements(
+                          "xpath", "//android.widget.ScrollView[@scrollable='true']"), "m123-scroll-missing")
+                      x, y, width, height = self.rect(container)
+                      need(height >= 200, "m123-scroll-clearance")
+                      self.drag((x + width // 2, y + height * 3 // 4,
+                                 x + width // 2, y + height // 4))
+                      time.sleep(0.4)
+                      if (item := self.by_id(key)):
+                          return item
+                  raise Stop("m123-setting-missing")
+
+              def checked_eventually(self, key, expected):
+                  limit = time.monotonic() + 6
+                  while time.monotonic() < limit:
+                      if (item := self.by_id(key)) and self.checked(item) is expected:
+                          return item
+                      time.sleep(0.25)
+                  raise Stop("m123-readback-" + key)
+
+              def exercise(self):
+                  master = self.assistant_settings()
+                  need(self.checked(master), "m123-master-default")
+                  need(self.attr(master, "class") == "android.widget.Switch" and self.enabled(master),
+                       "m123-native-switch")
+                  row, screen = self.rect(master), self.view()
+                  self.drag(drag_points(row, screen, thumb=False))  # label-to-outside must never tap
+                  time.sleep(0.5)
+                  need(self.checked(master), "label-drag-triggered-click")
+                  self.drag(drag_points(row, screen, thumb=True))   # no click and release outside row
+                  self.checked_eventually(MASTER, False)
+                  touch = self.wait(lambda: self.by_id(TOUCH), "m123-touch-voice-missing")
+                  need(not self.enabled(touch) and self.checked(touch), "mute-lost-saved-interaction-choice")
+                  print("PASS: native thumb drag and label-drag negative control; muted touch choice retained")
+
+                  show = self.setting(SHOW)
+                  need(self.checked(show) and self.enabled(show), "m123-display-default-or-disabled-by-mute")
+                  self.click(show)
+                  self.checked_eventually(SHOW, False)
+                  lock = self.setting(LOCK)
+                  need(not self.checked(lock), "m123-lock-default")
+                  self.click(lock)
+                  self.checked_eventually(LOCK, True)
+                  self.click(self.setting(RESET))
+                  self.wait(lambda: self.by_text("Assistant position reset"), "m123-reset-ack-missing")
+                  self.back()
+                  self.checked_eventually(LOCK, True)
+                  print("PASS: independent display and lock taps; ordinary reset acknowledgement and Back")
+
+              def leave_settings(self):
+                  self.back()
+                  self.wait(lambda: self.by_id("my_assistant_settings"), "back-did-not-return-to-assistant")
+                  self.back()
+                  self.wait(lambda: self.by_id("service_mine"), "back-did-not-return-to-services")
+                  self.wait_home()
+
+              def verify_reopen(self):
+                  master = self.assistant_settings()
+                  need(not self.checked(master), "m123-reopen-master-not-persisted")
+                  touch = self.wait(lambda: self.by_id(TOUCH), "m123-reopen-touch-voice-missing")
+                  need(not self.enabled(touch) and self.checked(touch), "m123-reopen-touch-choice")
+                  need(not self.checked(self.setting(SHOW)), "m123-reopen-display-not-persisted")
+                  need(self.checked(self.setting(LOCK)), "m123-reopen-lock-not-persisted")
+                  self.leave_settings()
+
+              def cold(self):
+                  self.mobile("terminateApp", appId=PACKAGE, timeout=6000)
+                  state = self.mobile("queryAppState", appId=PACKAGE)
+                  need(type(state) is int and state == 1, "cold-process-stop-unconfirmed")
+                  self.mobile("activateApp", appId=PACKAGE)
+                  self.wait_home()
+                  self.leave_missing_preparation()
+                  self.services()
+                  self.verify_reopen()
+
+
+          class Replay:
+              def __init__(self, net, run, attempt):
+                  need(token(run, "[1-9][0-9]{0,19}") and attempt == "1", "run-identity")
+                  self.net = net
+                  # Recoverable from GitHub run metadata even if the upload response or runner is lost.
+                  self.custom = "mimikko-179-ordinary-" + run + "-a" + attempt
+                  self.build = self.custom
+                  self.stage = "initialization"
+                  self.upload_may_exist = self.session_attempted = False
+                  self.upload = self.session = None
+
+              def upload_app(self, apk):
+                  boundary = "mimikko-" + secrets.token_hex(16)
+                  prefix = ("--" + boundary + "\r\n"
+                            'Content-Disposition: form-data; name="custom_id"\r\n\r\n' + self.custom + "\r\n"
+                            "--" + boundary + "\r\n"
+                            'Content-Disposition: form-data; name="file"; filename="ordinary.apk"\r\n'
+                            "Content-Type: application/vnd.android.package-archive\r\n\r\n")
+                  body = prefix.encode("ascii") + apk + ("\r\n--" + boundary + "--\r\n").encode("ascii")
+                  self.upload_may_exist = True
+                  try:
+                      result = body_dict(self.net.send(API, "POST", "/app-automate/upload", body,
+                                                     "multipart/form-data; boundary=" + boundary))
+                  except ServiceStatus as exc:
+                      # Explicit client refusals do not create an upload; a 408 is still ambiguous.
+                      if 400 <= exc.status < 500 and exc.status != 408:
+                          self.upload_may_exist = False
+                      raise
+                  value = result.get("app_url")
+                  need(token(value, "bs://[a-fA-F0-9]{40}"), "upload-receipt-id")
+                  need(result.get("custom_id") == self.custom, "upload-receipt-scope")
+                  self.upload = value[5:]
+
+              def app_session(self):
+                  options = {
+                      "platformName": "Android", "appium:automationName": "UiAutomator2",
+                      "appium:app": "bs://" + self.upload, "appium:appPackage": PACKAGE,
+                      "appium:appActivity": SETUP, "appium:appWaitActivity": SETUP,
+                      "appium:intentAction": "android.intent.action.VIEW",
+                      "appium:intentCategory": "android.intent.category.DEFAULT",
+                      "appium:autoGrantPermissions": False, "appium:newCommandTimeout": 60,
+                      "bstack:options": {
+                          "deviceName": DEVICE, "osVersion": ANDROID, "appiumVersion": "2.19.0",
+                          "projectName": "Mimikko", "buildName": self.build, "sessionName": "Ordinary-M123-replay",
+                          "local": False, "debug": False, "video": False,
+                          "networkLogs": False, "appiumLogs": False, "deviceLogs": False,
+                      },
+                  }
+                  self.session_attempted = True
+                  result = body_dict(self.net.send(HUB, "POST", "/wd/hub/session",
+                                                   {"capabilities": {"alwaysMatch": options}}))
+                  top = result.get("sessionId")
+                  value = result.get("value")
+                  nested = value.get("sessionId") if isinstance(value, dict) else None
+                  need(not (top and nested) or top == nested, "inconsistent-session-receipt")
+                  session = nested or top
+                  need(token(session, "[a-fA-F0-9-]{32,64}"), "session-receipt-id")
+                  self.session = session
+                  return Device(self.net, session)
+
+              def assert_device(self):
+                  result = body_dict(self.net.send(API, "GET", "/app-automate/sessions/" + self.session + ".json",
+                                                   cleanup=True))
+                  info = body_dict(result.get("automation_session"))
+                  need(info.get("hashed_id") == self.session and info.get("build_name") == self.build
+                       and info.get("device") == DEVICE and str(info.get("os")).lower() == "android"
+                       and str(info.get("os_version")) in {"14", ANDROID}, "real-device-metadata-mismatch")
+                  print("CONFIRMED: Samsung Galaxy S24 / Android 14, no role or private assets tested")
+
+              def recover_upload_id(self):
+                  # Only recover a lost receipt; an unverified scope never authorizes deletion.
+                  result = self.net.send(API, "GET", "/app-automate/recent_apps/" + self.custom,
+                                         cleanup=True)
+                  need(type(result) is list and len(result) <= 1, "cleanup-app-scope-ambiguous")
+                  if not result:
+                      return None
+                  info = body_dict(result[0])
+                  app = info.get("app_id")
+                  need(info.get("custom_id") == self.custom and info.get("app_name") == "ordinary.apk"
+                       and token(app, "[a-fA-F0-9]{40}") and info.get("app_url") == "bs://" + app,
+                       "cleanup-app-scope-ambiguous")
+                  return app
+
+              def cleanup(self):
+                  ok = True
+                  if self.session:
+                      try:
+                          receipt = body_dict(self.net.send(HUB, "DELETE", "/wd/hub/session/" + self.session,
+                                                             cleanup=True))
+                          need(receipt in ({}, {"value": None}), "session-quit-unconfirmed")
+                          print("CONFIRMED: Appium quit")
+                      except WallLimit:
+                          raise
+                      except Exception as exc:
+                          ok = False
+                          print("UNCERTAIN: Appium quit:", category(exc))
+                  elif self.session_attempted:
+                      ok = False
+                      print("UNCERTAIN: session creation acknowledgement lost; rely on idle expiry, no retry")
+
+                  if self.upload_may_exist:
+                      try:
+                          app = self.upload or self.recover_upload_id()
+                          need(app is not None, "upload-acknowledgement-lost-no-exact-id")
+                          receipt = body_dict(self.net.send(API, "DELETE", "/app-automate/app/delete/" + app,
+                                                            cleanup=True))
+                          need(receipt.get("success") is True, "upload-deletion-unconfirmed")
+                          print("CONFIRMED: BrowserStack acknowledged deletion of this exact ordinary APK")
+                      except WallLimit:
+                          raise
+                      except Exception as exc:
+                          ok = False
+                          print("UNCERTAIN: APK deletion:", category(exc))
+
+                  if self.session:
+                      try:
+                          self.assert_device()
+                      except WallLimit:
+                          raise
+                      except Exception as exc:
+                          ok = False
+                          print("UNCERTAIN: device metadata:", category(exc))
+                  return ok
+
+              def run(self, apk):
+                  passed = False
+                  try:
+                      with wall_limit(RUN_BUDGET_S):
+                          self.stage = "one APK upload"
+                          self.upload_app(apk)
+                          self.stage = "one real-device Appium session"
+                          device = self.app_session()
+                          self.stage = "explicit ordinary Home from confirmed SetupActivity"
+                          device.open_home_after_setup()
+                          self.stage = "exported Launcher and onboarding with no Home role grant"
+                          device.first_run()
+                          print("PASS: real Launcher guided entry and explicit offline Home, no role grant")
+                          self.stage = "Services card and M123 interaction"
+                          device.services()
+                          device.exercise()
+                          self.stage = "nested Back and warm reopen"
+                          device.leave_settings()
+                          device.verify_reopen()
+                          print("PASS: warm reopen retained mute, display and position lock")
+                          self.stage = "stopped package and cold reopen"
+                          device.cold()
+                          print("PASS: stopped package and cold icon reopen retained M123 choices")
+                          passed = True
+                  except Exception as exc:
+                      print("FAIL:", self.stage, category(exc))
+                  finally:
+                      # The replay alarm is disarmed before entering a separate scoped cleanup tail.
+                      try:
+                          with wall_limit(CLEANUP_BUDGET_S):
+                              cleaned = self.cleanup()
+                      except WallLimit:
+                          cleaned = False
+                          print("UNCERTAIN: cleanup wall-time limit; deterministic run upload scope retained, no retry")
+                  return passed and cleaned
+
+
+          def category(exc):
+              return str(exc) if isinstance(exc, Stop) else type(exc).__name__
+
+
+          def interrupted(signum, frame):
+              raise Stop("interrupted-no-retry")
+
+
+          def main():
+              signal.signal(signal.SIGTERM, interrupted)
+              signal.signal(signal.SIGINT, interrupted)
+              try:
+                  need(os.environ.get("GITHUB_REF") == RUN_REF and os.environ.get("GITHUB_RUN_ATTEMPT") == "1",
+                       "wrong-qualification-ref")
+                  apk = apk_bytes(APK, os.environ.get("APK_DIGEST"))
+                  username = os.environ.pop("BROWSERSTACK_USERNAME", "")
+                  key = os.environ.pop("BROWSERSTACK_ACCESS_KEY", "")
+                  need(username and key, "designated-BrowserStack-injection-missing")
+                  authorization = "Basic " + base64.b64encode((username + ":" + key).encode()).decode("ascii")
+                  del username, key
+                  replay = Replay(Wire(authorization, time.monotonic() + RUN_BUDGET_S),
+                                  os.environ.get("GITHUB_RUN_ID"), os.environ.get("GITHUB_RUN_ATTEMPT"))
+                  return 0 if replay.run(apk) else 1
+              except Exception as exc:
+                  print("FAIL: before upload:", category(exc))
+                  return 1
+
+
+          if __name__ == "__main__":
+              sys.exit(main())

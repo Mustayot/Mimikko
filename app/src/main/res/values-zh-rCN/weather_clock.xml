@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="weather_clock_title">天气时钟</string>
-    <string name="weather_clock_date">MM月dd日   EEEE</string>
+    <string name="weather_clock_date">MM月dd日</string>
+    <string name="weather_clock_weekday">星期EEEEE</string>
     <string name="weather_clock_offline">暂无天气数据</string>
     <string name="weather_clock_setup">选择城市</string>
     <string name="weather_clock_back">返回</string>

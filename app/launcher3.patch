@@ -2051,20 +2051,26 @@ index 1ffe41b..027a9f5 100644
 +    }
 +
 diff --git a/src/com/android/launcher3/LauncherAppWidgetHost.java b/src/com/android/launcher3/LauncherAppWidgetHost.java
-index 5573c5c..35720e6 100644
+index 5573c5c..6736f5e 100644
 --- a/src/com/android/launcher3/LauncherAppWidgetHost.java
 +++ b/src/com/android/launcher3/LauncherAppWidgetHost.java
 @@ -16,0 +17 @@
 +// Modified for the independent Mimikko Home port.
-@@ -49,0 +51 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+@@ -33,0 +35,2 @@
++import org.mimikko.launcher.assistant.WeatherClockRefresh;
++
+@@ -49,0 +53,2 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 +    private boolean listening;
-@@ -66,4 +68 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
++    private final WeatherClockRefresh mWeatherClockRefresh;
+@@ -53,0 +59 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
++        mWeatherClockRefresh = new WeatherClockRefresh(context, this::getAppWidgetIds);
+@@ -66,4 +72 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 -        if (FeatureFlags.GO_DISABLE_WIDGETS) {
 -            return;
 -        }
 -
 +        if (listening) return;
-@@ -72,8 +71,5 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+@@ -72,8 +75,5 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 -        } catch (Exception e) {
 -            if (!Utilities.isBinderSizeError(e)) {
 -                throw new RuntimeException(e);
@@ -2078,19 +2084,22 @@ index 5573c5c..35720e6 100644
 +            // A large initial RemoteViews batch can fail after registration.
 +            listening = Utilities.isBinderSizeError(unavailable);
 +            android.util.Log.w("Widgets", "Listener unavailable; retry on next start");
-@@ -85,2 +81,6 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+@@ -80,0 +81 @@ public class LauncherAppWidgetHost extends AppWidgetHost
++        if (listening) mWeatherClockRefresh.start();
+@@ -85,2 +86,7 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 -        if (FeatureFlags.GO_DISABLE_WIDGETS) {
 -            return;
++        mWeatherClockRefresh.stop();
 +        if (!listening) return;
 +        listening = false;
 +        try {
 +            super.stopListening();
 +        } catch (RuntimeException unavailable) {
 +            android.util.Log.w("Widgets", "Listener already unavailable");
-@@ -88,2 +87,0 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+@@ -88,2 +93,0 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 -
 -        super.stopListening();
-@@ -154,6 +152,8 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+@@ -154,6 +158,8 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 -        LauncherAppWidgetProviderInfo info = LauncherAppWidgetProviderInfo.fromProviderInfo(
 -                mContext, appWidget);
 -        super.onProviderChanged(appWidgetId, info);
@@ -2105,7 +2114,7 @@ index 5573c5c..35720e6 100644
 +        } catch (RuntimeException unavailable) {
 +            onProvidersChanged();
 +        }
-@@ -164 +164,5 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
+@@ -164 +170,5 @@ public class LauncherAppWidgetHost extends AppWidgetHost {
 -        super.deleteAppWidgetId(appWidgetId);
 +        try {
 +            super.deleteAppWidgetId(appWidgetId);

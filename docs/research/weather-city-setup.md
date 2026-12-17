@@ -56,8 +56,34 @@ superseded rows, and saves only a selected public city name and its
 Romanized label. Back leaves the choice alone. Removing an instance
 retires its choice. No city is copied to or from Services. The remote
 layout adapts the original panel to two text columns; the forecast is
-explicitly unavailable, not a sample. Night art, temperature, condition
-art and other plugin variants are not restored.
+explicitly unavailable, not a sample. Temperature, condition art, the
+historical background image and other plugin variants are not restored.
+
+[L3 LauncherWeatherTimePlugin.avF] and the base presenter's time receiver
+change the panel and label palette at 08:00 and 20:00 **device-local** time,
+independently of city selection. The `qg`/`qh` 36 dp panels resolve to white
+and `mc` (#ff424451); labels use `dn` (#ff333333) and `md` (#ffffe72e).
+The maintained clock uses these colors on initial render and when the
+native Home widget host observes a boundary or relevant clock change.
+A phase-only update intersects the installed provider and current host
+IDs and leaves each city's revision and picker intent untouched. A repeated
+tick or unrelated action does not rebind the card. The receiver retires
+with the visible host; there is no background alarm or forecast request.
+External launchers get current colors when the provider renders, not this
+Home-only live appearance callback.
+
+The original date and weekday are separate labels: `MM月dd日`, then a
+16 dp gap and `星期日` through `星期六`. The base presenter emits a single
+weekday character (日/一/二/三/四/五/六). The
+[launcher bridge](../../reference/source/def/ProviousWeatherTimePluginPresenter.java)
+wraps it in `dateformat_date_week` (0x7f120122, decoded string `h5`:
+`星期%1$s`) before binding the label. The native `TextClock` uses
+`星期EEEEE` for zh-CN, with an English short-day adaptation, and keeps the
+source 24-hour clock. Host formatting controls cover all seven days;
+measure actual Android rendering, large text and layout before claiming
+parity. The independent city and picker flow above is unchanged.
+
+[L3 LauncherWeatherTimePlugin.avF]: ../../reference/source/def/LauncherWeatherTimePlugin.java
 
 [verified, isolated] `python3 -m unittest discover -s tests/ci -p test_weather_clock.py`
 checks the resource and manifest wiring and runs provider and picker

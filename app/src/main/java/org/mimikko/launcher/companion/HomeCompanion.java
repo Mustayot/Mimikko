@@ -44,6 +44,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private ClassicAttachment classic;
     private ClassicAttachment candidate;
     private ClassicAttachment startup;
+    private View geometryPreview;
+    private boolean geometryUnavailable;
     private final ClassicWardrobeStatus wardrobeStatus = new ClassicWardrobeStatus(SystemClock::elapsedRealtime);
     private ClassicReadiness.Request preparation;
     private Runnable preparationDeadline;
@@ -997,7 +999,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     boolean canPresentFixture() {
-        return classic == null && bound != null && figure != null && canPresentCharacter()
+        return !geometryPresent() && classic == null && bound != null && figure != null && canPresentCharacter()
                 && !com.android.launcher3.DesktopStore.hideBird(launcher);
     }
 
@@ -1041,7 +1043,47 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
     }
 
+    interface GeometryPreview {
+        boolean framePresented();
+    }
+
+    private boolean geometryPresent() {
+        return geometryPreview != null && ((GeometryPreview) geometryPreview).framePresented();
+    }
+
+    private void stopGeometryPreview() {
+        if (geometryPreview == null) return;
+        View previous = geometryPreview;
+        geometryPreview = null;
+        removeView(previous);
+    }
+
+    private void updateGeometryPreview() {
+        if (!BuildConfig.DEBUG || geometryUnavailable) return;
+        if (ClassicReadiness.hasOriginalSource() || !canPrepareClassic() || !canPresentCharacter()) {
+            stopGeometryPreview();
+            return;
+        }
+        if (geometryPreview != null) return;
+        try {
+            Class<? extends View> type = Class.forName(
+                    "org.mimikko.launcher.companion.LocalHomeGeometryPreview", false,
+                    HomeCompanion.class.getClassLoader()).asSubclass(View.class);
+            View view = type.getDeclaredConstructor(Context.class).newInstance(getContext());
+            if (!(view instanceof GeometryPreview) || view.getParent() != null) {
+                geometryUnavailable = true;
+                return;
+            }
+            geometryPreview = view;
+            addView(view, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            stopGeometryPreview();
+            geometryUnavailable = true;
+        }
+    }
+
     private void stop() {
+        stopGeometryPreview();
         suspendStartup();
         if (candidate != null) candidate.pause(true);
         if (classic != null) {
@@ -1122,6 +1164,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     @Override
     public boolean onPreDraw() {
+        updateGeometryPreview();
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
         // Only an already prepared original can begin a bounded first-window test here.
         // Preserve the existing fallback render path until that exact test is admitted.

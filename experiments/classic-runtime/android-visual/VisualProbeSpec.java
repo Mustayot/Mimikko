@@ -27,13 +27,34 @@ final class VisualProbeSpec {
     static VisualProbeSpec read(Path root) throws IOException {
         Path path = root.resolve("classic-visual-manifest.txt");
         if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw new IOException("No test manifest");
-        ByteArrayOutputStream data = new ByteArrayOutputStream();
         try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-            byte[] buffer = new byte[2048];
-            for (int n; (n = input.read(buffer)) != -1;) {
-                if (n > 32768 - data.size()) throw new IOException("Test manifest too large");
-                data.write(buffer, 0, n);
-            }
+            return read(input, (release, pins) -> ClassicVerifiedFiles.read(root, release, pins));
+        }
+    }
+
+    /** Signed built-in historical geometry in the explicit local Home debug profile only. */
+    static VisualProbeSpec fromAssets(ClassicVerifiedFiles.OpenGeometry source) throws IOException {
+        try (InputStream input = source.open("classic-visual-manifest.txt")) {
+            return read(input, (release, pins) -> {
+                if (!release.equals("historical-formula-geometry-v1")) {
+                    throw new IOException("Unexpected historical geometry release");
+                }
+                return ClassicVerifiedFiles.historicalGeometry(pins, source);
+            });
+        }
+    }
+
+    private interface FilesForRelease {
+        ClassicVerifiedFiles read(String release, Map<String, ClassicVerifiedFiles.Pin> pins)
+                throws IOException;
+    }
+
+    private static VisualProbeSpec read(InputStream input, FilesForRelease files) throws IOException {
+        ByteArrayOutputStream data = new ByteArrayOutputStream();
+        byte[] buffer = new byte[2048];
+        for (int n; (n = input.read(buffer)) != -1;) {
+            if (n > 32768 - data.size()) throw new IOException("Test manifest too large");
+            data.write(buffer, 0, n);
         }
         String[] lines = new String(data.toByteArray(), StandardCharsets.US_ASCII).split("\\r?\\n");
         if (lines.length < 7 || !"classic-visual-v1".equals(lines[0])) throw new IOException("Bad test manifest");
@@ -50,7 +71,7 @@ final class VisualProbeSpec {
         }
         ClassicGaze.View view = new ClassicGaze.View(gaze[0], gaze[1], gaze[2], gaze[3]);
         ClassicVisualPack geometry = ClassicVisualPack.prepare(
-                ClassicVerifiedFiles.read(root, release, pins), skin, color);
+                files.read(release, pins), skin, color);
         return new VisualProbeSpec(geometry, placement, view);
     }
 

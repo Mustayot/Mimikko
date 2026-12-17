@@ -278,9 +278,79 @@ def stage(root, dest):
         out.write_text(repair(name, text), encoding="utf-8")
 
 
+def stage_geometry(root, dest, digest):
+    """Stage an exact reviewed seven-file geometry input into the private debug build."""
+    if not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("Invalid historical geometry digest")
+    source = root.absolute() / "build/private-classic-runtime/local-inputs/geometry"
+    index = "classic-visual-manifest.txt"
+
+    def read(key, cap):
+        path = source / key
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError("Missing or redirected historical geometry file")
+        with path.open("rb") as stream:
+            content = stream.read(cap + 1)
+        if not 0 < len(content) <= cap:
+            raise ValueError("Invalid historical geometry size")
+        return content
+
+    manifest = read(index, 32768)
+    lines = manifest.decode("ascii").splitlines()
+    if (hashlib.sha256(manifest).hexdigest() != digest or len(lines) != 13
+            or lines[:2] != ["classic-visual-v1", "release=historical-formula-geometry-v1"]
+            or [line.partition("=")[0] for line in lines[2:6]]
+            != ["skin", "color", "placement", "view"]):
+        raise ValueError("Unexpected historical geometry manifest")
+    skin, color = (line.partition("=")[2] for line in lines[2:4])
+    if not all(re.fullmatch(r"[A-Za-z0-9_-]{1,96}", value) for value in (skin, color)):
+        raise ValueError("Invalid historical geometry identity")
+    stem = f"skins/{skin}"
+    required = {f"{stem}/{skin}.moc", f"{stem}/{skin}.physics.json",
+                f"{stem}/{skin}.hitarea.json", f"{stem}/{color}/{color}.model.json"}
+    atlas = re.compile(re.escape(f"{stem}/{color}/textures/") + r"[A-Za-z0-9_-]{1,96}\.png")
+    inputs = {}
+    for row in lines[6:]:
+        key, size, sha = row.split(" ")
+        if (key in inputs or (key not in required and not atlas.fullmatch(key))
+                or not re.fullmatch(r"[a-f0-9]{64}", sha)):
+            raise ValueError("Unexpected historical geometry file")
+        size = int(size)
+        if not 0 < size <= 2 * 1024 * 1024:
+            raise ValueError("Invalid historical geometry bound")
+        content = read(key, size)
+        if len(content) != size or hashlib.sha256(content).hexdigest() != sha:
+            raise ValueError("Historical geometry file changed")
+        inputs[key] = content
+    if not required.issubset(inputs):
+        raise ValueError("Incomplete historical geometry")
+
+    stage = dest / "historical-geometry"
+    stage.mkdir(parents=True, exist_ok=False)
+    for key, content in {index: manifest, **inputs}.items():
+        out = stage / key
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with out.open("xb") as stream:
+            stream.write(content)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("dest", type=Path)
+    parser.add_argument("--local-geometry-sha256")
+    parser.add_argument("--geometry-assets", type=Path)
     args = parser.parse_args()
+    if (args.local_geometry_sha256 is None) != (args.geometry_assets is None):
+        parser.error("Historical geometry digest and output must be supplied together")
     stage(args.root, args.dest)
+    if args.local_geometry_sha256 is not None:
+        stage_geometry(args.root, args.geometry_assets, args.local_geometry_sha256)
+        helpers = ("ClassicAndroidVisualProbe", "VisualProbeSpec", "VisualSurfaceLease")
+        java = args.dest / "org/mimikko/launcher/companion"
+        java.mkdir(parents=True, exist_ok=True)
+        for helper in helpers:
+            filename = helper + ".java"
+            ref = args.root / "experiments/classic-runtime/android-visual" / filename
+            with (java / filename).open("xb") as out:
+                out.write(ref.read_bytes())

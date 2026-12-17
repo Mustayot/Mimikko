@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="my_assistant_reminder_heading">Assistant voice reminders</string>
+    <string name="my_assistant_behavior_heading">Other Assistant settings</string>
+    <string name="my_assistant_voice_master_title">Voice master switch</string>
+    <string name="my_assistant_voice_master_summary">Turn all voice reminders below on or off</string>
     <string name="my_assistant_dressup_voice_title">Outfit-change voice</string>
+    <string name="my_assistant_dressup_voice_summary">Turn the Assistant’s outfit-change voice on or off</string>
+    <string name="my_assistant_shake_voice_title">Shake voice</string>
+    <string name="my_assistant_shake_voice_summary">Turn the Assistant’s shake voice on or off</string>
+    <string name="my_assistant_touch_voice_title">Assistant touch voice</string>
+    <string name="my_assistant_touch_voice_summary">Turn the Assistant’s touch voice on or off</string>
+    <string name="my_assistant_battery_voice_title">Battery voice</string>
+    <string name="my_assistant_battery_voice_summary">Turn the Assistant’s battery voice on or off</string>
+    <string name="my_assistant_show_character_title">Show the character</string>
+    <string name="my_assistant_show_character_summary">Show or hide the Assistant on Home</string>
+    <string name="my_assistant_character_touch_title">Touch interaction</string>
+    <string name="my_assistant_character_touch_summary">Allow the Assistant to react to touch</string>
+    <string name="my_assistant_position_lock_title">Lock position</string>
+    <string name="my_assistant_position_lock_summary">Keep the Assistant’s position fixed on the page</string>
+    <string name="my_assistant_position_reset_title">Reset Assistant position</string>
+    <string name="my_assistant_position_reset_summary">Restore the Assistant’s default position</string>
+    <string name="my_assistant_position_reset_done">Assistant position reset</string>
+    <string name="my_assistant_position_reset_ack">OK</string>
 </resources>

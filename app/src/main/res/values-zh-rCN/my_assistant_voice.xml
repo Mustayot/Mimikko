@@ -1,4 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="my_assistant_reminder_heading">助手语音提醒</string>
+    <string name="my_assistant_behavior_heading">助手其他设置</string>
+    <string name="my_assistant_voice_master_title">语音总开关</string>
+    <string name="my_assistant_voice_master_summary">开启或关闭作用于以下所有语音开关选项</string>
     <string name="my_assistant_dressup_voice_title">换装语音</string>
+    <string name="my_assistant_dressup_voice_summary">开启或者关闭助手换装语音</string>
+    <string name="my_assistant_shake_voice_title">摇晃感应</string>
+    <string name="my_assistant_shake_voice_summary">开启或者关闭助手摇晃感应语音</string>
+    <string name="my_assistant_touch_voice_title">助手触碰语音</string>
+    <string name="my_assistant_touch_voice_summary">开启或者关闭助手触碰语音</string>
+    <string name="my_assistant_battery_voice_title">电量提醒</string>
+    <string name="my_assistant_battery_voice_summary">开启或者关闭助手电量提醒语音</string>
+    <string name="my_assistant_show_character_title">是否展示角色</string>
+    <string name="my_assistant_show_character_summary">开启或者关闭助手在桌面的显示</string>
+    <string name="my_assistant_character_touch_title">触碰开关</string>
+    <string name="my_assistant_character_touch_summary">开启或者关闭助手触碰时的反应开关</string>
+    <string name="my_assistant_position_lock_title">位置锁定</string>
+    <string name="my_assistant_position_lock_summary">是否锁定助手在页面内的位置</string>
+    <string name="my_assistant_position_reset_title">重置助手位置</string>
+    <string name="my_assistant_position_reset_summary">使助手的位置恢复系统默认</string>
+    <string name="my_assistant_position_reset_done">重置助手位置完毕</string>
+    <string name="my_assistant_position_reset_ack">知道了</string>
 </resources>

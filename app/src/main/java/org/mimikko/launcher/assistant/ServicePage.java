@@ -109,32 +109,11 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         LayoutInflater inflater = LayoutInflater.from(parent.getContext());
         if (type == Card.USER.type) {
             FrameLayout panel = (FrameLayout) inflater.inflate(R.layout.service_user, parent, false);
-            panel.findViewById(R.id.service_login).setOnClickListener(v -> openProfile());
             applyAvatar(panel);
             if (originalArt) applyPanelArt(panel);
             new ServiceHeading(panel.findViewById(R.id.service_heading),
                     () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
-            panel.findViewById(R.id.service_settings).setOnClickListener(v -> DesktopTools.open(launcher));
-            panel.findViewById(R.id.service_sign).setOnClickListener(v -> {
-                if (!launcher.openServiceCheckIn()) unavailable(launcher.getText(R.string.service_grid_sign));
-            });
-            panel.findViewById(R.id.service_mine).setOnClickListener(v -> myAssistant.open());
-            TextView store = panel.findViewById(R.id.service_store);
-            store.setOnClickListener(v -> unavailable(store.getText()));
-            Holder user = new Holder(panel);
-            TextView skin = panel.findViewById(R.id.service_skin);
-            skin.setOnClickListener(v -> {
-                int position = user.getAdapterPosition();
-                if (position == RecyclerView.NO_POSITION || cardAt(position) != Card.USER
-                        || !editorOwnerReady() || editor != null || !controls.hasWindowFocus()
-                        || launcher.isWorkspaceLocked() || !v.isAttachedToWindow() || !v.isShown()) return;
-                // UserCardPresenter.aX: a leading 500 ms window per bound action.
-                long now = SystemClock.elapsedRealtime();
-                if (now - user.lastSkinTap < 500) return;
-                user.lastSkinTap = now;
-                if (!DesktopTools.openSettingsTheme(launcher)) unavailable(skin.getText());
-            });
-            return user;
+            return new Holder(panel);
         }
         TextView tile = (TextView) inflater.inflate(R.layout.service_quick, parent, false);
         if (type == CUSTOM) {
@@ -158,9 +137,45 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         return new Holder(tile);
     }
 
-    private void openProfile() {
-        if (!editorOwnerReady() || !controls.hasWindowFocus()) return;
-        LocalMineActivity.open(launcher);
+    private void bindUserActions(Holder holder) {
+        View panel = holder.itemView;
+        Object binding = new Object();
+        holder.userBinding = binding;
+        bindUserAction(holder, binding, panel.findViewById(R.id.service_login),
+                () -> LocalMineActivity.open(launcher));
+        bindUserAction(holder, binding, panel.findViewById(R.id.desktop_profile),
+                () -> LocalMineActivity.open(launcher));
+        bindUserAction(holder, binding, panel.findViewById(R.id.service_settings),
+                () -> DesktopTools.open(launcher));
+        bindUserAction(holder, binding, panel.findViewById(R.id.service_sign), () -> {
+            if (!launcher.openServiceCheckIn()) unavailable(launcher.getText(R.string.service_grid_sign));
+        });
+        bindUserAction(holder, binding, panel.findViewById(R.id.service_mine), myAssistant::open);
+        TextView store = panel.findViewById(R.id.service_store);
+        bindUserAction(holder, binding, store, () -> unavailable(store.getText()));
+        TextView skin = panel.findViewById(R.id.service_skin);
+        bindUserAction(holder, binding, skin, () -> {
+            if (!DesktopTools.openSettingsTheme(launcher)) unavailable(skin.getText());
+        });
+    }
+
+    private void bindUserAction(Holder holder, Object binding, View button, Runnable open) {
+        button.setOnClickListener(new View.OnClickListener() {
+            private long nextTap;
+
+            @Override public void onClick(View view) {
+                int position = holder.getAdapterPosition();
+                if (holder.userBinding != binding || position == RecyclerView.NO_POSITION
+                        || cardAt(position) != Card.USER || !editorOwnerReady() || editor != null
+                        || !controls.hasWindowFocus() || launcher.isWorkspaceLocked()
+                        || !view.isAttachedToWindow() || !view.isShown()) return;
+                // L3 UserCardPresenter.aX: leading 500 ms window, independently per bound control.
+                long now = SystemClock.elapsedRealtime();
+                if (now < nextTap) return;
+                nextTap = now + 500;
+                open.run();
+            }
+        });
     }
 
     /** d3: a 73dp avatar straddles the top edge of the user panel. */
@@ -173,7 +188,6 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         avatar.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         avatar.setContentDescription(launcher.getText(R.string.local_mine_open));
         avatar.setFocusable(true);
-        avatar.setOnClickListener(v -> openProfile());
         int size = dp(panel, 73);
         FrameLayout.LayoutParams frame = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START);
         frame.topMargin = dp(panel, 79);
@@ -206,7 +220,11 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
 
     @Override public void onBindViewHolder(Holder holder, int position) {
         Card card = cardAt(position);
-        if (card == null || card == Card.USER) return;
+        if (card == null) return;
+        if (card == Card.USER) {
+            bindUserActions(holder);
+            return;
+        }
         TextView tile = (TextView) holder.itemView;
         String title = launcher.getString(label(card));
         if (originalArt) {
@@ -230,6 +248,11 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             tile.setText(launcher.getString(R.string.service_grid_blocked, title));
             tile.setOnClickListener(v -> unavailable(title));
         }
+    }
+
+    @Override public void onViewRecycled(Holder holder) {
+        holder.userBinding = null;
+        super.onViewRecycled(holder);
     }
 
     private void unavailable(CharSequence title) {
@@ -336,7 +359,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
-        private long lastSkinTap = -500;
+        private Object userBinding;
 
         Holder(View itemView) {
             super(itemView);

@@ -15,6 +15,7 @@ final class PreparationEntryProbe {
     final Callbacks callbacks = new Callbacks();
     final Profile profile = new Profile();
     final Source source = new Source();
+    final GuideClickGate.Pager navigationTiming = new GuideClickGate.Pager();
     Preparation attempt;
     int label, renders;
     boolean renderedRecheck;
@@ -89,7 +90,12 @@ $METHOD
         PreparationEntryProbe guide = new PreparationEntryProbe();
         guide.pager.children = 1;
         guide.label = 123;
+        GuideClickGate.Pager.Binding old = guide.navigationTiming.show(GuidePresenter.Page.CONFIRM);
+        check(old.accept(false, 0), "first guide click did not open the window");
         guide.prepare();
+        check(!old.accept(true, 1), "preparation did not revoke the outgoing guide callback");
+        GuideClickGate.Pager.Binding fresh = guide.navigationTiming.show(GuidePresenter.Page.CONFIRM);
+        check(fresh.accept(false, 1), "preparation did not retire the old timing window");
         check(guide.label == 123 && guide.renders == 0, "replaced existing guide too early");
         guide.callbacks.pending.run();
         check(guide.renders == 1 && guide.attempt.state() == Preparation.State.PREPARING,
@@ -155,8 +161,9 @@ class PreparationEntryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PreparationEntryProbe.java"
             probe.write_text(HARNESS.replace("$METHOD", first_run[start:end]), encoding="utf-8")
-            subprocess.run(["javac", "-d", temp, str(JAVA / "Preparation.java"), str(probe)],
-                           check=True)
+            sources = ("Preparation.java", "GuideClickGate.java", "GuidePresenter.java")
+            subprocess.run(["javac", "-d", temp, *(str(JAVA / name) for name in sources),
+                            str(probe)], check=True)
             subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationEntryProbe"],
                            check=True)
 

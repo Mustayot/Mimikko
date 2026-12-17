@@ -28,10 +28,28 @@ not persist readback images.
 
 This route never sets ClassicReadiness, changes first-run completion, selects a
 role, writes preferences or posts proof. An admitted original catalog with
-independent playback evidence remains required for product readiness. Next,
-on an authorized isolated Android target, check the opt-in app's expected
-first Home window and historical label; leave Home, open a modal, hide the
-character, return and rotate; prove the exact old window cannot publish after
-teardown. A same-checkout ordinary APK is the negative packaging/runtime
-control. The previously passed standalone MuMu model/atlas diagnostic is not
-evidence that this Home hook has run or meets #7/#11/#18.
+independent playback evidence remains required for product readiness.
+
+## Scoped build and emulator evidence
+
+The reviewed preview source at `099442f5` was built against main at `98bce240`
+with strict Gradle dependency verification. The ordinary build is a packaging
+control only: its build output had no preview implementation and its APK had
+no historical geometry assets. The separate private Home test build used
+ordinary Home resources and added only the seven reviewed geometry files and
+their manifest. It used a disposable install identity with no default-Home
+intent filter. It was debug-signed and did not reuse an existing app's storage.
+
+On the isolated MuMu Android 15 emulator, the app icon opened first run.
+Choosing to enter Home without the assistant reached the actual companion
+desktop. The initial fixture was replaced by the visible historical model
+and its preview label. Opening the app drawer removed both; returning to
+Home restored both. Closing the test app returned to the existing fallback
+launcher. Reopening and choosing the same first-run exit restored the
+visible model and label. The default Home did not change.
+
+These observations establish historical geometry on the actual Home underlay
+for that emulator and test build. No process-cold restart, explicit hide
+preference, rotation, physical device, original motion, lips, voice, or
+paired official 2.7.6 comparison was verified. They do not satisfy
+`#7`, `#11` or `#18`, or validate the packaged ordinary app at runtime.

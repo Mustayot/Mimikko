@@ -29,11 +29,15 @@ class WeatherClockTest(unittest.TestCase):
         for item in layout.iter():
             self.assertIn(item.tag, ("LinearLayout", "TextClock", "TextView"))
         clocks = layout.findall(".//TextClock")
-        self.assertEqual(2, len(clocks))
+        self.assertEqual(3, len(clocks))
         for item in clocks:
             self.assertEqual(item.get(A + "format12Hour"), item.get(A + "format24Hour"))
         self.assertEqual("HH:mm", clocks[0].get(A + "format24Hour"))
         self.assertEqual("@string/weather_clock_date", clocks[1].get(A + "format24Hour"))
+        self.assertEqual("@string/weather_clock_weekday", clocks[2].get(A + "format24Hour"))
+        self.assertEqual("16dp", clocks[1].get(A + "layout_marginEnd"))
+        self.assertIn("mWeatherClockRefresh.start();", (ROOT / "app/launcher3.patch").read_text())
+        self.assertIn("mWeatherClockRefresh.stop();", (ROOT / "app/launcher3.patch").read_text())
         toolbar = ET.parse(MAIN / "res/layout/weather_clock_toolbar.xml").getroot()
         back = toolbar.find("ImageButton[@" + A + "id='@+id/weather_clock_back']")
         self.assertEqual("@string/weather_clock_back", back.get(A + "contentDescription"))
@@ -43,9 +47,13 @@ class WeatherClockTest(unittest.TestCase):
             strings = ET.parse(MAIN / "res" / locale / "weather_clock.xml")
             self.assertTrue(strings.find("string[@name='weather_clock_back']").text)
             date = strings.find("string[@name='weather_clock_date']").text
-            self.assertIn("EEEE", date)
+            day = strings.find("string[@name='weather_clock_weekday']").text
             if locale.endswith("rCN"):
-                self.assertIn("MM月dd日", date)
+                self.assertEqual("MM月dd日", date)
+                self.assertEqual("EEEEE", day)
+            else:
+                self.assertEqual("MMM dd", date)
+                self.assertEqual("EEE", day)
             self.assertIsNotNone(strings.find("string[@name='weather_clock_offline']"))
 
     def test_widget_ownership(self):
@@ -53,7 +61,7 @@ class WeatherClockTest(unittest.TestCase):
         browser = (JAVA / "WeatherCityBrowser.java").read_text()
         start = browser.index("    static String label(")
         probe = probe.replace("$LABEL", browser[start:browser.index("\n    }", start) + 6])
-        for name in ("WeatherClock", "WeatherClockPicker"):
+        for name in ("WeatherClock", "WeatherClockPicker", "WeatherClockRefresh"):
             source = (JAVA / (name + ".java")).read_text()
             body = source[source.index("public final class "):]
             probe += "\n" + body.replace("public final class ", "final class ", 1)

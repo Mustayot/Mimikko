@@ -1,6 +1,9 @@
 package org.mimikko.launcher.assistant;
 
 import java.util.*;
+import java.time.Instant;
+import java.util.function.LongSupplier;
+import java.util.function.Supplier;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
@@ -30,6 +33,73 @@ final class WeatherClockProbe {
         owner.view.pick.accept(owner.view.index.find("beijing"));
         Executors.run();
         check(owner.result == null && before.equals(Context.stored.map));
+    }
+
+    static void appearanceControls(Context context, AppWidgetManager manager) {
+        TimeZone previous = TimeZone.getDefault();
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+            check(WeatherClock.nightAt(Instant.parse("2026-12-17T07:59:59Z").toEpochMilli(), TimeZone.getDefault()));
+            check(!WeatherClock.nightAt(Instant.parse("2026-12-17T08:00:00Z").toEpochMilli(), TimeZone.getDefault()));
+            check(!WeatherClock.nightAt(Instant.parse("2026-12-17T19:59:59Z").toEpochMilli(), TimeZone.getDefault()));
+            check(WeatherClock.nightAt(Instant.parse("2026-12-17T20:00:00Z").toEpochMilli(), TimeZone.getDefault()));
+
+            long[] now = {Instant.parse("2026-12-17T07:59:59Z").toEpochMilli()};
+            WeatherClockRefresh visible = new WeatherClockRefresh(context, () -> new int[]{12, 991}, () -> now[0]);
+            var before = new HashMap<>(Context.stored.map);
+            var originalTap = AppWidgetManager.views.get(12).tap;
+            visible.start();
+            BroadcastReceiver owner = context.receiver;
+            check(owner != null && context.flags == Context.RECEIVER_NOT_EXPORTED);
+            check(context.filter.actions.equals(Set.of(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED,
+                    Intent.ACTION_TIMEZONE_CHANGED)));
+            check(manager.appearanceWrites == 1 && Arrays.equals(manager.lastAffected, new int[]{12}));
+            check(AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel_night);
+            check(AppWidgetManager.views.get(12).colors.equals(Map.of(
+                    R.id.weather_clock_time, 0xffffe72e, R.id.weather_clock_calendar, 0xffffe72e,
+                    R.id.weather_clock_weekday, 0xffffe72e, R.id.weather_clock_city, 0xffffe72e,
+                    R.id.weather_clock_status, 0xffffe72e)));
+            visible.start(); // repeated host start must not replace the receiver or repaint.
+            check(context.receiver == owner && manager.appearanceWrites == 1);
+
+            now[0] = Instant.parse("2026-12-17T08:00:00Z").toEpochMilli();
+            owner.onReceive(context, new Intent("unrelated"));
+            check(manager.appearanceWrites == 1);
+            owner.onReceive(context, new Intent(Intent.ACTION_TIME_TICK));
+            check(manager.appearanceWrites == 2 && AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel);
+            now[0] = Instant.parse("2026-12-17T19:59:59Z").toEpochMilli();
+            owner.onReceive(context, new Intent(Intent.ACTION_TIME_TICK));
+            check(manager.appearanceWrites == 2);
+            now[0] = Instant.parse("2026-12-17T20:00:00Z").toEpochMilli();
+            owner.onReceive(context, new Intent(Intent.ACTION_TIME_TICK));
+            check(manager.appearanceWrites == 3 && AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel_night);
+
+            // Same instant, different device time zone: 15:00 local, and the saved city is unrelated.
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"));
+            owner.onReceive(context, new Intent(Intent.ACTION_TIMEZONE_CHANGED));
+            check(manager.appearanceWrites == 4 && AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel);
+            now[0] = Instant.parse("2026-12-17T12:59:00Z").toEpochMilli();
+            owner.onReceive(context, new Intent(Intent.ACTION_TIME_CHANGED));
+            check(manager.appearanceWrites == 5 && AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel_night);
+            check(before.equals(Context.stored.map) && AppWidgetManager.views.get(12).tap == originalTap);
+            check(Arrays.equals(manager.lastAffected, new int[]{12}) && AppWidgetManager.views.get(49).tap.id == 49);
+
+            visible.stop();
+            visible.stop();
+            check(context.receiver == null);
+            Build.VERSION.SDK_INT = 27;
+            visible.start();
+            check(context.flags == 0 && context.receiver != owner && manager.appearanceWrites == 6);
+            now[0] = Instant.parse("2026-12-17T13:00:00Z").toEpochMilli();
+            owner.onReceive(context, new Intent(Intent.ACTION_TIME_TICK));
+            check(manager.appearanceWrites == 6);
+            context.receiver.onReceive(context, new Intent(Intent.ACTION_TIME_TICK));
+            check(manager.appearanceWrites == 7 && AppWidgetManager.views.get(12).panel == R.drawable.weather_clock_panel);
+            visible.stop();
+        } finally {
+            TimeZone.setDefault(previous);
+            Build.VERSION.SDK_INT = 35;
+        }
     }
 
     public static void main(String[] args) {
@@ -64,6 +134,7 @@ final class WeatherClockProbe {
             check(true);
         }
         provider.onUpdate(context, manager, new int[] {12, 49, 22});
+        appearanceControls(context, manager);
         var views = AppWidgetManager.views;
         check(views.size() == 2 && !views.containsKey(22));
         check(views.get(12).city.equals("Choose city"));
@@ -162,6 +233,24 @@ class Context {
         if (!file.equals("weather_clock.v1") || mode != 0) throw new AssertionError();
         return stored;
     }
+    static final int RECEIVER_NOT_EXPORTED = 4;
+    BroadcastReceiver receiver;
+    IntentFilter filter;
+    int flags;
+    Intent registerReceiver(BroadcastReceiver callback, IntentFilter wanted) {
+        return registerReceiver(callback, wanted, 0);
+    }
+    Intent registerReceiver(BroadcastReceiver callback, IntentFilter wanted, int protection) {
+        if (receiver != null) throw new AssertionError("duplicate registration");
+        receiver = callback;
+        filter = wanted;
+        flags = protection;
+        return null;
+    }
+    void unregisterReceiver(BroadcastReceiver callback) {
+        if (receiver != callback) throw new AssertionError("foreign registration");
+        receiver = null;
+    }
     Context getApplicationContext() { return this; }
     String getPackageName() { return "candidate"; }
     Context getResources() { return this; }
@@ -184,10 +273,23 @@ class AppWidgetManager {
     static final String EXTRA_APPWIDGET_ID = "id";
     static final AppWidgetManager instance = new AppWidgetManager();
     static final Map<Integer, RemoteViews> views = new HashMap<>();
-    int[] ids;
+    int[] ids, lastAffected;
+    int appearanceWrites;
     static AppWidgetManager getInstance(Context c) { return instance; }
     int[] getAppWidgetIds(ComponentName type) { return ids; }
     void updateAppWidget(int id, RemoteViews view) { views.put(id, view); }
+    void partiallyUpdateAppWidget(int[] affected, RemoteViews delta) {
+        if (delta.tap != null || delta.city != null || affected.length != 1 || affected[0] != 12) {
+            throw new AssertionError("appearance must affect only the same hosted widget");
+        }
+        lastAffected = affected;
+        appearanceWrites++;
+        for (int target : affected) {
+            RemoteViews view = views.get(target);
+            view.colors.putAll(delta.colors);
+            view.panel = delta.panel;
+        }
+    }
 }
 class AppWidgetProvider {
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {}
@@ -201,7 +303,13 @@ class ComponentName {
 }
 class Intent {
     Map<String, Object> extras = new HashMap<>();
+    static final String ACTION_TIME_TICK = "android.intent.action.TIME_TICK";
+    static final String ACTION_TIME_CHANGED = "android.intent.action.TIME_SET";
+    static final String ACTION_TIMEZONE_CHANGED = "android.intent.action.TIMEZONE_CHANGED";
+    String action;
     Intent() {}
+    Intent(String action) { this.action = action; }
+    String getAction() { return action; }
     Intent(Context c, Class<?> type) {
         if (type != WeatherClockPicker.class) throw new AssertionError();
     }
@@ -209,6 +317,17 @@ class Intent {
     int getIntExtra(String k, int other) { return (int) extras.getOrDefault(k, other); }
     String getStringExtra(String k) { return (String) extras.get(k); }
 }
+class IntentFilter {
+    final Set<String> actions = new HashSet<>();
+    IntentFilter(String first) { addAction(first); }
+    void addAction(String action) { actions.add(action); }
+}
+abstract class BroadcastReceiver {
+    public abstract void onReceive(Context context, Intent intent);
+}
+class Build { static class VERSION { static int SDK_INT = 35; } }
+class Log { static void w(String tag, String message) {} }
+
 class PendingIntent {
     static final int FLAG_IMMUTABLE = 1, FLAG_CANCEL_CURRENT = 2;
     Intent intent;
@@ -224,6 +343,13 @@ class PendingIntent {
 class RemoteViews {
     String city;
     PendingIntent tap;
+    final Map<Integer, Integer> colors = new HashMap<>();
+    int panel;
+    void setTextColor(int views, int color) { colors.put(views, color); }
+    void setInt(int view, String method, int res) {
+        if (view != R.id.weather_clock_panel || !"setBackgroundResource".equals(method)) throw new AssertionError();
+        panel = res;
+    }
     RemoteViews(String app, int layout) {
         if (layout != R.layout.weather_clock) throw new AssertionError();
     }
@@ -238,7 +364,9 @@ class RemoteViews {
 }
 class R {
     static class layout { static final int weather_clock = 1, weather_clock_toolbar = 6; }
-    static class id { static final int weather_clock_panel = 2, weather_clock_city = 3, weather_clock_back = 7; }
+    static class id { static final int weather_clock_panel = 2, weather_clock_city = 3, weather_clock_back = 7,
+            weather_clock_time = 8, weather_clock_calendar = 9, weather_clock_weekday = 10, weather_clock_status = 11; }
+    static class drawable { static final int weather_clock_panel = 12, weather_clock_panel_night = 13; }
     static class string { static final int weather_select_city = 4, weather_clock_setup = 5; }
 }
 class Bundle {}

@@ -44,8 +44,8 @@ On the isolated MuMu Android 15 emulator, the app icon opened first run.
 Choosing to enter Home without the assistant reached the actual companion
 desktop. The initial fixture was replaced by the visible historical model
 and its preview label. Opening the app drawer removed both; returning to
-Home restored both. Closing the test app returned to the existing fallback
-launcher. Reopening and choosing the same first-run exit restored the
+Home restored both. Closing the test app's emulator tab returned
+to the existing fallback launcher. Reopening and choosing the same first-run exit restored the
 visible model and label. The default Home did not change.
 
 These observations establish historical geometry on the actual Home underlay

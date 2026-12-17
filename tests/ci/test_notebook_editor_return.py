@@ -13,7 +13,8 @@ class NotebookEditorReturnTest(unittest.TestCase):
     def test_both_journeys_use_the_guarded_exit(self):
         for kind in ("Note", "Todo"):
             editor = (PLANNER / f"{kind}Editor.java").read_text(encoding="utf-8")
-            self.assertIn(f"new NotebookEditorDialog(activity, scroll, R.string.plan_{kind.lower()}, "
+            body = "layout" if kind == "Note" else "scroll"
+            self.assertIn(f"new NotebookEditorDialog(activity, {body}, R.string.plan_{kind.lower()}, "
                           "item, this::save)", editor)
             self.assertIn("dialog.showEditor(closed);", editor)
             self.assertIn("return !dialog.isShowing() || save();", editor)

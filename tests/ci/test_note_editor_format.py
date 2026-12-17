@@ -1,0 +1,52 @@
+"""M252 dock hierarchy and native format controls against isolated view doubles."""
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from xml.etree import ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+MAIN = ROOT / "app/src/main"
+A = "{http://schemas.android.com/apk/res/android}"
+
+
+class NoteEditorFormatTest(unittest.TestCase):
+    def test_selector_placement_and_original_labels(self):
+        native = ET.parse(MAIN / "res/layout/note_editor_layout.xml").getroot()
+        self.assertEqual([v.tag for v in native], ["ScrollView", "LinearLayout", "LinearLayout", "LinearLayout"])
+        self.assertEqual(native[0].get(A + "layout_weight"), "1")
+        self.assertEqual(native[0][0].get(A + "id"), "@+id/note_document_body")
+        self.assertEqual(len(native[0][0]), 0, "formatting must remain outside the document scroller")
+        self.assertEqual([v.get(A + "id") for v in native[1:3]],
+                         ["@+id/note_color_panel", "@+id/note_size_panel"])
+        self.assertTrue(all(v.get(A + "visibility") == "gone" for v in native[1:3]))
+        self.assertEqual([v.get(A + "id") for v in native[3]],
+                         ["@+id/note_show_colors", "@+id/note_alignment", "@+id/note_show_sizes"])
+        zh = ET.parse(MAIN / "res/values-zh-rCN/note_format_controls.xml")
+        for key, label in (("color_heading", "字体颜色"), ("size_heading", "字体大小"),
+                           ("small", "小号"), ("medium", "中号"), ("large", "大号")):
+            self.assertEqual(zh.findtext(f"string[@name='note_format_{key}']"), label)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_actual_editor_selection_input_and_save(self):
+        source = (MAIN / "java/org/mimikko/launcher/planner/NoteEditor.java").read_text(encoding="utf-8")
+        probe = (ROOT / "tests/analysis/NoteEditorFormatProbe.java.in").read_text(encoding="utf-8")
+        probe += source[source.index("final class NoteEditor"):]
+        ids = {}
+        for category, label in re.findall(r"(?<!\.)\bR\.(\w+)\.(\w+)", source):
+            ids.setdefault(category, set()).add(label)
+        identifier = 0
+        probe += "\nclass R {\n"
+        for group, labels in sorted(ids.items()):
+            probe += f"    static class {group} {{\n"
+            for label in sorted(labels):
+                identifier += 1
+                probe += f"        static final int {label} = {identifier};\n"
+            probe += "    }\n"
+        probe += "}\n"
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "NoteEditorFormatProbe.java"
+            path.write_text(probe, encoding="utf-8")
+            subprocess.run(["java", str(path)], check=True, timeout=30)

@@ -171,7 +171,7 @@ final class DesktopBottomPage extends Dialog {
         float offset = dp(DesktopBottomPageState.TRANSLATE_DP);
         for (int i = 0; i < tiles.size(); i++) {
             Tile tile = tiles.get(i);
-            tile.animate().cancel();
+            int motion = tile.cancelMotion();
             float targetAlpha = entering ? 1f : 0f;
             if (entering) {
                 tile.setTranslationY(offset);
@@ -187,14 +187,14 @@ final class DesktopBottomPage extends Dialog {
             tile.animate().alpha(targetAlpha).translationY(entering ? 0f : offset)
                     .setDuration(entering ? DesktopBottomPageState.ENTER_MS : DesktopBottomPageState.EXIT_MS)
                     .setStartDelay(delay)
-                    .withStartAction(entering ? () -> tile.label.setVisibility(View.VISIBLE) : null)
+                    .withStartAction(entering ? () -> tile.reveal(motion) : null)
                     .start();
         }
     }
 
     private static void stop(List<Tile> tiles) {
         for (Tile tile : tiles) {
-            tile.animate().cancel();
+            tile.cancelMotion();
             tile.label.setPressed(false);
         }
     }
@@ -243,6 +243,7 @@ final class DesktopBottomPage extends Dialog {
     // not as a second hit target. Press alpha belongs to the label, travel to its parent.
     private final class Tile extends FrameLayout {
         final TextView label;
+        private int motion;
 
         Tile(Context context, Action action) {
             super(context);
@@ -256,7 +257,19 @@ final class DesktopBottomPage extends Dialog {
             addView(label);
         }
 
+        int cancelMotion() {
+            int next = ++motion;
+            // Cancel can synchronously dispatch start for a delayed animation.
+            animate().cancel();
+            return next;
+        }
+
+        void reveal(int owner) {
+            if (motion == owner) label.setVisibility(View.VISIBLE);
+        }
+
         void showImmediately() {
+            cancelMotion();
             setAlpha(1f);
             setTranslationY(0);
             label.setEnabled(true);

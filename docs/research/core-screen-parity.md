@@ -206,7 +206,9 @@ instead of making full columns clickable. Blank cell space stays inside the
 panel, not on the close scrim. The label owns the native press and cancel
 state with 0.5/1 alpha, while its cell owns the existing slide and fade.
 Before staggered entrance the label is inactive; reduced motion immediately
-shows it. Exit clears pressed state and disables the label. No change to
+shows it. Exit clears pressed state and disables the label. Retiring motion
+invalidates the old reveal before canceling, including a delayed start
+dispatched inside cancel. No change to
 trigger, action destinations, ordinary/profile artwork, or live underlay.
 The 48 dp minimum target, keyboard focus outline and fixed dark-panel white
 text are maintained-platform choices, not donor skin parity.

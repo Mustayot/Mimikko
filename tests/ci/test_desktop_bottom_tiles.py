@@ -90,8 +90,14 @@ class PanelProbe {
         Animator setStartDelay(long value) { delay = value; return this; }
         Animator withStartAction(Runnable start) { action = start; return this; }
         void start() { }
-        void cancel() { action = null; }
-        void begin() { if (action != null) action.run(); }
+        void cancel() {
+            begin(); // Android 9 may dispatch a delayed ValueAnimator's start from cancel().
+        }
+        void begin() {
+            Runnable start = action;
+            action = null;
+            if (start != null) start.run();
+        }
         void settle() { owner.alpha = targetAlpha; owner.y = targetY; }
     }
 
@@ -137,10 +143,25 @@ $STOP
         require(clicks.size() == tiles.size(), "closing tile dispatched twice");
 
         animate(tiles, true);
+        Runnable staleReveal = tiles.get(0).animator.action;
         stop(tiles);
         for (Tile tile : tiles) {
-            tile.animator.begin();
-            require(tile.label.visibility == View.INVISIBLE, "detached entry callback ran");
+            require(tile.label.visibility == View.INVISIBLE, "detach cancellation revealed a tile");
+        }
+
+        animate(tiles, true);
+        staleReveal.run();
+        require(tiles.get(0).label.visibility == View.INVISIBLE, "old motion revealed a re-entering tile");
+        tiles.get(0).animator.begin();
+        animate(tiles, false);
+        for (int index = 0; index < tiles.size(); index++) {
+            Tile tile = tiles.get(index);
+            require(tile.label.visibility == (index == 0 ? View.VISIBLE : View.INVISIBLE),
+                    "early exit revealed an unreached tile or hid an already shown tile");
+        }
+
+        animate(tiles, true);
+        for (Tile tile : tiles) {
             tile.showImmediately();
             require(tile.alpha == 1 && tile.y == 0 && tile.label.enabled
                     && tile.label.visibility == View.VISIBLE, "reduced-motion tile not ready");

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="note_format_color_heading">字体颜色</string>
+    <string name="note_format_size_heading">字体大小</string>
+    <string name="note_format_small">小号</string>
+    <string name="note_format_medium">中号</string>
+    <string name="note_format_large">大号</string>
+</resources>

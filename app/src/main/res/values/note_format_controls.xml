@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="note_format_color_heading">Font color</string>
+    <string name="note_format_size_heading">Font size</string>
+
+    <style name="NoteFormatHeading">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:padding">5dp</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textColor">#ff333333</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="NoteFormatAction" parent="@android:style/Widget.Material.Button.Borderless">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:paddingHorizontal">4dp</item>
+        <item name="android:paddingVertical">5dp</item>
+        <item name="android:textAllCaps">false</item>
+    </style>
+    <string name="note_format_small">Small</string>
+    <string name="note_format_medium">Medium</string>
+    <string name="note_format_large">Large</string>
+</resources>

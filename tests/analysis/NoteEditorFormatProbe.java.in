@@ -1,0 +1,218 @@
+import java.util.*;
+
+class NoteEditorFormatProbe {
+    static void require(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        Activity activity = new Activity();
+        Planner planner = new Planner();
+        NoteEditor editor = new NoteEditor(activity, planner, null, null);
+        NotebookEditorDialog dialog = NotebookEditorDialog.last;
+        View root = dialog.view;
+        View colors = root.findViewById(R.id.note_color_panel);
+        View sizes = root.findViewById(R.id.note_size_panel);
+        Button colorAction = root.findViewById(R.id.note_show_colors);
+        Button sizeAction = root.findViewById(R.id.note_show_sizes);
+        Button align = root.findViewById(R.id.note_alignment);
+        LinearLayout sizeRow = root.findViewById(R.id.note_size_choices);
+        LinearLayout colorRow = root.findViewById(R.id.note_color_choices);
+        NoteField field = NoteField.last;
+        require(colors.visibility == View.GONE && sizes.visibility == View.GONE, "panels start closed");
+        require(sizeRow.children.size() == 3 && colorRow.children.size() == NoteDocument.paletteSize(),
+                "selectors are incomplete");
+        int[] sp = {18, 24, 32};
+        for (int i = 0; i < sp.length; i++) {
+            require(((Button) sizeRow.children.get(i)).sp == sp[i], "incorrect font-size sample");
+        }
+        editor.show(() -> {});
+        require(field.focusRequested && dialog.window.mode == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+                "document focus or keyboard resize lost");
+        colorAction.tap();
+        require(colors.visibility == View.VISIBLE && sizes.visibility == View.GONE && colorAction.selected,
+                "color panel did not open alone");
+        colorRow.children.get(1).tap();
+        require(field.color == 1 && colorRow.children.get(1).selected && !colorRow.children.get(0).selected,
+                "color choice not reflected on field and controls");
+        sizeAction.tap();
+        require(colors.visibility == View.GONE && sizes.visibility == View.VISIBLE && sizeAction.selected
+                && !colorAction.selected, "color panel not retired before size opens");
+        sizeRow.children.get(2).tap();
+        require(field.size == 6 && sizeRow.children.get(2).selected, "size choice not reflected");
+        field.moveCaret(0, 4); // select another format, not a text edit
+        require(sizeRow.children.get(0).selected && sizes.visibility == View.VISIBLE,
+                "caret move lost the panel or failed to update its selection");
+        sizeAction.tap();
+        require(sizes.visibility == View.GONE, "same action did not close its panel");
+
+        align.tap();
+        align.tap();
+        align.tap();
+        require(field.align == 0 && align.text == R.string.note_left, "alignment cycle changed");
+        colorAction.tap();
+        field.type();
+        require(colors.visibility == View.GONE && sizes.visibility == View.GONE && !colorAction.selected,
+                "typing left a stale chooser open");
+        require(planner.saves == 0, "changing toolbar state wrote the document");
+        require(editor.onPause() && planner.saves == 1, "existing pause-save no longer owns the edit");
+
+        Canvas canvas = new Canvas();
+        ((Button) colorRow.children.get(0)).setSelected(true);
+        ((Button) colorRow.children.get(0)).onDraw(canvas);
+        require(canvas.circles.size() == 2 && Math.abs(canvas.circles.get(0) - 7.2f) < .001f
+                && Math.abs(canvas.circles.get(1) - 9.6f) < .001f, "donor swatch radii changed");
+    }
+}
+
+final class Activity {
+    Activity getResources() { return this; }
+    Activity getDisplayMetrics() { return this; }
+    float density = 1f;
+    String getString(int id, Object... args) { return ""; }
+}
+class View {
+    static final int VISIBLE = 0, GONE = 8;
+    final Map<Integer, View> ids = new HashMap<>();
+    int visibility = VISIBLE;
+    boolean selected;
+    java.util.function.Consumer<View> listener;
+    View() {}
+    View(Activity activity) {}
+    @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) ids.get(id); }
+    void setVisibility(int v) { visibility = v; }
+    int getVisibility() { return visibility; }
+    boolean isSelected() { return selected; }
+    void setSelected(boolean v) { selected = v; }
+    void setOnClickListener(java.util.function.Consumer<View> listener) { this.listener = listener; }
+    void tap() { listener.accept(this); }
+    void setContentDescription(String value) {}
+    void setFocusable(boolean value) {}
+    int getWidth() { return 48; }
+    int getHeight() { return 48; }
+    void invalidate() {}
+}
+class LinearLayout extends View {
+    List<View> children = new ArrayList<>();
+    void addView(View child) { children.add(child); }
+    void addView(View child, int w, int h) {
+        if (w != 48 || h != 48) throw new AssertionError("swatch target");
+        addView(child);
+    }
+}
+class ScrollView extends View {}
+class TextView extends View {
+    int text;
+    TextView(Activity activity) {}
+    void setText(int text) { this.text = text; }
+}
+class Button extends TextView {
+    float sp;
+    Button(Activity context, Object attrs, int style) { super(context); }
+    void setTextSize(float size) { sp = size; }
+    protected void onDraw(Canvas canvas) {}
+}
+class LayoutInflater {
+    final Activity context;
+    LayoutInflater(Activity activity) { context = activity; }
+    static LayoutInflater from(Activity activity) { return new LayoutInflater(activity); }
+    View inflate(int layout, View parent, boolean attach) {
+        if (layout != R.layout.note_format_size_choice || attach) throw new AssertionError("wrong size layout");
+        return new Button(context, null, 0);
+    }
+    View inflate(int layout, View parent) {
+        if (layout != R.layout.note_editor_layout) throw new AssertionError("wrong editor layout");
+        View view = new View();
+        view.ids.put(R.id.note_document_scroll, new ScrollView());
+        view.ids.put(R.id.note_document_body, new LinearLayout());
+        for (int id : new int[]{R.id.note_size_panel,R.id.note_color_panel}) {
+            View panel = new View();
+            panel.visibility = View.GONE;
+            view.ids.put(id, panel);
+        }
+        for (int id : new int[]{R.id.note_show_colors,R.id.note_show_sizes,R.id.note_alignment}) {
+            view.ids.put(id, new Button(context, null, 0));
+        }
+        view.ids.put(R.id.note_color_choices, new LinearLayout());
+        view.ids.put(R.id.note_size_choices, new LinearLayout());
+        return view;
+    }
+}
+class NoteField extends View {
+    static NoteField last;
+    int color, align, size = 4;
+    Runnable selectionChanged;
+    boolean focusRequested;
+    TextWatcher watcher;
+    NoteDocument draft;
+    NoteField(Activity host, NoteDocument saved) { last = this; draft = saved; }
+    void requestFocus() { focusRequested = true; }
+    void addTextChangedListener(TextWatcher listener) { watcher = listener; }
+    void setError(String message) { throw new AssertionError(message); }
+    int alignment() { return align; }
+    int selectedColor() { return color; }
+    int selectedSize() { return size; }
+    void align() { align = (align + 1) % 3; selectionChanged.run(); }
+    void color(int index) { color = index; selectionChanged.run(); }
+    void size(int code) { size = code; selectionChanged.run(); }
+    void moveCaret(int newColor, int newSize) { color = newColor; size = newSize; selectionChanged.run(); }
+    void type() { draft = NoteDocument.plain("Text"); watcher.afterTextChanged(null); }
+    NoteDocument document() { return draft; }
+}
+interface Editable {}
+interface TextWatcher {
+    void beforeTextChanged(CharSequence text, int start, int count, int after);
+    void onTextChanged(CharSequence text, int start, int before, int count);
+    void afterTextChanged(Editable text);
+}
+class NoteDocument {
+    String text;
+    static NoteDocument plain(String text) { NoteDocument doc = new NoteDocument(); doc.text = text; return doc; }
+    boolean same(NoteDocument doc) { return text.equals(doc.text); }
+    String title() { return text; }
+    static int paletteSize() { return 5; }
+    static int swatch(int i) { return i + 0xff110000; }
+}
+class NotebookEditorDialog {
+    static NotebookEditorDialog last;
+    final View view;
+    final Window window = new Window();
+    boolean open;
+    NotebookEditorDialog(Activity host, View content, int title, Reminder item, java.util.function.BooleanSupplier save) {
+        last = this; view = content;
+    }
+    Window getWindow() { return window; }
+    void showEditor(Runnable closed) { open = true; }
+    boolean isShowing() { return open; }
+    void dismiss() { open = false; }
+}
+class Window { int mode; void setSoftInputMode(int value) { mode = value; } }
+class WindowManager { static class LayoutParams { static int SOFT_INPUT_ADJUST_RESIZE = 16; } }
+class FolderIndex { static class Folder {} }
+class Reminder {}
+class Planner {
+    static class StaleEdit extends RuntimeException {}
+    int saves;
+    NoteDocument readNote(Reminder item) { throw new AssertionError("new draft"); }
+    Reminder saveNote(Reminder old, NoteDocument draft, FolderIndex.Folder folder) { saves++; return new Reminder(); }
+}
+class NotebookPaper {
+    static Activity preferences(Activity context) { return context; }
+    static void paint(Activity context, View view) {}
+}
+class Canvas {
+    List<Float> circles = new ArrayList<>();
+    void drawCircle(float x, float y, float radius, Paint paint) {
+        if (x != 24 || y != 24) throw new AssertionError("swatch not centered");
+        circles.add(radius);
+    }
+}
+class Paint {
+    static final int ANTI_ALIAS_FLAG = 1;
+    enum Style { FILL, STROKE }
+    Paint(int flags) {}
+    void setStyle(Style style) {}
+    void setStrokeWidth(float width) {}
+    void setColor(int color) {}
+}
+class android { static class R { static class attr { static final int borderlessButtonStyle = 0; } } }

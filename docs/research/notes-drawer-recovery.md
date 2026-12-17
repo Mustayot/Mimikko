@@ -103,3 +103,36 @@ Check Cancel, Back, keyboard search, stale selections, repeated taps,
 rotation, restart and TalkBack. Compare the exact skin, insets, button
 placement, motion and visible options against official 2.7.6. Android
 and paired L1 comparison NOT_RUN.
+## Note formatting dock (M252)
+
+**PROVISIONAL #14/#33.** [L3 f0](../../archived/decoded/res/layout/f0.xml)
+puts the weighted, scrolling document before the formatting controls. The
+[chooser layouts](../../archived/decoded/res/layout/ih.xml) and
+[size layout](../../archived/decoded/res/layout/ii.xml) put one control panel
+above the permanent action row. [ControllerLayout.apI/apJ/apK](../../reference/source/com/mimikko/mimikkoui/note/widgets/ControllerLayout.java)
+makes color and size exclusive and closes an open selector when reselected.
+[NoteEditFragment.gR/aoA](../../reference/source/com/mimikko/mimikkoui/note/ui/edit/NoteEditFragment.java)
+closes the selector on input. The color palette still comes from the
+recovered local document model, with the [circle geometry](../../reference/source/com/mimikko/mimikkoui/note/widgets/CircleColorView.java)
+and selected outer ring from L3. The size choices use L3's 18/24/32 sp
+samples, selected/unselected colors and Chinese labels.
+
+Both P5 and Planner already reach [the same native editor](../../app/src/main/java/org/mimikko/launcher/planner/NoteEditor.java).
+Its document scrolls inside the existing protected dialog; the new fixed
+footer stays separate, resizes with the keyboard and keeps the two choice
+panels alive for the current draft. Selection reflection changes only the
+indicators and labels, not the document; typing closes the current selector.
+Color, size and alignment still apply through the existing field and save
+through the existing owner. The 48 dp targets, native text actions, always
+reachable dock and existing protected dialog are adaptations. The original
+icons, focus-triggered entrance and animated transitions are not implemented.
+
+Run `python -m unittest discover -s tests/ci -p 'test_note*editor*.py'` with a
+JDK. The host checks bind the native editor against synthetic view and
+storage doubles, including explicit choice, caret movement, input, the
+alignment cycle and existing save/return. Controller reachability, IME
+resize, accessibility and actual scroll/rendering need an Android run;
+no installed or paired official 2.7.6 observation is claimed. Device
+retest: from Home and Planner open a long memo, scroll to its end, select
+a word and change color/size. Type, reopen the chooser, and verify the
+existing save and cold reopen of the formatted memo.

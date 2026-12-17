@@ -1,10 +1,14 @@
 package org.mimikko.launcher.planner;
 
 import android.app.Activity;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -18,17 +22,24 @@ import java.util.Locale;
 /** Native path for ordinary writable notes. The historical bridge and HTML are not loaded. */
 final class NoteEditor {
     private static final int[] ALIGN = {R.string.note_left, R.string.note_center, R.string.note_right};
-    private static final int[] SIZE = {R.string.note_small, R.string.note_medium, R.string.note_large};
+    private static final int[] SIZE = {
+            R.string.note_format_small, R.string.note_format_medium, R.string.note_format_large};
+    private static final int[] SAMPLE_SP = {18, 24, 32};
     private final Activity activity;
     private final Planner planner;
     private final NoteField field;
     private final NotebookEditorDialog dialog;
-    private final LinearLayout choices;
+    private final View colorPanel;
+    private final View sizePanel;
+    private final Button colorAction;
+    private final Button sizeAction;
+    private final Button alignment;
+    private final List<Swatch> swatches = new ArrayList<>();
+    private final List<Button> sizes = new ArrayList<>();
     private NoteDocument saved;
     private final FolderIndex.Folder folder;
     private Reminder item;
-    private int panel;
-    private final List<Runnable> indicators = new ArrayList<>();
+    private enum Panel { NONE, COLORS, SIZES }
 
     NoteEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder) {
         this.folder = folder;
@@ -37,83 +48,113 @@ final class NoteEditor {
         this.item = item;
         saved = item == null ? NoteDocument.plain("") : planner.readNote(item);
         field = new NoteField(activity, saved);
-        ScrollView scroll = new ScrollView(activity);
-        LinearLayout body = new LinearLayout(activity);
-        body.setOrientation(LinearLayout.VERTICAL);
+        View layout = LayoutInflater.from(activity).inflate(R.layout.note_editor_layout, null);
+        ScrollView scroll = layout.findViewById(R.id.note_document_scroll);
+        LinearLayout body = layout.findViewById(R.id.note_document_body);
         NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);
-        scroll.addView(body);
-        LinearLayout toolbar = strip(body);
-        choices = strip(body);
-        choices.setVisibility(View.GONE);
-        button(toolbar, R.string.note_color, () -> showPanel(1));
-        Button alignment = button(toolbar, ALIGN[field.alignment()], () -> format(field::align));
-        field.selectionChanged = () -> {
-            alignment.setText(ALIGN[field.alignment()]);
-            for (Runnable update : indicators) update.run();
-        };
-        button(toolbar, R.string.note_size, () -> showPanel(2));
         body.addView(field);
         TextView hint = new TextView(activity);
         hint.setText(R.string.note_help);
         body.addView(hint);
-        dialog = new NotebookEditorDialog(activity, scroll, R.string.plan_note, item, this::save);
+
+        colorPanel = layout.findViewById(R.id.note_color_panel);
+        sizePanel = layout.findViewById(R.id.note_size_panel);
+        colorAction = layout.findViewById(R.id.note_show_colors);
+        sizeAction = layout.findViewById(R.id.note_show_sizes);
+        alignment = layout.findViewById(R.id.note_alignment);
+        colorAction.setOnClickListener(v -> toggle(Panel.COLORS));
+        sizeAction.setOnClickListener(v -> toggle(Panel.SIZES));
+        alignment.setOnClickListener(v -> format(field::align));
+        fillColors(layout.findViewById(R.id.note_color_choices));
+        fillSizes(layout.findViewById(R.id.note_size_choices));
+        field.selectionChanged = this::updateSelection;
+        updateSelection();
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable text) { showPanel(Panel.NONE); }
+        });
+        dialog = new NotebookEditorDialog(activity, layout, R.string.plan_note, item, this::save);
     }
 
-    private LinearLayout strip(LinearLayout parent) {
-        HorizontalScrollView scroll = new HorizontalScrollView(activity);
-        LinearLayout row = new LinearLayout(activity);
-        scroll.addView(row);
-        parent.addView(scroll);
-        return row;
+    private void fillColors(LinearLayout row) {
+        for (int i = 0; i < NoteDocument.paletteSize(); i++) {
+            int index = i;
+            int color = NoteDocument.swatch(i);
+            Swatch swatch = new Swatch(color);
+            swatch.setContentDescription(activity.getString(R.string.note_swatch,
+                    String.format(Locale.ROOT, "#%06X", color & 0xffffff)));
+            swatch.setOnClickListener(v -> format(() -> field.color(index)));
+            row.addView(swatch, dp(48), dp(48));
+            swatches.add(swatch);
+        }
     }
 
-    private Button button(LinearLayout parent, int title, Runnable action) {
-        Button button = new Button(activity);
-        button.setAllCaps(false);
-        button.setText(title);
-        button.setOnClickListener(v -> action.run());
-        parent.addView(button);
-        return button;
+    private void fillSizes(LinearLayout row) {
+        for (int i = 0; i < SIZE.length; i++) {
+            int size = 4 + i;
+            Button choice = (Button) LayoutInflater.from(activity)
+                    .inflate(R.layout.note_format_size_choice, row, false);
+            choice.setText(SIZE[i]);
+            choice.setTextSize(SAMPLE_SP[i]);
+            choice.setOnClickListener(v -> format(() -> field.size(size)));
+            row.addView(choice);
+            sizes.add(choice);
+        }
     }
 
-    private void showPanel(int which) {
-        indicators.clear();
-        choices.removeAllViews();
-        panel = which == panel ? 0 : which;
-        choices.setVisibility(panel == 0 ? View.GONE : View.VISIBLE);
-        if (panel == 1) {
-            int unit = Math.round(12 * activity.getResources().getDisplayMetrics().density);
-            for (int i = 0; i < NoteDocument.paletteSize(); i++) {
-                int index = i;
-                int color = NoteDocument.swatch(i);
-                GradientDrawable dot = new GradientDrawable();
-                dot.setShape(GradientDrawable.OVAL);
-                dot.setColor(color);
-                View swatch = new View(activity);
-                swatch.setBackground(new android.graphics.drawable.InsetDrawable(dot, unit));
-                swatch.setContentDescription(activity.getString(R.string.note_swatch,
-                        String.format(Locale.ROOT, "#%06X", color & 0xffffff)));
-                swatch.setFocusable(true);
-                swatch.setOnClickListener(v -> format(() -> field.color(index)));
-                choices.addView(swatch, unit * 4, unit * 4);
-                indicators.add(() -> {
-                    boolean selected = index == field.selectedColor();
-                    swatch.setSelected(selected);
-                    dot.setStroke(selected ? Math.max(1, unit / 5) : 0, 0xff202020);
-                });
-            }
-        } else if (panel == 2) {
-            for (int i = 0; i < SIZE.length; i++) {
-                int size = 4 + i;
-                Button label = button(choices, SIZE[i], () -> format(() -> field.size(size)));
-                indicators.add(() -> {
-                    boolean selected = size == field.selectedSize();
-                    label.setSelected(selected);
-                    label.setAlpha(selected ? 1f : 0.65f);
-                });
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private void toggle(Panel requested) {
+        View requestedPanel = requested == Panel.COLORS ? colorPanel : sizePanel;
+        showPanel(requestedPanel.getVisibility() == View.VISIBLE ? Panel.NONE : requested);
+    }
+
+    private void showPanel(Panel requested) {
+        boolean colors = requested == Panel.COLORS;
+        boolean textSize = requested == Panel.SIZES;
+        colorPanel.setVisibility(colors ? View.VISIBLE : View.GONE);
+        sizePanel.setVisibility(textSize ? View.VISIBLE : View.GONE);
+        colorAction.setSelected(colors);
+        sizeAction.setSelected(textSize);
+    }
+
+    private void updateSelection() {
+        alignment.setText(ALIGN[field.alignment()]);
+        for (int i = 0; i < swatches.size(); i++) swatches.get(i).setSelected(i == field.selectedColor());
+        for (int i = 0; i < sizes.size(); i++) sizes.get(i).setSelected(i + 4 == field.selectedSize());
+    }
+
+    /** L3 CircleColorView: 0.6 and 0.8 of kg; a larger native target surrounds the dot. */
+    private final class Swatch extends Button {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        Swatch(int color) {
+            super(activity, null, android.R.attr.borderlessButtonStyle);
+            paint.setColor(color);
+            setFocusable(true);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float x = getWidth() / 2f;
+            float y = getHeight() / 2f;
+            int radius = dp(12);
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(x, y, radius * .6f, paint);
+            if (isSelected()) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1));
+                canvas.drawCircle(x, y, radius * .8f, paint);
             }
         }
-        field.selectionChanged.run();
+
+        @Override public void setSelected(boolean selected) {
+            super.setSelected(selected);
+            invalidate();
+        }
     }
 
     private void format(Runnable change) {
@@ -127,6 +168,9 @@ final class NoteEditor {
 
     void show(Runnable closed) {
         dialog.showEditor(closed);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
         field.requestFocus();
     }
 

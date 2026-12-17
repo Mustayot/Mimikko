@@ -13,6 +13,57 @@ CONTROLLER = "app/src/main/java/com/android/launcher3/WorkspacePageRemoval.java"
 PROBE = "tests/analysis/WorkspacePageRemovalUiProbe.java.in"
 PACKAGE = "com/android/launcher3/"
 DOUBLES = {
+    "android/animation/Animator.java": r'''package android.animation;
+public class Animator {}
+''',
+    "android/animation/AnimatorListenerAdapter.java": r'''package android.animation;
+public class AnimatorListenerAdapter {
+    public void onAnimationEnd(Animator a) {}
+    public void onAnimationCancel(Animator a) {}
+}
+''',
+    "android/animation/ValueAnimator.java": r'''package android.animation;
+public final class ValueAnimator extends Animator {
+    public interface AnimatorUpdateListener { void onAnimationUpdate(ValueAnimator a); }
+    public static ValueAnimator last;
+    public static boolean failStart;
+    public long duration;
+    private Float value;
+    private AnimatorUpdateListener update, savedUpdate;
+    private AnimatorListenerAdapter listener, savedListener;
+    public static ValueAnimator ofFloat(float... values) {
+        ValueAnimator a=new ValueAnimator();
+        a.value=values[0];
+        return a;
+    }
+    public ValueAnimator setDuration(long ms) { duration=ms; return this; }
+    public Object getAnimatedValue() { return value; }
+    public void addUpdateListener(AnimatorUpdateListener l) { update=l; savedUpdate=l; }
+    public void addListener(AnimatorListenerAdapter l) { listener=l; savedListener=l; }
+    public void removeAllUpdateListeners() { update=null; }
+    public void removeAllListeners() { listener=null; }
+    public void start() {
+        if (failStart) throw new IllegalStateException("animation unavailable");
+        last=this;
+    }
+    public void cancel() {
+        AnimatorListenerAdapter old=listener;
+        if (old != null) { old.onAnimationCancel(this); old.onAnimationEnd(this); }
+    }
+    public void frame(float fraction) {
+        value=fraction;
+        if (update != null) update.onAnimationUpdate(this);
+    }
+    public void end() { if (listener != null) listener.onAnimationEnd(this); }
+    public void late() {
+        if (savedUpdate != null) { value=.9f; savedUpdate.onAnimationUpdate(this); }
+        if (savedListener != null) savedListener.onAnimationEnd(this);
+    }
+}
+''',
+    "android/os/Looper.java": r'''package android.os;
+public final class Looper { public static Looper getMainLooper() { return new Looper(); } }
+''',
     "android/app/AlertDialog.java": r'''package android.app;
 import android.content.DialogInterface;
 public final class AlertDialog implements DialogInterface {
@@ -59,9 +110,13 @@ public interface ContentResolver { ContentProviderClient acquireContentProviderC
     "android/os/Handler.java": r'''package android.os;
 public final class Handler {
     public static Runnable queue;
+    public static Runnable delayed;
     public Handler(Object looper) {}
     public boolean post(Runnable r) { queue=r; return true; }
+    public boolean postDelayed(Runnable r,long timeout) { delayed=r; return true; }
+    public void removeCallbacks(Runnable r) { if (r==delayed) delayed=null; }
     public static void drain() { Runnable r=queue; queue=null; r.run(); }
+    public static void expire() { Runnable r=delayed; delayed=null; r.run(); }
 }
 ''',
     "android/util/Log.java": r'''package android.util;
@@ -73,6 +128,25 @@ public class View {
     public View() {}
     public View(Object tag) { this.tag=tag; }
     public Object getTag() { return tag; }
+    public interface OnAttachStateChangeListener {
+        void onViewAttachedToWindow(View v);
+        void onViewDetachedFromWindow(View v);
+    }
+    private OnAttachStateChangeListener listener;
+    private float alpha=1f;
+    private boolean attached=true;
+    public void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { listener=l; }
+    public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) {
+        if (listener==l) listener=null;
+    }
+    public void detach() {
+        attached=false;
+        if (listener!=null) listener.onViewDetachedFromWindow(this);
+    }
+    public boolean isAttachedToWindow() { return attached; }
+    public boolean isShown() { return attached; }
+    public float getAlpha() { return alpha; }
+    public void setAlpha(float value) { alpha=value; }
 }
 ''',
     "android/view/ViewGroup.java": r'''package android.view;
@@ -120,6 +194,8 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     final LauncherModel model=new LauncherModel(this);
     WorkspacePageRemovalStore.Outcome storeResult;
     long screen=2;
+    boolean focused=true;
+    public boolean hasWindowFocus() { return focused; }
     public long removableOverviewPage() { return screen > 1 && !WorkspacePageRemoval.pending() ? screen : -1; }
     public Workspace getWorkspace() { return workspace; }
     public LauncherModel getModel() { return model; }
@@ -144,9 +220,10 @@ import java.util.Objects;
 final class LauncherModel {
     interface Callbacks {}
     final Launcher home;
-    LauncherModel(Launcher home) { this.home=home; }
+    Callbacks callback;
+    LauncherModel(Launcher home) { this.home=home; this.callback=home; }
     static Object getWorkerLooper() { return null; }
-    Callbacks getCallback() { return home; }
+    Callbacks getCallback() { return callback; }
     void forceReload() { home.events.add("reload"); }
 }
 final class LauncherAppWidgetHost {
@@ -165,13 +242,27 @@ class ItemInfo {
 final class FolderInfo extends ItemInfo { final ArrayList<ShortcutInfo> contents = new ArrayList<>(); }
 final class ShortcutInfo extends ItemInfo {}
 final class LauncherAppWidgetInfo extends ItemInfo { int appWidgetId; }
-final class CellLayout extends View { final ViewGroup rows; CellLayout(ViewGroup rows) {this.rows=rows;}
-    ViewGroup getShortcutsAndWidgets() { return rows; } }
+final class CellLayout extends View {
+    final ViewGroup rows;
+    private float backgroundAlpha=1f;
+    CellLayout(ViewGroup rows) { this.rows=rows; }
+    public ViewGroup getShortcutsAndWidgets() { return rows; }
+    public float getBackgroundAlpha() { return backgroundAlpha; }
+    public void setBackgroundAlpha(float alpha) { backgroundAlpha=alpha; }
+}
 final class Workspace {
     final Launcher home;
     final ViewGroup rows=new ViewGroup();
-    final CellLayout page=new CellLayout(rows);
+    CellLayout page=new CellLayout(rows);
+    boolean overview=true;
     Workspace(Launcher home) { this.home=home; }
+    boolean isInOverviewMode() { return overview; }
+    boolean isSwitchingState() { return false; }
+    boolean isPageInTransition() { return false; }
+    boolean isReordering(boolean test) { return false; }
+    boolean isTouchActive() { return false; }
+    int getNextPage() { return 0; }
+    long getScreenIdForPageIndex(int at) { return home.screen; }
     CellLayout getScreenWithId(long id) { return id==2 ? page : null; }
     void add(long id) { ItemInfo item=new ItemInfo(); item.id=id; rows.addView(new View(item)); }
     void applyCommittedPageRemoval(long removed,long reveal) { home.events.add("reveal"); }

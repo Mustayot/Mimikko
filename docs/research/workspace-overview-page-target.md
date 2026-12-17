@@ -28,9 +28,12 @@ The existing eligibility and confirmation path is not modified: chosen Home
 and reserved pages cannot be removed; an occupied ordinary page invokes its
 existing explicit confirmation, and a blank ordinary page follows the checked
 existing transaction. The explicit Remove action, database and provider work
-are unchanged. Preserve the exact native idle/confirmation/return behavior in
-paired acceptance rather than attributing the original animation to this
-source recovery.
+are unchanged. Both routes now give the same [post-commit 150 ms retirement
+fade](core-screen-parity.md#p3remove-explicit-overview-removal) only when the
+departing page still owns the Overview. The fade does not make a second
+delete request. Rebinding or passing focus to another surface settles the
+committed scene without animating a replacement. Native idle/confirmation/
+return behavior still needs paired acceptance.
 
 [Verified, host] Using the pinned Launcher3 Java methods and view doubles, the
 previous finger-target path rejects a side/low hold that raises the page

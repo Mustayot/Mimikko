@@ -55,7 +55,7 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 | P1.bind #10/#11 | First-create flag path puts 1000 at list index zero; launcher binds it via `ServantUIService` | ID 0 retained even when empty, fixture underlay; compare actual page order and icon overlap |
 | P2.bind #10/#13 | Custom −1001 via `ServicePageService`, not the loader’s positive 1001 | Custom −301 with controls; compare crossing, settling, visibility and restoration on each side |
 | P3.home #12 | Bind selects index for `sp_key_home_id`, read fallback 1000; top bar may set a nonnegative page | [PROVISIONAL default Home selection](#p3home-default-workspace-page); select an ordinary Home, recreate, return, then cold-start separately |
-| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | [Provisional candidate Overview removal](#p3remove-explicit-overview-removal); protected Home, ordinary empty action, occupied confirmation and atomic page ownership. Original drop gesture and 1000 branch remain open |
+| P3.remove #12 | Top-bar removal rejects selected Home; empty page can proceed, occupied page prompts; deletion has a 1000-specific callback | [Provisional candidate Overview removal](#p3remove-explicit-overview-removal); protected Home, ordinary empty action, occupied confirmation and atomic page ownership. Translated-page drop and post-commit fade are provisional; 1000 branch remains open |
 | P1.restore #12/#10 | Edit states include add-servant; callback checks for 1000 before insertion at child count minus one | Candidate retains or reinserts the companion; check reachability, final index and duplicates after restart |
 | P3.open #8/#10 | Visible gesture layer blocks click delegation; normal path reads tag and intent, supplies view bounds and can dispatch with a user handle | Exact profile and component rechecked before launch; try a disposable pin, then unavailable app and quiet profile |
 | P3.react #10/#11 | Successful component launch passes package to presenter; when not silent, a music-stream order can reach the character service | Fixture stops on pause; no equivalent package cue in the checked dispatch. Compare muted, missing cue and repeat launches |
@@ -118,11 +118,25 @@ checks the empty action, occupied confirmation, cancellation, stale selection,
 and post-commit notification with Android doubles. The maintained patch
 applies against the pinned Launcher3 source; these are not Android UI results.
 
-[unverified] The candidate uses a visible Overview button, not the original
-drag target or delete animation. The legacy companion-specific branch is not
-implemented. Android and paired L1 are NOT_RUN. On an isolated install, compare
-an empty page, an occupied page with a folder and widget, cancellation, and
-a cold reopen. Verify that the current Home and its neighbors remain intact.
+[verified, L3 static] [TopMenuBar.d](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L327-L347)
+animates page alpha and backgroundAlpha to zero over 150 ms, then removes the page.
+[Provisional candidate] Both the visible Overview button and the
+[translated-page target](workspace-overview-page-target.md) now fade the exact
+departing page and its backing for 150 ms on the same live Overview, then focus
+the surviving page. Unlike L3, the fade begins **after** the checked transaction
+succeeds. Cancel, stale confirmation and failed removal cannot hide the page.
+After commit, losing Overview, detaching/rebinding the view or pausing releases
+the temporary animation and reconciles the already committed state. No stale
+animation or layout can take ownership of a replacement page. The existing
+worker transaction, widget release and protected Home policy remain authoritative.
+
+[verified, host only] The controller probe covers commit-to-fade ordering,
+page and backing values, canceled prompt, failed store, stale/foreign view,
+gesture/lifecycle retirement, missing animation completion and neighbor
+publication only once. Actual timing, resource draw and paired Android 2.7.6
+remain **NOT_RUN**. The legacy companion-specific branch is not implemented.
+Compare blank and occupied pages (folder and widget), Cancel, Home-neighbor
+focus and cold reopen on a disposable workspace.
 
 ## Service card grid
 

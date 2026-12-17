@@ -1,6 +1,8 @@
 package com.android.launcher3;
 
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
+import android.view.ViewGroup;
 import android.os.Handler;
 import java.util.Collections;
 
@@ -11,8 +13,15 @@ public final class WorkspacePageRemovalUiProbe {
     private static void reset(Launcher launcher) {
         AlertDialog.last = null;
         Handler.queue = null;
+        Handler.delayed = null;
+        ValueAnimator.last = null;
+        ValueAnimator.failStart = false;
         launcher.events.clear();
         launcher.workspace.rows.removeAllViews();
+        launcher.workspace.page = new CellLayout(launcher.workspace.rows);
+        launcher.workspace.overview = true;
+        launcher.focused = true;
+        launcher.model.callback = launcher;
         launcher.screen = 2;
         launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
     }
@@ -24,9 +33,21 @@ public final class WorkspacePageRemovalUiProbe {
         require(Handler.queue != null && AlertDialog.last == null, "empty page proceeds without a dialog");
         require(WorkspacePageRemoval.pending() && home.events.isEmpty(), "no mutation before worker");
         Handler.drain();
+        require(home.events.toString().equals("[store]") && ValueAnimator.last != null,
+                "committed page should stay bound during original retirement");
+        require(ValueAnimator.last.duration == 150 && WorkspacePageRemoval.pending(),
+                "original duration and continued ownership");
+        ValueAnimator first = ValueAnimator.last;
+        first.frame(.5f);
+        require(home.workspace.page.getAlpha() == .5f && home.workspace.page.getBackgroundAlpha() == .5f,
+                "page and backing fade together");
+        require(home.events.toString().equals("[store]"), "no reveal during the fade");
+        first.end();
+        first.late();
         require(home.events.toString().equals("[store, reveal, widget701, reload]"),
-                "commit before focus, exact widget cleanup and reload");
-        require(!WorkspacePageRemoval.pending(), "unlock after commit");
+                "commit before focus, exact widget cleanup and reload once");
+        require(!WorkspacePageRemoval.pending() && home.workspace.page.getAlpha() == 1f,
+                "restore temporary alpha and unlock after commit");
 
         reset(home);
         home.workspace.add(10);
@@ -68,6 +89,87 @@ public final class WorkspacePageRemovalUiProbe {
         home.screen = 3;
         AlertDialog.last.confirm();
         require(Handler.queue == null, "moved Overview page never gets deleted");
+
+        reset(home);
+        action.request(2);
+        Handler.drain();
+        require(ValueAnimator.last != null, "active exact frame");
+        ValueAnimator interrupted = ValueAnimator.last;
+        interrupted.frame(.4f);
+        action.cancel();
+        interrupted.late();
+        require(home.events.toString().equals("[store, reveal, widget701, reload]")
+                && !WorkspacePageRemoval.pending() && Handler.delayed == null,
+                "pause settles a committed page once and cancels the watchdog");
+
+        reset(home);
+        action.request(2);
+        Handler.drain();
+        ValueAnimator retiring = ValueAnimator.last;
+        CellLayout old = home.workspace.page;
+        retiring.frame(.5f);
+        home.workspace.page = new CellLayout(new ViewGroup());
+        old.detach();
+        retiring.late();
+        require(home.events.toString().equals("[store, widget701, reload]"),
+                "replacement layout is never removed by old retirement");
+        require(home.workspace.page.getAlpha() == 1f && !WorkspacePageRemoval.pending(),
+                "old callback cannot fade replacement view");
+
+        reset(home);
+        action.request(2);
+        Handler.drain();
+        ValueAnimator stalled = ValueAnimator.last;
+        Handler.expire();
+        stalled.late();
+        require(home.events.toString().equals("[store, reveal, widget701, reload]")
+                && !WorkspacePageRemoval.pending(), "missed terminal callback cannot keep the page locked");
+
+        reset(home);
+        action.request(2);
+        home.focused = false;
+        Handler.drain();
+        require(ValueAnimator.last == null && home.events.toString().equals("[store, reveal, widget701, reload]"),
+                "background completion reconciles without animation");
+        reset(home);
+        action.request(2);
+        action.cancel();
+        Handler.drain();
+        require(ValueAnimator.last == null && home.events.toString().equals("[store, reveal, widget701, reload]"),
+                "pre-commit pause cannot resume the discarded visual ownership");
+        reset(home);
+        action.request(2);
+        Handler.drain();
+        ValueAnimator interruptedVisual = ValueAnimator.last;
+        interruptedVisual.frame(.5f);
+        home.workspace.page.setAlpha(.7f);
+        interruptedVisual.frame(.75f);
+        interruptedVisual.late();
+        require(home.workspace.page.getAlpha() == .7f
+                && home.workspace.page.getBackgroundAlpha() == 1f,
+                "never override another transition's alpha; restore only our backing");
+        require(home.events.toString().equals("[store, reveal, widget701, reload]"),
+                "another visual owner cannot undo a committed removal");
+        reset(home);
+        action.request(2);
+        ValueAnimator.failStart = true;
+        Handler.drain();
+        require(home.events.toString().equals("[store, reveal, widget701, reload]"),
+                "failed platform animation start still reconciles the commit");
+        require(!WorkspacePageRemoval.pending() && Handler.delayed == null,
+                "failed start removes watchdog and releases the lock");
+
+        reset(home);
+        action.request(2);
+        Handler.drain();
+        ValueAnimator oldOwner = ValueAnimator.last;
+        Launcher replacement = new Launcher();
+        home.model.callback = replacement;
+        oldOwner.frame(.5f);
+        oldOwner.late();
+        require(home.events.toString().equals("[store, reload]")
+                && replacement.events.toString().equals("[widget701]"),
+                "retired Launcher cannot affect replacement workspace; exact widget follows live host");
         System.out.println("workspace page UI controls PASS");
     }
 }

@@ -50,11 +50,53 @@ class WeatherClockTest(unittest.TestCase):
             day = strings.find("string[@name='weather_clock_weekday']").text
             if locale.endswith("rCN"):
                 self.assertEqual("MM月dd日", date)
-                self.assertEqual("EEEEE", day)
             else:
                 self.assertEqual("MMM dd", date)
                 self.assertEqual("EEE", day)
             self.assertIsNotNone(strings.find("string[@name='weather_clock_offline']"))
+
+    def test_widget_zh_weekday_matches_original_launcher_label(self):
+        original = ROOT / "reference/source"
+        weather = original / "com/mimikko/mimikkoui/weather_widget_feature"
+        presenter = (weather / "plugins/base/AbsWeatherPluginPresenter.java").read_text()
+        launcher = (original / "def/LauncherWeatherTimePlugin.java").read_text()
+        bridge = (original / "def/ProviousWeatherTimePluginPresenter.java").read_text()
+        self.assertIn("getResources().getString(this.daF[i])", presenter)
+        self.assertIn("return new ProviousWeatherTimePluginPresenter();", launcher)
+        self.assertIn("getString(b.n.dateformat_date_week, str3)", bridge)
+        self.assertIn("this.cZV.setText(str3)", launcher)
+        resource = (weather / "b.java").read_text()
+        self.assertIn("dateformat_date_week = 2131886370;", resource)
+        decoded = ROOT / "archived/decoded/res"
+        public = ET.parse(decoded / "values/public.xml")
+        self.assertEqual("h5", public.find(
+            "public[@type='string'][@id='0x7f120122']").get("name"))
+        template = ET.parse(decoded / "values/strings.xml").find("string[@name='h5']").text
+        self.assertEqual("星期%1$s", template)
+        for locale in ("zh", "zh-rCN", "zh-rHK", "zh-rTW"):
+            localized = ET.parse(decoded / ("values-" + locale) / "strings.xml")
+            self.assertIsNone(localized.find("string[@name='h5']"), locale)
+
+        strings = ET.parse(MAIN / "res/values-zh-rCN/weather_clock.xml")
+        pattern = strings.find("string[@name='weather_clock_weekday']").text
+        self.assertEqual(template.replace("%1$s", "EEEEE"), pattern)
+        with tempfile.TemporaryDirectory() as out:
+            probe = Path(out) / "Weekdays.java"
+            probe.write_text("""
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+class Weekdays {
+    public static void main(String[] args) {
+        var formatter = DateTimeFormatter.ofPattern(args[0], Locale.SIMPLIFIED_CHINESE);
+        var sunday = LocalDate.of(2026, 12, 13);
+        for (int i = 0; i < 7; i++) System.out.println(formatter.format(sunday.plusDays(i)));
+    }
+}
+""")
+            output = subprocess.check_output(["java", probe, pattern], text=True, timeout=30)
+        self.assertEqual([template.replace("%1$s", day) for day in "日一二三四五六"],
+                         output.splitlines())
 
     def test_widget_ownership(self):
         probe = (ROOT / "tests/analysis/WeatherClockProbe.java.in").read_text()

@@ -73,10 +73,14 @@ External launchers get current colors when the provider renders, not this
 Home-only live appearance callback.
 
 The original date and weekday are separate labels: `MM月dd日`, then a
-16 dp gap and the short Chinese weekday (日/一/二/三/四/五/六). The native
-`TextClock` uses the localized narrow weekday pattern for zh-CN, with an
-English short-day adaptation, and keeps the source 24-hour clock. Measure
-the narrow-day rendering, large text and layout on Android before claiming
+16 dp gap and `星期日` through `星期六`. The base presenter emits a single
+weekday character (日/一/二/三/四/五/六). The
+[launcher bridge](../../reference/source/def/ProviousWeatherTimePluginPresenter.java)
+wraps it in `dateformat_date_week` (0x7f120122, decoded string `h5`:
+`星期%1$s`) before binding the label. The native `TextClock` uses
+`星期EEEEE` for zh-CN, with an English short-day adaptation, and keeps the
+source 24-hour clock. Host formatting controls cover all seven days;
+measure actual Android rendering, large text and layout before claiming
 parity. The independent city and picker flow above is unchanged.
 
 [L3 LauncherWeatherTimePlugin.avF]: ../../reference/source/def/LauncherWeatherTimePlugin.java

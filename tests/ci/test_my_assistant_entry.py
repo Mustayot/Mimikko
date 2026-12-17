@@ -301,7 +301,6 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("P9 ownership:", run.stdout)
 
-    @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_reminder_rows_match_the_supported_l3_order(self):
         layout = ROOT / "app/src/main/res/layout/my_assistant_voice.xml"
         root = ElementTree.parse(layout).getroot()
@@ -315,6 +314,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             "@+id/my_assistant_battery_voice",
         ])
 
+    @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"

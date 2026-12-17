@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 JAVA = Path(__file__).resolve().parents[2] / "app/src/main/java/org/mimikko/launcher"
 HARNESS = """
@@ -105,6 +106,100 @@ $METHOD
 """
 
 
+PANEL_PROBE = """
+package org.mimikko.launcher;
+
+final class PreparationPanelProbe {
+    static class View {
+        static final int VISIBLE = 0, GONE = 8;
+        int visibility = GONE;
+        boolean focused;
+        void setVisibility(int value) { visibility = value; if (value == GONE) focused = false; }
+        int getVisibility() { return visibility; }
+        boolean visible() { return visibility == VISIBLE; }
+    }
+    static class Button extends View {
+        java.util.function.Consumer<View> click;
+        void setOnClickListener(java.util.function.Consumer<View> listener) { click = listener; }
+    }
+    static class ProgressBar {
+        boolean indeterminate;
+        int value;
+        void setIndeterminate(boolean flag) { indeterminate = flag; }
+        void setProgress(int percent) { value = percent; }
+    }
+    static class TextView extends View {
+        int label;
+        void setText(int text) { label = text; }
+    }
+    static class R { static class string { static int guide_missing = 1, guide_interrupted = 2; } }
+    static class Toast {
+        static int LENGTH_LONG = 1, shown;
+        static Toast makeText(Object home, int label, int duration) { return new Toast(); }
+        void show() { shown++; }
+    }
+    static class Dialog { Object getContext() { return this; } }
+    final Dialog dialog = new Dialog();
+    Object next, home;
+    int displays;
+    Preparation attempt, clicked;
+    PreparationPanel preparationPanel;
+
+    final class PreparationPanel {
+        final View page = new View(), progress = new View();
+        final ProgressBar bar = new ProgressBar();
+        final TextView notice = new TextView();
+        final Button retry = new Button(), enter = new Button();
+        PreparationPanel(Object context) {}
+$BINDING
+    }
+    void display(View page, int direction) { displays++; }
+    void preparationAction(Preparation owner) { clicked = owner; }
+    void start(boolean recheck) {
+        if (attempt != null) attempt.detach();
+        attempt = new Preparation(Preparation.MISSING, () -> { throw new AssertionError(); },
+                () -> showPreparation(recheck));
+    }
+$SHOW
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    void run() {
+        start(false);
+        attempt.unavailable();
+        PreparationPanel panel = preparationPanel;
+        check(panel.retry.visible() && !panel.progress.visible() && !panel.enter.visible());
+        check(panel.notice.visible() && panel.notice.label == R.string.guide_missing);
+        panel.retry.focused = true;
+        start(true);
+        attempt.unavailable();
+        check(panel.retry.focused && Toast.shown == 1);
+        panel.retry.click.accept(panel.retry);
+        check(clicked == attempt);
+
+        start(true);
+        attempt.begin();
+        check(panel.bar.indeterminate && panel.progress.visible() && !panel.notice.visible());
+        check(!panel.retry.visible() && panel.retry.click == null);
+        Preparation stale = attempt;
+        for (int i = 0; i <= 3; i++) {
+            attempt.progress(i, 3);
+            check(!panel.bar.indeterminate && panel.bar.value == i * 100 / 3);
+            check(panel.progress.visible() && !panel.enter.visible());
+        }
+        attempt.cancel();
+        check(panel.retry.visible() && panel.notice.label == R.string.guide_interrupted);
+        start(false);
+        attempt.begin();
+        stale.unavailable();
+        check(!panel.retry.visible() && panel.progress.visible());
+        attempt.unavailable();
+        check(panel.retry.visible() && !panel.progress.visible() && !panel.enter.visible());
+        check(displays == 1 && panel == preparationPanel);
+    }
+    public static void main(String[] args) { new PreparationPanelProbe().run(); }
+}
+"""
+
+
 SURFACE_PROBE = """
 import java.util.ArrayList;
 import java.util.List;
@@ -166,6 +261,27 @@ class PreparationEntryTest(unittest.TestCase):
                             str(probe)], check=True)
             subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationEntryProbe"],
                            check=True)
+
+    def test_single_presentation_across_progress_and_retries(self):
+        first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
+        start = first_run.index("    private void showPreparation(")
+        end = first_run.index("\n    }", start) + len("\n    }")
+        bind = first_run.index("        void bind(Preparation owner)")
+        stop = first_run.index("        private Button action(", bind)
+        source = PANEL_PROBE.replace("$SHOW", first_run[start:end]).replace("$BINDING", first_run[bind:stop])
+        with tempfile.TemporaryDirectory() as temp:
+            probe = Path(temp) / "PreparationPanelProbe.java"
+            probe.write_text(source, encoding="utf-8")
+            subprocess.run(["javac", "-d", temp, JAVA / "Preparation.java", probe], check=True)
+            subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationPanelProbe"], check=True)
+
+    def test_default_actions_hidden_until_owner_binds(self):
+        layout = ET.parse(JAVA.parents[3] / "res/layout/preparation_panel.xml")
+        android = "{http://schemas.android.com/apk/res/android}"
+        by_id = {node.get(android + "id"): node for node in layout.iter()}
+        for name in ("enter", "retry", "notice", "progress"):
+            self.assertEqual(by_id["@+id/preparation_" + name].get(android + "visibility"), "gone")
+        self.assertEqual(by_id["@+id/preparation_bar"].get(android + "max"), "100")
 
     def test_ordinary_content_root_and_classic_layer_order(self):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")

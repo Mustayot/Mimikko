@@ -86,7 +86,7 @@ public final class FirstRun {
     private String draftName;
     private boolean returning;
     private Preparation attempt;
-    private int preparationImageIndex;
+    private PreparationPanel preparationPanel;
     private boolean started;
     private boolean revealing;
 
@@ -200,6 +200,7 @@ public final class FirstRun {
         if (dialog != null) dialog.dismiss();
         dialog = null;
         pager = null;
+        preparationPanel = null;
         next = null;
         name = null;
         transition = null;
@@ -462,80 +463,78 @@ public final class FirstRun {
     }
 
     private void showPreparation(boolean recheck) {
-        Preparation owner = attempt;
-        if (recheck && owner.state() == Preparation.State.UNAVAILABLE && next != null) {
-            // An immediate failed recheck should not discard the focused Retry button or scroll.
-            Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
-            next.setOnClickListener(view -> preparationAction(owner));
-            return;
-        }
-        Context context = dialog.getContext();
-        LinearLayout page = column(context);
-        page.setBackgroundColor(0x99000000);
-        LinearLayout body = column(context);
-        if (context.getResources().getBoolean(R.bool.guide_original_features)) {
-            // The packaged preview is independent of the primary action and package readiness.
-            PreparationCarousel carousel = new PreparationCarousel(context, preparationImageIndex,
-                    position -> preparationImageIndex = position);
-            page.addView(carousel, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
-            page.addView(body, MATCH_PARENT, WRAP_CONTENT);
+        if (preparationPanel == null) {
+            next = null;
+            preparationPanel = new PreparationPanel(dialog.getContext());
+            preparationPanel.bind(attempt);
+            display(preparationPanel.page, 0);
         } else {
-            page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+            boolean stillMissing = recheck && attempt.state() == Preparation.State.UNAVAILABLE
+                    && preparationPanel.retry.getVisibility() == View.VISIBLE;
+            preparationPanel.bind(attempt);
+            if (stillMissing) Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
         }
-        FrameLayout actions = new FrameLayout(context);
-        actions.setMinimumHeight(dp(48));
-        LinearLayout.LayoutParams edge = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
-        edge.setMargins(dp(8), 0, dp(8), dp(8));
-        page.addView(actions, edge);
-        next = null;
-        switch (owner.state()) {
-            case PREPARING:
-            case PROGRESS:
-                ProgressBar bar = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
-                bar.setIndeterminate(owner.state() == Preparation.State.PREPARING);
-                // layout-v21/az.xml adds both tints. No progress view in the unavailable state.
-                bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
-                bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
-                bar.setMax(100);
+    }
+
+    // M144 Qz/ZQ bind one pager. Progress, completion and retries update only the footer.
+    private final class PreparationPanel {
+        final View page;
+        final View progress;
+        final ProgressBar bar;
+        final TextView notice;
+        final Button retry;
+        final Button enter;
+
+        PreparationPanel(Context context) {
+            page = LayoutInflater.from(context).inflate(R.layout.preparation_panel, pager, false);
+            if (context.getResources().getBoolean(R.bool.guide_original_features)) {
+                LinearLayout preview = page.findViewById(R.id.preparation_preview);
+                preview.addView(new PreparationCarousel(context), 0,
+                        new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
+            }
+            progress = page.findViewById(R.id.preparation_progress);
+            bar = page.findViewById(R.id.preparation_bar);
+            notice = page.findViewById(R.id.preparation_notice);
+            retry = action(R.id.preparation_retry);
+            enter = action(R.id.preparation_enter);
+        }
+
+        void bind(Preparation owner) {
+            Preparation.State state = owner.state();
+            boolean loading = state == Preparation.State.PREPARING || state == Preparation.State.PROGRESS;
+            if (loading) {
+                bar.setIndeterminate(state == Preparation.State.PREPARING);
                 bar.setProgress(owner.progress());
-                LinearLayout progress = column(context);
-                progress.addView(bar, MATCH_PARENT, WRAP_CONTENT);
-                TextView caption = new TextView(context);
-                caption.setText(R.string.guide_loading);
-                caption.setTextColor(Color.WHITE);
-                progress.addView(caption);
-                actions.addView(progress, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
-                break;
-            case ERROR:
-            case CANCELLED:
-            case UNAVAILABLE:
-                // A verified carousel is presentation only, never evidence of successful loading.
-                TextView notice = new TextView(context);
-                notice.setText(owner.state() == Preparation.State.UNAVAILABLE
+            }
+            progress.setVisibility(loading ? View.VISIBLE : View.GONE);
+            if (owner.retryable()) {
+                notice.setText(state == Preparation.State.UNAVAILABLE
                         ? R.string.guide_missing : R.string.guide_interrupted);
-                notice.setGravity(Gravity.CENTER);
-                notice.setPadding(dp(12), dp(4), dp(12), dp(4));
-                body.addView(notice);
-                next = button(context, R.string.guide_retry, () -> preparationAction(owner));
-                break;
-            case READY:
-                next = button(context, R.string.guide_enter, () -> preparationAction(owner));
-                break;
+            }
+            notice.setVisibility(owner.retryable() ? View.VISIBLE : View.GONE);
+            bindAction(retry, owner, owner.retryable());
+            bindAction(enter, owner, state == Preparation.State.READY);
         }
-        if (next != null) {
+
+        private void bindAction(Button button, Preparation owner, boolean visible) {
+            button.setOnClickListener(visible ? view -> preparationAction(owner) : null);
+            button.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+
+        private Button action(int id) {
+            Button button = page.findViewById(id);
             StateListDrawable states = new StateListDrawable();
             states.addState(new int[]{android.R.attr.state_pressed}, preparationButton(0x66ffffff));
             states.addState(new int[0], preparationButton(Color.TRANSPARENT));
-            next.setTextColor(Color.WHITE);
-            focusFeedback(next);
-            next.setBackgroundTintList(null);
-            next.setBackground(states);
-            next.setPadding(dp(16), 0, dp(16), 0);
+            button.setTextColor(Color.WHITE);
+            focusFeedback(button);
+            button.setBackgroundTintList(null);
+            button.setBackground(states);
+            button.setPadding(dp(16), 0, dp(16), 0);
             int inset = hitPadding(36);
-            padTarget(next, dp(36), inset, inset);
-            actions.addView(next, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+            padTarget(button, dp(36), inset, inset);
+            return button;
         }
-        display(page, 0);
     }
 
     private GradientDrawable preparationButton(int fill) {

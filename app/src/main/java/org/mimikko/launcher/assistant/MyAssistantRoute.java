@@ -123,15 +123,19 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
         CheckBox master = content.findViewById(R.id.my_assistant_voice_master);
+        CheckBox dressUp = content.findViewById(R.id.my_assistant_dressup_voice);
+        CheckBox shake = content.findViewById(R.id.my_assistant_shake_voice);
         CheckBox touch = content.findViewById(R.id.my_assistant_touch_voice);
+        CheckBox battery = content.findViewById(R.id.my_assistant_battery_voice);
         AlertDialog prompt = new AlertDialog.Builder(context)
                 .setTitle(R.string.my_assistant_settings).setView(content)
                 .setNegativeButton(R.string.my_assistant_back, null).create();
         settings = prompt;
         closeAppearance();
         if (!ownsParent(parent) || settings != prompt) return;
-        voiceControls = new CompanionVoiceControls(CompanionVoiceControls.preferences(context),
-                master, touch, () -> isCurrent(parent, prompt), () -> { });
+        // Network cues still have no supported input on Home; do not expose an inert switch.
+        voiceControls = CompanionVoiceControls.forAssistant(CompanionVoiceControls.preferences(context),
+                master, dressUp, shake, touch, battery, null, () -> isCurrent(parent, prompt));
         prompt.setOnDismissListener(v -> {
             if (settings == prompt) clearSettings();
         });

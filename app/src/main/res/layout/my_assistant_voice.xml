@@ -1,23 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:paddingStart="24dp"
-    android:paddingEnd="24dp"
-    android:paddingTop="8dp">
+    android:layout_height="wrap_content">
 
-    <CheckBox
-        android:id="@+id/my_assistant_voice_master"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="48dp"
-        android:text="@string/bird_voice" />
+        android:orientation="vertical"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp"
+        android:paddingTop="8dp">
 
-    <CheckBox
-        android:id="@+id/my_assistant_touch_voice"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:minHeight="48dp"
-        android:text="@string/bird_touch_voice" />
-</LinearLayout>
+        <CheckBox
+            android:id="@+id/my_assistant_voice_master"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/bird_voice" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_dressup_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/my_assistant_dressup_voice_title" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_shake_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/classic_shake_voice_title" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_touch_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/bird_touch_voice" />
+
+        <CheckBox
+            android:id="@+id/my_assistant_battery_voice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:text="@string/classic_battery_voice_title" />
+    </LinearLayout>
+</ScrollView>

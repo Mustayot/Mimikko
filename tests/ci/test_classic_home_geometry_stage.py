@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -81,6 +82,42 @@ class GeometryStageTest(unittest.TestCase):
         subprocess.run(["java", "-cp", str(classes),
                         "org.mimikko.launcher.companion.HomeGeometryHost"], check=True)
 
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_hide_attachment_refresh_and_retirement(self):
+        source = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/HomeCompanion.java").read_text()
+        methods = ("geometryPresent", "stopGeometryPreview", "updateGeometryPreview",
+                   "desktopHidesFigure", "setResumed")
+        actual = [re.search(r"(?m)^    (?:private|public) \w+ " + name
+                            + r"\([^\n]*\) \{\n.*?^    }", source, re.S).group() for name in methods]
+        header = self.root / "GeometryOwnerHost.java"
+        header.write_text(OWNER_HOST.replace("/* METHODS */", "\n".join(actual)), encoding="utf-8")
+        stub = self.root / "DesktopStore.java"
+        stub.write_text("package com.android.launcher3; public final class DesktopStore {"
+                        " public static boolean hide; public static boolean hideBird(Object c) { return hide; } }",
+                        encoding="utf-8")
+        classes = self.root / "owner-classes"
+        classes.mkdir()
+        subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
+                        "-d", str(classes), str(header), str(stub)], check=True)
+        subprocess.run(["java", "-cp", str(classes),
+                        "org.mimikko.launcher.companion.GeometryOwnerHost"], check=True)
+        self.assertRegex(source, r"boolean onPreDraw\(\) \{\s+updateGeometryPreview\(\);")
+
+    def test_caption_only_after_current_latched_footprint(self):
+        file = (ROOT / "experiments/classic-runtime/home-geometry/org/mimikko/launcher/companion"
+                / "LocalHomeGeometryPreview.java")
+        source = file.read_text()
+        constructor = re.search(r"(?ms)^    LocalHomeGeometryPreview\(.*?^    }", source).group()
+        retire = re.search(r"(?ms)^    private void retire\(\).*?^    }", source).group()
+        latch = re.search(r"(?ms)^    private void latch\(.*?^    }", source).group()
+        self.assertLess(constructor.index("label.setVisibility(INVISIBLE)"),
+                        constructor.index("addView(label"))
+        self.assertIn("label.setVisibility(INVISIBLE)", retire)
+        self.assertEqual(source.count("label.setVisibility(VISIBLE)"), 1)
+        self.assertLess(latch.index("w.lease.inspectable"), latch.index("HistoricalGeometryFootprint.positive"))
+        self.assertLess(latch.index("HistoricalGeometryFootprint.positive"),
+                        latch.index("label.setVisibility(VISIBLE)"))
+
     def test_reject_redirected_input(self):
         digest = self.index()
         p = self.source / self.names[0]
@@ -90,6 +127,89 @@ class GeometryStageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             STAGE.stage_geometry(self.root, self.output, digest)
         self.assertFalse(self.output.exists())
+
+
+OWNER_HOST = """package org.mimikko.launcher.companion;
+import com.android.launcher3.DesktopStore;
+class Context {}
+class BuildConfig { static boolean DEBUG = true; }
+class ClassicReadiness {
+    static boolean catalog;
+    static boolean hasOriginalSource() { return catalog; }
+}
+class View {
+    boolean displayed;
+    Object parent;
+    Object getParent() { return parent; }
+}
+class LocalHomeGeometryPreview extends View implements HomeCompanion.GeometryPreview {
+    static int made;
+    LocalHomeGeometryPreview(Context context) { ++made; }
+    public boolean framePresented() { return displayed; }
+}
+class HomeCompanion {
+    interface GeometryPreview { boolean framePresented(); }
+    interface ResumeInput { void setResumed(boolean value); }
+    Runnable cardsAction = () -> {};
+    final ResumeInput returnInput = value -> {};
+    final class Cards { void refreshWeather() { cardsAction.run(); } }
+    final Cards cards = new Cards();
+    final Object launcher = new Object();
+    Object wardrobeOrigin;
+    long wardrobeDialogRevision;
+    boolean geometryUnavailable, resumed, visible = true;
+    View geometryPreview;
+    View lastRemoved;
+    int invalidates;
+    static class LayoutParams { static final int MATCH_PARENT = -1; }
+    Context getContext() { return new Context(); }
+    boolean canPrepareClassic() { return resumed; }
+    boolean canPresentCharacter() { return visible; }
+    void addView(View v, int width, int height) { v.parent = this; }
+    void removeView(View v) { v.parent = null; lastRemoved = v; }
+    void cancelStartup() {}
+    void cancelPreparation() {}
+    void cancelWardrobe() {}
+    void prepareClassic() {}
+    void stop() { stopGeometryPreview(); }
+    void invalidate() { ++invalidates; }
+    /* METHODS */
+    static void expect(boolean pass) { if (!pass) throw new AssertionError(); }
+    static void controls() {
+        HomeCompanion home = new HomeCompanion();
+        DesktopStore.hide = true;
+        home.setResumed(true);
+        home.updateGeometryPreview();
+        expect(LocalHomeGeometryPreview.made == 0 && home.geometryPreview == null);
+        DesktopStore.hide = false;
+        home.updateGeometryPreview();
+        View old = home.geometryPreview;
+        expect(old != null && old.parent == home && !home.geometryPresent());
+        old.displayed = true;
+        expect(home.geometryPresent());
+        DesktopStore.hide = true;
+        home.updateGeometryPreview();
+        expect(home.lastRemoved == old && old.parent == null && !home.geometryPresent());
+        home.updateGeometryPreview();
+        expect(LocalHomeGeometryPreview.made == 1);
+        DesktopStore.hide = false;
+        home.updateGeometryPreview();
+        View next = home.geometryPreview;
+        expect(next != null && next != old && !home.geometryPresent());
+        DesktopStore.hide = true;
+        home.cardsAction = () -> expect(home.geometryPreview == null);
+        home.setResumed(true);
+        expect(home.lastRemoved == next && next.parent == null && home.invalidates == 2);
+        DesktopStore.hide = false;
+        ClassicReadiness.catalog = true;
+        home.updateGeometryPreview();
+        expect(home.geometryPreview == null && LocalHomeGeometryPreview.made == 2);
+    }
+}
+public final class GeometryOwnerHost {
+    public static void main(String[] args) { HomeCompanion.controls(); }
+}
+"""
 
 
 HOST = """package org.mimikko.launcher.companion;

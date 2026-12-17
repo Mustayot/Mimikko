@@ -43,6 +43,7 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         label.setBackgroundColor(Color.BLACK);
         label.setTextColor(Color.WHITE);
         label.setText("Historical geometry preview: no motion or voice");
+        label.setVisibility(INVISIBLE);
         addView(label, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM));
     }

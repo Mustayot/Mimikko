@@ -1000,7 +1000,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     boolean canPresentFixture() {
         return !geometryPresent() && classic == null && bound != null && figure != null && canPresentCharacter()
-                && !com.android.launcher3.DesktopStore.hideBird(launcher);
+                && !desktopHidesFigure();
+    }
+
+    private boolean desktopHidesFigure() {
+        return com.android.launcher3.DesktopStore.hideBird(launcher);
     }
 
     boolean canDispatchClassic(View view) {
@@ -1029,7 +1033,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     public void setResumed(boolean value) {
         returnInput.setResumed(value);
         resumed = value;
-        if (value) cards.refreshWeather();
+        if (value) {
+            if (geometryPreview != null && desktopHidesFigure()) stopGeometryPreview();
+            cards.refreshWeather();
+        }
         if (!value) {
             wardrobeDialogRevision++;
             wardrobeOrigin = null;
@@ -1060,7 +1067,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private void updateGeometryPreview() {
         if (!BuildConfig.DEBUG || geometryUnavailable) return;
-        if (ClassicReadiness.hasOriginalSource() || !canPrepareClassic() || !canPresentCharacter()) {
+        if (ClassicReadiness.hasOriginalSource() || !canPrepareClassic() || !canPresentCharacter()
+                || desktopHidesFigure()) {
             stopGeometryPreview();
             return;
         }

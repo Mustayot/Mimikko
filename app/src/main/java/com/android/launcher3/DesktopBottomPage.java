@@ -4,7 +4,6 @@ import android.animation.ValueAnimator;
 import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
@@ -13,6 +12,7 @@ import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.PagerSnapHelper;
 import android.support.v7.widget.RecyclerView;
 import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -69,7 +69,10 @@ final class DesktopBottomPage extends Dialog {
         snap.attachToRecyclerView(pager);
         pager.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
             @Override public void onChildViewAttachedToWindow(View page) {
-                if (state.isOpen() && ValueAnimator.areAnimatorsEnabled()) animate(tiles(page), true);
+                if (!state.isOpen()) return;
+                List<Tile> visible = tiles(page);
+                if (ValueAnimator.areAnimatorsEnabled()) animate(visible, true);
+                else for (Tile tile : visible) tile.showImmediately();
             }
 
             @Override public void onChildViewDetachedFromWindow(View page) {
@@ -121,7 +124,7 @@ final class DesktopBottomPage extends Dialog {
         super.onStop();
     }
 
-    private List<View> tiles(View page) {
+    private List<Tile> tiles(View page) {
         RecyclerView.ViewHolder holder = page == null ? null : pager.findContainingViewHolder(page);
         return holder instanceof PageHolder ? ((PageHolder) holder).tiles : Collections.emptyList();
     }
@@ -133,7 +136,7 @@ final class DesktopBottomPage extends Dialog {
         if (action != null && pager.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) return;
         if (!state.exit(action, position)) return;
 
-        List<View> visible = tiles(page);
+        List<Tile> visible = tiles(page);
         pager.stopScroll();
         if (visible.isEmpty() || !ValueAnimator.areAnimatorsEnabled()) {
             finish();
@@ -164,28 +167,36 @@ final class DesktopBottomPage extends Dialog {
         super.dismiss();
     }
 
-    private void animate(List<View> tiles, boolean entering) {
+    private void animate(List<Tile> tiles, boolean entering) {
         float offset = dp(DesktopBottomPageState.TRANSLATE_DP);
         for (int i = 0; i < tiles.size(); i++) {
-            View tile = tiles.get(i);
+            Tile tile = tiles.get(i);
             tile.animate().cancel();
             float targetAlpha = entering ? 1f : 0f;
             if (entering) {
                 tile.setTranslationY(offset);
                 tile.setAlpha(0);
+                tile.label.setEnabled(true);
+                tile.label.setVisibility(View.INVISIBLE);
             } else {
-                tile.setEnabled(false);
+                tile.label.setPressed(false);
+                tile.label.setEnabled(false);
             }
             int delay = entering ? DesktopBottomPageState.enterDelay(i)
                     : DesktopBottomPageState.exitDelay(tiles.size(), i);
             tile.animate().alpha(targetAlpha).translationY(entering ? 0f : offset)
                     .setDuration(entering ? DesktopBottomPageState.ENTER_MS : DesktopBottomPageState.EXIT_MS)
-                    .setStartDelay(delay).start();
+                    .setStartDelay(delay)
+                    .withStartAction(entering ? () -> tile.label.setVisibility(View.VISIBLE) : null)
+                    .start();
         }
     }
 
-    private static void stop(List<View> tiles) {
-        for (View tile : tiles) tile.animate().cancel();
+    private static void stop(List<Tile> tiles) {
+        for (Tile tile : tiles) {
+            tile.animate().cancel();
+            tile.label.setPressed(false);
+        }
     }
 
     private int dp(int value) {
@@ -220,32 +231,37 @@ final class DesktopBottomPage extends Dialog {
                     page.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                             0, 1f));
                 }
-                TextView tile = tile(actions.get(i));
+                Tile tile = new Tile(page.getContext(), actions.get(i));
                 row.addView(tile, new LinearLayout.LayoutParams(0,
-                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                        ViewGroup.LayoutParams.MATCH_PARENT, 1f));
                 holder.tiles.add(tile);
             }
         }
     }
 
-    private TextView tile(Action action) {
-        Context context = getContext();
-        TextView tile = new TextView(context);
-        tile.setText(label(action));
-        tile.setTextColor(Color.WHITE);
-        tile.setGravity(Gravity.CENTER);
-        tile.setTypeface(Typeface.create("sans-serif-condensed", Typeface.NORMAL));
-        tile.setTextSize(12);
-        tile.setAllCaps(true);
-        tile.setCompoundDrawablePadding(dp(4));
-        tile.setPadding(dp(8), dp(8), dp(8), dp(8));
-        if (context.getResources().getBoolean(R.bool.desktop_drawer_art)) {
-            Drawable icon = context.getDrawable(icon(action));
-            if (icon != null) tile.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
+    // L3 d0 centers a wrap-content tile inside each cell. Keep the wider cell as layout,
+    // not as a second hit target. Press alpha belongs to the label, travel to its parent.
+    private final class Tile extends FrameLayout {
+        final TextView label;
+
+        Tile(Context context, Action action) {
+            super(context);
+            label = (TextView) LayoutInflater.from(context).inflate(R.layout.desktop_bottom_tile, this, false);
+            label.setText(label(action));
+            if (context.getResources().getBoolean(R.bool.desktop_drawer_art)) {
+                Drawable icon = context.getDrawable(icon(action));
+                if (icon != null) label.setCompoundDrawablesRelativeWithIntrinsicBounds(null, icon, null, null);
+            }
+            label.setOnClickListener(view -> exit(action));
+            addView(label);
         }
-        tile.setFocusable(true);
-        tile.setOnClickListener(view -> exit(action));
-        return tile;
+
+        void showImmediately() {
+            setAlpha(1f);
+            setTranslationY(0);
+            label.setEnabled(true);
+            label.setVisibility(View.VISIBLE);
+        }
     }
 
     private static int label(Action action) {
@@ -273,7 +289,7 @@ final class DesktopBottomPage extends Dialog {
     }
 
     private static final class PageHolder extends RecyclerView.ViewHolder {
-        final List<View> tiles = new ArrayList<>(DesktopBottomPageState.PAGE_SIZE);
+        final List<Tile> tiles = new ArrayList<>(DesktopBottomPageState.PAGE_SIZE);
 
         PageHolder(View itemView) {
             super(itemView);

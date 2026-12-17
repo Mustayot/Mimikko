@@ -187,6 +187,40 @@ Priority 2: P6, #12 with #10 for competing touches. [verified] The candidate All
 | 5 / 8 | `系统设置` (system settings) → Android settings | #14 app management is a different target |
 | 6 / 0 | `帮助` (help) → `/launcher_settings/help/main` | [Offline Help and Feedback](#p6-help-and-feedback) |
 
+### P6 bottom-tile grid and press
+
+**PROVISIONAL #12/#33.** [L3 d0](../../archived/decoded/res/layout/d0.xml)
+and its [v21 variant](../../archived/decoded/res/layout-v21/d0.xml) bind
+wrap-content condensed 12 sp labels, 4 dp icon spacing, uppercase text and
+[p](../../archived/decoded/res/animator/p.xml) for pressed opacity. The
+[adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/overpanel/b.java)
+sets each tile centered in a weighted GridLayout cell.
+[BottomPage.n/o](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/overpanel/BottomPage.java)
+own entrance and exit across the six labels. These are static v19
+observations, not installed official 2.7.6 evidence.
+
+[The maintained panel](../../app/src/main/java/com/android/launcher3/DesktopBottomPage.java)
+keeps three equal columns and two rows, centering the original-format
+[interactive labels](../../app/src/main/res/layout/desktop_bottom_tile.xml)
+instead of making full columns clickable. Blank cell space stays inside the
+panel, not on the close scrim. The label owns the native press and cancel
+state with 0.5/1 alpha, while its cell owns the existing slide and fade.
+Before staggered entrance the label is inactive; reduced motion immediately
+shows it. Exit clears pressed state and disables the label. No change to
+trigger, action destinations, ordinary/profile artwork, or live underlay.
+The 48 dp minimum target, keyboard focus outline and fixed dark-panel white
+text are maintained-platform choices, not donor skin parity.
+
+Host probes compare the pressed animator to its donor and exercise the
+actual tile, motion and cleanup methods against isolated view doubles.
+`python -m unittest discover -s tests/ci -p 'test_desktop_bottom_tiles.py'`.
+Installed hit bounds, swipe cancellation, keyboard/TalkBack and matched
+2.7.6 captures **NOT_RUN**. Check the gap between two tiles, hold and drag
+off a tile, then activate each action by touch and keyboard on both narrow
+and large-text displays. Verify no route when pressing before reveal or
+repeatedly during exit, and confirm the ordinary profile still opens without
+any comparison-only graphics.
+
 ### P6 Help and Feedback
 
 [Verified, L3 static] Both the [Overview help button](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java)

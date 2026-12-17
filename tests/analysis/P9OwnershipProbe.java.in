@@ -3,7 +3,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 
 final class P9OwnershipProbe {
     static int checks;
@@ -38,7 +37,8 @@ $RESOURCES
             }
         }
         int id;
-        Consumer<View> click;
+        interface OnClickListener { void onClick(View view); }
+        OnClickListener click;
         boolean isAttachedToWindow() { return attached; }
         boolean hasWindowFocus() { return focus; }
         boolean isShown() { return shown; }
@@ -47,8 +47,8 @@ $RESOURCES
             rect.measuredHeight = visibleHeight;
             return visibleHeight > 0;
         }
-        void setOnClickListener(Consumer<View> listener) { click = listener; }
-        void tap() { if (click != null) click.accept(this); }
+        void setOnClickListener(OnClickListener listener) { click = listener; }
+        void tap() { if (click != null) click.onClick(this); }
         @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
         Object getContext() { return this; }
         void setId(int id) { this.id = id; }
@@ -198,11 +198,14 @@ $HEADING_METHODS
         ServiceEditor(Runnable dismissListener) { this.dismissListener = dismissListener; }
         void dismiss() { dismisses++; dismissListener.run(); }
     }
-    static class RecyclerView { static final int NO_POSITION = -1; }
+    static class RecyclerView {
+        static final int NO_POSITION = -1;
+        static class Adapter<T> { public void onViewRecycled(T ignored) {} }
+    }
     static class Holder {
         final View itemView;
         int adapterPosition;
-$SKIN_CLOCK
+$USER_BINDING
         Holder(View view) { itemView = view; }
         int getAdapterPosition() { return adapterPosition; }
     }
@@ -217,7 +220,7 @@ $SKIN_CLOCK
         final String route;
         Card(int type, String route) { this.type = type; this.route = route; }
     }
-    static class Service {
+    static class Service extends RecyclerView.Adapter<Holder> {
         final Launcher launcher = new Launcher();
         final List<CharSequence> unavailable = new ArrayList<>();
         final FrameLayout controls = new FrameLayout();
@@ -377,11 +380,103 @@ $HOME
         checkHeadingTap(title, true, "heading did not resume at its actual visibility threshold");
     }
 
+    private static void userActionTapOwnership() {
+        Service service = new Service(false);
+        Holder holder = service.onCreateViewHolder(new ViewGroup(), Card.USER.type);
+        service.card = Card.USER;
+        service.onBindViewHolder(holder, 0);
+        View panel = holder.itemView;
+        View settings = panel.findViewById(R.id.service_settings);
+        View store = panel.findViewById(R.id.service_store);
+        View avatar = panel.findViewById(R.id.desktop_profile);
+        View login = panel.findViewById(R.id.service_login);
+        View sign = panel.findViewById(R.id.service_sign);
+        View mine = panel.findViewById(R.id.service_mine);
+        View skin = panel.findViewById(R.id.service_skin);
+
+        SystemClock.now = 0;
+        settings.tap();
+        settings.tap();
+        check(service.launcher.settings == 1, "duplicate Settings tap at uptime zero dispatched twice");
+        sign.tap();
+        login.tap();
+        avatar.tap();
+        mine.tap();
+        store.tap();
+        skin.tap();
+        check(service.launcher.sign == 1 && service.launcher.guest == 2 && service.launcher.mine == 1
+                && service.unavailable.size() == 1 && service.launcher.themes == 1,
+                "the first accepted tap on each control must not throttle a different control");
+        SystemClock.now = 499;
+        for (View view : List.of(settings, sign, login, avatar, mine, store, skin)) view.tap();
+        check(service.launcher.settings == 1 && service.launcher.sign == 1
+                && service.launcher.guest == 2 && service.launcher.mine == 1
+                && service.unavailable.size() == 1 && service.launcher.themes == 1,
+                "tap before 500 ms reopened a destination");
+        SystemClock.now = 500;
+        for (View view : List.of(settings, sign, login, avatar, mine, store, skin)) view.tap();
+        check(service.launcher.settings == 2 && service.launcher.sign == 2
+                && service.launcher.guest == 4 && service.launcher.mine == 2
+                && service.unavailable.size() == 2 && service.launcher.themes == 2,
+                "blocked repeat extended the 500 ms boundary");
+
+        SystemClock.now = 1000;
+        service.controls.focus = false;
+        settings.tap(); sign.tap(); mine.tap();
+        service.controls.focus = true;
+        service.launcher.workspaceLocked = true;
+        settings.tap(); sign.tap(); mine.tap();
+        service.launcher.workspaceLocked = false;
+        holder.adapterPosition = RecyclerView.NO_POSITION;
+        settings.tap(); sign.tap(); mine.tap();
+        holder.adapterPosition = 0;
+        service.card = Card.DAILY;
+        settings.tap(); sign.tap(); mine.tap();
+        service.card = Card.USER;
+        service.controls.detach();
+        settings.tap(); sign.tap(); mine.tap();
+        service.controls.attached = true;
+        settings.attached = false;
+        settings.tap();
+        settings.attached = true;
+        check(service.launcher.settings == 2 && service.launcher.sign == 2 && service.launcher.mine == 2,
+                "inactive, recycled, off-type or detached source opened a user action");
+        settings.tap(); sign.tap(); mine.tap();
+        check(service.launcher.settings == 3 && service.launcher.sign == 3 && service.launcher.mine == 3,
+                "rejected callback consumed a leading slot on the still-valid owner");
+
+        View.OnClickListener old = settings.click;
+        service.onBindViewHolder(holder, 0);
+        settings.tap();
+        check(service.launcher.settings == 4,
+                "legitimate first tap on rebound holder inherited the old throttle window");
+        settings.tap();
+        check(service.launcher.settings == 4, "rebound holder did not begin its own throttle window");
+
+        SystemClock.now = 1500; // The old listener's timer cannot mask an invalid binding.
+        old.onClick(settings);
+        check(service.launcher.settings == 4, "stale callback dispatched into a rebound user card");
+        View.OnClickListener recycled = settings.click;
+        service.onViewRecycled(holder);
+        recycled.onClick(settings);
+        check(service.launcher.settings == 4, "retired binding opened while a holder was being recycled");
+        service.onBindViewHolder(holder, 0);
+        settings.tap();
+        check(service.launcher.settings == 5, "recycled and rebound holder rejected its new callback");
+
+        service.dispose();
+        SystemClock.now = 2100;
+        settings.tap(); sign.tap(); mine.tap();
+        check(service.launcher.settings == 5 && service.launcher.sign == 3 && service.launcher.mine == 3,
+                "disposed owner retained a live user action");
+    }
+
     private static void service() {
         for (boolean art : new boolean[]{false, true}) {
             Service service = new Service(art);
             Holder user = service.onCreateViewHolder(new ViewGroup(), Card.USER.type);
             service.card = Card.USER;
+            service.onBindViewHolder(user, 0);
             View panel = user.itemView;
             View skin = panel.findViewById(R.id.service_skin);
             SystemClock.now = 0;
@@ -583,6 +678,7 @@ $HOME
     }
 
     public static void main(String[] args) {
+        userActionTapOwnership();
         service();
         editorTeardown();
         home();

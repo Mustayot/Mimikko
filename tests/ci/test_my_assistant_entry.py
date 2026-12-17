@@ -282,8 +282,9 @@ class MyAssistantEntryTest(unittest.TestCase):
             return source[start.start():end].replace("@Override ", "").replace("    @Override\n", "")
 
         service_methods = "\n\n".join(method(service, name) for name in
-            ("onCreateViewHolder", "onBindViewHolder", "openProfile", "applyAvatar", "applyPanelArt", "quickIcon",
-             "editorOwnerReady", "stopEditor", "clearReturnFocus", "removeFocusObserver", "dispose"))
+            ("onCreateViewHolder", "onBindViewHolder", "onViewRecycled", "bindUserActions", "bindUserAction",
+             "applyAvatar", "applyPanelArt", "quickIcon", "editorOwnerReady", "stopEditor",
+             "clearReturnFocus", "removeFocusObserver", "dispose"))
         tools = (ROOT / "app/src/main/java/com/android/launcher3/DesktopTools.java").read_text(encoding="utf-8")
         theme_key = re.search(r'(?m)^    private static final String SETTINGS_THEME = "[^"]+";', tools)
         self.assertIsNotNone(theme_key)
@@ -308,9 +309,9 @@ class MyAssistantEntryTest(unittest.TestCase):
             fields = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(names))
             resource_classes.append(f"static final class {kind} {{ {fields} }}")
         code = template.replace("$SERVICE", service_methods).replace("$HOME", home_methods)
-        tap_clock = re.search(r"(?m)^        private long lastSkinTap = -?\d+;", service)
-        self.assertIsNotNone(tap_clock)
-        code = code.replace("$SKIN_CLOCK", tap_clock.group())
+        user_binding = re.search(r"(?m)^        private Object userBinding;", service)
+        self.assertIsNotNone(user_binding)
+        code = code.replace("$USER_BINDING", user_binding.group())
         code = code.replace("$THEME_ROUTE", theme_route)
         code = code.replace("$EDITOR_OWNER", editor_owner.group())
         code = code.replace("$HEADING_METHODS", heading_methods).replace("$HEADING_CLICK", heading_click.group())

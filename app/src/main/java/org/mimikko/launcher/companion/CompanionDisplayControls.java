@@ -21,6 +21,7 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     private final BooleanSupplier activeOwner;
     private final PolicyChanged changed;
     private boolean observing;
+    private boolean rendering;
     private boolean shown, touchable;
 
     public CompanionDisplayControls(SharedPreferences settings, CompoundButton show, CompoundButton touch,
@@ -38,8 +39,8 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
         shown = showsCharacter(settings);
         touchable = allowsTouch(settings);
         render();
-        show.setOnClickListener(v -> write(SHOW, show.isChecked()));
-        touch.setOnClickListener(v -> write(TOUCH, touch.isChecked()));
+        bind(show, SHOW, true);
+        bind(touch, TOUCH, true);
     }
 
     static boolean showsCharacter(SharedPreferences settings) { return settings.getBoolean(SHOW, true); }
@@ -48,12 +49,7 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     public void bindPositionLock(CompoundButton control) {
         lock = control;
         render();
-        lock.setOnClickListener(v -> {
-            if (active() && lock == control && settings.getBoolean(LOCK, false) != lock.isChecked()) {
-                settings.edit().putBoolean(LOCK, lock.isChecked()).apply();
-            }
-            refresh();
-        });
+        bind(control, LOCK, false);
     }
 
     public void resetPosition() {
@@ -76,13 +72,20 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
 
     private boolean active() { return observing && activeOwner.getAsBoolean(); }
 
-    private void write(String key, boolean value) {
-        if (active() && settings.getBoolean(key, true) != value) {
-            settings.edit().putBoolean(key, value).apply();
-        }
-        // SharedPreferences normally notifies on the UI thread. Rendering again is safe when
-        // delivery is deferred, and change-only effects keep duplicate callbacks harmless.
-        refresh();
+    private void bind(CompoundButton control, String key, boolean fallback) {
+        control.setOnCheckedChangeListener((button, checked) -> {
+            if (rendering) return;
+            boolean current = settings.getBoolean(key, fallback);
+            if (!active() || !button.isEnabled() || (LOCK.equals(key) && button != lock)) {
+                renderChecked(button, current);
+                return;
+            }
+            if (current != checked) {
+                settings.edit().putBoolean(key, checked).apply();
+            }
+            // Settings readback is immediate even when notification delivery is deferred.
+            refresh();
+        });
     }
 
     @Override public void onSharedPreferenceChanged(SharedPreferences source, String key) {
@@ -102,8 +105,17 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     }
 
     private void render() {
-        show.setChecked(shown);
-        touch.setChecked(touchable);
-        if (lock != null) lock.setChecked(settings.getBoolean(LOCK, false));
+        renderChecked(show, shown);
+        renderChecked(touch, touchable);
+        if (lock != null) renderChecked(lock, settings.getBoolean(LOCK, false));
+    }
+
+    private void renderChecked(CompoundButton control, boolean checked) {
+        rendering = true;
+        try {
+            control.setChecked(checked);
+        } finally {
+            rendering = false;
+        }
     }
 }

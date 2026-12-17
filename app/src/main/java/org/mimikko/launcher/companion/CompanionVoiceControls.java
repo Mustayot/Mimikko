@@ -29,6 +29,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private final BooleanSupplier visibleOwner;
     private final Runnable onRefresh;
     private boolean observing;
+    private boolean rendering;
 
     public static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("home_bird", Context.MODE_PRIVATE);
@@ -95,39 +96,33 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         this.showActivities = showActivities;
         this.visibleOwner = visibleOwner;
         this.onRefresh = onRefresh;
-        master.setOnClickListener(v -> {
-            if (!active()) return;
-            boolean requested = !master.isChecked();
-            if (muted(settings) != requested) settings.edit().putBoolean(MUTED, requested).apply();
-            else refresh();
-        });
-        touch.setOnClickListener(v -> {
-            if (!active()) return;
-            boolean requested = touch.isChecked();
-            if (!muted(settings) && touchEnabled(settings) != requested) {
-                settings.edit().putBoolean(TOUCH_VOICE, requested).apply();
-            } else {
-                refresh();
-            }
-        });
-        bindActivityVoice(dressUp, DRESS_UP);
-        bindActivityVoice(shake, SHAKE_VOICE);
-        bindActivityVoice(battery, BATTERY_VOICE);
-        bindActivityVoice(network, NETWORK_VOICE);
+        bindVoice(master, MUTED, false);
+        bindVoice(touch, TOUCH_VOICE, false);
+        bindVoice(dressUp, DRESS_UP, true);
+        bindVoice(shake, SHAKE_VOICE, true);
+        bindVoice(battery, BATTERY_VOICE, true);
+        bindVoice(network, NETWORK_VOICE, true);
         render();
     }
 
-    private void bindActivityVoice(CompoundButton control, String key) {
+    private void bindVoice(CompoundButton control, String key, boolean activityCue) {
         if (control == null) return;
-        control.setOnClickListener(v -> {
-            if (!active()) return;
-            boolean requested = control.isChecked();
-            if (showActivities.getAsBoolean() && !muted(settings)
-                    && activityEnabled(key) != requested) {
-                settings.edit().putBoolean(key, requested).apply();
-            } else {
-                refresh();
+        // Android Switch can commit a thumb drag by changing checked without a click.
+        control.setOnCheckedChangeListener((button, checked) -> {
+            if (rendering) return;
+            boolean masterSwitch = MUTED.equals(key);
+            boolean current = masterSwitch ? muted(settings) : activityEnabled(key);
+            if (!active() || !button.isEnabled()) {
+                renderChecked(button, masterSwitch ? !current : current);
+                return;
             }
+            boolean requested = masterSwitch ? !checked : checked;
+            if ((masterSwitch || (!muted(settings) && (!activityCue || showActivities.getAsBoolean())))
+                    && current != requested) {
+                settings.edit().putBoolean(key, requested).apply();
+            }
+            // Re-read the current state even when preference notifications are deferred.
+            render();
         });
     }
 
@@ -168,8 +163,8 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
 
     private void render() {
         boolean muted = muted(settings);
-        master.setChecked(!muted);
-        touch.setChecked(touchEnabled(settings));
+        renderChecked(master, !muted);
+        renderChecked(touch, touchEnabled(settings));
         touch.setEnabled(!muted);
         boolean shown = showActivities.getAsBoolean();
         renderActivityVoice(dressUp, DRESS_UP, shown, muted);
@@ -181,7 +176,16 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private void renderActivityVoice(CompoundButton control, String key, boolean shown, boolean muted) {
         if (control == null) return;
         control.setVisibility(shown ? View.VISIBLE : View.GONE);
-        control.setChecked(activityEnabled(key));
+        renderChecked(control, activityEnabled(key));
         control.setEnabled(shown && !muted);
+    }
+
+    private void renderChecked(CompoundButton control, boolean checked) {
+        rendering = true;
+        try {
+            control.setChecked(checked);
+        } finally {
+            rendering = false;
+        }
     }
 }

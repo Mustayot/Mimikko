@@ -232,6 +232,104 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant Home settings ownership and position reset passed");
     }
 
+    private static void checkedChangeCases() {
+        int[] ids = {R.id.my_assistant_voice_master, R.id.my_assistant_dressup_voice,
+                R.id.my_assistant_shake_voice, R.id.my_assistant_touch_voice,
+                R.id.my_assistant_battery_voice, R.id.my_assistant_show_character,
+                R.id.my_assistant_character_touch, R.id.my_assistant_position_lock};
+        String[] keys = {"muted", "key_servant_dressup_notice", "key_servant_gravity_notice",
+                "touch_voice", "key_servant_battery_notice", "key_servant_enable",
+                "key_servant_touchable", "key_servant_locked"};
+        int persisted = 0;
+        for (int i = 0; i < ids.length; i++) {
+            Context context = new Context();
+            View service = new View();
+            service.attach(true);
+            MyAssistantRoute route = new MyAssistantRoute(context, service);
+            route.open();
+            AlertDialog parent = AlertDialog.latest;
+            settingsRow(parent).performClick();
+            AlertDialog settings = AlertDialog.latest;
+            CompoundButton control = settings.content.findViewById(ids[i]);
+            boolean initial = control.isChecked(), changed = !initial;
+            boolean persistedChanged = i == 0 ? !changed : changed;
+            boolean persistedInitial = !persistedChanged;
+            check(context.prefs.writes == 0, "binding wrote a Switch default");
+
+            // Switch.stopDrag calls setChecked without sending any click.
+            control.setChecked(changed);
+            if (context.prefs.writes != 1
+                    || context.prefs.getBoolean(keys[i], persistedInitial) != persistedChanged) {
+                route.dispose();
+                continue;
+            }
+            persisted++;
+            control.setChecked(changed); // Canceled/unchanged motion must not write.
+            check(control.isChecked() == changed && context.prefs.writes == 1, "same value wrote twice");
+            if (i == 0) {
+                check(!childTouch(settings).isEnabled(), "master drag did not disable dependent voice");
+            }
+            control.performClick();
+            check(control.isChecked() == initial && context.prefs.writes == 2
+                    && context.prefs.getBoolean(keys[i], persistedChanged) == persistedInitial,
+                    "tap did not write exactly once");
+            control.setChecked(changed);
+            settings.dismiss();
+            control.setChecked(initial);
+            check(context.prefs.writes == 3 && control.isChecked() == changed,
+                    "a stale Switch wrote or showed a rejected state");
+
+            settingsRow(parent).performClick();
+            AlertDialog reopened = AlertDialog.latest;
+            CompoundButton fresh = reopened.content.findViewById(ids[i]);
+            check(fresh.isChecked() == changed && context.prefs.writes == 3,
+                    "accepted Switch value lost on reopen");
+            fresh.setEnabled(false);
+            fresh.setChecked(initial);
+            check(context.prefs.writes == 3 && fresh.isChecked() == changed && !fresh.isEnabled(),
+                    "a disabled Switch wrote or showed a rejected state");
+            fresh.setEnabled(true);
+            context.prefs.edit().putBoolean(keys[i], persistedInitial).apply();
+            check(context.prefs.writes == 4 && fresh.isChecked() == initial,
+                    "external preference render wrote back or lost its state");
+            route.dispose();
+        }
+        check(persisted == ids.length, "non-click checked changes persisted " + persisted + "/8");
+
+        Context context = new Context();
+        View service = new View();
+        service.attach(true);
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        route.open();
+        settingsRow(AlertDialog.latest).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        CompoundButton touch = childTouch(settings);
+        context.prefs.deferNotification = true;
+        context.prefs.edit().putBoolean("muted", true).apply();
+        touch.setChecked(false);
+        check(context.prefs.writes == 1 && touch.isChecked() && !touch.isEnabled()
+                && !childMaster(settings).isChecked(), "queued external mute allowed a non-click change");
+        context.prefs.deferNotification = false;
+        context.prefs.dispatch("muted");
+        check(context.prefs.writes == 1, "queued refresh persisted its own result");
+        route.dispose();
+
+        CheckBox oldLock = new CheckBox(), newLock = new CheckBox();
+        CompanionDisplayControls display = new CompanionDisplayControls(context.prefs,
+                new CheckBox(), new CheckBox(), () -> true);
+        display.bindPositionLock(oldLock);
+        display.attach();
+        display.bindPositionLock(newLock);
+        oldLock.setChecked(true);
+        check(!oldLock.isChecked() && !newLock.isChecked() && context.prefs.writes == 1,
+                "replaced position control accepted a stale value");
+        newLock.setChecked(true);
+        check(newLock.isChecked() && context.prefs.getBoolean("key_servant_locked", false)
+                && context.prefs.writes == 2, "replacement position control did not persist");
+        display.detach();
+        System.out.println("Assistant Switch checked transitions: " + persisted + "/8");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -329,5 +427,6 @@ public final class MyAssistantRouteProbe {
         originalOwner(context, service);
         supportedReminders();
         homeSettings();
+        checkedChangeCases();
     }
 }

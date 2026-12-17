@@ -168,15 +168,21 @@ DOUBLES = {
     """,
     "CompoundButton.java": """package android.widget;
         import android.view.View;
-        import java.util.function.Consumer;
         public class CompoundButton extends View {
-            private boolean value;
-            public Consumer<Boolean> change;
+            public interface OnCheckedChangeListener {
+                void onCheckedChanged(CompoundButton control, boolean checked);
+            }
+            private boolean value, broadcasting;
+            private OnCheckedChangeListener listener;
             public boolean isChecked() { return value; }
+            public void setOnCheckedChangeListener(OnCheckedChangeListener value) { listener = value; }
             public void setChecked(boolean requested) {
                 if (value == requested) return;
                 value = requested;
-                if (change != null) change.accept(value);
+                if (broadcasting || listener == null) return;
+                broadcasting = true;
+                try { listener.onCheckedChanged(this, value); }
+                finally { broadcasting = false; }
             }
             @Override public boolean performClick() {
                 if (!isEnabled()) return false;
@@ -374,6 +380,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant original-owner controls passed", result.stdout)
             self.assertIn("Assistant supported reminder controls passed", result.stdout)
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
+            self.assertIn("Assistant Switch checked transitions: 8/8", result.stdout)
 
 
 if __name__ == "__main__":

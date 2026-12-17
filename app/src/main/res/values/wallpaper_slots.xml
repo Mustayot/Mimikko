@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_wallpaper_catalog_unavailable">Local wallpaper catalog is unavailable offline.</string>
+    <string name="local_wallpaper_search_unavailable">The original wallpaper search service is not connected. No online results were requested.</string>
+    <string name="local_wallpaper_search_history_error">Could not read or save search history.</string>
     <string name="local_wallpaper_settings">Wallpaper settings</string>
     <string name="local_wallpaper_back">Back</string>
     <string name="local_wallpaper_gallery">View local wallpapers</string>

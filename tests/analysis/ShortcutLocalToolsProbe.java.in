@@ -183,6 +183,9 @@ $EYE
         boolean settings, retired, finished;
         int message, renders;
         Object work, pending;
+        WallpaperSearchPane search;
+        static final class WallpaperSearchPane { boolean back() { return false; } }
+        void closeSearch() { search = null; }
         void render() { renders++; }
         void retire() { retired = true; }
         void finish() { finished = true; }

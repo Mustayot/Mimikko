@@ -21,6 +21,8 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import org.mimikko.launcher.discover.WallpaperSearchPane;
+
 import java.io.IOException;
 import java.time.Instant;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -30,7 +32,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
-/** Private M235 offline exit into M234's verified local Wallpaper Settings branch. */
+/** Private M235 with offline M233 search and M234 Wallpaper Settings. */
 public final class WallpaperSlotsActivity extends Activity {
     private static final String SETTINGS = "local_wallpaper_settings";
     private static final String INTERRUPTED = "local_wallpaper_interrupted";
@@ -123,6 +125,7 @@ public final class WallpaperSlotsActivity extends Activity {
     private AlertDialog dialog;
     private Ticket work;
     private Pick pending;
+    private WallpaperSearchPane search;
     private boolean settings;
     private volatile boolean resumed, closed;
     private int message;
@@ -150,6 +153,7 @@ public final class WallpaperSlotsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (search != null && search.editing()) render();
         if (settings && pending == null && work == null && dialog == null) reload(message);
     }
 
@@ -172,6 +176,13 @@ public final class WallpaperSlotsActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (search != null) {
+            if (!search.back()) {
+                closeSearch();
+                render();
+            }
+            return;
+        }
         if (settings && work == null && pending == null) {
             settings = false;
             message = 0;
@@ -188,6 +199,7 @@ public final class WallpaperSlotsActivity extends Activity {
 
     private void retire() {
         closed = true;
+        closeSearch();
         pending = null;
         if (dialog != null) dialog.dismiss();
         Ticket stopped = work;
@@ -223,7 +235,7 @@ public final class WallpaperSlotsActivity extends Activity {
         control.setText(resource);
         control.setEnabled(work == null && pending == null);
         control.setOnClickListener(v -> {
-            if (ready() && v.isShown() && v.hasWindowFocus()) choice.run();
+            if (ready() && v.isAttachedToWindow() && v.isShown() && v.hasWindowFocus()) choice.run();
         });
         group.addView(control);
     }
@@ -231,12 +243,20 @@ public final class WallpaperSlotsActivity extends Activity {
     private void render() {
         if (!owns()) return;
         list.removeAllViews();
+        if (search != null) {
+            setTitle(search.title());
+            action(list, R.string.local_wallpaper_back, this::onBackPressed);
+            text(list, search.title(), 24);
+            search.render(list);
+            return;
+        }
         int heading = settings ? R.string.local_wallpaper_settings : R.string.service_grid_wallpaper;
         setTitle(heading);
         action(list, R.string.local_wallpaper_back, this::onBackPressed);
         text(list, heading, 24);
         if (!settings) {
             text(list, R.string.local_wallpaper_catalog_unavailable, 16);
+            action(list, R.string.discover_search_wallpapers, this::openSearch);
             action(list, R.string.local_wallpaper_settings, () -> {
                 settings = true;
                 reload(0);
@@ -256,6 +276,18 @@ public final class WallpaperSlotsActivity extends Activity {
         WallpaperSlots current = state;
         deck(current, WallpaperSlots.Mode.WEEKLY, R.string.local_wallpaper_weekly);
         deck(current, WallpaperSlots.Mode.ROTATING, R.string.local_wallpaper_rotating);
+    }
+
+    private void openSearch() {
+        if (settings || search != null || !ready()) return;
+        search = new WallpaperSearchPane(this, pane -> search == pane && ready(), this::render);
+        render();
+    }
+
+    private void closeSearch() {
+        WallpaperSearchPane retired = search;
+        search = null;
+        if (retired != null) retired.close();
     }
 
     private void gallery() {

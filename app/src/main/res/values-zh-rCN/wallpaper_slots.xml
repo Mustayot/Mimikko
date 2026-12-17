@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_wallpaper_catalog_unavailable">离线时无法查看原版壁纸目录。</string>
+    <string name="local_wallpaper_search_unavailable">未连接原版壁纸搜索服务，未请求在线结果。</string>
+    <string name="local_wallpaper_search_history_error">无法读取或保存搜索历史。</string>
     <string name="local_wallpaper_settings">壁纸设置</string>
     <string name="local_wallpaper_back">返回</string>
     <string name="local_wallpaper_gallery">查看本地壁纸</string>

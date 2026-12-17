@@ -8,8 +8,9 @@ and does not replace wallpaper scrolling, contrast or workspace settings.
 
 - The P9 wallpaper quick tile routes to `/wallpaper/main`.
   [M235 WallpaperMainActivity](../../reference/source/com/mimikko/wallpaper/activity/WallpaperMainActivity.java)
-  opens the native `/wallpaper/setting` top action separately from remote
-  wallpaper lists and searches. The candidate exposes Settings and reports
+  opens the native `/wallpaper/setting` top action separately from the
+  [original Search route](wallpaper-search.md#maintained-journey) and remote
+  wallpaper lists. The candidate exposes Settings and reports
   the native catalog unavailable, rather than importing fixture art.
 - [M234 WallpaperSettingActivity](../../reference/source/com/mimikko/wallpaper/activity/WallpaperSettingActivity.java),
   [layout c6](../../archived/decoded/res/layout/c6.xml) and

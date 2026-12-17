@@ -20,10 +20,22 @@ if (parent.canonicalFile != parent || script.canonicalFile != script || !script.
     throw new GradleException('Classic source recovery unavailable.')
 }
 Files.createDirectories(parent.toPath())
-def generated = new File(Files.createTempDirectory(parent.toPath(), 'classic-').toFile(), 'src')
+def scratch = Files.createTempDirectory(parent.toPath(), 'classic-').toFile()
+def generated = new File(scratch, 'src')
+def privateAssets = new File(scratch, 'assets')
+def geometry = flags['localClassicGeometrySha256']
+if (flags.containsKey('localClassicGeometrySha256')) {
+    if (!(geometry ==~ /[a-f0-9]{64}/) || flags.containsKey('localClassicCatalogSha256')) {
+        throw new GradleException('Use a reviewed geometry digest without a catalog provider.')
+    }
+}
 def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
 def stage = tasks.register('stageClassicRuntime', Exec) {
-    commandLine python, '-B', script, rootProject.projectDir, generated
+    def args = [python, '-B', script, rootProject.projectDir, generated]
+    if (geometry != null) {
+        args += ['--local-geometry-sha256', geometry, '--geometry-assets', privateAssets]
+    }
+    commandLine(args)
     // Gradle creates the output directory before Exec; stage.py must create src itself.
     outputs.dir(generated.parentFile)
     outputs.upToDateWhen { false }
@@ -31,4 +43,8 @@ def stage = tasks.register('stageClassicRuntime', Exec) {
 
 android.sourceSets.debug.java.srcDir(files(generated).builtBy(stage))
 android.sourceSets.debug.java.srcDir(new File(experiment, 'android'))
+if (geometry != null) {
+    android.sourceSets.debug.java.srcDir(new File(experiment, 'home-geometry'))
+    android.sourceSets.debug.assets.srcDir(files(privateAssets).builtBy(stage))
+}
 tasks.matching { it.name == 'preBuild' }.configureEach { dependsOn(stage) }

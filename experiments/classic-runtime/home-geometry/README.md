@@ -1,0 +1,55 @@
+# Private Home historical-geometry preview
+
+This is the same legacy-model/atlas path as the standalone Android diagnostic,
+now on Home's companion underlay. The current Home window owns the preview.
+Its first stable TextureView latch and textured footprint are checked before
+suppressing the ordinary fixture. Leaving the companion page, focusing another
+window, hiding the character, opening a modal/drawer, stopping or detaching
+Home retires the view. No motion, lip, speech or gesture routing is connected.
+The label never claims official 2.7.6 or an admitted original role.
+
+Use only the existing isolated local Classic runtime profile:
+```
+:app:assembleDebug -PlocalClassic=true -PlocalClassicRuntime=true \
+  -PlocalClassicGeometrySha256=<reviewed diagnostic manifest SHA-256> \
+  --offline --no-build-cache --no-configuration-cache
+```
+
+Keep the reviewed narrow historical diagnostic manifest and its seven pinned
+geometry files under the ignored private runtime `local-inputs/geometry/`
+directory, with the same relative names as in the manifest. Do not add raw
+inputs, their identities or generated packages to the repository. The optional
+property stages exactly this manifest and its bounded hash-checked files; it
+is mutually exclusive with a reviewed original catalog. Unrequested, ordinary,
+fixture, release and hosted CI builds do not include the branch's debug preview
+sources/assets. The build stage accepts no voice, motions, receipts, network
+inputs or app-file search. The app verifies the geometry in memory and does
+not persist readback images.
+
+This route never sets ClassicReadiness, changes first-run completion, selects a
+role, writes preferences or posts proof. An admitted original catalog with
+independent playback evidence remains required for product readiness.
+
+## Scoped build and emulator evidence
+
+The reviewed preview source at `099442f5` was built against main at `98bce240`
+with strict Gradle dependency verification. The ordinary build is a packaging
+control only: its build output had no preview implementation and its APK had
+no historical geometry assets. The separate private Home test build used
+ordinary Home resources and added only the seven reviewed geometry files and
+their manifest. It used a disposable install identity with no default-Home
+intent filter. It was debug-signed and did not reuse an existing app's storage.
+
+On the isolated MuMu Android 15 emulator, the app icon opened first run.
+Choosing to enter Home without the assistant reached the actual companion
+desktop. The initial fixture was replaced by the visible historical model
+and its preview label. Opening the app drawer removed both; returning to
+Home restored both. Closing the test app's emulator tab returned
+to the existing fallback launcher. Reopening and choosing the same first-run exit restored the
+visible model and label. The default Home did not change.
+
+These observations establish historical geometry on the actual Home underlay
+for that emulator and test build. No process-cold restart, explicit hide
+preference, rotation, physical device, original motion, lips, voice, or
+paired official 2.7.6 comparison was verified. They do not satisfy
+`#7`, `#11` or `#18`, or validate the packaged ordinary app at runtime.

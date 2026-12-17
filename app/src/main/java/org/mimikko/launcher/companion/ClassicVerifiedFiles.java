@@ -84,22 +84,49 @@ final class ClassicVerifiedFiles {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
                 throw new IOException("Approved file unavailable");
             }
-            byte[] stable = new byte[pin.length];
             try (InputStream stream = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
-                int used = 0;
-                while (used < stable.length) {
-                    int n = stream.read(stable, used, stable.length - used);
-                    if (n <= 0) throw new IOException("Approved file length mismatch");
-                    used += n;
-                }
-                if (stream.read() != -1) throw new IOException("Approved file length mismatch");
+                bytes.put(entry.getKey(), verifiedBytes(stream, pin));
             }
-            if (!pin.digest.equals(hex(sha256().digest(stable)))) {
-                throw new IOException("Approved file digest mismatch");
-            }
-            bytes.put(entry.getKey(), stable);
         }
         return new ClassicVerifiedFiles(Collections.unmodifiableMap(bytes));
+    }
+
+    /** Load only signed debug geometry assets, without persistent staging or readiness. */
+    static ClassicVerifiedFiles historicalGeometry(Map<String, Pin> declared, OpenGeometry source)
+            throws IOException {
+        Map<String, Pin> files = pins(declared);
+        if (files.size() != 7) throw new IOException("Historical geometry file count");
+        Map<String, byte[]> bytes = new LinkedHashMap<>();
+        for (Map.Entry<String, Pin> entry : files.entrySet()) {
+            String key = entry.getKey();
+            if (!key.startsWith("skins/") || entry.getValue().length > 2 * MIB
+                    || (!key.endsWith(".moc") && !key.endsWith(".model.json")
+                    && !key.endsWith(".physics.json") && !key.endsWith(".hitarea.json")
+                    && !key.endsWith(".png"))) {
+                throw new IOException("Unexpected historical geometry file");
+            }
+            try (InputStream input = source.open(key)) {
+                bytes.put(key, verifiedBytes(input, entry.getValue()));
+            }
+        }
+        return new ClassicVerifiedFiles(Collections.unmodifiableMap(bytes));
+    }
+
+    interface OpenGeometry { InputStream open(String key) throws IOException; }
+
+    private static byte[] verifiedBytes(InputStream stream, Pin pin) throws IOException {
+        byte[] stable = new byte[pin.length];
+        int used = 0;
+        while (used < stable.length) {
+            int n = stream.read(stable, used, stable.length - used);
+            if (n <= 0) throw new IOException("Approved file length mismatch");
+            used += n;
+        }
+        if (stream.read() != -1) throw new IOException("Approved file length mismatch");
+        if (!pin.digest.equals(hex(sha256().digest(stable)))) {
+            throw new IOException("Approved file digest mismatch");
+        }
+        return stable;
     }
 
     private static Path directory(Path path) throws IOException {

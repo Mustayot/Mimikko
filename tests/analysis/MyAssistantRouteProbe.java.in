@@ -4,12 +4,14 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
 import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicReadiness;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
+import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 public final class MyAssistantRouteProbe {
@@ -24,11 +26,11 @@ public final class MyAssistantRouteProbe {
         return parent.content.findViewById(R.id.my_assistant_settings);
     }
 
-    private static CheckBox childMaster(AlertDialog child) {
+    private static CompoundButton childMaster(AlertDialog child) {
         return child.content.findViewById(R.id.my_assistant_voice_master);
     }
 
-    private static CheckBox childTouch(AlertDialog child) {
+    private static CompoundButton childTouch(AlertDialog child) {
         return child.content.findViewById(R.id.my_assistant_touch_voice);
     }
 
@@ -116,9 +118,9 @@ public final class MyAssistantRouteProbe {
         AlertDialog parent = AlertDialog.latest;
         settingsRow(parent).performClick();
         AlertDialog child = AlertDialog.latest;
-        CheckBox dressUp = child.content.findViewById(R.id.my_assistant_dressup_voice);
-        CheckBox shake = child.content.findViewById(R.id.my_assistant_shake_voice);
-        CheckBox battery = child.content.findViewById(R.id.my_assistant_battery_voice);
+        CompoundButton dressUp = child.content.findViewById(R.id.my_assistant_dressup_voice);
+        CompoundButton shake = child.content.findViewById(R.id.my_assistant_shake_voice);
+        CompoundButton battery = child.content.findViewById(R.id.my_assistant_battery_voice);
         check(!dressUp.isChecked() && shake.isChecked() && battery.isChecked()
                 && context.prefs.writes == 0, "reminder defaults or eager write");
         dressUp.performClick();
@@ -143,9 +145,9 @@ public final class MyAssistantRouteProbe {
         check(context.prefs.writes == 4, "stale reminder wrote after dismissal");
         settingsRow(parent).performClick();
         AlertDialog reopened = AlertDialog.latest;
-        CheckBox currentDress = reopened.content.findViewById(R.id.my_assistant_dressup_voice);
-        CheckBox currentShake = reopened.content.findViewById(R.id.my_assistant_shake_voice);
-        CheckBox currentBattery = reopened.content.findViewById(R.id.my_assistant_battery_voice);
+        CompoundButton currentDress = reopened.content.findViewById(R.id.my_assistant_dressup_voice);
+        CompoundButton currentShake = reopened.content.findViewById(R.id.my_assistant_shake_voice);
+        CompoundButton currentBattery = reopened.content.findViewById(R.id.my_assistant_battery_voice);
         check(currentDress.isChecked() && !currentShake.isChecked() && !currentBattery.isChecked()
                 && !currentDress.isEnabled(), "reopen lost the muted reminder selections");
         childMaster(reopened).performClick();
@@ -155,6 +157,79 @@ public final class MyAssistantRouteProbe {
         route.dispose();
         check(context.prefs.observers() == 0, "reminder owner leaked observation after disposal");
         System.out.println("Assistant supported reminder controls passed");
+    }
+
+    private static void homeSettings() {
+        Context context = new Context();
+        View service = new View();
+        service.attach(true);
+        CheckBox homeShow = new CheckBox(), homeTouch = new CheckBox(), homeLock = new CheckBox();
+        CompanionDisplayControls home = new CompanionDisplayControls(context.prefs,
+                homeShow, homeTouch, service::isAttachedToWindow);
+        home.bindPositionLock(homeLock);
+        home.attach();
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        CompoundButton show = settings.content.findViewById(R.id.my_assistant_show_character);
+        CompoundButton touch = settings.content.findViewById(R.id.my_assistant_character_touch);
+        CompoundButton lock = settings.content.findViewById(R.id.my_assistant_position_lock);
+        View reset = settings.content.findViewById(R.id.my_assistant_position_reset);
+        check(show.isChecked() && touch.isChecked() && !lock.isChecked()
+                && context.prefs.writes == 0, "Home defaults or eager write");
+
+        childMaster(settings).performClick();
+        show.performClick();
+        touch.performClick();
+        lock.performClick();
+        check(!homeShow.isChecked() && !homeTouch.isChecked() && homeLock.isChecked()
+                && context.prefs.writes == 4, "Home settings were coupled to mute or not shared");
+        context.prefs.edit().putBoolean("classic_home_position_set", true).apply();
+        // Reset is allowed when position lock is set; it must not unlock or modify other choices.
+        reset.performClick();
+        AlertDialog notice = AlertDialog.latest;
+        check(notice != settings && settings.isShowing() && notice.isShowing()
+                && notice.message == R.string.my_assistant_position_reset_done,
+                "reset did not acknowledge within its settings owner");
+        check(!context.prefs.getBoolean("classic_home_position_set", true)
+                && homeLock.isChecked() && !homeShow.isChecked() && !homeTouch.isChecked()
+                && context.prefs.writes == 6, "reset touched more than saved placement");
+        reset.performClick();
+        check(AlertDialog.latest == notice && context.prefs.writes == 6, "duplicate reset opened another notice");
+        notice.dismiss(); // Back from acknowledgement returns to settings, not to the service page.
+        check(settings.isShowing() && parent.isShowing(), "acknowledgement dismissed its owners");
+        reset.performClick(); // A repeat at default opens a result without a bogus write.
+        AlertDialog outstanding = AlertDialog.latest;
+        check(outstanding != notice && outstanding.isShowing() && context.prefs.writes == 6,
+                "reset at the default position wrote or restored a stale notice");
+        settings.dismiss();
+        check(!outstanding.isShowing() && parent.isShowing(), "Back left an orphan reset notice");
+        reset.performClick();
+        show.performClick();
+        check(context.prefs.writes == 6, "stale settings callback wrote after Back");
+
+        settingsRow(parent).performClick();
+        AlertDialog reopened = AlertDialog.latest;
+        CompoundButton showAgain = reopened.content.findViewById(R.id.my_assistant_show_character);
+        CompoundButton touchAgain = reopened.content.findViewById(R.id.my_assistant_character_touch);
+        CompoundButton lockAgain = reopened.content.findViewById(R.id.my_assistant_position_lock);
+        check(!showAgain.isChecked() && !touchAgain.isChecked() && lockAgain.isChecked(),
+                "reopen lost Home preferences");
+        showAgain.performClick();
+        check(homeShow.isChecked() && !homeTouch.isChecked() && homeLock.isChecked(),
+                "a hidden character could not be shown again without enabling touch");
+        reopened.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+        AlertDialog lastNotice = AlertDialog.latest;
+        service.attach(false);
+        check(!lastNotice.isShowing() && !reopened.isShowing() && !parent.isShowing()
+                && context.prefs.observers() == 1, "detach leaked active modals or observers");
+        home.detach();
+        route.dispose();
+        check(context.prefs.observers() == 0 && context.prefs.writes == 7,
+                "terminal settings ownership or saved writes drifted");
+        System.out.println("Assistant Home settings ownership and position reset passed");
     }
 
     public static void main(String[] args) {
@@ -183,7 +258,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog child = AlertDialog.latest;
         check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
         check(childMaster(child).isChecked() && childTouch(child).isChecked(), "initial defaults");
-        check(context.prefs.observers() == 2 && context.prefs.writes == 0, "opening did not subscribe without writes");
+        check(context.prefs.observers() == 3 && context.prefs.writes == 0, "opening did not subscribe without writes");
 
         childTouch(child).performClick();
         check(!homeTouch.isChecked() && context.prefs.writes == 1, "touch choice did not reach Home once");
@@ -253,5 +328,6 @@ public final class MyAssistantRouteProbe {
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
         originalOwner(context, service);
         supportedReminders();
+        homeSettings();
     }
 }

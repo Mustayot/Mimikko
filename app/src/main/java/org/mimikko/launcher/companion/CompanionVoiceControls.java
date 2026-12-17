@@ -3,7 +3,7 @@ package org.mimikko.launcher.companion;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.View;
-import android.widget.CheckBox;
+import android.widget.CompoundButton;
 
 import java.util.function.BooleanSupplier;
 
@@ -19,12 +19,12 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private static final String SYSTEM_NOTICES = "key_servant_system_notice";
 
     private final SharedPreferences settings;
-    private final CheckBox master;
-    private final CheckBox touch;
-    private final CheckBox dressUp;
-    private final CheckBox shake;
-    private final CheckBox battery;
-    private final CheckBox network;
+    private final CompoundButton master;
+    private final CompoundButton touch;
+    private final CompoundButton dressUp;
+    private final CompoundButton shake;
+    private final CompoundButton battery;
+    private final CompoundButton network;
     private final BooleanSupplier showActivities;
     private final BooleanSupplier visibleOwner;
     private final Runnable onRefresh;
@@ -62,27 +62,27 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         return settings.getBoolean(BATTERY_VOICE, true);
     }
 
-    public CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
+    public CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
         this(settings, master, touch, null, null, () -> false, visibleOwner, onRefresh);
     }
 
-    CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
-            CheckBox shake, CheckBox battery, BooleanSupplier showActivities,
+    CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
+            CompoundButton shake, CompoundButton battery, BooleanSupplier showActivities,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
         this(settings, master, touch, null, shake, battery, null, showActivities, visibleOwner, onRefresh);
     }
 
-    public static CompanionVoiceControls forAssistant(SharedPreferences settings, CheckBox master,
-            CheckBox dressUp, CheckBox shake, CheckBox touch, CheckBox battery, CheckBox network,
+    public static CompanionVoiceControls forAssistant(SharedPreferences settings, CompoundButton master,
+            CompoundButton dressUp, CompoundButton shake, CompoundButton touch, CompoundButton battery, CompoundButton network,
             BooleanSupplier owner) {
         // M123 can save these choices before an original is active. Home only exposes live rows.
         return new CompanionVoiceControls(settings, master, touch, dressUp, shake, battery, network,
                 () -> true, owner, () -> { });
     }
 
-    private CompanionVoiceControls(SharedPreferences settings, CheckBox master, CheckBox touch,
-            CheckBox dressUp, CheckBox shake, CheckBox battery, CheckBox network,
+    private CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
+            CompoundButton dressUp, CompoundButton shake, CompoundButton battery, CompoundButton network,
             BooleanSupplier showActivities,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
         this.dressUp = dressUp;
@@ -117,7 +117,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         render();
     }
 
-    private void bindActivityVoice(CheckBox control, String key) {
+    private void bindActivityVoice(CompoundButton control, String key) {
         if (control == null) return;
         control.setOnClickListener(v -> {
             if (!active()) return;
@@ -178,7 +178,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         renderActivityVoice(network, NETWORK_VOICE, shown, muted);
     }
 
-    private void renderActivityVoice(CheckBox control, String key, boolean shown, boolean muted) {
+    private void renderActivityVoice(CompoundButton control, String key, boolean shown, boolean muted) {
         if (control == null) return;
         control.setVisibility(shown ? View.VISIBLE : View.GONE);
         control.setChecked(activityEnabled(key));

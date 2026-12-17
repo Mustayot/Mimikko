@@ -1,7 +1,7 @@
 package org.mimikko.launcher.companion;
 
 import android.content.SharedPreferences;
-import android.widget.CheckBox;
+import android.widget.CompoundButton;
 
 import java.util.function.BooleanSupplier;
 
@@ -9,26 +9,26 @@ import java.util.function.BooleanSupplier;
 public final class CompanionDisplayControls implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String LOCK = "key_servant_locked";
     static final String PLACED = "classic_home_position_set";
-    private CheckBox lock;
+    private CompoundButton lock;
     private static final String SHOW = "key_servant_enable";
     private static final String TOUCH = "key_servant_touchable";
 
     interface PolicyChanged { void update(boolean show, boolean touch, boolean displayChanged, boolean touchChanged); }
 
     private final SharedPreferences settings;
-    private final CheckBox show;
-    private final CheckBox touch;
+    private final CompoundButton show;
+    private final CompoundButton touch;
     private final BooleanSupplier activeOwner;
     private final PolicyChanged changed;
     private boolean observing;
     private boolean shown, touchable;
 
-    public CompanionDisplayControls(SharedPreferences settings, CheckBox show, CheckBox touch,
+    public CompanionDisplayControls(SharedPreferences settings, CompoundButton show, CompoundButton touch,
             BooleanSupplier activeOwner) {
         this(settings, show, touch, activeOwner, (visible, interactive, displayChanged, touchChanged) -> {});
     }
 
-    CompanionDisplayControls(SharedPreferences settings, CheckBox show, CheckBox touch,
+    CompanionDisplayControls(SharedPreferences settings, CompoundButton show, CompoundButton touch,
             BooleanSupplier activeOwner, PolicyChanged changed) {
         this.settings = settings;
         this.show = show;
@@ -45,7 +45,7 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
     static boolean showsCharacter(SharedPreferences settings) { return settings.getBoolean(SHOW, true); }
     static boolean allowsTouch(SharedPreferences settings) { return settings.getBoolean(TOUCH, true); }
 
-    public void bindPositionLock(CheckBox control) {
+    public void bindPositionLock(CompoundButton control) {
         lock = control;
         render();
         lock.setOnClickListener(v -> {

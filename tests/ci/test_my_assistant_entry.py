@@ -71,7 +71,8 @@ DOUBLES = {
         public final class R {
             public static final class string {
                 public static final int service_grid_mine=1, my_assistant_settings=2,
-                        my_assistant_done=3, my_assistant_back=4;
+                        my_assistant_done=3, my_assistant_back=4,
+                        my_assistant_position_reset_done=21, my_assistant_position_reset_ack=22;
             }
             public static final class layout {
                 public static final int my_assistant=5, my_assistant_voice=6;
@@ -81,7 +82,9 @@ DOUBLES = {
                         my_assistant_voice_master=10, my_assistant_touch_voice=11, my_assistant_role=12,
                         my_assistant_outfit=13, my_assistant_color=14, my_assistant_language=15,
                         my_assistant_level=16, my_assistant_salutation=17,
-                        my_assistant_dressup_voice=18, my_assistant_shake_voice=19, my_assistant_battery_voice=20;
+                        my_assistant_dressup_voice=18, my_assistant_shake_voice=19, my_assistant_battery_voice=20,
+                        my_assistant_show_character=23, my_assistant_character_touch=24,
+                        my_assistant_position_lock=25, my_assistant_position_reset=26;
             }
         }
     """,
@@ -163,10 +166,10 @@ DOUBLES = {
             public static boolean hasOriginalSource() { return configured; }
         }
     """,
-    "CheckBox.java": """package android.widget;
+    "CompoundButton.java": """package android.widget;
         import android.view.View;
         import java.util.function.Consumer;
-        public class CheckBox extends View {
+        public class CompoundButton extends View {
             private boolean value;
             public Consumer<Boolean> change;
             public boolean isChecked() { return value; }
@@ -182,9 +185,15 @@ DOUBLES = {
             }
         }
     """,
+    "CheckBox.java": """package android.widget;
+        public class CheckBox extends CompoundButton { }
+    """,
+    "Switch.java": """package android.widget;
+        public class Switch extends CompoundButton { }
+    """,
     "LayoutInflater.java": """package android.view;
         import android.content.Context;
-        import android.widget.CheckBox;
+        import android.widget.Switch;
         import android.widget.TextView;
         import com.android.launcher3.R;
         public final class LayoutInflater {
@@ -202,11 +211,15 @@ DOUBLES = {
                     }
                 }
                 if (id == R.layout.my_assistant_voice) {
-                    view.add(R.id.my_assistant_voice_master, new CheckBox());
-                    view.add(R.id.my_assistant_touch_voice, new CheckBox());
-                    view.add(R.id.my_assistant_dressup_voice, new CheckBox());
-                    view.add(R.id.my_assistant_shake_voice, new CheckBox());
-                    view.add(R.id.my_assistant_battery_voice, new CheckBox());
+                    view.add(R.id.my_assistant_voice_master, new Switch());
+                    view.add(R.id.my_assistant_touch_voice, new Switch());
+                    view.add(R.id.my_assistant_dressup_voice, new Switch());
+                    view.add(R.id.my_assistant_shake_voice, new Switch());
+                    view.add(R.id.my_assistant_battery_voice, new Switch());
+                    view.add(R.id.my_assistant_show_character, new Switch());
+                    view.add(R.id.my_assistant_character_touch, new Switch());
+                    view.add(R.id.my_assistant_position_lock, new Switch());
+                    view.add(R.id.my_assistant_position_reset, new View());
                 }
                 return view;
             }
@@ -219,10 +232,12 @@ DOUBLES = {
         public final class AlertDialog {
             public static AlertDialog latest;
             public final View content;
-            public final int title;
+            public final int title, message;
             private Consumer<AlertDialog> onDismiss;
             private boolean showing;
-            public AlertDialog(View content, int title) { this.content=content; this.title=title; }
+            public AlertDialog(View content, int title, int message) {
+                this.content=content; this.title=title; this.message=message;
+            }
             public void show() { showing=true; latest=this; }
             public void dismiss() {
                 if (!showing) return;
@@ -233,12 +248,13 @@ DOUBLES = {
             public void setOnDismissListener(Consumer<AlertDialog> listener) { onDismiss=listener; }
             public static final class Builder {
                 private View content;
-                private int title;
+                private int title, message;
                 public Builder(Context context) { }
                 public Builder setTitle(int value) { title=value; return this; }
+                public Builder setMessage(int value) { message=value; return this; }
                 public Builder setView(View value) { content=value; return this; }
                 public Builder setNegativeButton(int id, Object listener) { return this; }
-                public AlertDialog create() { return new AlertDialog(content, title); }
+                public AlertDialog create() { return new AlertDialog(content, title, message); }
             }
         }
     """,
@@ -301,23 +317,36 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("P9 ownership:", run.stdout)
 
-    def test_reminder_rows_match_the_supported_l3_order(self):
+    def test_settings_sections_follow_supported_l3_order(self):
         layout = ROOT / "app/src/main/res/layout/my_assistant_voice.xml"
         root = ElementTree.parse(layout).getroot()
         self.assertEqual(root.tag, "ScrollView")
         android_id = "{http://schemas.android.com/apk/res/android}id"
-        self.assertEqual([view.get(android_id) for view in root.iter("CheckBox")], [
+        sections = root.find("LinearLayout")
+        self.assertEqual([view.get(android_id) for view in sections], [
+            "@+id/my_assistant_reminder_group",
+            "@+id/my_assistant_behavior_group",
+            "@+id/my_assistant_position_reset",
+        ])
+        self.assertEqual([view.get(android_id) for view in sections[0].iter("Switch")], [
             "@+id/my_assistant_voice_master",
             "@+id/my_assistant_dressup_voice",
             "@+id/my_assistant_shake_voice",
             "@+id/my_assistant_touch_voice",
             "@+id/my_assistant_battery_voice",
         ])
+        self.assertEqual([view.get(android_id) for view in sections[1].iter("Switch")], [
+            "@+id/my_assistant_show_character",
+            "@+id/my_assistant_character_touch",
+            "@+id/my_assistant_position_lock",
+        ])
+        self.assertEqual(len(sections[2].findall("TextView")), 2)
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
+        display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
         wardrobe = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
@@ -334,7 +363,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, wardrobe, harness] + files,
+                            "-d", work, actual, binding, display, wardrobe, harness] + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
@@ -344,6 +373,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("29 Android-signature host assertions passed", result.stdout)
             self.assertIn("Assistant original-owner controls passed", result.stdout)
             self.assertIn("Assistant supported reminder controls passed", result.stdout)
+            self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
 
 
 if __name__ == "__main__":

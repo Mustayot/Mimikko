@@ -2,16 +2,18 @@ package org.mimikko.launcher.assistant;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewTreeObserver;
-import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
 
 import org.mimikko.launcher.companion.ClassicReadiness;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
+import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 /** P9 My assistant reaches the M123 settings without a server or a second playback owner. */
@@ -25,6 +27,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog menu;
     private AlertDialog settings;
     private CompanionVoiceControls voiceControls;
+    private CompanionDisplayControls displayControls;
+    private AlertDialog resetNotice;
     private boolean disposed;
 
     MyAssistantRoute(Context context, View servicePage) {
@@ -122,11 +126,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (menu != parent || !parent.isShowing() || settings != null
                 || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
-        CheckBox master = content.findViewById(R.id.my_assistant_voice_master);
-        CheckBox dressUp = content.findViewById(R.id.my_assistant_dressup_voice);
-        CheckBox shake = content.findViewById(R.id.my_assistant_shake_voice);
-        CheckBox touch = content.findViewById(R.id.my_assistant_touch_voice);
-        CheckBox battery = content.findViewById(R.id.my_assistant_battery_voice);
+        CompoundButton master = content.findViewById(R.id.my_assistant_voice_master);
+        CompoundButton dressUp = content.findViewById(R.id.my_assistant_dressup_voice);
+        CompoundButton shake = content.findViewById(R.id.my_assistant_shake_voice);
+        CompoundButton touch = content.findViewById(R.id.my_assistant_touch_voice);
+        CompoundButton battery = content.findViewById(R.id.my_assistant_battery_voice);
+        CompoundButton show = content.findViewById(R.id.my_assistant_show_character);
+        CompoundButton interactive = content.findViewById(R.id.my_assistant_character_touch);
+        CompoundButton positionLock = content.findViewById(R.id.my_assistant_position_lock);
         AlertDialog prompt = new AlertDialog.Builder(context)
                 .setTitle(R.string.my_assistant_settings).setView(content)
                 .setNegativeButton(R.string.my_assistant_back, null).create();
@@ -134,13 +141,34 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         closeAppearance();
         if (!ownsParent(parent) || settings != prompt) return;
         // Network cues still have no supported input on Home; do not expose an inert switch.
-        voiceControls = CompanionVoiceControls.forAssistant(CompanionVoiceControls.preferences(context),
+        SharedPreferences preferences = CompanionVoiceControls.preferences(context);
+        voiceControls = CompanionVoiceControls.forAssistant(preferences,
                 master, dressUp, shake, touch, battery, null, () -> isCurrent(parent, prompt));
+        displayControls = new CompanionDisplayControls(preferences,
+                show, interactive, () -> isCurrent(parent, prompt));
+        displayControls.bindPositionLock(positionLock);
+        content.findViewById(R.id.my_assistant_position_reset)
+                .setOnClickListener(v -> resetPosition(parent, prompt));
         prompt.setOnDismissListener(v -> {
             if (settings == prompt) clearSettings();
         });
         prompt.show();
         voiceControls.attach();
+        displayControls.attach();
+    }
+
+    private void resetPosition(AlertDialog parent, AlertDialog prompt) {
+        if (!isCurrent(parent, prompt) || resetNotice != null) return;
+        displayControls.resetPosition();
+        if (!isCurrent(parent, prompt)) return;
+        AlertDialog result = new AlertDialog.Builder(context)
+                .setMessage(R.string.my_assistant_position_reset_done)
+                .setNegativeButton(R.string.my_assistant_position_reset_ack, null).create();
+        resetNotice = result;
+        result.setOnDismissListener(v -> {
+            if (resetNotice == result) resetNotice = null;
+        });
+        result.show();
     }
 
     private boolean isCurrent(AlertDialog parent, AlertDialog prompt) {
@@ -152,7 +180,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private void clearSettings() {
         settings = null;
         if (voiceControls != null) voiceControls.detach();
+        if (displayControls != null) displayControls.detach();
         voiceControls = null;
+        displayControls = null;
+        AlertDialog result = resetNotice;
+        resetNotice = null;
+        if (result != null) result.dismiss();
     }
 
     private void closeAppearance() {

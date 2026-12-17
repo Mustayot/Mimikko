@@ -3,14 +3,15 @@
     <string name="note_format_color_heading">Font color</string>
     <string name="note_format_size_heading">Font size</string>
 
-    <style name="NoteFormatHeading">
+    <style name="NoteFormatHeadingBase">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:padding">5dp</item>
-        <item name="android:accessibilityHeading">true</item>
         <item name="android:textColor">#ff333333</item>
         <item name="android:textSize">13sp</item>
     </style>
+
+    <style name="NoteFormatHeading" parent="NoteFormatHeadingBase" />
 
     <style name="NoteFormatAction" parent="@android:style/Widget.Material.Button.Borderless">
         <item name="android:layout_width">0dp</item>

@@ -1,0 +1,308 @@
+package org.mimikko.launcher.discover;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
+final class WallpaperSearchFlowProbe {
+    private static int checks;
+
+    private static void check(boolean pass, String reason) {
+        checks++;
+        if (!pass) throw new AssertionError(reason);
+    }
+
+$R
+
+    static class Context {
+        final Path dir;
+        final InputMethodManager keyboard = new InputMethodManager();
+
+        Context(Path dir) { this.dir = dir; }
+        File getNoBackupFilesDir() { return dir.toFile(); }
+        String getString(int id, Object... arguments) {
+            return id + (arguments.length == 0 ? "" : ":" + arguments[0]);
+        }
+
+        <T> T getSystemService(Class<T> type) { return type.cast(keyboard); }
+    }
+
+    static class View {
+        static final int VISIBLE = 0, GONE = 8, ACCESSIBILITY_LIVE_REGION_POLITE = 1;
+        LinearLayout parent;
+        OnClickListener listener;
+        boolean root, focused = true;
+        int visibility = VISIBLE;
+        interface OnClickListener { void onClick(View self); }
+        void setOnClickListener(OnClickListener callback) { listener = callback; }
+        void tap() { if (listener != null) listener.onClick(this); }
+        boolean isAttachedToWindow() { return root || (parent != null && parent.isAttachedToWindow()); }
+        boolean isShown() { return visibility == VISIBLE && (parent == null || parent.isShown()); }
+        boolean hasWindowFocus() { return focused && (parent == null || parent.hasWindowFocus()); }
+        void setVisibility(int value) { visibility = value; }
+        int getVisibility() { return visibility; }
+        void setLayoutParams(LinearLayout.LayoutParams params) {}
+        void setContentDescription(CharSequence text) {}
+        void setAccessibilityLiveRegion(int mode) {}
+        void setEnabled(boolean enabled) {}
+        Object getWindowToken() { return this; }
+    }
+
+    static class LinearLayout extends View {
+        static final int VERTICAL = 1;
+        final List<View> children = new ArrayList<>();
+        LinearLayout(Context context) {}
+        void setOrientation(int orientation) {}
+        void addView(View view) { children.add(view); view.parent = this; }
+        void removeAllViews() {
+            for (View view : children) view.parent = null;
+            children.clear();
+        }
+
+        static class LayoutParams {
+            static final int WRAP_CONTENT = -2;
+            LayoutParams(int w, int h, float weight) {}
+        }
+    }
+
+    static class TextView extends View {
+        final Context context;
+        CharSequence text;
+        TextView(Context context) { this.context = context; }
+        void setText(int id) { setText(context.getString(id)); }
+        void setText(CharSequence value) { text = value; }
+        void setTextSize(int size) {}
+    }
+
+    static class Button extends TextView {
+        Button(Context context) { super(context); }
+        void setAllCaps(boolean caps) {}
+    }
+
+    static class EditText extends TextView {
+        interface OnEditorActionListener { boolean run(TextView v, int action, Object event); }
+        int imeOptions;
+        boolean saved = true;
+        OnEditorActionListener edit;
+        EditText(Context context) { super(context); setText(""); }
+        CharSequence getText() { return text; }
+        void setSingleLine(boolean single) {}
+        void setHint(int id) {}
+        void setSaveEnabled(boolean enabled) { saved = enabled; }
+        void setImeOptions(int options) { imeOptions = options; }
+        void setFilters(InputFilter[] filters) {}
+        void setOnEditorActionListener(OnEditorActionListener listener) { edit = listener; }
+        boolean searchFromKeyboard() { return edit.run(this, EditorInfo.IME_ACTION_SEARCH, null); }
+    }
+
+    static class EditorInfo {
+        static final int IME_ACTION_SEARCH = 3, IME_FLAG_NO_PERSONALIZED_LEARNING = 16777216;
+    }
+
+    interface InputFilter {
+        class LengthFilter implements InputFilter { LengthFilter(int count) {} }
+    }
+
+    static class InputMethodManager {
+        int dismisses;
+        boolean hideSoftInputFromWindow(Object token, int flags) {
+            dismisses++;
+            return true;
+        }
+    }
+
+    static class WallpaperSlots {
+        enum Mode { WEEKLY, ROTATING }
+    }
+
+    static class Owner extends Context {
+        final LinearLayout list = column();
+        WallpaperSearchPane search;
+        Object work, pending;
+        WallpaperSlots state;
+        boolean settings, resumed = true, closed;
+        int title, message, settingsReads, wallpaperTouches;
+
+        Owner(Path dir) {
+            super(dir);
+            list.root = true;
+            render();
+        }
+
+        boolean owns() { return !closed; }
+        boolean ready() { return owns() && resumed && work == null && pending == null; }
+        void setTitle(int id) { title = id; }
+        void reload(int status) { settingsReads++; render(); }
+        void gallery() { wallpaperTouches++; }
+        void deck(WallpaperSlots state, WallpaperSlots.Mode mode, int name) { wallpaperTouches++; }
+        void retire() { closed = true; closeSearch(); }
+        void finish() {}
+        private LinearLayout column() { return new LinearLayout(this); }
+
+$ACTIVITY
+    }
+
+    private static <T extends View> T find(LinearLayout root, Class<T> type, Predicate<T> match) {
+        for (View child : root.children) {
+            if (type.isInstance(child) && match.test(type.cast(child))) return type.cast(child);
+            if (child instanceof LinearLayout box) {
+                T hit = find(box, type, match);
+                if (hit != null) return hit;
+            }
+        }
+        return null;
+    }
+
+    private static Button button(Owner owner, int id) { return button(owner, owner.getString(id)); }
+    private static Button button(Owner owner, String name) {
+        Button view = find(owner.list, Button.class, button -> name.contentEquals(button.text));
+        check(view != null, "missing button " + name);
+        return view;
+    }
+
+    private static boolean hasLabel(Owner owner, int id, Object... args) {
+        String label = owner.getString(id, args);
+        return find(owner.list, TextView.class, view -> label.contentEquals(view.text)) != null;
+    }
+
+    private static EditText field(Owner owner) {
+        EditText view = find(owner.list, EditText.class, entry -> true);
+        check(view != null, "missing M233 field");
+        return view;
+    }
+
+    private static void submit(Owner owner, String term) {
+        field(owner).setText(term);
+        button(owner, R.string.discover_search_submit).tap();
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path directory = Path.of(args[0]);
+        Path unrelated = Files.writeString(directory.resolve("wallpaper-sets"), "separate");
+        Path record = directory.resolve("wallpaper-search");
+        WallpaperSearchHistory history = new WallpaperSearchHistory(directory);
+        Owner owner = new Owner(directory);
+
+        Path pending = Files.writeString(directory.resolve("wallpaper-search.pending"), "interrupted");
+        Path otherOwner = Files.createDirectory(directory.resolve("other-owner"));
+        Path otherPending = Files.writeString(otherOwner.resolve("wallpaper-search.pending"), "elsewhere");
+        check(Files.exists(pending) && !Files.exists(record), "M235 did not leave the history alone");
+        button(owner, R.string.discover_search_wallpapers).tap();
+        check(!Files.exists(pending) && !Files.exists(record)
+                && !hasLabel(owner, R.string.discover_search_recent),
+                "entering Search did not discard pending-only history without revealing it");
+        owner.onBackPressed();
+        check(!Files.exists(pending) && !Files.exists(record)
+                && owner.title == R.string.service_grid_wallpaper,
+                "open and Back promoted an interrupted write");
+        history.submit("committed");
+        byte[] original = Files.readAllBytes(record);
+        Files.writeString(pending, "incomplete second write");
+        button(owner, R.string.discover_search_wallpapers).tap();
+        owner.onBackPressed();
+        check(!Files.exists(pending) && java.util.Arrays.equals(original, Files.readAllBytes(record)),
+                "open and Back changed the valid previously committed history");
+        check(Files.readString(otherPending).equals("elsewhere"), "open and Back touched another owner");
+
+        history.clear();
+
+        Button staleRoot = button(owner, R.string.discover_search_wallpapers);
+        staleRoot.tap();
+        check(owner.title == R.string.discover_search_wallpapers, "M235 did not open M233");
+        EditText first = field(owner);
+        check(!first.saved && (first.imeOptions & EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0,
+                "private draft could enter saved UI or IME learning");
+        first.setText("abandoned draft");
+        staleRoot.tap();
+        check(field(owner) == first, "a retired M235 action replaced the active owner");
+        owner.onBackPressed();
+        check(!Files.exists(record) && owner.title == R.string.service_grid_wallpaper,
+                "typing and Back wrote history or left Wallpaper");
+        first.setText("retired");
+        check(!first.searchFromKeyboard(), "retired field consumed a search");
+
+        button(owner, R.string.discover_search_wallpapers).tap();
+        EditText entry = field(owner);
+        entry.setText("   ");
+        check(entry.searchFromKeyboard() && owner.title == R.string.discover_search_wallpapers
+                && !Files.exists(record), "blank IME action submitted a search");
+        entry.setText("  synth-one  ");
+        owner.resumed = false;
+        check(!entry.searchFromKeyboard() && !Files.exists(record), "paused owner wrote private history");
+        owner.resumed = true;
+        owner.list.focused = false;
+        button(owner, R.string.discover_search_submit).tap();
+        check(!Files.exists(record), "unfocused owner submitted");
+        owner.list.focused = true;
+        check(entry.searchFromKeyboard() && owner.title == R.string.discover_search_results,
+                "visible IME action did not open M231");
+        check(hasLabel(owner, R.string.local_wallpaper_search_unavailable)
+                && hasLabel(owner, R.string.discover_search_match, "synth-one"),
+                "missing explicit offline result or exact trimmed keyword");
+        check(owner.keyboard.dismisses > 0 && history.read().equals(List.of("synth-one")),
+                "submit did not retire input and record the exact term once");
+        entry.setText("retired text");
+        check(!entry.searchFromKeyboard() && history.read().equals(List.of("synth-one")),
+                "a stale M233 field wrote while displaying results");
+
+        owner.onBackPressed();
+        check(field(owner).getText().length() == 0 && owner.title == R.string.discover_search_wallpapers,
+                "M231 Back did not clear the M233 query");
+        submit(owner, "synth-two");
+        owner.onBackPressed();
+        field(owner).tap();
+        button(owner, "synth-one").tap();
+        check(history.read().equals(List.of("synth-one", "synth-two")), "replay did not become newest");
+        owner.onBackPressed();
+        field(owner).setText("unsaved");
+        field(owner).tap();
+        button(owner, R.string.discover_search_remove).tap();
+        check(history.read().equals(List.of("synth-two"))
+                && field(owner).getText().toString().equals("unsaved"), "removal touched wrong term or draft");
+        owner.onBackPressed();
+        check(field(owner).getText().toString().equals("unsaved"), "Back from history changed the draft");
+        field(owner).tap();
+        button(owner, R.string.discover_search_clear).tap();
+        check(history.read().isEmpty() && field(owner).getText().toString().equals("unsaved"),
+                "clear did not affect only the history");
+        owner.onBackPressed();
+        check(owner.search == null && !owner.closed && owner.title == R.string.service_grid_wallpaper,
+                "M233 Back did not return to owning M235");
+
+        button(owner, R.string.local_wallpaper_settings).tap();
+        check(owner.settings && owner.search == null && owner.settingsReads == 1,
+                "M234 stopped reaching its existing settings owner");
+        owner.onBackPressed();
+        button(owner, R.string.discover_search_wallpapers).tap();
+        for (int i = 0; i < 10; i++) { submit(owner, "test-" + i); owner.onBackPressed(); }
+        Owner cold = new Owner(directory);
+        check(cold.search == null && cold.title == R.string.service_grid_wallpaper,
+                "new owner replayed private search state");
+        button(cold, R.string.discover_search_wallpapers).tap();
+        field(cold).tap();
+        button(cold, "test-9");
+        check(history.read().equals(List.of("test-9", "test-8", "test-7", "test-6",
+                "test-5", "test-4", "test-3", "test-2")), "cold history order or cap is wrong");
+        owner.retire();
+        cold.retire();
+
+        Files.writeString(record, "invalid synthetic history");
+        Owner damaged = new Owner(directory);
+        button(damaged, R.string.discover_search_wallpapers).tap();
+        submit(damaged, "visible despite history error");
+        check(damaged.title == R.string.discover_search_results
+                && hasLabel(damaged, R.string.local_wallpaper_search_history_error)
+                && Files.readString(record).equals("invalid synthetic history"),
+                "damaged history blocked offline results or was overwritten");
+        damaged.onBackPressed();
+        field(damaged).tap();
+        button(damaged, R.string.discover_search_clear).tap();
+        check(history.read().isEmpty() && Files.readString(unrelated).equals("separate")
+                && owner.wallpaperTouches == 0 && cold.wallpaperTouches == 0
+                && damaged.wallpaperTouches == 0, "search storage touched wallpaper state");
+        System.out.println("Native wallpaper search: " + checks + " host assertions passed");
+    }
+}

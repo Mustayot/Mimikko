@@ -32,16 +32,17 @@ The separate M234 deck remains unchanged.
 
 In the separate development fixture only, Gallery → **Search wallpapers** opens an editable field and recent searches, newest first. Typing does not write. Submit from the button or keyboard, or replay one term. A blank is a no-op. Replay moves that term to the top. The filtered fixture results have their own empty state; preview returns to those same results. Returning from results to Search clears the field without clearing history. Submit, replay and deletion require the same visible, attached search dialog. Callbacks from a replaced, detached or destroyed dialog do nothing. Delete a term or clear all without affecting applied wallpaper or recent scenes.
 
-Both surfaces reuse the same existing app-private history codec. Search terms use a versioned atomic record in Android's private no-backup directory. The process serializes operations on the final file and its one fixed pending write. Opening Search discards a pending file under the same process-wide lock, including when there is no final record. Clear also removes both files after interrupted promotion; neither a pending write nor an unrelated file is used as history. No history goes to the catalog, snapshots, diagnostics or network. The IME is asked not to learn from the input; this is not a guarantee about third-party keyboards. Use a 160 UTF-16-unit input bound for this port. If history is unreadable, do not overwrite it implicitly; the explicit clear still works and can remove the stale record. Search itself works without writing history. The position/layout, animations, resource skin and original service results remain unverified.
+Both surfaces reuse the same existing app-private history codec. Search terms use a versioned atomic record in Android's private no-backup directory. The process serializes operations on the final file and its one fixed pending write. Opening Search reads its private history while the list stays hidden and discards a pending file under the same process-wide lock, including when there is no final record. Back without typing neither publishes the pending write nor changes committed history. Clear also removes both files after interrupted promotion; neither a pending write nor an unrelated file is used as history. No history goes to the catalog, snapshots, diagnostics or network. The IME is asked not to learn from the input; this is not a guarantee about third-party keyboards. Use a 160 UTF-16-unit input bound for this port. If history is unreadable, do not overwrite it implicitly; the explicit clear still works and can remove the stale record. Search itself works without writing history. The position/layout, animations, resource skin and original service results remain unverified.
 
 ## Test and retest
 
 [verified, host] `python3 -m unittest discover -s tests/ci -p 'test_wallpaper*.py'`
 executes the actual M235 dispatch, Back and M233/M231 pane against Android
 doubles and the real disposable history record. The former product route
-fails on the missing Search action. The corrected path covers 72 assertions:
+fails on the missing Search action. The corrected path covers 79 assertions:
 navigation, IME/button submission, stale callbacks, canceled text, private
-storage and eight-term cold reopen, history corruption/recovery, Settings
+storage and eight-term cold reopen, pending-only open and Back with no
+promotion or changes to another owner, history corruption/recovery, Settings
 return and no wallpaper actions. The P6 local-tools probe keeps both menu
 entry points and the existing M234 Back path. Android rendering, real IME,
 accessibility and paired 2.7.6 remain NOT_RUN.

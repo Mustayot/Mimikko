@@ -33,6 +33,13 @@ public final class WallpaperSearchPane {
         this.active = active;
         this.redraw = redraw;
         history = new WallpaperSearchHistory(context.getNoBackupFilesDir().toPath());
+        try {
+            // M233 reads on entry even while recent terms remain hidden. Retire an
+            // interrupted write now, and read again when the user opens history.
+            history.read();
+        } catch (IOException | SecurityException unavailable) {
+            // History failures are shown only when history is opened or a term is submitted.
+        }
     }
 
     public int title() {

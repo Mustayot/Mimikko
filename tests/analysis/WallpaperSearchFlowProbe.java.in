@@ -186,6 +186,29 @@ $ACTIVITY
         WallpaperSearchHistory history = new WallpaperSearchHistory(directory);
         Owner owner = new Owner(directory);
 
+        Path pending = Files.writeString(directory.resolve("wallpaper-search.pending"), "interrupted");
+        Path otherOwner = Files.createDirectory(directory.resolve("other-owner"));
+        Path otherPending = Files.writeString(otherOwner.resolve("wallpaper-search.pending"), "elsewhere");
+        check(Files.exists(pending) && !Files.exists(record), "M235 did not leave the history alone");
+        button(owner, R.string.discover_search_wallpapers).tap();
+        check(!Files.exists(pending) && !Files.exists(record)
+                && !hasLabel(owner, R.string.discover_search_recent),
+                "entering Search did not discard pending-only history without revealing it");
+        owner.onBackPressed();
+        check(!Files.exists(pending) && !Files.exists(record)
+                && owner.title == R.string.service_grid_wallpaper,
+                "open and Back promoted an interrupted write");
+        history.submit("committed");
+        byte[] original = Files.readAllBytes(record);
+        Files.writeString(pending, "incomplete second write");
+        button(owner, R.string.discover_search_wallpapers).tap();
+        owner.onBackPressed();
+        check(!Files.exists(pending) && java.util.Arrays.equals(original, Files.readAllBytes(record)),
+                "open and Back changed the valid previously committed history");
+        check(Files.readString(otherPending).equals("elsewhere"), "open and Back touched another owner");
+
+        history.clear();
+
         Button staleRoot = button(owner, R.string.discover_search_wallpapers);
         staleRoot.tap();
         check(owner.title == R.string.discover_search_wallpapers, "M235 did not open M233");

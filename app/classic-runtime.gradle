@@ -23,7 +23,11 @@ Files.createDirectories(parent.toPath())
 def generated = new File(Files.createTempDirectory(parent.toPath(), 'classic-').toFile(), 'src')
 def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
 def stage = tasks.register('stageClassicRuntime', Exec) {
-    commandLine python, '-B', script, rootProject.projectDir, generated
+    def args = [python, '-B', script, rootProject.projectDir, generated]
+    if (flags.containsKey('localClassicCatalogSha256')) {
+        args += ['--local-catalog-sha256', flags['localClassicCatalogSha256']]
+    }
+    commandLine(args)
     // Gradle creates the output directory before Exec; stage.py must create src itself.
     outputs.dir(generated.parentFile)
     outputs.upToDateWhen { false }

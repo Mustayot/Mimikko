@@ -37,6 +37,9 @@ if (previewProperties.containsKey('localServantProxy')
 }
 
 def runtimeRequested = previewProperties.containsKey('localClassicRuntime')
+if (previewProperties.containsKey('localClassicCatalogSha256') && !runtimeRequested) {
+    throw new GradleException('A reviewed original catalog needs the isolated Classic runtime profile.')
+}
 if (runtimeRequested && (previewProperties['localClassicRuntime'] != 'true'
         || previewProperties['localClassic'] != 'true')) {
     throw new GradleException('The local runtime requires the explicit classic debug profile.')

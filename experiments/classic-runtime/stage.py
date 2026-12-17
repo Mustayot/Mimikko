@@ -260,7 +260,24 @@ def repair(name, source):
     return source
 
 
-def stage(root, dest):
+def local_catalog_source(root, digest):
+    if digest is None:
+        return None
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        raise ValueError("Invalid reviewed local catalog digest")
+    source = root.absolute() / ("build/private-classic-runtime/local-inputs/"
+                                "reviewed/LocalOriginalCatalog.java")
+    if not source.is_file() or source.resolve() != source:
+        raise ValueError("Reviewed local catalog source unavailable")
+    with source.open("rb") as stream:
+        content = stream.read(64 * 1024 + 1)
+    if not 0 < len(content) <= 64 * 1024 or hashlib.sha256(content).hexdigest() != digest:
+        raise ValueError("Reviewed local catalog source does not match its pin")
+    return content
+
+
+def stage(root, dest, catalog_digest=None):
+    catalog = local_catalog_source(root, catalog_digest)
     classes = closure(root)
     sources = sorted({name.partition("$")[0] for name in classes})
     print(f"{len(classes)} descriptors, {len(sources)} source files")
@@ -276,11 +293,22 @@ def stage(root, dest):
         out = dest / (name + ".java")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(repair(name, text), encoding="utf-8")
+    stage_catalog(dest, catalog)
+
+
+def stage_catalog(dest, catalog):
+    if catalog is None:
+        return
+    out = dest / "org/mimikko/launcher/companion/LocalOriginalCatalog.java"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with out.open("xb") as stream:
+        stream.write(catalog)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
     parser.add_argument("dest", type=Path)
+    parser.add_argument("--local-catalog-sha256")
     args = parser.parse_args()
-    stage(args.root, args.dest)
+    stage(args.root, args.dest, args.local_catalog_sha256)

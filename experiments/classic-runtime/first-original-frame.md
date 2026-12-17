@@ -70,7 +70,10 @@ separate from the visual result.
    on the already-supported private Java/GLES route in an authorized
    isolated comparison. The verified-file loader, `ClassicPack` and
    `ClassicGles.exportBackend` can be used from an isolated qualification
-   harness without registering `ClassicRuntime.qualifiedCatalog()`.
+   harness without staging the compiled `LocalOriginalCatalog` source. This
+   omission leaves Home without an original catalog. The staging option
+   alone demonstrates no original playback: promotion still needs the
+   independent receipt and a private installed run.
    Require a genuine first transparent swap, visible idle/model and exact
    hit, admitted original body/lip, audible original recording and
    return to idle. Compare the same release and selection; keep raw

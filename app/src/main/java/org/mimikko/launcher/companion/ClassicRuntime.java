@@ -3,30 +3,51 @@ package org.mimikko.launcher.companion;
 import android.content.Context;
 
 import java.io.IOException;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 
-/** The ordinary build has no qualified original pair. A fixture is never one. */
+/** A local source is a build capability, not an original playback receipt. */
 final class ClassicRuntime {
-    private interface Provider {
+    interface Provider {
         ClassicExport.ApprovedCatalog load(Path appFiles) throws IOException;
     }
 
-    // Wire only a separately reviewed ClassicExport.catalog using a guarded opt-in backend.
-    // No approved matched original export has passed preparation and playback here.
-    private static final Provider ORIGINAL_SOURCE = null;
+    // The isolated offline debug build alone can stage this reviewed source file. No code
+    // is loaded from the app-file snapshot, and checking capability must not initialize it.
+    private static final String REVIEWED_PROVIDER =
+            "org.mimikko.launcher.companion.LocalOriginalCatalog";
+    private static final Constructor<? extends Provider> ORIGINAL_SOURCE = packagedSource();
 
     private ClassicRuntime() {}
+
+    private static Constructor<? extends Provider> packagedSource() {
+        try {
+            Class<? extends Provider> type = Class.forName(REVIEWED_PROVIDER, false,
+                    ClassicRuntime.class.getClassLoader()).asSubclass(Provider.class);
+            Constructor<? extends Provider> factory = type.getDeclaredConstructor();
+            if (Modifier.isAbstract(type.getModifiers()) || Modifier.isPrivate(factory.getModifiers())) {
+                return null;
+            }
+            return factory;
+        } catch (ReflectiveOperationException | ClassCastException | SecurityException | LinkageError absent) {
+            return null;
+        }
+    }
 
     static boolean configured() { return ORIGINAL_SOURCE != null; }
 
     static ClassicReadiness.Prepared load(Context app) throws IOException {
+        if (!configured()) return null;
         Path appFiles = app.getFilesDir().toPath();
-        ClassicExport.ApprovedCatalog catalog = qualifiedCatalog(appFiles);
-        if (catalog == null) return null;
+        Provider source;
+        try {
+            source = ORIGINAL_SOURCE.newInstance();
+        } catch (ReflectiveOperationException | LinkageError failure) {
+            throw new IOException("Reviewed local catalog source could not start");
+        }
+        ClassicExport.ApprovedCatalog catalog = source.load(appFiles);
+        if (catalog == null) throw new IOException("Reviewed local catalog source did not supply a catalog");
         return catalog.loadSelected(new ClassicSelectionStore(appFiles.resolve("classic-selection")));
-    }
-
-    private static ClassicExport.ApprovedCatalog qualifiedCatalog(Path appFiles) throws IOException {
-        return ORIGINAL_SOURCE == null ? null : ORIGINAL_SOURCE.load(appFiles);
     }
 }

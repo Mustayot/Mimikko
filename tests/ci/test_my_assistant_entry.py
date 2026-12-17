@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -79,7 +80,8 @@ DOUBLES = {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
                         my_assistant_voice_master=10, my_assistant_touch_voice=11, my_assistant_role=12,
                         my_assistant_outfit=13, my_assistant_color=14, my_assistant_language=15,
-                        my_assistant_level=16, my_assistant_salutation=17;
+                        my_assistant_level=16, my_assistant_salutation=17,
+                        my_assistant_dressup_voice=18, my_assistant_shake_voice=19, my_assistant_battery_voice=20;
             }
         }
     """,
@@ -202,6 +204,9 @@ DOUBLES = {
                 if (id == R.layout.my_assistant_voice) {
                     view.add(R.id.my_assistant_voice_master, new CheckBox());
                     view.add(R.id.my_assistant_touch_voice, new CheckBox());
+                    view.add(R.id.my_assistant_dressup_voice, new CheckBox());
+                    view.add(R.id.my_assistant_shake_voice, new CheckBox());
+                    view.add(R.id.my_assistant_battery_voice, new CheckBox());
                 }
                 return view;
             }
@@ -296,6 +301,19 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertIn("P9 ownership:", run.stdout)
 
+    def test_reminder_rows_match_the_supported_l3_order(self):
+        layout = ROOT / "app/src/main/res/layout/my_assistant_voice.xml"
+        root = ElementTree.parse(layout).getroot()
+        self.assertEqual(root.tag, "ScrollView")
+        android_id = "{http://schemas.android.com/apk/res/android}id"
+        self.assertEqual([view.get(android_id) for view in root.iter("CheckBox")], [
+            "@+id/my_assistant_voice_master",
+            "@+id/my_assistant_dressup_voice",
+            "@+id/my_assistant_shake_voice",
+            "@+id/my_assistant_touch_voice",
+            "@+id/my_assistant_battery_voice",
+        ])
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
@@ -325,6 +343,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("29 Android-signature host assertions passed", result.stdout)
             self.assertIn("Assistant original-owner controls passed", result.stdout)
+            self.assertIn("Assistant supported reminder controls passed", result.stdout)
 
 
 if __name__ == "__main__":

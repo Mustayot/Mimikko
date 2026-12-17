@@ -56,6 +56,7 @@ public final class FirstRun {
     private final Activity home;
     private final GuideProfile profile;
     private final GuidePresenter guide;
+    private final GuideClickGate.Pager navigationTiming = new GuideClickGate.Pager();
     private final GuideWelcome intro = new GuideWelcome();
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
@@ -183,6 +184,7 @@ public final class FirstRun {
     }
 
     public void dispose() {
+        navigationTiming.clear();
         guide.dispose();
         cancelEmptyNameToast();
         closeSky();
@@ -253,6 +255,7 @@ public final class FirstRun {
     }
 
     private void showPage(int direction) {
+        GuideClickGate.Pager.Binding binding = navigationTiming.show(guide.page());
         long now = SystemClock.uptimeMillis();
         intro.onPage(guide.page(), now);
         if (sky != null) sky.page(guide.page());
@@ -265,7 +268,7 @@ public final class FirstRun {
             if (ime != null) ime.hideSoftInputFromWindow(name.getWindowToken(), 0);
         }
         name = null;
-        next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false);
+        next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false, binding);
         switch (guide.page()) {
             case WELCOME:
                 welcome(body, now);
@@ -346,7 +349,7 @@ public final class FirstRun {
             page.addView(body, new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
             LinearLayout nav = new LinearLayout(theme);
             nav.setGravity(Gravity.CENTER_VERTICAL);
-            addEdge(nav, navigation(theme, true), Gravity.START);
+            addEdge(nav, navigation(theme, true, binding), Gravity.START);
             addEdge(nav, next, Gravity.END);
             LinearLayout.LayoutParams edges = new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
             edges.setMargins(dp(20), 0, dp(20), dp(30) - hitPadding(36));
@@ -362,23 +365,17 @@ public final class FirstRun {
         nav.addView(slot, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
     }
 
-    private Button navigation(Context context, boolean back) {
-        GuideClickGate gate = new GuideClickGate();
+    private Button navigation(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
         Runnable action = back ? this::previous : this::advance;
-        Runnable gated = () -> {
-            if (!busy() && gate.accept(SystemClock.uptimeMillis())) action.run();
-        };
         int text = back ? R.string.guide_back : R.string.guide_next;
         GuideNavArtwork.Label art = context.getResources().getBoolean(R.bool.guide_original_welcome)
                 ? GuideNavArtwork.label(guide.page(), back) : null;
-        Button button;
-        if (art == null) {
-            button = button(context, text, gated);
-        } else {
-            button = new GuideNavButton(context, art, back);
-            button.setText(text);
-            button.setOnClickListener(view -> gated.run());
-        }
+        Button button = art == null ? new Button(context) : new GuideNavButton(context, art, back);
+        button.setText(text);
+        button.setOnClickListener(view -> {
+            if (view.isAttachedToWindow() && !busy() && attempt == null
+                    && binding.accept(back, SystemClock.uptimeMillis())) action.run();
+        });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
         // on one side only. The ordinary build retains the existing text button.
         button.setBackground(null);
@@ -433,6 +430,7 @@ public final class FirstRun {
     }
 
     private void prepare() {
+        navigationTiming.clear();
         closeSky();
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();

@@ -1,0 +1,269 @@
+name: Synthetic GLES Android emulator pair (one shot)
+'on': create
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    # The numeric branch tail has no case aliases under GitHub expression equality.
+    if: >-
+      github.event_name == 'create' &&
+      github.repository == 'Mustayot/Mimikko' &&
+      github.repository_id == '1494062877' &&
+      github.repository_owner == 'Mustayot' &&
+      github.repository_owner_id == '86881893' &&
+      github.actor == 'Mustayot' &&
+      github.actor_id == '86881893' &&
+      github.event.sender.id == 86881893 &&
+      github.event.ref_type == 'branch' &&
+      github.event.ref == '20261217/901732-4028560-3' &&
+      github.ref == 'refs/heads/20261217/901732-4028560-3' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out pinned source without packaged character material
+        uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0
+        with:
+          ref: 90d91732b113ca61ad419951dccf1da8effda52b
+          persist-credentials: false
+          show-progress: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /experiments/classic-runtime/
+            /app/src/main/java/org/mimikko/launcher/companion/
+            /tests/parity/emulator_lifecycle.sh
+            /reference/source/def/b[tuv]*.java
+            /reference/source/jp/live2d/
+            /archived/decoded/smali_classes3/def/b[tuv]*.smali
+            /archived/decoded/smali_classes2/jp/live2d/
+      - name: Build the media-free probe and procedural test inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(git rev-parse HEAD)" = 90d91732b113ca61ad419951dccf1da8effda52b
+          test "$(git rev-parse 'HEAD^{tree}')" = 1dcc80a7ff32faa2ce94f39ca2e1225c620e47a0
+          test -c /dev/kvm
+          dir=experiments/classic-runtime
+          work="$RUNNER_TEMP/gles-pair"
+          mkdir "$work"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          cat > "$work/Triangle.java" <<'JAVA'
+          import java.io.*;
+          import java.nio.file.*;
+          import java.awt.image.BufferedImage;
+          import javax.imageio.ImageIO;
+
+          class Triangle {
+              private static final int LEFT = 72, TOP = 152, LEG = 256, EDGE = 4;
+              private static final int RED = 0xffe02635, GREEN = 0xff22d343;
+              private static final int BLUE = 0xff2750e9, YELLOW = 0xffe2d027;
+
+              public static void main(String[] args) throws Exception {
+                  Path dir = Path.of(args[0]);
+                  if (args.length == 1) {
+                      Files.write(dir.resolve("test.moc"), triangle(), StandardOpenOption.CREATE_NEW);
+                      BufferedImage image = new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB);
+                      for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++)
+                          image.setRGB(x, y, y < 4 ? (x < 4 ? RED : GREEN) : (x < 4 ? BLUE : YELLOW));
+                      if (!ImageIO.write(image, "png", dir.resolve("quadrants.png").toFile()))
+                          throw new IOException("Cannot generate synthetic atlas");
+                      return;
+                  }
+                  BufferedImage image = ImageIO.read(dir.resolve("readback.png").toFile());
+                  if (image == null || image.getWidth() != 400 || image.getHeight() != 560)
+                      throw new IOException("Invalid readback");
+                  int visible = 0;
+                  for (int y = 0; y < 560; y++) for (int x = 0; x < 400; x++) {
+                      int alpha = image.getRGB(x, y) >>> 24;
+                      if (alpha != 0) visible++;
+                      // Pixel centers; allow a narrow band only along the three nominal edges.
+                      double dx = x + 0.5 - LEFT, dy = y + 0.5 - TOP;
+                      boolean inside = dx > EDGE && dy > EDGE && dx + dy < LEG - EDGE;
+                      boolean outside = dx < -EDGE || dy < -EDGE || dx + dy > LEG + EDGE;
+                      if ((inside && alpha < 245) || (outside && alpha != 0))
+                          throw new IOException("Unexpected synthetic triangle footprint or alpha");
+                  }
+                  if (visible != Integer.parseInt(args[1]) || visible < 31000 || visible > 34000)
+                      throw new IOException("Unexpected synthetic triangle coverage");
+                  // Only three atlas quadrants are reached by the triangle.
+                  // Sample far from bilinear seams and from the hypotenuse.
+                  color(image, 104, 184, RED);
+                  color(image, 232, 184, GREEN);
+                  color(image, 104, 312, BLUE);
+                  for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++)
+                      if ((image.getRGB(232 + dx, 312 + dy) >>> 24) != 0)
+                          throw new IOException("Unexpected alpha outside synthetic triangle diagonal");
+              }
+
+              private static void color(BufferedImage image, int x, int y, int expected) throws IOException {
+                  for (int dy = -3; dy <= 3; dy++) for (int dx = -3; dx <= 3; dx++) {
+                      int pixel = image.getRGB(x + dx, y + dy);
+                      for (int shift = 0; shift <= 16; shift += 8) {
+                          if (Math.abs(((pixel >>> shift) & 255) - ((expected >>> shift) & 255)) > 36)
+                              throw new IOException("Unexpected synthetic atlas orientation at " + x + "," + y);
+                      }
+                  }
+              }
+          JAVA
+          sed -n '/^    private static byte\[\] triangle()/,/^    }$/p' "$dir/RuntimeSmoke.java" >> "$work/Triangle.java"
+          echo '}' >> "$work/Triangle.java"
+          java -Djava.awt.headless=true "$work/Triangle.java" "$work"
+          image='system-images;android-28;default;x86'
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' "$image" <<< y > "$work/sdk.log" 2>&1
+          test -d "$ANDROID_HOME/system-images/android-28/default/x86"
+          if [[ ! -x "$ANDROID_HOME/emulator/emulator" ]]; then
+            sdkmanager emulator > "$work/sdk-emulator.log" 2>&1
+          fi
+          export ANDROID_AVD_HOME="$work/avds"
+          mkdir "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n synthetic -k "$image" > "$work/avd.log" 2>&1
+          test -s "$ANDROID_AVD_HOME/synthetic.ini"
+          sh "$dir/android-visual/build.sh" "$work/build" > "$work/build.log" 2>&1 || {
+            echo 'Media-free standalone visual probe build failed'; exit 1
+          }
+          apk="$work/build/classic-visual-probe.apk"
+          python3 -I -S -B - "$apk" <<'PY'
+          import hashlib, sys, zipfile
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          with zipfile.ZipFile(path) as z:
+              entries = z.namelist()
+              if (z.testzip() or len(set(entries)) != len(entries)
+                      or set(entries) - {'classes.dex', 'AndroidManifest.xml', 'resources.arsc',
+                                         'META-INF/', 'META-INF/MANIFEST.MF', 'META-INF/ISOLATED.SF',
+                                         'META-INF/ISOLATED.RSA'}
+                      or not {'classes.dex', 'AndroidManifest.xml'}.issubset(entries)):
+                  raise SystemExit('Probe contains unexpected files')
+          print('Signed media-free probe SHA-256:', hashlib.sha256(path.read_bytes()).hexdigest())
+          PY
+      - name: Check synthetic GLES upload and cleared control on an offline disposable AVD
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/gles-pair"
+          cat > "$work/pair.py" <<'PY'
+          """One run on the job's new, isolated API 28 AVD. No external inputs."""
+          import hashlib
+          import json
+          from pathlib import Path
+          import re
+          import subprocess
+          import sys
+
+          PACKAGE = "org.mimikko.classicvisualprobe"
+          RUNNER = "org.mimikko.launcher.companion.VisualProbeRunner"
+          SERIAL = "emulator-5554"
+
+
+          def require(ok, what):
+              if not ok:
+                  raise RuntimeError(what)
+
+
+          def files(work):
+              model = (work / "test.moc").read_bytes()
+              require(hashlib.sha256(model).hexdigest() ==
+                      "247a79cdd6fef02ebc79557e391c83f70202f2f18215d5620f6b07c89d5baa94", "triangle")
+              setting = {"model": "../test.moc", "physics": "../test.physics.json",
+                         "hit_areas": "../test.hitarea.json", "textures": ["textures/quadrants.png"]}
+              rows = {
+                  "skins/test/test.moc": model,
+                  "skins/test/test.physics.json": b'{"physics_hair":[]}',
+                  "skins/test/test.hitarea.json": b'{"hitareas":[]}',
+                  "skins/test/quadrants/quadrants.model.json": json.dumps(setting).encode("ascii"),
+                  "skins/test/quadrants/textures/quadrants.png": (work / "quadrants.png").read_bytes(),
+              }
+              # Nominal 256-pixel right triangle on a 400 x 560 transparent surface.
+              manifest = ["classic-visual-v1", "release=synthetic", "skin=test", "color=quadrants",
+                          "placement=0.02,0,0,0,0,-0.02,0,0,0,0,1,0,-0.64,0.64,0,1",
+                          "view=1,1,0,0"]
+              manifest.extend(f"{k} {len(v)} {hashlib.sha256(v).hexdigest()}" for k, v in rows.items())
+              result = {"files/classic-verified-work/synthetic/" + k: v for k, v in rows.items()}
+              result["files/classic-visual-manifest.txt"] = ("\n".join(manifest) + "\n").encode("ascii")
+              return result
+
+
+          def evidence(raw):
+              # The existing runner names its positive phase 'original'. This is ONLY a generated triangle.
+              clean = raw.decode("utf-8").replace("\r\n", "\n").strip()
+              match = re.fullmatch(
+                  r"INSTRUMENTATION_RESULT: stream=\nCLASSIC_ANDROID_VISUAL=PASS\n"
+                  r"EGL actual 400x560, renderer [^\n]+\n"
+                  r"original GLES/TextureView visible pixels ([0-9]+)/([0-9]+)\n"
+                  r"cleared GLES/TextureView visible pixels 0/0\n"
+                  r"private TextureView evidence: (classic-frame-[0-9]+\.png)\n+"
+                  r"INSTRUMENTATION_CODE: -1", clean)
+              require(match, "no exact paired instrumentation completion")
+              gl, displayed = map(int, match.group(1, 2))
+              require(31000 <= gl <= 34000 and 31000 <= displayed <= 34000
+                      and abs(gl - displayed) <= 800, "unexpected coverage")
+              return gl, displayed, match[3]
+
+
+          def adb(*args, data=b""):
+              return subprocess.run(["adb", "-s", SERIAL, *args], input=data, stdout=subprocess.PIPE,
+                                    stderr=subprocess.DEVNULL, check=True, timeout=90).stdout
+
+
+          def run(work):
+              payload = files(work)
+              require(adb("get-serialno").strip() == SERIAL.encode(), "wrong target")
+              require(adb("shell", "getprop", "ro.kernel.qemu").strip() == b"1", "not emulator")
+              require(adb("shell", "getprop", "ro.build.version.sdk").strip() == b"28", "not API 28")
+              require(adb("shell", "am", "get-current-user").strip() == b"0", "wrong user")
+              adb("shell", "input", "keyevent", "KEYCODE_WAKEUP")
+              adb("shell", "wm", "dismiss-keyguard")
+              require(not adb("shell", "pm", "list", "packages", "-u", PACKAGE).strip(),
+                      "package already present or uncertain")
+              apk = work / "build/classic-visual-probe.apk"
+              require(adb("install", "-R", str(apk)).strip().splitlines()[-1:] == [b"Success"],
+                      "fresh install")
+              print("Fresh synthetic-only Android probe installed", flush=True)
+              private = ("shell", "-T", "run-as", PACKAGE)
+              adb(*private, "mkdir", "-p", "files/classic-verified-work/synthetic/skins/test/quadrants/textures")
+              for path, body in payload.items():
+                  require(adb(*private, "tee", path, data=body) == body, "unable to stage synthetic input")
+              raw = adb("shell", "am", "instrument", "-w", "-r", PACKAGE + "/" + RUNNER)
+              gl, shown, image = evidence(raw)
+              png = adb("exec-out", "run-as", PACKAGE, "cat", "cache/" + image)
+              require(png.startswith(b"\x89PNG\r\n\x1a\n") and len(png) < 1_000_000, "missing readback")
+              with (work / "readback.png").open("xb") as out:
+                  out.write(png)
+              subprocess.run(["java", "-Djava.awt.headless=true", str(work / "Triangle.java"),
+                              str(work), str(shown)], check=True, timeout=30)
+              print(f"SYNTHETIC_API28_EMULATOR=PASS GLES={gl} TextureView={shown} cleared=0/0 "
+                    "TextureView triangle footprint/atlas samples=PASS; NOT physical, NOT original")
+
+
+          if __name__ == "__main__":
+              run(Path(sys.argv[1]))
+          PY
+          cat > "$work/isolated.sh" <<'GUEST'
+          set -o pipefail
+          work=$1
+          name=synthetic
+          export ANDROID_SERIAL=emulator-5554 ANDROID_AVD_HOME="$work/avds"
+          source tests/parity/emulator_lifecycle.sh
+          pid=""
+          trap cleanup_replay EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          start_adb
+          "$ANDROID_HOME/emulator/emulator" "@$name" -port 5554 -no-window -no-snapshot -no-audio \
+              -no-boot-anim -gpu swiftshader -skin 1080x1920 > "$work/emulator.log" 2>&1 &
+          pid=$!
+          wait_for_boot 240
+          python3 -I -S -B "$work/pair.py" "$work"
+          GUEST
+          export PATH="$JAVA_HOME_21_X64/bin:$ANDROID_HOME/platform-tools:$PATH"
+          sudo chown "$(id -un)" /dev/kvm
+          sudo unshare --net bash -eu -c '
+            ip link set lo up
+            test "$(ip -o link show | wc -l)" = 1
+            exec sudo -u "$1" -H env ANDROID_HOME="$2" PATH="$3" bash -eu "$4/isolated.sh" "$4"
+          ' -- "$(id -un)" "$ANDROID_HOME" "$PATH" "$work"

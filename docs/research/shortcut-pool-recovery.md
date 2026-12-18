@@ -77,3 +77,32 @@ trigger to those native Overview actions.
 [inferred, candidate] The existing New shortcut editor uses the pinned RecyclerView with four columns and logical start/end drag. Only visible exact targets can appear in the grid. Moves are a private preview; a single-pointer release can commit a changed order once after the current saved pins and visible exact targets are rechecked. An unavailable slot stays at its original position, without a label or icon. A cancel, multi-touch stream, detach, re-entry, backtrack or stale target cannot commit the old preview. A no-release idle is treated as cancellation rather than accepting every L3 idle transition. The editor sees additional pointers before dispatch can split them between the grid and its siblings. A retired v7 helper clears its selection before detach, and its old queued frames cannot see the new helper on a reattached grid. Move arrows remain available without a drag gesture; opening an editor tile does not launch its app. The read-only shortcut view, opening gesture, animation and local routing are unchanged.
 
 [verified, host] Java unit and synthetic editor checks cover traversal, one-save release, committed reopen, canceled detach and rotation, unchanged placement of unavailable slots, exact component/profile changes and accessible arrow action. [unverified] Native physical and emulator touch, TalkBack, RTL, large type and paired 2.7.6 parity NOT_RUN. M46 replay does not exercise the shortcut editor. Old chrome, unavailable vendor art and multi-span catalog tiles remain outside this slice.
+
+## New tile presentation
+
+[verified, L3 static] The adapter's `item_shortcut_menu_1x1` is [h6](../../archived/decoded/res/layout/h6.xml):
+72 dp tile, 67 dp colored plate, 5 dp top/end inset, 10 sp one-line label, and
+[b0](../../archived/decoded/res/drawable/b0.xml)'s 10 dp corners. The [v21 layout](../../archived/decoded/res/layout-v21/h6.xml)
+uses [100 ms press opacity](../../archived/decoded/res/animator/s.xml); only the inner plate
+animates so it cannot overwrite the outer menu transition. The adapter applies
+catalog color and 11 dp top icon inset while names are hidden. [xml/y](../../archived/decoded/res/xml/y.xml)
+supplies 59 supported labels and dark/light label flags.
+[PROVISIONAL] The New menu, read-only Settings preview, editor and picker share this presentation.
+Ordinary builds retain the installed app or local tool icons, profile badges
+and accessible target names even when the short label is hidden. Chinese
+current-profile catalog labels use source spelling; other labels are unchanged.
+There is no change to placement data or action ownership. Installed/paired NOT_RUN.
+The editor adds the donor's 26 dp remove shortcut alongside the existing
+accessible movement and removal actions; pressing remove cannot start a drag.
+The add tile uses the separate h5 plate and does not render an app label. Its
+accessible name remains Add. The catalog still stages choices behind the owned
+preview and explicit apply/cancel; no tile there directly launches an app.
+The [local Classic adapter](../../app/local-shortcut-art.gradle) resolves the
+59 existing `drawable-xxhdpi` PNGs directly from the frozen `xml/y` references
+and the h5 Add/h6 Remove vectors by exact SHA-256. It stages these only with
+the existing offline `-PlocalClassic=true :app:assembleDebug` profile,
+without copying image bytes into maintained source. Ordinary builds retain the
+same geometry, colors and actions but use the installed or framework icons.
+Other profile rows retain Android's profile-aware icons and labels in both modes.
+The 308 dp original container, live backdrop and unavailable two-span services
+remain unmatched; Android event, rendering and reference comparisons are NOT_RUN.

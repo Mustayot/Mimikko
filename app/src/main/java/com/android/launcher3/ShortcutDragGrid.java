@@ -1,15 +1,12 @@
 package com.android.launcher3;
 
 import android.content.Context;
-import android.graphics.drawable.Drawable;
 import android.support.v7.widget.GridLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.support.v7.widget.helper.ItemTouchHelper;
-import android.text.TextUtils;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 
 import com.android.launcher3.HomeShortcutPool.ReorderOffer;
 import com.android.launcher3.ShortcutProjection.Item;
@@ -23,6 +20,7 @@ import java.util.function.Consumer;
 final class ShortcutDragGrid extends RecyclerView {
     private final HomeShortcutPool pool;
     private final Consumer<Item<AppInfo>> choose;
+    private final Consumer<Item<AppInfo>> remove;
     private final BiConsumer<ReorderOffer, List<Item<AppInfo>>> settle;
     private final TileAdapter tiles = new TileAdapter();
     private ItemTouchHelper helper;
@@ -40,11 +38,12 @@ final class ShortcutDragGrid extends RecyclerView {
     private boolean detachedWithPreview;
 
     ShortcutDragGrid(Context context, HomeShortcutPool pool, Consumer<Item<AppInfo>> choose,
-            BiConsumer<ReorderOffer, List<Item<AppInfo>>> settle) {
+            BiConsumer<ReorderOffer, List<Item<AppInfo>>> settle, Consumer<Item<AppInfo>> remove) {
         super(context);
         this.pool = pool;
         this.choose = choose;
         this.settle = settle;
+        this.remove = remove;
         setLayoutManager(new GridLayoutManager(context, 4));
         setNestedScrollingEnabled(false);
         setAdapter(tiles);
@@ -139,7 +138,7 @@ final class ShortcutDragGrid extends RecyclerView {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             finish(false, true);
-            singlePointer = editorSinglePointer && event.getPointerCount() == 1;
+            singlePointer = editorSinglePointer && event.getPointerCount() == 1 && !touchesRemove(event);
         } else if (action == MotionEvent.ACTION_POINTER_DOWN || action == MotionEvent.ACTION_CANCEL) {
             singlePointer = false;
         }
@@ -154,6 +153,12 @@ final class ShortcutDragGrid extends RecyclerView {
                 finish(false, true);
             }
         }
+    }
+
+    private boolean touchesRemove(MotionEvent event) {
+        View child = findChildViewUnder(event.getX(), event.getY());
+        return child instanceof ShortcutTileView
+                && ((ShortcutTileView) child).hitsEditorRemoval(event.getX() - child.getX(), event.getY() - child.getY());
     }
 
     private void finish(boolean commit, boolean notify) {
@@ -213,17 +218,10 @@ final class ShortcutDragGrid extends RecyclerView {
         @Override public int getItemCount() { return rows.size() + (add == null ? 0 : 1); }
 
         @Override public Tile onCreateViewHolder(ViewGroup parent, int type) {
-            Tile holder = new Tile(new Button(parent.getContext()));
-            holder.button.setLayoutParams(new LayoutParams(-1, -2));
-            holder.button.setAllCaps(false);
-            holder.button.setMinWidth(0);
-            holder.button.setMinimumWidth(0);
-            holder.button.setMinimumHeight(dp(72));
-            holder.button.setPadding(dp(2), dp(4), dp(2), dp(4));
-            holder.button.setEllipsize(TextUtils.TruncateAt.END);
-            holder.button.setMaxLines(2);
-            holder.button.setCompoundDrawablePadding(dp(3));
-            holder.button.setOnClickListener(view -> {
+            Tile holder = new Tile(new ShortcutTileView(parent.getContext()));
+            holder.view.setLayoutParams(new LayoutParams(-1, -2));
+            holder.view.setFocusable(true);
+            holder.view.setOnClickListener(view -> {
                 int current = holder.getAdapterPosition();
                 if (closed || awaitingRefresh || drag != null) return;
                 if (validPosition(current)) choose.accept(rows.get(current));
@@ -232,33 +230,39 @@ final class ShortcutDragGrid extends RecyclerView {
             return holder;
         }
 
-        @Override public void onBindViewHolder(Tile tile, int position) {
-            Drawable icon;
+        @Override public void onBindViewHolder(Tile holder, int position) {
             if (position == rows.size() && add != null) {
-                tile.button.setText(R.string.shortcut_pool_add);
-                tile.button.setContentDescription(getContext().getText(R.string.shortcut_pool_add));
-                tile.button.setSelected(false);
-                icon = getContext().getDrawable(android.R.drawable.ic_input_add);
-            } else {
-                Item<AppInfo> item = rows.get(position);
-                tile.button.setText(pool.title(item));
-                tile.button.setContentDescription(pool.description(item));
-                tile.button.setSelected(selected != null && HomeShortcutPool.sameSlot(item, selected));
-                icon = pool.icon(item);
+                CharSequence name = getContext().getText(R.string.shortcut_pool_add);
+                holder.view.bind("add", name, name, getContext().getDrawable(android.R.drawable.ic_input_add),
+                        false, true);
+                holder.view.setSelected(false);
+                holder.view.setEditorRemoval(null, null);
+                return;
             }
-            if (icon != null) icon.setBounds(0, 0, dp(28), dp(28));
-            tile.button.setCompoundDrawablesRelative(null, icon, null, null);
+            Item<AppInfo> expected = rows.get(position);
+            holder.view.bind(expected.preset.id, pool.title(expected), pool.description(expected), pool.icon(expected),
+                    true, expected.activity == null || expected.activity.currentUser);
+            holder.view.setSelected(selected != null && HomeShortcutPool.sameSlot(expected, selected));
+            holder.view.setEditorRemoval(getContext().getString(R.string.shortcut_pool_remove_slot,
+                    pool.description(expected)), () -> {
+                int index = holder.getAdapterPosition();
+                if (!closed && !awaitingRefresh && drag == null && validPosition(index)
+                        && HomeShortcutPool.sameSlot(expected, rows.get(index))) remove.accept(expected);
+            });
+        }
+
+        @Override public void onViewRecycled(Tile holder) {
+            holder.view.setEditorRemoval(null, null);
+            super.onViewRecycled(holder);
         }
     }
 
-    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
-
     private static final class Tile extends ViewHolder {
-        final Button button;
+        final ShortcutTileView view;
 
-        Tile(Button button) {
-            super(button);
-            this.button = button;
+        Tile(ShortcutTileView view) {
+            super(view);
+            this.view = view;
         }
     }
 }

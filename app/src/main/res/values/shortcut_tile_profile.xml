@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="shortcut_tile_original_art">false</bool>
+    <string name="shortcut_pool_remove_slot">Remove %1$s</string>
+</resources>

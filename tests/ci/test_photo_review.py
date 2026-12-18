@@ -98,6 +98,8 @@ DOUBLES = {
             public final Window window = new Window();
             private final LinkedBlockingQueue<Runnable> ui = new LinkedBlockingQueue<>();
             protected void onCreate(Bundle state) {}
+            protected void onPause() {}
+            protected void onResume() {}
             protected void onDestroy() { destroyed = true; }
             protected void onSaveInstanceState(Bundle state) {}
             protected void onActivityResult(int code, int result, Intent intent) {}
@@ -492,6 +494,7 @@ DOUBLES = {
                 review.accept(items);
             }
             void resume() { if (!closed) { visible = true; returns++; } }
+            void setOwnerForeground(boolean active) {}
             void close() {
                 if (closed) return;
                 closed = true; visible = false; dismissed.accept(this);

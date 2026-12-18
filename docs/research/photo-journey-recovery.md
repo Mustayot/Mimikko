@@ -31,7 +31,11 @@ fall back to an all-granted photos view, never an invented device folder. Empty,
 undecodable or revoked results cannot stage an editor input. If a selected grant
 is lost before album Finish, the remaining items need a new confirmation. A
 revocation within the preview likewise prevents committing a decoded bitmap.
-No temporary image, thumbnail, URI, folder label or selection is persisted.
+Album publication and foreground/folder re-entry recheck item grants; revoked
+cards, display names, and empty folder groups are retired. Focus loss clears the
+album surface and an active folder overlay is closed before it can show stale
+metadata. Closing the album cancels its optional item-metadata query off the UI
+thread. No temporary image, thumbnail, URI, folder label or selection is persisted.
 
 In ordinary result delivery, the pending request accepts its request code once.
 This is not a unique identity between separate launches of the same picker. A

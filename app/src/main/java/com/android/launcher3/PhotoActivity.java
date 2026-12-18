@@ -123,6 +123,16 @@ public final class PhotoActivity extends Activity {
         setContentView(scroll);
     }
 
+    @Override protected void onPause() {
+        if (pickerAlbum != null) pickerAlbum.setOwnerForeground(false);
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (pickerAlbum != null) pickerAlbum.setOwnerForeground(true);
+    }
+
     @Override protected void onDestroy() {
         if (crop != null) crop.dismiss();
         if (gallery != null) gallery.dismiss();

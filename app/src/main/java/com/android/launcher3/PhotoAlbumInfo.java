@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.CancellationSignal;
 import android.os.Process;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
@@ -28,25 +29,25 @@ final class PhotoAlbumInfo {
         }
     }
 
-    static PhotoAlbumInfo read(Activity owner, Uri item) {
-        if (!granted(owner, item)) return new PhotoAlbumInfo(null, null, null);
+    static PhotoAlbumInfo read(Activity owner, Uri item, CancellationSignal signal) {
+        if (signal.isCanceled() || !granted(owner, item)) return new PhotoAlbumInfo(null, null, null);
         // Documents and picker providers can expose only the single grant's display name.
         // MediaStore's image bucket columns are available before scoped storage (API 27/28).
         if (MediaStore.AUTHORITY.equals(item.getAuthority())) {
-            PhotoAlbumInfo bucket = query(owner, item, true);
+            PhotoAlbumInfo bucket = query(owner, item, true, signal);
             if (bucket != null) return bucket;
         }
-        PhotoAlbumInfo label = query(owner, item, false);
+        PhotoAlbumInfo label = query(owner, item, false, signal);
         return label == null ? new PhotoAlbumInfo(null, null, null) : label;
     }
 
-    private static PhotoAlbumInfo query(Activity owner, Uri item, boolean media) {
-        if (!granted(owner, item)) return null;
+    private static PhotoAlbumInfo query(Activity owner, Uri item, boolean media, CancellationSignal signal) {
+        if (signal.isCanceled() || !granted(owner, item)) return null;
         String title = OpenableColumns.DISPLAY_NAME;
         String bucket = MediaStore.Images.ImageColumns.BUCKET_ID;
         String label = MediaStore.Images.ImageColumns.BUCKET_DISPLAY_NAME;
         String[] columns = media ? new String[]{title, bucket, label} : new String[]{title};
-        try (Cursor cursor = owner.getContentResolver().query(item, columns, null, null, null)) {
+        try (Cursor cursor = owner.getContentResolver().query(item, columns, null, null, null, signal)) {
             if (cursor == null || !cursor.moveToFirst()) return null;
             String id = media ? value(cursor, bucket) : null;
             String folder = media ? value(cursor, label) : null;

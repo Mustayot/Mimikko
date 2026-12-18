@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.net.Uri;
+import android.os.CancellationSignal;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.WindowManager;
@@ -38,15 +39,18 @@ final class PhotoAlbumDialog {
     private final PhotoAlbumSelection<Uri> selection;
     private final Consumer<List<Uri>> review;
     private final Consumer<PhotoAlbumDialog> dismissed;
-    private final Map<Uri, Card> cards = new LinkedHashMap<>();
+    private final PhotoAlbumCardCache<Uri, Card> cards = new PhotoAlbumCardCache<>();
     private final AlertDialog dialog;
     private final Button folder;
     private final TextView status;
     private final ScrollView scroll;
     private final LinearLayout grid;
     private AlertDialog folders;
+    private Map<String, String> shownFolders;
     private FutureTask<Void> load;
     private volatile PhotoReviewLoad activeRead;
+    private volatile CancellationSignal activeMetadata;
+    private boolean ownerForeground = true;
     private String filter;
     private boolean loaded, lost;
     private volatile boolean closed;
@@ -82,6 +86,15 @@ final class PhotoAlbumDialog {
 
     void show() {
         dialog.show();
+        dialog.getWindow().getDecorView().getViewTreeObserver()
+                .addOnWindowFocusChangeListener(focused -> {
+                    if (!owns()) return;
+                    if (!focused) clearPresentation();
+                    else {
+                        refreshGrants();
+                        render();
+                    }
+                });
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> finish());
         render();
         load = new FutureTask<>(() -> {
@@ -90,14 +103,19 @@ final class PhotoAlbumDialog {
                 Card card = read(item);
                 owner.runOnUiThread(() -> {
                     if (!owns()) return;
-                    cards.put(item, card);
-                    if (dialog.isShowing()) render();
+                    // Permission may change after the worker queues successful pixels/metadata.
+                    if (!cards.publish(item, card, this::granted)) {
+                        lost |= card.thumb != null || selection.order(item) != 0;
+                        selection.drop(item);
+                    }
+                    refreshGrants();
+                    if (canPresent()) render();
                 });
             }
             owner.runOnUiThread(() -> {
                 if (!owns()) return;
                 loaded = true;
-                if (dialog.isShowing()) render();
+                if (canPresent()) render();
             });
             return null;
         });
@@ -123,7 +141,13 @@ final class PhotoAlbumDialog {
                 thumb = Bitmap.createScaledBitmap(decoded, Math.max(1, Math.round(width * scale)),
                         Math.max(1, Math.round(height * scale)), true);
                 if (thumb != decoded) decoded.recycle();
-                info = PhotoAlbumInfo.read(owner, item);
+                CancellationSignal metadata = new CancellationSignal();
+                activeMetadata = metadata;
+                try {
+                    if (!closed) info = PhotoAlbumInfo.read(owner, item, metadata);
+                } finally {
+                    activeMetadata = null;
+                }
                 if (!PhotoAlbumInfo.granted(owner, item)) return new Card(null, null);
             }
         } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
@@ -146,26 +170,49 @@ final class PhotoAlbumDialog {
     }
 
     private void chooseFolder() {
-        if (!owns() || !dialog.isShowing()) return;
+        if (!canPresent()) return;
+        refreshGrants();
         Map<String, String> known = availableFolders();
+        if (known.isEmpty()) {
+            render();
+            return;
+        }
         List<String> keys = new ArrayList<>(known.keySet());
         keys.add(0, null);
         List<String> labels = new ArrayList<>(known.values());
         labels.add(0, owner.getString(R.string.photo_album_all));
         folders = new AlertDialog.Builder(owner).setTitle(R.string.photo_album_title)
                 .setSingleChoiceItems(labels.toArray(new String[0]), keys.indexOf(filter), (which, index) -> {
-                    filter = keys.get(index);
+                    refreshGrants();
+                    String chosen = keys.get(index);
+                    if (ownerForeground && (chosen == null || availableFolders().containsKey(chosen))) {
+                        filter = chosen;
+                        scroll.scrollTo(0, 0);
+                    }
                     which.dismiss();
-                    scroll.scrollTo(0, 0);
                     render();
                 }).setNegativeButton(android.R.string.cancel, null)
-                .setOnDismissListener(ignored -> folders = null).create();
-        folders.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        folders.show();
+                .setOnDismissListener(closedMenu -> {
+                    if (folders == closedMenu) {
+                        folders = null;
+                        shownFolders = null;
+                    }
+                }).create();
+        shownFolders = known;
+        AlertDialog menu = folders;
+        menu.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        menu.show();
+        menu.getWindow().getDecorView().getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            if (folders != menu) return;
+            refreshGrants();
+            // A stale label must not be retained when focus returns from system UI.
+            if (!focused || !ownerForeground) closeFolders();
+        });
     }
 
     private void render() {
-        if (!owns() || !dialog.isShowing()) return;
+        if (!canPresent()) return;
+        refreshGrants();
         int offset = scroll.getScrollY();
         Map<String, String> known = availableFolders();
         if (filter != null && !known.containsKey(filter)) filter = null;
@@ -198,7 +245,7 @@ final class PhotoAlbumDialog {
             }
         }
         scroll.post(() -> {
-            if (owns() && dialog.isShowing()) scroll.scrollTo(0, offset);
+            if (canPresent()) scroll.scrollTo(0, offset);
         });
     }
 
@@ -241,14 +288,14 @@ final class PhotoAlbumDialog {
         if (readable) {
             cell.setFocusable(true);
             cell.setOnClickListener(view -> {
-                if (!owns() || !dialog.isShowing() || cards.get(item) != card
+                if (!canPresent() || cards.get(item) != card
                         || (filter != null && !filter.equals(card.bucket()))) return;
                 if (PhotoAlbumInfo.granted(owner, item)) {
                     lost = false;
                     selection.toggle(item);
                 } else {
                     lost = true;
-                    cards.put(item, new Card(null, null));
+                    cards.remove(item);
                     selection.drop(item);
                 }
                 render();
@@ -257,7 +304,13 @@ final class PhotoAlbumDialog {
     }
 
     private void finish() {
-        if (!owns() || !dialog.isShowing()) return;
+        if (!canPresent()) return;
+        int priorCount = selection.count();
+        refreshGrants();
+        if (selection.count() != priorCount) {
+            render();
+            return;
+        }
         List<Uri> chosen = selection.finish(item -> PhotoAlbumInfo.granted(owner, item));
         if (chosen.isEmpty()) {
             lost = true;
@@ -276,13 +329,60 @@ final class PhotoAlbumDialog {
         render();
     }
 
+    void setOwnerForeground(boolean foreground) {
+        ownerForeground = foreground;
+        refreshGrants();
+        if (!foreground) {
+            closeFolders();
+            clearPresentation();
+        } else {
+            render();
+        }
+    }
+
     private void refreshGrants() {
+        // Check once per item for this refresh and retire the private card before the next view.
         for (Uri item : selection.sources()) {
-            if (!PhotoAlbumInfo.granted(owner, item)) {
+            if (!granted(item)) {
+                Card revoked = cards.remove(item);
+                lost |= (revoked != null && revoked.thumb != null) || selection.order(item) != 0;
                 selection.drop(item);
-                cards.put(item, new Card(null, null));
             }
         }
+        if (shownFolders != null) {
+            Map<String, String> current = availableFolders();
+            for (Map.Entry<String, String> entry : shownFolders.entrySet()) {
+                if (!entry.getValue().equals(current.get(entry.getKey()))) {
+                    closeFolders();
+                    break;
+                }
+            }
+        }
+    }
+
+    private void closeFolders() {
+        AlertDialog menu = folders;
+        folders = null;
+        shownFolders = null;
+        if (menu != null) menu.dismiss();
+    }
+
+    private void clearPresentation() {
+        grid.removeAllViews();
+        folder.setText(R.string.photo_album_all);
+        folder.setEnabled(false);
+        Button finish = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        finish.setText(owner.getString(R.string.photo_album_finish, 0));
+        finish.setEnabled(false);
+    }
+
+    private boolean granted(Uri item) {
+        return PhotoAlbumInfo.granted(owner, item);
+    }
+
+    private boolean canPresent() {
+        return owns() && ownerForeground && dialog.isShowing()
+                && dialog.getWindow().getDecorView().hasWindowFocus();
     }
 
     void close() {
@@ -291,11 +391,13 @@ final class PhotoAlbumDialog {
         selection.cancel();
         PhotoReviewLoad reader = activeRead;
         if (reader != null) reader.cancel();
+        CancellationSignal metadata = activeMetadata;
+        if (metadata != null) PhotoReviewLoad.abort(metadata::cancel);
         if (load != null) {
             load.cancel(true);
             READ.remove(load);
         }
-        if (folders != null) folders.dismiss();
+        closeFolders();
         cards.clear();
         grid.removeAllViews();
         dialog.dismiss();

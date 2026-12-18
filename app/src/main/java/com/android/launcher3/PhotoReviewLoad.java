@@ -68,7 +68,8 @@ final class PhotoReviewLoad {
         }
     }
 
-    private static void abort(Runnable call) {
+    /** Resolver/stream cancellation may block; never call it from the Activity UI. */
+    static void abort(Runnable call) {
         try {
             ABORT.execute(() -> {
                 try {

@@ -1,5 +1,6 @@
 """Targeted host controls for the exact album selection, URI boundary and editor handoff."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -18,7 +19,32 @@ class PhotoAlbumTest(unittest.TestCase):
 package com.android.launcher3;
 import java.util.Arrays;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.Map;
+import java.util.LinkedHashMap;
 public final class AlbumProbe {
+    static final class R { static final class string { static final int photo_album_other = 1; } }
+    static final class Owner { String getString(int id) { return "No folder"; } }
+    static final class Info {
+        final String name, folderName;
+        Info(String name, String folderName) { this.name = name; this.folderName = folderName; }
+    }
+    static final class Card {
+        final Object thumb = new Object();
+        final Info info;
+        Card(String name, String folder) { info = new Info(name, folder); }
+        String bucket() { return info.folderName; }
+    }
+    final Owner owner = new Owner();
+    final Set<String> grants = new HashSet<>(Arrays.asList("a", "b", "late"));
+    final PhotoAlbumSelection<String> selection = new PhotoAlbumSelection<>(Arrays.asList("a", "b", "late"));
+    final PhotoAlbumCardCache<String, Card> cards = new PhotoAlbumCardCache<>();
+    boolean lost, menuClosed;
+    Map<String, String> shownFolders;
+    boolean granted(String item) { return grants.contains(item); }
+    void closeFolders() { menuClosed = true; shownFolders = null; }
+    $PRESENTATION
     private static void check(boolean yes) { if (!yes) throw new AssertionError(); }
     public static void main(String[] args) {
         PhotoAlbumSelection<String> s = new PhotoAlbumSelection<>(Arrays.asList("a", "b", "a", "c"));
@@ -36,15 +62,39 @@ public final class AlbumProbe {
         s.cancel();
         check(s.count() == 0 && !s.toggle("a") && s.finish(x -> true).isEmpty());
         check(result.equals(Arrays.asList("c", "a")));
+
+        // Use the exact cache read by renderCard and the folder chooser. The
+        // production refresh must retire a displayed title, not just uncheck it.
+        AlbumProbe album = new AlbumProbe();
+        check(album.cards.publish("a", new Card("portrait", "public folder"), album::granted));
+        check(album.cards.publish("b", new Card("letter", "private folder"), album::granted));
+        album.selection.toggle("a"); album.selection.toggle("b");
+        album.shownFolders = album.availableFolders();
+        check(album.shownFolders.containsValue("private folder"));
+        check("letter".equals(album.cards.get("b").info.name));
+        Card queued = new Card("late private pixels", "private folder");
+        album.grants.remove("b"); album.grants.remove("late");
+        check(!album.cards.publish("late", queued, album::granted) && album.cards.get("late") == null);
+        album.refreshGrants();
+        check(album.cards.get("b") == null && !album.availableFolders().containsValue("private folder"));
+        check(album.menuClosed && album.lost && album.selection.count() == 1);
+        check("portrait".equals(album.cards.get("a").info.name));
+        check(album.availableFolders().containsValue("public folder"));
     }
 }
 '''
+        production = (JAVA / "PhotoAlbumDialog.java").read_text(encoding="utf-8")
+        methods = re.findall(r"^    private (?:Map<String, String> availableFolders|void refreshGrants)\(\) \{.*?^    \}",
+                             production, re.M | re.S)
+        self.assertEqual(len(methods), 2)
+        probe = probe.replace("$PRESENTATION", "\n".join(methods).replace("Uri item", "String item"))
         with tempfile.TemporaryDirectory() as temp:
             helper = Path(temp) / "AlbumProbe.java"
             helper.write_text(probe, encoding="utf-8")
             compiler = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            result = subprocess.run(compiler + ["-d", temp, helper, JAVA / "PhotoAlbumSelection.java"],
+            result = subprocess.run(compiler + ["-d", temp, helper, JAVA / "PhotoAlbumSelection.java",
+                                                JAVA / "PhotoAlbumCardCache.java"],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             result = subprocess.run(["java", "-cp", temp, "com.android.launcher3.AlbumProbe"],
@@ -57,7 +107,7 @@ public final class AlbumProbe {
         photo = (JAVA / "PhotoActivity.java").read_text(encoding="utf-8")
         preview = (JAVA / "PhotoReviewDialog.java").read_text(encoding="utf-8")
         self.assertEqual(metadata.count(".query("), 1)
-        self.assertIn(".query(item, columns, null, null, null)", metadata)
+        self.assertIn(".query(item, columns, null, null, null, signal)", metadata)
         self.assertIn("checkUriPermission(item, Process.myPid()", metadata)
         self.assertNotIn("EXTERNAL_CONTENT_URI", metadata)
         self.assertNotIn("takePersistableUriPermission", album + photo + metadata)
@@ -66,6 +116,12 @@ public final class AlbumProbe {
         self.assertIn("if (closed.accepted()) album.close();\n                else album.resume();", photo)
         self.assertIn("if (!PhotoAlbumInfo.granted(owner, source))", preview)
         self.assertIn("FLAG_SECURE", album)
+        self.assertIn("cards.publish(item, card, this::granted)", album)
+        self.assertIn("Card revoked = cards.remove(item)", album)
+        self.assertIn("if (!focused) clearPresentation()", album)
+        self.assertIn("shownFolders.entrySet()", album)
+        self.assertIn("pickerAlbum.setOwnerForeground(false)", photo)
+        self.assertIn("PhotoReviewLoad.abort(metadata::cancel)", album)
         self.assertNotIn("READ_MEDIA_IMAGES", (APP / "AndroidManifest.xml").read_text(encoding="utf-8"))
         names = []
         for config in ("values", "values-zh-rCN"):

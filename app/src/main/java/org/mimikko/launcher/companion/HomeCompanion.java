@@ -594,23 +594,15 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     private void openOutfits(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {
         ClassicWardrobe.OutfitPick pick = new ClassicWardrobe.OutfitPick(binding);
-        AlertDialog dialog = new AlertDialog.Builder(getContext())
-                .setTitle(R.string.classic_wardrobe_outfit)
-                .setView(ClassicOutfitGrid.create(getContext(), pick))
-                .setPositiveButton(R.string.classic_wardrobe_save, (shown, which) -> {
-                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe()
-                            || base != classic.snapshot || wardrobeRequest != null
-                            || (wardrobeOrigin != null && workspace.getCurrentPage() != wardrobeOriginPage)) {
-                        pick.cancel();
-                        return;
-                    }
-                    ClassicWardrobe.Choice choice = pick.save(classic.snapshot.wardrobe());
-                    if (choice != null) selectClassic(base, choice);
-                })
-                .setNegativeButton(android.R.string.cancel, (shown, which) -> pick.cancel())
-                .create();
-        dialog.setOnCancelListener(shown -> pick.cancel());
-        showWardrobeDialog(dialog);
+        showWardrobeDialog(ClassicOutfitChooser.create(getContext(), pick, shown -> {
+            if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe()
+                    || base != classic.snapshot || wardrobeRequest != null
+                    || classic.snapshot.wardrobe() != binding
+                    || (wardrobeOrigin != null && workspace.getCurrentPage() != wardrobeOriginPage)) return false;
+            ClassicWardrobe.Choice choice = pick.pending(binding);
+            // Saving the unchanged outfit exits without starting or writing a trial.
+            return choice == null || selectClassic(base, choice);
+        }));
     }
 
     private void openColors(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding,

@@ -181,6 +181,92 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant profile and offline exchange lifecycle passed");
     }
 
+    private static void childCallbackOrder() {
+        Context context = new Context();
+        View page = new View();
+        class Wardrobe implements ClassicWardrobeEntry {
+            final Profile profile = new Profile("Retained original", 3);
+            int reads;
+            @Override public Profile currentProfile() {
+                reads++;
+                return context.prefs.getBoolean("key_servant_enable", true) ? profile : null;
+            }
+            @Override public boolean openAppearance(Row row, Owner owner) { return false; }
+            @Override public void closeAppearance(Owner owner) {}
+        }
+        ClassicReadiness.configured = true;
+        Wardrobe wardrobe = new Wardrobe();
+        MyAssistantRoute route = new MyAssistantRoute(context, page, wardrobe);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        TextView name = parent.content.findViewById(R.id.my_assistant_profile_name);
+        View level = parent.content.findViewById(R.id.my_assistant_profile_level);
+        View rewards = parent.content.findViewById(R.id.my_assistant_guest_rewards);
+        check("Retained original".contentEquals(name.getText()) && level.visibility == View.VISIBLE
+                && rewards.visibility == View.VISIBLE, "profile fixture is not initially presented");
+
+        settingsRow(parent).performClick();
+        AlertDialog child = AlertDialog.latest;
+        parent.content.getViewTreeObserver().focus(false);
+        View show = child.content.findViewById(R.id.my_assistant_show_character);
+        show.performClick();
+        check(!context.prefs.getBoolean("key_servant_enable", true), "show toggle did not hide character");
+        child.deferDismiss = true;
+        child.dismiss();
+        int savedReads = wardrobe.reads;
+        parent.content.getViewTreeObserver().focus(true);
+        check(wardrobe.reads == savedReads && rewards.visibility == View.VISIBLE,
+                "focus refreshed an underlying parent before child ownership ended");
+        child.deliverDismiss();
+        check(wardrobe.reads == savedReads + 1 && level.visibility == View.GONE
+                && rewards.visibility == View.GONE && !"Retained original".contentEquals(name.getText()),
+                "focus before OnDismiss left the old profile visible");
+
+        // The other Android ordering also works: no refresh behind a still-unfocused parent.
+        settingsRow(parent).performClick();
+        AlertDialog next = AlertDialog.latest;
+        parent.content.getViewTreeObserver().focus(false);
+        next.content.findViewById(R.id.my_assistant_show_character).performClick();
+        savedReads = wardrobe.reads;
+        next.dismiss();
+        check(wardrobe.reads == savedReads && rewards.visibility == View.GONE,
+                "dismiss refreshed an unfocused parent");
+        parent.content.getViewTreeObserver().focus(true);
+        check(wardrobe.reads == savedReads + 1 && level.visibility == View.VISIBLE
+                && rewards.visibility == View.VISIBLE, "dismiss-before-focus lost the committed profile");
+
+        // Rules and external visibility changes follow the same focus / callback protocol.
+        View rules = parent.content.findViewById(R.id.my_assistant_exchange_rules);
+        rules.performClick();
+        AlertDialog help = AlertDialog.latest;
+        parent.content.getViewTreeObserver().focus(false);
+        context.prefs.edit().putBoolean("key_servant_enable", false).apply();
+        help.deferDismiss = true;
+        help.dismiss();
+        parent.content.getViewTreeObserver().focus(true);
+        savedReads = wardrobe.reads;
+        help.deliverDismiss();
+        check(wardrobe.reads == savedReads + 1 && rewards.visibility == View.GONE,
+                "Rules dismiss lost the deferred refresh");
+
+        // A delayed callback from a detached parent must not refresh a replacement window.
+        rules.performClick();
+        AlertDialog retired = AlertDialog.latest;
+        retired.deferDismiss = true;
+        retired.dismiss();
+        page.attach(false);
+        page.attach(true);
+        route.open();
+        AlertDialog replacement = AlertDialog.latest;
+        savedReads = wardrobe.reads;
+        retired.deliverDismiss();
+        check(replacement != parent && replacement.isShowing() && wardrobe.reads == savedReads,
+                "stale child callback refreshed a replacement parent");
+        route.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant child callback order controls passed");
+    }
+
     private static void supportedReminders() {
         Context context = new Context();
         View service = new View();
@@ -498,6 +584,7 @@ public final class MyAssistantRouteProbe {
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
         originalOwner(context, service);
         profileAndExchange();
+        childCallbackOrder();
         supportedReminders();
         homeSettings();
         checkedChangeCases();

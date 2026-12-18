@@ -25,6 +25,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private ClassicWardrobeEntry.Owner appearance;
     private ViewTreeObserver menuTree;
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
+    private Runnable refreshMenu;
     private AlertDialog menu;
     private AlertDialog settings;
     private AlertDialog rules;
@@ -69,10 +70,14 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         };
         renderProfile(content);
         for (Runnable field : fields) field.run();
-        refreshRows = focused -> {
-            if (!focused || !interactiveParent(prompt)) return;
+        Runnable refreshIfFocused = () -> {
+            if (!interactiveParent(prompt) || !content.isAttachedToWindow() || !content.hasWindowFocus()) return;
             renderProfile(content);
             for (Runnable field : fields) field.run();
+        };
+        refreshMenu = refreshIfFocused;
+        refreshRows = focused -> {
+            if (focused) refreshIfFocused.run();
         };
         prompt.show();
         if (refreshRows != null && ownsParent(prompt)) {
@@ -87,6 +92,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private boolean interactiveParent(AlertDialog parent) {
         return ownsParent(parent) && settings == null && rules == null;
+    }
+
+    private void refreshAfterChild(AlertDialog parent) {
+        // Android may restore focus before delivering OnDismiss. Reconsider the same
+        // visible parent once its exact child is cleared, without waiting for another focus event.
+        if (interactiveParent(parent) && refreshMenu != null) refreshMenu.run();
     }
 
     private void renderProfile(View content) {
@@ -127,7 +138,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         closeAppearance();
         if (!ownsParent(parent) || rules != prompt) return;
         prompt.setOnDismissListener(v -> {
-            if (rules == prompt) rules = null;
+            if (rules != prompt) return;
+            rules = null;
+            refreshAfterChild(parent);
         });
         prompt.show();
     }
@@ -201,7 +214,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         content.findViewById(R.id.my_assistant_position_reset)
                 .setOnClickListener(v -> resetPosition(parent, prompt));
         prompt.setOnDismissListener(v -> {
-            if (settings == prompt) clearSettings();
+            if (settings != prompt) return;
+            clearSettings();
+            refreshAfterChild(parent);
         });
         prompt.show();
         voiceControls.attach();
@@ -254,6 +269,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         }
         menuTree = null;
         refreshRows = null;
+        refreshMenu = null;
         clearSettings();
         closeAppearance();
         if (child != null) child.dismiss();

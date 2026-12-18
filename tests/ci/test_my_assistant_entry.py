@@ -110,7 +110,7 @@ DOUBLES = {
             public static final int VISIBLE = 0, GONE = 8;
             public boolean attached = true, focused = true;
             public int visibility;
-            private final ViewTreeObserver tree = new ViewTreeObserver();
+            private final ViewTreeObserver tree = new ViewTreeObserver(this);
             public ViewTreeObserver getViewTreeObserver() { return tree; }
             public boolean hasWindowFocus() { return focused; }
             public void setVisibility(int next) { visibility = next; }
@@ -148,14 +148,19 @@ DOUBLES = {
     "ViewTreeObserver.java": """package android.view;
         public final class ViewTreeObserver {
             public interface OnWindowFocusChangeListener { void onWindowFocusChanged(boolean focused); }
+            private final View owner;
             private OnWindowFocusChangeListener listener;
+            public ViewTreeObserver(View owner) { this.owner = owner; }
             public boolean isAlive() { return true; }
             public boolean observing() { return listener != null; }
             public void addOnWindowFocusChangeListener(OnWindowFocusChangeListener value) { listener=value; }
             public void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener value) {
                 if (listener == value) listener=null;
             }
-            public void focus(boolean value) { if (listener != null) listener.onWindowFocusChanged(value); }
+            public void focus(boolean value) {
+                owner.focused = value;
+                if (listener != null) listener.onWindowFocusChanged(value);
+            }
         }
     """,
     "TextView.java": """package android.widget;
@@ -268,6 +273,8 @@ DOUBLES = {
             public final View content;
             public final int title, message;
             private Consumer<AlertDialog> onDismiss;
+            private Consumer<AlertDialog> queuedDismiss;
+            public boolean deferDismiss;
             private boolean showing;
             public AlertDialog(View content, int title, int message) {
                 this.content=content; this.title=title; this.message=message;
@@ -276,7 +283,13 @@ DOUBLES = {
             public void dismiss() {
                 if (!showing) return;
                 showing=false;
-                if (onDismiss != null) onDismiss.accept(this);
+                if (deferDismiss) queuedDismiss = onDismiss;
+                else if (onDismiss != null) onDismiss.accept(this);
+            }
+            public void deliverDismiss() {
+                Consumer<AlertDialog> callback = queuedDismiss;
+                queuedDismiss = null;
+                if (callback != null) callback.accept(this);
             }
             public boolean isShowing() { return showing; }
             public void setOnDismissListener(Consumer<AlertDialog> listener) { onDismiss=listener; }
@@ -423,6 +436,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
             self.assertIn("Assistant Switch checked transitions: 8/8", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
+            self.assertIn("Assistant child callback order controls passed", result.stdout)
 
 
 if __name__ == "__main__":

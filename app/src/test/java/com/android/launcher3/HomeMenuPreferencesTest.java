@@ -12,6 +12,7 @@ import static org.junit.Assert.*;
 
 public class HomeMenuPreferencesTest {
     private final Map<String, Object> data = new HashMap<>();
+    private int writes;
     private final SharedPreferences prefs = (SharedPreferences) Proxy.newProxyInstance(
             SharedPreferences.class.getClassLoader(), new Class<?>[]{SharedPreferences.class},
             (proxy, method, args) -> {
@@ -29,6 +30,7 @@ public class HomeMenuPreferencesTest {
                                             data.put((String) values[0], values[1]);
                                             return editor;
                                         case "apply":
+                                            writes++;
                                             return null;
                                         default:
                                             throw new AssertionError(write.getName());
@@ -79,5 +81,50 @@ public class HomeMenuPreferencesTest {
         assertTrue(state.hasShortcutOptions());
         assertTrue(state.showsLabels());
         assertEquals(0, state.speed());
+    }
+
+    @Test public void originalCurrentVersionClosesButCurrentSpeedStaysOpen() {
+        HomeMenuPreferences state = new HomeMenuPreferences(prefs);
+        assertEquals(HomeMenuPreferences.Result.CLOSE,
+                state.choose(HomeMenuPreferences.Pick.VERSION, 1, 1));
+        assertEquals(HomeMenuPreferences.Result.KEEP,
+                state.choose(HomeMenuPreferences.Pick.SPEED, 0, 0));
+        assertEquals(0, writes);
+        assertTrue(data.isEmpty());
+    }
+
+    @Test public void acceptedPicksWriteOnceAndOldPreservesNewValues() {
+        HomeMenuPreferences state = new HomeMenuPreferences(prefs);
+        assertEquals(HomeMenuPreferences.Result.CHANGED,
+                state.choose(HomeMenuPreferences.Pick.SPEED, 0, 2));
+        state.setLabels(false);
+        assertEquals(HomeMenuPreferences.Result.CHANGED,
+                state.choose(HomeMenuPreferences.Pick.VERSION, 1, 0));
+        assertFalse(state.hasShortcutOptions());
+        assertEquals(HomeMenuPreferences.Result.CLOSE,
+                state.choose(HomeMenuPreferences.Pick.SPEED, 2, 1));
+        assertEquals(3, writes);
+        assertEquals(HomeMenuPreferences.Result.CHANGED,
+                state.choose(HomeMenuPreferences.Pick.VERSION, 0, 1));
+        assertEquals(2, state.speed());
+        assertFalse(state.showsLabels());
+        assertEquals(4, writes);
+    }
+
+    @Test public void rejectedOrSupersededRowsNeverPublish() {
+        HomeMenuPreferences state = new HomeMenuPreferences(prefs);
+        assertEquals(HomeMenuPreferences.Result.KEEP,
+                state.choose(HomeMenuPreferences.Pick.VERSION, 1, 2));
+        assertEquals(HomeMenuPreferences.Result.KEEP,
+                state.choose(HomeMenuPreferences.Pick.SPEED, 0, -1));
+        assertEquals(0, writes);
+        state.setSpeed(1);
+        assertEquals(HomeMenuPreferences.Result.CLOSE,
+                state.choose(HomeMenuPreferences.Pick.SPEED, 0, 2));
+        HomeMenuVersion.QUICK.save(prefs);
+        assertEquals(HomeMenuPreferences.Result.CLOSE,
+                state.choose(HomeMenuPreferences.Pick.VERSION, 1, 1));
+        assertEquals(2, writes);
+        assertEquals(HomeMenuVersion.QUICK, state.version());
     }
 }

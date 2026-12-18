@@ -85,7 +85,8 @@ DOUBLES = {
                         my_assistant_exchange_unavailable=30, my_assistant_exchange_rules_title=31,
                         my_assistant_exchange_rules_body=32, my_assistant_exchange_rules_ack=33,
                         my_assistant_unprepared=34, classic_role_current=35, my_assistant_profile_level=36,
-                        my_assistant_random_notice_title=37;
+                        my_assistant_random_notice_title=37, classic_wardrobe_outfit=53, classic_wardrobe_color=54,
+                        classic_voice_level=55, classic_voice_language=56, classic_voice_salutation=57;
             }
             public static final class layout {
                 public static final int my_assistant=5, my_assistant_voice=6, my_assistant_random_notices=50;
@@ -100,6 +101,8 @@ DOUBLES = {
                         my_assistant_position_lock=25, my_assistant_position_reset=26,
                         my_assistant_exchange_rules=40, my_assistant_exchange=41, my_assistant_profile_name=42,
                         my_assistant_profile_level=43, my_assistant_guest_rewards=44,
+                        my_assistant_screen_back=45, my_assistant_data_title=46,
+                        my_assistant_data_value=47, my_assistant_data_arrow=48,
                         my_assistant_random_notice=51, random_notice_enabled=52,
                         random_notice_identity=53, random_notice_official=54,
                         random_notice_cute=55, random_notice_birthday=56, random_notice_daily=57,
@@ -118,7 +121,7 @@ DOUBLES = {
                 void onViewAttachedToWindow(View view);
                 void onViewDetachedFromWindow(View view);
             }
-            public static final int VISIBLE = 0, GONE = 8;
+            public static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
             public boolean attached = true, focused = true;
             public int visibility;
             private final ViewTreeObserver tree = new ViewTreeObserver(this);
@@ -140,7 +143,12 @@ DOUBLES = {
                 }
             }
             private boolean enabled = true;
+            public boolean clickable, focusable;
+            public CharSequence description;
             protected OnClickListener click;
+            public void setClickable(boolean value) { clickable = value; }
+            public void setFocusable(boolean value) { focusable = value; }
+            public void setContentDescription(CharSequence value) { description = value; }
             private final Map<Integer, View> children = new HashMap<>();
             public void add(int id, View child) { children.put(id, child); }
             @SuppressWarnings("unchecked")
@@ -154,6 +162,17 @@ DOUBLES = {
                 click.onClick(this);
                 return true;
             }
+        }
+    """,
+    "ViewGroup.java": """package android.view;
+        public class ViewGroup extends View {
+            public static class LayoutParams { public static final int MATCH_PARENT = -1; }
+        }
+    """,
+    "Window.java": """package android.view;
+        public class Window {
+            public int width, height;
+            public void setLayout(int x, int y) { width = x; height = y; }
         }
     """,
     "ViewTreeObserver.java": """package android.view;
@@ -242,11 +261,21 @@ DOUBLES = {
         import android.widget.TextView;
         import com.android.launcher3.R;
         public final class LayoutInflater {
+            private static View dataRow() {
+                View row = new View();
+                row.add(R.id.my_assistant_data_title, new TextView());
+                TextView value = new TextView();
+                value.setVisibility(View.GONE);
+                row.add(R.id.my_assistant_data_value, value);
+                row.add(R.id.my_assistant_data_arrow, new View());
+                return row;
+            }
             public static LayoutInflater from(Context context) { return new LayoutInflater(); }
             public View inflate(int id, View unused) {
                 View view = new View();
                 if (id == R.layout.my_assistant) {
-                    view.add(R.id.my_assistant_settings, new View());
+                    view.add(R.id.my_assistant_screen_back, new View());
+                    view.add(R.id.my_assistant_settings, dataRow());
                     view.add(R.id.my_assistant_profile_name, new TextView());
                     view.add(R.id.my_assistant_profile_level, new TextView());
                     view.add(R.id.my_assistant_guest_rewards, new View());
@@ -255,9 +284,9 @@ DOUBLES = {
                     for (int row : new int[] {R.id.my_assistant_role, R.id.my_assistant_outfit,
                             R.id.my_assistant_color, R.id.my_assistant_language, R.id.my_assistant_level,
                             R.id.my_assistant_salutation}) {
-                        TextView button = new TextView();
-                        button.setVisibility(View.GONE);
-                        view.add(row, button);
+                        View entry = dataRow();
+                        entry.setVisibility(View.GONE);
+                        view.add(row, entry);
                     }
                 }
                 if (id == R.layout.my_assistant_voice) {
@@ -290,6 +319,8 @@ DOUBLES = {
         import java.util.function.Consumer;
         public final class AlertDialog {
             public static AlertDialog latest;
+            private final android.view.Window window = new android.view.Window();
+            public android.view.Window getWindow() { return window; }
             public final View content;
             public final int title, message;
             private Consumer<AlertDialog> onDismiss;
@@ -428,16 +459,50 @@ class MyAssistantEntryTest(unittest.TestCase):
                           "日常提醒(可爱)", "他人生日提醒", "不定时日常提醒"])
 
     def test_profile_and_data_subtrees_retain_original_order(self):
-        path = ROOT / "app/src/main/res/layout/my_assistant.xml"
-        layout = ElementTree.parse(path)
-        android_id = "{http://schemas.android.com/apk/res/android}id"
-        rows = [v.get(android_id) for v in layout.iter("Button")]
-        self.assertEqual(rows, ["@+id/my_assistant_" + name for name in
-                                ("exchange_rules", "exchange", "role", "outfit", "color",
-                                 "level", "language", "salutation", "settings")])
-        self.assertEqual([v.get("{http://schemas.android.com/apk/res/android}progressDrawable")
-                          for v in layout.iter("ProgressBar")],
+        res = ROOT / "app/src/main/res/layout"
+        donor = ROOT / "archived/decoded/res/layout"
+        android = "{http://schemas.android.com/apk/res/android}"
+        screen = ElementTree.parse(res / "my_assistant.xml").getroot()
+        ax = ElementTree.parse(donor / "ax.xml").getroot()
+        h3 = ElementTree.parse(donor / "h3.xml").getroot()
+        db = ElementTree.parse(donor / "db.xml").getroot()
+        self.assertEqual(screen.tag, "LinearLayout", "M122 has no fixed toolbar above scroll content")
+        self.assertEqual([v.tag for v in screen], ["FrameLayout", "ScrollView"])
+        toolbar, scroll = screen
+        self.assertEqual(toolbar.get(android + "minHeight"),
+                         db.get(android + "minHeight").replace("?f", "?android:attr/actionBarSize"))
+        self.assertEqual(toolbar[0].get(android + "id"), "@+id/my_assistant_screen_back")
+        self.assertEqual(toolbar[0].get(android + "layout_gravity"), "start|center_vertical")
+        self.assertEqual(toolbar[1].get(android + "text"), "@string/service_grid_mine")
+        self.assertEqual(toolbar[1].get(android + "textSize"), "16sp")
+        information, details, notice = scroll.find("LinearLayout")
+        self.assertEqual(information.get(android + "id"), "@+id/my_assistant_information")
+        self.assertEqual(details.get(android + "id"), "@+id/my_assistant_data_group")
+        self.assertEqual(notice.get(android + "text"), "@string/my_assistant_offline_notice")
+        self.assertEqual(details.get(android + "layout_marginTop"),
+                         ax[1].get(android + "layout_marginTop").replace(".0dip", "dp"))
+        old_ids = [v.get(android + "id").split("/")[-1] for v in ax[1] if v.tag.endswith(".ListItem")]
+        restored = {"ud": "role", "ue": "outfit", "uf": "color", "uk": "level",
+                    "uj": "language", "ul": "salutation", "ui": "settings"}
+        rows = details.findall("include")
+        self.assertEqual([v.get(android + "id") for v in rows],
+                         ["@+id/my_assistant_" + restored[i] for i in old_ids])
+        self.assertEqual([v.get(android + "visibility") for v in rows], ["gone"] * 6 + ["visible"])
+        self.assertTrue(all(v.get("layout") == "@layout/my_assistant_data_row" for v in rows))
+        row = ElementTree.parse(res / "my_assistant_data_row.xml").getroot()
+        self.assertEqual(row.get(android + "layout_height"), "wrap_content")
+        self.assertEqual(row.get(android + "minHeight"), "48dp")
+        self.assertEqual(row.get(android + "paddingEnd"), h3.get(android + "paddingEnd").replace(".0dip", "dp"))
+        self.assertEqual([v.tag for v in row], ["TextView", "TextView", "ImageView"])
+        self.assertEqual([v.get(android + "textSize") for v in row[:2]], ["14sp", "14sp"])
+        self.assertEqual([v.get(android + "gravity") for v in row[:2]], ["start", "end"])
+        self.assertEqual(row[1].get(android + "layout_marginEnd"), "11dp")
+        self.assertEqual(row[2].get(android + "layout_width"), h3[-1].get(android + "layout_width").replace(
+            ".0dip", "dp"))
+        self.assertEqual([v.get(android + "progressDrawable") for v in information.iter("ProgressBar")],
                          ["@drawable/my_assistant_affection_bar", "@drawable/my_assistant_energy_bar"])
+        self.assertEqual([v.get(android + "layout_height") for v in information.iter("ProgressBar")],
+                         ["15dp", "15dp"])
 
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
@@ -477,6 +542,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant Switch checked transitions: 8/8", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
             self.assertIn("Assistant child callback order controls passed", result.stdout)
+            self.assertIn("Assistant M122 toolbar and return controls passed", result.stdout)
 
 
 if __name__ == "__main__":

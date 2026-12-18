@@ -5,7 +5,9 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.Window;
 import android.widget.CompoundButton;
 import android.widget.Toast;
 import android.widget.TextView;
@@ -50,11 +52,16 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     void open() {
         if (disposed || menu != null || !servicePage.isAttachedToWindow()) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant, null);
-        AlertDialog prompt = new AlertDialog.Builder(context).setTitle(R.string.service_grid_mine)
-                .setView(content).setNegativeButton(R.string.my_assistant_done, null).create();
+        AlertDialog prompt = new AlertDialog.Builder(context).setView(content).create();
         menu = prompt;
-        content.findViewById(R.id.my_assistant_settings)
-                .setOnClickListener(v -> openSettings(prompt));
+        content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
+            if (interactiveParent(prompt) && v.isAttachedToWindow() && v.hasWindowFocus()) close();
+        });
+        View settingsRow = content.findViewById(R.id.my_assistant_settings);
+        TextView settingsTitle = settingsRow.findViewById(R.id.my_assistant_data_title);
+        settingsTitle.setText(R.string.my_assistant_settings);
+        settingsRow.setContentDescription(settingsTitle.getText());
+        settingsRow.setOnClickListener(v -> openSettings(prompt));
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });
@@ -63,12 +70,18 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         content.findViewById(R.id.my_assistant_exchange)
                 .setOnClickListener(v -> { if (v.hasWindowFocus()) requestExchange(prompt); });
         Runnable[] fields = {
-                field(prompt, content, R.id.my_assistant_role, ClassicWardrobeEntry.Row.ASSISTANT),
-                field(prompt, content, R.id.my_assistant_outfit, ClassicWardrobeEntry.Row.OUTFIT),
-                field(prompt, content, R.id.my_assistant_color, ClassicWardrobeEntry.Row.COLOR),
-                field(prompt, content, R.id.my_assistant_level, ClassicWardrobeEntry.Row.LEVEL),
-                field(prompt, content, R.id.my_assistant_language, ClassicWardrobeEntry.Row.LANGUAGE),
-                field(prompt, content, R.id.my_assistant_salutation, ClassicWardrobeEntry.Row.SALUTATION)
+                field(prompt, content, R.id.my_assistant_role, R.string.classic_role_current,
+                        ClassicWardrobeEntry.Row.ASSISTANT),
+                field(prompt, content, R.id.my_assistant_outfit, R.string.classic_wardrobe_outfit,
+                        ClassicWardrobeEntry.Row.OUTFIT),
+                field(prompt, content, R.id.my_assistant_color, R.string.classic_wardrobe_color,
+                        ClassicWardrobeEntry.Row.COLOR),
+                field(prompt, content, R.id.my_assistant_level, R.string.classic_voice_level,
+                        ClassicWardrobeEntry.Row.LEVEL),
+                field(prompt, content, R.id.my_assistant_language, R.string.classic_voice_language,
+                        ClassicWardrobeEntry.Row.LANGUAGE),
+                field(prompt, content, R.id.my_assistant_salutation, R.string.classic_voice_salutation,
+                        ClassicWardrobeEntry.Row.SALUTATION)
         };
         renderProfile(content);
         for (Runnable field : fields) field.run();
@@ -83,6 +96,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         };
         prompt.show();
         if (refreshRows != null && ownsParent(prompt)) {
+            Window window = prompt.getWindow();
+            if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT);
             menuTree = content.getViewTreeObserver();
             menuTree.addOnWindowFocusChangeListener(refreshRows);
         }
@@ -147,24 +163,28 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         prompt.show();
     }
 
-    // Capture the inflated, localized title once. Never append to a previous value on return.
-    private Runnable field(AlertDialog parent, View content, int id, ClassicWardrobeEntry.Row row) {
-        TextView view = content.findViewById(id);
-        CharSequence title = view.getText();
+    // The donor ListItem keeps the label separate from the observed value.
+    private Runnable field(AlertDialog parent, View content, int id, int label, ClassicWardrobeEntry.Row row) {
+        View target = content.findViewById(id);
+        TextView title = target.findViewById(R.id.my_assistant_data_title);
+        TextView valueView = target.findViewById(R.id.my_assistant_data_value);
+        View arrow = target.findViewById(R.id.my_assistant_data_arrow);
+        title.setText(label);
         boolean voice = row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
                 || row == ClassicWardrobeEntry.Row.SALUTATION;
         return () -> {
             boolean available = originalSource();
             String value = available ? wardrobe.currentLabel(row) : null;
             boolean canOpen = available && (!voice || wardrobe.hasVoiceChoices(row));
-            if (value != null) {
-                view.setAllCaps(false);
-                view.setSingleLine(false);
-            }
-            view.setText(value == null ? title : title + "\n" + value);
-            view.setVisibility(canOpen || value != null ? View.VISIBLE : View.GONE);
-            view.setOnClickListener(canOpen ? v -> openAppearance(parent, v, row) : null);
-            view.setEnabled(canOpen);
+            valueView.setText(value == null ? "" : value);
+            valueView.setVisibility(value == null ? View.GONE : View.VISIBLE);
+            target.setContentDescription(value == null ? title.getText() : title.getText() + "\n" + value);
+            target.setVisibility(canOpen || value != null ? View.VISIBLE : View.GONE);
+            target.setOnClickListener(canOpen ? v -> openAppearance(parent, v, row) : null);
+            target.setClickable(canOpen);
+            target.setFocusable(canOpen);
+            target.setEnabled(canOpen);
+            arrow.setVisibility(canOpen ? View.VISIBLE : View.INVISIBLE);
         };
     }
 

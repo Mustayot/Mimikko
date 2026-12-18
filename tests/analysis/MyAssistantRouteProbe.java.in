@@ -58,18 +58,25 @@ public final class MyAssistantRouteProbe {
         MyAssistantRoute route = new MyAssistantRoute(context, page, wardrobe);
         route.open();
         AlertDialog ordinary = AlertDialog.latest;
-        TextView hidden = ordinary.content.findViewById(R.id.my_assistant_role);
+        View hidden = ordinary.content.findViewById(R.id.my_assistant_role);
         check(hidden.visibility == View.GONE && !hidden.performClick(), "ordinary profile opened original controls");
         ordinary.dismiss();
 
         ClassicReadiness.configured = true;
         route.open();
         AlertDialog original = AlertDialog.latest;
-        TextView role = original.content.findViewById(R.id.my_assistant_role);
-        check(role.visibility == View.VISIBLE && role.getText().toString().endsWith(wardrobe.name), "no role label");
-        TextView language = original.content.findViewById(R.id.my_assistant_language);
-        check(language.visibility == View.VISIBLE && !language.isEnabled(), "only known voice value not shown read-only");
-        TextView level = original.content.findViewById(R.id.my_assistant_level);
+        View role = original.content.findViewById(R.id.my_assistant_role);
+        TextView roleLabel = role.findViewById(R.id.my_assistant_data_title);
+        TextView roleValue = role.findViewById(R.id.my_assistant_data_value);
+        check(role.visibility == View.VISIBLE && roleValue.getText().toString().equals(wardrobe.name)
+                && !roleLabel.getText().toString().contains(wardrobe.name)
+                && role.description.toString().endsWith(wardrobe.name), "label and role value were not separated");
+        View language = original.content.findViewById(R.id.my_assistant_language);
+        View readOnlyArrow = language.findViewById(R.id.my_assistant_data_arrow);
+        check(language.visibility == View.VISIBLE && !language.isEnabled() && !language.clickable
+                && !language.focusable && readOnlyArrow.visibility == View.INVISIBLE,
+                "only known voice value not shown read-only");
+        View level = original.content.findViewById(R.id.my_assistant_level);
         check(level.visibility == View.GONE && !level.performClick(), "missing voice looked selectable");
         role.focused = false;
         role.performClick();
@@ -88,7 +95,9 @@ public final class MyAssistantRouteProbe {
 
         wardrobe.name = "Synthetic original B";
         original.content.getViewTreeObserver().focus(true);
-        check(role.getText().toString().equals("Title\nSynthetic original B"), "old label survived returning focus");
+        check(roleValue.getText().toString().equals("Synthetic original B")
+                && role.description.toString().equals(roleLabel.getText() + "\nSynthetic original B"),
+                "old value survived returning focus or leaked into the label");
         role.performClick();
         ClassicWardrobeEntry.Owner admitted = wardrobe.current;
         check(admitted.leaveForApply() && !original.isShowing()
@@ -590,6 +599,37 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M126 random-reminder controls passed");
     }
 
+    private static void nativeToolbar() {
+        Context context = new Context();
+        View service = new View();
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        View back = parent.content.findViewById(R.id.my_assistant_screen_back);
+        check(parent.getWindow().width == -1 && parent.getWindow().height == -1,
+                "M122 does not request the full ordinary screen");
+        back.focused = false;
+        back.performClick();
+        back.focused = true;
+        check(parent.isShowing(), "unfocused parent exited");
+        settingsRow(parent).performClick();
+        AlertDialog child = AlertDialog.latest;
+        back.performClick();
+        check(child != parent && child.isShowing() && parent.isShowing(),
+                "the parent toolbar interrupted the existing M123 child");
+        child.dismiss();
+        check(parent.isShowing() && context.prefs.writes == 0, "Settings Back retired the parent or wrote");
+        back.performClick();
+        check(!parent.isShowing() && !parent.content.getViewTreeObserver().observing()
+                && context.prefs.observers() == 0, "fixed Back did not exit only the active M122 owner");
+        route.open();
+        AlertDialog reopened = AlertDialog.latest;
+        back.performClick();
+        check(reopened != parent && reopened.isShowing(), "old toolbar closed a new M122 owner");
+        route.dispose();
+        System.out.println("Assistant M122 toolbar and return controls passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -608,7 +648,7 @@ public final class MyAssistantRouteProbe {
         service.attach(true);
         oldCard.run();
         AlertDialog parent = AlertDialog.latest;
-        check(parent.title == R.string.service_grid_mine, "P9 title");
+        check(parent.title == 0, "P9 duplicated the native fixed title with dialog chrome");
         oldCard.run();
         check(AlertDialog.latest == parent, "duplicate P9 window");
         check(context.prefs.observers() == 1 && context.prefs.writes == 0, "unopened settings subscribed or wrote");
@@ -691,5 +731,6 @@ public final class MyAssistantRouteProbe {
         homeSettings();
         checkedChangeCases();
         randomReminders();
+        nativeToolbar();
     }
 }

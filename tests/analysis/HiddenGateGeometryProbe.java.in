@@ -1,0 +1,27 @@
+package com.android.launcher3;
+
+public final class HiddenGateGeometryProbe {
+    private static void check(boolean result, String message) {
+        if (!result) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        check(HiddenGateGeometry.COLUMNS == 3 && HiddenGateGeometry.PIN_ROWS == 4
+                && HiddenGateGeometry.PIN_DOTS == 4, "donor PIN arrangement");
+        check(HiddenGateGeometry.KEY_DIAMETER_DP == 40 && HiddenGateGeometry.KEY_LABEL_SP == 27
+                && HiddenGateGeometry.DOT_DIAMETER_DP == 12 && HiddenGateGeometry.DOT_ROW_DP == 14
+                && HiddenGateGeometry.EDGE_STROKE_DP == 1, "donor scale");
+        check(HiddenGateGeometry.keypadWidth(320, 48, 280) == 243, "12 to 88 percent viewport");
+        check(HiddenGateGeometry.keypadWidth(160, 48, 280) == 144, "three small targets remain usable");
+        check(HiddenGateGeometry.keypadWidth(128, 48, 280) == 128, "very narrow windows do not overflow");
+        check(HiddenGateGeometry.keypadWidth(1000, 48, 280) == 280, "landscape width stays bounded");
+        check(HiddenGateGeometry.keypadRow(243, 48, 38) == 81, "equal height and cell width");
+        check(HiddenGateGeometry.keypadRow(120, 48, 76) == 76, "magnified glyph height");
+        check(HiddenGateGeometry.keypadRow(120, 48, 38) == 48, "touch-target height is preserved");
+        check(HiddenGateGeometry.dotCenter(0, 320) == 100f
+                && HiddenGateGeometry.dotCenter(3, 320) == 220f, "masked dots centered in middle half");
+        check(HiddenGateGeometry.dotCount(-1) == 0 && HiddenGateGeometry.dotCount(3) == 3
+                && HiddenGateGeometry.dotCount(5) == 4, "mask yields only bounded count");
+        System.out.println("M84 presentation controls passed");
+    }
+}

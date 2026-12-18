@@ -37,6 +37,33 @@ exercise the actual gesture rules. Android touch dispatch, TalkBack and paired
 L1 screenshots, timings and gesture playback remain NOT_RUN. Compare them on an isolated
 installation with two synthetic profiles before claiming L1 fidelity.
 
+## Original M84 foreground and M76 entry mark
+
+[verified, L3 static] `ba$m` and the resource table connect M84 to
+[a5](../../archived/decoded/res/layout/a5.xml) and
+[cr](../../archived/decoded/res/layout/cr.xml). The keypad uses the 12% and
+88% width guides, a 3 × 4 PIN grid, 40 dp key marks, 27 sp numbers and 1 dp
+strokes. The four 12 dp white masked dots occupy the centered half of a 14 dp
+strip; [ad](../../archived/decoded/res/drawable/ad.xml) is filled, and
+[ae](../../archived/decoded/res/drawable/ae.xml) is the outline. The
+[presenter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/a.java)
+places mode first and Change second in the normal gate and centers the
+single mode action during setup. The M76 manager uses an upper Add action;
+the related [d4 vector](../../archived/decoded/res/drawable/d4.xml) supplies
+the proportions for the ordinary 20 dp mark.
+
+[provisional] The existing secure gate binds centered white prompts, a
+centered and bounded PIN grid, first-populated masked count, and separate
+mode and Change actions in the recovered order. At narrow or high text
+scales the controls retain wrapping/larger target sizes, and setup and error
+messages preserve explicit adjacent navigation. The ordinary unlocked M76
+list shows the Add mark, retaining a text fallback at high font scales. Its
+picker, physical-right row action, and session ownership are unchanged.
+No code displays entered digits or loads wallpaper. The secure backdrop is
+a solid privacy surface rather than the donor's personal wallpaper blur.
+The original rejection spring and transition animation are NOT_IMPLEMENTED.
+Installed appearance and touch, and paired 2.7.6 comparison, are NOT_RUN.
+
 ## Local lock boundary
 
 [HiddenAppSession](../../app/src/main/java/com/android/launcher3/HiddenAppSession.java) guards list reveal, selection writes and launch; the same [catalog](../../app/src/main/java/com/android/launcher3/DrawerCatalog.java) still filters the ordinary drawer, predictions and search. No protected destination is available before the current session unlocks. Leaving Home, closing the panel, replacing the credential or refreshing the catalog invalidates a grant or stale callback. Reopening always asks for the credential. First-time setup does not access any previous installation or device secret.

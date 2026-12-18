@@ -37,8 +37,10 @@ final class HiddenPatternView extends View {
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float step = cell();
-        paint.setColor(Color.rgb(120, 79, 111));
-        paint.setStrokeWidth(Math.max(2, step * .035f));
+        paint.setColor(Color.WHITE);
+        float density = getResources().getDisplayMetrics().density;
+        paint.setStrokeWidth(density);
+        paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.ROUND);
         for (int i = 1; i < count; i++) {
             int a = trace[i - 1] - '1';
@@ -46,9 +48,12 @@ final class HiddenPatternView extends View {
             canvas.drawLine(centerX(a), centerY(a), centerX(b), centerY(b), paint);
         }
         for (int i = 0; i < 9; i++) {
-            paint.setColor((used & (1 << i)) != 0 ? Color.rgb(120, 79, 111)
-                    : Color.rgb(110, 110, 110));
-            canvas.drawCircle(centerX(i), centerY(i), step * .1f, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            canvas.drawCircle(centerX(i), centerY(i), Math.min(20 * density, step * .30f), paint);
+            if ((used & (1 << i)) != 0) {
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(centerX(i), centerY(i), Math.min(3 * density, step * .10f), paint);
+            }
         }
     }
 

@@ -369,16 +369,18 @@ public final class FirstRun {
     private Button navigation(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
         Runnable action = back ? this::previous : this::advance;
         int text = back ? R.string.guide_back : R.string.guide_next;
-        GuideNavArtwork.Label art = context.getResources().getBoolean(R.bool.guide_original_welcome)
-                ? GuideNavArtwork.label(guide.page(), back) : null;
-        Button button = art == null ? new Button(context) : new GuideNavButton(context, art, back);
+        GuideNavArtwork.Label art = GuideNavArtwork.label(guide.page(), back);
+        boolean historical = context.getResources().getBoolean(R.bool.guide_original_welcome);
+        boolean ordinaryForm = art != null && guide.page() != GuidePresenter.Page.WELCOME;
+        Button button = art != null && (historical || ordinaryForm)
+                ? new GuideNavButton(context, historical ? art : null, back) : new Button(context);
         button.setText(text);
         button.setOnClickListener(view -> {
             if (view.isAttachedToWindow() && !busy() && attempt == null
                     && binding.accept(back, SystemClock.uptimeMillis())) action.run();
         });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
-        // on one side only. The ordinary build retains the existing text button.
+        // on one side only. Ordinary form navigation keeps the native label and draws the arrow.
         button.setBackground(null);
         focusFeedback(button);
         button.setStateListAnimator(null);
@@ -685,8 +687,8 @@ public final class FirstRun {
         view.setBackground(surface);
         view.setTextSize(14);
         view.setTextColor(Color.WHITE);
-        if (view instanceof EditText) view.setWidth(dp(129));
-        else view.setMinWidth(dp(129));
+        if (view instanceof EditText) view.setWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
+        else view.setMinWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
         view.setPadding(0, 0, 0, 0);
     }
 
@@ -709,7 +711,11 @@ public final class FirstRun {
             styleField(item, GuideSurface.choice());
             padTarget(item, visible, GuideTouchGeometry.selectorTop(i, gap, outside),
                     GuideTouchGeometry.selectorBottom(i, labels.length, gap, outside));
-            group.addView(item, new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+            int referenceWidth = dp(GuideSurfaceGeometry.CONTROL_DP);
+            boolean fixed = GuideSurfaceGeometry.fixedSelectorWidth(
+                    context.getResources().getConfiguration().fontScale,
+                    android.text.Layout.getDesiredWidth(item.getText(), item.getPaint()), referenceWidth);
+            group.addView(item, new RadioGroup.LayoutParams(fixed ? referenceWidth : WRAP_CONTENT, WRAP_CONTENT));
         }
         group.check(group.getChildAt(selected).getId());
         group.setOnCheckedChangeListener((view, id) -> {

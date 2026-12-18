@@ -6,7 +6,7 @@
 
 - **L3 static.** The [user card](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java) routes the avatar to login or the user center. My Assistant is a different action. M213 [defaults to Mine](../../reference/source/com/mimikko/user/function/main/UserCenterActivity.java); the [first card](../../archived/decoded/smali/com/mimikko/user/function/main/a.smali) requests `/user/info`. The maintained guest route below deliberately does not claim the original signed-out behavior or represent a guest as signed in.
 - [Presenter b.aCt](../../archived/decoded/smali/com/mimikko/user/function/userinfo/b.smali#L596) requires user identity and fetches account information. [bma.hn](../../archived/decoded/smali/def/bma.smali#L1566) falls back to [blz.hm](../../archived/decoded/smali_classes3/def/blz.smali#L439) for missing user information or an empty birthday. Those values come from the M143 keys: UIName, identity and birthday. [blz.e](../../archived/decoded/smali_classes3/def/blz.smali#L351) also writes that group via bma.f → g(UserInformation), converting the returned date to the guide format. Account ID (bma.getUserName and the v19 lC patch) is **not** UIName. [Career values](../../archived/decoded/smali/com/mimikko/common/config/enums/Career.smali) are ordered student, office, SOHO; [blw.ar/pv](../../archived/decoded/smali_classes3/def/blw.smali) map to 2, 1, 0 respectively. Store enum names as in M143, never the ordinal.
-- [UserInfoActivity](../../archived/decoded/smali_classes2/com/mimikko/user/function/userinfo/UserInfoActivity.smali#L331): aCq/aCr stage a choice until OK; aCs at 626 checks network readiness, trims fields and rejects an empty name. Back at 1825 checks [b.b](../../archived/decoded/smali/com/mimikko/user/function/userinfo/b.smali#L739): clean exits, dirty asks whether to save. The complete original also compares gender, region, signature and remote initialization state. None is synthesized here. [c0](../../archived/decoded/res/layout/c0.xml) has a 150 dp, 14 sp, single-line launcher field, **not** M143's eight-unit limit or the introduction's 255-unit limit. No claim about server-side validation. [e9](../../archived/decoded/res/layout/e9.xml) has a 240 dp wheel. [SDK probe](../../tests/ci/test_reference_resources.py) compares layouts and relevant scalar entries; that is not L1 behavior or visual acceptance.
+- [UserInfoActivity](../../archived/decoded/smali_classes2/com/mimikko/user/function/userinfo/UserInfoActivity.smali#L331): aCq/aCr stage a choice until OK; aCs at 626 checks network readiness, trims fields and rejects an empty name. Back at 1825 checks [b.b](../../archived/decoded/smali/com/mimikko/user/function/userinfo/b.smali#L739): clean exits, dirty asks whether to save. The complete original also compares gender, region, introduction and remote initialization state. The new local slice below restores the two user-editable fields without inventing region or account state. [c0](../../archived/decoded/res/layout/c0.xml) has a 150 dp, 14 sp, single-line launcher field, **not** M143's eight-unit limit or the introduction's 255-unit limit. No claim about server-side validation. [e9](../../archived/decoded/res/layout/e9.xml) has a 240 dp wheel. [SDK probe](../../tests/ci/test_reference_resources.py) compares layouts and relevant scalar entries; that is not L1 behavior or visual acceptance.
 
 ## P9 and local Mine
 
@@ -94,3 +94,33 @@ Desktop tools and [companion local controls](../../app/src/main/java/org/mimikko
 | Destroy during save, interrupt disk, simultaneous update | Check memory and disk independently on restart. Verify unrelated profile, readiness, account and character state. No success report on stale or failed commit. |
 
 Retest L1, v19 and candidate separately, including original logged-out behavior, unavailable network, focus, IME, date bounds, narrow screens, accessibility and failed/cancelled requests. No original service calls or private inputs are required for the candidate.
+
+
+## Guest-local gender and introduction
+
+**PROVISIONAL M188 / #15 / #33.** The L3 gender modal
+[`UserInfoActivity.aCp`](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java#L384)
+has male and female rows and a separate OK. The local dialog shows **Not set**
+without checking either row when nothing is saved. Cancel, opening, or confirming
+without selecting are not a gender assignment. [c0](../../archived/decoded/res/layout/c0.xml)
+places the multiline introduction last, with five visible lines at normal scale
+and a 255 UTF-16-unit input cap; its original text watcher shows the remaining
+count. The local screen restores those controls with the original Chinese
+labels and keeps the existing three launcher fields and their ordering. No
+region, server profile, registration timestamp, account binding or assistant
+selection is implied.
+
+Both additions use the existing activity-owned draft and explicit Save or dirty
+Back flow. The alert choice only stages gender; rotation can recover a pending
+choice without applying it. The introduction is optional, can be cleared, trims
+at Save, and preserves its content across an accepted local reopen. A newer
+profile retires a stale draft; a failed write attempts to restore exactly the
+previous snapshot, including absent optional keys. Home, assistant logic and
+the P9 card do not read the new fields for behavior, and the app does not
+transmit or use them to construct an account.
+
+Focused host controls exercise native resource shape, the production draft
+handoff, validation, stale owner, successful local reopen and rollback using
+synthetic data. Android IME, rotation, visual parity and installed cold reopen,
+and paired 2.7.6 behavior are **NOT_RUN**. The original account write
+and region route remain **NOT_IMPLEMENTED** here.

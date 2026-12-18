@@ -47,7 +47,8 @@ final class BirthdayHandoffProbe {
     static final class Gravity { static final int CENTER = 1; }
     static final class Color { static final int WHITE = -1; }
     static final class R {
-        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4; }
+        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4,
+                launcher_info_gender_male = 5, launcher_info_gender_female = 6, launcher_info_gender_title = 7; }
         static class layout { static final int guide_birthday = 4; }
     }
     static final class android {
@@ -142,12 +143,16 @@ final class BirthdayHandoffProbe {
         int selected = -1;
         BirthdayPicker view;
         BiConsumer<AlertDialog, Integer> ok;
+        Consumer<AlertDialog> dismissed;
+        boolean choices;
         boolean isShowing() { return showing; }
         void dismiss() {
             if (view != null) view.onDetachedFromWindow();
             showing = false;
+            if (dismissed != null) dismissed.accept(this);
         }
-        AlertDialog getListView() { return selected < 0 ? null : this; }
+        void setOnDismissListener(Consumer<AlertDialog> listener) { dismissed = listener; }
+        AlertDialog getListView() { return choices ? this : null; }
         int getCheckedItemPosition() { return selected; }
         AlertDialog getWindow() { return this; }
         void clearFlags(int flags) {}
@@ -163,6 +168,7 @@ final class BirthdayHandoffProbe {
         Builder setPositiveButton(int id, BiConsumer<AlertDialog, Integer> f) { ok = f; return this; }
         Builder setSingleChoiceItems(String[] labels, int index, Object listener) {
             selected = index;
+            choices = true;
             return this;
         }
         Builder show() {
@@ -189,9 +195,12 @@ final class BirthdayHandoffProbe {
             fields.put("ready", true);
         }
         Map<String, Object> getAll() { return fields; }
-        SharedPreferences edit() { throw new AssertionError("unexpected write"); }
-        SharedPreferences putString(String key, String value) { return this; }
-        boolean commit() { throw new AssertionError("unexpected commit"); }
+        Editor edit() { throw new AssertionError("unexpected write"); }
+        final class Editor {
+            Editor putString(String key, String value) { return this; }
+            void remove(String key) {}
+            boolean commit() { throw new AssertionError("unexpected commit"); }
+        }
     }
     static class Bundle extends HashMap<String, Object> {
         void putString(String k, String v) { put(k, v); }
@@ -212,6 +221,7 @@ final class BirthdayHandoffProbe {
     static final class LauncherInfoEditor {
         final Context context;
         final Name name = new Name();
+        final Name introduction = new Name();
         final LauncherInfo initial;
         $FIELDS
         LauncherInfoEditor(Context c, SharedPreferences prefs, Executor worker, LauncherInfo info) {
@@ -219,6 +229,8 @@ final class BirthdayHandoffProbe {
             initial = info;
             name.setText(info.name);
             role = info.career;
+            selectedGender = info.gender;
+            introduction.setText(info.introduction);
             selectedDay = new LauncherInfo.Birthday(info.date, "old");
         }
         boolean isShowing() { return true; }
@@ -393,6 +405,35 @@ final class BirthdayHandoffProbe {
         check(LauncherInfoEditor.open(context, Runnable::run, saved).prompt == null, "two selections");
         context.prefs.fields.put("name", "Changed");
         check(LauncherInfoEditor.open(context, Runnable::run, saved) == null, "stale profile restored");
+        LauncherInfoEditor profile = owner();
+        Context privateContext = profile.context;
+        profile.introduction.setText("Uncommitted");
+        profile.chooseGender(-1);
+        check(profile.prompt.selected == -1 && profile.selectedGender == LauncherInfo.Gender.UNSET,
+                "missing gender selected a synthetic identity");
+        profile.prompt.ok.accept(profile.prompt, 1);
+        profile.prompt.dismiss();
+        check(profile.selectedGender == LauncherInfo.Gender.UNSET, "untouched confirmation chose a gender");
+        profile.chooseGender(-1);
+        profile.prompt.selected = 1;
+        AlertDialog oldChooser = profile.prompt;
+        Bundle pendingGender = profile.saveDraft();
+        oldChooser.dismiss();
+        oldChooser.ok.accept(oldChooser, 1);
+        check(profile.selectedGender == LauncherInfo.Gender.UNSET, "retired gender callback changed the draft");
+        profile = LauncherInfoEditor.open(privateContext, Runnable::run, pendingGender);
+        check(profile.prompt.selected == 1 && profile.selectedGender == LauncherInfo.Gender.UNSET
+                && "Uncommitted".equals(profile.introduction.getText()),
+                "rotation prematurely committed tentative gender or lost introduction");
+        profile.prompt.ok.accept(profile.prompt, 1);
+        profile.prompt.dismiss();
+        check(profile.selectedGender == LauncherInfo.Gender.FEMALE && profile.prompt == null,
+                "gender OK did not apply to the current draft only");
+        check(LauncherInfo.read(privateContext.prefs, Year.now().getValue()).gender == LauncherInfo.Gender.UNSET,
+                "gender chooser wrote committed identity");
+        profile = LauncherInfoEditor.open(privateContext, Runnable::run, profile.saveDraft());
+        check(profile.selectedGender == LauncherInfo.Gender.FEMALE && profile.prompt == null,
+                "rotation lost an explicit but uncommitted gender");
         System.out.println("Guide and profile handoff controls passed");
     }
 }

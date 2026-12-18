@@ -26,7 +26,7 @@ class BirthdayHandoffTest(unittest.TestCase):
             "$INFO": section("LauncherInfo", "final class LauncherInfo"),
             "$FIELDS": section("LauncherInfoEditor", "private GuidePresenter.Career role;", "public static void attach"),
             "$RESTORE": section("LauncherInfoEditor", "public static LauncherInfoEditor open(", "private LauncherInfoEditor("),
-            "$MODAL": section("LauncherInfoEditor", "private void chooseRole()", "private void save()"),
+            "$MODAL": section("LauncherInfoEditor", "private void chooseGender(", "private void save()"),
             "$INLINE": section("FirstRun", "private View datePicker(", "private void styleField("),
         }
         for token, source in parts.items():

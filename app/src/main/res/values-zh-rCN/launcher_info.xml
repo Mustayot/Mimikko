@@ -10,4 +10,12 @@
     <string name="launcher_info_stale">桌面资料已更新，请重新打开查看。</string>
     <string name="launcher_info_failed">未能保存，请检查资料后重试。</string>
     <string name="launcher_info_uncertain">无法确认是否保存成功，请重启后检查桌面资料。</string>
+    <string name="launcher_info_gender">性别：%1$s</string>
+    <string name="launcher_info_gender_title">性别</string>
+    <string name="launcher_info_gender_unset">未设置</string>
+    <string name="launcher_info_gender_male">男</string>
+    <string name="launcher_info_gender_female">女</string>
+    <string name="launcher_info_introduction">个人简介</string>
+    <string name="launcher_info_introduction_hint">请输入个性签名，内容限制255字</string>
+    <string name="launcher_info_introduction_remaining">%1$d</string>
 </resources>

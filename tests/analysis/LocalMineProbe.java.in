@@ -39,15 +39,20 @@ $RESOURCES
         final Map<String, Object> memory = new HashMap<>();
         final Set<OnSharedPreferenceChangeListener> observers = new HashSet<>();
         int writes;
+        int failures;
         void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { observers.add(l); }
         void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) { observers.remove(l); }
         Map<String, ?> getAll() { return new HashMap<>(memory); }
-        SharedPreferences edit() { return this; }
-        SharedPreferences putString(String key, String value) { memory.put(key, value); return this; }
-        boolean commit() {
-            writes++;
-            for (OnSharedPreferenceChangeListener l : observers) l.changed(this, GuideProfile.NAME);
-            return true;
+        Editor edit() { return new Editor(); }
+        final class Editor {
+            Editor putString(String key, String value) { memory.put(key, value); return this; }
+            void remove(String key) { memory.remove(key); }
+            boolean commit() {
+                writes++;
+                if (failures > 0) { failures--; return false; }
+                for (OnSharedPreferenceChangeListener l : observers) l.changed(SharedPreferences.this, GuideProfile.NAME);
+                return true;
+            }
         }
     }
     static final class FeedbackDraftActivity {
@@ -233,5 +238,47 @@ $RESOURCES
         check(reopened.editor == null, "finishing Mine still owned editor");
         reopened.onStop();
         reopened.onDestroy();
+        profileDetails();
+    }
+
+    private static void profileDetails() {
+        String sexKey = "local_profile_gender", introKey = "local_profile_introduction";
+        SharedPreferences prefs = new SharedPreferences();
+        prefs.memory.put(GuideProfile.INITIALIZED, true);
+        prefs.memory.put(GuideProfile.NAME, "Guest");
+        prefs.memory.put(GuideProfile.CAREER, "STUDENT");
+        prefs.memory.put(GuideProfile.BIRTHDAY, "2000年02月29日");
+        prefs.memory.put("account_or_companion", "unchanged");
+        LauncherInfo initial = LauncherInfo.read(prefs, 2026);
+        check(initial.gender == LauncherInfo.Gender.UNSET && initial.introduction.isEmpty()
+                && !prefs.memory.containsKey(sexKey) && !prefs.memory.containsKey(introKey),
+                "an empty legacy profile synthesized identity or introduction");
+        String text = "Line one\nLine two";
+        LauncherInfo.Draft draft = initial.restoreDraft(initial.revision(), initial.name, 0,
+                initial.date.toEpochDay(), LauncherInfo.Gender.FEMALE.ordinal(), text, 2026);
+        check(draft.gender == LauncherInfo.Gender.FEMALE && draft.introduction.equals(text)
+                && prefs.writes == 0 && initial.changed(initial.name, initial.career, initial.date,
+                        draft.gender, draft.introduction), "blocked draft-only edit or eager write");
+        check(initial.save(prefs, initial.name, initial.career, initial.date,
+                draft.gender, "🌸".repeat(128), 2026) == LauncherInfo.Result.INVALID,
+                "overlength UTF-16 introduction entered storage");
+        prefs.failures = 1;
+        Map<String, Object> unedited = new HashMap<>(prefs.memory);
+        check(initial.save(prefs, initial.name, initial.career, initial.date,
+                draft.gender, text, 2026) == LauncherInfo.Result.FAILED && prefs.memory.equals(unedited),
+                "failed commit left an optional key behind");
+        check(initial.save(prefs, initial.name, initial.career, initial.date, draft.gender, "  " + text + "  ", 2026)
+                == LauncherInfo.Result.SAVED, "explicit guest-local details did not save");
+        LauncherInfo saved = LauncherInfo.read(prefs, 2026);
+        check(saved.gender == LauncherInfo.Gender.FEMALE && saved.introduction.equals(text)
+                && "unchanged".equals(prefs.memory.get("account_or_companion")), "cold reopen lost private details");
+        check(saved.restoreDraft(initial.revision(), initial.name, 0, initial.date.toEpochDay(),
+                0, "", 2026) == null, "guest detail change did not retire stale draft");
+        check(initial.save(prefs, "No overwrite", initial.career, initial.date, 2026) == LauncherInfo.Result.STALE,
+                "concurrent optional edit was overwritten by an old launcher field save");
+        check(saved.save(prefs, saved.name, saved.career, saved.date, saved.gender, "", 2026)
+                == LauncherInfo.Result.SAVED && !prefs.memory.containsKey(introKey)
+                && LauncherInfo.read(prefs, 2026).introduction.isEmpty(), "clearing the introduction was not explicit");
+        System.out.println("M188 local detail defaults, draft, rollback, stale, and reopen passed");
     }
 }

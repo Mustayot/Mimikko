@@ -7,6 +7,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
@@ -14,6 +16,7 @@ import android.widget.Button;
 import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
@@ -25,7 +28,7 @@ import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.concurrent.Executor;
 
-/** Local entry to the three fields shared by M143 and M188. No account or login here. */
+/** Local M188 profile entry. It shares three guide fields but no account or login state. */
 public final class LauncherInfoEditor extends AlertDialog {
     private final SharedPreferences preferences;
     private final Executor worker;
@@ -35,10 +38,14 @@ public final class LauncherInfoEditor extends AlertDialog {
     private final View clearName;
     private final Button career;
     private final Button birthday;
+    private final Button gender;
+    private final EditText introduction;
     private GuidePresenter.Career role;
+    private LauncherInfo.Gender selectedGender;
     private LauncherInfo.Birthday selectedDay;
     private AlertDialog prompt;
     private BirthdayWheel pendingDay;
+    private boolean pendingGender;
     private boolean saving;
 
     public static void attach(LinearLayout controls, AlertDialog owner, Executor worker) {
@@ -71,13 +78,16 @@ public final class LauncherInfoEditor extends AlertDialog {
         LauncherInfo snapshot = LauncherInfo.read(preferences, year);
         if (snapshot == null) return null;
         LauncherInfo.Draft draft = saved == null ? null : snapshot.restoreDraft(saved.getString("revision"),
-                saved.getString("name"), saved.getInt("career", -1), saved.getLong("day", Long.MIN_VALUE), year);
+                saved.getString("name"), saved.getInt("career", -1), saved.getLong("day", Long.MIN_VALUE),
+                saved.getInt("gender", -1), saved.getString("introduction"), year);
         if (saved != null && draft == null) return null;
         LauncherInfoEditor editor = new LauncherInfoEditor(context, preferences, worker, snapshot);
         if (draft != null) {
             editor.name.setText(draft.name);
             editor.name.setSelection(editor.name.length());
             editor.role = draft.career;
+            editor.selectedGender = draft.gender;
+            editor.introduction.setText(draft.introduction);
             editor.selectedDay = editor.selectedDay.confirm(draft.date,
                     context.getResources().getConfiguration().getLocales().get(0));
             editor.render();
@@ -90,25 +100,32 @@ public final class LauncherInfoEditor extends AlertDialog {
     public Bundle saveDraft() {
         String revision = initial.revision();
         if (saving || !isShowing() || name.length() > LauncherInfo.MAX_DRAFT_NAME
-                || revision.length() > LauncherInfo.MAX_DRAFT_NAME + 32) return null;
+                || introduction.length() > LauncherInfo.MAX_INTRODUCTION
+                || revision.length() > LauncherInfo.MAX_DRAFT_REVISION) return null;
         Bundle draft = new Bundle();
         draft.putString("revision", revision);
         draft.putString("name", name.getText().toString());
         draft.putInt("career", role.ordinal());
         draft.putLong("day", selectedDay.date.toEpochDay());
+        draft.putInt("gender", selectedGender.ordinal());
+        draft.putString("introduction", introduction.getText().toString());
         // A child selection is not an edit until the user confirms it.
         if (prompt != null && prompt.isShowing()) {
             if (pendingDay != null) {
                 draft.putLong("pending_day", pendingDay.date().toEpochDay());
             } else if (prompt.getListView() != null) {
-                draft.putInt("pending_career", prompt.getListView().getCheckedItemPosition());
+                draft.putInt(pendingGender ? "pending_gender" : "pending_career",
+                        prompt.getListView().getCheckedItemPosition());
             }
         }
         return draft;
     }
 
     private void restoreChoice(Bundle saved, int year) {
-        if (saved.containsKey("pending_day") == saved.containsKey("pending_career")) return;
+        int choices = (saved.containsKey("pending_day") ? 1 : 0)
+                + (saved.containsKey("pending_career") ? 1 : 0)
+                + (saved.containsKey("pending_gender") ? 1 : 0);
+        if (choices != 1) return;
         if (saved.containsKey("pending_day")) {
             long day = saved.getLong("pending_day", Long.MIN_VALUE);
             if (day >= LocalDate.of(1900, 1, 1).toEpochDay()
@@ -116,8 +133,13 @@ public final class LauncherInfoEditor extends AlertDialog {
                 chooseDay(LocalDate.ofEpochDay(day));
             }
         } else {
-            int index = saved.getInt("pending_career", -1);
-            if (index >= 0 && index < GuidePresenter.Career.values().length) chooseRole(index);
+            if (saved.containsKey("pending_gender")) {
+                int index = saved.getInt("pending_gender", -2);
+                if (index >= -1 && index <= 1) chooseGender(index);
+            } else {
+                int index = saved.getInt("pending_career", -1);
+                if (index >= 0 && index < GuidePresenter.Career.values().length) chooseRole(index);
+            }
         }
     }
 
@@ -128,6 +150,7 @@ public final class LauncherInfoEditor extends AlertDialog {
         this.worker = worker;
         this.initial = initial;
         role = initial.career;
+        selectedGender = initial.gender;
         LocalDate date = initial.date;
         selectedDay = new LauncherInfo.Birthday(date, context.getString(R.string.guide_chosen_date,
                 date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
@@ -140,6 +163,20 @@ public final class LauncherInfoEditor extends AlertDialog {
         clearName = content.findViewById(R.id.launcher_info_clear);
         career = content.findViewById(R.id.launcher_info_career);
         birthday = content.findViewById(R.id.launcher_info_birthday);
+        gender = content.findViewById(R.id.launcher_info_gender);
+        introduction = content.findViewById(R.id.launcher_info_introduction);
+        TextView remaining = content.findViewById(R.id.launcher_info_introduction_remaining);
+        introduction.setText(initial.introduction);
+        remaining.setText(context.getString(R.string.launcher_info_introduction_remaining,
+                LauncherInfo.MAX_INTRODUCTION - introduction.length()));
+        introduction.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                remaining.setText(context.getString(R.string.launcher_info_introduction_remaining,
+                        LauncherInfo.MAX_INTRODUCTION - text.length()));
+            }
+            @Override public void afterTextChanged(Editable text) {}
+        });
         name.setText(initial.name);
         name.setSelection(name.length());
         nameRow.setOnClickListener(v -> {
@@ -164,6 +201,11 @@ public final class LauncherInfoEditor extends AlertDialog {
         clearName.setOnClickListener(v -> name.setText(""));
         career.setOnClickListener(v -> chooseRole());
         birthday.setOnClickListener(v -> chooseDay());
+        gender.setOnClickListener(v -> {
+            if (gender.isAttachedToWindow() && gender.hasWindowFocus()) {
+                chooseGender(selectedGender.ordinal() - 1);
+            }
+        });
         render();
         setButton(BUTTON_POSITIVE, context.getString(R.string.launcher_info_save),
                 (dialog, which) -> { });
@@ -176,6 +218,7 @@ public final class LauncherInfoEditor extends AlertDialog {
         if (prompt != null) prompt.dismiss();
         prompt = null;
         pendingDay = null;
+        pendingGender = false;
         super.onStop();
     }
 
@@ -195,8 +238,9 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void back() {
-        if (saving) return;
-        if (!initial.changed(name.getText().toString(), role, selectedDay.date)) {
+        if (saving || (pendingGender && prompt != null && prompt.isShowing())) return;
+        if (!initial.changed(name.getText().toString(), role, selectedDay.date, selectedGender,
+                introduction.getText().toString())) {
             dismiss();
             return;
         }
@@ -216,6 +260,37 @@ public final class LauncherInfoEditor extends AlertDialog {
     private void render() {
         career.setText(getContext().getString(R.string.launcher_info_role, roles()[role.ordinal()]));
         birthday.setText(getContext().getString(R.string.launcher_info_day, selectedDay.label));
+        int genderLabel = selectedGender == LauncherInfo.Gender.UNSET ? R.string.launcher_info_gender_unset
+                : selectedGender == LauncherInfo.Gender.MALE ? R.string.launcher_info_gender_male
+                : R.string.launcher_info_gender_female;
+        gender.setText(getContext().getString(R.string.launcher_info_gender,
+                getContext().getString(genderLabel)));
+    }
+
+    private void chooseGender(int checked) {
+        if (saving || !isShowing() || (prompt != null && prompt.isShowing())) return;
+        pendingDay = null;
+        String[] choices = {getContext().getString(R.string.launcher_info_gender_male),
+                getContext().getString(R.string.launcher_info_gender_female)};
+        AlertDialog child = new Builder(getContext()).setTitle(R.string.launcher_info_gender_title)
+                .setSingleChoiceItems(choices, checked, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    if (dialog != prompt || !pendingGender || !isShowing() || saving) return;
+                    int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
+                    if (index == 0 || index == 1) {
+                        selectedGender = index == 0 ? LauncherInfo.Gender.MALE : LauncherInfo.Gender.FEMALE;
+                        render();
+                    }
+                }).show();
+        prompt = child;
+        pendingGender = true;
+        child.setOnDismissListener(dialog -> {
+            if (prompt == child) {
+                prompt = null;
+                pendingGender = false;
+            }
+        });
     }
 
     private void chooseRole() {
@@ -223,6 +298,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseRole(int checked) {
+        pendingGender = false;
         pendingDay = null;
         prompt = new Builder(getContext()).setTitle(R.string.guide_identity)
                 .setSingleChoiceItems(roles(), checked, null)
@@ -239,6 +315,7 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void chooseDay(LocalDate day) {
+        pendingGender = false;
         BirthdayWheel draft = new BirthdayWheel(day, Year.now().getValue());
         pendingDay = draft;
         BirthdayPicker picker = new BirthdayPicker(getContext(), draft, () -> nativeEditor(draft));
@@ -277,11 +354,13 @@ public final class LauncherInfoEditor extends AlertDialog {
         }
         GuidePresenter.Career selected = role;
         LocalDate chosen = selectedDay.date;
+        LauncherInfo.Gender chosenGender = selectedGender;
+        String about = introduction.getText().toString();
         setSaving(true);
         Handler main = new Handler(Looper.getMainLooper());
         worker.execute(() -> {
             LauncherInfo.Result result = initial.save(preferences, input, selected, chosen,
-                    Year.now().getValue());
+                    chosenGender, about, Year.now().getValue());
             main.post(() -> completed(result));
         });
     }
@@ -293,6 +372,8 @@ public final class LauncherInfoEditor extends AlertDialog {
         clearName.setEnabled(!value);
         career.setEnabled(!value);
         birthday.setEnabled(!value);
+        gender.setEnabled(!value);
+        introduction.setEnabled(!value);
         getButton(BUTTON_POSITIVE).setEnabled(!value);
         getButton(BUTTON_NEGATIVE).setEnabled(!value);
     }

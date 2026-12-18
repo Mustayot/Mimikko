@@ -50,6 +50,23 @@ class LocalMineTest(unittest.TestCase):
         self.assertIn("apply from: 'local-mine-art.gradle'",
                       (ROOT / "app/local-settings-art.gradle").read_text(encoding="utf-8"))
 
+    def test_m188_guest_details_use_original_order_and_bounded_native_input(self):
+        form = ET.parse(MAIN / "res/layout/launcher_info.xml").getroot()
+        available = [v.get(ANDROID + "id") for v in form.iter()]
+        gender = "@+id/launcher_info_gender"
+        self.assertIn(gender, available, "the M188 local profile does not expose gender selection")
+        self.assertLess(available.index(gender), available.index("@+id/launcher_info_career"))
+        intro = form.find(".//EditText[@{}id='@id/launcher_info_introduction']".format(ANDROID))
+        self.assertIsNotNone(intro, "the M188 introduction field is missing")
+        donor = ET.parse(LEGACY / "layout/c0.xml").find(".//EditText[@{}id='@id/iw']".format(ANDROID))
+        for key in ("maxLength", "minLines", "inputType"):
+            self.assertEqual(intro.get(ANDROID + key), donor.get(ANDROID + key))
+        expected = ET.parse(LEGACY / "values/strings.xml")
+        actual = ET.parse(MAIN / "res/values-zh-rCN/launcher_info.xml")
+        for actual_key, donor_key in (("gender_title", "l3"), ("introduction", "ox"), ("introduction_hint", "oy")):
+            self.assertEqual(actual.findtext("string[@name='launcher_info_" + actual_key + "']"),
+                             expected.findtext("string[@name='" + donor_key + "']"))
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_activity_owner_uses_real_profile_model(self):
         probe = (ROOT / "tests/analysis/LocalMineProbe.java.in").read_text(encoding="utf-8")

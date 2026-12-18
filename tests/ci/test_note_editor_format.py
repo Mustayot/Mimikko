@@ -34,6 +34,8 @@ class NoteEditorFormatTest(unittest.TestCase):
         source = (MAIN / "java/org/mimikko/launcher/planner/NoteEditor.java").read_text(encoding="utf-8")
         probe = (ROOT / "tests/analysis/NoteEditorFormatProbe.java.in").read_text(encoding="utf-8")
         probe += source[source.index("final class NoteEditor"):]
+        locks = (MAIN / "java/org/mimikko/launcher/planner/NotebookLockIndex.java").read_text(encoding="utf-8")
+        probe += locks[locks.index("final class NotebookLockIndex"):]
         ids = {}
         for category, label in re.findall(r"(?<!\.)\bR\.(\w+)\.(\w+)", source):
             ids.setdefault(category, set()).add(label)

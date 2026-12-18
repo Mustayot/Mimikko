@@ -131,12 +131,8 @@ final class Planner {
     void save(Reminder item, Reminder.Kind kind, String text, long due, boolean done) {}
 }
 
-final class FolderIndex {
-    static final class Folder {}
-}
-
 class NoteEditor {
-    NoteEditor(Activity a, Planner p, Reminder i, FolderIndex.Folder f) {}
+    NoteEditor(Activity a, Planner p, Reminder i, FolderIndex.Folder f, NotebookLockIndex.Visit visit) {}
     boolean showing() { return false; }
     boolean onPause() { return true; }
     void show(Runnable closed) {}
@@ -144,5 +140,7 @@ class NoteEditor {
 }
 
 final class TodoEditor extends NoteEditor {
-    TodoEditor(Activity a, Planner p, Reminder i, FolderIndex.Folder f) { super(a, p, i, f); }
+    TodoEditor(Activity a, Planner p, Reminder i, FolderIndex.Folder f, NotebookLockIndex.Visit visit) {
+        super(a, p, i, f, visit);
+    }
 }

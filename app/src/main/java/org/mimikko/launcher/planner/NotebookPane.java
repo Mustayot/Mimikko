@@ -180,6 +180,7 @@ public final class NotebookPane implements AutoCloseable {
             Toast.makeText(activity, R.string.book_save_failed, Toast.LENGTH_LONG).show();
         } finally {
             try {
+                if (notebook != null) notebook.pauseProtection();
                 if (actions != null) actions.dismiss();
             } finally {
                 shell.removeAllViews();

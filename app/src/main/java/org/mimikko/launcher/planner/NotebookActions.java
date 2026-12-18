@@ -24,6 +24,7 @@ final class NotebookActions {
     private final Set<AlertDialog> dialogs = new HashSet<>();
     private NoteEditor note;
     private TodoEditor todo;
+    private NotebookLockIndex.Visit noteVisit, todoVisit;
     private boolean closed;
 
     NotebookActions(Activity activity, Planner planner, Runnable refresh, Runnable requestClose,
@@ -100,22 +101,40 @@ final class NotebookActions {
     }
 
     void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+        edit(kind, item, folder, null, null);
+    }
+
+    void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder,
+            NotebookLockIndex.Visit visit, Runnable returned) {
         if (closed || (note != null && note.showing()) || (todo != null && todo.showing())) return;
         if (kind == Reminder.Kind.NOTE) {
-            NoteEditor editor = new NoteEditor(activity, planner, item, folder);
+            NoteEditor editor = new NoteEditor(activity, planner, item, folder, visit);
+            noteVisit = visit;
             note = editor;
             editor.show(() -> {
-                if (note == editor) note = null;
+                if (note != editor) return;
+                note = null;
+                noteVisit = null;
+                if (returned != null && ownsConfirmation()) guard(returned);
             });
         } else if (kind == Reminder.Kind.TODO) {
-            TodoEditor editor = new TodoEditor(activity, planner, item, folder);
+            TodoEditor editor = new TodoEditor(activity, planner, item, folder, visit);
+            todoVisit = visit;
             todo = editor;
             editor.show(() -> {
-                if (todo == editor) todo = null;
+                if (todo != editor) return;
+                todo = null;
+                todoVisit = null;
+                if (returned != null && ownsConfirmation()) guard(returned);
             });
         } else {
             throw new IllegalArgumentException();
         }
+    }
+
+    void retireProtected(NotebookLockIndex.Visit visit) {
+        if (note != null && noteVisit == visit) note.dismiss();
+        if (todo != null && todoVisit == visit) todo.dismiss();
     }
 
     boolean save() {

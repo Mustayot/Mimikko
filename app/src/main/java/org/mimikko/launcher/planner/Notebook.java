@@ -8,9 +8,14 @@ final class Notebook {
     static final class Entry {
         final Reminder item;
         final long updated;
-        final boolean typed;
+        final boolean typed, locked;
 
         Entry(Reminder item, long updated, boolean typed) {
+            this(item, updated, typed, false);
+        }
+
+        Entry(Reminder item, long updated, boolean typed, boolean locked) {
+            this.locked = locked;
             this.typed = typed;
             this.item = item;
             this.updated = updated;
@@ -32,6 +37,10 @@ final class Notebook {
     int parent() {
         return parent;
     }
+
+    int searchResultFolder() { return resultFolder; }
+
+    String submittedQuery() { return query; }
 
     boolean searching() {
         return query != null;

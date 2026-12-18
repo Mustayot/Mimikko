@@ -70,10 +70,13 @@ $NotebookMenu
         final Actions actions = new Actions();
         BooleanSupplier ownsDrawer;
         FolderIndex displayedFolders = planner.index;
-        Object move;
+        Object move, pinPrompt;
         boolean released;
         Menu menu = new Menu(book);
         void back() { if (!menu.back()) book.back(planner.index); }
+        void openEditor(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+            actions.edit(kind, item, folder);
+        }
 $NotebookView
     }
     final Window surface = new Window();

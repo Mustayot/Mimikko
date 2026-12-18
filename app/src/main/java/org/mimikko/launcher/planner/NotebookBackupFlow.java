@@ -14,6 +14,7 @@ import android.widget.TextView;
 import com.android.launcher3.R;
 
 import java.io.File;
+import java.io.IOException;
 import java.text.DateFormat;
 import java.util.Date;
 import java.util.List;
@@ -40,9 +41,18 @@ final class NotebookBackupFlow {
     private static final class Work {
         final CancellationSignal cancel = new CancellationSignal();
         volatile boolean retired;
+
+        synchronized void retire() { retired = true; }
+
+        synchronized void publish(NotebookBackupFiles.Publish mutation) throws IOException {
+            if (retired) throw new IOException("Notes backup owner retired");
+            cancel.throwIfCanceled();
+            mutation.run();
+        }
     }
 
     private interface Action<T> { T run(CancellationSignal cancel) throws Exception; }
+    private interface OwnedAction<T> { T run(Work ticket) throws Exception; }
 
     private final Activity activity;
     private final Planner planner;
@@ -108,15 +118,12 @@ final class NotebookBackupFlow {
 
     private void prepareExport() {
         if (!ready()) return;
-        perform(cancel -> planner.notesBackupSnapshot(), archive ->
+        perform(cancel -> planner.notesBackupSnapshot(), offer ->
                 confirm(R.string.notes_backup_save,
-                        counts(archive) + "\n\n" + activity.getString(R.string.notes_backup_unencrypted),
+                        counts(offer.archive) + "\n\n" + activity.getString(R.string.notes_backup_unencrypted),
                         R.string.notes_backup_save_here, () ->
-                                perform(cancel -> {
-                                    byte[] bytes = archive.encode();
-                                    cancel.throwIfCanceled();
-                                    return files.save(bytes);
-                                }, savedCopy -> refresh(R.string.notes_backup_saved),
+                                performOwned(ticket -> planner.commitNotesBackup(offer, files, ticket::publish),
+                                        savedCopy -> refresh(R.string.notes_backup_saved),
                                         R.string.notes_backup_write_failed)),
                 R.string.notes_backup_bad);
     }
@@ -279,6 +286,10 @@ final class NotebookBackupFlow {
     }
 
     private <T> void perform(Action<T> operation, Consumer<T> success, int failure) {
+        performOwned(ticket -> operation.run(ticket.cancel), success, failure);
+    }
+
+    private <T> void performOwned(OwnedAction<T> operation, Consumer<T> success, int failure) {
         if (!ready()) return;
         Work ticket = new Work();
         work = ticket;
@@ -288,22 +299,26 @@ final class NotebookBackupFlow {
             IO.execute(() -> {
                 T value = null;
                 boolean completed = false;
+                int error = failure;
                 try {
                     if (ticket.retired) return;
                     ticket.cancel.throwIfCanceled();
-                    value = operation.run(ticket.cancel);
+                    value = operation.run(ticket);
                     completed = true;
+                } catch (Planner.NotesExportBlocked blocked) {
+                    error = R.string.notes_backup_lock_changed;
                 } catch (Exception invalid) {
                     // Never log backup text, titles, provider URIs or raw exceptions.
                 }
                 T result = value;
                 boolean done = completed;
+                int message = error;
                 activity.runOnUiThread(() -> {
                     if (!owns() || work != ticket) return;
                     work = null;
                     controls();
                     if (done) status.setText(null);
-                    else status.setText(failure);
+                    else status.setText(message);
                     if (done) success.accept(result);
                 });
             });
@@ -321,7 +336,7 @@ final class NotebookBackupFlow {
         Work retired = work;
         work = null;
         if (retired != null) {
-            retired.retired = true;
+            retired.retire();
             try {
                 ABORT.execute(retired.cancel::cancel);
             } catch (RejectedExecutionException busy) {

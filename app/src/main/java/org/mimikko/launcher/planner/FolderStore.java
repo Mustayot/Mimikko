@@ -134,6 +134,8 @@ final class FolderStore {
             this.files = files;
         }
 
+        int sourceId() { return source.id; }
+
         boolean hasContents() {
             return folderIds.length > 1 || !files.isEmpty();
         }

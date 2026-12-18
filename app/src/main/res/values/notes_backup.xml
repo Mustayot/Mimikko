@@ -1,6 +1,6 @@
 <resources>
     <string name="notes_backup_title">Notes backup and restore</string>
-    <string name="notes_backup_scope">Includes ordinary Notebook folders, memos and checklists only. Home, Settings and Wallpaper are separate. Legacy and protected notes are not supported.</string>
+    <string name="notes_backup_scope">Includes ordinary Notebook folders, memos and checklists only. Home, Settings and Wallpaper are separate. Legacy and protected notes are not supported. Unlock protected entries before exporting an unencrypted Notebook copy.</string>
     <string name="notes_backup_save">Save Notes backup</string>
     <string name="notes_backup_load">Open Notes backup</string>
     <string name="notes_backup_counts">Folders: %1$d · Memos: %2$d · Checklists: %3$d</string>
@@ -9,6 +9,7 @@
     <string name="notes_backup_folder">Restored Notes</string>
     <string name="notes_backup_bad">Unable to prepare this Notes backup. Check its format, folder depth, Notebook capacity or document access.</string>
     <string name="notes_backup_saved">New Notes backup saved on this device.</string>
+    <string name="notes_backup_lock_changed">No new copy was saved. Unlock any protected Notebook entries and review a new preview. Existing unencrypted copies are unchanged.</string>
     <string name="notes_backup_write_failed">Could not save a new Notes backup. Check the saved copies. If the shelf is full, remove a copy you no longer need.</string>
     <string name="notes_backup_preview">Review Notes backup</string>
     <string name="notes_backup_copy_only">This adds new copies without replacing or deleting existing notes. Only you can confirm the restore.</string>

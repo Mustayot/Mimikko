@@ -6,6 +6,7 @@ class ChecklistEntryProbe {
     $TodoDocument
     $TodoEditor
     $NotebookEditorDialog
+    $NotebookLockIndex
 
     static int assertions;
     static void check(boolean value) {
@@ -34,14 +35,17 @@ class ChecklistEntryProbe {
         boolean closed;
         TodoEditor todo;
         NoteEditor note;
+        NotebookLockIndex.Visit noteVisit, todoVisit;
+        void guard(Runnable action) { action.run(); }
         static void secure(AlertDialog dialog) { dialog.secure = true; }
         $ACTIONS
     }
     static class NoteEditor {
-        NoteEditor(Activity owner, Planner p, Reminder m, FolderIndex.Folder f) { throw new AssertionError(); }
+        NoteEditor(Activity owner, Planner p, Reminder m, FolderIndex.Folder f, NotebookLockIndex.Visit visit) { throw new AssertionError(); }
         boolean showing() { return false; }
         boolean onPause() { return false; }
         void show(Runnable r) {}
+        void dismiss() { throw new AssertionError(); }
     }
     static class Reminder {
         enum Kind { TODO, NOTE }
@@ -50,15 +54,22 @@ class ChecklistEntryProbe {
         State state;
         String text;
     }
-    static class FolderIndex { static class Folder {} }
+    static class FolderIndex {
+        static class Folder { int parent; }
+        Folder get(int id) { throw new AssertionError(); }
+    }
     static class Planner {
         static class StaleEdit extends RuntimeException {}
         TodoDocument stored;
         boolean stale;
         int writes;
         FolderIndex.Folder parent;
+        NotebookLockIndex.Visit expectedVisit;
         Reminder saveTodo(Reminder old, TodoDocument draft, FolderIndex.Folder folder) {
-            check(parent == folder);
+            return saveTodo(old, draft, folder, null);
+        }
+        Reminder saveTodo(Reminder old, TodoDocument draft, FolderIndex.Folder folder, NotebookLockIndex.Visit visit) {
+            check(parent == folder && expectedVisit == visit);
             if (stale) throw new StaleEdit();
             Reminder result = new Reminder();
             result.text = draft.displayTitle();
@@ -67,7 +78,10 @@ class ChecklistEntryProbe {
             writes++;
             return result;
         }
-        TodoDocument readTodo(Reminder item) { return stored.copy(); }
+        TodoDocument readTodo(Reminder item, NotebookLockIndex.Visit visit) {
+            check(expectedVisit == visit);
+            return stored.copy();
+        }
     }
     static class NotebookPaper {
         static Activity preferences(Activity owner) { return owner; }
@@ -274,7 +288,10 @@ class ChecklistEntryProbe {
         check(e.fields.get(selected - 1).hasFocus());
         e.dialog.negative.click.run();
         check(owner.todo == null && journal.writes == 1);
-        owner.edit(Reminder.Kind.TODO, e.item, journal.parent);
+        // The original reopened editor assertions now also check the exact admission token.
+        NotebookLockIndex.Visit admitted = new NotebookLockIndex.Visit();
+        journal.expectedVisit = admitted;
+        owner.edit(Reminder.Kind.TODO, e.item, journal.parent, admitted, null);
         e = owner.todo;
         check(e.fields.size() == selected + 2 && e.fields.get(0).flags == 16);
         EditText last = e.fields.get(selected + 1);

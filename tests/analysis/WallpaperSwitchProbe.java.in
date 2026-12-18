@@ -1,0 +1,159 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+public final class WallpaperSwitchProbe {
+    private static final WallpaperSlots.Mode ROTATING = WallpaperSlots.Mode.ROTATING;
+    private static final WallpaperSlots.Mode WEEKLY = WallpaperSlots.Mode.WEEKLY;
+    private static final byte[] JPEG = {(byte) 0xff, (byte) 0xd8, 1, (byte) 0xff, (byte) 0xd9};
+    private final WallpaperSlotStore files;
+    private WallpaperSlots state;
+    private boolean settings = true, focused = true;
+    private final ListView list = new ListView();
+    private Runnable pending;
+    private int writes;
+    private boolean fail;
+
+    WallpaperSwitchProbe(Path root) { files = new WallpaperSlotStore(root); }
+
+    interface Listener { void checked(Switch control, boolean desired); }
+
+    static final class Switch {
+        boolean checked, showing = true, attached = true, focus = true;
+        Object parent;
+        Listener checkedListener;
+        Switch(WallpaperSwitchProbe unused) { }
+        void setMinimumHeight(int ignored) { }
+        void setText(int ignored) { }
+        void setEnabled(boolean ignored) { }
+        void setOnCheckedChangeListener(Listener listener) { checkedListener = listener; }
+        // Thumb drag is a checked-state change, not performClick().
+        // Deliberately forward re-entrant events too so missing rebind guards fail.
+        void setChecked(boolean desired) {
+            if (checked == desired) return;
+            checked = desired;
+            if (checkedListener != null) checkedListener.checked(this, desired);
+        }
+        Object getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return showing; }
+        boolean hasWindowFocus() { return focus; }
+    }
+
+    static final class ListView {
+        Switch last;
+        void addView(Switch child) {
+            if (last != null) last.parent = null;
+            child.parent = this;
+            last = child;
+        }
+    }
+
+    static final class R {
+        static final class string {
+            static final int local_wallpaper_weekly_automatic = 1;
+            static final int local_wallpaper_rotating_automatic = 2;
+            static final int local_wallpaper_weekly_automatic_hint = 3;
+            static final int local_wallpaper_rotating_automatic_hint = 4;
+            static final int local_wallpaper_state_error = 5;
+        }
+    }
+
+    static final class Ticket { void checkMutation() throws IOException { } }
+    interface Action<T> { T run(Ticket owner) throws IOException; }
+    int dp(int value) { return value; }
+    boolean ready() { return focused && pending == null; }
+    void text(ListView destination, int label, int size) { }
+
+    <T> void performWrite(Object confirmation, Action<T> action, Consumer<T> success, int failure) {
+        check(pending == null, "duplicate scheduled setting write");
+        writes++;
+        pending = () -> {
+            if (fail) { fail = false; return; }
+            try { success.accept(action.run(new Ticket())); }
+            catch (IOException stale) { throw new AssertionError(stale); }
+        };
+    }
+
+    void updated(WallpaperSlots result, int message) {
+        state = result;
+        automation(state, state.mode);
+    }
+
+    void finishWrite() {
+        Runnable next = pending;
+        check(next != null, "no owned setting write reached worker");
+        pending = null;
+        next.run();
+    }
+
+$ACTIVITY
+
+    static void check(boolean result, String message) {
+        if (!result) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Paths.get(args[0], "switch");
+        Files.createDirectory(root);
+        WallpaperSwitchProbe activity = new WallpaperSwitchProbe(root);
+        WallpaperSlotStore files = activity.files;
+        WallpaperSlots rotating = files.mode(0, ROTATING, () -> {});
+        rotating = files.save(rotating.generation, ROTATING, 0, JPEG, () -> {});
+        rotating = files.save(rotating.generation, ROTATING, 1, JPEG, () -> {});
+        activity.updated(rotating, 0);
+        Switch initial = activity.list.last;
+        check(!initial.checked && activity.writes == 0, "initial bind invoked a write");
+
+        initial.focus = false;
+        initial.setChecked(true);
+        check(!initial.checked && activity.writes == 0, "out-of-focus gesture altered the confirmed thumb");
+        initial.focus = true;
+        activity.fail = true;
+        initial.setChecked(true);
+        check(!initial.checked && activity.writes == 1 && !files.load().automaticRotating,
+                "checked-only opt-in skipped the queue or appeared committed early");
+        initial.setChecked(true);
+        check(!initial.checked && activity.writes == 1, "busy control scheduled a second write");
+        activity.finishWrite();
+        check(!initial.checked && !files.load().automaticRotating, "failed write left false UI consent");
+
+        initial.setChecked(true);
+        activity.finishWrite();
+        Switch armed = activity.list.last;
+        check(armed.checked && files.load().automaticRotating && activity.writes == 2,
+                "native checked-only on was not stored");
+        AtomicInteger sends = new AtomicInteger();
+        WallpaperSlotStore.ScheduledHomeEffect synthetic = (bytes, edge) -> {
+            edge.check();
+            return sends.incrementAndGet();
+        };
+        check(files.applyRotating(() -> {}, synthetic) && sends.get() == 1,
+                "armed positive control did not reach the synthetic OS edge");
+        // A refreshed Settings instance uses the generation after the authorized Home turn.
+        activity.updated(files.load(), 0);
+        armed.setChecked(false);
+        check(armed.checked && activity.writes == 2, "stale replaced switch wrote or showed stale opt-out");
+        armed = activity.list.last;
+        armed.setChecked(false);
+        check(armed.checked && activity.writes == 3, "checked-only off looked committed early");
+        activity.finishWrite();
+        check(!activity.list.last.checked && !files.load().automaticRotating
+                && !files.applyRotating(() -> {}, synthetic) && sends.get() == 1,
+                "stored opt-out allowed a subsequent available rotating slot");
+
+        WallpaperSlots weekly = files.mode(files.load().generation, WEEKLY, () -> {});
+        activity.updated(weekly, 0);
+        activity.list.last.setChecked(true);
+        activity.finishWrite();
+        check(activity.list.last.checked && files.load().automaticWeekly
+                && !files.load().automaticRotating, "checked-only Weekly no longer has independent consent");
+        System.out.println("checked-only on/off, busy/stale/focus/failed writes and later rotation denial passed");
+    }
+}

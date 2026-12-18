@@ -14,7 +14,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-/** M234 weekly checks on one resumed, settled Home. Never schedule work in the background. */
+/** Owns M234 foreground wallpaper automation on one resumed, settled Home. */
 final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallbacks,
         View.OnAttachStateChangeListener {
     private static final ThreadPoolExecutor IO = new ThreadPoolExecutor(1, 1, 15,
@@ -29,7 +29,9 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
     private View frame;
     private ViewTreeObserver tree;
     private boolean resumed;
-    private Visit visit;
+    private Visit visit, rotation;
+    final WallpaperPageTurn pageTurn = new WallpaperPageTurn(this::retireRotation);
+    private long lastTurn = -1;
 
     private static final class Visit {
         private volatile boolean retired;
@@ -109,7 +111,9 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
 
     private void checkHome() {
         if (!eligible()) {
-            retire();
+            // A physical snap temporarily makes Home unsettled. Keep its
+            // pending page identity, but revoke any already queued activity.
+            retireVisits();
             return;
         }
         if (visit != null) return;
@@ -125,23 +129,62 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
     private void checkWeekly(Visit owner) {
         try {
             owner.check();
-            files.applyWeekly(Instant::now, () -> {
-                owner.check();
-                KeyguardManager lock = application.getSystemService(KeyguardManager.class);
-                if (lock == null || lock.isKeyguardLocked() || lock.isDeviceLocked()) {
-                    throw new WallpaperSlotStore.Interrupted();
-                }
-                // The lock query can block in the system. Recheck this visit after the query.
-                owner.check();
-            }, (jpeg, fence) -> WallpaperSlotsPlatform.applyHome(application, jpeg, fence));
+            files.applyWeekly(Instant::now, () -> requireUnlocked(owner),
+                    (jpeg, fence) -> WallpaperSlotsPlatform.applyHome(application, jpeg, fence));
         } catch (IOException | RuntimeException unavailable) {
             // Empty, denied, stale or interrupted is never treated as accepted.
         }
     }
 
-    void retire() {
+    void settledPageTurn(long now) {
+        if (!eligible() || (lastTurn >= 0 && now - lastTurn < 500)) return;
+        lastTurn = now;
+        retireRotation();
+        Visit next = new Visit();
+        rotation = next;
+        try {
+            IO.execute(() -> checkRotating(next));
+        } catch (RejectedExecutionException busy) {
+            // Do not retain a waiting turn that might run on another page.
+            next.revoke();
+            rotation = null;
+        }
+    }
+
+    private void checkRotating(Visit owner) {
+        try {
+            owner.check();
+            files.applyRotating(() -> requireUnlocked(owner),
+                    (jpeg, fence) -> WallpaperSlotsPlatform.applyHome(application, jpeg, fence));
+        } catch (IOException | RuntimeException unavailable) {
+            // Empty, denied, stale or interrupted is never treated as accepted.
+        }
+    }
+
+    private void requireUnlocked(Visit owner) throws IOException {
+        owner.check();
+        KeyguardManager lock = application.getSystemService(KeyguardManager.class);
+        if (lock == null || lock.isKeyguardLocked() || lock.isDeviceLocked()) {
+            throw new WallpaperSlotStore.Interrupted();
+        }
+        // The system lock query can block; the owner may have retired meanwhile.
+        owner.check();
+    }
+
+    private void retireRotation() {
+        if (rotation != null) rotation.revoke();
+        rotation = null;
+    }
+
+    private void retireVisits() {
         if (visit != null) visit.revoke();
         visit = null;
+        retireRotation();
+    }
+
+    void retire() {
+        pageTurn.cancel();
+        retireVisits();
     }
 
     @Override public void onActivityResumed(Activity activity) {

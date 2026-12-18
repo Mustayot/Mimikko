@@ -178,6 +178,14 @@ public final class WorkspaceMenu {
         }
     }
 
+    WallpaperPageTurn wallpaperPageTurn() {
+        return weeklyWallpaper.pageTurn;
+    }
+
+    void wallpaperPageSettled() {
+        weeklyWallpaper.settledPageTurn(android.os.SystemClock.elapsedRealtime());
+    }
+
     void revokeWeeklyWallpaperVisit() {
         weeklyWallpaper.retire();
     }

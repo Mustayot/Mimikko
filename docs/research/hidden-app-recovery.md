@@ -61,8 +61,8 @@ list shows the Add mark, retaining a text fallback at high font scales. Its
 picker, physical-right row action, and session ownership are unchanged.
 No code displays entered digits or loads wallpaper. The secure backdrop is
 a solid privacy surface rather than the donor's personal wallpaper blur.
-Original rejection spring/transition animation and installed/paired 2.7.6
-appearance and touch remain NOT_RUN.
+The original rejection spring and transition animation are NOT_IMPLEMENTED.
+Installed appearance and touch, and paired 2.7.6 comparison, are NOT_RUN.
 
 ## Local lock boundary
 

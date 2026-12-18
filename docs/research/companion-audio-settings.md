@@ -38,6 +38,27 @@ P9 and the existing Home shortcuts still open one owned My Assistant window. Its
 
 [Targeted host controls](../../tests/ci/test_my_assistant_entry.py) exercise the M122 route, source-derived resource order, no unprepared or stale role values, read-only exchange, dialog return and detach. The layout is a native port, not a claim of installed visual parity; original avatar/artwork, authenticated progress totals, accrual/exchange, L1 behavior and Android comparison remain unimplemented or NOT_RUN as applicable. Compare P9/shortcut selection → M122 → Rules/Back → role/Settings → Home under a paired reference and an eligible original variant. Do not expose a vendor sign-in link to compensate for the missing service.
 
+### Ordinary M122 screen and return
+
+[Verified, L3 static] [BaseActivity.avr](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/base/activities/BaseActivity.java#L73)
+inserts the common [db toolbar](../../archived/decoded/res/layout/db.xml) above
+the content. [MyServantActivity.abY](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L119)
+enables its navigation icon. [ax](../../archived/decoded/res/layout/ax.xml)
+separates the information and data panels by 10dp. Original
+[ListItem](../../reference/source/com/mimikko/common/ui/settinglist/ListItem.java#L49)
+uses [h3](../../archived/decoded/res/layout/h3.xml), with separate label, value
+and 16dp navigation marker.
+
+[Provisional] The ordinary entry now has a fixed centered title and Back
+before the scrollable panels. It keeps the same local Settings child and
+return, source order and eligibility. The historical 42dp row and 22dp
+exchange badge retain 48dp interactive targets in the maintained layout.
+Values and labels can wrap independently; a read-only value has no active
+navigation marker. No portrait substitute or donor artwork is introduced;
+the platform Back icon and local colors are intentional approximations.
+M123/M126, stored data, role eligibility and actions are unchanged.
+Installed measurement, large text, RTL, and paired 2.7.6 are **NOT_RUN**.
+
 ## My assistant entry
 
 [Verified, L3 static] The P9 [user-card presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L192-L197) selects `/servant/my` directly or via a preparation page. [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L238-L240) opens `/servant/settings`. The [M123 builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85-L126) places master, wardrobe, shake, interaction and battery in that order among the reminder choices. The provisional local path is **Service page → My assistant → Assistant settings**. The dialog and Home bind the same private M123 preferences. While attached, Home updates its audio controller when its shared preferences change; while mounted, the dialog reflects external edits without writing them back. Changing an option applies at once, Back returns to My assistant, and reopening shows the current values. Detaching the service page closes both dialogs; reattachment permits a new session, but not after terminal disposal. The preliminary preparation gate is omitted on this offline candidate path; there is no model selection, account, retry or server check.

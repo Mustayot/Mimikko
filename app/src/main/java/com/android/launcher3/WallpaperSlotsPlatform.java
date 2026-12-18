@@ -76,7 +76,7 @@ final class WallpaperSlotsPlatform {
         if (manager == null || !manager.isWallpaperSupported() || !manager.isSetWallpaperAllowed()) {
             throw new IOException("Android policy does not allow changing wallpaper");
         }
-        // No FLAG_LOCK request, OS backup permission, readback, automatic trigger or fallback.
+        // No FLAG_LOCK request, OS backup permission, readback or fallback.
         try (ByteArrayInputStream input = new ByteArrayInputStream(jpeg)) {
             // Policy queries cross Binder; recheck the live owner after them, at the actual OS edge.
             fence.check();

@@ -9,7 +9,7 @@ final class VisualSurfaceLease {
     static final int COPY_START_B = 0xff1685c7;
 
     private volatile boolean swapStarted;
-    private boolean updateQueued, returned, destroyed;
+    private boolean updateQueued, frameReady, returned, destroyed;
     private long initialTimestamp;
 
     void begin(long timestamp) { initialTimestamp = timestamp; }
@@ -20,7 +20,7 @@ final class VisualSurfaceLease {
     }
 
     boolean inspectable(boolean current, long latchedTimestamp) {
-        return current && !destroyed && returned && updateQueued
+        return current && !destroyed && frameReady && updateQueued
                 && latchedTimestamp > 0 && latchedTimestamp > initialTimestamp;
     }
 
@@ -38,10 +38,14 @@ final class VisualSurfaceLease {
         return returned;
     }
 
+    /** A persistent GL owner may finish the first swap before releasing its texture lease. */
+    void frameReadyOnUi() { frameReady = true; }
+
     /** True exactly once if TextureView transferred ownership before the worker returned. */
     boolean returnedOnUi() {
         if (returned) return false;
         returned = true;
+        frameReadyOnUi();
         return destroyed;
     }
 }

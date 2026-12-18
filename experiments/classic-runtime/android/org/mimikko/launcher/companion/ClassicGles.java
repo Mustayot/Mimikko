@@ -317,6 +317,10 @@ final class ClassicGles implements ClassicSurface.Model {
         else gaze.center();
     }
 
+    void restartLookClock() { gaze.restartFrameClock(); }
+
+    boolean lookCentered() { return gaze.centered(); }
+
     @Override public ClassicFrame draw(int width, int height) {
         // L3 Live2dModel never sets the inherited pose epoch. Keep its free-running
         // clock separate from both per-load hair physics and the elapsed media override.

@@ -77,7 +77,9 @@ class GeometryStageTest(unittest.TestCase):
         subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
                         "-d", str(classes), str(helper),
                         str(exp / "android-visual/VisualSurfaceLease.java"),
-                        str(exp / "home-geometry/org/mimikko/launcher/companion/HistoricalGeometryFootprint.java")],
+                        str(exp / "home-geometry/org/mimikko/launcher/companion/HistoricalGeometryFootprint.java"),
+                        str(exp / "home-geometry/org/mimikko/launcher/companion/HistoricalGeometryInput.java"),
+                        str(ROOT / "app/src/main/java/org/mimikko/launcher/companion/ClassicGaze.java")],
                        check=True)
         subprocess.run(["java", "-cp", str(classes),
                         "org.mimikko.launcher.companion.HomeGeometryHost"], check=True)
@@ -85,10 +87,12 @@ class GeometryStageTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_hide_attachment_refresh_and_retirement(self):
         source = (ROOT / "app/src/main/java/org/mimikko/launcher/companion/HomeCompanion.java").read_text()
-        methods = ("geometryPresent", "stopGeometryPreview", "updateGeometryPreview",
+        methods = ("geometryPresent", "acceptsGeometryInput", "revokeGeometryInput", "updateGeometryInput",
+                   "stopGeometryPreview", "updateGeometryPreview",
                    "desktopHidesFigure", "setResumed")
         actual = [re.search(r"(?m)^    (?:private|public) \w+ " + name
                             + r"\([^\n]*\) \{\n.*?^    }", source, re.S).group() for name in methods]
+        actual.append(re.search(r"(?ms)^    public final class WorkspaceInput \{.*?^    }", source).group())
         header = self.root / "GeometryOwnerHost.java"
         header.write_text(OWNER_HOST.replace("/* METHODS */", "\n".join(actual)), encoding="utf-8")
         stub = self.root / "DesktopStore.java"
@@ -131,9 +135,12 @@ class GeometryStageTest(unittest.TestCase):
 
 OWNER_HOST = """package org.mimikko.launcher.companion;
 import com.android.launcher3.DesktopStore;
+import java.util.function.BooleanSupplier;
 class Context {}
+class MotionEvent {}
 class BuildConfig { static boolean DEBUG = true; }
 class ClassicReadiness {
+    static final class Snapshot {}
     static boolean catalog;
     static boolean hasOriginalSource() { return catalog; }
 }
@@ -143,12 +150,34 @@ class View {
     Object getParent() { return parent; }
 }
 class LocalHomeGeometryPreview extends View implements HomeCompanion.GeometryPreview {
-    static int made;
+    static int made, moves, cancels;
     LocalHomeGeometryPreview(Context context) { ++made; }
     public boolean framePresented() { return displayed; }
+    public void observe(MotionEvent local) { ++moves; }
+    public void cancel() { ++cancels; }
 }
 class HomeCompanion {
-    interface GeometryPreview { boolean framePresented(); }
+    interface GeometryPreview {
+        boolean framePresented();
+        void observe(MotionEvent local);
+        void cancel();
+    }
+    static final class ClassicAttachment {
+        ClassicReadiness.Snapshot snapshot;
+        final Playback playback = new Playback();
+    }
+    static final class Playback {
+        void observeWorkspaceTouch(MotionEvent event) { throw new AssertionError("classic not expected"); }
+        void cancelWorkspaceTouch() { throw new AssertionError("classic not expected"); }
+    }
+    interface TouchRegistration { boolean set(HomeCompanion home, WorkspaceInput input); }
+    WorkspaceInput workspaceInput, geometryInput, observer;
+    final TouchRegistration touchRegistration = (home, input) -> { observer = input; return true; };
+    ClassicAttachment classic;
+    boolean touch = true;
+    boolean touchCharacter() { return touch; }
+    boolean acceptsInput(ClassicAttachment ignored) { throw new AssertionError("classic not expected"); }
+    void revokeInput(ClassicAttachment ignored) { throw new AssertionError("classic not expected"); }
     interface ResumeInput { void setResumed(boolean value); }
     Runnable cardsAction = () -> {};
     final ResumeInput returnInput = value -> {};
@@ -185,13 +214,45 @@ class HomeCompanion {
         home.updateGeometryPreview();
         View old = home.geometryPreview;
         expect(old != null && old.parent == home && !home.geometryPresent());
+        home.updateGeometryInput();
+        expect(home.observer == null); // no input before readback
         old.displayed = true;
         expect(home.geometryPresent());
+        home.updateGeometryInput();
+        HomeCompanion.WorkspaceInput retired = home.observer;
+        expect(retired != null);
+        retired.observe(new MotionEvent());
+        expect(LocalHomeGeometryPreview.moves == 1);
+        home.touch = false;
+        retired.observe(new MotionEvent());
+        expect(home.observer == null && LocalHomeGeometryPreview.moves == 1
+                && LocalHomeGeometryPreview.cancels == 1); // live policy
+        home.touch = true;
+        home.updateGeometryInput();
+        HomeCompanion.WorkspaceInput original = home.observer;
+        expect(original != null && original != retired);
+        retired.cancel();
+        expect(LocalHomeGeometryPreview.cancels == 1);
+        home.visible = false; // drawer, drag or loss of ordinary Home presentation
+        home.updateGeometryPreview();
+        expect(home.geometryPreview == null && home.observer == null
+                && LocalHomeGeometryPreview.cancels == 2);
+        home.visible = true;
+        home.updateGeometryPreview();
+        old = home.geometryPreview;
+        home.updateGeometryInput();
+        expect(home.observer == null); // restored window must first be presented again
+        old.displayed = true;
+        home.updateGeometryInput();
+        expect(home.observer != null && home.observer != original);
+        original.observe(new MotionEvent());
+        original.cancel();
+        expect(LocalHomeGeometryPreview.moves == 1 && LocalHomeGeometryPreview.cancels == 2);
         DesktopStore.hide = true;
         home.updateGeometryPreview();
         expect(home.lastRemoved == old && old.parent == null && !home.geometryPresent());
         home.updateGeometryPreview();
-        expect(LocalHomeGeometryPreview.made == 1);
+        expect(LocalHomeGeometryPreview.made == 2);
         DesktopStore.hide = false;
         home.updateGeometryPreview();
         View next = home.geometryPreview;
@@ -203,7 +264,7 @@ class HomeCompanion {
         DesktopStore.hide = false;
         ClassicReadiness.catalog = true;
         home.updateGeometryPreview();
-        expect(home.geometryPreview == null && LocalHomeGeometryPreview.made == 2);
+        expect(home.geometryPreview == null && LocalHomeGeometryPreview.made == 3);
     }
 }
 public final class GeometryOwnerHost {
@@ -216,6 +277,48 @@ HOST = """package org.mimikko.launcher.companion;
 public final class HomeGeometryHost {
     static void expect(boolean pass) { if (!pass) throw new AssertionError(); }
     public static void main(String[] args) throws Exception {
+        HistoricalGeometryInput input = new HistoricalGeometryInput();
+        input.down(2, 0, -1, 46, 120, 210);
+        input.move(2, 0, 90, 165);
+        expect(input.point() == null); // missed DOWN does not become eligible by moving inside
+        input.down(3, 4, 90, 165, 120, 210);
+        HistoricalGeometryInput.Point point = input.point();
+        expect(point.x == 90 && point.y == -165);
+        input.up(2, 0);
+        input.move(3, 5, 10, 10);
+        expect(input.point() == point); // stale time and wrong pointer cannot modify it
+        ClassicGaze gaze = new ClassicGaze(new ClassicGaze.View(1.25f, 1.25f, .25f, -.5f));
+        gaze.point(point.x, point.y, 120, 210);
+        gaze.update(200);
+        for (long t = 233; t < 1500; t += 33) gaze.update(t);
+        expect(Math.abs(gaze.x() - .2f) < .002f && Math.abs(gaze.y() + .4f) < .002f);
+        input.up(3, 4);
+        expect(input.point() == null);
+        gaze.center();
+        for (long t = 1500; t < 2900; t += 33) gaze.update(t);
+        expect(gaze.centered());
+        input.down(4, 4, 0, 0, 120, 210);
+        input.cancel();
+        input.move(4, 4, 10, 10);
+        expect(input.point() == null);
+        gaze.point(90, -165, 120, 210);
+        float beforeX = gaze.x(), beforeY = gaze.y();
+        gaze.restartFrameClock();
+        gaze.update(300000); // no surge after a parked renderer waits minutes between inputs
+        expect(gaze.x() == beforeX && gaze.y() == beforeY);
+        gaze.update(300033);
+        expect(gaze.x() != beforeX || gaze.y() != beforeY);
+
+        VisualSurfaceLease persistent = new VisualSurfaceLease();
+        persistent.begin(10);
+        persistent.beforeSwap();
+        persistent.updated();
+        persistent.frameReadyOnUi();
+        expect(persistent.inspectable(true, 11));
+        expect(!persistent.destroyed()); // early latch did not give the texture back
+        expect(persistent.returnedOnUi());
+        expect(!persistent.returnedOnUi());
+
         VisualSurfaceLease live = new VisualSurfaceLease();
         live.begin(42);
         live.updated(); // unrelated update before drawing

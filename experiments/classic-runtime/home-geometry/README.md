@@ -5,7 +5,12 @@ now on Home's companion underlay. The current Home window owns the preview.
 Its first stable TextureView latch and textured footprint are checked before
 suppressing the ordinary fixture. Leaving the companion page, focusing another
 window, hiding the character, opening a modal/drawer, stopping or detaching
-Home retires the view. No motion, lip, speech or gesture routing is connected.
+Home retires the view. After that first validated frame, eligible single-finger
+blank-workspace input inside the historical texture feeds the recovered smooth
+gaze transform. It is a passive observer of desktop dispatch, never a gesture
+target. Touch off, pager or drag ownership, and cancellation clear the gaze
+target; lifting the finger eases it back to center. A restored window starts
+neutral. No authored motion, lip, speech or action routing is connected.
 The label never claims official 2.7.6 or an admitted original role.
 
 Use only the existing isolated local Classic runtime profile:
@@ -53,3 +58,11 @@ for that emulator and test build. No process-cold restart, explicit hide
 preference, rotation, physical device, original motion, lips, voice, or
 paired official 2.7.6 comparison was verified. They do not satisfy
 `#7`, `#11` or `#18`, or validate the packaged ordinary app at runtime.
+
+## Gaze validation scope
+
+The prior emulator evidence above was for the one-frame preview only.
+The host controls exercise the actual private admission/retirement methods,
+asymmetric input-to-gaze transforms, neutral return, stale observers and
+TextureView release ordering. Android gesture and rendering proof for the
+interactive revision, and paired official 2.7.6 comparison, remain NOT_RUN.

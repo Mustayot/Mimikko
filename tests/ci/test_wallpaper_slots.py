@@ -37,7 +37,8 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     "-d", tmp, APP / "WallpaperSlots.java",
                                     APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperWeeklyStoreProbe",
-                                     tmp], check=True, text=True, capture_output=True, timeout=30)
+                                     tmp], text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("weekly consent, Shanghai-day, private data and OS edge controls passed",
                           result.stdout)
 

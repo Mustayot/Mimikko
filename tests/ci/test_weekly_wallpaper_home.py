@@ -87,9 +87,9 @@ STUBS = {
             public Workspace getWorkspace() { return workspace; }
             public boolean isFinishing() { return false; }
             public boolean isDestroyed() { return false; }
-            public boolean isWorkspaceLocked() { return false; }
-            public boolean isAllAppsVisible() { return drawer; }
-            public Drag getDragController() { return drag; }
+            public boolean canOpenHomeMenu() {
+                return !drawer && !workspace.overview && !workspace.transition && !drag.dragging;
+            }
         }
         final class Workspace {
             boolean overview, transition;
@@ -155,6 +155,13 @@ STUBS = {
 
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class WeeklyWallpaperHomeTest(unittest.TestCase):
+    def test_native_hooks_revoke_before_the_following_draw(self):
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        self.assertIn("+    public void revokeWeeklyWallpaperVisit() {", patch)
+        self.assertEqual(patch.count("+        mLauncher.revokeWeeklyWallpaperVisit();"), 2)
+        self.assertIn("+        if (isWorkspaceLocked()) revokeWeeklyWallpaperVisit();", patch)
+        self.assertGreaterEqual(patch.count("+        revokeWeeklyWallpaperVisit();"), 2)
+
     def test_focus_pause_lock_and_detach_cancel_the_native_owner(self):
         java = shutil.which("java")
         sources = STUBS | {

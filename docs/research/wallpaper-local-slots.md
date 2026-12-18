@@ -109,13 +109,15 @@ armed record until the switch is turned off in this build.
 
 On each resumed, focused, settled Mimikko Home visit, a single worker checks the Shanghai
 weekday and uses only that day's existing private copy. Missing, unreadable, malformed
-or out-of-directory material never falls back or changes wallpaper. Focus loss, pause,
-replacement or detach retires the visit; device lock and the active weekday are rechecked
-at the actual Android handoff. Only the existing HOME-only wallpaper call is used;
+or out-of-directory material never falls back or changes wallpaper. The start of drawer
+or widget transition, Overview, native drag/pre-drag or workspace lock invalidates the visit
+synchronously; focus loss, pause, replacement and detach also retire it. No worker reads
+View state. Device lock and the active weekday are rechecked at the actual Android handoff. Only the existing HOME-only wallpaper call is used;
 no new permissions, system receiver, background alarm or telemetric callback. Only a
 positive OS receipt records the last app-applied private slot, so ordinary reopening
-does not repeat an acknowledged change. Receipt writes record an outcome, not permission
-to repeat it. This does not poll system wallpaper contents or restore the day while
+does not repeat an acknowledged change. If the receipt cannot be replaced, the latest
+positive acknowledgement outranks the stale durable receipt across recreated stores in
+this process. Only a successful durable write is restart evidence. This does not poll system wallpaper contents or restore the day while
 Mimikko is closed. Midnight with an uninterrupted foreground window and rotating
 gestures are not automatic; the next eligible Home visit re-evaluates the day.
 

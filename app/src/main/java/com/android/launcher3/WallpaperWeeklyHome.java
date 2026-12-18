@@ -102,13 +102,9 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
     }
 
     private boolean eligible() {
-        if (!resumed || frame == null || !frame.isAttachedToWindow() || !frame.isShown()
-                || !frame.hasWindowFocus() || home.isDestroyed() || home.isFinishing()
-                || home.isWorkspaceLocked() || home.isAllAppsVisible()) return false;
-        Workspace workspace = home.getWorkspace();
-        return workspace != null && !workspace.isInOverviewMode() && !workspace.isSwitchingState()
-                && !workspace.isPageInTransition() && !home.getDragController().isDragging()
-                && AbstractFloatingView.getTopOpenView(home) == null;
+        return resumed && frame != null && frame.isAttachedToWindow() && frame.isShown()
+                && frame.hasWindowFocus() && !home.isDestroyed() && !home.isFinishing()
+                && home.canOpenHomeMenu();
     }
 
     private void checkHome() {
@@ -143,7 +139,7 @@ final class WallpaperWeeklyHome implements Application.ActivityLifecycleCallback
         }
     }
 
-    private void retire() {
+    void retire() {
         if (visit != null) visit.revoke();
         visit = null;
     }

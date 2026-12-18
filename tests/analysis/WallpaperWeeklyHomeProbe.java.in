@@ -60,16 +60,35 @@ public final class WallpaperWeeklyHomeProbe {
         frame.tree.draw.onPreDraw();
         WallpaperSlotStore.Attempt closing = queued();
         await(closing.atEdge);
-        weekly.onActivityPaused(home);
+        // Native drawer/Overview/drag/lock entry retires the visit before the frame changes.
+        weekly.retire();
         closing.move.countDown();
         await(closing.returned);
-        check(!closing.written, "pause did not prevent an in-flight change");
+        check(!closing.written, "queued change escaped synchronous native transition revocation");
+
+        frame.tree.draw.onPreDraw();
+        WallpaperSlotStore.Attempt pausing = queued();
+        await(pausing.atEdge);
+        weekly.onActivityPaused(home);
+        pausing.move.countDown();
+        await(pausing.returned);
+        check(!pausing.written, "pause did not prevent an in-flight change");
 
         home.app.lock.locked = true;
         weekly.onActivityResumed(home);
         WallpaperSlotStore.Attempt locked = queued();
         await(locked.returned);
         check(!locked.written, "device lock permitted a change");
+        weekly.onActivityPaused(home);
+
+        home.app.lock.locked = false;
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt locking = queued();
+        await(locking.atEdge);
+        home.app.lock.locked = true;
+        locking.move.countDown();
+        await(locking.returned);
+        check(!locking.written, "lock acquired after queuing went unchecked at the Android edge");
         weekly.onActivityPaused(home);
 
         home.app.lock.locked = false;

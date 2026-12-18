@@ -57,8 +57,4 @@ verifiedVectors.each { destination, vector ->
     destination.bytes = vector
 }
 android.sourceSets.debug.res.srcDir(proxyResources)
-def harness = rootProject.file('experiments/servant-proxy/android')
 android.sourceSets.debug.assets.srcDir(output)
-android.sourceSets.debug.java.srcDir(new File(harness, 'java'))
-android.sourceSets.debug.res.srcDir(new File(harness, 'res'))
-android.sourceSets.debug.manifest.srcFile(new File(harness, 'AndroidManifest.xml'))

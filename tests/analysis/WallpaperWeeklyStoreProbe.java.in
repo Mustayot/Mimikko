@@ -33,6 +33,48 @@ public final class WallpaperWeeklyStoreProbe {
         }
     }
 
+    private static void retainedOldReceipt(Path data) throws Exception {
+        Files.createDirectory(data);
+        WallpaperSlotStore store = new WallpaperSlotStore(data);
+        WallpaperSlots mode = store.mode(0, WEEKLY, () -> {});
+        WallpaperSlots a = store.save(mode.generation, WEEKLY, 0, FIRST, () -> {});
+        WallpaperSlots b = store.save(a.generation, WEEKLY, 1, SECOND, () -> {});
+        store.automaticWeekly(b.generation, true, () -> {});
+        AtomicInteger sends = new AtomicInteger();
+        WallpaperSlotStore.ScheduledHomeEffect accepted = (bytes, edge) -> {
+            edge.check();
+            return sends.incrementAndGet();
+        };
+        check(store.applyWeekly(() -> MONDAY, () -> {}, accepted), "did not establish old receipt A");
+        Path receipt = data.resolve("wallpaper-slots/accepted");
+        byte[] old = Files.readAllBytes(receipt);
+        Path parked = data.resolve("old-receipt");
+        Path blocker = receipt.resolve("nonempty");
+        try {
+            check(store.applyWeekly(() -> TUESDAY, () -> {}, (bytes, edge) -> {
+                int result = accepted.apply(bytes, edge); // The system has accepted B.
+                Files.move(receipt, parked);
+                Files.createDirectory(receipt);
+                Files.createFile(blocker); // Fail the exact atomic replacement.
+                return result;
+            }), "the confirmed effect B was lost");
+        } finally {
+            if (Files.exists(parked)) {
+                Files.deleteIfExists(blocker);
+                Files.deleteIfExists(receipt);
+                Files.move(parked, receipt);
+            }
+        }
+        check(Arrays.equals(Files.readAllBytes(receipt), old) && sends.get() == 2,
+                "old durable A was not retained after the failed replacement");
+        check(!store.applyWeekly(() -> TUESDAY, () -> {}, accepted)
+                && !new WallpaperSlotStore(data.resolve(".")).applyWeekly(() -> TUESDAY, () -> {}, accepted)
+                && sends.get() == 2, "old durable A superseded the newer acknowledged B");
+        check(new WallpaperSlotStore(data).applyWeekly(() -> MONDAY, () -> {}, accepted)
+                && !new WallpaperSlotStore(data).applyWeekly(() -> MONDAY, () -> {}, accepted)
+                && sends.get() == 3, "successful replacement did not restore durable behavior");
+    }
+
     public static void main(String[] args) throws Exception {
         Path data = Paths.get(args[0], "private");
         Files.createDirectory(data);
@@ -102,6 +144,7 @@ public final class WallpaperWeeklyStoreProbe {
                 && Arrays.equals(Files.readAllBytes(unrelated), FIRST), "schedule followed a non-owned file");
         WallpaperSlots off = store.automaticWeekly(restored.generation, false, gate);
         check(!off.automaticWeekly && !store.applyWeekly(now::get, gate, os), "explicit opt-out ineffective");
+        retainedOldReceipt(Paths.get(args[0], "receipt-fault"));
         System.out.println("weekly consent, Shanghai-day, private data and OS edge controls passed");
     }
 }

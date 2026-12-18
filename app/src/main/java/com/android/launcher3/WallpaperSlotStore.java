@@ -11,6 +11,8 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -24,8 +26,10 @@ import static java.nio.file.StandardOpenOption.WRITE;
 final class WallpaperSlotStore {
     static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final Object LOCK = new Object();
+    // Under LOCK. A newer OS acknowledgement outranks the older durable receipt
+    // even when replacing that receipt failed and a fresh Home opens a new store.
+    private static final Map<Path, String> UNPERSISTED_ACK = new HashMap<>();
     private final Path root, record, accepted;
-    private String lastConfirmed;
 
     interface MutationFence {
         void check() throws IOException;
@@ -68,7 +72,7 @@ final class WallpaperSlotStore {
     }
 
     WallpaperSlotStore(Path noBackupFiles) {
-        root = noBackupFiles.resolve("wallpaper-slots");
+        root = noBackupFiles.toAbsolutePath().normalize().resolve("wallpaper-slots");
         record = root.resolve("slots");
         accepted = root.resolve("accepted");
     }
@@ -208,17 +212,18 @@ final class WallpaperSlotStore {
     }
 
     private String acceptedId() throws IOException {
+        String newer = UNPERSISTED_ACK.get(root);
+        if (newer != null) return newer;
         try {
             String key = new String(read(accepted, 32), StandardCharsets.US_ASCII);
             if (!WallpaperSlots.validId(key)) throw new IOException("Invalid wallpaper receipt");
             return key;
         } catch (NoSuchFileException absent) {
-            return lastConfirmed;
+            return null;
         }
     }
 
     private void rememberApplied(String id) {
-        lastConfirmed = id;
         try {
             Path pending = Files.createTempFile(root, "state-", ".pending");
             try {
@@ -229,8 +234,11 @@ final class WallpaperSlotStore {
             } finally {
                 removePrivate(pending);
             }
+            UNPERSISTED_ACK.remove(root);
         } catch (IOException | RuntimeException unavailable) {
-            // An OS-acknowledged write is not rolled back; failed metadata cannot authorize a retry.
+            // Record the positive OS acknowledgement in process. A failed metadata
+            // replacement is neither a rollback nor permission to reapply this image.
+            UNPERSISTED_ACK.put(root, id);
         }
     }
 

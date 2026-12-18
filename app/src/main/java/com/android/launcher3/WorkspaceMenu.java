@@ -178,6 +178,10 @@ public final class WorkspaceMenu {
         }
     }
 
+    void revokeWeeklyWallpaperVisit() {
+        weeklyWallpaper.retire();
+    }
+
     private boolean updateFloating() {
         Workspace page = home.getWorkspace();
         boolean visible = page != null && !home.isWorkspaceLocked() && !home.isAllAppsVisible()

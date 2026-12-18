@@ -9,9 +9,7 @@ locally rendered idle animation for an Android engineering comparison.
 directory into the original M266 Lottie view. [Its tap handler](../../archived/decoded/smali/def/axw.smali#L762)
 opens the dedicated [Servant page](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java),
 which routes to My servant, Bangumi and Schedule, or exits. This is not the
-large Cubism figure or a replacement for it. The maintained floating button
-currently uses a text control and opens local Desktop tools; do not silently
-replace that working action with a different destination.
+large Cubism figure or a replacement for it. The maintained [M266 page](../../docs/research/floating-motion.md#m266-assistant-page) uses the same ordinary app route with or without this opt-in artwork. Ordinary floating control still opens Desktop tools unless Assistant actions are explicitly enabled.
 
 ## Local reproduction
 
@@ -69,13 +67,7 @@ the merged manifest and all intermediates. The ordinary app keeps `app/build`.
 Do not combine this comparison with `localSettingsArt` or `deviceFixture`.
 
 On Android 28+, enable the existing optional floating control, then observe idle
-animation, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open
-the private Assistant page; Schedule opens the existing all-tasks route, Back
-or Exit dismisses it, and the two not-yet-restored destinations are explicitly
-unavailable. If the private activity is missing or disabled, the existing
-Desktop tools action still works. This local activity does not invent a substitute full-size
-character. Android execution, full original page layout, mode-dependent
-miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
+animation, focus loss while still visible, dock/drag, app exit and return. Tap the original-art control to open the maintained Assistant page. My Assistant opens the local profile/settings owner; Schedule opens the existing all-tasks route. Bangumi remains unavailable and no substitute full-size character is shown. Android execution, original icon/transition details, mode-dependent miniature art, menu interactions, L1 comparison and Cubism remain NOT_RUN.
 
 ## Local proxy selection and master voice
 
@@ -88,8 +80,7 @@ voice proxy toggles the [ServantMuteProxy](../../archived/decoded/smali_classes3
 master voice preference, never media/system volume and never the separate
 interaction-voice choice. The Home switch and the optional proxy reflect each
 other. Switching to voice stops idle animation; switching to Assistant restores
-it only while the window is eligible for playback. Default non-opt-in tap,
-hold and positioning remain unchanged.
+it only while the window is eligible for playback. With ordinary Assistant actions off, tap and hold remain tools and side-switching. Positioning is unchanged in both modes.
 
 The local build verifies and stages only the two original state vectors
 `fv.xml` and `fw.xml` (L3 resource IDs 0x7f0801a5 and 0x7f0801a6); no copy of

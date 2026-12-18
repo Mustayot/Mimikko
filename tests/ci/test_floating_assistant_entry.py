@@ -1,0 +1,214 @@
+"""Verify the maintained M266 entry and isolation of its optional historical artwork."""
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from xml.etree import ElementTree
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "app/src/main"
+JAVA = APP / "java"
+A = "{http://schemas.android.com/apk/res/android}"
+PAGE = "org.mimikko.launcher.proxy.ServantProxyActivity"
+PAGE_JAVA = JAVA / "org/mimikko/launcher/proxy/ServantProxyActivity.java"
+
+
+DOUBLES = {
+    "Activity.java": """package android.app;
+        import android.content.Intent;
+        import android.os.Bundle;
+        import android.view.View;
+        import java.util.HashMap;
+        public class Activity {
+            private final HashMap<Integer,View> views = new HashMap<>();
+            public Intent launched;
+            public boolean finishing, destroyed;
+            public int layout;
+            protected void onCreate(Bundle state) {}
+            protected void onResume() {}
+            protected void onPause() {}
+            protected void onDestroy() { destroyed = true; }
+            public void onWindowFocusChanged(boolean focused) {}
+            public void setContentView(int resource) { layout = resource; }
+            public View findViewById(int resource) { return views.computeIfAbsent(resource, k -> new View()); }
+            public void startActivity(Intent intent) { launched = intent; }
+            public String getString(int resource) { return Integer.toString(resource); }
+            public boolean isDestroyed() { return destroyed; }
+            public boolean isFinishing() { return finishing; }
+            public void finish() { finishing = true; }
+        }""",
+    "ActivityNotFoundException.java": """package android.content;
+        public class ActivityNotFoundException extends RuntimeException { }""",
+    "Intent.java": """package android.content;
+        public class Intent {
+            public final Class<?> target;
+            public Intent(android.app.Activity activity, Class<?> target) { this.target = target; }
+        }""",
+    "ColorStateList.java": """package android.content.res;
+        public class ColorStateList {
+            public final int[] colors;
+            public ColorStateList(int[][] states, int[] colors) { this.colors = colors; }
+        }""",
+    "Bundle.java": """package android.os; public class Bundle { }""",
+    "android/R.java": """package android; public final class R {
+        public static class attr { public static final int state_pressed = 1; }
+    }""",
+    "View.java": """package android.view;
+        import android.content.res.ColorStateList;
+        public class View {
+            public interface Click { void click(View source); }
+            public boolean attached = true, shown = true, focus = true, enabled = true;
+            public int normal, pressed;
+            public CharSequence description;
+            private Click click;
+            public boolean isAttachedToWindow() {return attached;}
+            public boolean isShown() {return shown;}
+            public boolean hasWindowFocus() {return focus;}
+            public void setEnabled(boolean enabled) {this.enabled = enabled;}
+            public void setContentDescription(CharSequence text) {description = text;}
+            public void setBackgroundTintList(ColorStateList tint) {
+                pressed = tint.colors[0]; normal = tint.colors[1];
+            }
+            public void setOnClickListener(Click click) {this.click = click;}
+            public void dispatch() {if (click != null) click.click(this);}
+        }""",
+    "Toast.java": """package android.widget;
+        public class Toast {
+            public static int count;
+            public static final int LENGTH_SHORT=1;
+            public static Toast makeText(android.app.Activity owner, int message, int duration) {
+                return new Toast();
+            }
+            public void show() { count++; }
+        }""",
+    "MyAssistantWorkspaceEntry.java": """package org.mimikko.launcher.assistant;
+        public final class MyAssistantWorkspaceEntry {
+            public static int opened, disposed;
+            public static boolean canOpen = true;
+            public static android.view.View source;
+            public MyAssistantWorkspaceEntry(android.app.Activity owner) {}
+            public boolean open(android.view.View view) { opened++; source = view; return canOpen; }
+            public void dispose() { disposed++; }
+        }""",
+    "PlannerActivity.java": """package org.mimikko.launcher.planner;
+        public final class PlannerActivity {
+            public static int opened;
+            public static boolean available = true;
+            public static void openRoster(android.app.Activity owner) {
+                if (!available) throw new android.content.ActivityNotFoundException();
+                opened++;
+            }
+        }""",
+}
+
+
+class FloatingAssistantEntryTest(unittest.TestCase):
+    def test_donor_action_order_is_local_and_scrollable(self):
+        scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml").getroot()
+        scroller = scene.find("ScrollView")
+        self.assertEqual(scroller.attrib[A + "layout_gravity"], "bottom|end")
+        self.assertEqual(scroller.attrib[A + "layout_marginBottom"], "24dp")
+        actual = [button.attrib[A + "id"].split("/")[-1] for button in scroller.findall("./LinearLayout/Button")]
+        self.assertEqual(actual, ["floating_assistant_" + label
+                                  for label in ("mine", "bangumi", "schedule", "exit")])
+        style = ElementTree.parse(APP / "res/values/floating_assistant_page.xml").getroot()
+        items = {entry.attrib["name"]: entry.text for entry in style.findall("./style/item")}
+        self.assertEqual(items["android:textSize"], "11sp")
+        self.assertEqual(items["android:minWidth"], "48dp")
+        self.assertEqual(items["android:minHeight"], "48dp")
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_live_routes_reject_stale_and_repeated_events(self):
+        java = shutil.which("java")
+        activity = PAGE_JAVA.read_text(encoding="utf-8")
+        resources = {}
+        for category, name in re.findall(r"(?<!android\.)R\.(\w+)\.(\w+)", activity):
+            resources.setdefault(category, set()).add(name)
+        r = "package com.android.launcher3; public final class R {"
+        index = 0
+        for category, names in sorted(resources.items()):
+            r += f"public static final class {category} {{"
+            for name in sorted(names):
+                index += 1
+                r += f"public static final int {name} = {index};"
+            r += "}"
+        r += "}"
+        probe = ROOT / "tests/analysis/FloatingAssistantPageProbe.java.in"
+        sources = DOUBLES | {
+            "com/android/launcher3/R.java": r, "ServantProxyActivity.java": activity,
+            "FloatingAssistantPageProbe.java": probe.read_text(encoding="utf-8"),
+        }
+        with tempfile.TemporaryDirectory(prefix="m266-page-") as directory:
+            classes = Path(directory) / "classes"
+            classes.mkdir()
+            for file, code in sources.items():
+                work = Path(directory) / file
+                work.parent.mkdir(parents=True, exist_ok=True)
+                work.write_text(code, encoding="utf-8")
+            compiled = subprocess.run([java, "-m", "jdk.compiler/com.sun.tools.javac.Main",
+                                       "-source", "8", "-target", "8", "-Xlint:-options", "-proc:none", "-encoding", "UTF-8",
+                                       "-d", str(classes), *sources],
+                                      cwd=directory, capture_output=True, timeout=30)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
+            manifest = os.environ.get("MIMIKKO_M266_MERGED_MANIFEST")
+            activities = self.page_manifest(Path(manifest) if manifest else APP / "AndroidManifest.xml")
+            mode = activities[0].attrib.get(A + "launchMode", "standard")
+            result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.proxy.FloatingAssistantPageProbe",
+                                     mode], cwd=classes, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
+
+    @staticmethod
+    def page_manifest(path):
+        manifest = ElementTree.parse(path).getroot()
+        return [activity for activity in manifest.findall("./application/activity")
+                if activity.attrib.get(A + "name") == PAGE]
+
+    def assert_single_same_task_page(self, path):
+        activities = self.page_manifest(path)
+        self.assertEqual(len(activities), 1, str(path))
+        attrs = activities[0].attrib
+        self.assertEqual(attrs.get(A + "launchMode"), "singleTop",
+                         "repeat Home callbacks must not stack a second top Assistant")
+        self.assertEqual(attrs.get(A + "exported"), "false")
+        for attribute in ("taskAffinity", "process", "documentLaunchMode", "noHistory", "clearTaskOnLaunch"):
+            self.assertNotIn(A + attribute, attrs, str(path))
+        self.assertIsNone(activities[0].find("intent-filter"))
+
+    def test_page_is_single_top_in_the_same_task(self):
+        self.assert_single_same_task_page(APP / "AndroidManifest.xml")
+        merged = os.environ.get("MIMIKKO_M266_MERGED_MANIFEST")
+        if merged:
+            self.assert_single_same_task_page(Path(merged))
+        source = PAGE_JAVA.read_text(encoding="utf-8")
+        self.assertIn("home.startActivity(new Intent(home, ServantProxyActivity.class));", source)
+        self.assertNotIn("onNewIntent", source, "repeat dispatch must not reset the visible page")
+
+    def test_ordinary_entry_and_opt_in_keep_distinct_destinations(self):
+        manifest = ElementTree.parse(APP / "AndroidManifest.xml").getroot()
+        activities = [activity for activity in manifest.findall("./application/activity")
+                      if activity.attrib.get(A + "name") == PAGE]
+        self.assertEqual(len(activities), 1, "ordinary install must include the original Assistant page")
+        self.assertEqual(activities[0].attrib[A + "exported"], "false")
+        self.assertIsNone(activities[0].find("intent-filter"))
+        self.assertTrue(PAGE_JAVA.is_file())
+        home = (JAVA / "com/android/launcher3/HomeFloatingButton.java").read_text()
+        self.assertIn("ServantProxyActivity.open(home)", home)
+        self.assertIn("DesktopTools.open(home)", home)
+        self.assertIn("FloatingControlAppearance.assistantActions(appearance)", home)
+        self.assertIn("CompanionVoicePreference.toggle(companionVoice)", home)
+        style = (JAVA / "com/android/launcher3/FloatingControlAppearance.java").read_text()
+        self.assertIn("prefs.getBoolean(ASSISTANT_ACTIONS, false)", style)
+        settings = (JAVA / "com/android/launcher3/FloatingControlSettings.java").read_text()
+        self.assertIn("FloatingControlAppearance.selectActions(prefs, checked)", settings)
+        overlay = (ROOT / "app/local-servant-proxy.gradle").read_text()
+        self.assertNotIn("sourceSets.debug.java.srcDir", overlay)
+        self.assertNotIn("sourceSets.debug.manifest", overlay)
+        self.assertIn("sourceSets.debug.assets.srcDir", overlay)
+
+
+if __name__ == "__main__":
+    unittest.main()

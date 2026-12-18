@@ -12,7 +12,7 @@
 
 [WorkspaceMenu](../../app/src/main/java/com/android/launcher3/WorkspaceMenu.java) gates the [control](../../app/src/main/java/com/android/launcher3/HomeFloatingButton.java) on settled Home. Use visible window bounds intersected with the Home frame, not global overlay coordinates. Restore the settled side and local y-coordinate from private preferences, clamp on resize and hide if the target cannot fit. The snapshot switch still controls visibility; positions are not exported. Abort transient state when hidden, resized or detached. A second contact ends the drag without clicking. Consume DOWN inside the target so the Home parent keeps routing the stream; the old window's return of its drag flag is not suitable here.
 
-Tap still opens local Desktop tools. Hold (300 ms) or use the accessible long-click action to switch sides without dragging. These are existing utility actions, **not** the [servant-page proxy](../../archived/decoded/smali/def/axw.smali) or long-press menu. The text button is a fallback, not original artwork. No new permission, theme assets, window, screenshot, task or audio action.
+Without opting into Assistant actions, tap opens local Desktop tools and hold (300 ms) or an accessible long-click switches sides without dragging. The [native M266 route](#m266-assistant-page) is separate. Neither the text control nor the local modes request overlay permission, capture the screen, or change device-wide audio.
 
 ## M164 local appearance
 
@@ -30,3 +30,39 @@ The original [M150 insertion](../../archived/decoded/smali_classes3/def/axh.smal
 [Four JVM tests](../../app/src/test/java/com/android/launcher3/FloatingBoundsTest.java) cover strict thresholds, rail ties, grab offset, clamp and truncation. An isolated replay used L3 Java methods `bm`, `kQ`, `kR` and the animator update with a Smali-derived clamp and synthetic frames: 280,000 coordinate and fraction cases matched. A host run of the candidate WorkspaceMenu and button with recording doubles covered eight visibility guards, nonzero frame origin and insets, UP, CANCEL, hold, idle timing, extra contact, resize, detach, stale callbacks, rebind and disable. Dropping CANCEL settlement or a transition guard, accepting a canceled end callback, or advancing idle by one millisecond failed.
 
 **Android NOT_RUN.** On an isolated target test ownership against icons, edge navigation, pages and the secure notebook; small windows, cutouts, rotation, repeated taps, accessibility, animation-scale changes and restart. Timing and coordinate checks do not prove actual event dispatch, interpolation, display composition or paired 2.7.6 behavior.
+
+## M266 Assistant page
+
+[verified, L3 static] [ServantBallProxy](../../archived/decoded/smali/def/axw.smali#L762) opens
+`/servant/page`. [ServantPageActivity](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+binds Assistant, Bangumi, Schedule and Exit; only Exit finishes the page.
+[`bl`](../../archived/decoded/res/layout/bl.xml) anchors the four controls to the bottom end,
+24 dp from the bottom. [`hu`](../../archived/decoded/res/values/styles.xml) specifies 48 dp tabs,
+10 dp spacing and [`du`](../../archived/decoded/res/values/dimens.xml) resolves to 11 sp.
+[`jl/ji/jk/jj`](../../archived/decoded/res/values/colors.xml) are their respective normal colors;
+the pressed color uses the same subtraction as the donor. Donor label order is 助手、追番、执勤表、退出.
+
+[provisional] The maintained app now includes the non-exported page. From
+**Desktop tools → Floating control**, enable the control and **Use Assistant actions**.
+The settled Home button opens the native page; hold selects Assistant or the existing
+master-voice proxy without executing it. Existing installs keep the tools behavior until
+explicitly switched. This preference is independent of placement, tint and snapshot scope.
+The page opens the existing local Assistant and its Settings, and the existing Duty roster.
+Back from either child returns to the same page. The non-exported page is singleTop
+in the existing Home task: a repeated launch while already on top does not stack
+or restart it. System Back or Exit returns to Home; a later tap opens a fresh page.
+Unready or hidden roles are not substituted. The page displays that its full-size renderer
+is still missing, marks Bangumi offline and does not open anything in its place.
+
+The bottom-end order, colored tabs and press behavior are recovered; ordinary fallback icons,
+minimum touch targets and scrolling in shorter windows are maintained-platform adaptations.
+The optional historical idle clip remains unchanged in the private art build; it is not the
+missing full-size model. No additional permissions, Input Method access or account are needed.
+
+[verified, host] The [focused control](../../tests/ci/test_floating_assistant_entry.py)
+checks ordinary manifest and opt-in wiring, native source against platform signatures, lower-end
+layout, colors, explicit child/exit routes, denial, repeat/stale taps and rebinding after focus returns.
+The repeat-entry host control consumes the manifest launch mode and models one
+Back/Exit and fresh reopen. Pass the processed normal manifest in
+MIMIKKO_M266_MERGED_MANIFEST to check the packaged activity contract too.
+Installed Android touch, accessibility, rotation and paired 2.7.6 behavior are NOT_RUN.

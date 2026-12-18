@@ -6,9 +6,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.widget.Button;
 
-/** Stores the Home-scoped color separately from position and the snapshot enable bit. */
+/** Stores Home floating-control presentation separately from its position and enable bit. */
 final class FloatingControlAppearance {
     static final String TINT = "key_float_ball_tint_color";
+    static final String ASSISTANT_ACTIONS = "assistant_actions";
     private static final String FILE = "floating_control_appearance.v1";
 
     private FloatingControlAppearance() {}
@@ -28,6 +29,20 @@ final class FloatingControlAppearance {
     static void select(SharedPreferences prefs, int tint) {
         if (FloatingControlColors.indexOf(tint) >= 0 && tint != read(prefs)) {
             prefs.edit().putInt(TINT, tint).apply();
+        }
+    }
+
+    static boolean assistantActions(SharedPreferences prefs) {
+        try {
+            return prefs.getBoolean(ASSISTANT_ACTIONS, false);
+        } catch (ClassCastException malformed) {
+            return false;
+        }
+    }
+
+    static void selectActions(SharedPreferences prefs, boolean enabled) {
+        if (enabled != assistantActions(prefs)) {
+            prefs.edit().putBoolean(ASSISTANT_ACTIONS, enabled).apply();
         }
     }
 

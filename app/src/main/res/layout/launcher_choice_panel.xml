@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The kk / kt / ko / kj single-choice PromptDialog, with native keyboard and scroll behavior. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/launcher_choice_surface"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/launcher_choice_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:textColor="#333333"
+        android:textSize="17sp" />
+
+    <ListView
+        android:id="@+id/launcher_choice_items"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:divider="@null"
+        android:overScrollMode="never"
+        android:paddingTop="10dp"
+        android:scrollbars="vertical" />
+
+    <Button
+        android:id="@+id/launcher_choice_cancel"
+        style="?android:attr/borderlessButtonStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="16dp"
+        android:text="@android:string/cancel"
+        android:textAllCaps="true"
+        android:textColor="#666666"
+        android:textSize="17sp" />
+</LinearLayout>

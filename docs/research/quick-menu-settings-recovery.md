@@ -22,3 +22,34 @@ Still provisional: Android dialog chrome and scrim, preview dimensions and skin,
 [verified, host only] An isolated Android API-double exercise from `DesktopTools.open` through the M150 button failed without the preview on the prior implementation and passed with the shared renderer. It checked Old ordering and reversal, New labels, hidden/disabled and unavailable-profile filtering, noninteractive rows, the live P6 launch path, empty and unbound catalogs, invalidation and stop. This is not an emulator run. Compare these transitions from both Overview and Services on Android, including profile changes with Home paused and display changes while the panel is open.
 
 [verified, host only] The exact settings, preview and Home menu passed 17 synthetic Android API-double checks; the preceding settings lacked the preview and failed the entry control. Exercise opening and closing Settings from the active menu, current-version cancel and reselect, both versions, toggled names, empty rows, and an attempted preview tap/long press. Then tap the actual menu row to verify normal launch. Repeat on isolated Android for accessibility focus and clicks, scrolling in a narrow window, cold reopen, and the separate classic versions. Platform touch, visual parity and full Android build NOT_RUN locally.
+
+## Ordinary version and speed prompts
+
+**PROVISIONAL #12/#14/#33, M167.** The [L3 settings fragment](../../reference/source/def/QuickMenuSettingFragment.java)
+uses PromptDialog for Old/New and 1x/1.5x/2x. In `afK → b`, picking
+the current Version dismisses without saving, while `afO → a` leaves
+the prompt open on the current Speed with no write. A changed choice
+writes immediately. Old hides both New-only rows and changes neither
+their saved Speed nor names. The names click updates the preview only
+for New. Cancel and Back don't write.
+
+[HomeMenuSettings](../../app/src/main/java/com/android/launcher3/HomeMenuSettings.java)
+uses the shared source-backed preference row and prompt resources for
+these routes. Its child must be the same visible picker with its own
+window focus and an attached live settings row. Retirement clears that
+identity before dismissing. A changed snapshot or newly hidden Speed is
+not applied. Settings displays the same ordered names and current
+values, uses the existing confirmation-free preference write and refreshes
+the existing inert preview after an accepted change. No controller,
+gesture, launch/edit item, storage key, art grant or Drawer/Screen
+transition picker changes. App Names retains a native Switch and the
+existing accessible names on the actual menu.
+
+[Preference checks](../../app/src/test/java/com/android/launcher3/HomeMenuPreferencesTest.java)
+exercise the two distinct current-choice results, changed values and
+write counts, hidden New data, and invalid or superseded picks.
+[Scoped window checks](../../tests/analysis/run-home-menu-settings-visit-probe.py)
+project the production picker owner/lifecycle methods into synthetic
+view doubles. This is not a device check. Installed window focus,
+Back, display scaling, RTL/TalkBack and paired 2.7.6 remain **NOT_RUN**.
+M46 does not exercise this menu.

@@ -1,5 +1,6 @@
 package com.android.launcher3;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.view.LayoutInflater;
@@ -116,6 +117,10 @@ final class HomeMenuSettings {
     }
 
     private boolean ownsRow(View row) {
+        if (context instanceof Activity) {
+            Activity activity = (Activity) context;
+            if (activity.isFinishing() || activity.isDestroyed()) return false;
+        }
         return !stopped && controls != null && controls.isAttachedToWindow()
                 && row.isAttachedToWindow() && row.isShown()
                 && (row == version || row == speed || row == labels);

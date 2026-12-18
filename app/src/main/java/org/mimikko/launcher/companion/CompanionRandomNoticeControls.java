@@ -52,6 +52,7 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
     public void attach() {
         if (attached) return;
         attached = true;
+        entry.setEnabled(true);
         entry.setOnClickListener(this::open);
         settings.registerOnSharedPreferenceChangeListener(this);
         refresh();
@@ -77,10 +78,6 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
     private void open(View source) {
         if (!current() || visit != null || source != entry || !source.hasWindowFocus()
                 || !mayOpen.getAsBoolean()) return;
-        if (CompanionVoiceControls.muted(settings)) {
-            refresh();
-            return;
-        }
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_random_notices, null);
         AlertDialog dialog = new AlertDialog.Builder(context).setTitle(R.string.my_assistant_random_notice_title)
                 .setView(content).setNegativeButton(R.string.my_assistant_back, null).create();
@@ -104,8 +101,7 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
     private void change(Visit expected, CompoundButton button, int flag, boolean requested) {
         if (expected.rendering || !owns(expected)) return;
         try {
-            if (button.isEnabled() && button.isAttachedToWindow() && button.hasWindowFocus()
-                    && !CompanionVoiceControls.muted(settings)) {
+            if (button.isEnabled() && button.isAttachedToWindow() && button.hasWindowFocus()) {
                 boolean enabled = CompanionRandomNotices.enabled(settings);
                 int flags = CompanionRandomNotices.flags(settings);
                 if (flag == 0 && enabled != requested) {
@@ -127,8 +123,6 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
 
     private void refresh() {
         if (!current()) return;
-        boolean unmuted = !CompanionVoiceControls.muted(settings);
-        entry.setEnabled(unmuted);
         Visit shown = visit;
         if (shown == null || !owns(shown)) return;
         boolean enabled = false, available = true;
@@ -145,7 +139,7 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
             shown.unreadable.setVisibility(available ? View.GONE : View.VISIBLE);
             for (int i = 0; i < IDS.length; i++) {
                 shown.switches[i].setChecked(i == 0 ? enabled : (flags & FLAGS[i]) != 0);
-                shown.switches[i].setEnabled(available && unmuted && (i == 0 || enabled));
+                shown.switches[i].setEnabled(available && (i == 0 || enabled));
             }
         } finally {
             shown.rendering = false;

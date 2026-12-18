@@ -58,14 +58,18 @@ modify only the selected bit. The L3 default Chinese labels resolve to
 a9e/a9c/a9d/a9a/a9_/a9b, with no zh-rCN override.
 
 The local M123 opens one attached, focused M126 child and keeps the same
-parent on Back. Mute disables the entry and any mounted M126 switches without
-rewriting them. Turning the M126 master off retains all category choices, and
+parent on Back. The M126 master and categories can be edited silently with
+global mute on; only the M126 master disables its category controls. Turning
+the M126 master off retains all category choices, and
 opening or refreshing the page writes nothing. Events from a dismissed owner,
 a disabled control, or a previously focused window cannot alter preferences.
 A malformed record remains untouched and is shown as unreadable. These are
 native controls for the existing local Home return policy: no new sound,
 vendor push, background schedule, category preview, or service call is introduced.
-Qualified original media and actual speaker output remain separate.
+The unchanged Home return owner still consumes a foreground event without
+requesting playback when muted at registration or at its first eligible frame.
+Editing this panel does not unmute it. Qualified original media and actual
+speaker output remain separate.
 
 The existing host checks exercise the real preference binding and synthetic
 dialog lifecycle, not Android focus or UI rendering. The sampled Android

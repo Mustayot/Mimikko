@@ -550,21 +550,29 @@ public final class MyAssistantRouteProbe {
         context.prefs.edit().putBoolean("muted", true).apply();
         int writes = context.prefs.writes;
         identity.setChecked(false);
-        check(identity.isChecked() && !identity.isEnabled() && context.prefs.writes == writes,
-                "live mute allowed stale thumb input");
+        check(!identity.isChecked() && identity.isEnabled()
+                && context.prefs.writes == writes + 1 && context.prefs.getInt(maskKey, -1) == 128,
+                "global mute blocked silent category editing");
+        master.setChecked(false);
+        check(!identity.isEnabled() && context.prefs.getInt(maskKey, -1) == 128
+                && !context.prefs.getBoolean(switchKey, true), "silent master edit changed the mask");
         context.prefs.deferNotification = false;
         context.prefs.dispatch("muted");
         notice.dismiss();
-        check(parent.isShowing() && settings.isShowing() && !entry.isEnabled(),
-                "Back did not return to the same muted M123 settings owner");
-        entry.performClick();
-        check(AlertDialog.latest == notice, "muted M123 can still reopen M126");
-        childMaster(settings).setChecked(true);
+        check(parent.isShowing() && settings.isShowing() && entry.isEnabled(),
+                "Back did not return to the same editable muted M123 settings owner");
         entry.performClick();
         AlertDialog reopened = AlertDialog.latest;
-        check(reopened != notice && reopened.content.<CompoundButton>findViewById(ids[0]).isChecked()
-                && !reopened.content.<CompoundButton>findViewById(ids[4]).isChecked(),
-                "reopen lost the exact saved flags");
+        CompoundButton nextMaster = reopened.content.findViewById(R.id.random_notice_enabled);
+        CompoundButton nextIdentity = reopened.content.findViewById(ids[0]);
+        check(reopened != notice && !nextMaster.isChecked() && nextMaster.isEnabled()
+                && !nextIdentity.isChecked() && !nextIdentity.isEnabled(),
+                "muted reopen lost the saved M126 master or category state");
+        nextMaster.setChecked(true);
+        nextIdentity.setChecked(true);
+        check(context.prefs.getBoolean("muted", false) && !childMaster(settings).isChecked()
+                && context.prefs.getInt(maskKey, -1) == 129,
+                "silent edit changed global mute or lost the category choice");
         identity.setChecked(false);
         check(context.prefs.getInt(maskKey, -1) == 129, "old child edited the new visit");
         context.prefs.edit().putBoolean(maskKey, true).apply(); // Preserve bad private data.

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M219 l0: weekday, selected-date disc and a task marker inside the cell. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:orientation="vertical"
+    android:paddingTop="10dp"
+    android:paddingBottom="10dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:background="?android:attr/selectableItemBackground">
+
+    <TextView
+        android:id="@+id/roster_calendar_cell_weekday"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:importantForAccessibility="no"
+        android:textColor="#99FFFFFF"
+        android:textSize="13sp" />
+
+    <RelativeLayout
+        android:id="@+id/roster_calendar_date_cell"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
+        android:layout_marginTop="5dp"
+        android:layout_gravity="center_horizontal"
+        android:clipChildren="false">
+
+        <View
+            android:id="@+id/roster_calendar_cell_disk"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no" />
+
+        <TextView
+            android:id="@+id/roster_calendar_cell_number"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerInParent="true"
+            android:importantForAccessibility="no"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13sp" />
+
+        <View
+            android:id="@+id/roster_calendar_cell_marker"
+            android:layout_width="2dp"
+            android:layout_height="2dp"
+            android:layout_below="@id/roster_calendar_cell_number"
+            android:layout_centerHorizontal="true"
+            android:importantForAccessibility="no"
+            android:visibility="gone" />
+    </RelativeLayout>
+</LinearLayout>

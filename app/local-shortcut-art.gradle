@@ -1,0 +1,109 @@
+// Guarded, local Classic comparison. Ordinary and CI builds do not stage the artwork.
+import java.nio.file.Files
+import java.security.MessageDigest
+
+def start = gradle.startParameter
+if (start.projectProperties['localClassic'] != 'true'
+        || start.taskNames != [':app:assembleDebug'] || !start.offline
+        || start.buildCacheEnabled || start.configurationCacheRequested
+        || System.getenv('CI') != null || System.getenv('GITHUB_ACTIONS') != null) {
+    throw new GradleException('Local shortcut art requires the isolated offline Classic debug command.')
+}
+
+def assets = [
+        wallpaper: ['drawable-xxhdpi/xt.png', '6fceb82c70b15dedc0b070821986ff0d4a1c0db94b5a072b5c108cb2137d0f09'],
+        schedule: ['drawable-xxhdpi/xq.png', 'b408f0b8b839fc371bc833ff01e724c909b57954ae0a83dc3c08fbf758c1f8f1'],
+        eyeshield: ['drawable-xxhdpi/x2.png', 'fa29ec3c35d27ffb78f7fc8ec4546436d7daa9f60de4a33f5962b5e7320f4003'],
+        qq: ['drawable-xxhdpi/xi.png', 'ced8a2eccd947c175d4b75fe20eb3b3514c909b5b358c9fa83dfff80d404a9f7'],
+        bilibili: ['drawable-xxhdpi/wt.png', 'a2f457b4f56c6408c3686f5d1ce00909f3fbd9595f9bd87f9e15f97d789e582c'],
+        system_settings: ['drawable-xxhdpi/xu.png', 'b51a7f0220723b77f07c50381dcaabb9a4052d9f2e773bb17b415f73afb8c3eb'],
+        wangyi_music: ['drawable-xxhdpi/y8.png', 'ef7c96cdba31eb14df9d8c72c6eb7d98b29af78bc97f7280c9aaac47e43a3822'],
+        taobao: ['drawable-xxhdpi/xv.png', 'e8e22bc762e6e7353c62f4f093069a3a92318f790fd25aefe3fb46a1b690e84f'],
+        weibo: ['drawable-xxhdpi/y9.png', '9958f7dbfa2f01f46475c6be24f05527e42d8514077aac7f92a824a0d0083dfc'],
+        weixin: ['drawable-xxhdpi/y_.png', '2227954bd2fda0bf51f5e609d384a4aad18c75465cbf914e9135887769353225'],
+        b612: ['drawable-xxhdpi/wo.png', '52679215ba6299cde5f71c0309c7d4751cfd26d3951ece01e7b726791bf02cb8'],
+        shouer_settings: ['drawable-xxhdpi/xs.png', 'e4a41488d4c029aed7a93006e27782d3dd143c61803b093b76928e4985334df9'],
+        my_servant: ['drawable-xxhdpi/xr.png', '187a16b379697146fe9ba989038987f1146712460f99e972bdece882423d80c1'],
+        baidu: ['drawable-xxhdpi/wp.png', 'a359cc40ed7392b10faa2a4d410721ada02b55c7693658a743f7ae1bf2b78c9a'],
+        baidu_map: ['drawable-xxhdpi/wq.png', '6207359e628f1e471bb4bbc405219852c1c1db7fc5a4ef75c5388aa02587aab6'],
+        bengsan: ['drawable-xxhdpi/ws.png', 'd0833d3dbd9bb1aac451a285b9d48a659f609acc466b43d87f5c183ad9150540'],
+        eleme: ['drawable-xxhdpi/x1.png', '0526a448c93cf02ec6404c5f6ee625a0115ddfaa4d011c6dd281051160cf3cdf'],
+        fatego: ['drawable-xxhdpi/x4.png', '8b0d5c573e4a6d9882f92f269738755ea039771d79c4cbf1c9c0148b54127b4d'],
+        jianr: ['drawable-xxhdpi/yg.png', 'e1c687feadbeaa1331d172f7e7292d00e454195c846884ac6af9971afc1a728f'],
+        kugou: ['drawable-xxhdpi/xa.png', '2b4b5d50dcb9a0911547e2426ddf5ee08170176dce7d5b504e55efb095a4d158'],
+        lovelive: ['drawable-xxhdpi/xb.png', '8296b7dc4820e6ffe00231d35d6fb595d8835dddab1c79eacd10dc86bb31751d'],
+        meituan: ['drawable-xxhdpi/xe.png', '445e3e670b1d0c77739470274b43bb90188fd538fb47858ecb07e20938551bf3'],
+        nuannuan: ['drawable-xxhdpi/xg.png', '7fdb1e7865202d0c948ef568a96190722b5dd3bf007acf08c1d1a42f209c73df'],
+        pixiv: ['drawable-xxhdpi/xh.png', '631800b801537616f7bc8e3afe9452d098ebcef66fce626c0154b5c375289652'],
+        aiqiyi: ['drawable-xxhdpi/wn.png', 'd6157ba7ef0bb3f719e2515ec1974c33beafccc9cc089e54e30c4f1a1b79c2ad'],
+        qq_lite: ['drawable-xxhdpi/xj.png', 'e399d897985f7487029a24c1659428531d2d10523c3bba66ec5f3933aedde48d'],
+        tim: ['drawable-xxhdpi/xx.png', '79af8c2afc6beebf9a6b351cd50945fee1cbc13526942dcede4241b6d8696a39'],
+        qq_music: ['drawable-xxhdpi/xk.png', '8c6aacc127308a2d800e69f8269bd2551c9ee990978b77391d2296034920daca'],
+        tieba: ['drawable-xxhdpi/xw.png', '2180ad374a280db6bf980d902a13330dc5bda7bb173698eac6f76f1eccb8cc7f'],
+        uyaoqi: ['drawable-xxhdpi/y6.png', '8b9f52f70e4b60706121213f5c69378a5b0b7149bb31f0d208bd4e29f5f2792a'],
+        wangzhe: ['drawable-xxhdpi/ya.png', '2140dc118de7271992bdd2eeaf7f613cc93f311fbe66e7992055d1cf3a8c09fc'],
+        yinyang: ['drawable-xxhdpi/yd.png', 'c6fd19053caf584028d640a5c503a0171fdcb4bd8fe4bbc4f4845f648b52c2fa'],
+        zhifubao: ['drawable-xxhdpi/ye.png', 'be05b1fa2e51c4482445589a121382f530ba3b5b6719554afe3203d86a720670'],
+        mtxx: ['drawable-xxhdpi/xd.png', '78067d0f1dc0e7df35b546740538299bb35c7990743fed1f1a866ddb1ae1a915'],
+        bilanhangxian: ['drawable-xxhdpi/wv.png', '0c0a77837ad89d99226b0bc942cac8c4ff14e312c31708aa836a162b4cca449f'],
+        banciyuan: ['drawable-xxhdpi/wr.png', 'ee537f7b30faf6174e7391438bd734f05a705b7d14edc3cb4634e246003e2291'],
+        faceu: ['drawable-xxhdpi/x3.png', '7e23da1c103bda13ee9a2cd0332aac9a9f04af5a181f6ece4f8be1dd2c9e711f'],
+        fatego_jp: ['drawable-xxhdpi/x5.png', 'd80d1354903b4db57dcc1393bb7bae6d1970cf0df0d8ec0882caabfd3f2e621a'],
+        lovelive_jp: ['drawable-xxhdpi/xc.png', '154cb7471c68af6d9569be3348336a5ac8bf66678d407efc11e34c3cc1cd53c5'],
+        bihaihangxian_jp: ['drawable-xxhdpi/ww.png', '4b169fb43ebb88d4691456c8a40c121c935384bf74ae33ebaca7c95e1dc3b125'],
+        gaode_map: ['drawable-xxhdpi/x6.png', '8915d0da5f7ce5c22ade9956f5f91a4192937791c7c7e157f86a07323a29f414'],
+        didi: ['drawable-xxhdpi/wx.png', 'af3abae877d0800ed83d057e9be339bcae3cad92d2bfeb4eb733c352358de34e'],
+        xctrip: ['drawable-xxhdpi/yc.png', '8e96b70138daac154df85ba20516cc946534b8df75cfed7869d73b2bf901fb55'],
+        jingdong: ['drawable-xxhdpi/x7.png', '952e8431d05510cb49079507d0487a5c6f8e6d7b983716a60eff04aedf4e158f'],
+        qq_sage: ['drawable-xxhdpi/xm.png', '46d3954a09acd7f6786f618012c87626368f7705d76b27992675a106340b7d57'],
+        xianyu: ['drawable-xxhdpi/yb.png', 'a776d6eea48fab45a87872484905612eb5d83f9d9cc4dbe8a20ba75a4c8576df'],
+        zhihu: ['drawable-xxhdpi/yf.png', '0cf295c6101089ede6b9aaf67bd7ae052f9c7e8adeeb7ffd1b39cb0f1efe19bd'],
+        toutiao: ['drawable-xxhdpi/y5.png', '02f76d03a462430ba6f0fe25ba8de2b7706b08dfcc31ccca6c95113dd5783a73'],
+        dzdp: ['drawable-xxhdpi/x0.png', '9eae8dd0fad5b55d7c51bddf9f458cd5ca0376bc5ac5f5ddab89edcd125b9415'],
+        qq_news: ['drawable-xxhdpi/xl.png', 'cc8def43e5c935843300feb9b0818f14aa0ee4215b2d194b17968540b349b0bd'],
+        douyin: ['drawable-xxhdpi/wy.png', 'b63e679fbbbc6a89c740cb2cf7212e1a4beb77a74b632865d1417851afb3e2c5'],
+        dwrg: ['drawable-xxhdpi/wz.png', '4adf3c1f4f83749c692e8ea39a10e0a06c8ef96da6c0adbab976059a57a74658'],
+        cjzc: ['drawable-xxhdpi/x8.png', '65d61d62e5bcc02519787ee91cff39d91004e0530101d775a6e9f1ff3d0410c1'],
+        blbl_comics: ['drawable-xxhdpi/wu.png', '05ceb5358820e2eba1bf1ee2805406512a8bbee1f884fc481a4e57565a2e3464'],
+        kuaishou: ['drawable-xxhdpi/x_.png', '9e4517c1df366133c79b58ecb1a182e8b981e17816fb6e4049d3cdfe63201892'],
+        shansong: ['drawable-xxhdpi/xn.png', 'b05568a11011bf819386b17de7213beaca5a51fa21575d25feafb31d7f787deb'],
+        kkmh: ['drawable-xxhdpi/x9.png', '74bb56ffc99567f4d86a0132d766df0a0d9c2d50f15e8839b949ea02d47aa9f5'],
+        wangyi_dict: ['drawable-xxhdpi/y7.png', '3459a658fd8cd9daa76005bc30d7227c6268b35ca3db24f72dedb2699c4e6339'],
+        mt_waimai: ['drawable-xxhdpi/xf.png', 'db84a247ba0e5117a5971206c619e9ac52b901b8a5c0602049e2769a1da1661e'],
+        add: ['drawable/d6.xml', '86999651f82aeec0222adeda697ebec747069b31d1c797911731e30efd682dd6'],
+        remove: ['drawable/f7.xml', 'b621a6f26771196ee0e86939dda6008c050584507013ba906909370c5d8134c9'],
+]
+
+def expectedBuild = rootProject.file(start.projectProperties.containsKey('localClassicRuntime')
+        ? 'build/private-classic-runtime' : 'build/private-classic')
+def parent = new File(expectedBuild, 'local-inputs')
+if (layout.buildDirectory.get().asFile != expectedBuild || expectedBuild.canonicalFile != expectedBuild
+        || parent.canonicalFile != parent || !parent.isDirectory()) {
+    throw new GradleException('Shortcut art requires the original private Classic resource root.')
+}
+
+def archive = rootProject.file('archived/decoded/res')
+def verified = assets.collectEntries { id, pin ->
+    def input = new File(archive, pin[0])
+    if (!input.isFile() || input.canonicalFile != input.absoluteFile || input.length() > 65536) {
+        throw new GradleException('Original shortcut resource missing or redirected: ' + pin[0])
+    }
+    byte[] bytes = input.bytes
+    if (MessageDigest.getInstance('SHA-256').digest(bytes).encodeHex().toString() != pin[1]) {
+        throw new GradleException('Unexpected original shortcut resource: ' + pin[0])
+    }
+    [(id): [pin[0], bytes]]
+}
+def output = Files.createTempDirectory(parent.toPath(), 'shortcut-res-').toFile()
+verified.each { id, pin ->
+    def source = new File(pin[0])
+    def density = new File(output, source.parent)
+    Files.createDirectories(density.toPath())
+    def extension = source.name.substring(source.name.lastIndexOf('.'))
+    new File(density, 'classic_shortcut_' + id + extension).bytes = pin[1]
+}
+def values = new File(output, 'values')
+Files.createDirectories(values.toPath())
+new File(values, 'classic_shortcut_profile.xml').text =
+        '<resources><bool name="shortcut_tile_original_art">true</bool></resources>'
+android.sourceSets.debug.res.srcDir(output)

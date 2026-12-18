@@ -17,6 +17,8 @@ import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.TextView;
 
+import com.android.launcher3.R;
+
 /** AppearanceList local rows. No network, placeholder costume, image lookup by label or Save on tap. */
 final class ClassicOutfitGrid extends BaseAdapter {
     private final ClassicWardrobe.OutfitPick pick;
@@ -31,6 +33,8 @@ final class ClassicOutfitGrid extends BaseAdapter {
         grid.setVerticalSpacing(gap);
         grid.setHorizontalSpacing(gap);
         grid.setChoiceMode(GridView.CHOICE_MODE_SINGLE);
+        grid.setSelector(R.drawable.classic_outfit_action_feedback);
+        grid.setDrawSelectorOnTop(true);
         grid.setAdapter(new ClassicOutfitGrid(pick));
         grid.setItemChecked(pick.checked(), true);
         grid.setSelection(pick.checked());
@@ -73,7 +77,7 @@ final class ClassicOutfitGrid extends BaseAdapter {
             cover.setScaleType(ImageView.ScaleType.CENTER);
             tile.addView(cover, LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             mark = new ImageView(context);
-            mark.setImageDrawable(new RadioButton(context).getButtonDrawable());
+            mark.setImageResource(R.drawable.classic_outfit_choice_indicator);
             mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
             tile.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             tile.addView(mark);
@@ -83,6 +87,7 @@ final class ClassicOutfitGrid extends BaseAdapter {
             label.setEllipsize(TextUtils.TruncateAt.MARQUEE);
             label.setGravity(Gravity.CENTER);
             label.setTextSize(14);
+            label.setTextColor(0xff333333);
             label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             LayoutParams title = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
             title.topMargin = dp(context, 6);

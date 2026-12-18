@@ -36,6 +36,60 @@ class ClassicOutfitChooserTest(unittest.TestCase):
         self.assertIn("grid.setNumColumns(3)", candidate)
         self.assertIn("id) -> pick.checkRow(position)", candidate)
 
+    def test_forced_white_outfit_panel_overrides_dark_launcher_ink_and_states(self):
+        res = ROOT / "app/src/main/res"
+        ns = "{http://schemas.android.com/apk/res/android}"
+        panel = ET.parse(res / "layout/classic_outfit_chooser.xml").getroot()
+        self.assertEqual(panel.get(ns + "background"), "@android:color/white")
+        back, save, title = panel[0]
+        for item in (back, save):
+            self.assertEqual(item.get(ns + "background"), "@drawable/classic_outfit_action_feedback")
+            self.assertEqual(item.get(ns + "backgroundTint"), "@null")
+        source = (SRC / "ClassicOutfitGrid.java").read_text(encoding="utf-8")
+        self.assertIn("grid.setSelector(R.drawable.classic_outfit_action_feedback)", source)
+        self.assertIn("grid.setDrawSelectorOnTop(true)", source)
+        self.assertIn("mark.setImageResource(R.drawable.classic_outfit_choice_indicator)", source)
+        self.assertNotIn("new RadioButton(context)", source)
+        label = "#" + re.search(r"label\.setTextColor\(0xff([0-9a-f]{6})\);", source).group(1)
+        feedback = ET.parse(res / "drawable/classic_outfit_action_feedback.xml").getroot()
+        self.assertEqual(feedback[0].get(ns + "state_enabled"), "false")
+        self.assertEqual(feedback[1].get(ns + "state_pressed"), "true")
+        self.assertEqual(feedback[2].get(ns + "state_focused"), "true")
+        self.assertEqual(feedback[-1].get(ns + "drawable"), "@android:color/transparent")
+        markers = ET.parse(res / "drawable/classic_outfit_choice_indicator.xml").getroot()
+        self.assertEqual(markers[0].get(ns + "state_checked"), "true")
+        self.assertEqual([len(list(item.iter("path"))) for item in markers], [3, 2])
+        self.assertEqual([item[0][0].get(ns + "fillColor") for item in markers], ["#ffffff", "#ffffff"])
+
+        def rgb(value):
+            return tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+        def blend(value, surface):
+            alpha = int(value[1:3], 16) / 255
+            return tuple(alpha * fg + (1 - alpha) * bg for fg, bg in zip(rgb("#" + value[3:]), surface))
+
+        def luminance(srgb):
+            linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in srgb]
+            return sum(x * w for x, w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        def contrast(a, b):
+            light, dark = sorted((luminance(a), luminance(b)), reverse=True)
+            return (light + 0.05) / (dark + 0.05)
+
+        white = rgb("#ffffff")
+        paints = [item[0][1].get(ns + "strokeColor") for item in markers]
+        self.assertEqual(markers[0][0][2].get(ns + "fillColor"), paints[0])
+        self.assertNotEqual(paints[0], paints[1])
+        state_overlays = ["#00333333", *[n.get(ns + "color") for n in feedback.iter("solid")]]
+        # The explicit white panel and marker plate resolve without either raw Launcher theme.
+        for launcher_text in ("#333333", "#ffffff"):
+            for overlay in state_overlays:
+                for color in (back.get(ns + "tint"), save.get(ns + "textColor"), title.get(ns + "textColor"), label):
+                    with self.subTest(launcher_text=launcher_text, overlay=overlay, ink=color):
+                        self.assertGreaterEqual(contrast(blend(overlay, rgb(color)), blend(overlay, white)), 4.5)
+                for color in paints:
+                    self.assertGreaterEqual(contrast(blend(overlay, rgb(color)), blend(overlay, white)), 3)
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_back_rejection_and_exact_original_trial_owner(self):
         home = (SRC / "HomeCompanion.java").read_text(encoding="utf-8")

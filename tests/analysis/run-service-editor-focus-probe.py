@@ -21,7 +21,11 @@ def main(source):
     fields = {"$POST": ("private void postFocusIfPending(Holder holder)", True),
               "$FOCUS": ("private boolean focusIfReady(Holder holder)", False),
               "$CAN": ("private boolean canRetryFocus(View goal)", True),
-              "$CLEAR": ("private void clearRowFocus()", True)}
+              "$CLEAR": ("private void clearRowFocus()", True),
+              "$VISIT": ("private boolean currentVisit()", False),
+              "$EDITOR": ("private boolean editorFocused()", False),
+              "$CHILD": ("private boolean childFocused(DialogInterface candidate)", False),
+              "$ROW": ("private Row focusedRow(Holder holder)", False)}
     harness = JAVA
     for key, (name, optional) in fields.items():
         harness = harness.replace(key, extract(code, name, optional))
@@ -42,13 +46,14 @@ JAVA = """
 class ServiceEditorFocusProbe {
     static final class Row { }
     static class View {
-        boolean attached = true, grant = true;
+        boolean attached = true, grant = true, windowFocused = true;
         int requests;
         boolean isAttachedToWindow() { return attached; }
         boolean requestFocus() { requests++; return grant; }
+        boolean hasWindowFocus() { return windowFocused; }
     }
     static final class ListView extends View {
-        boolean windowFocused = true, touchMode;
+        boolean touchMode;
         final java.util.ArrayList<Runnable> queued = new java.util.ArrayList<>();
         boolean hasWindowFocus() { return windowFocused; }
         boolean isInTouchMode() { return touchMode; }
@@ -64,19 +69,39 @@ class ServiceEditorFocusProbe {
     }
 
     final ListView list = new ListView();
-    Object moveDialog;
+    interface DialogInterface { }
+    static final class Window {
+        final View decor = new View();
+        View getDecorView() { return decor; }
+    }
+    static final class AlertDialog implements DialogInterface {
+        boolean showing = true;
+        final Window window = new Window();
+        boolean isShowing() { return showing; }
+        Window getWindow() { return window; }
+    }
+    static final class Rows {
+        Row current(Holder holder) { return holder.bound; }
+    }
+
+    AlertDialog moveDialog;
+    final Rows rows = new Rows();
     Row pendingFocus;
     View focusOrigin, focus;
     boolean restoreHandle;
     boolean showing = true, visitCurrent = true;
+    final java.util.function.Predicate<ServiceEditorFocusProbe> ownsVisit = editor -> editor.visitCurrent;
     boolean isShowing() { return showing; }
-    boolean editorFocused() { return showing && visitCurrent && moveDialog == null && list.hasWindowFocus(); }
     View getCurrentFocus() { return focus; }
 
 $POST
 $CAN
 $CLEAR
 $FOCUS
+$VISIT
+$EDITOR
+$CHILD
+$ROW
 
     private void bindRetry(Holder holder) {
         $CALL_POST
@@ -89,6 +114,33 @@ $FOCUS
     public static void main(String[] args) {
         ServiceEditorFocusProbe editor = new ServiceEditorFocusProbe();
         Holder attached = new Holder();
+        attached.bound = new Row();
+        check(editor.focusedRow(attached) == attached.bound, "ordinary row has the focused edit owner");
+        attached.itemView.attached = false;
+        check(editor.focusedRow(attached) == null, "detached row never opens edits or drag");
+        attached.itemView.attached = true;
+        editor.list.windowFocused = false;
+        check(editor.focusedRow(attached) == null, "background editor cannot edit");
+        AlertDialog old = new AlertDialog();
+        AlertDialog child = new AlertDialog();
+        editor.moveDialog = child;
+        check(editor.childFocused(child) && !editor.childFocused(old),
+                "only live focused child, not the previous picker, may move");
+        child.window.decor.windowFocused = false;
+        check(!editor.childFocused(child), "background picker cannot move");
+        child.window.decor.windowFocused = true;
+        child.showing = false;
+        check(!editor.childFocused(child), "dismissed child cannot move");
+        child.showing = true;
+        editor.visitCurrent = false;
+        check(!editor.childFocused(child) && !editor.currentVisit(),
+                "retired Services visit cannot use either nested window");
+        editor.visitCurrent = true;
+        editor.list.attached = false;
+        check(!editor.childFocused(child), "detached parent cannot publish its picker result");
+        editor.list.attached = true;
+        editor.list.windowFocused = true;
+        editor.moveDialog = null;
         editor.pendingFocus = attached.bound = new Row();
         editor.focusOrigin = new View();
         editor.focus = editor.focusOrigin;

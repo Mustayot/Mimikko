@@ -3,15 +3,13 @@ package org.mimikko.launcher.assistant;
 import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
-import android.graphics.Color;
-import android.graphics.Typeface;
+import android.content.DialogInterface;
 import android.os.Bundle;
 import android.support.v7.util.DiffUtil;
 import android.support.v7.widget.LinearLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.support.v7.widget.helper.ItemTouchHelper;
-import android.util.TypedValue;
-import android.view.Gravity;
+import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -53,34 +51,17 @@ final class ServiceEditor extends Dialog {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        LinearLayout panel = column();
-        panel.setBackgroundColor(0x99000000);
-        panel.setFitsSystemWindows(true);
-        list = new RecyclerView(getContext());
-        int edge = dp(20);
-        list.setPadding(0, edge, 0, edge);
-        list.setClipToPadding(false);
-        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        setContentView(R.layout.service_edit_panel);
+        list = findViewById(R.id.service_edit_list);
         list.setLayoutManager(new LinearLayoutManager(getContext()));
         list.setAdapter(rows);
         new ItemTouchHelper(new Drag()).attachToRecyclerView(list);
-        panel.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView done = label(getContext().getString(android.R.string.ok), 14, false);
-        done.setGravity(Gravity.CENTER);
-        done.setBackgroundResource(R.drawable.desktop_service_edit_done);
-        int feedback = selectable();
-        if (feedback != 0) done.setForeground(getContext().getDrawable(feedback));
-        done.setPadding(0, dp(8), 0, dp(8));
-        done.setMinHeight(dp(48));
-        done.setFocusable(true);
-        done.setOnClickListener(v -> {
+        findViewById(R.id.service_edit_done).setOnClickListener(v -> {
             if (editorFocused() && v.isAttachedToWindow()) {
                 retire();
                 dismiss();
             }
         });
-        panel.addView(done, -1, -2);
-        setContentView(panel);
     }
 
     @Override protected void onStart() {
@@ -109,6 +90,15 @@ final class ServiceEditor extends Dialog {
         return currentVisit() && moveDialog == null && list.hasWindowFocus();
     }
 
+    private boolean childFocused(DialogInterface candidate) {
+        AlertDialog active = moveDialog;
+        if (active == null || active != candidate || !currentVisit() || !active.isShowing()) {
+            return false;
+        }
+        Window window = active.getWindow();
+        return window != null && window.getDecorView().hasWindowFocus();
+    }
+
     private Row focusedRow(Holder holder) {
         return editorFocused() && holder.itemView.isAttachedToWindow() ? rows.current(holder) : null;
     }
@@ -118,29 +108,8 @@ final class ServiceEditor extends Dialog {
         if (hasFocus && pendingFocus != null) scheduleRowFocus(pendingFocus);
     }
 
-    private int selectable() {
-        TypedValue value = new TypedValue();
-        getContext().getTheme().resolveAttribute(android.R.attr.selectableItemBackground, value, true);
-        return value.resourceId;
-    }
-
     private int dp(int value) {
         return Math.round(getContext().getResources().getDisplayMetrics().density * value);
-    }
-
-    private LinearLayout column() {
-        LinearLayout column = new LinearLayout(getContext());
-        column.setOrientation(LinearLayout.VERTICAL);
-        return column;
-    }
-
-    private TextView label(String name, int size, boolean bold) {
-        TextView view = new TextView(getContext());
-        view.setTextColor(Color.WHITE);
-        view.setTextSize(size);
-        if (bold) view.setTypeface(Typeface.DEFAULT_BOLD);
-        view.setText(name);
-        return view;
     }
 
     private final class Rows extends RecyclerView.Adapter<Holder> {
@@ -152,39 +121,30 @@ final class ServiceEditor extends Dialog {
 
         @Override public long getItemId(int position) { return items.get(position).id; }
 
-        @Override public Holder onCreateViewHolder(ViewGroup parent, int type) {
-            LinearLayout row = column();
-            row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            return new Holder(row);
+        @Override public int getItemViewType(int position) {
+            Row row = items.get(position);
+            if (row.id == Row.TITLE) return R.layout.service_edit_header;
+            return row.card == null ? R.layout.service_edit_section : R.layout.service_edit_item;
+        }
+
+        @Override public Holder onCreateViewHolder(ViewGroup parent, int layout) {
+            return new Holder(LayoutInflater.from(parent.getContext()).inflate(layout, parent, false));
         }
 
         @Override public void onBindViewHolder(Holder holder, int position) {
-            LinearLayout row = (LinearLayout) holder.itemView;
             holder.bound = items.get(position);
-            holder.handle = null;
-            holder.toggle = null;
-            row.removeAllViews();
-            if (holder.bound.id == Row.TITLE) {
-                TextView title = label(getContext().getString(R.string.service_grid_edit), 26, true);
-                title.setPaddingRelative(dp(15), 0, dp(15), 0);
-                row.addView(title);
-                TextView hint = label(getContext().getString(R.string.service_grid_hint), 14, false);
-                hint.setPaddingRelative(dp(15), 0, dp(15), 0);
-                row.addView(hint);
-            } else if (holder.bound.card == null) {
-                TextView section = label(getContext().getString(holder.bound.id == Row.ADDED_LABEL
-                        ? R.string.service_grid_added : R.string.service_grid_available), 14, true);
-                section.setPaddingRelative(dp(18), dp(30), dp(18), dp(6));
-                row.addView(section);
-            } else {
-                row.addView(content(holder, holder.bound));
-                View line = new View(getContext());
-                line.setBackgroundColor(0x33ffffff);
-                LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, 1);
-                rule.setMarginStart(dp(holder.bound.added ? 80 : 60));
-                row.addView(line, rule);
+            if (holder.bound.card != null) {
+                bindCard(holder, holder.bound);
+            } else if (holder.bound.id != Row.TITLE) {
+                ((TextView) holder.itemView).setText(holder.bound.id == Row.ADDED_LABEL
+                        ? R.string.service_grid_added : R.string.service_grid_available);
             }
             postFocusIfPending(holder);
+        }
+
+        @Override public void onViewRecycled(Holder holder) {
+            holder.bound = null;
+            super.onViewRecycled(holder);
         }
 
         @Override public void onViewAttachedToWindow(Holder holder) {
@@ -223,60 +183,47 @@ final class ServiceEditor extends Dialog {
         }
     }
 
-    private View content(Holder holder, Row row) {
+    private void bindCard(Holder holder, Row row) {
         Context context = getContext();
-        LinearLayout line = new LinearLayout(context);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setPaddingRelative(dp(15), 0, 0, 0);
         String name = context.getString(ServicePage.label(row.card));
-        if (row.added) {
-            ImageButton grip = button(R.drawable.desktop_service_edit_handle);
-            if (row.editable()) {
-                holder.handle = grip;
-                grip.setContentDescription(context.getString(R.string.service_grid_move, name));
-                grip.setOnClickListener(v -> {
-                    if (v.isAttachedToWindow() && focusedRow(holder) == row) moveByButton(row, v);
-                });
-            } else {
-                grip.setVisibility(View.INVISIBLE);
-            }
-            line.addView(grip, dp(36), dp(48));
-        }
+        ImageButton handle = holder.itemView.findViewById(R.id.service_edit_handle);
+        handle.setVisibility(!row.added ? View.GONE : row.editable() ? View.VISIBLE : View.INVISIBLE);
+        handle.setContentDescription(row.editable()
+                ? context.getString(R.string.service_grid_move, name) : null);
+        handle.setOnClickListener(row.editable() ? v -> {
+            if (v.isAttachedToWindow() && focusedRow(holder) == row) moveByButton(row, v);
+        } : null);
+        holder.handle = row.editable() ? handle : null;
 
-        ImageView mark = new ImageView(context);
-        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ImageView mark = holder.itemView.findViewById(R.id.service_edit_icon);
         mark.setImageResource(editorIcon(row.card));
-        line.addView(mark, dp(40), dp(40));
-
-        LinearLayout titles = column();
-        titles.setPaddingRelative(dp(5), dp(13), 0, dp(13));
-        TextView title = label(row.card.route == null ? name
-                : context.getString(R.string.service_grid_quick, name), 16, true);
-        titles.addView(title);
-        TextView status = label(context.getString(row.card == Card.USER ? R.string.service_grid_desc_user
+        TextView title = holder.itemView.findViewById(R.id.service_edit_item_title);
+        title.setText(row.card.route == null ? name : context.getString(R.string.service_grid_quick, name));
+        TextView status = holder.itemView.findViewById(R.id.service_edit_item_desc);
+        status.setText(row.card == Card.USER ? R.string.service_grid_desc_user
                 : row.card == Card.SCHEDULE ? R.string.service_grid_desc_schedule
-                        : R.string.service_grid_desc_offline), 13, false);
-        status.setPadding(0, dp(5), 0, 0);
-        titles.addView(status);
-        line.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
-        if (!row.added || row.editable()) {
-            ImageButton toggle = button(row.added ? R.drawable.desktop_service_edit_remove
-                    : R.drawable.desktop_service_edit_add);
-            holder.toggle = toggle;
-            toggle.setContentDescription(context.getString(row.added
-                    ? R.string.service_grid_remove : R.string.card_add, name));
-            toggle.setOnClickListener(v -> {
-                if (!v.isAttachedToWindow() || focusedRow(holder) != row) return;
-                boolean follow = v.hasFocus();
-                Row next = session.toggle(row);
-                if (next == null) return;
-                rows.replace();
-                if (follow) requestRowFocus(next, false, v);
-            });
-            line.addView(toggle, dp(48), dp(48));
-        }
-        return line;
+                : R.string.service_grid_desc_offline);
+        View line = holder.itemView.findViewById(R.id.service_edit_divider);
+        LinearLayout.LayoutParams rule = (LinearLayout.LayoutParams) line.getLayoutParams();
+        rule.setMarginStart(dp(row.added ? 96 : 60));
+        line.setLayoutParams(rule);
+
+        boolean editable = !row.added || row.editable();
+        ImageButton toggle = holder.itemView.findViewById(R.id.service_edit_toggle);
+        toggle.setVisibility(editable ? View.VISIBLE : View.GONE);
+        toggle.setImageResource(row.added ? R.drawable.desktop_service_edit_remove
+                : R.drawable.desktop_service_edit_add);
+        toggle.setContentDescription(editable ? context.getString(row.added
+                ? R.string.service_grid_remove : R.string.card_add, name) : null);
+        toggle.setOnClickListener(editable ? v -> {
+            if (!v.isAttachedToWindow() || focusedRow(holder) != row) return;
+            boolean follow = v.hasFocus();
+            Row next = session.toggle(row);
+            if (next == null) return;
+            rows.replace();
+            if (follow) requestRowFocus(next, false, v);
+        } : null);
+        holder.toggle = editable ? toggle : null;
     }
 
     private int editorIcon(Card card) {
@@ -284,15 +231,6 @@ final class ServiceEditor extends Dialog {
         if (card == Card.DAILY) return R.drawable.desktop_service_edit_daily;
         return getContext().getResources().getBoolean(R.bool.desktop_service_art)
                 ? ServicePage.quickIcon(card) : android.R.drawable.ic_menu_view;
-    }
-
-    private ImageButton button(int icon) {
-        ImageButton button = new ImageButton(getContext());
-        button.setBackgroundResource(selectable());
-        button.setImageResource(icon);
-        button.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        button.setFocusable(true);
-        return button;
     }
 
     private void moveByButton(Row row, View origin) {
@@ -308,11 +246,7 @@ final class ServiceEditor extends Dialog {
         if (names.isEmpty()) return;
         AlertDialog picker = new AlertDialog.Builder(getContext()).setTitle(ServicePage.label(row.card))
                 .setItems(names.toArray(new String[0]), (d, index) -> {
-                    AlertDialog active = moveDialog;
-                    if (active == null || active != d || !currentVisit() || !active.isShowing()) return;
-                    Window window = active.getWindow();
-                    if (window != null && window.getDecorView().hasWindowFocus()
-                            && session.commit(choices.get(index))) rows.replace();
+                    if (childFocused(d) && session.commit(choices.get(index))) rows.replace();
                 }).create();
         moveDialog = picker;
         picker.setOnDismissListener(d -> {
@@ -385,7 +319,7 @@ final class ServiceEditor extends Dialog {
         Row bound;
         View handle, toggle;
 
-        Holder(LinearLayout item) { super(item); }
+        Holder(View item) { super(item); }
     }
 
     private final class Drag extends ItemTouchHelper.Callback {

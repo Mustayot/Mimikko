@@ -151,6 +151,51 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 
 [unverified] L1 defaults and visual fidelity remain open. See [runtime probes and missing content](../../app/README.md#widget-and-card-runtime-record). The separate development controls are not P9 providers.
 
+### Customize the current Services page (M147)
+
+**PROVISIONAL #13/#33, L3 static.** The [original entry and activity](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/ServiceCardEditActivity.java)
+use [bo](../../archived/decoded/res/layout/bo.xml) for a full-height pane:
+fixed OK below the recycler, 20 dp vertical list inset, separate
+[heading gz](../../archived/decoded/res/layout/gz.xml),
+[section h0](../../archived/decoded/res/layout/h0.xml) and
+[item gy](../../archived/decoded/res/layout/gy.xml). The
+[adapter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/ServiceCardEditAdapter.java)
+hides the handle for Available and both edit affordances for the protected
+Added panel. [ItemDragCallBack](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/c.java)
+permits vertical swaps only between editable Added rows. The activity
+writes after each swap, Add or Remove; OK just closes the editor. It does
+not stage a separate deck for confirmation.
+
+The [maintained editor](../../app/src/main/java/org/mimikko/launcher/assistant/ServiceEditor.java)
+now inflates corresponding native panel, heading, section and item
+layouts. Reused row types do not rebuild each control while list focus
+moves. The button and labeled 48 dp action targets retain Android
+keyboard/A11y behavior; the ordinary icon aliases, window/skin and RTL
+margins are maintained-platform adaptations. Added retains exact catalog
+order and IDs, Available appends via the existing model, and packing only
+affects the visible deck. Neither exit route rewrites order. No provider
+lookup, account, app permission, or legacy state import is added.
+
+The attached, settled Services page and its current editor own the
+edit from Customize to dismissal. A late Add, Remove, drag or nested
+move from a detached, unfocused, recycled, or replaced owner cannot
+change either persisted order or the live deck. A focused move picker
+can still publish while its editor temporarily lacks window focus.
+Back or OK returns to the current Services visit and preserves an
+accepted edit. Focus restoration stays on the attached Customize row
+after packing and never transfers to a replacement editor.
+
+The focused Java transaction probe rejects a prior edit owner before
+it touches the shared grid and verifies the next visit can still
+drag, add, remove, exit, and reopen. The window-focus projection
+covers both the parent and exact modal child; XML checks preserve
+the static bounds and native control order. These use synthetic UI
+doubles and source geometry, not installed Android. In an authorized
+paired session, compare raw-vs-packed order, both exits after live
+edits, long-press drag and scroll, TalkBack, rotation and cold reopen.
+Actual native dispatch, density/font/RTL, window motion, and official
+2.7.6 behavior are **NOT_RUN**. Classic M46 replay does not reach M147.
+
 ## Gesture and menu ownership
 
 **P5 Notes drawer.** [The L3 chain and candidate](notes-drawer-recovery.md) trace the logical START edge, peek, horizontal drag and Back-first delegation. The provisional host uses a separate secure window and does not mount private content during peek. Compare on isolated Android with a blank Home cell, competing P6 and item gestures, system navigation, RTL, editor IME and closing/reopening; all physical and official behavior is NOT_RUN.

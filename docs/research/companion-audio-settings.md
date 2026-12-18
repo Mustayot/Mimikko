@@ -44,7 +44,36 @@ P9 and the existing Home shortcuts still open one owned My Assistant window. Its
 
 The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercises the P9 route and exact controller against platform signatures: opening causes no writes, each user change reaches the current Home owner once, master mute gates entry to the touch choice without replacing it, returning and reopening retains the choice, external edits refresh both control pairs without extra writes, a delayed callback cannot let stale touch input bypass master mute, detach releases mounted dialogs, and stale controls cannot write or reopen after disposal. The exact shared preference binding was exercised with the route; Home’s attachment and playback callback source wiring was also checked. It does not emulate Android windows, state restoration or sound. In an isolated install, open the service card, change touch then master, Back twice, verify the existing Home settings, and cold-reopen both routes. Compare the original preparation branch, settings list, labels and Android focus separately. This route, native sound and the official 2.7.6 comparison are NOT_RUN. No new character data or original renderer is supplied.
 
-The Assistant settings panel exposes those five source-backed controls in the original relative order. A single mounted binding can save wardrobe, shake and battery preferences before a character is loaded; their defaults and master-mute behavior use the existing preferences read by the guarded playback paths. Targeted host controls verify each write, no eager writes, the mute race, Back, reopen and disposal. This is settings access, not confirmation that these reminders can play with an original character: playback and installed cold reopen are NOT_RUN. Network playback remains NOT_IMPLEMENTED; no permission or inert network switch was added. App and random reminders, the shake sensitivity editor, and exact original visual styling remain outside the supported scope.
+The Assistant settings panel exposes those five source-backed controls in the original relative order. A single mounted binding can save wardrobe, shake and battery preferences before a character is loaded; their defaults and master-mute behavior use the existing preferences read by the guarded playback paths. Targeted host controls verify each write, no eager writes, the mute race, Back, reopen and disposal. This is settings access, not confirmation that these reminders can play with an original character: playback and installed cold reopen are NOT_RUN. Network playback remains NOT_IMPLEMENTED; no permission or inert network switch was added. App reminders, the shake sensitivity editor, and exact original visual styling remain outside the supported scope.
+
+## Unscheduled reminder settings
+
+**PROVISIONAL M126 / #11 / #33.** The M123 reminder group opens the original
+[separate route](../../reference/source/com/mimikko/servant/function/setting/ServantNoticeSettingActivity.java#L44)
+after the battery setting in the supported list. M126 keeps the master
+“非定时提醒” above identity, formal daily, cute daily, other people's birthday,
+and unscheduled daily choices (bits 1, 2, 8, 16 and 32). The original defaults
+are enabled and mask 59; its [bit setters](../../reference/source/com/mimikko/servant/utils/f.java#L532)
+modify only the selected bit. The L3 default Chinese labels resolve to
+a9e/a9c/a9d/a9a/a9_/a9b, with no zh-rCN override.
+
+The local M123 opens one attached, focused M126 child and keeps the same
+parent on Back. The M126 master and categories can be edited silently with
+global mute on; only the M126 master disables its category controls. Turning
+the M126 master off retains all category choices, and
+opening or refreshing the page writes nothing. Events from a dismissed owner,
+a disabled control, or a previously focused window cannot alter preferences.
+A malformed record remains untouched and is shown as unreadable. These are
+native controls for the existing local Home return policy: no new sound,
+vendor push, background schedule, category preview, or service call is introduced.
+The unchanged Home return owner still consumes a foreground event without
+requesting playback when muted at registration or at its first eligible frame.
+Editing this panel does not unmute it. Qualified original media and actual
+speaker output remain separate.
+
+The existing host checks exercise the real preference binding and synthetic
+dialog lifecycle, not Android focus or UI rendering. The sampled Android
+settings journey, cold app reopen, original audio, and paired 2.7.6 are **NOT_RUN**.
 
 ## Sources
 

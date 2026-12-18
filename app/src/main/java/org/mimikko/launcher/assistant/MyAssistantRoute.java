@@ -15,6 +15,7 @@ import com.android.launcher3.R;
 import org.mimikko.launcher.companion.ClassicReadiness;
 import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionDisplayControls;
+import org.mimikko.launcher.companion.CompanionRandomNoticeControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
 /** P9 → M122 profile and M123 settings on the same local Home/playback owner. */
@@ -31,6 +32,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private AlertDialog rules;
     private CompanionVoiceControls voiceControls;
     private CompanionDisplayControls displayControls;
+    private CompanionRandomNoticeControls randomNoticeControls;
     private AlertDialog resetNotice;
     private boolean disposed;
 
@@ -211,6 +213,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         displayControls = new CompanionDisplayControls(preferences,
                 show, interactive, () -> isCurrent(parent, prompt));
         displayControls.bindPositionLock(positionLock);
+        randomNoticeControls = new CompanionRandomNoticeControls(context, preferences,
+                content.findViewById(R.id.my_assistant_random_notice), () -> isCurrent(parent, prompt),
+                () -> resetNotice == null);
         content.findViewById(R.id.my_assistant_position_reset)
                 .setOnClickListener(v -> resetPosition(parent, prompt));
         prompt.setOnDismissListener(v -> {
@@ -221,10 +226,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         prompt.show();
         voiceControls.attach();
         displayControls.attach();
+        randomNoticeControls.attach();
     }
 
     private void resetPosition(AlertDialog parent, AlertDialog prompt) {
-        if (!isCurrent(parent, prompt) || resetNotice != null) return;
+        if (!isCurrent(parent, prompt) || resetNotice != null
+                || (randomNoticeControls != null && randomNoticeControls.hasOpenDialog())) return;
         displayControls.resetPosition();
         if (!isCurrent(parent, prompt)) return;
         AlertDialog result = new AlertDialog.Builder(context)
@@ -247,6 +254,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         settings = null;
         if (voiceControls != null) voiceControls.detach();
         if (displayControls != null) displayControls.detach();
+        CompanionRandomNoticeControls notices = randomNoticeControls;
+        randomNoticeControls = null;
+        if (notices != null) notices.close();
         voiceControls = null;
         displayControls = null;
         AlertDialog result = resetNotice;

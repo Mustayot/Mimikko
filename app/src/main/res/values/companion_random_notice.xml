@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_assistant_random_notice_title">Unscheduled reminders</string>
+    <string name="my_assistant_random_notice_summary">Choose which unscheduled voice reminders to allow.</string>
+    <string name="random_notice_identity">Occupation reminders</string>
+    <string name="random_notice_official">Formal daily reminders</string>
+    <string name="random_notice_cute">Cute daily reminders</string>
+    <string name="random_notice_birthday">Other people’s birthday reminders</string>
+    <string name="random_notice_daily">Unscheduled daily reminders</string>
+    <string name="random_notice_unreadable">The saved reminder settings could not be read.</string>
+</resources>

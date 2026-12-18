@@ -24,27 +24,35 @@ final class FolderDialogs {
 
     // L3 NoteListFragment.g: Delete, Move, then Rename for directories.
     // Legacy untyped files cannot be moved until saved through their editor.
-    void fileOptions(Reminder item, boolean typed, BooleanSupplier current, Runnable move) {
+    void fileOptions(Reminder item, boolean typed, BooleanSupplier current, Runnable move,
+            Runnable protection, boolean locked, boolean canChangeStructure) {
         String delete = activity.getString(R.string.plan_delete);
-        String[] items = typed ? new String[]{delete, activity.getString(R.string.book_folder_move)}
-                : new String[]{delete};
+        String lock = activity.getString(locked ? R.string.book_unlock_action : R.string.book_lock_action);
+        String[] items = locked || !canChangeStructure ? new String[]{lock}
+                : typed ? new String[]{delete, activity.getString(R.string.book_folder_move), lock}
+                : new String[]{delete, lock};
         actions.privateDialog(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
                 .setItems(items, (dialog, which) -> actions.guard(() -> {
                     if (!current.getAsBoolean()) return;
-                    if (which == 0) actions.confirmFileDelete(item, current);
+                    if (which == items.length - 1) protection.run();
+                    else if (which == 0) actions.confirmFileDelete(item, current);
                     else if (typed && which == 1) move.run();
                 })).setNegativeButton(android.R.string.cancel, null).create());
     }
 
-    void options(FolderIndex.Folder source, BooleanSupplier current, Runnable move) {
+    void options(FolderIndex.Folder source, BooleanSupplier current, Runnable move,
+            Runnable protection, boolean locked, boolean canChangeStructure) {
         FolderIndex opened = planner.folderIndex();
         if (!opened.current(source)) throw new Planner.StaleEdit();
-        String[] items = {activity.getString(R.string.plan_delete), activity.getString(R.string.book_folder_move),
-                activity.getString(R.string.book_folder_rename)};
+        String lock = activity.getString(locked ? R.string.book_unlock_action : R.string.book_lock_action);
+        String[] items = locked || !canChangeStructure ? new String[]{lock}
+                : new String[]{activity.getString(R.string.plan_delete), activity.getString(R.string.book_folder_move),
+                    activity.getString(R.string.book_folder_rename), lock};
         actions.privateDialog(new AlertDialog.Builder(activity).setTitle(R.string.book_more_actions)
                 .setItems(items, (dialog, which) -> actions.guard(() -> {
                     if (!current.getAsBoolean()) return;
-                    if (which == 0) confirmDelete(opened, source, current);
+                    if (which == items.length - 1) protection.run();
+                    else if (which == 0) confirmDelete(opened, source, current);
                     else if (which == 1) move.run();
                     else if (which == 2) name(source.parent, source);
                 })).setNegativeButton(android.R.string.cancel, null).create());

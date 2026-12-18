@@ -8,7 +8,7 @@ class NoteEditorFormatProbe {
     public static void main(String[] args) {
         Activity activity = new Activity();
         Planner planner = new Planner();
-        NoteEditor editor = new NoteEditor(activity, planner, null, null);
+        NoteEditor editor = new NoteEditor(activity, planner, null, null, planner.expectedVisit);
         NotebookEditorDialog dialog = NotebookEditorDialog.last;
         View root = dialog.view;
         View colors = root.findViewById(R.id.note_color_panel);
@@ -188,13 +188,24 @@ class NotebookEditorDialog {
 }
 class Window { int mode; void setSoftInputMode(int value) { mode = value; } }
 class WindowManager { static class LayoutParams { static int SOFT_INPUT_ADJUST_RESIZE = 16; } }
-class FolderIndex { static class Folder {} }
+class FolderIndex {
+    static class Folder { int parent; }
+    Folder get(int id) { throw new AssertionError(); }
+}
 class Reminder {}
 class Planner {
     static class StaleEdit extends RuntimeException {}
     int saves;
-    NoteDocument readNote(Reminder item) { throw new AssertionError("new draft"); }
-    Reminder saveNote(Reminder old, NoteDocument draft, FolderIndex.Folder folder) { saves++; return new Reminder(); }
+    final NotebookLockIndex.Visit expectedVisit = new NotebookLockIndex.Visit();
+    NoteDocument readNote(Reminder item, NotebookLockIndex.Visit visit) { throw new AssertionError("new draft"); }
+    Reminder saveNote(Reminder old, NoteDocument draft, FolderIndex.Folder folder) {
+        return saveNote(old, draft, folder, null);
+    }
+    Reminder saveNote(Reminder old, NoteDocument draft, FolderIndex.Folder folder, NotebookLockIndex.Visit visit) {
+        if (expectedVisit != visit) throw new AssertionError("editor did not carry its original visit");
+        saves++;
+        return new Reminder();
+    }
 }
 class NotebookPaper {
     static Activity preferences(Activity context) { return context; }

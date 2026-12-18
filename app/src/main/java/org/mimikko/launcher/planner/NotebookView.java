@@ -49,6 +49,9 @@ final class NotebookView {
     private final NotebookPaperPicker stationery;
     private boolean released;
     private final Notebook book;
+    private final NotebookViewport viewport = new NotebookViewport();
+    private final NotebookLockIndex.Visit visit = new NotebookLockIndex.Visit();
+    private NotebookPinDialog pinPrompt;
     private final FolderDialogs dialogs;
     private FolderMove move;
     private NotebookMenu menu;
@@ -121,11 +124,15 @@ final class NotebookView {
     }
 
     boolean atRoot() {
-        return book.parent() == Notebook.ROOT && !book.searching() && move == null
+        return pinPrompt == null && book.parent() == Notebook.ROOT && !book.searching() && move == null
                 && (menu == null || !menu.handlesBack());
     }
 
     void back() {
+        if (pinPrompt != null) {
+            pinPrompt.close();
+            return;
+        }
         if (menu != null && menu.back()) return;
         if (move != null && book.parent() < 0) {
             Toast.makeText(activity, R.string.book_folder_top, Toast.LENGTH_LONG).show();
@@ -134,13 +141,23 @@ final class NotebookView {
         if (book.back(planner.folderIndex())) show();
         else {
             released = true;
+            viewport.close();
+            visit.close();
             removeFloatingMenu();
             page.setBackground(originalBackground);
             actions.closeNotebook();
         }
     }
 
+    private NotebookViewport.Place place(boolean moving) {
+        return new NotebookViewport.Place(book.parent(), book.searchResultFolder(), book.submittedQuery(), moving);
+    }
+
     void show() {
+        planner.retainNotebookFolder(book.parent(), visit);
+        NotebookViewport.Place place = place(move != null);
+        int returnY = viewport.enter(place, scroll.getScrollY());
+        long presentation = viewport.presentation();
         removeFloatingMenu();
         page.removeAllViews();
         LinearLayout bar = new LinearLayout(activity);
@@ -182,6 +199,7 @@ final class NotebookView {
             Runnable submit = () -> {
                 if (!book.results() || !activeControl(field)) return;
                 book.submit(field.getText().toString());
+                viewport.submitted(place(false));
                 scroll.scrollTo(0, 0);
                 refresh();
             };
@@ -201,7 +219,8 @@ final class NotebookView {
                 show();
             });
             int parent = book.parent();
-            if (parent != Notebook.ROOT && parent != Notebook.DIARY) {
+            if (parent != Notebook.ROOT && parent != Notebook.DIARY
+                    && planner.canOpenNotebookFolder(parent, null)) {
                 button(tools, activity.getString(R.string.book_folder_new), () -> dialogs.name(parent, null));
             }
             button(tools, activity.getString(R.string.book_paper), stationery::open);
@@ -211,6 +230,30 @@ final class NotebookView {
         scroll.scrollTo(0, 0);
         if (move != null) moveBar(move, book.parent());
         refresh();
+        restoreViewport(place, presentation, returnY);
+    }
+
+    private void restoreViewport(NotebookViewport.Place expected, long presentation, int offset) {
+        if (offset == 0) return;
+        scroll.post(() -> {
+            if (ownsPage() && viewport.current(presentation)
+                    && expected.equals(place(move != null))) scroll.scrollTo(0, offset);
+        });
+    }
+
+    private void openEditor(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+        NotebookViewport.Place at = place(false);
+        int offset = scroll.getScrollY();
+        long presentation = viewport.presentation();
+        boolean protectedEditor = item != null ? !planner.noteChallenge(item, null).required.isEmpty()
+                : folder != null && !planner.canOpenNotebookFolder(folder.id, null);
+        actions.edit(kind, item, folder, protectedEditor ? visit : null, () -> {
+            planner.retainNotebookFolder(book.parent(), visit);
+            if (!ownsPage() || move != null || !viewport.current(presentation)
+                    || !at.equals(place(false))) return;
+            refresh();
+            restoreViewport(at, presentation, offset);
+        });
     }
 
     // Capture the operation, destination and bar together. Back can revisit the
@@ -242,6 +285,14 @@ final class NotebookView {
     /** Only replace results on a journal event. Never reset the search field or an editor. */
     void refresh() {
         if (released) return;
+        FolderIndex current = planner.folderIndex();
+        if (book.parent() > 0 && current.contains(book.parent())
+                && !planner.canOpenNotebookFolder(book.parent(), visit)) {
+            do { book.back(current); }
+            while (book.parent() > 0 && !planner.canOpenNotebookFolder(book.parent(), visit));
+            show();
+            return;
+        }
         NotebookPaper.paint(settings, page);
         boolean loaded = false;
         try {
@@ -281,8 +332,8 @@ final class NotebookView {
             return;
         }
         int count = 0;
-        for (FolderIndex.Folder folder : planner.folders(book.parent(), book.query())) {
-            if (move != null && (!move.opened.current(folder)
+        for (FolderIndex.Folder folder : planner.folders(book.parent(), book.query(), visit)) {
+            if (move != null && (!move.opened.current(folder) || !planner.canOpenNotebookFolder(folder.id, null)
                     || (move.folder != null && folder.id == move.folder.id))) continue;
             folderRow(folder);
             count++;
@@ -291,7 +342,7 @@ final class NotebookView {
             if (count == 0) list.empty(Kind.EMPTY, R.string.book_empty);
             return;
         }
-        List<Notebook.Entry> entries = planner.notebook(book.parent(), book.query());
+        List<Notebook.Entry> entries = planner.notebook(book.parent(), book.query(), visit);
         if (entries.isEmpty() && count == 0) {
             if (book.results()) list.empty(Kind.MISS, R.string.book_no_results);
             else list.empty(Kind.EMPTY, R.string.book_empty);
@@ -300,20 +351,64 @@ final class NotebookView {
         for (Notebook.Entry entry : entries) {
             Reminder item = entry.item;
             String updated = entry.updated > 0 ? date.format(new Date(entry.updated)) : "";
-            View row = list.add(Kind.FILE, item.text, updated);
-            bind(row, () -> actions.edit(item.kind, item, null),
+            // A typed record's list title can still be the first line or checklist task.
+            String label = entry.locked ? activity.getString(R.string.book_locked) : item.text;
+            View row = list.add(Kind.FILE, label, entry.locked ? "" : updated);
+            bind(row, () -> access(row, item, null, () -> openEditor(item.kind, item, null)),
                     () -> dialogs.fileOptions(item, entry.typed, () -> current(row),
-                            () -> startMove(null, item)));
+                            () -> startMove(null, item), () -> changeLock(row, item, null),
+                            entry.locked, planner.canOpenNotebookFolder(book.parent(), null)));
         }
     }
 
     private void folderRow(FolderIndex.Folder folder) {
-        View row = list.add(Kind.FOLDER, folder.title, count(folder.id));
-        bind(row, () -> {
+        boolean locked = planner.noteFolderLocked(folder);
+        View row = list.add(Kind.FOLDER, folder.title, locked ? activity.getString(R.string.book_locked) : count(folder.id));
+        bind(row, () -> access(row, null, folder, () -> {
             if (move != null && !move.opened.current(folder)) throw new Planner.StaleEdit();
             book.open(folder);
             show();
-        }, () -> dialogs.options(folder, () -> current(row), () -> startMove(folder, null)));
+        }), () -> dialogs.options(folder, () -> current(row), () -> startMove(folder, null),
+                () -> changeLock(row, null, folder), locked, planner.canOpenNotebookFolder(book.parent(), null)));
+    }
+
+    private void access(View row, Reminder item, FolderIndex.Folder folder, Runnable accepted) {
+        Planner.NoteChallenge request = planner.noteChallenge(item, folder);
+        if (visit.admits(request.required)) {
+            accepted.run();
+            return;
+        }
+        prompt(row, request, false, ignored -> {
+            planner.admitNotebook(request, visit);
+            accepted.run();
+        });
+    }
+
+    private void changeLock(View row, Reminder item, FolderIndex.Folder folder) {
+        Planner.NoteChallenge request = planner.noteChallenge(item, folder);
+        if (request.locked) {
+            prompt(row, request, false, ignored -> planner.unprotectNotebook(request));
+        } else if (planner.hasNotebookPin()) {
+            planner.protectNotebook(request, visit, null);
+        } else {
+            prompt(row, request, true, setup -> planner.protectNotebook(request, visit, setup));
+        }
+    }
+
+    private void prompt(View row, Planner.NoteChallenge request, boolean setup,
+            java.util.function.Consumer<char[]> accepted) {
+        if (!current(row) || pinPrompt != null) return;
+        pinPrompt = new NotebookPinDialog(activity, setup, () -> current(row), pin -> planner.verifyNotebookPin(request, pin),
+                pin -> actions.guard(() -> {
+                    if (current(row)) accepted.accept(pin);
+                }), () -> pinPrompt = null);
+    }
+
+    void pauseProtection() {
+        if (pinPrompt != null) pinPrompt.close();
+        actions.retireProtected(visit);
+        visit.reset();
+        if (book.parent() > 0 && !planner.canOpenNotebookFolder(book.parent(), null)) rows.removeAllViews();
     }
 
     private String count(int id) {
@@ -434,6 +529,6 @@ final class NotebookView {
             }
             folder = current.get(parent);
         }
-        actions.edit(kind, null, folder);
+        openEditor(kind, null, folder);
     }
 }

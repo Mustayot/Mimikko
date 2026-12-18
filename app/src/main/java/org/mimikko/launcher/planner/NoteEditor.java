@@ -38,15 +38,18 @@ final class NoteEditor {
     private final List<Button> sizes = new ArrayList<>();
     private NoteDocument saved;
     private final FolderIndex.Folder folder;
+    private final NotebookLockIndex.Visit visit;
     private Reminder item;
     private enum Panel { NONE, COLORS, SIZES }
 
-    NoteEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder) {
+    NoteEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder,
+            NotebookLockIndex.Visit visit) {
         this.folder = folder;
+        this.visit = visit;
         this.activity = activity;
         this.planner = planner;
         this.item = item;
-        saved = item == null ? NoteDocument.plain("") : planner.readNote(item);
+        saved = item == null ? NoteDocument.plain("") : planner.readNote(item, visit);
         field = new NoteField(activity, saved);
         View layout = LayoutInflater.from(activity).inflate(R.layout.note_editor_layout, null);
         ScrollView scroll = layout.findViewById(R.id.note_document_scroll);
@@ -194,7 +197,8 @@ final class NoteEditor {
                 field.setError(activity.getString(R.string.note_empty));
                 return false;
             }
-            item = planner.saveNote(item, draft, folder);
+            item = visit == null ? planner.saveNote(item, draft, folder)
+                    : planner.saveNote(item, draft, folder, visit);
             saved = draft;
             return true;
         } catch (Planner.StaleEdit stale) {

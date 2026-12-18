@@ -136,3 +136,13 @@ no installed or paired official 2.7.6 observation is claimed. Device
 retest: from Home and Planner open a long memo, scroll to its end, select
 a word and change color/size. Type, reopen the chooser, and verify the
 existing save and cold reopen of the formatted memo.
+
+## Returning from a folder or editor
+
+[provisional] The Notebook keeps an in-memory position for each of its active
+list, search, nested search-result and move surfaces. Back from a nested folder
+restores its parent's position. Saving or exiting a memo/checklist returns to
+the same still-owned surface without reissuing the search or switching folders.
+The previous window and callbacks cannot restore onto a newer visit. A fresh
+Notebook mount starts without old positions or search text. Exact scroll offsets
+and keyboard focus in the official 2.7.6 app are not yet paired or measured.

@@ -142,6 +142,7 @@ public final class PlannerActivity extends Activity {
         if (alarmScreen != null) alarmScreen.pause();
         if (rosterView != null) rosterView.suspendRows();
         actions.save();
+        if (notebook != null) notebook.pauseProtection();
         super.onPause();
     }
 
@@ -175,6 +176,7 @@ public final class PlannerActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (notesBackup != null) {
+            notesBackup.close();
             finish();
             return;
         }

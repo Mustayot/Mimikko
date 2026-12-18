@@ -57,6 +57,10 @@ Values and labels can wrap independently; a read-only value has no active
 navigation marker. No portrait substitute or donor artwork is introduced;
 the platform Back icon and local colors are intentional approximations.
 M123/M126, stored data, role eligibility and actions are unchanged.
+Focused host checks compare the XML to the original toolbar, panel and
+row hierarchy and exercise separated values, a visible read-only value,
+fixed-toolbar exit, old-parent callbacks, and return from the same Settings
+child. Existing reminder section and category order checks also pass.
 Installed measurement, large text, RTL, and paired 2.7.6 are **NOT_RUN**.
 
 ## My assistant entry

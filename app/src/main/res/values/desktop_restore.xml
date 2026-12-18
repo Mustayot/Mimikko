@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="snapshot_restore_title">Restore backup</string>
+    <string name="snapshot_restore_loading">Reading backup…</string>
+    <string name="snapshot_restore_unreadable">Could not read this backup. No changes were made.</string>
+    <string name="snapshot_restore_source">Backup: %1$s</string>
+    <string name="snapshot_restore_document">Selected document</string>
+    <string name="snapshot_restore_date">Modified: %1$s</string>
+    <string name="snapshot_restore_scope">Choose what to restore</string>
+    <string name="snapshot_restore_review">Review changes</string>
+    <string name="snapshot_restore_back">Back to choices</string>
+    <string name="snapshot_restore_checking">Checking what can be restored…</string>
+    <string name="snapshot_restore_writing">Restoring the confirmed sections…</string>
+    <string name="snapshot_restore_complete">Backup restored</string>
+    <string name="snapshot_restore_again">The selected sections could not be restored. Review the current layout and try again.</string>
+</resources>

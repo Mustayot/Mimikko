@@ -1,0 +1,119 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.widget.Button;
+import android.widget.CheckBox;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+public final class DesktopRestorePanelProbe {
+    private static int checks;
+
+    private static void require(boolean value, String message) {
+        checks++;
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static Button button(DesktopRestorePanel panel, int label) {
+        for (Object view : panel.content.children) {
+            if (view instanceof Button && ((Button) view).text.equals(String.valueOf(label))) {
+                return (Button) view;
+            }
+        }
+        return null;
+    }
+
+    private static void click(DesktopRestorePanel panel, int label) {
+        Button button = button(panel, label);
+        require(button != null, "missing action " + label);
+        button.click();
+    }
+
+    public static void main(String[] args) throws Exception {
+        List<DesktopRestoreSession.Plan> reviews = new ArrayList<>();
+        List<DesktopRestoreSession.Plan> applies = new ArrayList<>();
+        int[] exits = {0};
+        Activity activity = new Activity();
+        DesktopRestorePanel panel = new DesktopRestorePanel(activity, "Valid.mmd", 1_234L,
+                reviews::add, applies::add, () -> exits[0]++);
+        require(panel.state.step() == DesktopRestoreSession.Step.LOADING
+                && button(panel, R.string.snapshot_device_restore) == null,
+                "unread bytes offered restore");
+        DesktopSnapshot source = new DesktopSnapshot(DesktopSnapshot.WARM, true);
+        DesktopSnapshot.Spot pin = new DesktopSnapshot.Spot("synthetic/.Local", 0, 0, 0);
+        source.add(pin);
+        require(panel.state.loaded(source), "validated source could not be installed");
+        panel.render();
+        require(!button(panel, R.string.snapshot_notes).enabled
+                && !button(panel, R.string.snapshot_wallpaper).enabled,
+                "unsupported categories were selectable");
+        click(panel, R.string.snapshot_home);
+        click(panel, R.string.snapshot_settings);
+        require(!button(panel, R.string.snapshot_restore_review).enabled && panel.state.selected() == 0,
+                "empty category set offered review");
+        click(panel, R.string.snapshot_home);
+        Button retiredReview = button(panel, R.string.snapshot_restore_review);
+        retiredReview.click();
+        require(reviews.size() == 1 && applies.isEmpty(), "review was not a read-only distinct step");
+        DesktopRestoreSession.Plan home = reviews.get(0);
+        panel.back();
+        require(panel.state.step() == DesktopRestoreSession.Step.OPTIONS
+                && ((CheckBox) button(panel, R.string.snapshot_home)).checked,
+                "Back did not retain confirmed choices");
+        retiredReview.forceListener();
+        require(reviews.size() == 1, "stale button changed the current plan");
+        click(panel, R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan missing = reviews.get(1);
+        require(!panel.state.reviewed(home, new DesktopStore.Preview(Collections.singletonList(pin.fingerprint))),
+                "old preview reentered a newer scan");
+        require(panel.state.reviewed(missing, new DesktopStore.Preview(Collections.emptyList())),
+                "valid no-match preview lost");
+        panel.render();
+        require(button(panel, R.string.snapshot_device_restore) == null
+                && missing.sections() == 0 && !missing.needsWidgets(),
+                "unmatched Home or widget hint authorized restore");
+        click(panel, R.string.snapshot_restore_back);
+        click(panel, R.string.snapshot_settings);
+        click(panel, R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan mixed = reviews.get(2);
+        require(panel.state.reviewed(mixed, new DesktopStore.Preview(Collections.emptyList()))
+                && mixed.sections() == DesktopSnapshot.SETTINGS && !mixed.needsWidgets(),
+                "unmatched placement affected available settings or reported fake widget transfer");
+        panel.render();
+        Button apply = button(panel, R.string.snapshot_device_restore);
+        apply.click();
+        panel.back();
+        apply.forceListener();
+        require(applies.equals(Collections.singletonList(mixed)) && exits[0] == 0
+                && panel.state.step() == DesktopRestoreSession.Step.APPLYING,
+                "accepted write was duplicated or abandoned");
+        require(!panel.state.applied(home, true) && panel.state.applied(mixed, false)
+                && panel.state.retry(), "stale callback or failed transaction produced success");
+        panel.render();
+        click(panel, R.string.snapshot_restore_review);
+        DesktopRestoreSession.Plan fresh = reviews.get(3);
+        require(panel.state.reviewed(fresh, new DesktopStore.Preview(Collections.singletonList(pin.fingerprint))),
+                "failed restore did not permit fresh preview");
+        panel.render();
+        click(panel, R.string.snapshot_device_restore);
+        require(panel.state.applied(fresh, true) && !panel.state.applied(fresh, true),
+                "success did not require one matching apply receipt");
+        panel.render();
+        require(fresh.needsWidgets() && button(panel, R.string.snapshot_device_restore) == null,
+                "completion exposed an extra apply or lost genuine Home hint");
+        click(panel, android.R.string.ok);
+        require(exits[0] == 1 && applies.equals(Arrays.asList(mixed, fresh)),
+                "Done should return once without another restore");
+
+        DesktopRestorePanel invalid = new DesktopRestorePanel(activity, null, null,
+                reviews::add, applies::add, () -> exits[0]++);
+        require(invalid.state.unreadable() && !invalid.state.loaded(source), "malformed file did not stay rejected");
+        invalid.render();
+        require(button(invalid, R.string.snapshot_restore_review) == null, "invalid input got a Review action");
+        click(invalid, android.R.string.ok);
+        require(exits[0] == 2, "malformed route did not return");
+        System.out.println("M160 restore panel: " + checks + " state, retained-choice and callback checks passed");
+    }
+}

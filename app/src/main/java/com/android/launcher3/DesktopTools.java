@@ -15,7 +15,6 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -54,12 +53,17 @@ public final class DesktopTools extends Activity {
     private static final String PICKER = "snapshot.request";
     private int pending;
     private final IconPackSettings iconPacks = new IconPackSettings(this);
-    private static final int[] LABELS = {R.string.style_classic, R.string.style_dock,
+    static final int[] SNAPSHOT_SETTING_LABELS = {R.string.style_classic, R.string.style_dock,
             R.string.menu_reverse, R.string.style_fast, R.string.style_first,
             R.string.style_hide, R.string.style_warm, R.string.style_float};
 
     private LinearLayout body;
     private BackupShelfView backupShelf;
+    private LinearLayout backupList;
+    private DesktopRestorePanel restorePanel;
+    private ScrollView settingsScroll;
+    private int backupScroll;
+    private boolean foreground;
     private SettingsThemeSurface themeSurface;
     private DefaultHomeNotice homeNotice;
     private HomeTintSettings tintPanel;
@@ -112,11 +116,12 @@ public final class DesktopTools extends Activity {
             back.setImageResource(R.drawable.launcher_settings_up);
         }
         back.setOnClickListener(view -> {
-            if (themePanel != null) onBackPressed();
+            if (themePanel != null || restorePanel != null) onBackPressed();
             else finish();
         });
         body = findViewById(R.id.launcher_settings_content);
-        themeSurface = new SettingsThemeSurface(this, findViewById(R.id.launcher_settings_scroll_area),
+        settingsScroll = findViewById(R.id.launcher_settings_scroll_area);
+        themeSurface = new SettingsThemeSurface(this, settingsScroll,
                 (View) findViewById(R.id.launcher_settings_heading).getParent());
         render();
         if (saved != null && getIntent().getBooleanExtra(LOCAL_TOOLS, false)) {
@@ -126,6 +131,7 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onDestroy() {
+        retireRestore(); // An accepted model transaction may finish, but never updates this view.
         if (tintPanel != null) tintPanel.close();
         if (themePanel != null) themePanel.close();
         if (themeSurface != null) themeSurface.invalidate();
@@ -138,7 +144,7 @@ public final class DesktopTools extends Activity {
         super.onStart();
         if (getIntent().getBooleanExtra(QUICK_MENU, false) && body != null) bindQuickMenu();
         if (newBackup != null) newBackup.start();
-        if (backupShelf != null) backupShelf.refresh();
+        if (backupShelf != null && restorePanel == null) backupShelf.refresh();
     }
 
     @Override protected void onStop() {
@@ -168,19 +174,25 @@ public final class DesktopTools extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (restorePanel != null) {
+            restorePanel.back();
+            return;
+        }
         if (themePanel != null && themePanel.back()) return;
         if (newBackup == null || !newBackup.busy()) super.onBackPressed();
     }
 
     @Override protected void onResume() {
         super.onResume();
-        if (backupShelf != null) backupShelf.resume();
+        foreground = true;
+        if (backupShelf != null && restorePanel == null) backupShelf.resume();
         if (themeSurface != null) themeSurface.refresh();
         if (homeNotice != null) homeNotice.refresh();
         if (tintPanel != null) tintPanel.resume();
     }
 
     @Override protected void onPause() {
+        foreground = false;
         if (themeSurface != null) themeSurface.invalidate();
         if (backupShelf != null) backupShelf.pause();
         if (desktopSizing != null) desktopSizing.saveChanges();
@@ -275,11 +287,14 @@ public final class DesktopTools extends Activity {
 
         if (snapshotPanel) {
             applyBackground();
-            button(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
-            button(R.string.desktop_load, () -> pickLocalDocument(LOAD));
-            button(R.string.notes_backup_title, () -> PlannerActivity.openNotesBackup(this));
-            backupShelf = new BackupShelfView(this, body, this::openDeviceBackup);
-            button(android.R.string.cancel, this::finish);
+            backupList = new LinearLayout(this);
+            backupList.setOrientation(LinearLayout.VERTICAL);
+            body.addView(backupList);
+            backupButton(R.string.desktop_save, () -> openPanel(NEW_BACKUP));
+            backupButton(R.string.desktop_load, () -> pickLocalDocument(LOAD));
+            backupButton(R.string.notes_backup_title, () -> PlannerActivity.openNotesBackup(this));
+            backupShelf = new BackupShelfView(this, backupList, this::openDeviceBackup);
+            backupButton(android.R.string.cancel, this::finish);
             return;
         }
 
@@ -419,19 +434,21 @@ public final class DesktopTools extends Activity {
         if (!launchSystem(intent)) message(R.string.tool_unavailable);
     }
 
-    private void button(int title, Runnable action) {
+    private void backupButton(int title, Runnable action) {
         Button view = new Button(this);
         view.setText(title);
-        view.setOnClickListener(v -> { if (!working && pending == 0) action.run(); });
-        body.addView(view);
+        view.setOnClickListener(v -> {
+            if (foreground && restorePanel == null && !working && pending == 0) action.run();
+        });
+        backupList.addView(view);
     }
 
     private void settings() {
         int flags = DesktopStore.flags(this);
-        boolean[] choice = new boolean[LABELS.length];
-        String[] labels = new String[LABELS.length];
+        boolean[] choice = new boolean[SNAPSHOT_SETTING_LABELS.length];
+        String[] labels = new String[SNAPSHOT_SETTING_LABELS.length];
         for (int i = 0; i < choice.length; i++) {
-            labels[i] = getString(LABELS[i]);
+            labels[i] = getString(SNAPSHOT_SETTING_LABELS[i]);
             choice[i] = (flags & (1 << i)) != 0;
         }
         new AlertDialog.Builder(this).setTitle(R.string.style_title)
@@ -446,7 +463,7 @@ public final class DesktopTools extends Activity {
                         message(R.string.tool_failed);
                         return;
                     }
-                    reload(false);
+                    reloadSettings();
                 }).show();
     }
 
@@ -458,47 +475,6 @@ public final class DesktopTools extends Activity {
             if (draft != null) state.putBundle(PROFILE_DRAFT, draft);
         }
         super.onSaveInstanceState(state);
-    }
-
-    private void choose(DesktopSnapshot source) {
-        working = false;
-        if (isFinishing() || isDestroyed()) return;
-        LinearLayout choices = new LinearLayout(this);
-        choices.setOrientation(LinearLayout.VERTICAL);
-        CheckBox home = category(choices, R.string.snapshot_home, source.includes(HOME));
-        CheckBox settings = category(choices, R.string.snapshot_settings, source.includes(SETTINGS));
-        category(choices, R.string.snapshot_wallpaper, false);
-        category(choices, R.string.snapshot_notes, false);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(choices);
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(R.string.desktop_load)
-                .setMessage(R.string.snapshot_choose)
-                .setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, which) -> {
-                    if (isFinishing() || isDestroyed() || working || pending != 0) return;
-                    int sections = (home.isChecked() ? HOME : 0) | (settings.isChecked() ? SETTINGS : 0);
-                    if (sections == 0) return;
-                    working = true;
-                    model(() -> {
-                        DesktopSnapshot desired = source.select(sections);
-                        DesktopStore.Preview prior = new DesktopStore(this).scan(sections);
-                        runOnUiThread(() -> preview(desired, prior));
-                    });
-                }).show();
-        Button next = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-        home.setOnCheckedChangeListener((button, checked) -> next.setEnabled(checked || settings.isChecked()));
-        settings.setOnCheckedChangeListener((button, checked) -> next.setEnabled(checked || home.isChecked()));
-    }
-
-    private CheckBox category(LinearLayout parent, int label, boolean available) {
-        CheckBox option = new CheckBox(this);
-        option.setText(label);
-        option.setEnabled(available);
-        option.setChecked(available);
-        parent.addView(option);
-        return option;
     }
 
     private void pickLocalDocument(int request) {
@@ -535,20 +511,113 @@ public final class DesktopTools extends Activity {
             if (dockChooser != null) readDockIcons(uri);
             return;
         }
-        inspectBackup(() -> read(uri));
+        inspectBackup(null, null, read -> read.document(getContentResolver(), uri));
     }
 
-    private void openDeviceBackup(String title) {
-        if (working || pending != 0 || isFinishing() || isDestroyed()) return;
-        inspectBackup(() -> new LocalBackupShelf(getFilesDir()).read(title));
+    private void openDeviceBackup(LocalBackupShelf.Entry entry) {
+        inspectBackup(entry.name, entry.modifiedMillis(),
+                read -> new LocalBackupShelf(getFilesDir()).read(entry, read::snapshot));
     }
 
-    private void inspectBackup(LocalBackupRequest.Stream<DesktopSnapshot> source) {
-        working = true;
-        io(() -> {
-            DesktopSnapshot desired = source.open();
-            runOnUiThread(() -> choose(desired));
+    private void inspectBackup(String name, Long modifiedMillis,
+            DesktopRestoreRead.Source source) {
+        if (backupList == null || restorePanel != null || working || pending != 0
+                || isFinishing() || isDestroyed()) return;
+        backupScroll = settingsScroll.getScrollY();
+        backupShelf.pause();
+        backupList.setVisibility(View.GONE);
+        DesktopRestorePanel panel = new DesktopRestorePanel(this, name, modifiedMillis,
+                this::reviewRestore, this::applyRestore, this::leaveRestore);
+        restorePanel = panel;
+        body.addView(panel.content);
+        restoreHeading(R.string.snapshot_restore_title);
+        settingsScroll.post(() -> {
+            if (ownsRestore(panel)) settingsScroll.scrollTo(0, 0);
         });
+        ForkJoinPool.commonPool().execute(() -> {
+            DesktopSnapshot checked;
+            try {
+                checked = panel.read.load(source);
+            } catch (IOException | RuntimeException unavailable) {
+                checked = null;
+            }
+            DesktopSnapshot result = checked;
+            runOnUiThread(() -> {
+                if (!ownsRestore(panel) || panel.read.isCancelled()) return;
+                boolean changed = result == null ? panel.state.unreadable() : panel.state.loaded(result);
+                if (changed) panel.render();
+            });
+        });
+    }
+
+    private void reviewRestore(DesktopRestoreSession.Plan plan) {
+        DesktopRestorePanel panel = restorePanel;
+        if (!ownsRestore(panel)) return;
+        new Handler(LauncherModel.getWorkerLooper()).post(() -> {
+            DesktopStore.Preview preview;
+            try {
+                preview = new DesktopStore(this).scan(plan.desired.sections);
+            } catch (IOException | RuntimeException unavailable) {
+                preview = null;
+            }
+            DesktopStore.Preview result = preview;
+            runOnUiThread(() -> {
+                if (!ownsRestore(panel)) return;
+                boolean changed = result == null ? panel.state.checkFailed(plan)
+                        : panel.state.reviewed(plan, result);
+                if (changed) panel.render();
+            });
+        });
+    }
+
+    private void applyRestore(DesktopRestoreSession.Plan plan) {
+        DesktopRestorePanel panel = restorePanel;
+        if (!ownsRestore(panel)) return;
+        new Handler(LauncherModel.getWorkerLooper()).post(() -> {
+            boolean applied;
+            try {
+                new DesktopStore(this).apply(plan.desired, plan.prior());
+                applied = true;
+            } catch (IOException | RuntimeException unavailable) {
+                applied = false;
+            }
+            boolean result = applied;
+            runOnUiThread(() -> {
+                if (result) LauncherAppState.getInstance(this).getModel().forceReload();
+                if (!ownsRestore(panel) || !panel.state.applied(plan, result)) return;
+                if (result) applyBackground();
+                panel.render();
+            });
+        });
+    }
+
+    private boolean ownsRestore(DesktopRestorePanel panel) {
+        return panel != null && restorePanel == panel && !isFinishing() && !isDestroyed();
+    }
+
+    private void retireRestore() {
+        DesktopRestorePanel panel = restorePanel;
+        restorePanel = null;
+        if (panel != null) panel.read.cancel();
+    }
+
+    private void leaveRestore() {
+        DesktopRestorePanel panel = restorePanel;
+        if (!ownsRestore(panel)) return;
+        retireRestore();
+        body.removeView(panel.content);
+        backupList.setVisibility(View.VISIBLE);
+        restoreHeading(R.string.launcher_settings_backups);
+        if (foreground) backupShelf.resume();
+        int oldScroll = backupScroll;
+        settingsScroll.post(() -> {
+            if (restorePanel == null && !isFinishing() && !isDestroyed()) settingsScroll.scrollTo(0, oldScroll);
+        });
+    }
+
+    private void restoreHeading(int resource) {
+        TextView heading = findViewById(R.id.launcher_settings_heading);
+        heading.setText(resource);
     }
 
     private void readDockIcons(Uri uri) {
@@ -569,13 +638,6 @@ public final class DesktopTools extends Activity {
         });
     }
 
-    private DesktopSnapshot read(Uri uri) throws IOException {
-        try (InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IOException();
-            return DesktopSnapshot.read(input);
-        }
-    }
-
     static boolean external(Uri uri) {
         return uri != null && "content".equals(uri.getScheme()) && uri.getAuthority() != null
                 && !uri.getAuthority().contains("@") && !LauncherProvider.AUTHORITY.equals(uri.getAuthority())
@@ -583,10 +645,6 @@ public final class DesktopTools extends Activity {
     }
 
     private interface Task { void run() throws Exception; }
-
-    private void model(Task task) {
-        new Handler(LauncherModel.getWorkerLooper()).post(() -> attempt(task));
-    }
 
     private void io(Task task) {
         ForkJoinPool.commonPool().execute(() -> attempt(task));
@@ -600,49 +658,11 @@ public final class DesktopTools extends Activity {
         }
     }
 
-    private void preview(DesktopSnapshot desired, DesktopStore.Preview prior) {
-        working = false;
-        if (isFinishing() || isDestroyed()) return;
-        int sections = desired.restorableSections(prior.matches.keySet());
-        StringBuilder details = new StringBuilder();
-        if (sections != 0) details.append(getString(R.string.snapshot_confirm));
-        if (desired.includes(HOME)) {
-            if (sections != 0) details.append("\n\n");
-            details.append((sections & HOME) == 0 ? getString(R.string.snapshot_nomatch)
-                    : getString(R.string.desktop_preview, prior.count(desired), desired.spots.size()));
-            if (desired.needsWidgets) details.append("\n").append(getString(R.string.widget_rebind));
-        }
-        if (sections == 0) {
-            new AlertDialog.Builder(this).setTitle(R.string.desktop_load).setMessage(details)
-                    .setPositiveButton(android.R.string.ok, null).show();
-            return;
-        }
-        if (desired.includes(SETTINGS)) {
-            details.append("\n\n").append(getString(R.string.snapshot_replace));
-            for (int i = 0; i < LABELS.length; i++) {
-                details.append((desired.flags & (1 << i)) == 0 ? "\n○ " : "\n● ").append(getString(LABELS[i]));
-            }
-        }
-        new AlertDialog.Builder(this).setTitle(R.string.desktop_load).setMessage(details)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (d, which) -> {
-                    if (isFinishing() || isDestroyed() || working || pending != 0) return;
-                    working = true;
-                    model(() -> {
-                        new DesktopStore(this).apply(desired, prior);
-                        runOnUiThread(() -> reload(desired.needsWidgets));
-                    });
-                }).show();
-    }
-
-    private void reload(boolean widgets) {
+    private void reloadSettings() {
         LauncherAppState.getInstance(this).getModel().forceReload();
         if (isFinishing() || isDestroyed()) return;
-        // Restore changes Home/settings, not the saved backup records. Keep the mounted
-        // list and its scroll state in this Activity; its normal onStart refresh remains.
-        if (backupShelf == null) render();
-        else applyBackground();
-        message(widgets ? R.string.widget_rebind : R.string.tool_saved);
+        render();
+        message(R.string.tool_saved);
     }
 
     private void message(int text) {

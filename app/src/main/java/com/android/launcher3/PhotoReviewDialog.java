@@ -44,7 +44,7 @@ final class PhotoReviewDialog {
     private PhotoReviewLoad loading;
     private Bitmap candidate;
     private int position, generation;
-    private boolean closed;
+    private boolean closed, accepted;
 
     PhotoReviewDialog(Activity owner, List<Uri> sources,
             BiConsumer<Uri, Bitmap> use, Consumer<PhotoReviewDialog> dismissed) {
@@ -121,7 +121,7 @@ final class PhotoReviewDialog {
         task = new FutureTask<>(() -> {
             Bitmap result;
             try {
-                result = load.read(owner.getContentResolver(), source);
+                result = PhotoAlbumInfo.granted(owner, source) ? load.read(owner.getContentResolver(), source) : null;
             } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
                 result = null;
             }
@@ -140,17 +140,22 @@ final class PhotoReviewDialog {
         if (!owns() || token != generation) return;
         task = null;
         loading = null;
-        candidate = image;
-        preview.display(image);
-        status.setText(owner.getString(image == null ? R.string.photo_review_unavailable
+        candidate = PhotoAlbumInfo.granted(owner, sources.get(position)) ? image : null;
+        preview.display(candidate);
+        status.setText(owner.getString(candidate == null ? R.string.photo_review_unavailable
                 : R.string.photo_review_position, position + 1, sources.size()));
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(image != null);
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(candidate != null);
     }
 
     private void confirm() {
         if (!owns() || candidate == null) return;
         Bitmap image = candidate;
         Uri source = sources.get(position);
+        if (!PhotoAlbumInfo.granted(owner, source)) {
+            load();
+            return;
+        }
+        accepted = true;
         close();
         use.accept(source, image);
     }
@@ -163,6 +168,8 @@ final class PhotoReviewDialog {
         task = null;
         loading = null;
     }
+
+    boolean accepted() { return accepted; }
 
     void close() {
         if (closed) return;

@@ -70,6 +70,11 @@ final class PhotoReviewProbe {
     }
 
     private static void start(PhotoActivity editor) {
+        PhotoAlbumDialog existing = album(editor);
+        if (existing != null) {
+            require(existing.visible, "attempted to restart picker with a live preview");
+            existing.close(); // explicit Back from the album to choose another source set
+        }
         button(editor.content, R.string.photo_file).tap();
         require(Intent.ACTION_OPEN_DOCUMENT.equals(editor.sent.action), "document route lost");
         require(Boolean.TRUE.equals(editor.sent.extras.get(Intent.EXTRA_LOCAL_ONLY))
@@ -78,14 +83,29 @@ final class PhotoReviewProbe {
         require("image/*".equals(editor.sent.type), "non-image request");
     }
 
-    private static AlertDialog select(PhotoActivity editor, Intent sources) {
-        start(editor);
-        editor.onActivityResult(editor.request, Activity.RESULT_OK, sources);
+    private static PhotoAlbumDialog album(PhotoActivity editor) {
+        try {
+            return (PhotoAlbumDialog) field(editor, "pickerAlbum");
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static AlertDialog completeAlbum(PhotoActivity editor) {
+        PhotoAlbumDialog expected = album(editor);
+        require(expected != null && expected.visible, "in-app album missing");
+        expected.finish();
         AlertDialog dialog = AlertDialog.latest;
         require(dialog != null && dialog.isShowing(), "review missing");
         require((dialog.window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
                 "review window was not secured");
         return dialog;
+    }
+
+    private static AlertDialog select(PhotoActivity editor, Intent sources) {
+        start(editor);
+        editor.onActivityResult(editor.request, Activity.RESULT_OK, sources);
+        return completeAlbum(editor);
     }
 
     private static void commitSingleAndEdit(PhotoActivity editor) throws Exception {
@@ -111,6 +131,8 @@ final class PhotoReviewProbe {
         require(editor.resolver.entered.await(5, TimeUnit.SECONDS), "provider not reached");
         require(!slow.positive.enabled, "pending page could be committed");
         slow.dismiss();
+        require(album(editor) != null && album(editor).returns == 1 && album(editor).visible,
+                "cancel preview did not return to the same album");
         require(editor.resolver.closedStream.await(5, TimeUnit.SECONDS),
                 "cancel did not close the real in-flight fixture stream");
         editor.drain();
@@ -241,7 +263,7 @@ final class PhotoReviewProbe {
         PhotoActivity restored = new PhotoActivity();
         restored.onCreate(state);
         restored.onActivityResult(source.request, Activity.RESULT_OK, many(A));
-        AlertDialog dialog = AlertDialog.latest;
+        AlertDialog dialog = completeAlbum(restored);
         require(dialog != previous, "in-flight system result was not handled after recreation");
         restored.drain();
         restored.onDestroy();
@@ -252,6 +274,25 @@ final class PhotoReviewProbe {
         PhotoActivity older = editor();
         require(button(older.content, R.string.photo_pick) == null, "legacy target used modern picker");
         start(older);
+    }
+
+    private static void revokedPreviewCannotCommit() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] before = snapshot(editor);
+        AlertDialog review = select(editor, many(B));
+        editor.drain();
+        require(review.positive.enabled, "fixture did not load authorized preview");
+        PhotoAlbumInfo.revoked = B;
+        try {
+            review.positive.tap();
+            editor.drain();
+            require(!review.positive.enabled && Arrays.equals(before, snapshot(editor)),
+                    "revoked preview committed already-decoded pixels");
+        } finally {
+            PhotoAlbumInfo.revoked = null;
+            review.dismiss();
+        }
     }
 
     private static void pendingCopyAndCamera() throws Exception {
@@ -324,6 +365,7 @@ final class PhotoReviewProbe {
         pageHandoff();
         gatesAndRecreate();
         pendingCopyAndCamera();
+        revokedPreviewCannotCommit();
         System.out.println(assertions + " photo review controls passed");
     }
 }

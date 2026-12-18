@@ -1,0 +1,108 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.view.View;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import static com.android.launcher3.WallpaperSlotStore.attempts;
+
+public final class WallpaperWeeklyHomeProbe {
+    private static void check(boolean expected, String message) {
+        if (!expected) throw new AssertionError(message);
+    }
+
+    private static void await(CountDownLatch event) throws InterruptedException {
+        check(event.await(3, TimeUnit.SECONDS), "Home work failed to reach expected phase");
+    }
+
+    private static WallpaperSlotStore.Attempt queued() throws InterruptedException {
+        WallpaperSlotStore.Attempt result = attempts.poll(3, TimeUnit.SECONDS);
+        check(result != null, "no eligible Home dispatch");
+        return result;
+    }
+
+    private static void noQueued(String message) throws InterruptedException {
+        check(attempts.poll(30, TimeUnit.MILLISECONDS) == null, message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Launcher home = new Launcher();
+        View frame = new View();
+        WallpaperWeeklyHome weekly = new WallpaperWeeklyHome(home);
+        weekly.mount(frame);
+        weekly.onActivityResumed(new Activity());
+        frame.focus(true);
+        noQueued("foreign Activity armed Home");
+
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt old = queued();
+        await(old.atEdge);
+        frame.focus(false);
+        frame.focus(true);
+        old.move.countDown();
+        await(old.returned);
+        check(!old.written, "a focus-restored window revived an old read");
+        WallpaperSlotStore.Attempt current = queued();
+        await(current.atEdge);
+        current.move.countDown();
+        await(current.returned);
+        check(current.written, "fresh focused Home did not submit");
+
+        frame.tree.draw.onPreDraw();
+        frame.tree.draw.onPreDraw();
+        noQueued("pre-draw queued a duplicate current visit");
+        frame.focus(false);
+        home.drawer = true;
+        frame.focus(true);
+        noQueued("drawer was treated as Home");
+        home.drawer = false;
+        frame.tree.draw.onPreDraw();
+        WallpaperSlotStore.Attempt closing = queued();
+        await(closing.atEdge);
+        // Native drawer/Overview/drag/lock entry retires the visit before the frame changes.
+        weekly.retire();
+        closing.move.countDown();
+        await(closing.returned);
+        check(!closing.written, "queued change escaped synchronous native transition revocation");
+
+        frame.tree.draw.onPreDraw();
+        WallpaperSlotStore.Attempt pausing = queued();
+        await(pausing.atEdge);
+        weekly.onActivityPaused(home);
+        pausing.move.countDown();
+        await(pausing.returned);
+        check(!pausing.written, "pause did not prevent an in-flight change");
+
+        home.app.lock.locked = true;
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt locked = queued();
+        await(locked.returned);
+        check(!locked.written, "device lock permitted a change");
+        weekly.onActivityPaused(home);
+
+        home.app.lock.locked = false;
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt locking = queued();
+        await(locking.atEdge);
+        home.app.lock.locked = true;
+        locking.move.countDown();
+        await(locking.returned);
+        check(!locking.written, "lock acquired after queuing went unchecked at the Android edge");
+        weekly.onActivityPaused(home);
+
+        home.app.lock.locked = false;
+        weekly.onActivityResumed(home);
+        WallpaperSlotStore.Attempt detaching = queued();
+        await(detaching.atEdge);
+        frame.detach();
+        detaching.move.countDown();
+        await(detaching.returned);
+        check(!detaching.written && frame.tree.draw == null && frame.tree.focus == null,
+                "detach leaked a stale owner");
+        weekly.onActivityDestroyed(home);
+        check(frame.attachment == null && home.app.registered == null, "destroy leaked listeners");
+        System.out.println("only live settled Home writes and all owners retired");
+        System.exit(0); // The production worker retains a short idle timeout.
+    }
+}

@@ -85,7 +85,11 @@ final class WallpaperSlotStoreProbe {
             if (++edge[0] == 4) throw new WallpaperSlotStore.Interrupted();
         }));
         try (java.util.stream.Stream<Path> paths = Files.list(root)) {
-            check(edge[0] == 4 && paths.count() == 3); // The existing record and two photos; no orphan.
+            // Keep the confirmed OS receipt, record, and exactly the two prior photos; no orphan.
+            java.util.Set<String> present = paths.map(path -> path.getFileName().toString())
+                    .collect(java.util.stream.Collectors.toSet());
+            check(edge[0] == 4 && present.equals(new java.util.HashSet<>(Arrays.asList(
+                    "slots", "accepted", reopened.get(weekly, 0) + ".jpg", reopened.get(cycle, 3) + ".jpg"))));
         }
         check(files.load().generation == cleared.generation
                 && Arrays.equals(files.preview(files.offer(cleared.generation, weekly, 0)), first));

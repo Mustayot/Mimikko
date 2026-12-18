@@ -423,6 +423,34 @@ geometry is shared at the skin level, which is exactly the pack layout
 `servant-pack.py skins`: 9 appearances, one `.moc` each, 16 colour directories, and the
 formula skin alone has 8 `[verified]`).
 
+#### M127 installed outfit selection
+
+**PROVISIONAL #11 / #33.** [AppearanceListActivity](../../reference/source/com/mimikko/servant/function/appearance/AppearanceListActivity.java)
+uses the [common list](../../archived/decoded/res/layout/hx.xml) with
+a three-column grid, 10dp spacing, Back, and explicit Save at the end of
+the [native toolbar](../../archived/decoded/res/layout/db.xml). The
+[original presenter](../../reference/source/com/mimikko/servant/function/appearance/b.java)
+changes the checked entry separately from applying it; Save with the original
+outfit finishes without applying a new choice.
+
+In the existing qualified local My Assistant → Outfit route, the fixed
+toolbar now holds Back and Save above the existing installed grid. A check
+is tentative. Back, parent dismissal and unchanged Save start no trial. A
+refused Save does not consume a still-visible draft. Accepted changed Save
+still hands only the exact source-ordered first color of the selected outfit
+to the existing Home owner and first-frame transaction; that transaction and
+its rollback are unchanged. Native toolbar sizing supports larger labels.
+No download/update control, substitute costume, asset acquisition or voice
+change is introduced.
+
+[Focused host controls](../../tests/ci/test_classic_outfit_chooser.py) exercise
+the source-derived resource hierarchy and exact chooser, draft and Home
+dialog methods against Android-signature peers. They cover qualified row
+selection, Back, unchanged Save, refused Save with a retained draft, stale
+display owner, current request and return focus. Installed rendering, input,
+TalkBack, actual first-frame behavior and official 2.7.6 comparison are
+**NOT_RUN** for this change.
+
 ### 3.7 Favour / energy state — where it lives, and where it does not
 
 | Field | Owner | Type | Read by |

@@ -46,4 +46,26 @@ final class HomeMenuPreferences {
     void setSpeed(int speed) {
         if (hasShortcutOptions() && speed >= 0 && speed <= 2) prefs.edit().putInt(SPEED, speed).apply();
     }
+
+    enum Pick { VERSION, SPEED }
+    enum Result { KEEP, CLOSE, CHANGED }
+
+    int selected(Pick pick) {
+        return pick == Pick.VERSION ? (version() == HomeMenuVersion.QUICK ? 0 : 1) : speed();
+    }
+
+    Result choose(Pick pick, int before, int index) {
+        if ((pick == Pick.SPEED && !hasShortcutOptions()) || selected(pick) != before) {
+            return Result.CLOSE;
+        }
+        int count = pick == Pick.VERSION ? 2 : 3;
+        if (index < 0 || index >= count) return Result.KEEP;
+        if (index == before) return pick == Pick.VERSION ? Result.CLOSE : Result.KEEP;
+        if (pick == Pick.VERSION) {
+            (index == 0 ? HomeMenuVersion.QUICK : HomeMenuVersion.SHORTCUT).save(prefs);
+        } else {
+            setSpeed(index);
+        }
+        return Result.CHANGED;
+    }
 }

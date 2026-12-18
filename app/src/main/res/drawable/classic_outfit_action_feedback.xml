@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Neutral feedback for buttons and for the selector above any qualified cover. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_enabled="false" android:drawable="@android:color/transparent" />
+    <item android:state_pressed="true">
+        <shape><solid android:color="#24333333" /></shape>
+    </item>
+    <item android:state_focused="true">
+        <shape><solid android:color="#30333333" /></shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

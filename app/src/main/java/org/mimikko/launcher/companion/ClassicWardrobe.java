@@ -132,10 +132,15 @@ final class ClassicWardrobe {
 
         void cancel() { closed = true; }
 
+        /** Inspect without consuming the draft: a current window can reject the apply request. */
+        Choice pending(Binding current) {
+            return !closed && current == opened && checked != original ? card(checked) : null;
+        }
+
         Choice save(Binding current) {
-            if (closed) return null;
+            Choice choice = pending(current);
             closed = true;
-            return current == opened && checked != original ? card(checked) : null;
+            return choice;
         }
     }
 

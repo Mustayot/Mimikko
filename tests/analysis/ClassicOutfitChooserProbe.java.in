@@ -1,0 +1,240 @@
+import java.util.*;
+import java.util.function.*;
+
+// The real picker, native shell and Home dialog ownership against synthetic Android peers.
+// This makes no runtime/model calls and does not simulate the eventual first-frame commit.
+final class ClassicOutfitChooserProbe {
+    static class R {
+        static class layout { static final int classic_outfit_chooser = 1; }
+        static class id { static final int classic_outfit_grid = 2, classic_outfit_back = 3, classic_outfit_save = 4; }
+    }
+    static class Context {}
+    interface DialogInterface { void dismiss(); }
+    static class Window {
+        int width, height;
+        void setLayout(int w, int h) { width=w; height=h; }
+    }
+    static class View {
+        final Map<Integer,View> children=new HashMap<>();
+        final List<Runnable> queued=new ArrayList<>();
+        boolean attached=true, focused=true, shown=true;
+        int focusRequests;
+        Consumer<View> click;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isShown() { return shown; }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
+        void setOnClickListener(Consumer<View> callback) { click=callback; }
+        void tap() { click.accept(this); }
+        void post(Runnable action) { queued.add(action); }
+        void drain() {
+            List<Runnable> run=new ArrayList<>(queued);
+            queued.clear();
+            run.forEach(Runnable::run);
+        }
+        void requestFocus() { focusRequests++; }
+    }
+    static class ViewGroup extends View {
+        static class LayoutParams { static final int MATCH_PARENT=-1; }
+        View child;
+        void addView(View value, int w, int h) {
+            check(w==-1 && h==-1, "grid no longer owns its viewport");
+            child=value;
+        }
+    }
+    static class LayoutInflater {
+        static LayoutInflater from(Context c) { return new LayoutInflater(); }
+        View inflate(int layout, ViewGroup parent) {
+            check(layout==R.layout.classic_outfit_chooser, "wrong native outfit panel");
+            View panel=new View();
+            panel.children.put(R.id.classic_outfit_grid,new ViewGroup());
+            panel.children.put(R.id.classic_outfit_back,new View());
+            panel.children.put(R.id.classic_outfit_save,new View());
+            return panel;
+        }
+    }
+    static class AlertDialog implements DialogInterface {
+        boolean shown;
+        View content;
+        final Window window=new Window();
+        Consumer<DialogInterface> dismissed;
+        protected AlertDialog(Context c) {}
+        void setView(View panel) { content=panel; }
+        Window getWindow() { return window; }
+        void show() { shown=true; onStart(); }
+        boolean isShowing() { return shown; }
+        public void dismiss() {
+            if (!shown) return;
+            shown=false;
+            onStop();
+            if (dismissed!=null) dismissed.accept(this);
+        }
+        void systemBack() { dismiss(); }
+        void setOnDismissListener(Consumer<DialogInterface> callback) { dismissed=callback; }
+        protected void onStart() {}
+        protected void onStop() {}
+    }
+    static class ClassicWardrobe {
+        static class Choice {
+            final String look;
+            Choice(String look) { this.look=look; }
+        }
+        static class Binding {
+            final ClassicWardrobe catalog;
+            final Choice active;
+            Binding(ClassicWardrobe catalog, Choice active) { this.catalog=catalog; this.active=active; }
+            String appearance() { return active.look; }
+        }
+        final List<List<Choice>> outfits;
+        ClassicWardrobe(List<List<Choice>> outfits) { this.outfits=outfits; }
+        List<Choice> colors(String look) {
+            for (List<Choice> group:outfits) for (Choice choice:group) if (choice.look.equals(look)) return group;
+            return Collections.emptyList();
+        }
+$PICK
+    }
+    static class ClassicOutfitGrid extends View {
+        final ClassicWardrobe.OutfitPick pick;
+        ClassicOutfitGrid(ClassicWardrobe.OutfitPick pick) { this.pick=pick; }
+        static ClassicOutfitGrid create(Context c, ClassicWardrobe.OutfitPick pick) {
+            return new ClassicOutfitGrid(pick);
+        }
+        void tapRow(int position) { pick.checkRow(position); }
+    }
+    static class ClassicReadiness {
+        static class Snapshot {
+            final ClassicWardrobe.Binding binding;
+            Snapshot(ClassicWardrobe.Binding binding) { this.binding=binding; }
+            ClassicWardrobe.Binding wardrobe() { return binding; }
+        }
+    }
+    static class Owner {
+        final View view=new View();
+        boolean live=true;
+        View source() { return view; }
+        boolean current() { return live; }
+    }
+    static class Workspace {
+        int page=2;
+        int getCurrentPage() { return page; }
+    }
+    static class Classic {
+        ClassicReadiness.Snapshot snapshot;
+    }
+    static class Home {
+        final Context context=new Context();
+        final Workspace workspace=new Workspace();
+        final Classic classic=new Classic();
+        Object wardrobeRequest, manualPreparation;
+        long wardrobeDialogRevision;
+        int wardrobeOriginPage=2, calls;
+        AlertDialog wardrobeDialog, wardrobeStatusDialog;
+        Owner wardrobeOrigin=new Owner(), wardrobeApplyOrigin;
+        boolean disposed, resumed=true, attached=true, classicOwned=true, accept;
+        ClassicWardrobe.Choice requested;
+        Context getContext() { return context; }
+        boolean hasClassicWardrobe() { return classicOwned; }
+        boolean isAttachedToWindow() { return attached; }
+        void cancelPreparation(Object pending, boolean notify) { throw new AssertionError("not a preparation flow"); }
+        boolean selectClassic(ClassicReadiness.Snapshot base, ClassicWardrobe.Choice choice) {
+            calls++; requested=choice;
+            if (accept) wardrobeApplyOrigin=wardrobeOrigin;
+            return accept;
+        }
+$HOME
+    }
+$CHOOSER
+    static void check(boolean state, String problem) { if (!state) throw new AssertionError(problem); }
+    static ClassicOutfitGrid grid(AlertDialog parent) {
+        ViewGroup group=parent.content.findViewById(R.id.classic_outfit_grid);
+        return (ClassicOutfitGrid) group.child;
+    }
+    static View save(AlertDialog dialog) { return dialog.content.findViewById(R.id.classic_outfit_save); }
+    static View back(AlertDialog dialog) { return dialog.content.findViewById(R.id.classic_outfit_back); }
+
+    public static void main(String[] args) {
+        ClassicWardrobe.Choice defaultColor=new ClassicWardrobe.Choice("coat-default");
+        ClassicWardrobe.Choice current=new ClassicWardrobe.Choice("coat-current");
+        ClassicWardrobe.Choice desired=new ClassicWardrobe.Choice("robe-first");
+        ClassicWardrobe.Choice later=new ClassicWardrobe.Choice("robe-later");
+        ClassicWardrobe ward=new ClassicWardrobe(Arrays.asList(Arrays.asList(defaultColor,current),
+                Arrays.asList(desired,later)));
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Binding(ward,current);
+        ClassicReadiness.Snapshot snapshot=new ClassicReadiness.Snapshot(binding);
+        Home home=new Home();
+        home.classic.snapshot=snapshot;
+        Owner original=home.wardrobeOrigin;
+        home.openOutfits(snapshot,binding);
+        AlertDialog first=home.wardrobeDialog;
+        check(first.window.width==-1 && first.window.height==-1, "wrong native size");
+        check(grid(first).pick.checked()==0 && grid(first).pick.card(1)==desired,
+                "committed color or source-first card lost");
+        grid(first).tapRow(1);
+        check(grid(first).pick.pending(binding)==desired && home.calls==0 && binding.active==current,
+                "checking the tile started a trial");
+        back(first).focused=false;
+        back(first).tap();
+        check(first.shown, "unfocused Back dismissed");
+        back(first).focused=true;
+        back(first).tap();
+        save(first).tap();
+        check(home.calls==0 && !first.shown && grid(first).pick.pending(binding)==null,
+                "Back wrote or left a live draft");
+        original.view.drain();
+        check(original.view.focusRequests==1, "same return owner lost");
+
+        home.wardrobeOrigin=original;
+        home.openOutfits(snapshot,binding);
+        AlertDialog backKey=home.wardrobeDialog;
+        grid(backKey).tapRow(1);
+        backKey.systemBack();
+        check(home.calls==0 && grid(backKey).pick.pending(binding)==null,"native-style cancel published a choice");
+        original.view.drain();
+
+        home.wardrobeOrigin=original;
+        home.openOutfits(snapshot,binding);
+        AlertDialog unchanged=home.wardrobeDialog;
+        save(unchanged).tap();
+        check(!unchanged.shown && home.calls==0 && binding.active==current,"unchanged Save made a trial");
+        original.view.drain();
+
+        home.wardrobeOrigin=original;
+        home.openOutfits(snapshot,binding);
+        AlertDialog active=home.wardrobeDialog;
+        ClassicWardrobe.OutfitPick draft=grid(active).pick;
+        grid(active).tapRow(1);
+        save(active).attached=false;
+        save(active).tap();
+        save(active).attached=true;
+        home.workspace.page=3;
+        save(active).tap();
+        home.workspace.page=2;
+        home.classic.snapshot=new ClassicReadiness.Snapshot(binding);
+        save(active).tap();
+        home.classic.snapshot=snapshot;
+        home.wardrobeRequest=new Object();
+        save(active).tap();
+        home.wardrobeRequest=null;
+        original.live=false;
+        save(active).tap();
+        original.live=true;
+        check(home.calls==0 && active.shown && draft.pending(binding)==desired, "denied Save consumed the draft");
+        save(active).tap();
+        check(home.calls==1 && home.requested==desired && active.shown && draft.pending(binding)==desired,
+                "a refused start closed the dialog or lost the exact checked row");
+        home.accept=true;
+        int focusBefore=original.view.focusRequests;
+        save(active).tap();
+        save(active).tap();
+        original.view.drain();
+        check(!active.shown && home.calls==2 && home.requested==desired && draft.pending(binding)==null
+                && original.view.focusRequests==focusBefore && binding.active==current,
+                "valid Save doubled, wrote early, kept the draft or stole apply focus");
+
+        ClassicWardrobe.OutfitPick compatibility=new ClassicWardrobe.OutfitPick(binding);
+        compatibility.checkRow(1);
+        check(compatibility.pending(null)==null && compatibility.save(binding)==desired
+                && compatibility.save(binding)==null, "consuming save behavior changed");
+        System.out.println("M127 original Save/Back and rejected/current exact ownership passed");
+    }
+}

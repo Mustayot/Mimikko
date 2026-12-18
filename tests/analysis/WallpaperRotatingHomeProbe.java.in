@@ -65,14 +65,24 @@ public final class WallpaperRotatingHomeProbe {
 
         owner.settledPageTurn(2500);
         WallpaperSlotStore.Attempt moving = next(true);
-        owner.pageTurn.expect(second, first);
+        // The old worker is blocked immediately before its system edge.
+        // Do not deliver a MOVE, a draw, or a new release before unblocking it.
+        owner.pageTurn.begin(second);
         finish(moving, false);
+        owner.pageTurn.beginRelease();
+        owner.pageTurn.expect(second, first);
+        owner.pageTurn.finishRelease();
+        check(owner.pageTurn.take(first, first, false, true),
+                "starting the new touch destroyed its own committed turn");
+        check(!owner.pageTurn.take(first, first, false, true), "the new turn dispatched twice");
         owner.settledPageTurn(3000);
+        finish(next(true), true);
+        owner.settledPageTurn(3500);
         WallpaperSlotStore.Attempt drawer = next(true);
         owner.retire();
         finish(drawer, false);
         owner.onActivityPaused(home);
-        owner.settledPageTurn(3500);
+        owner.settledPageTurn(4000);
         empty("paused owner started rotation");
         owner.onActivityDestroyed(home);
         System.out.println("live rotation passed original cadence, moving frames, focus, device lock and drawer gates");

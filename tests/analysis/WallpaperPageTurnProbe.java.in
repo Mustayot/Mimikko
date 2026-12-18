@@ -6,8 +6,8 @@ public final class WallpaperPageTurnProbe {
     }
 
     public static void main(String[] args) {
-        int[] snapRevocations = {0};
-        WallpaperPageTurn turn = new WallpaperPageTurn(() -> snapRevocations[0]++);
+        int[] revocations = {0};
+        WallpaperPageTurn turn = new WallpaperPageTurn(() -> revocations[0]++);
         Object first = new Object(), second = new Object(), other = new Object();
         check(!turn.take(first, first, false, true), "initial draw caused a change");
         turn.expect(first, second);
@@ -59,7 +59,7 @@ public final class WallpaperPageTurnProbe {
         turn.expect(other, second);
         turn.finishRelease();
         check(!turn.take(second, second, false, true), "changed origin produced a stale ticket");
-        check(snapRevocations[0] == 10, "snap failed to retire competing rotation");
+        check(revocations[0] == 18, "touch-down/snap failed to retire competing rotation");
         System.out.println("committed native snap, focus revocation and exact stable page guards passed");
     }
 }

@@ -311,16 +311,10 @@ public final class WallpaperSlotsActivity extends Activity {
         Switch select = new Switch(this);
         select.setText(name);
         select.setMinHeight(dp(48));
-        select.setChecked(snapshot.mode == mode);
-        select.setEnabled(work == null && pending == null);
-        select.setOnClickListener(v -> {
-            boolean selected = select.isChecked();
-            select.setChecked(snapshot.mode == mode);
-            if (!ready() || !v.hasWindowFocus() || state != snapshot) return;
-            performWrite(null, ticket -> files.mode(snapshot.generation,
-                    selected ? mode : WallpaperSlots.Mode.OFF, ticket::checkMutation),
-                    changed -> updated(changed, 0), R.string.local_wallpaper_state_error);
-        });
+        bindOwnedSwitch(select, snapshot, () -> state != null && state.mode == mode,
+                selected -> performWrite(null, ticket -> files.mode(snapshot.generation,
+                        selected ? mode : WallpaperSlots.Mode.OFF, ticket::checkMutation),
+                        changed -> updated(changed, 0), R.string.local_wallpaper_state_error));
         list.addView(select);
         if (snapshot.mode != mode) return;
         automation(snapshot, mode);
@@ -359,20 +353,40 @@ public final class WallpaperSlotsActivity extends Activity {
         automatic.setMinimumHeight(dp(48));
         automatic.setText(weekly ? R.string.local_wallpaper_weekly_automatic
                 : R.string.local_wallpaper_rotating_automatic);
-        automatic.setChecked(weekly ? snapshot.automaticWeekly : snapshot.automaticRotating);
-        automatic.setEnabled(ready());
-        automatic.setOnClickListener(view -> {
-            if (state != snapshot || !ready() || !view.isAttachedToWindow()
-                    || !view.isShown() || !view.hasWindowFocus()) return;
-            boolean enabled = automatic.isChecked();
-            performWrite(null, ticket -> weekly
-                    ? files.automaticWeekly(snapshot.generation, enabled, ticket::checkMutation)
-                    : files.automaticRotating(snapshot.generation, enabled, ticket::checkMutation),
-                    changed -> updated(changed, 0), R.string.local_wallpaper_state_error);
-        });
+        bindOwnedSwitch(automatic, snapshot,
+                () -> state != null && state.mode == mode
+                        && (weekly ? state.automaticWeekly : state.automaticRotating),
+                enabled -> performWrite(null, ticket -> weekly
+                        ? files.automaticWeekly(snapshot.generation, enabled, ticket::checkMutation)
+                        : files.automaticRotating(snapshot.generation, enabled, ticket::checkMutation),
+                        changed -> updated(changed, 0), R.string.local_wallpaper_state_error));
         list.addView(automatic);
         text(list, weekly ? R.string.local_wallpaper_weekly_automatic_hint
                 : R.string.local_wallpaper_rotating_automatic_hint, 13);
+    }
+
+    private void bindOwnedSwitch(Switch control, WallpaperSlots snapshot,
+            BooleanSupplier persisted, Consumer<Boolean> change) {
+        control.setChecked(persisted.getAsBoolean());
+        control.setEnabled(settings && ready());
+        boolean[] rebinding = {false};
+        // Dragging the native thumb can change checked state without a click.
+        control.setOnCheckedChangeListener((button, requested) -> {
+            if (rebinding[0]) return;
+            boolean confirmed = persisted.getAsBoolean();
+            boolean admit = requested != confirmed && settings && state == snapshot && ready()
+                    && button.getParent() == list && button.isAttachedToWindow()
+                    && button.isShown() && button.hasWindowFocus();
+            // Show only the stored choice until a successful worker result rebinds.
+            // Reverting the visual thumb is not another user operation.
+            rebinding[0] = true;
+            try {
+                button.setChecked(confirmed);
+            } finally {
+                rebinding[0] = false;
+            }
+            if (admit) change.accept(requested);
+        });
     }
 
     private void updated(WallpaperSlots changed, int notification) {

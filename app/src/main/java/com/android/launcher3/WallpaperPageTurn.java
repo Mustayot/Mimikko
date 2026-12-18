@@ -2,15 +2,18 @@ package com.android.launcher3;
 
 /** Own a single finger release that the native pager commits to an exact different page. */
 final class WallpaperPageTurn {
-    private final Runnable beforeSnap;
+    private final Runnable revokePrior;
     private Object origin, target;
     private boolean releasing;
 
-    WallpaperPageTurn(Runnable beforeSnap) {
-        this.beforeSnap = beforeSnap;
+    WallpaperPageTurn(Runnable revokePrior) {
+        this.revokePrior = revokePrior;
     }
 
     void begin(Object page) {
+        // Retire the old turn before a new finger can move the native pager,
+        // not only once its eventual release requests another snap.
+        revokePrior.run();
         cancel();
         origin = page;
     }
@@ -20,7 +23,7 @@ final class WallpaperPageTurn {
     }
 
     void expect(Object current, Object next) {
-        beforeSnap.run();
+        revokePrior.run();
         target = releasing && current == origin && next != origin ? next : null;
     }
 

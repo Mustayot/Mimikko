@@ -13,6 +13,13 @@ package android.content;
 public interface SharedPreferences {
     boolean getBoolean(String key, boolean fallback);
     int getInt(String key, int fallback);
+    default long getLong(String key, long fallback) { return fallback; }
+    default String getString(String key, String fallback) { return fallback; }
+    default Editor edit() { throw new AssertionError(); }
+    interface Editor {
+        Editor putLong(String key, long value);
+        void apply();
+    }
 }
 """
 
@@ -58,6 +65,103 @@ public final class NoticeFlagsProbe implements SharedPreferences {
 """
 
 
+RETURN_CASE = {
+    "Context.java": """
+package android.content;
+public final class Context {
+    public static final int MODE_PRIVATE = 0;
+    public final SharedPreferences profile;
+    public Context(SharedPreferences profile) { this.profile = profile; }
+    public SharedPreferences getSharedPreferences(String name, int mode) {
+        if (!"first_run".equals(name) || mode != MODE_PRIVATE) throw new AssertionError(name);
+        return profile;
+    }
+}
+""",
+    "SystemClock.java": """
+package android.os;
+public final class SystemClock {
+    public static long elapsedRealtime() { return 1000L; }
+}
+""",
+    "CompanionVoiceControls.java": """
+package org.mimikko.launcher.companion;
+import android.content.SharedPreferences;
+final class CompanionVoiceControls {
+    static boolean muted(SharedPreferences settings) { return settings.getBoolean("muted", false); }
+}
+""",
+    "ClassicPerformer.java": """
+package org.mimikko.launcher.companion;
+final class ClassicPerformer {
+    int requests;
+    String last;
+    void request(String action) { requests++; last = action; }
+}
+""",
+    "MutedReturnProbe.java": """
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.TimeZone;
+
+public final class MutedReturnProbe implements SharedPreferences, SharedPreferences.Editor {
+    boolean muted;
+    int flags = 59;
+    int writes;
+    public boolean getBoolean(String key, boolean fallback) {
+        return "muted".equals(key) ? muted : fallback;
+    }
+    public int getInt(String key, int fallback) { return flags; }
+    public long getLong(String key, long fallback) {
+        return "key_resume_time".equals(key) ? Instant.now().minusSeconds(172800).toEpochMilli() : fallback;
+    }
+    public Editor edit() { return this; }
+    public Editor putLong(String key, long value) { return this; }
+    public void apply() { writes++; }
+    static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+    public static void main(String[] args) {
+        int hour = Instant.now().atOffset(ZoneOffset.UTC).getHour();
+        TimeZone.setDefault(TimeZone.getTimeZone(ZoneOffset.ofHours(12 - hour)));
+        MutedReturnProbe prefs = new MutedReturnProbe();
+        ClassicPerformer performer = new ClassicPerformer();
+        Context context = new Context(prefs);
+
+        prefs.muted = true;
+        ClassicReturnInput startsMuted = new ClassicReturnInput(prefs);
+        startsMuted.setResumed(true);
+        prefs.flags = 32; // A silent settings edit cannot request audio.
+        startsMuted.frame(context, performer);
+        check(prefs.writes == 0 && performer.requests == 0, "already-muted return requested a cue");
+
+        prefs.muted = false;
+        ClassicReturnInput losesVoice = new ClassicReturnInput(prefs);
+        losesVoice.setResumed(true);
+        prefs.muted = true;
+        losesVoice.frame(context, performer);
+        check(prefs.writes == 0 && performer.requests == 0, "late mute did not cancel the pending cue");
+        prefs.muted = false;
+        losesVoice.frame(context, performer);
+        check(prefs.writes == 0 && performer.requests == 0, "unmute replayed the retired cue");
+
+        ClassicReturnInput newForeground = new ClassicReturnInput(prefs);
+        newForeground.setResumed(true);
+        newForeground.frame(context, performer);
+        check(prefs.writes == 1 && performer.requests == 1 && "morning_resume".equals(performer.last),
+                "unmuted positive control did not reach the request boundary");
+        newForeground.frame(context, performer);
+        check(performer.requests == 1, "duplicate first-presented request");
+    }
+}
+""",
+}
+
+
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class ClassicReturnPreferencesTest(unittest.TestCase):
     def test_existing_defaults_gate_mask_and_leave_bad_data_to_owner(self):
@@ -74,3 +178,23 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
             run = subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.companion.NoticeFlagsProbe"],
                                  capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stderr)
+
+
+    def test_global_mute_still_retires_the_local_return_cue(self):
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            cases = []
+            for name, source in {**RETURN_CASE, "SharedPreferences.java": PREFS}.items():
+                path = work / name
+                path.write_text(source, encoding="utf-8")
+                cases.append(path)
+            production = [SOURCE.parent / (name + ".java") for name in (
+                "ClassicReturnInput", "ClassicReturn", "ClassicActionTiming", "CompanionRandomNotices")]
+            compiled = subprocess.run(
+                ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8",
+                 "-target", "8", "-Xlint:-options", "-d", temp, *production, *cases],
+                capture_output=True, text=True)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            result = subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.companion.MutedReturnProbe"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="my_assistant_random_notice_title">非定时提醒</string>
+    <string name="my_assistant_random_notice_summary">开启或者关闭助手非定时提醒语音</string>
+    <string name="random_notice_identity">身份提醒</string>
+    <string name="random_notice_official">日常提醒(正式)</string>
+    <string name="random_notice_cute">日常提醒(可爱)</string>
+    <string name="random_notice_birthday">他人生日提醒</string>
+    <string name="random_notice_daily">不定时日常提醒</string>
+    <string name="random_notice_unreadable">无法读取已保存的提醒设置。</string>
+</resources>

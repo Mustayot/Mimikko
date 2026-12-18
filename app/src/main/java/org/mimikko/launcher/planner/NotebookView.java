@@ -49,6 +49,7 @@ final class NotebookView {
     private final NotebookPaperPicker stationery;
     private boolean released;
     private final Notebook book;
+    private final NotebookViewport viewport = new NotebookViewport();
     private final FolderDialogs dialogs;
     private FolderMove move;
     private NotebookMenu menu;
@@ -134,13 +135,21 @@ final class NotebookView {
         if (book.back(planner.folderIndex())) show();
         else {
             released = true;
+            viewport.close();
             removeFloatingMenu();
             page.setBackground(originalBackground);
             actions.closeNotebook();
         }
     }
 
+    private NotebookViewport.Place place(boolean moving) {
+        return new NotebookViewport.Place(book.parent(), book.searchResultFolder(), book.submittedQuery(), moving);
+    }
+
     void show() {
+        NotebookViewport.Place place = place(move != null);
+        int returnY = viewport.enter(place, scroll.getScrollY());
+        long presentation = viewport.presentation();
         removeFloatingMenu();
         page.removeAllViews();
         LinearLayout bar = new LinearLayout(activity);
@@ -182,6 +191,7 @@ final class NotebookView {
             Runnable submit = () -> {
                 if (!book.results() || !activeControl(field)) return;
                 book.submit(field.getText().toString());
+                viewport.submitted(place(false));
                 scroll.scrollTo(0, 0);
                 refresh();
             };
@@ -211,6 +221,27 @@ final class NotebookView {
         scroll.scrollTo(0, 0);
         if (move != null) moveBar(move, book.parent());
         refresh();
+        restoreViewport(place, presentation, returnY);
+    }
+
+    private void restoreViewport(NotebookViewport.Place expected, long presentation, int offset) {
+        if (offset == 0) return;
+        scroll.post(() -> {
+            if (ownsPage() && viewport.current(presentation)
+                    && expected.equals(place(move != null))) scroll.scrollTo(0, offset);
+        });
+    }
+
+    private void openEditor(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+        NotebookViewport.Place at = place(false);
+        int offset = scroll.getScrollY();
+        long presentation = viewport.presentation();
+        actions.edit(kind, item, folder, () -> {
+            if (!ownsPage() || move != null || !viewport.current(presentation)
+                    || !at.equals(place(false))) return;
+            refresh();
+            restoreViewport(at, presentation, offset);
+        });
     }
 
     // Capture the operation, destination and bar together. Back can revisit the
@@ -301,7 +332,7 @@ final class NotebookView {
             Reminder item = entry.item;
             String updated = entry.updated > 0 ? date.format(new Date(entry.updated)) : "";
             View row = list.add(Kind.FILE, item.text, updated);
-            bind(row, () -> actions.edit(item.kind, item, null),
+            bind(row, () -> openEditor(item.kind, item, null),
                     () -> dialogs.fileOptions(item, entry.typed, () -> current(row),
                             () -> startMove(null, item)));
         }
@@ -434,6 +465,6 @@ final class NotebookView {
             }
             folder = current.get(parent);
         }
-        actions.edit(kind, null, folder);
+        openEditor(kind, null, folder);
     }
 }

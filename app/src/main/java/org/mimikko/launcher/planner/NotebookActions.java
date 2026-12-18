@@ -100,18 +100,26 @@ final class NotebookActions {
     }
 
     void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+        edit(kind, item, folder, null);
+    }
+
+    void edit(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder, Runnable returned) {
         if (closed || (note != null && note.showing()) || (todo != null && todo.showing())) return;
         if (kind == Reminder.Kind.NOTE) {
             NoteEditor editor = new NoteEditor(activity, planner, item, folder);
             note = editor;
             editor.show(() -> {
-                if (note == editor) note = null;
+                if (note != editor) return;
+                note = null;
+                if (returned != null && ownsConfirmation()) guard(returned);
             });
         } else if (kind == Reminder.Kind.TODO) {
             TodoEditor editor = new TodoEditor(activity, planner, item, folder);
             todo = editor;
             editor.show(() -> {
-                if (todo == editor) todo = null;
+                if (todo != editor) return;
+                todo = null;
+                if (returned != null && ownsConfirmation()) guard(returned);
             });
         } else {
             throw new IllegalArgumentException();

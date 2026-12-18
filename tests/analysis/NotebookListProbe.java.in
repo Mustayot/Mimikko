@@ -212,6 +212,10 @@ public final class NotebookListProbe {
     FolderIndex displayedFolders;
     TextView heading;
     Notebook book = new Notebook(0);
+    NotebookViewport viewport = new NotebookViewport();
+    void openEditor(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
+        actions.edit(kind, item, folder);
+    }
     NotebookIntroduction introduction;
     SharedPreferences prefs;
 

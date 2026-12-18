@@ -33,6 +33,10 @@ final class Notebook {
         return parent;
     }
 
+    int searchResultFolder() { return resultFolder; }
+
+    String submittedQuery() { return query; }
+
     boolean searching() {
         return query != null;
     }

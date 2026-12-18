@@ -193,10 +193,18 @@ $HEADING_METHODS
         void removeOnWindowFocusChangeListener(OnWindowFocusChangeListener listener) { listeners.remove(listener); }
     }
     static final class ServiceEditor {
-        int dismisses;
+        int retires, dismisses;
         final Runnable dismissListener;
         ServiceEditor(Runnable dismissListener) { this.dismissListener = dismissListener; }
-        void dismiss() { dismisses++; dismissListener.run(); }
+        void retire() {
+            check(retires == 0 && dismisses == 0, "session must retire once before dismissal");
+            retires++;
+        }
+        void dismiss() {
+            check(retires == 1, "editor dismissed without first revoking its session");
+            dismisses++;
+            dismissListener.run();
+        }
     }
     static class RecyclerView {
         static final int NO_POSITION = -1;
@@ -205,7 +213,7 @@ $HEADING_METHODS
     static class Holder {
         final View itemView;
         int adapterPosition;
-$USER_BINDING
+$HOLDER_BINDINGS
         Holder(View view) { itemView = view; }
         int getAdapterPosition() { return adapterPosition; }
     }
@@ -248,7 +256,7 @@ $EDITOR_OWNER
         void decorate(TextView view, int icon) { }
         Card cardAt(int position) { return card; }
         int label(Card c) { return c.ordinal(); }
-        void customize(View anchor) { throw new AssertionError("wrong route"); }
+        void customize(Holder holder, Object binding) { throw new AssertionError("wrong route"); }
         void unavailable(CharSequence title) { unavailable.add(title); }
 
 $SERVICE
@@ -621,7 +629,7 @@ $HOME
         ServiceEditor detached = mountEditor(service, detachedObserver);
         int version = service.returnEditorFocusVersion;
         service.controls.detach();
-        check(!service.disposed && service.editor == null && detached.dismisses == 1,
+        check(!service.disposed && service.editor == null && detached.retires == 1 && detached.dismisses == 1,
                 "detaching controls must close only the service editor");
         check(!service.returnEditorFocus && service.restoreFocusObserver == null
                 && detachedObserver.listeners.isEmpty() && service.returnEditorFocusVersion == version + 1,
@@ -631,8 +639,8 @@ $HOME
         ViewTreeObserver disposedObserver = new ViewTreeObserver();
         ServiceEditor disposed = mountEditor(service, disposedObserver);
         service.dispose();
-        check(service.disposed && service.editor == null && disposed.dismisses == 1
-                && detached.dismisses == 1 && service.list.adapter == null,
+        check(service.disposed && service.editor == null && disposed.retires == 1 && disposed.dismisses == 1
+                && detached.retires == 1 && detached.dismisses == 1 && service.list.adapter == null,
                 "disposal did not close the exact active editor");
         check(!service.returnEditorFocus && service.restoreFocusObserver == null
                 && disposedObserver.listeners.isEmpty() && service.controls.owners.isEmpty(),

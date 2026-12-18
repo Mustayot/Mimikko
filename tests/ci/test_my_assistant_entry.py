@@ -401,9 +401,16 @@ class MyAssistantEntryTest(unittest.TestCase):
             fields = " ".join(f"static final int {name} = {i + 1};" for i, name in enumerate(names))
             resource_classes.append(f"static final class {kind} {{ {fields} }}")
         code = template.replace("$SERVICE", service_methods).replace("$HOME", home_methods)
-        user_binding = re.search(r"(?m)^        private Object userBinding;", service)
-        self.assertIsNotNone(user_binding)
-        code = code.replace("$USER_BINDING", user_binding.group())
+        # Reuse the real Holder fields, including Customize's independent bind owner.
+        holder = re.search(r"(?ms)^    static final class Holder extends RecyclerView\.ViewHolder \{.*?^    }",
+                           service)
+        self.assertIsNotNone(holder)
+        binding_fields = re.findall(
+            r"(?m)^        private Object (?:userBinding(?:, customBinding)?|customBinding);$",
+            holder.group())
+        self.assertTrue(any("userBinding" in field for field in binding_fields))
+        self.assertTrue(any("customBinding" in field for field in binding_fields))
+        code = code.replace("$HOLDER_BINDINGS", "\n".join(binding_fields))
         code = code.replace("$THEME_ROUTE", theme_route)
         code = code.replace("$EDITOR_OWNER", editor_owner.group())
         code = code.replace("$HEADING_METHODS", heading_methods).replace("$HEADING_CLICK", heading_click.group())

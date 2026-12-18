@@ -1,0 +1,237 @@
+import java.io.IOException;
+import java.util.*;
+import java.util.function.*;
+import java.util.regex.Pattern;
+
+// Compile the actual M124 presentation and its roster/binding against narrow UI peers.
+// The callback peer does not execute Home's surface/first-frame transaction or Android input.
+final class ClassicRoleChooserProbe {
+    static class R {
+        static class layout { static final int classic_role_chooser=1, classic_role_candidate=2; }
+        static class id { static final int classic_role_candidates=3, classic_role_back=4,
+                classic_role_name=5, classic_role_choice=6; }
+        static class string { static final int classic_role_current=7, classic_role_active=8,
+                classic_role_use=9, classic_role_status=10; }
+    }
+    static final class Resources {
+        static final class Display { float density=2; }
+        Display getDisplayMetrics() { return new Display(); }
+    }
+    static final class Context {
+        Resources getResources() { return new Resources(); }
+        String getString(int key, Object... args) {
+            switch (key) {
+                case R.string.classic_role_current: return "Current assistant";
+                case R.string.classic_role_active: return "In use";
+                case R.string.classic_role_use: return "Select";
+                case R.string.classic_role_status: return args[0] + ", " + args[1];
+                default: throw new AssertionError("unexpected string");
+            }
+        }
+    }
+    interface DialogInterface { void dismiss(); }
+    static class Window {
+        int width, height;
+        void setLayout(int w, int h) { width=w; height=h; }
+    }
+    static class AlertDialog implements DialogInterface {
+        View panel;
+        final Window window = new Window();
+        boolean showing;
+        protected AlertDialog(Context c) {}
+        protected void onStart() {}
+        void setView(View view) { panel = view; }
+        Window getWindow() { return window; }
+        void show() { showing = true; onStart(); }
+        boolean isShowing() { return showing; }
+        public void dismiss() { showing = false; }
+        void systemBack() { dismiss(); }
+    }
+    static class View {
+        boolean attached=true, focused=true;
+        Runnable saved;
+        final Map<Integer, View> children = new HashMap<>();
+        ViewGroup.LayoutParams params;
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
+        ViewGroup.LayoutParams getLayoutParams() { return params; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        void setOnClickListener(Consumer<View> callback) { saved = () -> callback.accept(this); }
+        void tap() { if (saved != null) saved.run(); }
+    }
+    static class ViewGroup extends View {
+        static class LayoutParams { static final int MATCH_PARENT=-1; int topMargin; }
+    }
+    static class LinearLayout extends ViewGroup {
+        static class LayoutParams extends ViewGroup.LayoutParams {}
+        final List<View> rows = new ArrayList<>();
+        int getChildCount() { return rows.size(); }
+        void addView(View view, LayoutParams p) { view.params=p; rows.add(view); }
+    }
+    static class TextView extends View {
+        CharSequence text;
+        void setText(CharSequence label) { text=label; }
+        CharSequence getText() { return text; }
+    }
+    static class Button extends TextView {
+        final Context context;
+        boolean enabled;
+        CharSequence description;
+        Button(Context c) { context=c; }
+        void setText(int key) { setText(context.getString(key)); }
+        void setContentDescription(CharSequence value) { description=value; }
+        void setEnabled(boolean value) { enabled=value; }
+        boolean isEnabled() { return enabled; }
+    }
+    static class LayoutInflater {
+        private final Context context;
+        LayoutInflater(Context c) { context=c; }
+        static LayoutInflater from(Context c) { return new LayoutInflater(c); }
+        View inflate(int id, ViewGroup ignored) {
+            View root = new View();
+            if (id != R.layout.classic_role_chooser) throw new AssertionError("not chooser panel");
+            root.children.put(R.id.classic_role_candidates, new LinearLayout());
+            root.children.put(R.id.classic_role_back, new View());
+            return root;
+        }
+        View inflate(int id, ViewGroup rows, boolean attach) {
+            if (id != R.layout.classic_role_candidate || attach) throw new AssertionError("not a detached row");
+            View row = new View();
+            row.params=new LinearLayout.LayoutParams();
+            row.children.put(R.id.classic_role_name, new TextView());
+            row.children.put(R.id.classic_role_choice, new Button(context));
+            return row;
+        }
+    }
+    static class ClassicActionTiming { static class Band {} }
+    static class ClassicHomePlayback { interface PreparedSurface {} }
+    static class ClassicReadiness {
+        interface Loader { Prepared load() throws IOException; }
+        interface Prepared {
+            ClassicAppearance appearance();
+            ClassicVoiceProfile voiceProfile();
+            default boolean l3Activities() { return false; }
+            default ClassicHomePlayback.PreparedSurface create(Context c, Consumer<BooleanSupplier> failed) {
+                throw new AssertionError("chooser may not create a surface");
+            }
+            default List<ClassicActionTiming.Band> schedule() { return Collections.emptyList(); }
+        }
+    }
+
+    $OWNERS
+
+    static void check(boolean condition, String why) { if (!condition) throw new AssertionError(why); }
+
+    static class Disk implements ClassicWardrobe.Store {
+        String record;
+        int writes;
+        boolean deny;
+        public String read() { return record; }
+        public boolean replace(String expected, String replacement) {
+            if (deny || !Objects.equals(record, expected)) return false;
+            record=replacement;
+            writes++;
+            return true;
+        }
+    }
+
+    static ClassicWardrobe.Role role(String id, String name) {
+        ClassicAppearance appearance=new ClassicAppearance(id, "skin", "color");
+        ClassicWardrobe.Choice choice=new ClassicWardrobe.Choice(appearance, "Local outfit", "Local color",
+                () -> new ClassicReadiness.Prepared() {
+                    public ClassicAppearance appearance() { return appearance; }
+                    public ClassicVoiceProfile voiceProfile() { return new ClassicVoiceProfile("local", 1, "local"); }
+                });
+        ClassicWardrobe catalog=new ClassicWardrobe("r1", Collections.singletonList(choice), appearance);
+        return name == null ? new ClassicWardrobe.Role(catalog) : new ClassicWardrobe.Role(name, catalog);
+    }
+
+    static LinearLayout rows(AlertDialog dialog) { return dialog.panel.findViewById(R.id.classic_role_candidates); }
+    static Button choose(AlertDialog dialog, int position) {
+        return rows(dialog).rows.get(position).findViewById(R.id.classic_role_choice);
+    }
+    static String name(View row) {
+        TextView label=row.findViewById(R.id.classic_role_name);
+        return label.getText().toString();
+    }
+
+    public static void main(String[] args) throws IOException {
+        Context ctx=new Context();
+        Disk disk=new Disk();
+        ClassicWardrobe.Role active=role("active","Zeta"), second=role("second","Alpha"), third=role("third","Alpha");
+        ClassicWardrobe.Roster roster=new ClassicWardrobe.Roster(Arrays.asList(active,second,third));
+        ClassicWardrobe.Binding binding=roster.loadSelected(disk);
+        List<ClassicWardrobe.Role> picked=new ArrayList<>();
+        AlertDialog[] current={null};
+        BiPredicate<DialogInterface, ClassicWardrobe.Role> selection=(owner, target) -> {
+            if (owner != current[0]) return false;
+            picked.add(target);
+            try { return binding.persist(binding.switchRole(target)); }
+            catch(IOException ex) { throw new AssertionError(ex); }
+        };
+
+        AlertDialog first=ClassicRoleChooser.create(ctx,binding,selection);
+        current[0]=first;
+        first.show();
+        check(first.window.width==-1 && first.window.height==-1, "owned dialog is not a full-screen shell");
+        List<View> rows=rows(first).rows;
+        check(rows.size()==3 && name(rows.get(0)).equals("Zeta")
+                && name(rows.get(1)).equals("Alpha") && name(rows.get(2)).equals("Alpha")
+                && rows.get(0).params.topMargin==0 && rows.get(1).params.topMargin==12,
+                "moved source order or original inter-row spacing");
+        Button inUse=choose(first,0), candidate=choose(first,2);
+        check(!inUse.enabled && inUse.description.equals("Zeta, In use")
+                && candidate.enabled && candidate.description.equals("Alpha, Select"), "nonexact state presentation");
+        rows.get(2).tap();
+        inUse.tap();
+        candidate.focused=false;
+        candidate.tap();
+        candidate.focused=true;
+        candidate.attached=false;
+        candidate.tap();
+        candidate.attached=true;
+        check(picked.isEmpty() && disk.writes==0 && first.showing, "passive row or stale control started selection");
+        View back=first.panel.findViewById(R.id.classic_role_back);
+        back.focused=false;
+        back.tap();
+        check(first.showing, "unfocused toolbar changed owner");
+        back.focused=true;
+        back.tap();
+        candidate.tap();
+        check(!first.showing && picked.isEmpty() && disk.writes==0, "Back wrote or stale positive reached owner");
+
+        AlertDialog canceled=ClassicRoleChooser.create(ctx,binding,selection);
+        current[0]=canceled;
+        canceled.show();
+        Button stale=choose(canceled,1);
+        canceled.systemBack();
+        stale.tap();
+        check(picked.isEmpty() && disk.writes==0, "system cancellation selected");
+
+        AlertDialog live=ClassicRoleChooser.create(ctx,binding,selection);
+        live.show();
+        Button choice=choose(live,2);
+        choice.tap();
+        check(live.showing && picked.isEmpty(), "foreign current dialog accepted");
+        current[0]=live;
+        disk.deny=true;
+        choice.tap();
+        check(live.showing && picked.size()==1 && picked.get(0)==third
+                && disk.writes==0 && roster.loadSelected(disk).active==active,
+                "failed exact selection closed, changed a different role or lost the last record");
+        disk.deny=false;
+        choice.tap();
+        choice.tap();
+        check(!live.showing && picked.size()==2 && picked.get(1)==third
+                && disk.writes==1 && roster.loadSelected(disk).active==third,
+                "explicit selection was duplicated or lost on private reopen");
+
+        ClassicWardrobe.Role legacy=role("legacy",null);
+        AlertDialog single=ClassicRoleChooser.create(ctx,new ClassicWardrobe.Roster(Collections.singletonList(
+                legacy)).loadSelected(new Disk()),(owner, target) -> { throw new AssertionError("legacy selectable"); });
+        single.show();
+        check(rows(single).rows.size()==1 && name(rows(single).rows.get(0)).equals("Current assistant")
+                && !choose(single,0).enabled, "legacy role invented a label or selectable second row");
+        System.out.println("M124 native scope, exact choice, Back, failed compare and cold reopen passed");
+    }
+}

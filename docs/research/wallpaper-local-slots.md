@@ -139,8 +139,10 @@ switch applies only to a genuine one-finger Home release that makes Launcher3
 snap to a different attached page. The same exact page must finish settling.
 Opening Home, a canceled or same-page swipe, restoral, a programmatic page
 change, a replaced page, an ineligible window, and repeating the draw do not
-advance the deck. A new native snap retires queued rotation from the previous
-page. This restores the foreground finger route; keyboard, accessibility and
+advance the deck. A new Workspace touch retires queued rotation from the
+previous page before movement or another snap. Both a tap and a native thumb
+drag update the saved opt-in; the switch displays only the confirmed choice
+until the write succeeds. This restores the foreground finger route; keyboard, accessibility and
 programmatic parity with the official notify path are not claimed.
 
 The existing six-slot order, private copies and system HOME-only write remain.

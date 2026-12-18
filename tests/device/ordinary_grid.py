@@ -303,6 +303,22 @@ def default_home():
     return component
 
 
+def install_result_ok(result):
+    # Modern platform-tools prepend this progress banner on a normal success.
+    lines = tuple(line.strip() for line in result.stdout.splitlines() if line.strip())
+    known = (("Success",), ("Performing Streamed Install", "Success"),
+             ("Performing Push Install", "Success"))
+    transport_error = re.search(r"\b(?:failed|failure|error)\b", result.stderr, re.IGNORECASE)
+    return result.returncode == 0 and lines in known and transport_error is None
+
+
+def installed_base_ok(result):
+    prefix = re.escape(PACKAGE)
+    return (result.returncode == 0 and not result.stderr.strip() and
+            re.fullmatch(r"package:/data/app/(?:[A-Za-z0-9_~=-]+/)?" + prefix +
+                         r"-[A-Za-z0-9_~=-]+/base\.apk", result.stdout.strip()) is not None)
+
+
 def witness(apk):
     devices = command("devices").stdout.strip().splitlines()
     require(devices == ["List of devices attached", f"{SERIAL}\tdevice"], "BLOCKED not one isolated AVD")
@@ -316,7 +332,11 @@ def witness(apk):
             "BLOCKED refusing to replace or modify an existing package")
     print(f"witness_apk_sha256={digest(apk)} api=28 abi=x86", flush=True)
     role = default_home()
-    require(adb("install", str(apk)) == "Success", "BLOCKED ordinary APK install failed")
+    install = command("-s", SERIAL, "install", str(apk))
+    require(install_result_ok(install), f"BLOCKED ordinary APK install did not report exact success ({install.returncode})")
+    package_path = command("-s", SERIAL, "shell", "pm", "path", PACKAGE)
+    require(installed_base_ok(package_path), "BLOCKED ordinary package base APK not positively identified")
+    print(f"INSTALLED package={PACKAGE} base_apk_verified=true", flush=True)
     require(default_home() == role, "BLOCKED installing introduced a different HOME resolver")
     open_home()
     initial = open_grid()
@@ -363,6 +383,22 @@ def self_test():
     assert home_component("com.android.launcher3/.Launcher") == "com.android.launcher3/.Launcher"
     assert home_component("android/com.android.internal.app.ResolverActivity") is None
     assert home_component(f"{PACKAGE}/{HOME}") is None
+    def result(code, out, err=""):
+        return subprocess.CompletedProcess([], code, out, err)
+    assert install_result_ok(result(0, "Success\r\n"))
+    assert install_result_ok(result(0, "Performing Streamed Install\nSuccess\n"))
+    assert install_result_ok(result(0, "Performing Push Install\nSuccess\n"))
+    for failure in (result(1, "Performing Streamed Install\nSuccess\n"),
+                    result(0, "Performing Streamed Install\nFailure [not installed]"),
+                    result(0, "Failure [refused]\nSuccess\n"), result(0, "Not Success"),
+                    result(0, "Success\nFailure [late]"), result(0, "Success", "adb: failed to install")):
+        assert not install_result_ok(failure)
+    assert installed_base_ok(result(0, f"package:/data/app/{PACKAGE}-gVxdVMnQ==/base.apk\n"))
+    for wrong in (f"package:/tmp/{PACKAGE}-gVxdVMnQ==/base.apk",
+                  "package:/data/app/com.android.launcher3-gVxdVMnQ==/base.apk",
+                  f"package:/data/app/{PACKAGE}-gVxdVMnQ==/split_config.en.apk"):
+        assert not installed_base_ok(result(0, wrong))
+    assert not installed_base_ok(result(1, f"package:/data/app/{PACKAGE}-gVxdVMnQ==/base.apk"))
     heading = unique(nodes_named(root, "launcher_settings_heading"))
     root.remove(heading)
     assert grid_checkpoint(root, True) is None
@@ -401,7 +437,7 @@ def self_test():
         assert calls == ["test"]
     else:
         raise AssertionError("existing/stale XML was accepted")
-    print("PASS exact numeric grid, foreground/modal exclusion, fresh dump and stale/failure controls")
+    print("PASS exact ADB install/package checks, numeric grid, foreground/modal exclusion, and stale/failure controls")
 
 
 if __name__ == "__main__":

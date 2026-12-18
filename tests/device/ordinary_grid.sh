@@ -6,9 +6,18 @@ export PATH="$sdk/platform-tools:$sdk/cmdline-tools/latest/bin:$PATH"
 image='system-images;android-28;default;x86'
 mode=${1:-prepare}
 if [[ "$mode" == prepare ]]; then
-    if [[ "${GITHUB_ACTIONS:-}" != true || "${RUNNER_ENVIRONMENT:-}" != github-hosted ||
-          "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ||
-          "${GITHUB_REF:-}" != refs/heads/test/ordinary-grid-api28 ]]; then
+    hosted=false
+    if [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+        if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
+              "${GITHUB_REF:-}" == refs/heads/test/ordinary-grid-api28 ]]; then
+            hosted=true
+        elif [[ "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 &&
+                "${GITHUB_WORKFLOW_REF:-}" == "$GITHUB_REPOSITORY/.github/workflows/ordinary-grid-witness.yml@$GITHUB_REF" ]]; then
+            python3 -B "$(dirname "$0")/ordinary_grid_request.py"
+            hosted=true
+        fi
+    fi
+    if [[ "$hosted" != true ]]; then
         echo 'BLOCKED ordinary witness requires its explicitly dispatched disposable hosted runner'
         exit 1
     fi

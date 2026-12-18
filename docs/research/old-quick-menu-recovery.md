@@ -42,7 +42,11 @@ authorize new external app routes.
 [provisional] A single horizontal left swipe on the row face exposes the
 right-side action. A tap, vertically dominant scroll, cancellation, extra
 pointer, below-threshold release or old window does not reveal a new action.
-There is no write or launch on swipe release. Users can activate the existing
+There is no write or launch on swipe release. Over-slop drags which do not
+own a reveal and multi-finger input send CANCEL to the actual pressed row
+control before discarding the remaining touch stream. The Old window cancels
+before Android can split a second pointer across rows. Clean next taps and
+the ordinary keyboard/accessibility action remain separate. Users can activate the existing
 explicit action without swiping. Back clears a revealed row; canceling the
 actual picker preserves the saved position, and selecting a visible allowed
 replacement changes exactly that slot. The finite maintained picker opens

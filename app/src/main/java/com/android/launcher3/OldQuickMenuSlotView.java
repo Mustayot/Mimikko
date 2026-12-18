@@ -75,9 +75,9 @@ final class OldQuickMenuSlotView extends FrameLayout {
             return true;
         } else if (action != MotionEvent.ACTION_CANCEL) {
             int owner = event.findPointerIndex(swipe.pointer());
-            boolean rightOrActionDrag = action == MotionEvent.ACTION_MOVE && !grabbed && owner >= 0
-                    && swipe.rejectsHorizontalTap(event.getX(owner), event.getY(owner), slop, canReveal);
-            if (event.getPointerCount() > 1 || rightOrActionDrag) {
+            boolean rejectedDrag = action == MotionEvent.ACTION_MOVE && !grabbed && owner >= 0
+                    && swipe.rejectsTap(event.getX(owner), event.getY(owner), slop, canReveal);
+            if (event.getPointerCount() > 1 || rejectedDrag) {
                 // Retire the real child press before discarding the tail. Merely
                 // cancelling the reveal recognizer would leave the Button's tap alive.
                 MotionEvent cancel = MotionEvent.obtain(event);
@@ -92,7 +92,11 @@ final class OldQuickMenuSlotView extends FrameLayout {
                 return true;
             }
         }
-        return super.dispatchTouchEvent(event);
+        try {
+            return super.dispatchTouchEvent(event);
+        } finally {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) swipe.cancel();
+        }
     }
 
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {

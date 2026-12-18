@@ -28,11 +28,14 @@ final class OldQuickMenuReveal {
         return captured;
     }
 
-    boolean rejectsHorizontalTap(float x, float y, float slop, boolean canReveal) {
+    boolean rejectsTap(float x, float y, float slop, boolean canReveal) {
         if (pointer < 0) return false;
         float dx = x - startX;
-        return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(y - startY)
-                && (dx > 0 || !canReveal);
+        float dy = Math.abs(y - startY);
+        // A real ScrollView can intercept first. If it cannot scroll, do not
+        // leave an in-bounds child's tap active after a deliberate vertical drag.
+        return (dy > slop && dy >= Math.abs(dx))
+                || (Math.abs(dx) > slop && Math.abs(dx) > dy && (dx > 0 || !canReveal));
     }
 
     float distance(float x, int extent) {

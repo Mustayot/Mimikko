@@ -104,8 +104,10 @@ cards and returns against a paired 2.7.6 run.
 still open the same M217 roster; its Calendar action opens this M219 surface.
 [The Calendar layout](../../app/src/main/res/layout/roster_calendar.xml)
 recovers the 60 dp minimum header, 47/16 sp date hierarchy, separate
-date/Today target and end-aligned text Back to list from bc. Insets, touch
-targets, variable text height and the secure dialog remain maintained
+date/Today target and end-aligned text Back to list from bc. The 16 sp
+Return uses dark rose ink for 5.04:1 on the base pink, rather than the
+original white at 2.95:1. Insets, touch targets, variable text height and
+the secure dialog remain maintained
 platform adaptations, not equivalence to the original Activity.
 
 The week strip binds seven equally weighted l0 cells from gq, in the

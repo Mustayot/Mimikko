@@ -45,7 +45,8 @@ class RosterCalendarSurfaceTest(unittest.TestCase):
         ):
             candidate = view(header, "@+id/roster_calendar_" + new)
             self.assertEqual(attrs(view(source, "@id/" + old), fields), attrs(candidate, fields))
-            self.assertEqual(candidate.get(ANDROID + "textColor"), "#FFFFFFFF")
+            if new != "return":
+                self.assertEqual(candidate.get(ANDROID + "textColor"), "#FFFFFFFF")
         self.assertIsNone(view(area, "@+id/roster_calendar_return"))
         back = view(header, "@+id/roster_calendar_return")
         self.assertEqual(attrs(back, ("clickable", "focusable", "minHeight")),
@@ -54,6 +55,24 @@ class RosterCalendarSurfaceTest(unittest.TestCase):
         self.assertFalse(any(re.search(r"roster_new|roster_add", str(n.attrib)) for n in target.iter()))
         self.assertEqual(attrs(view(target, "@+id/roster_calendar_days"),
                                ("layout_height", "layout_weight")), ("0dp", "1"))
+
+    def test_16sp_return_has_readable_base_palette_contrast(self):
+        header = view(xml(LAYOUT / "roster_calendar.xml"), "@+id/roster_calendar_header")
+        back = view(header, "@+id/roster_calendar_return")
+        self.assertEqual(header.get(ANDROID + "background"), "@color/roster_calendar_accent")
+        background = xml(LAYOUT.parent / "values/roster_calendar.xml").findtext(
+            "color[@name='roster_calendar_accent']")
+
+        def luminance(color):
+            self.assertRegex(color, r"^#FF[0-9A-F]{6}$")
+            channels = [int(color[i:i + 2], 16) / 255 for i in (3, 5, 7)]
+            linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+                      for c in channels]
+            return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        high, low = sorted((luminance(background), luminance(back.get(ANDROID + "textColor"))),
+                           reverse=True)
+        self.assertGreaterEqual((high + 0.05) / (low + 0.05), 4.5)
 
     def test_gq_and_l0_day_coords_task_dot_and_palette(self):
         source = xml(DONOR / "layout/gq.xml")

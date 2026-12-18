@@ -72,6 +72,20 @@ final class FloatingControlSettings {
         scope.setText(R.string.floating_settings_scope);
         body.addView(scope);
 
+        Switch assistant = new Switch(context);
+        assistant.setText(R.string.floating_assistant_actions);
+        assistant.setMinimumHeight(dp(48));
+        assistant.setChecked(FloatingControlAppearance.assistantActions(prefs));
+        assistant.setOnCheckedChangeListener((button, checked) -> {
+            FloatingControlAppearance.selectActions(prefs, checked);
+            refreshPreviewLabel();
+        });
+        body.addView(assistant);
+        TextView assistantHint = new TextView(context);
+        assistantHint.setText(R.string.floating_assistant_actions_hint);
+        body.addView(assistantHint);
+        refreshPreviewLabel();
+
         LinearLayout.LayoutParams sample = new LinearLayout.LayoutParams(dp(56), dp(56));
         sample.gravity = Gravity.CENTER_HORIZONTAL;
         sample.topMargin = dp(20);
@@ -103,6 +117,11 @@ final class FloatingControlSettings {
         refresh();
 
         return body;
+    }
+
+    private void refreshPreviewLabel() {
+        preview.setText(FloatingControlAppearance.assistantActions(prefs)
+                ? R.string.floating_proxy_assistant : R.string.floating_tools_short);
     }
 
     private void refresh() {

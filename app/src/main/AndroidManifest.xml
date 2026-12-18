@@ -76,6 +76,11 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
+            android:name="org.mimikko.launcher.proxy.ServantProxyActivity"
+            android:exported="false"
+            android:label="@string/floating_servant_page"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name="org.mimikko.launcher.LocalMineActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />

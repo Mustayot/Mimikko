@@ -3,4 +3,14 @@
     <string name="floating_proxy_assistant">助手</string>
     <string name="floating_proxy_mute">一键静音</string>
     <string name="floating_proxy_unmute">取消静音</string>
+    <string name="floating_assistant_actions">启用助手操作</string>
+    <string name="floating_assistant_actions_hint">轻点悬浮球打开助手页，长按可切换助手或一键静音。关闭后仍打开桌面工具。</string>
+    <string name="floating_mute_short">静音</string>
+    <string name="floating_unmute_short">出声</string>
+    <string name="floating_servant_missing_renderer">此处尚不能显示完整的原版角色。</string>
+    <string name="floating_servant_bangumi_unavailable">离线时不可使用番剧</string>
+    <string name="floating_servant_bangumi">追番</string>
+    <string name="floating_servant_exit">退出</string>
+    <string name="floating_servant_mine">助手</string>
+    <string name="floating_servant_schedule">执勤表</string>
 </resources>

@@ -1,0 +1,84 @@
+package org.mimikko.launcher.proxy;
+
+import android.app.Activity;
+import android.view.View;
+import android.widget.Toast;
+
+import com.android.launcher3.R;
+import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
+import org.mimikko.launcher.planner.PlannerActivity;
+
+public final class FloatingAssistantPageProbe {
+    private static void check(boolean condition, String label) {
+        if (!condition) throw new AssertionError(label);
+    }
+
+    private static void tint(View tab, int expected) {
+        check(tab.normal == expected && tab.pressed == expected - 0x141e00, "wrong donor color");
+    }
+
+    public static void main(String[] args) {
+        Activity home = new Activity();
+        ServantProxyActivity.open(home);
+        check(home.launched.target == ServantProxyActivity.class, "not the exact local page");
+        ServantProxyActivity page = new ServantProxyActivity();
+        page.onCreate(null);
+        check(page.layout == R.layout.floating_assistant_page, "not the native M266 layout");
+        View mine = page.findViewById(R.id.floating_assistant_mine);
+        View bangumi = page.findViewById(R.id.floating_assistant_bangumi);
+        View schedule = page.findViewById(R.id.floating_assistant_schedule);
+        View exit = page.findViewById(R.id.floating_assistant_exit);
+        tint(mine, 0xffff8194);
+        tint(bangumi, 0xffffb22f);
+        tint(schedule, 0xffa68cf2);
+        tint(exit, 0xff7ed321);
+        mine.dispatch();
+        check(MyAssistantWorkspaceEntry.opened == 0, "inactive page accepted an action");
+
+        page.onResume();
+        bangumi.dispatch();
+        check(!bangumi.enabled && bangumi.description != null && Toast.count == 0
+                && PlannerActivity.opened == 0 && MyAssistantWorkspaceEntry.opened == 0,
+                "unavailable service dispatched a substitute");
+
+        mine.attached = false;
+        mine.dispatch();
+        mine.attached = true;
+        mine.focus = false;
+        mine.dispatch();
+        mine.focus = true;
+        mine.shown = false;
+        mine.dispatch();
+        mine.shown = true;
+        check(MyAssistantWorkspaceEntry.opened == 0, "stale or hidden row dispatched");
+
+        mine.dispatch();
+        mine.dispatch();
+        schedule.dispatch();
+        check(MyAssistantWorkspaceEntry.opened == 1 && PlannerActivity.opened == 0
+                && MyAssistantWorkspaceEntry.source == page.findViewById(R.id.floating_assistant_surface),
+                "assistant did not retain its source or admitted a second route");
+        page.onWindowFocusChanged(false);
+        page.onWindowFocusChanged(true);
+        MyAssistantWorkspaceEntry.canOpen = false;
+        mine.dispatch();
+        check(Toast.count == 1 && MyAssistantWorkspaceEntry.opened == 2, "unavailable Assistant was not reported");
+        PlannerActivity.available = false;
+        schedule.dispatch();
+        check(PlannerActivity.opened == 0 && Toast.count == 2, "schedule exception was not contained");
+        PlannerActivity.available = true;
+        schedule.dispatch();
+        schedule.dispatch();
+        check(PlannerActivity.opened == 1, "did not dispatch the exact roster once");
+        page.onPause();
+        exit.dispatch();
+        check(!page.isFinishing() && MyAssistantWorkspaceEntry.disposed == 1, "pause retained an interactive child");
+        page.onResume();
+        exit.dispatch();
+        mine.dispatch();
+        check(page.isFinishing() && MyAssistantWorkspaceEntry.opened == 2, "exit did not retire all callbacks");
+        page.onDestroy();
+        check(MyAssistantWorkspaceEntry.disposed == 2, "destroy did not dispose the Assistant owner");
+        System.out.println("page, lifecycle, return and offline controls passed");
+    }
+}

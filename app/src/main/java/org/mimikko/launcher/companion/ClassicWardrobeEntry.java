@@ -6,6 +6,19 @@ import android.view.View;
 public interface ClassicWardrobeEntry {
     enum Row { OUTFIT, COLOR, ASSISTANT, LANGUAGE, LEVEL, SALUTATION }
 
+    /** Selected and presented original profile; never an inventory ID or an uncommitted trial. */
+    final class Profile {
+        public final String name;
+        public final int level;
+
+        public Profile(String name, int level) {
+            this.name = name;
+            this.level = level;
+        }
+    }
+
+    default Profile currentProfile() { return null; }
+
     interface Owner {
         View source();
         boolean current();

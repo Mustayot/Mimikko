@@ -108,6 +108,38 @@ DOUBLES = {
 }
 
 
+READ_DOUBLES = {
+    "ContentResolver.java": """package android.content;
+        public abstract class ContentResolver {
+            public abstract android.content.res.AssetFileDescriptor openAssetFileDescriptor(
+                    android.net.Uri uri, String mode, android.os.CancellationSignal signal)
+                    throws java.io.IOException;
+        }""",
+    "AssetFileDescriptor.java": """package android.content.res;
+        public abstract class AssetFileDescriptor implements java.io.Closeable {
+            public abstract java.io.InputStream createInputStream() throws java.io.IOException;
+        }""",
+    "Uri.java": """package android.net; public class Uri { }""",
+    "CancellationSignal.java": """package android.os;
+        public class CancellationSignal {
+            public interface OnCancelListener { void onCancel(); }
+            private OnCancelListener callback;
+            private boolean cancelled;
+            public void setOnCancelListener(OnCancelListener action) {
+                synchronized (this) {
+                    if (!cancelled) { callback = action; return; }
+                }
+                action.onCancel();
+            }
+            public void cancel() {
+                OnCancelListener action;
+                synchronized (this) { cancelled = true; action = callback; }
+                if (action != null) action.onCancel();
+            }
+        }""",
+}
+
+
 class DesktopRestoreTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_panel_ownership_and_real_snapshot_slices(self):
@@ -126,6 +158,9 @@ class DesktopRestoreTest(unittest.TestCase):
         launcher_r += "}}"
         probe = ROOT / "tests/analysis/DesktopRestorePanelProbe.java.in"
         sources.update(DOUBLES)
+        sources.update(READ_DOUBLES)
+        sources.update({name: (APP / name).read_text(encoding="utf-8")
+                        for name in ("DesktopRestoreRead.java", "LocalBackupRequest.java")})
         sources["LauncherR.java"] = launcher_r
         sources["DesktopRestorePanelProbe.java"] = probe.read_text(encoding="utf-8")
         with tempfile.TemporaryDirectory(prefix="m160-restore-") as path:
@@ -137,9 +172,38 @@ class DesktopRestoreTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr.decode())
             self.assertIn("state, retained-choice and callback checks passed", result.stdout.decode())
 
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_cancel_queued_provider_open_and_blocking_stream(self):
+        java = shutil.which("java")
+        sources = {name: (APP / name).read_text(encoding="utf-8")
+                   for name in ("DesktopRestoreRead.java", "DesktopSnapshot.java", "LocalBackupRequest.java")}
+        sources.update(READ_DOUBLES)
+        probe = ROOT / "tests/analysis/DesktopRestoreReadProbe.java.in"
+        sources["DesktopRestoreReadProbe.java"] = probe.read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory(prefix="m160-cancel-") as path:
+            classes = Path(path) / "classes"
+            compiled = recovery.compile_probe(java, classes, sources)
+            self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
+            result = subprocess.run([java, "-cp", ".", "com.android.launcher3.DesktopRestoreReadProbe"],
+                                    cwd=classes, capture_output=True, timeout=25)
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
+            self.assertIn("queued, provider-open and blocking-read cancellation controls passed",
+                          result.stdout.decode())
+
+    def test_host_revokes_the_owned_inspection_on_both_exit_paths(self):
+        source = (APP / "DesktopTools.java").read_text(encoding="utf-8")
+        for method in ("onDestroy()", "leaveRestore()"):
+            body = source.split(method + " {", 1)[1].split("\n    }", 1)[0]
+            self.assertIn("retireRestore();", body)
+        retire = source.split("private void retireRestore() {", 1)[1].split("\n    }", 1)[0]
+        self.assertLess(retire.index("restorePanel = null"), retire.index("panel.read.cancel()"))
+        self.assertIn("panel.read.load(source)", source)
+        self.assertIn("if (!ownsRestore(panel) || panel.read.isCancelled()) return;", source)
+        self.assertNotIn("source.open()", source)
+
     def test_host_keeps_private_record_and_existing_model_transaction(self):
         source = (APP / "DesktopTools.java").read_text(encoding="utf-8")
-        self.assertIn("read(entry)", source)
+        self.assertIn("read(entry, read::snapshot)", source)
         self.assertNotIn("new LocalBackupShelf(getFilesDir()).read(title)", source)
         self.assertIn("new DesktopStore(this).apply(plan.desired, plan.prior())", source)
         self.assertIn("if (!ownsRestore(panel) || !panel.state.applied(plan, result)) return;", source)

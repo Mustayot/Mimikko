@@ -43,6 +43,7 @@ public final class PhotoActivity extends Activity {
     private final PhotoSession<Bitmap, Uri> session = new PhotoSession<>();
     private AlertDialog crop, gallery;
     private PhotoReviewDialog pickerReview;
+    private PhotoAlbumDialog pickerAlbum;
     private boolean busy;
 
     @Override protected void onCreate(Bundle state) {
@@ -122,9 +123,22 @@ public final class PhotoActivity extends Activity {
         setContentView(scroll);
     }
 
+    @Override protected void onPause() {
+        if (pickerAlbum != null) pickerAlbum.setOwnerForeground(false);
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (pickerAlbum != null) pickerAlbum.setOwnerForeground(true);
+    }
+
     @Override protected void onDestroy() {
         if (crop != null) crop.dismiss();
         if (gallery != null) gallery.dismiss();
+        PhotoAlbumDialog oldAlbum = pickerAlbum;
+        pickerAlbum = null; // A dismissed preview must not re-open a destroyed Activity's album.
+        if (oldAlbum != null) oldAlbum.close();
         if (pickerReview != null) pickerReview.close();
         if (isFinishing()) CameraProvider.discard(this, pending);
         pending = null;
@@ -181,7 +195,7 @@ public final class PhotoActivity extends Activity {
         button.setText(title);
         button.setOnClickListener(v -> {
             if (!busy && pending == null && crop == null && gallery == null
-                    && pickerReview == null && session.available()) action.run();
+                    && pickerReview == null && pickerAlbum == null && session.available()) action.run();
         });
         body.addView(button);
     }
@@ -229,7 +243,7 @@ public final class PhotoActivity extends Activity {
     }
 
     private void openPickerReview(Intent result) {
-        if (pickerReview != null || gallery != null || !session.available()) return;
+        if (pickerAlbum != null || pickerReview != null || gallery != null || !session.available()) return;
         List<Uri> sources;
         try {
             sources = PhotoReviewSelection.read(result, getPackageName());
@@ -237,17 +251,35 @@ public final class PhotoActivity extends Activity {
             message(R.string.photo_review_rejected);
             return;
         }
-        PhotoReviewDialog current = new PhotoReviewDialog(this, sources, (source, image) -> {
-            PhotoSession.Selection<Bitmap, Uri> selection = session.stage(image, source);
-            if (selection != null && session.confirm(selection)) display();
-        }, closed -> {
-            if (pickerReview == closed) pickerReview = null;
-        });
-        pickerReview = current;
         try {
-            current.show();
+            pickerAlbum = new PhotoAlbumDialog(this, sources, this::openAlbumReview, closed -> {
+                if (pickerAlbum == closed) pickerAlbum = null;
+            });
+            pickerAlbum.show();
         } catch (RuntimeException | OutOfMemoryError unavailable) {
-            current.close();
+            if (pickerAlbum != null) pickerAlbum.close();
+            message(R.string.tool_failed);
+        }
+    }
+
+    private void openAlbumReview(List<Uri> sources) {
+        final PhotoAlbumDialog album = pickerAlbum;
+        if (album == null || pickerReview != null || !session.available()) return;
+        try {
+            pickerReview = new PhotoReviewDialog(this, sources, (source, image) -> {
+                PhotoSession.Selection<Bitmap, Uri> selection = session.stage(image, source);
+                if (selection != null && session.confirm(selection)) display();
+            }, closed -> {
+                if (pickerReview != closed) return;
+                pickerReview = null;
+                if (pickerAlbum != album) return;
+                if (closed.accepted()) album.close();
+                else album.resume();
+            });
+            pickerReview.show();
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            if (pickerReview == null) album.resume();
+            else pickerReview.close();
             message(R.string.tool_failed);
         }
     }

@@ -3,4 +3,16 @@
     <string name="my_assistant_settings">助手设置</string>
     <string name="my_assistant_done">完成</string>
     <string name="my_assistant_back">返回</string>
+    <string name="my_assistant_unprepared">尚未准备好原版助手</string>
+    <string name="my_assistant_profile_level">Lv %1$d</string>
+    <string name="my_assistant_guest_affection">好感度: 0</string>
+    <string name="my_assistant_guest_energy">能量值: 0</string>
+    <string name="my_assistant_exchange">兑换</string>
+    <string name="my_assistant_exchange_rules">兑换规则</string>
+    <string name="my_assistant_exchange_rules_title">好感度获取规则</string>
+    <string name="my_assistant_exchange_rules_body">原版登录过的账号每小时可获得 2 点能量，一天 48 点，最多累计 100 点。会员额度可能更高。登录过一次后离线也可以累积，但将能量兑换为当前助手的好感度需要联网。此处未连接原版账号与兑换服务。</string>
+    <string name="my_assistant_exchange_rules_ack">知道了</string>
+    <string name="my_assistant_exchange_unavailable">兑换需要原版账号服务，此处未连接。</string>
+    <string name="my_assistant_data">助手数据</string>
+    <string name="my_assistant_offline_notice">离线状态，好感度和能量值未与原版服务同步。</string>
 </resources>

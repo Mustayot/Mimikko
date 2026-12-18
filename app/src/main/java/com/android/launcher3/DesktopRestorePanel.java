@@ -16,6 +16,7 @@ import java.util.function.Consumer;
 final class DesktopRestorePanel {
     private final Activity owner;
     final LinearLayout content;
+    final DesktopRestoreRead read = new DesktopRestoreRead();
     final DesktopRestoreSession state = new DesktopRestoreSession();
     private final Consumer<DesktopRestoreSession.Plan> review;
     private final Consumer<DesktopRestoreSession.Plan> apply;

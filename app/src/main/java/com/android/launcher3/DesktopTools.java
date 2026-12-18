@@ -131,7 +131,7 @@ public final class DesktopTools extends Activity {
     }
 
     @Override protected void onDestroy() {
-        restorePanel = null; // An accepted model transaction may finish, but never updates this view.
+        retireRestore(); // An accepted model transaction may finish, but never updates this view.
         if (tintPanel != null) tintPanel.close();
         if (themePanel != null) themePanel.close();
         if (themeSurface != null) themeSurface.invalidate();
@@ -511,16 +511,16 @@ public final class DesktopTools extends Activity {
             if (dockChooser != null) readDockIcons(uri);
             return;
         }
-        inspectBackup(null, null, () -> read(uri));
+        inspectBackup(null, null, read -> read.document(getContentResolver(), uri));
     }
 
     private void openDeviceBackup(LocalBackupShelf.Entry entry) {
         inspectBackup(entry.name, entry.modifiedMillis(),
-                () -> new LocalBackupShelf(getFilesDir()).read(entry));
+                read -> new LocalBackupShelf(getFilesDir()).read(entry, read::snapshot));
     }
 
     private void inspectBackup(String name, Long modifiedMillis,
-            LocalBackupRequest.Stream<DesktopSnapshot> source) {
+            DesktopRestoreRead.Source source) {
         if (backupList == null || restorePanel != null || working || pending != 0
                 || isFinishing() || isDestroyed()) return;
         backupScroll = settingsScroll.getScrollY();
@@ -537,13 +537,13 @@ public final class DesktopTools extends Activity {
         ForkJoinPool.commonPool().execute(() -> {
             DesktopSnapshot checked;
             try {
-                checked = source.open();
+                checked = panel.read.load(source);
             } catch (IOException | RuntimeException unavailable) {
                 checked = null;
             }
             DesktopSnapshot result = checked;
             runOnUiThread(() -> {
-                if (!ownsRestore(panel)) return;
+                if (!ownsRestore(panel) || panel.read.isCancelled()) return;
                 boolean changed = result == null ? panel.state.unreadable() : panel.state.loaded(result);
                 if (changed) panel.render();
             });
@@ -595,10 +595,16 @@ public final class DesktopTools extends Activity {
         return panel != null && restorePanel == panel && !isFinishing() && !isDestroyed();
     }
 
+    private void retireRestore() {
+        DesktopRestorePanel panel = restorePanel;
+        restorePanel = null;
+        if (panel != null) panel.read.cancel();
+    }
+
     private void leaveRestore() {
         DesktopRestorePanel panel = restorePanel;
         if (!ownsRestore(panel)) return;
-        restorePanel = null;
+        retireRestore();
         body.removeView(panel.content);
         backupList.setVisibility(View.VISIBLE);
         restoreHeading(R.string.launcher_settings_backups);
@@ -630,13 +636,6 @@ public final class DesktopTools extends Activity {
                 dockChooser.show(images);
             });
         });
-    }
-
-    private DesktopSnapshot read(Uri uri) throws IOException {
-        try (InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IOException();
-            return DesktopSnapshot.read(input);
-        }
     }
 
     static boolean external(Uri uri) {

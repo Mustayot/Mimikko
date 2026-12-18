@@ -2,6 +2,9 @@
     <string name="photo_square">Square crop · up to 200 px</string>
     <string name="photo_adjust">Adjust</string>
     <string name="photo_gestures">Move, pinch, twist or double-tap the photo. Tap for adjustment controls.</string>
+    <string name="photo_crop_title">Crop</string>
+    <string name="photo_crop_back">Back</string>
+    <string name="photo_crop_done">Done</string>
     <string-array name="photo_adjustments">
         <item>Zoom in</item>
         <item>Zoom out</item>
@@ -12,4 +15,6 @@
         <item>Move photo up</item>
         <item>Move photo down</item>
     </string-array>
+    <color name="photo_crop_toolbar">#fff7657c</color>
+    <color name="photo_crop_stage">#ff2b2b2b</color>
 </resources>

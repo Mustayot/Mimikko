@@ -66,9 +66,22 @@ final class LocalBackupShelf {
         }
     }
 
+    interface RecordReader {
+        DesktopSnapshot read(LocalBackupRequest.Stream<InputStream> open) throws IOException;
+    }
+
     DesktopSnapshot read(Entry record) throws IOException {
+        return read(record, open -> {
+            try (InputStream input = open.open()) {
+                return DesktopSnapshot.read(input);
+            }
+        });
+    }
+
+    DesktopSnapshot read(Entry record, RecordReader reader) throws IOException {
         synchronized (LOCK) {
-            return readBackup(requireMatching(record));
+            return reader.read(() -> Files.newInputStream(requireMatching(record),
+                    LinkOption.NOFOLLOW_LINKS));
         }
     }
 

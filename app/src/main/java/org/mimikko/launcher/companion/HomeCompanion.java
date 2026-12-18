@@ -405,6 +405,12 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return showClassicWardrobeChoices(null);
     }
 
+    @Override public Profile currentProfile() {
+        if (!hasClassicWardrobe()) return null;
+        ClassicWardrobe.Binding selected = classic.snapshot.wardrobe();
+        return new Profile(selected.currentLabel(Row.ASSISTANT), selected.voiceProfile().level);
+    }
+
     @Override public String currentLabel(Row row) {
         return hasClassicWardrobe() ? classic.snapshot.wardrobe().currentLabel(row) : null;
     }

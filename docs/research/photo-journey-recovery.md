@@ -1,7 +1,7 @@
 # Photo selection and editor return
 
-**PROVISIONAL, #14; M300–M304.** Single-photo local journey. No gallery access
-beyond the Android picker selection and no changes to the existing permissions.
+**PROVISIONAL, #14; M300–M304.** Local album, ordered review and single-photo editor. No gallery access outside
+explicit Android picker grants and no change to existing permissions.
 
 ## Source and implementation
 
@@ -13,18 +13,30 @@ show the selection with an explicit Finish action and a Back cancellation path.
 The caller's [M304 crop](square-crop.md) has its own result boundary; a crop
 or filter must not overwrite the input.
 
-[provisional] Desktop tools → Photo studio → Android Photo Picker, local
-document chooser or private still capture → secure one-photo preview.
-Use this photo explicitly installs the confirmed image in the existing
-crop/filter editor. Back, cancellation, a rejected picker result, revoked
-read access or an unavailable preview leave the previous edits intact.
-Only the current preview can commit. The app runs no gallery scan, requests
-no bulk or persistent grant and does not enumerate other album items.
+[provisional] Desktop tools → Photo studio → Android Photo Picker or local
+document chooser → in-app Album → ordered preview → Use this photo → existing
+crop/filter editor. The donor [main album](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/AlbumActivity.java)
+uses a folder view and a separate completion callback. Its [album fragment](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java)
+receives a grid span count from the caller. This recovery keeps an initially
+empty selection, folder chooser, media grid (provisionally three columns),
+selection order badges and explicit Finish. Switching folders leaves the selection intact. Back
+from preview returns to the same selection; Back from Album leaves edits intact.
+The camera continues through its existing one-photo private-capture review.
 
-In ordinary Android result delivery, a pending request accepts its matching
-request code once. This is not a unique identity between separate launches of
-the same picker. A single consistent data URI or a single matching clip URI is
-accepted; conflicting or multiple results do not become editor input. The camera continues to accept only the
+Only the existing bounded picker-result list is a source; no folder, library,
+child, or document-tree query runs. The app reads each explicitly granted item's
+display name and tries MediaStore's stable image bucket ID/label on exact
+MediaStore item URIs, including API 27/28. Providers that omit album metadata
+fall back to an all-granted photos view, never an invented device folder. Empty,
+undecodable or revoked results cannot stage an editor input. If a selected grant
+is lost before album Finish, the remaining items need a new confirmation. A
+revocation within the preview likewise prevents committing a decoded bitmap.
+No temporary image, thumbnail, URI, folder label or selection is persisted.
+
+In ordinary result delivery, the pending request accepts its request code once.
+This is not a unique identity between separate launches of the same picker. A
+consistent data URI or a bounded ordered clip list is accepted; conflicting or
+non-external results do not become album input. The camera continues to accept only the
 previously allocated private capture file. System and camera results are
 decoded under the existing byte and dimension limits outside the UI thread.
 
@@ -41,6 +53,13 @@ does not resume the old write or discard its destination automatically.
 
 ## Checks and limits
 
+[verified, host] The current album selection and PhotoReview host probes check
+ordered selection across folder switches, duplicate/foreign exclusion, explicit
+reconfirmation after a revoked entry, editor preservation, Back from preview,
+and denial when a loaded but not yet accepted preview loses its grant. Actual
+API 35 scoped Java compile and AAPT2 resource linkage passed without assembling
+an APK. These controls do not measure Android provider or visual behavior.
+
 [verified, host] [Exact Photo Activity methods](../../tests/ci/test_photo_session.py)
 with picker, dialog and resolver doubles passed 18 journey controls. Three
 negative mutations detect implicit selection approval, consuming a wrong
@@ -56,6 +75,6 @@ app provider IDs. AAPT2 linked the 19 referenced localized strings and array;
 [unverified] Compare an authorized clean Android and official 2.7.6 separately:
 pick and preview, cancel an edit, confirm a different photo, crop and reset,
 save a copy and check original bytes, cancel a capture, revoke a grant, and
-return from a provider after recreation. Original bucket browsing, paging,
-video selection, native camera UI and appearance are not reproduced by this
-bounded adaptation. Android and paired fidelity remain NOT_RUN.
+return from a provider after recreation. Browsing the ungranted library, video selection and native camera UI are not
+implemented by this bounded restore. Original layout/timing, Android permission
+and rendered/paired fidelity remain NOT_RUN.

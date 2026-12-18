@@ -464,6 +464,39 @@ DOUBLES = {
                 return last;
             }
         }""",
+    "PhotoAlbumInfo": """package com.android.launcher3;
+        final class PhotoAlbumInfo {
+            static android.net.Uri revoked;
+            static boolean granted(android.app.Activity owner, android.net.Uri item) {
+                return !item.equals(revoked);
+            }
+        }""",
+    "PhotoAlbumDialog": """package com.android.launcher3;
+        final class PhotoAlbumDialog {
+            final java.util.List<android.net.Uri> items;
+            final java.util.function.Consumer<java.util.List<android.net.Uri>> review;
+            final java.util.function.Consumer<PhotoAlbumDialog> dismissed;
+            boolean visible, closed;
+            int returns;
+            PhotoAlbumDialog(android.app.Activity owner, java.util.List<android.net.Uri> items,
+                    java.util.function.Consumer<java.util.List<android.net.Uri>> review,
+                    java.util.function.Consumer<PhotoAlbumDialog> dismissed) {
+                this.items = items;
+                this.review = review;
+                this.dismissed = dismissed;
+            }
+            void show() { if (!closed) visible = true; }
+            void finish() {
+                if (!visible || closed) return;
+                visible = false;
+                review.accept(items);
+            }
+            void resume() { if (!closed) { visible = true; returns++; } }
+            void close() {
+                if (closed) return;
+                closed = true; visible = false; dismissed.accept(this);
+            }
+        }""",
     "SquareCropView": """package com.android.launcher3;
         final class SquareCropView {
             static android.app.AlertDialog open(android.app.Activity a,android.graphics.Bitmap b,

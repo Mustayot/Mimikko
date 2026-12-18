@@ -1,0 +1,102 @@
+package org.mimikko.launcher.planner;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.*;
+
+/** Exact extracted Planner gates with synthetic journal/metadata doubles and real backup files. */
+final class NotebookProtectionBoundariesProbe {
+    static final class FolderStore { static final String FILE_PARENT = "note_parent"; }
+    static final class Cursor implements AutoCloseable {
+        final long[][] rows;
+        int row = -1;
+        Cursor(long[][] rows) { this.rows = rows; }
+        boolean moveToNext() { return ++row < rows.length; }
+        long getLong(int i) { return rows[row][i]; }
+        int getInt(int i) { return (int) getLong(i); }
+        @Override public void close() {}
+    }
+    static final class SQLiteDatabase {
+        NotebookArchive archive = archive("synthetic-at-review");
+        Cursor rawQuery(String sql, String[] args) {
+            check(sql.equals("SELECT id,note_parent FROM entries WHERE kind IN ('NOTE','TODO')"));
+            check(args == null);
+            return new Cursor(new long[][]{{1,-100},{2,-101},{3,11},{4,12},{5,-101}});
+        }
+    }
+    static final class NotebookBackupStore {
+        final SQLiteDatabase db;
+        NotebookBackupStore(SQLiteDatabase db) { this.db = db; }
+        NotebookArchive snapshot() { return db.archive; }
+    }
+    static final class Protection {
+        NotebookLockIndex locks = new NotebookLockIndex(Collections.emptyMap());
+        long revision;
+        NotebookLockIndex index() { return locks; }
+        long lockRevision() { return revision; }
+    }
+
+    final SQLiteDatabase db = new SQLiteDatabase();
+    final Protection noteProtection = new Protection();
+    SQLiteDatabase getReadableDatabase() { return db; }
+
+    $EXPORT
+    $FILTER
+
+    static void check(boolean valid) { if (!valid) throw new AssertionError(); }
+    static NotebookArchive archive(String title) {
+        return new NotebookArchive(Arrays.asList(NotebookArchive.Entry.memo(
+                Notebook.MEMOS, title, NoteDocument.plain(title).encode())));
+    }
+    interface IO { void run() throws IOException; }
+    static void blocked(IO run) throws IOException {
+        try { run.run(); }
+        catch (NotesExportBlocked closed) { return; }
+        throw new AssertionError("Expected lock change to reject this exact preview");
+    }
+    synchronized void lock(NotebookLockIndex locks) {
+        noteProtection.revision++;
+        noteProtection.locks = locks;
+    }
+    synchronized void unlock() {
+        noteProtection.locks = new NotebookLockIndex(Collections.emptyMap());
+    }
+
+    public static void main(String[] args) throws Exception {
+        NotebookProtectionBoundariesProbe probe = new NotebookProtectionBoundariesProbe();
+        FolderIndex folders = new FolderIndex(Arrays.asList(
+                new FolderIndex.Folder(11, Notebook.MEMOS, 1, "parent"),
+                new FolderIndex.Folder(12, 11, 1, "child")));
+        NotebookLockIndex locks = new NotebookLockIndex(Map.of(
+                NotebookLockIndex.file(1), 1L, NotebookLockIndex.file(2), 2L,
+                NotebookLockIndex.folder(11), 3L));
+        System.out.println(notebookSearchFilter(probe.db, folders, locks));
+        System.out.println(notebookSearchFilter(probe.db, folders, probe.noteProtection.index()));
+
+        NotebookBackupFiles files = new NotebookBackupFiles(Path.of(args[0]).toFile());
+        NotesExport preview = probe.notesBackupSnapshot();
+        byte[] reviewed = preview.archive.encode();
+        probe.db.archive = archive("synthetic-new-edit");
+        NotebookBackupFiles.Saved prior = probe.commitNotesBackup(preview, files, NotebookBackupFiles.Publish::run);
+        check(Arrays.equals(reviewed, files.read(prior).encode()));
+        check(!Arrays.equals(reviewed, probe.db.archive.encode()));
+
+        preview = probe.notesBackupSnapshot();
+        NotesExport stale = preview;
+        probe.lock(locks);
+        blocked(probe::notesBackupSnapshot);
+        blocked(() -> probe.commitNotesBackup(stale, files, mutation -> { throw new AssertionError(); }));
+        probe.unlock();
+        blocked(() -> probe.commitNotesBackup(stale, files, mutation -> { throw new AssertionError(); }));
+        check(files.list().size() == 1 && Arrays.equals(reviewed, files.read(prior).encode()));
+
+        NotesExport fresh = probe.notesBackupSnapshot();
+        NotebookBackupFiles.Saved newest = probe.commitNotesBackup(fresh, files, mutation -> {
+            check(Thread.holdsLock(probe)); // Planner's actual commit holds its journal monitor at the rename.
+            mutation.run();
+        });
+        check(!newest.id.equals(prior.id) && files.list().size() == 2);
+        check(Arrays.equals(fresh.archive.encode(), files.read(newest).encode()));
+        check(Arrays.equals(reviewed, files.read(prior).encode()));
+    }
+}

@@ -37,11 +37,24 @@ final class NotebookBackupFilesProbe {
         byte[] secondBytes = memo("Synthetic second");
         NotebookBackupFiles shelf = new NotebookBackupFiles(files.toFile());
         check(shelf.list().isEmpty());
-        refuse(() -> shelf.save(new byte[] {0}));
+        refuse(() -> shelf.save(new byte[] {0}, NotebookBackupFiles.Publish::run));
         check(shelf.list().isEmpty());
-        NotebookBackupFiles.Saved first = shelf.save(firstBytes);
-        NotebookBackupFiles.Saved second = shelf.save(secondBytes);
+        NotebookBackupFiles.Saved first = shelf.save(firstBytes, NotebookBackupFiles.Publish::run);
+        NotebookBackupFiles.Saved second = shelf.save(secondBytes, NotebookBackupFiles.Publish::run);
         check(!first.id.equals(second.id) && shelf.list().size() == 2);
+        check(Arrays.equals(firstBytes, shelf.read(first).encode()));
+        check(Arrays.equals(secondBytes, shelf.read(second).encode()));
+
+        // A retired confirmation must not atomically publish an already staged draft.
+        int[] publicationAttempts = {0};
+        refuse(() -> shelf.save(secondBytes, commit -> {
+            publicationAttempts[0]++;
+            throw new IOException("Synthetic owner retired");
+        }));
+        check(publicationAttempts[0] == 1 && shelf.list().size() == 2);
+        try (java.util.stream.Stream<Path> slots = Files.list(files.resolve("notes-backups"))) {
+            check(slots.count() == 2); // Rejected writes leave no draft or empty slot.
+        }
         check(Arrays.equals(firstBytes, shelf.read(first).encode()));
         check(Arrays.equals(secondBytes, shelf.read(second).encode()));
 
@@ -89,8 +102,8 @@ final class NotebookBackupFilesProbe {
                 && Arrays.equals(secondBytes, reopened.read(second).encode()));
 
         // The bounded shelf refuses a new write, never evicts an existing managed copy.
-        for (int i = 1; i < 16; i++) reopened.save(memo("Synthetic spare " + i));
-        refuse(() -> reopened.save(memo("Beyond shelf limit")));
+        for (int i = 1; i < 16; i++) reopened.save(memo("Synthetic spare " + i), NotebookBackupFiles.Publish::run);
+        refuse(() -> reopened.save(memo("Beyond shelf limit"), NotebookBackupFiles.Publish::run));
         check(reopened.list().size() == 16 && Arrays.equals(secondBytes, reopened.read(second).encode()));
         System.out.println("Notes private atomic shelf and isolation: " + assertions + " host controls passed");
     }

@@ -13,6 +13,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.net.Uri;
@@ -21,8 +22,10 @@ import android.os.Build;
 import com.android.launcher3.R;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
@@ -53,6 +56,7 @@ final class Planner extends SQLiteOpenHelper {
     private final AlarmManager alarms;
     private final NotificationManager notifications;
     private final AlarmToneGrants tones;
+    private final NotebookProtection noteProtection;
 
     static synchronized Planner get(Context context) {
         if (instance == null) instance = new Planner((Application) context.getApplicationContext());
@@ -65,6 +69,7 @@ final class Planner extends SQLiteOpenHelper {
         alarms = app.getSystemService(AlarmManager.class);
         notifications = app.getSystemService(NotificationManager.class);
         tones = new AlarmToneGrants(app.getContentResolver(), app.getPackageName());
+        noteProtection = new NotebookProtection(app);
     }
 
     @Override public void onCreate(SQLiteDatabase db) {
@@ -111,11 +116,16 @@ final class Planner extends SQLiteOpenHelper {
 
     synchronized List<Reminder> entries() {
         List<Reminder> entries = new ArrayList<>();
+        NotebookLockIndex locked = noteProtection.index();
+        FolderIndex folders = locked.hasAny() ? folderIndex() : null;
         try (Cursor rows = getReadableDatabase().rawQuery(
-                "SELECT id,version,kind,body,due,state,template,week,snooze_until,alert_open "
-                        + "FROM entries ORDER BY due,id", null)) {
+                "SELECT id,version,kind,body,due,state,template,week,snooze_until,alert_open,"
+                        + FolderStore.FILE_PARENT + " FROM entries ORDER BY due,id", null)) {
             while (rows.moveToNext()) {
                 String type = rows.getString(6);
+                Reminder.Kind kind = Reminder.Kind.valueOf(rows.getString(2));
+                if (folders != null && noteKind(kind) && !locked.required(folders,
+                        NotebookLockIndex.file(rows.getLong(0)), rows.getInt(10)).isEmpty()) continue;
                 entries.add(new Reminder(rows.getLong(0), rows.getLong(1),
                         Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
                         rows.getLong(4), Reminder.State.valueOf(rows.getString(5)),
@@ -126,8 +136,34 @@ final class Planner extends SQLiteOpenHelper {
         return entries;
     }
 
-    synchronized NotebookArchive notesBackupSnapshot() throws java.io.IOException {
-        return new NotebookBackupStore(getReadableDatabase()).snapshot();
+    static final class NotesExportBlocked extends java.io.IOException {}
+
+    static final class NotesExport {
+        final NotebookArchive archive;
+        private final long lockRevision;
+
+        private NotesExport(NotebookArchive archive, long lockRevision) {
+            this.archive = archive;
+            this.lockRevision = lockRevision;
+        }
+    }
+
+    private long exportLockRevision() throws NotesExportBlocked {
+        if (noteProtection.index().hasAny()) throw new NotesExportBlocked();
+        return noteProtection.lockRevision();
+    }
+
+    synchronized NotesExport notesBackupSnapshot() throws java.io.IOException {
+        long revision = exportLockRevision();
+        return new NotesExport(new NotebookBackupStore(getReadableDatabase()).snapshot(), revision);
+    }
+
+    synchronized NotebookBackupFiles.Saved commitNotesBackup(NotesExport offer, NotebookBackupFiles files,
+            NotebookBackupFiles.CommitFence owner) throws java.io.IOException {
+        // Lock changes share this monitor through the app-private atomic publication. A lock
+        // created and removed since review still invalidates the offer; never substitute fresh bytes.
+        if (offer.lockRevision != exportLockRevision()) throw new NotesExportBlocked();
+        return files.save(offer.archive.encode(), owner);
     }
 
     synchronized NotebookBackupStore.Offer notesBackupPreview(NotebookArchive archive, String label) {
@@ -139,12 +175,140 @@ final class Planner extends SQLiteOpenHelper {
         changed();
     }
 
+    private static boolean noteKind(Reminder.Kind kind) {
+        return kind == Reminder.Kind.NOTE || kind == Reminder.Kind.TODO;
+    }
+
+    static final class NoteChallenge {
+        final Reminder file;
+        final FolderIndex.Folder folder;
+        final String target;
+        final Map<String, Long> required;
+        final boolean locked;
+        private boolean verified;
+
+        NoteChallenge(Reminder file, FolderIndex.Folder folder, String target,
+                Map<String, Long> required, boolean locked) {
+            this.file = file;
+            this.folder = folder;
+            this.target = target;
+            this.required = Collections.unmodifiableMap(required);
+            this.locked = locked;
+        }
+    }
+
+    synchronized NoteChallenge noteChallenge(Reminder item, FolderIndex.Folder folder) {
+        if ((item == null) == (folder == null)) throw new IllegalArgumentException();
+        FolderIndex index = folderIndex();
+        NotebookLockIndex locks = noteProtection.index();
+        String target;
+        int parent;
+        if (item != null) {
+            if (!noteKind(item.kind)) throw new IllegalArgumentException();
+            target = NotebookLockIndex.file(item.id);
+            parent = new FolderStore(getReadableDatabase()).parent(item, false);
+        } else {
+            if (!index.current(folder)) throw new StaleEdit();
+            target = NotebookLockIndex.folder(folder.id);
+            parent = folder.parent;
+        }
+        return new NoteChallenge(item, folder, target, locks.required(index, target, parent), locks.contains(target));
+    }
+
+    private NoteChallenge recheck(NoteChallenge expected) {
+        NoteChallenge fresh = noteChallenge(expected.file, expected.folder);
+        if (fresh.locked != expected.locked || !fresh.required.equals(expected.required)) throw new StaleEdit();
+        return fresh;
+    }
+
+    synchronized boolean hasNotebookPin() { return noteProtection.configured(); }
+
+    synchronized boolean verifyNotebookPin(NoteChallenge expected, char[] pin) {
+        recheck(expected);
+        expected.verified = noteProtection.verify(pin);
+        return expected.verified;
+    }
+
+    private NoteChallenge consumeNotebookProof(NoteChallenge expected) {
+        if (!expected.verified) throw new StaleEdit();
+        expected.verified = false;
+        return recheck(expected);
+    }
+
+    synchronized void admitNotebook(NoteChallenge expected, NotebookLockIndex.Visit visit) {
+        visit.admit(consumeNotebookProof(expected).required);
+    }
+
+    synchronized void protectNotebook(NoteChallenge expected, NotebookLockIndex.Visit visit, char[] setupPin) {
+        NoteChallenge fresh = recheck(expected);
+        if (fresh.locked || !visit.admits(fresh.required)) throw new StaleEdit();
+        noteProtection.lock(fresh.target, setupPin);
+        changed();
+    }
+
+    synchronized void unprotectNotebook(NoteChallenge expected) {
+        NoteChallenge fresh = consumeNotebookProof(expected);
+        if (!fresh.locked) throw new StaleEdit();
+        noteProtection.unlock(fresh.target);
+        changed();
+    }
+
+    synchronized void retainNotebookFolder(int folder, NotebookLockIndex.Visit visit) {
+        visit.retain(noteProtection.index().ancestors(folderIndex(), folder));
+    }
+
+    synchronized boolean canOpenNotebookFolder(int folder, NotebookLockIndex.Visit visit) {
+        if (folder <= 0) return true;
+        return allowed(noteProtection.index().ancestors(folderIndex(), folder), visit);
+    }
+
+    private static boolean allowed(Map<String, Long> required, NotebookLockIndex.Visit visit) {
+        return required.isEmpty() || (visit != null && visit.admits(required));
+    }
+
+    private void requireNotebookFile(Reminder item, NotebookLockIndex.Visit visit) {
+        if (noteKind(item.kind) && !allowed(noteChallenge(item, null).required, visit)) throw new StaleEdit();
+    }
+
+    private void requireNotebookParent(int parent, NotebookLockIndex.Visit visit) {
+        if (!canOpenNotebookFolder(parent, visit)) throw new StaleEdit();
+    }
+
+    private void requireUncoveredSubtree(int source) {
+        NotebookLockIndex locks = noteProtection.index();
+        if (!locks.hasAny()) return;
+        FolderIndex folders = folderIndex();
+        if (!locks.ancestors(folders, source).isEmpty()) throw new StaleEdit();
+        for (FolderIndex.Folder row : folders.subtree(source)) {
+            if (locks.contains(NotebookLockIndex.folder(row.id))) throw new StaleEdit();
+        }
+        try (Cursor rows = getReadableDatabase().rawQuery("SELECT id,note_parent FROM entries WHERE "
+                + "note_parent>0 AND kind IN ('NOTE','TODO')", null)) {
+            while (rows.moveToNext()) {
+                if (folders.inside(rows.getInt(1), source) && locks.contains(NotebookLockIndex.file(rows.getLong(0)))) {
+                    throw new StaleEdit();
+                }
+            }
+        }
+    }
+
     synchronized FolderIndex folderIndex() {
         return new FolderStore(getReadableDatabase()).index();
     }
 
-    synchronized List<FolderIndex.Folder> folders(int parent, String query) {
-        return new FolderStore(getReadableDatabase()).folders(parent, query);
+    synchronized List<FolderIndex.Folder> folders(int parent, String query, NotebookLockIndex.Visit visit) {
+        requireNotebookParent(parent, visit);
+        List<FolderIndex.Folder> rows = new FolderStore(getReadableDatabase()).folders(parent, query);
+        if (query != null) {
+            FolderIndex all = folderIndex();
+            NotebookLockIndex locks = noteProtection.index();
+            rows.removeIf(row -> !locks.ancestors(all, row.parent).isEmpty());
+        }
+        return rows;
+    }
+
+    synchronized boolean noteFolderLocked(FolderIndex.Folder folder) {
+        return noteProtection.index().contains(NotebookLockIndex.folder(folder.id));
     }
 
     synchronized int childCount(int parent) {
@@ -162,55 +326,93 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized void createFolder(FolderIndex opened, int parent, String name) {
+        requireNotebookParent(parent, null);
         new FolderStore(getWritableDatabase()).createFolder(opened, parent, name);
         changed();
     }
 
     synchronized void changeFolder(FolderIndex opened, FolderIndex.Folder source, int parent, String name) {
+        requireUncoveredSubtree(source.id);
+        requireNotebookParent(parent, null);
         new FolderStore(getWritableDatabase()).changeFolder(opened, source, parent, name);
         changed();
     }
 
     synchronized FolderStore.Deletion prepareFolderDeletion(FolderIndex opened, FolderIndex.Folder source) {
+        requireUncoveredSubtree(source.id);
         return new FolderStore(getReadableDatabase()).prepareDelete(opened, source);
     }
 
     synchronized void deleteFolder(FolderStore.Deletion deletion) {
+        requireUncoveredSubtree(deletion.sourceId());
         new FolderStore(getWritableDatabase()).delete(deletion);
         changed();
     }
 
     synchronized void moveFile(FolderIndex opened, Reminder file, int parent) {
+        requireNotebookParent(parent, null);
         if (file.kind == Reminder.Kind.NOTE) readNote(file);
         else readTodo(file);
         new FolderStore(getWritableDatabase()).moveFile(opened, file, parent);
         changed();
     }
 
-    synchronized List<Notebook.Entry> notebook(int parent, String query) {
+    synchronized List<Notebook.Entry> notebook(int parent, String query, NotebookLockIndex.Visit visit) {
         List<Notebook.Entry> results = new ArrayList<>();
         boolean search = query != null;
         if (search ? query.isEmpty() : parent == Notebook.DIARY) return results;
         // NoteDbManager.gP uses LIKE across titles in all sections. Keep wildcard behavior,
-        // but bind the entire value. Never match the private document or a scheduled task.
-        if (!search) folderIndex().root(parent);
-        String filter = search ? "kind IN ('NOTE','TODO') AND body LIKE ?" : FolderStore.FILE_PARENT + "=?";
+        // but bind the entire value. Global search does not inherit a folder visit.
+        FolderIndex all = folderIndex();
+        NotebookLockIndex locks = noteProtection.index();
+        if (!search) {
+            all.root(parent);
+            requireNotebookParent(parent, visit);
+        }
+        SQLiteDatabase db = getReadableDatabase();
+        String filter = search ? notebookSearchFilter(db, all, locks) : FolderStore.FILE_PARENT + "=?";
         String value = search ? "%" + query + "%" : Integer.toString(parent);
-        try (Cursor rows = getReadableDatabase().rawQuery(
+        try (Cursor rows = db.rawQuery(
                 "SELECT id,version,kind,body,state,note_updated,CASE kind WHEN 'NOTE' THEN note_document IS NOT NULL "
-                        + "WHEN 'TODO' THEN todo_document IS NOT NULL END FROM entries WHERE "
-                        + filter + " ORDER BY note_updated DESC,id DESC", new String[]{value})) {
+                        + "WHEN 'TODO' THEN todo_document IS NOT NULL END"
+                        + " FROM entries WHERE " + filter + " ORDER BY note_updated DESC,id DESC", new String[]{value})) {
             while (rows.moveToNext()) {
                 Reminder item = new Reminder(rows.getLong(0), rows.getLong(1),
                         Reminder.Kind.valueOf(rows.getString(2)), rows.getString(3),
                         0, Reminder.State.valueOf(rows.getString(4)));
-                results.add(new Notebook.Entry(item, rows.getLong(5), rows.getInt(6) == 1));
+                boolean typed = rows.getInt(6) == 1;
+                boolean locked = locks.contains(NotebookLockIndex.file(item.id));
+                results.add(new Notebook.Entry(item, rows.getLong(5), typed, locked));
             }
         }
         return results;
     }
 
+    private static String notebookSearchFilter(SQLiteDatabase db, FolderIndex folders, NotebookLockIndex locks) {
+        String kind = "kind IN ('NOTE','TODO') AND ";
+        if (!locks.hasAny()) return kind + "body LIKE ?";
+        // Build the exclusion list from IDs and ancestry only. The CASE is lazy in SQLite:
+        // even a wildcard search never applies LIKE to a protected title derived from content.
+        List<String> hidden = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("SELECT id," + FolderStore.FILE_PARENT + " FROM entries WHERE "
+                + "kind IN ('NOTE','TODO')", null)) {
+            while (rows.moveToNext()) {
+                long id = rows.getLong(0);
+                if (!locks.required(folders, NotebookLockIndex.file(id), rows.getInt(1)).isEmpty()) {
+                    hidden.add(Long.toString(id));
+                }
+            }
+        }
+        return hidden.isEmpty() ? kind + "body LIKE ?"
+                : kind + "CASE WHEN id IN (" + String.join(",", hidden) + ") THEN 0 ELSE body LIKE ? END";
+    }
+
     synchronized NoteDocument readNote(Reminder item) {
+        return readNote(item, null);
+    }
+
+    synchronized NoteDocument readNote(Reminder item, NotebookLockIndex.Visit visit) {
+        requireNotebookFile(item, visit);
         if (item.kind != Reminder.Kind.NOTE) throw new IllegalArgumentException();
         try (Cursor row = getReadableDatabase().rawQuery(
                 "SELECT note_document FROM entries WHERE id=? AND version=?", key(item))) {
@@ -225,11 +427,18 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized Reminder saveNote(Reminder old, NoteDocument doc, FolderIndex.Folder folder) {
+        return saveNote(old, doc, folder, null);
+    }
+
+    synchronized Reminder saveNote(Reminder old, NoteDocument doc, FolderIndex.Folder folder,
+            NotebookLockIndex.Visit visit) {
+        if (old != null) requireNotebookFile(old, visit);
         if (old != null && old.kind != Reminder.Kind.NOTE) throw new IllegalArgumentException();
         FolderStore store = new FolderStore(getWritableDatabase());
         int parent = store.editorParent(old, Reminder.Kind.NOTE, folder);
+        requireNotebookParent(parent, visit);
         // A collision suffix belongs to the list, never to rich text. Keep it on body-only edits.
-        String title = old != null && store.hasNote(old) && doc.title().equals(readNote(old).title())
+        String title = old != null && store.hasNote(old) && doc.title().equals(readNote(old, visit).title())
                 ? old.text : store.fileTitle(parent, doc.title(), old);
         long version = old == null ? 1 : old.version + 1;
         Reminder next = new Reminder(old == null ? 0 : old.id, version, Reminder.Kind.NOTE, title, 0, LOCAL);
@@ -238,6 +447,11 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized TodoDocument readTodo(Reminder item) {
+        return readTodo(item, null);
+    }
+
+    synchronized TodoDocument readTodo(Reminder item, NotebookLockIndex.Visit visit) {
+        requireNotebookFile(item, visit);
         if (item.kind != Reminder.Kind.TODO) throw new IllegalArgumentException();
         try (Cursor row = getReadableDatabase().rawQuery(
                 "SELECT todo_document FROM entries WHERE id=? AND version=?", key(item))) {
@@ -252,9 +466,16 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized Reminder saveTodo(Reminder old, TodoDocument doc, FolderIndex.Folder folder) {
+        return saveTodo(old, doc, folder, null);
+    }
+
+    synchronized Reminder saveTodo(Reminder old, TodoDocument doc, FolderIndex.Folder folder,
+            NotebookLockIndex.Visit visit) {
+        if (old != null) requireNotebookFile(old, visit);
         if (old != null && old.kind != Reminder.Kind.TODO) throw new IllegalArgumentException();
         FolderStore store = new FolderStore(getWritableDatabase());
         int parent = store.editorParent(old, Reminder.Kind.TODO, folder);
+        requireNotebookParent(parent, visit);
         String title = old != null && old.text.equals(doc.displayTitle())
                 ? old.text : store.fileTitle(parent, doc.displayTitle(), old);
         String document = TodoCodec.encode(doc);
@@ -265,6 +486,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized void save(Reminder old, Reminder.Kind kind, String body, long due, boolean done) {
+        if (old != null) requireNotebookFile(old, null);
         if (!done && old != null && old.template != null) {
             saveTask(old, old.template, body, due, old.week);
             return;
@@ -365,7 +587,7 @@ final class Planner extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         long id;
         if (old == null) {
-            if (entries().size() >= 128) throw new IllegalStateException();
+            if (DatabaseUtils.queryNumEntries(db, "entries") >= 128) throw new IllegalStateException();
             id = db.insertOrThrow("entries", null, row);
         } else {
             if (db.update("entries", row, "id=? AND version=?", key(old)) != 1) {
@@ -382,6 +604,7 @@ final class Planner extends SQLiteOpenHelper {
     }
 
     synchronized void delete(Reminder item) {
+        requireNotebookFile(item, null);
         SQLiteDatabase db = getWritableDatabase();
         AlarmTone oldTone = Reminder.timed(item.kind) ? tones.read(db, item.id, item.version, false) : null;
         if (db.delete("entries", "id=? AND version=?", key(item)) != 1) {

@@ -29,3 +29,40 @@ class NotebookEditorReturnTest(unittest.TestCase):
             test = Path(temp) / "NotebookEditorReturnProbe.java"
             test.write_text(probe.replace("$DIALOG", body), encoding="utf-8")
             subprocess.run(["java", str(test)], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_folder_search_and_editor_viewports_do_not_cross_surfaces(self):
+        probe = """
+package org.mimikko.launcher.planner;
+final class NotebookViewportProbe {
+    private static void check(boolean value) { if (!value) throw new AssertionError(); }
+    public static void main(String[] args) {
+        NotebookViewport view = new NotebookViewport();
+        NotebookViewport.Place parent = new NotebookViewport.Place(10, 0, null, false);
+        NotebookViewport.Place child = new NotebookViewport.Place(11, 0, null, false);
+        NotebookViewport.Place search = new NotebookViewport.Place(10, 0, "note", false);
+        NotebookViewport.Place move = new NotebookViewport.Place(10, 0, null, true);
+        check(view.enter(parent, 0) == 0);
+        long original = view.presentation();
+        check(view.enter(child, 135) == 0 && !view.current(original));
+        check(view.enter(parent, 23) == 135 && !view.current(original));
+        check(view.enter(search, 126) == 0);
+        check(view.enter(child, 40) == 23);
+        check(view.enter(search, 26) == 40);
+        view.submitted(search);
+        check(view.enter(move, 0) == 0);
+        check(view.enter(parent, 9) == 126);
+        long editor = view.presentation();
+        check(view.current(editor));
+        view.close();
+        check(!view.current(editor) && view.enter(parent, 0) == 0);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            src = Path(temp) / "NotebookViewportProbe.java"
+            src.write_text(probe, encoding="utf-8")
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main",
+                            "-d", temp, src, PLANNER / "NotebookViewport.java"], check=True, timeout=30)
+            subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.planner.NotebookViewportProbe"],
+                           check=True, timeout=30)

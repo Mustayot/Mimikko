@@ -8,6 +8,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.TextureView;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -17,10 +18,10 @@ import java.io.IOException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
-/** A private Home underlay diagnostic: no role, session, speech, gesture or saved state. */
+/** A private Home underlay diagnostic: no role, session, action dispatch, voice or saved state. */
 final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanion.GeometryPreview,
         TextureView.SurfaceTextureListener {
-    private static final int WIDTH = 400, HEIGHT = 560;
+    private static final int WIDTH = 400, HEIGHT = 560, FRAME_MS = 33;
     private static final String ASSETS = "historical-geometry/";
     private static final Executor RENDER = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -42,7 +43,7 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         label.setGravity(Gravity.CENTER);
         label.setBackgroundColor(Color.BLACK);
         label.setTextColor(Color.WHITE);
-        label.setText("Historical geometry preview: no motion or voice");
+        label.setText("Historical geometry preview: no original motion or voice");
         label.setVisibility(INVISIBLE);
         addView(label, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM));
@@ -59,26 +60,88 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         RENDER.execute(() -> {
             ClassicAndroidVisualProbe.Result result = null;
             try {
+                if (window.retired) return;
                 VisualProbeSpec spec = VisualProbeSpec.fromAssets(
                         key -> getContext().getAssets().open(ASSETS + key));
-                if (!window.retired) {
-                    result = ClassicAndroidVisualProbe.render(surface, width, height,
-                            spec, false, () -> {
-                                if (window.retired) throw new IllegalStateException("Home no longer owns window");
-                                window.lease.beforeSwap();
-                            });
-                }
+                if (window.retired) return;
+                window.scene = ClassicAndroidVisualProbe.Scene.open(surface, width, height, spec, false);
+                result = window.scene.firstFrame(false, () -> {
+                    if (window.retired) throw new IllegalStateException("Home no longer owns window");
+                    window.lease.beforeSwap();
+                });
             } catch (IOException | RuntimeException | LinkageError rejected) {
                 // The fixture or blank Home remains the product path.
+            } finally {
+                ClassicAndroidVisualProbe.Result outcome = result;
+                ui.post(() -> {
+                    if (!active(window)) return;
+                    if (outcome == null) {
+                        reject();
+                    } else {
+                        window.lease.frameReadyOnUi();
+                        latch(window, outcome, SystemClock.uptimeMillis() + 3000);
+                    }
+                });
             }
-            ClassicAndroidVisualProbe.Result outcome = result;
-            ui.post(() -> {
-                if (window.lease.returnedOnUi()) surface.release();
-                if (!active(window)) return;
-                if (outcome == null) reject();
-                else latch(window, outcome, SystemClock.uptimeMillis() + 3000);
-            });
         });
+    }
+
+    @Override public void observe(MotionEvent local) {
+        Window w = current;
+        if (!presented || w == null || !active(w)) return;
+        int action = local.getActionMasked();
+        HistoricalGeometryInput.Point previous = w.input.point();
+        if (local.getPointerCount() != 1 || local.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) {
+            w.input.cancel();
+        } else {
+            float x = local.getX() - image.getLeft(), y = local.getY() - image.getTop();
+            long time = local.getDownTime();
+            int id = local.getPointerId(0);
+            if (action == MotionEvent.ACTION_DOWN) {
+                w.input.down(time, id, x, y, image.getWidth(), image.getHeight());
+            } else if (action == MotionEvent.ACTION_MOVE) {
+                w.input.move(time, id, x, y);
+            } else if (action == MotionEvent.ACTION_UP) {
+                w.input.up(time, id);
+            } else {
+                w.input.cancel();
+            }
+        }
+        if (previous != w.input.point()) requestFrame(w);
+    }
+
+    @Override public void cancel() {
+        Window w = current;
+        if (w == null || w.input.point() == null) return;
+        w.input.cancel();
+        requestFrame(w);
+    }
+
+    // The UI keeps a single worker request in flight. Only the existing renderer changes the pose.
+    private void requestFrame(Window w) {
+        if (!presented || !active(w) || w.framePending) return;
+        w.framePending = true;
+        ui.postDelayed(() -> {
+            if (!presented || !active(w)) return;
+            RENDER.execute(() -> {
+                if (w.retired) return;
+                HistoricalGeometryInput.Point point = w.input.point();
+                try {
+                    boolean centered = w.scene.look(point != null,
+                            point == null ? 0 : point.x, point == null ? 0 : point.y,
+                            () -> !w.retired && w.input.point() == point);
+                    ui.post(() -> {
+                        if (!active(w)) return;
+                        w.framePending = false;
+                        if (w.input.point() != null || !centered) requestFrame(w);
+                    });
+                } catch (RuntimeException | LinkageError rejected) {
+                    ui.post(() -> {
+                        if (active(w)) reject();
+                    });
+                }
+            });
+        }, FRAME_MS);
     }
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
@@ -106,7 +169,20 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
     }
 
     private void retire() {
-        if (current != null) current.retired = true;
+        Window w = current;
+        if (w != null && !w.retired) {
+            w.retired = true;
+            w.input.cancel();
+            RENDER.execute(() -> {
+                try {
+                    if (w.scene != null) w.scene.close();
+                } finally {
+                    ui.post(() -> {
+                        if (w.lease.returnedOnUi()) w.surface.release();
+                    });
+                }
+            });
+        }
         presented = false;
         label.setVisibility(INVISIBLE);
         if (getParent() instanceof View) ((View) getParent()).invalidate();
@@ -166,7 +242,10 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
     private static final class Window {
         final SurfaceTexture surface;
         final VisualSurfaceLease lease = new VisualSurfaceLease();
+        final HistoricalGeometryInput input = new HistoricalGeometryInput();
         volatile boolean retired;
+        boolean framePending;
+        ClassicAndroidVisualProbe.Scene scene; // GL worker only.
 
         Window(SurfaceTexture surface) {
             this.surface = surface;

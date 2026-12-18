@@ -43,6 +43,10 @@ final class ClassicGaze {
         targetY = ty;
     }
 
+    void restartFrameClock() { initialized = false; }
+
+    boolean centered() { return Math.abs(x) < .001f && Math.abs(y) < .001f; }
+
     void center() { targetX = targetY = 0; }
 
     float x() { return x; }

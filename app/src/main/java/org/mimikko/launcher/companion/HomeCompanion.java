@@ -63,6 +63,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     private boolean active;
     private final TouchRegistration touchRegistration;
     private WorkspaceInput workspaceInput;
+    private WorkspaceInput geometryInput;
     private boolean disposed;
 
     public HomeCompanion(Context context) { this(context, null); }
@@ -144,6 +145,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
         if (touchChanged) {
             if (figure != null) figure.setTouchEnabled(touch);
+            revokeGeometryInput();
             // Neither a pending tap nor a tracking-only stroke can cross a policy change.
             if (classic != null) {
                 revokeInput(classic);
@@ -939,11 +941,20 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         private final ClassicAttachment owner;
         private final ClassicReadiness.Snapshot selection;
         private final BooleanSupplier window;
+        private final View preview;
 
         private WorkspaceInput(ClassicAttachment owner, BooleanSupplier window) {
             this.owner = owner;
             selection = owner.snapshot;
             this.window = window;
+            preview = null;
+        }
+
+        private WorkspaceInput(View preview) {
+            owner = null;
+            selection = null;
+            window = null;
+            this.preview = preview;
         }
 
         private boolean current() {
@@ -952,12 +963,25 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         }
 
         public void observe(MotionEvent local) {
+            if (preview != null) {
+                if (geometryInput != this) return;
+                if (local != null && acceptsGeometryInput(preview)) {
+                    ((GeometryPreview) preview).observe(local);
+                } else {
+                    revokeGeometryInput();
+                }
+                return;
+            }
             if (workspaceInput != this) return;
             if (local != null && current()) owner.playback.observeWorkspaceTouch(local);
             else revokeInput(owner);
         }
 
         public void cancel() {
+            if (preview != null) {
+                if (geometryInput == this) ((GeometryPreview) preview).cancel();
+                return;
+            }
             if (workspaceInput == this) owner.playback.cancelWorkspaceTouch();
         }
     }
@@ -1052,13 +1076,39 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     interface GeometryPreview {
         boolean framePresented();
+        void observe(MotionEvent local);
+        void cancel();
     }
 
     private boolean geometryPresent() {
         return geometryPreview != null && ((GeometryPreview) geometryPreview).framePresented();
     }
 
+    private boolean acceptsGeometryInput(View view) {
+        return view != null && view == geometryPreview && geometryPresent()
+                && classic == null && workspaceInput == null && touchCharacter()
+                && canPresentCharacter() && !desktopHidesFigure();
+    }
+
+    private void revokeGeometryInput() {
+        WorkspaceInput previous = geometryInput;
+        if (previous == null) return;
+        geometryInput = null;
+        ((GeometryPreview) previous.preview).cancel();
+        touchRegistration.set(this, null);
+    }
+
+    private void updateGeometryInput() {
+        if (!acceptsGeometryInput(geometryPreview)) {
+            revokeGeometryInput();
+        } else if (geometryInput == null && touchRegistration != null) {
+            WorkspaceInput input = new WorkspaceInput(geometryPreview);
+            if (touchRegistration.set(this, input)) geometryInput = input;
+        }
+    }
+
     private void stopGeometryPreview() {
+        revokeGeometryInput();
         if (geometryPreview == null) return;
         View previous = geometryPreview;
         geometryPreview = null;
@@ -1173,6 +1223,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     @Override
     public boolean onPreDraw() {
         updateGeometryPreview();
+        updateGeometryInput();
         // Re-evaluate before presentation, including scrolling, overview, drawer and drag.
         // Only an already prepared original can begin a bounded first-window test here.
         // Preserve the existing fallback render path until that exact test is admitted.

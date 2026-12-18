@@ -148,3 +148,48 @@ jobs:
         env:
           MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
         run: bash tests/parity/replay.sh compare
+
+  ordinary_grid:
+    name: Opt-in ordinary Home grid witness
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/ordinary-grid-api28'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@9f698171ed81b15d1823a05fc7211befd50c8ae0 # v6.0.3
+        with:
+          persist-credentials: false
+          show-progress: false
+          fetch-depth: 2
+          sparse-checkout: |
+            app
+            gradle
+            tests/device
+            tests/parity
+            tools/build
+            tools/verification
+            experiments/launcher3
+      - name: Check product provenance and witness controls
+        run: |
+          baseline=df71790842244e8b6ff329a1231c12dad6e5cd5c
+          git diff --quiet "$baseline" HEAD -- app gradle gradle.properties gradlew gradlew.bat settings.gradle tools/build
+          git show -s --format='revision=%H tree=%T' HEAD
+          git rev-parse HEAD:app
+          python3 -B tests/device/ordinary_grid.py --self-test
+      - name: Prepare the verified nano compiler
+        run: python3 -B tools/build/ci_compiler.py
+      - name: Build and inspect the ordinary debug APK
+        env:
+          MIMIKKO_USE_MAVEN_CENTRAL_MIRROR: 'true'
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/grid-sdk.log"
+          ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug > "$RUNNER_TEMP/grid-build.log" 2>&1 || {
+            status=$?
+            python3 -B tools/verification/home_failure.py gradle "$status" "$RUNNER_TEMP/grid-build.log"
+            exit "$status"
+          }
+          python3 -B tools/verification/home.py
+          python3 -B tests/device/ordinary_grid.py --audit app/build/outputs/apk/debug/app-debug.apk
+      - name: Witness cancel, apply and process-cold grid persistence offline
+        run: bash tests/device/ordinary_grid.sh

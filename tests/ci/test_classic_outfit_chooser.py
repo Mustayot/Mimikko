@@ -1,5 +1,6 @@
 """M127 donor toolbar and exact local draft/owner behavior with Android-signature peers."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile

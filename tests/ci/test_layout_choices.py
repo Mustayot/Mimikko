@@ -35,6 +35,33 @@ class LayoutChoicesTest(unittest.TestCase):
             self.assertIn(f"{name}: '{digest}'", art)
             self.assertIn(f"{name}: '{alias}'", art)
 
+    def test_donor_title_list_rows_and_cancel(self):
+        ordinary = ROOT / "app/src/main/res/layout"
+        legacy = ROOT / "archived/decoded/res/layout"
+        ns = "{http://schemas.android.com/apk/res/android}"
+        def load(path):
+            return ET.parse(path).getroot()
+        panel = load(ordinary / "launcher_choice_panel.xml")
+        row = load(ordinary / "launcher_choice_item.xml")
+        title, choices, cancel = panel
+        self.assertEqual([v.tag for v in panel], ["TextView", "ListView", "Button"])
+        old_title = load(legacy / "kt.xml")
+        old_list = load(legacy / "ko.xml")
+        old_row = load(legacy / "ks.xml")
+        for key in ("textSize", "layout_marginTop", "paddingStart", "paddingEnd"):
+            self.assertEqual(title.get(ns + key), old_title.get(ns + key).replace(".0dip", "dp")
+                             .replace(".0sp", "sp"))
+        self.assertEqual(choices.get(ns + "divider"), old_list.get(ns + "divider"))
+        self.assertEqual(choices.get(ns + "paddingTop"), old_list.get(ns + "paddingTop").replace(".0dip", "dp"))
+        self.assertEqual(choices.get(ns + "layout_weight"), "1")
+        self.assertEqual(row.tag, "CheckedTextView")
+        for key in ("textSize", "drawablePadding", "paddingStart", "paddingEnd"):
+            self.assertEqual(row.get(ns + key), old_row.get(ns + key).replace(".0dip", "dp").replace(".0sp", "sp"))
+        self.assertEqual(row.get(ns + "drawableStart"), "?android:attr/listChoiceIndicatorSingle")
+        self.assertEqual(row.get(ns + "minHeight"), "48dp")  # Retain a larger ordinary touch target.
+        self.assertEqual(cancel.get(ns + "text"), "@android:string/cancel")
+        self.assertEqual(cancel.get(ns + "gravity"), "center")
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_layout_owners(self):
         def nested(path):

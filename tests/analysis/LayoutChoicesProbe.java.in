@@ -2,7 +2,7 @@ import java.util.*;
 import java.util.function.*;
 
 final class LayoutChoicesProbe {
-    static class android { static class R { static class string { static int cancel; } } }
+    static class android { static class R { static class color { static int transparent; } } }
     static class R { $RESOURCES }
     static class WorkspaceMotion { $EFFECT }
     static class SharedPreferences {
@@ -20,7 +20,13 @@ final class LayoutChoicesProbe {
         String getString(int id, Object... args) { return "label" + id; }
         Context getResources() { return this; }
         boolean art;
+        final Metrics metrics = new Metrics();
+        Metrics getDisplayMetrics() { return metrics; }
         boolean getBoolean(int id) { return art; }
+    }
+    static class Metrics {
+        float density = 1f;
+        int widthPixels = 480;
     }
     static class Utilities { static SharedPreferences getPrefs(Context c) { return c.prefs; } }
     static class Activity extends Context {
@@ -29,6 +35,14 @@ final class LayoutChoicesProbe {
         boolean isFinishing() { return finishing; }
         Activity getLayoutInflater() { return this; }
         LinearLayout inflate(int id, LinearLayout body, boolean attach) { return new LinearLayout(); }
+        View inflate(int id, View parent) {
+            if (id != R.layout.launcher_choice_panel) throw new AssertionError("wrong picker");
+            View picker = new View();
+            picker.children.put(R.id.launcher_choice_title, new TextView());
+            picker.children.put(R.id.launcher_choice_items, new ListView());
+            picker.children.put(R.id.launcher_choice_cancel, new Button());
+            return picker;
+        }
     }
     static class AccessibilityNodeInfo {
         boolean checked, checkable;
@@ -85,26 +99,54 @@ final class LayoutChoicesProbe {
         void setChecked(boolean b) { checked = b; }
         boolean isChecked() { return checked; }
     }
+    static class ViewGroup { static class LayoutParams { static final int WRAP_CONTENT = -2; } }
+    static class Window {
+        int width, height;
+        void setLayout(int width, int height) { this.width = width; this.height = height; }
+        void setBackgroundDrawableResource(int id) {}
+    }
+    static class ArrayAdapter<T> {
+        final int row;
+        final T[] items;
+        ArrayAdapter(Context c, int row, T[] items) { this.row = row; this.items = items; }
+    }
+    static class ListView extends View {
+        static final int CHOICE_MODE_SINGLE = 1;
+        interface ItemClick { void choose(ListView parent, View view, int position, long id); }
+        int mode, checked = -1, focus = -1;
+        ArrayAdapter<?> adapter;
+        ItemClick itemClick;
+        void setChoiceMode(int mode) { this.mode = mode; }
+        void setAdapter(ArrayAdapter<?> adapter) { this.adapter = adapter; }
+        void setItemChecked(int position, boolean value) { if (value) checked = position; }
+        void setSelection(int position) { focus = position; }
+        void setOnItemClickListener(ItemClick callback) { itemClick = callback; }
+        void choose(int index) {
+            if (index >= 0 && index < adapter.items.length) checked = index;
+            itemClick.choose(this, this, index, index);
+        }
+    }
     static class AlertDialog {
         static AlertDialog last;
-        int initial;
-        boolean showing;
-        BiConsumer<AlertDialog,Integer> pick;
+        View panel;
+        boolean showing, outside = true;
+        final Window window = new Window();
         Consumer<AlertDialog> closed;
         static class Builder {
             final AlertDialog dialog = new AlertDialog();
             Builder(Context c) {}
-            Builder setTitle(int id) { return this; }
-            Builder setSingleChoiceItems(String[] items, int current, BiConsumer<AlertDialog,Integer> change) {
-                dialog.initial = current; dialog.pick = change; return this;
-            }
-            Builder setNegativeButton(int id, Object listener) { return this; }
-            AlertDialog show() { last = dialog; dialog.showing = true; return dialog; }
+            Builder setView(View panel) { dialog.panel = panel; return this; }
+            AlertDialog create() { return dialog; }
         }
+        void show() { last = this; showing = true; }
+        Window getWindow() { return window; }
+        ListView choices() { return panel.findViewById(R.id.launcher_choice_items); }
+        void cancelButton() { panel.findViewById(R.id.launcher_choice_cancel).click(); }
+        void setCanceledOnTouchOutside(boolean value) { outside = value; }
         void setOnDismissListener(Consumer<AlertDialog> listener) { closed = listener; }
         boolean isShowing() { return showing; }
         void dismiss() { showing = false; if (closed != null) closed.accept(this); }
-        void choose(int index) { pick.accept(this, index); }
+        void choose(int index) { choices().choose(index); }
     }
 
 $CONTROLLERS
@@ -130,8 +172,16 @@ $CONTROLLERS
         check(row.description.toString().endsWith(owner.getString(names[start])));
         row.click();
         AlertDialog original = AlertDialog.last;
+        original.cancelButton();
+        original.choose((start + 1) % names.length);
+        check(!original.showing && owner.prefs.writes == 0);
         row.click();
-        check(original == AlertDialog.last && original.initial == start);
+        original = AlertDialog.last;
+        row.click();
+        check(original == AlertDialog.last && original.choices().checked == start);
+        checkPicker(original, owner, R.string.scroll_choose_effect, names.length);
+        check(Arrays.equals(original.choices().adapter.items,
+                Arrays.stream(names).mapToObj(owner::getString).toArray(String[]::new)));
         row.focused = false; // Dialog has focus, not the settings row.
         original.choose(-1);
         original.choose(names.length);
@@ -188,6 +238,16 @@ $CONTROLLERS
         check(next.prefs.writes == changed + 1);
     }
 
+    private static void checkPicker(AlertDialog dialog, Activity owner, int label, int count) {
+        ListView list = dialog.choices();
+        TextView title = dialog.panel.findViewById(R.id.launcher_choice_title);
+        check(owner.getString(label).contentEquals(title.getText()));
+        check(list.adapter.row == R.layout.launcher_choice_item && list.adapter.items.length == count
+                && list.mode == ListView.CHOICE_MODE_SINGLE && list.focus == list.checked);
+        check(!dialog.outside && dialog.window.width <= owner.metrics.widthPixels
+                && dialog.window.height == ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
     public static void main(String[] args) {
         Activity owner = new Activity();
         LinearLayout drawer = new LinearLayout();
@@ -200,13 +260,23 @@ $CONTROLLERS
         check(owner.prefs.writes == 0);
         grid.click();
         AlertDialog open = AlertDialog.last;
-        check(open.initial == 1);
+        check(open.choices().checked == 1);
+        checkPicker(open, owner, R.string.drawer_choose_columns, 3);
+        check(Arrays.equals(open.choices().adapter.items, new String[] {"3", "4", "5"}));
+        check(open.window.width == 293);
         open.choose(1);
         check(open.isShowing() && owner.prefs.writes == 0);
         open.choose(0);
         check(!open.isShowing() && DrawerLayoutSettings.columns(owner) == 3);
         open.choose(2);
         check(owner.prefs.writes == 1);
+        owner.metrics.widthPixels = 260;
+        grid.click();
+        AlertDialog narrow = AlertDialog.last;
+        check(narrow.window.width == 228 && narrow.choices().checked == 0);
+        narrow.cancelButton();
+        narrow.choose(2);
+        check(!narrow.isShowing() && owner.prefs.writes == 1);
         grid.click();
         owner.prefs.values.put(DrawerColumns.KEY, 4);
         AlertDialog.last.choose(2);

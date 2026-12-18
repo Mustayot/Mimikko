@@ -31,6 +31,33 @@ M162 and M165 dismiss a stale picker without overwriting newer preferences. The
 disposable UI and preference doubles. Android dialog focus, switch gestures, skin,
 TalkBack, rotation, actual Home return and paired official 2.7.6 are NOT_RUN.
 
+### Shared native M162/M165 choice panel
+
+[Verified, L3 static] Both settings fragments call the original
+`PromptDialog` single-choice builder. Its controller
+[`bga`](../../archived/decoded/smali_classes3/def/bga.smali) loads the
+293dp [kk container](../../archived/decoded/res/layout/kk.xml), 17sp
+[kt title](../../archived/decoded/res/layout/kt.xml), 10dp top and divider-free
+[ko list](../../archived/decoded/res/layout/ko.xml), 14sp
+[ks leading checked row](../../archived/decoded/res/layout/ks.xml) and
+[kj footer](../../archived/decoded/res/layout/kj.xml) with only Cancel
+visible for these two callers. The open row reflects the committed setting.
+
+[Provisional] Both maintained routes now use that native hierarchy instead of
+Android's generic choice display. They retain the same owner, option labels,
+values, current-choice no-op and immediate changed-choice commit. Cancel and
+Back write nothing. Existing stale-write and detach guards remain. The panel
+can shrink on narrow displays; labels wrap, its list scrolls, and rows and
+Cancel retain a 48dp minimum target. The platform checked indicator and local
+surface and Cancel colors are not the original skin.
+
+The [focused host checks](../../tests/ci/test_layout_choices.py) compare the
+actual XML to its L3 layout and run 5,501 owner/route assertions covering
+M162 width, exact count and checked item, Cancel, system-style dismissal,
+invalid and delayed callbacks, and all M165 effect pairs with both existing
+flags. Android sizing, RTL, accessibility and official 2.7.6 appearance
+remain **NOT_RUN**. No rendering, stored keys or value order were changed.
+
 ## Recoverable effect math
 
 | ID, label | L3 method owner for `a(FLandroid/view/View;)V` | Effect |

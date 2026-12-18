@@ -85,8 +85,13 @@ trigger to those native Overview actions.
 [b0](../../archived/decoded/res/drawable/b0.xml)'s 10 dp corners. The adapter applies
 catalog color and 11 dp top icon inset while names are hidden. [xml/y](../../archived/decoded/res/xml/y.xml)
 supplies 59 supported labels and dark/light label flags.
-[PROVISIONAL] The New menu and read-only Settings preview share this presentation.
+[PROVISIONAL] The New menu, read-only Settings preview, editor and picker share this presentation.
 Ordinary builds retain the installed app or local tool icons, profile badges
 and accessible target names even when the short label is hidden. Chinese
 current-profile catalog labels use source spelling; other labels are unchanged.
 There is no change to placement data or action ownership. Installed/paired NOT_RUN.
+The editor adds the donor's 26 dp remove shortcut alongside the existing
+accessible movement and removal actions; pressing remove cannot start a drag.
+The add tile uses the separate h5 plate and does not render an app label. Its
+accessible name remains Add. The catalog still stages choices behind the owned
+preview and explicit apply/cancel; no tile there directly launches an app.

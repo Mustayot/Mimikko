@@ -7,6 +7,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.TextView;
 
@@ -18,6 +19,7 @@ final class ShortcutTileView extends FrameLayout {
     private final float density;
     private boolean labels;
     private boolean original;
+    private ImageButton remove;
 
     static ShortcutTileView obtain(View recycled, Context context) {
         return recycled instanceof ShortcutTileView ? (ShortcutTileView) recycled : new ShortcutTileView(context);
@@ -48,7 +50,7 @@ final class ShortcutTileView extends FrameLayout {
             boolean labels, boolean currentProfile) {
         ShortcutTileSpec.Style style = currentProfile ? ShortcutTileSpec.get(presetId) : null;
         this.labels = labels;
-        Drawable art = style == null ? null : original(presetId);
+        Drawable art = style == null && !"add".equals(presetId) ? null : original(presetId);
         original = art != null;
         image.setImageDrawable(original ? art : fallbackIcon);
         String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
@@ -61,6 +63,37 @@ final class ShortcutTileView extends FrameLayout {
         fill.setCornerRadius(dp(ShortcutTileSpec.CORNER_DP));
         plate.setBackground(fill);
         requestLayout();
+    }
+
+    void setEditorRemoval(CharSequence description, Runnable action) {
+        if (remove == null && action != null) {
+            remove = new ImageButton(getContext());
+            remove.setPadding(dp(5), dp(5), dp(5), dp(5));
+            remove.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            android.util.TypedValue selector = new android.util.TypedValue();
+            if (getContext().getTheme().resolveAttribute(
+                    android.R.attr.selectableItemBackgroundBorderless, selector, true)) {
+                remove.setBackgroundResource(selector.resourceId);
+            }
+            Drawable art = original("remove");
+            remove.setImageDrawable(art == null
+                    ? getContext().getDrawable(android.R.drawable.ic_menu_close_clear_cancel) : art);
+            addView(remove, new LayoutParams(dp(26), dp(26), Gravity.TOP | Gravity.END));
+        }
+        if (remove == null) return;
+        // A recycled tile must not deliver a queued click or released pressed state to its new item.
+        remove.cancelPendingInputEvents();
+        remove.setPressed(false);
+        remove.setContentDescription(description);
+        remove.setVisibility(action == null ? GONE : VISIBLE);
+        remove.setEnabled(action != null);
+        remove.setOnClickListener(action == null ? null : view -> action.run());
+    }
+
+    boolean hitsEditorRemoval(float x, float y) {
+        return remove != null && remove.getVisibility() == VISIBLE && remove.isEnabled()
+                && x >= remove.getLeft() && x < remove.getRight()
+                && y >= remove.getTop() && y < remove.getBottom();
     }
 
     private Drawable original(String presetId) {
@@ -78,6 +111,7 @@ final class ShortcutTileView extends FrameLayout {
         box.width = box.height = cell.plate;
         box.topMargin = cell.gap;
         box.setMarginStart((width - cell.tile) / 2);
+        if (remove != null) ((LayoutParams) remove.getLayoutParams()).setMarginEnd((width - cell.tile) / 2);
         LayoutParams art = (LayoutParams) image.getLayoutParams();
         art.topMargin = ShortcutTileSpec.artInset(labels, original, density);
         if (original) {

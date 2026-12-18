@@ -65,3 +65,18 @@ class ShortcutTilePresentationTest(unittest.TestCase):
         self.assertIn("return new Entries(shortcuts, labels", dialog)
         self.assertIn("return false;", preview)
         self.assertIn("row.setClickable(false);", preview)
+
+    def test_edit_and_catalog_keep_launch_and_mutation_ownership_separate(self):
+        editor = (LAUNCHER / "HomeShortcutEditor.java").read_text()
+        drag = (LAUNCHER / "ShortcutDragGrid.java").read_text()
+        picker = (LAUNCHER / "ShortcutChoiceGrid.java").read_text()
+        tile = (LAUNCHER / "ShortcutTileView.java").read_text()
+        self.assertIn("holder.view.setEditorRemoval", drag)
+        self.assertIn("HomeShortcutPool.sameSlot(expected, rows.get(index))", drag)
+        self.assertIn("!touchesRemove(event)", drag)
+        self.assertIn("item -> { if (active()) edited(pool.remove(item)); }", editor)
+        self.assertIn("R.string.shortcut_pool_remove,", editor)
+        self.assertIn("remove.cancelPendingInputEvents()", tile)
+        self.assertIn("ShortcutTileView.obtain(recycled", picker)
+        self.assertIn("view.getTag() != item || !draft.exchange(index, item)", picker)
+        self.assertNotIn("pool.launch(", picker)

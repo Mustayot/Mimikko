@@ -136,9 +136,34 @@ final class Planner extends SQLiteOpenHelper {
         return entries;
     }
 
-    synchronized NotebookArchive notesBackupSnapshot() throws java.io.IOException {
-        if (noteProtection.index().hasAny()) throw new java.io.IOException("Protected Notebook entries remain");
-        return new NotebookBackupStore(getReadableDatabase()).snapshot();
+    static final class NotesExportBlocked extends java.io.IOException {}
+
+    static final class NotesExport {
+        final NotebookArchive archive;
+        private final long lockRevision;
+
+        private NotesExport(NotebookArchive archive, long lockRevision) {
+            this.archive = archive;
+            this.lockRevision = lockRevision;
+        }
+    }
+
+    private long exportLockRevision() throws NotesExportBlocked {
+        if (noteProtection.index().hasAny()) throw new NotesExportBlocked();
+        return noteProtection.lockRevision();
+    }
+
+    synchronized NotesExport notesBackupSnapshot() throws java.io.IOException {
+        long revision = exportLockRevision();
+        return new NotesExport(new NotebookBackupStore(getReadableDatabase()).snapshot(), revision);
+    }
+
+    synchronized NotebookBackupFiles.Saved commitNotesBackup(NotesExport offer, NotebookBackupFiles files,
+            NotebookBackupFiles.CommitFence owner) throws java.io.IOException {
+        // Lock changes share this monitor through the app-private atomic publication. A lock
+        // created and removed since review still invalidates the offer; never substitute fresh bytes.
+        if (offer.lockRevision != exportLockRevision()) throw new NotesExportBlocked();
+        return files.save(offer.archive.encode(), owner);
     }
 
     synchronized NotebookBackupStore.Offer notesBackupPreview(NotebookArchive archive, String label) {

@@ -9,6 +9,7 @@
     <string name="notes_backup_folder">Restored Notes</string>
     <string name="notes_backup_bad">Unable to prepare this Notes backup. Check its format, folder depth, Notebook capacity or document access.</string>
     <string name="notes_backup_saved">New Notes backup saved on this device.</string>
+    <string name="notes_backup_lock_changed">No new copy was saved. Unlock any protected Notebook entries and review a new preview. Existing unencrypted copies are unchanged.</string>
     <string name="notes_backup_write_failed">Could not save a new Notes backup. Check the saved copies. If the shelf is full, remove a copy you no longer need.</string>
     <string name="notes_backup_preview">Review Notes backup</string>
     <string name="notes_backup_copy_only">This adds new copies without replacing or deleting existing notes. Only you can confirm the restore.</string>

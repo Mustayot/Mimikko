@@ -60,7 +60,10 @@ final class NotebookBackupFiles {
         return result;
     }
 
-    Saved save(byte[] bytes) throws IOException {
+    interface Publish { void run() throws IOException; }
+    interface CommitFence { void publish(Publish mutation) throws IOException; }
+
+    Saved save(byte[] bytes, CommitFence owner) throws IOException {
         // Reject outside this app's own MNB1 data contract before creating any disk entry.
         NotebookArchive.read(new ByteArrayInputStream(bytes));
         synchronized (LOCK) {
@@ -74,7 +77,7 @@ final class NotebookBackupFiles {
                 }
             }
             Path slot = Files.createTempDirectory(root, "note-");
-            Path file = commit(slot, bytes);
+            Path file = commit(slot, bytes, owner);
             return new Saved(slot.getFileName().toString(), Files.getLastModifiedTime(file, NOFOLLOW_LINKS).toMillis());
         }
     }
@@ -112,7 +115,7 @@ final class NotebookBackupFiles {
             }
             if (active >= LIMIT) throw new IOException("Notes share cache is full");
             Path slot = Files.createTempDirectory(shares, "notes-");
-            Path file = commit(slot, bytes);
+            Path file = commit(slot, bytes, Publish::run);
             Files.setLastModifiedTime(slot, FileTime.fromMillis(now));
             return file.toFile();
         }
@@ -137,7 +140,7 @@ final class NotebookBackupFiles {
         if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw new IOException();
     }
 
-    private static Path commit(Path freshSlot, byte[] bytes) throws IOException {
+    private static Path commit(Path freshSlot, byte[] bytes, CommitFence owner) throws IOException {
         Path file = freshSlot.resolve(NAME);
         Path draft = freshSlot.resolve(DRAFT);
         boolean done = false;
@@ -149,7 +152,7 @@ final class NotebookBackupFiles {
             }
             if (!Arrays.equals(bytes, readFile(draft).encode())) throw new IOException();
             // Only within a newly allocated app-private slot. No fallback to a non-atomic publish.
-            Files.move(draft, file, ATOMIC_MOVE);
+            owner.publish(() -> Files.move(draft, file, ATOMIC_MOVE));
             done = true;
             return file;
         } finally {

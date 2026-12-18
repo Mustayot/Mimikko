@@ -26,6 +26,8 @@ final class NotebookProtection {
         settings = context.getSharedPreferences("notebook-protection", Context.MODE_PRIVATE);
     }
 
+    long lockRevision() { return settings.getLong(NEXT, 0); }
+
     boolean configured() { return settings.contains(VERIFIER); }
 
     NotebookLockIndex index() {
@@ -57,7 +59,7 @@ final class NotebookProtection {
         } else if (setupPin != null) {
             throw new IllegalStateException("Notebook PIN already set");
         }
-        long id = Math.addExact(settings.getLong(NEXT, 0), 1);
+        long id = Math.addExact(lockRevision(), 1);
         commit(editor.putLong(NEXT, id).putLong(PREFIX + target, id));
     }
 

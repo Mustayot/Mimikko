@@ -176,6 +176,7 @@ public final class PlannerActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (notesBackup != null) {
+            notesBackup.close();
             finish();
             return;
         }

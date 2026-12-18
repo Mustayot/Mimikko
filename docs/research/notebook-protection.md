@@ -24,5 +24,8 @@ imports original credentials nor requests login, and does not implement
 forgotten-password reset. Protected subtrees cannot be moved/renamed/deleted via
 ordinary structural controls, and the complete unencrypted Notebook export
 requires unlocking all entries first. These deliberate local constraints avoid
-silently exporting, deleting or declassifying protected material. Full original
+silently exporting, deleting or declassifying protected material. A lock added
+after backup preview invalidates that exact offer even if it was removed again.
+The final app-private save and lock changes are serialized; prior unencrypted
+copies are not recalled or modified. Full original
 behavior, PIN layout, Android keyboard/focus and 2.7.6 pairing are NOT_RUN.

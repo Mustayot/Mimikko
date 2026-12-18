@@ -80,3 +80,50 @@ class ShortcutTilePresentationTest(unittest.TestCase):
         self.assertIn("ShortcutTileView.obtain(recycled", picker)
         self.assertIn("view.getTag() != item || !draft.exchange(index, item)", picker)
         self.assertNotIn("pool.launch(", picker)
+
+
+    def test_press_resource_and_private_art_match_only_pinned_donors(self):
+        import hashlib
+        archive = ROOT / "archived/decoded/res"
+        resources = ROOT / "app/src/main/res"
+        android = "{http://schemas.android.com/apk/res/android}"
+        v21 = ET.parse(archive / "layout-v21/h6.xml").getroot()
+        self.assertEqual(v21.get(android + "stateListAnimator"), "@animator/s")
+        expected = ET.parse(archive / "animator/s.xml").getroot()
+        actual = ET.parse(resources / "animator/shortcut_tile_press.xml").getroot()
+        self.assertEqual([(x.attrib, x[0].attrib) for x in actual],
+                         [(x.attrib, x[0].attrib) for x in expected])
+        base = ET.parse(resources / "values/shortcut_tile_profile.xml").getroot()
+        self.assertEqual(base.findtext("bool[@name='shortcut_tile_original_art']"), "false")
+
+        app = ROOT / "app"
+        profile = (app / "local-shortcut-art.gradle").read_text()
+        build = (app / "build.gradle").read_text()
+        self.assertEqual(build.count("apply from: 'local-shortcut-art.gradle'"), 1)
+        classic = build.split("if (previewProperties.containsKey('localClassic')) {", 1)[1]
+        self.assertIn("apply from: 'local-shortcut-art.gradle'", classic.split("} else if", 1)[0])
+        self.assertIn("!start.offline", profile)
+        self.assertIn("System.getenv('GITHUB_ACTIONS')", profile)
+        self.assertIn("expectedBuild.canonicalFile != expectedBuild", profile)
+        self.assertIn("android.sourceSets.debug.res.srcDir(output)", profile)
+        self.assertNotIn("android.sourceSets.main", profile)
+
+        pinned = re.findall(r"^ +([a-z0-9_]+): \['([^']+)', '([0-9a-f]{64})'\],$", profile, re.M)
+        self.assertEqual(len(pinned), 61)
+        self.assertEqual(len({name for name, _, _ in pinned}), 61)
+        donor = ET.parse(archive / "xml/y.xml").getroot()
+        known = {row.get(APP + "ta"): row.get(APP + "t_").split('/')[-1]
+                 for row in donor if row.get(APP + "tf") == "1"}
+        self.assertEqual({name for name, _, _ in pinned if name not in {"add", "remove"}},
+                         set(re.findall(r'(?:app|local)\(catalog, "([^"]+)"',
+                                        (LAUNCHER / "ShortcutPresets.java").read_text())))
+        for name, source, digest in pinned:
+            wanted = {"add": "drawable/d6.xml", "remove": "drawable/f7.xml"}
+            wanted = wanted[name] if name in wanted else "drawable-xxhdpi/" + known[name] + ".png"
+            self.assertEqual(source, wanted)
+            blob = (archive / source).read_bytes()
+            self.assertEqual(hashlib.sha256(blob).hexdigest(), digest)
+            if name not in {"add", "remove"}:
+                self.assertEqual(blob[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(int.from_bytes(blob[16:20], "big"), 200)
+                self.assertEqual(int.from_bytes(blob[20:24], "big"), 160)

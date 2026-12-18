@@ -54,6 +54,7 @@ if (previewProperties.containsKey('localClassic')) {
     apply from: 'local-settings-art.gradle'
     apply from: 'local-layout-art.gradle'
     apply from: 'local-classic.gradle'
+    apply from: 'local-shortcut-art.gradle'
     if (runtimeRequested) {
         apply from: 'classic-runtime.gradle'
     }

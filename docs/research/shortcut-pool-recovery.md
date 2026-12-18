@@ -82,7 +82,9 @@ trigger to those native Overview actions.
 
 [verified, L3 static] The adapter's `item_shortcut_menu_1x1` is [h6](../../archived/decoded/res/layout/h6.xml):
 72 dp tile, 67 dp colored plate, 5 dp top/end inset, 10 sp one-line label, and
-[b0](../../archived/decoded/res/drawable/b0.xml)'s 10 dp corners. The adapter applies
+[b0](../../archived/decoded/res/drawable/b0.xml)'s 10 dp corners. The [v21 layout](../../archived/decoded/res/layout-v21/h6.xml)
+uses [100 ms press opacity](../../archived/decoded/res/animator/s.xml); only the inner plate
+animates so it cannot overwrite the outer menu transition. The adapter applies
 catalog color and 11 dp top icon inset while names are hidden. [xml/y](../../archived/decoded/res/xml/y.xml)
 supplies 59 supported labels and dark/light label flags.
 [PROVISIONAL] The New menu, read-only Settings preview, editor and picker share this presentation.
@@ -95,3 +97,12 @@ accessible movement and removal actions; pressing remove cannot start a drag.
 The add tile uses the separate h5 plate and does not render an app label. Its
 accessible name remains Add. The catalog still stages choices behind the owned
 preview and explicit apply/cancel; no tile there directly launches an app.
+The [local Classic adapter](../../app/local-shortcut-art.gradle) resolves the
+59 existing `drawable-xxhdpi` PNGs directly from the frozen `xml/y` references
+and the h5 Add/h6 Remove vectors by exact SHA-256. It stages these only with
+the existing offline `-PlocalClassic=true :app:assembleDebug` profile,
+without copying image bytes into maintained source. Ordinary builds retain the
+same geometry, colors and actions but use the installed or framework icons.
+Other profile rows retain Android's profile-aware icons and labels in both modes.
+The 308 dp original container, live backdrop and unavailable two-span services
+remain unmatched; Android event, rendering and reference comparisons are NOT_RUN.

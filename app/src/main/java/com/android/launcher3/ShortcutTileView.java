@@ -1,5 +1,6 @@
 package com.android.launcher3;
 
+import android.animation.AnimatorInflater;
 import android.content.Context;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -19,6 +20,7 @@ final class ShortcutTileView extends FrameLayout {
     private final float density;
     private boolean labels;
     private boolean original;
+    private boolean adding;
     private ImageButton remove;
 
     static ShortcutTileView obtain(View recycled, Context context) {
@@ -30,6 +32,9 @@ final class ShortcutTileView extends FrameLayout {
         density = getResources().getDisplayMetrics().density;
         plate = new FrameLayout(context);
         plate.setClipToOutline(true);
+        // Inner press alpha never overwrites the outer menu transition.
+        plate.setDuplicateParentStateEnabled(true);
+        plate.setStateListAnimator(AnimatorInflater.loadStateListAnimator(context, R.animator.shortcut_tile_press));
         addView(plate, new LayoutParams(0, 0, Gravity.TOP | Gravity.START));
         image = new ImageView(context);
         image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -50,7 +55,8 @@ final class ShortcutTileView extends FrameLayout {
             boolean labels, boolean currentProfile) {
         ShortcutTileSpec.Style style = currentProfile ? ShortcutTileSpec.get(presetId) : null;
         this.labels = labels;
-        Drawable art = style == null && !"add".equals(presetId) ? null : original(presetId);
+        adding = "add".equals(presetId);
+        Drawable art = style == null && !adding ? null : original(presetId);
         original = art != null;
         image.setImageDrawable(original ? art : fallbackIcon);
         String language = getResources().getConfiguration().getLocales().get(0).getLanguage();
@@ -59,7 +65,7 @@ final class ShortcutTileView extends FrameLayout {
         title.setVisibility(labels ? VISIBLE : GONE);
         setContentDescription(accessibleName);
         GradientDrawable fill = new GradientDrawable();
-        fill.setColor(style == null ? 0xff404044 : style.color);
+        fill.setColor(adding ? 0x34ffffff : style == null ? 0xff404044 : style.color);
         fill.setCornerRadius(dp(ShortcutTileSpec.CORNER_DP));
         plate.setBackground(fill);
         requestLayout();
@@ -111,10 +117,15 @@ final class ShortcutTileView extends FrameLayout {
         box.width = box.height = cell.plate;
         box.topMargin = cell.gap;
         box.setMarginStart((width - cell.tile) / 2);
-        if (remove != null) ((LayoutParams) remove.getLayoutParams()).setMarginEnd((width - cell.tile) / 2);
+        if (remove != null) {
+            ((LayoutParams) remove.getLayoutParams()).setMarginEnd((width - cell.tile) / 2);
+        }
         LayoutParams art = (LayoutParams) image.getLayoutParams();
         art.topMargin = ShortcutTileSpec.artInset(labels, original, density);
-        if (original) {
+        if (adding) {
+            art.topMargin = Math.min(dp(15), cell.plate / 4);
+            art.width = art.height = cell.plate - 2 * art.topMargin;
+        } else if (original) {
             art.width = cell.plate;
             art.height = cell.plate - Math.min(cell.plate, art.topMargin);
         } else {

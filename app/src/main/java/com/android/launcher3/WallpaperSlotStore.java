@@ -110,6 +110,13 @@ final class WallpaperSlotStore {
         }
     }
 
+    WallpaperSlots automaticRotating(long expected, boolean enabled, MutationFence fence) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots previous = current(expected);
+            return publish(previous, previous.automaticRotating(enabled), fence);
+        }
+    }
+
     WallpaperSlots save(long expected, WallpaperSlots.Mode deck, int slot, byte[] jpeg,
             MutationFence fence) throws IOException {
         checkJpeg(jpeg);
@@ -207,6 +214,35 @@ final class WallpaperSlotStore {
             currentDay.check();
             if (effect.apply(jpeg, currentDay) <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(id);
+            return true;
+        }
+    }
+
+    /** A committed page change, never initial render or an implicit settings change. */
+    boolean applyRotating(MutationFence live, ScheduledHomeEffect effect) throws IOException {
+        synchronized (LOCK) {
+            live.check();
+            WallpaperSlots state = loadLocked();
+            if (!state.automaticRotating) return false;
+            int slot = state.next(Instant.EPOCH, this::readable);
+            if (slot < 0) return false;
+            String id = state.get(WallpaperSlots.Mode.ROTATING, slot);
+            if (id.equals(acceptedId())) {
+                // The last acknowledged image already owns this position. Reconcile
+                // the cursor if its earlier write did not finish; never resend it.
+                publish(state, state.rotated(slot), live);
+                return false;
+            }
+            byte[] jpeg = image(id);
+            live.check();
+            if (effect.apply(jpeg, live) <= 0) throw new IOException("Android did not confirm wallpaper");
+            rememberApplied(id);
+            try {
+                publish(state, state.rotated(slot), live);
+            } catch (IOException | RuntimeException notRecorded) {
+                // An accepted OS call stays accepted even if the retired visit
+                // cannot save a cursor. The receipt above fences repetition.
+            }
             return true;
         }
     }

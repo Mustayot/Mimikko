@@ -152,6 +152,7 @@ public final class NotebookListProbe {
         FolderIndex folderIndex() { return new FolderIndex(Collections.singletonList(sub)); }
         int writes;
         boolean stale;
+        boolean locked;
         void moveFile(FolderIndex index, Reminder file, int destination) {
             if (stale) throw new StaleEdit();
             check(index.current(sub) && file == item && destination == sub.id);
@@ -169,19 +170,21 @@ public final class NotebookListProbe {
         }
         List<Notebook.Entry> notebook(int n, String q, NotebookLockIndex.Visit visit) {
             return (q == null ? n == Notebook.MEMOS : q.equals("memo"))
-                    ? Collections.singletonList(new Notebook.Entry(item, 123456789L, true))
+                    ? Collections.singletonList(new Notebook.Entry(item, 123456789L, true, locked))
                     : Collections.emptyList();
         }
     }
     class Row extends View {
         Kind kind;
+        String name, summary;
         Row(Kind k) { kind = k; root = window.root; parent = rows; }
     }
     class Rows extends View {
         List<Row> children = new ArrayList<>();
         void removeAllViews() { for (Row row : children) row.parent = null; children.clear(); }
         Row add(Kind kind, String n, String summary) {
-            Row row = new Row(kind); children.add(row); return row;
+            Row row = new Row(kind); row.name = n; row.summary = summary;
+            children.add(row); return row;
         }
         void empty(Kind kind, int id) { add(kind, "", ""); }
     }
@@ -337,6 +340,25 @@ public final class NotebookListProbe {
         check(Arrays.equals(actions.dialog.offered, new String[]{"2", "5"}));
         actions.dialog.select.accept(null, 1);
     }
+    void protectedTypedLabels() {
+        at(0).open();
+        NoteDocument memo = NoteDocument.plain("\nsynthetic memo first line\nsecond line");
+        TodoDocument todo = TodoDocument.empty();
+        todo.rows.get(0).content = "synthetic checklist first task";
+        String[] derived = {memo.title(), todo.displayTitle()};
+        for (int i = 0; i < derived.length; i++) {
+            Reminder.Kind kind = i == 0 ? Reminder.Kind.NOTE : Reminder.Kind.TODO;
+            planner.item = new Reminder(i + 20, 1, kind, derived[i], 0, Reminder.State.LOCAL);
+            planner.locked = false; refresh();
+            check(at(1).name.equals(derived[i]));
+            planner.locked = true; refresh();
+            String redacted = activity.getString(R.string.book_locked);
+            check(at(1).name.equals(redacted) && !at(1).name.contains(derived[i]));
+            check(at(1).summary == null || !at(1).summary.contains(derived[i]));
+            planner.locked = false; refresh();
+            check(at(1).name.equals(derived[i]));
+        }
+    }
     void moveJourney() {
         at(0).open(); at(1).menu(); actions.dialog.select.accept(null, 1);
         View origin = page.child;
@@ -379,6 +401,7 @@ public final class NotebookListProbe {
             new NotebookListProbe(!home, 20, new HashMap<>(disk)).navigation();
             new NotebookListProbe(home, 20, new HashMap<>(disk)).options();
             new NotebookListProbe(home, 20, new HashMap<>(disk)).moveJourney();
+            new NotebookListProbe(home, 20, new HashMap<>(disk)).protectedTypedLabels();
         }
         System.out.println("Notebook list host assertions: " + assertions);
     }

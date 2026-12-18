@@ -13,6 +13,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.DatabaseUtils;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 import android.net.Uri;
@@ -336,18 +337,19 @@ final class Planner extends SQLiteOpenHelper {
         boolean search = query != null;
         if (search ? query.isEmpty() : parent == Notebook.DIARY) return results;
         // NoteDbManager.gP uses LIKE across titles in all sections. Keep wildcard behavior,
-        // but bind the entire value. Never match the private document or a scheduled task.
+        // but bind the entire value. Global search does not inherit a folder visit.
         FolderIndex all = folderIndex();
         NotebookLockIndex locks = noteProtection.index();
         if (!search) {
             all.root(parent);
             requireNotebookParent(parent, visit);
         }
-        String filter = search ? "kind IN ('NOTE','TODO') AND body LIKE ?" : FolderStore.FILE_PARENT + "=?";
+        SQLiteDatabase db = getReadableDatabase();
+        String filter = search ? notebookSearchFilter(db, all, locks) : FolderStore.FILE_PARENT + "=?";
         String value = search ? "%" + query + "%" : Integer.toString(parent);
-        try (Cursor rows = getReadableDatabase().rawQuery(
+        try (Cursor rows = db.rawQuery(
                 "SELECT id,version,kind,body,state,note_updated,CASE kind WHEN 'NOTE' THEN note_document IS NOT NULL "
-                        + "WHEN 'TODO' THEN todo_document IS NOT NULL END," + FolderStore.FILE_PARENT
+                        + "WHEN 'TODO' THEN todo_document IS NOT NULL END"
                         + " FROM entries WHERE " + filter + " ORDER BY note_updated DESC,id DESC", new String[]{value})) {
             while (rows.moveToNext()) {
                 Reminder item = new Reminder(rows.getLong(0), rows.getLong(1),
@@ -355,11 +357,29 @@ final class Planner extends SQLiteOpenHelper {
                         0, Reminder.State.valueOf(rows.getString(4)));
                 boolean typed = rows.getInt(6) == 1;
                 boolean locked = locks.contains(NotebookLockIndex.file(item.id));
-                if (search && (!locks.ancestors(all, rows.getInt(7)).isEmpty() || (locked && !typed))) continue;
                 results.add(new Notebook.Entry(item, rows.getLong(5), typed, locked));
             }
         }
         return results;
+    }
+
+    private static String notebookSearchFilter(SQLiteDatabase db, FolderIndex folders, NotebookLockIndex locks) {
+        String kind = "kind IN ('NOTE','TODO') AND ";
+        if (!locks.hasAny()) return kind + "body LIKE ?";
+        // Build the exclusion list from IDs and ancestry only. The CASE is lazy in SQLite:
+        // even a wildcard search never applies LIKE to a protected title derived from content.
+        List<String> hidden = new ArrayList<>();
+        try (Cursor rows = db.rawQuery("SELECT id," + FolderStore.FILE_PARENT + " FROM entries WHERE "
+                + "kind IN ('NOTE','TODO')", null)) {
+            while (rows.moveToNext()) {
+                long id = rows.getLong(0);
+                if (!locks.required(folders, NotebookLockIndex.file(id), rows.getInt(1)).isEmpty()) {
+                    hidden.add(Long.toString(id));
+                }
+            }
+        }
+        return hidden.isEmpty() ? kind + "body LIKE ?"
+                : kind + "CASE WHEN id IN (" + String.join(",", hidden) + ") THEN 0 ELSE body LIKE ? END";
     }
 
     synchronized NoteDocument readNote(Reminder item) {
@@ -542,7 +562,7 @@ final class Planner extends SQLiteOpenHelper {
         SQLiteDatabase db = getWritableDatabase();
         long id;
         if (old == null) {
-            if (entries().size() >= 128) throw new IllegalStateException();
+            if (DatabaseUtils.queryNumEntries(db, "entries") >= 128) throw new IllegalStateException();
             id = db.insertOrThrow("entries", null, row);
         } else {
             if (db.update("entries", row, "id=? AND version=?", key(old)) != 1) {

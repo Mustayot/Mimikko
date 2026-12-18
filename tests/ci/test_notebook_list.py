@@ -69,7 +69,7 @@ class NotebookListTest(unittest.TestCase):
         code = code.replace("$INTRO", "static " + intro[intro.index("final class NotebookIntroduction"):])
         code = code.replace("android.R.string.cancel", "77").replace("android.R.string.ok", "78")
         others = [PLANNER / (name + ".java") for name in
-                  ("Notebook", "NotebookViewport", "NotebookLockIndex", "Reminder", "Roster", "Recurrence", "FolderIndex", "FolderMove")]
+                  ("Notebook", "NotebookViewport", "NotebookLockIndex", "Reminder", "Roster", "Recurrence", "FolderIndex", "FolderMove", "NoteDocument", "TodoDocument")]
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp) / "NotebookListProbe.java"
             probe.write_text(code, encoding="utf-8")

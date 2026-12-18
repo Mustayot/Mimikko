@@ -14,8 +14,10 @@ Permanent Unlock requires a separate PIN confirmation. Folder admission allows
 its ordinary children until the user leaves that folder or backgrounds the app;
 locked child folders and files still require authentication. A stale challenge
 or a new lock on the same ID cannot reuse old authorization. The original
-adapter displays titles on locked rows; a local legacy plain-text row has no
-separate title, so its body is not displayed or searched when locked.
+adapter displays titles on locked rows. Local memo and checklist titles can be
+derived from private contents even for typed records. Directly protected rows
+use a generic label; global search does not match protected titles or entries
+under protected folders. A PIN-admitted editor still uses the unchanged entry.
 
 This is a local UI lock, not encryption of the private journal. It neither
 imports original credentials nor requests login, and does not implement

@@ -351,8 +351,9 @@ final class NotebookView {
         for (Notebook.Entry entry : entries) {
             Reminder item = entry.item;
             String updated = entry.updated > 0 ? date.format(new Date(entry.updated)) : "";
-            String label = entry.locked && !entry.typed ? activity.getString(R.string.book_locked) : item.text;
-            View row = list.add(Kind.FILE, label, entry.locked ? activity.getString(R.string.book_locked) : updated);
+            // A typed record's list title can still be the first line or checklist task.
+            String label = entry.locked ? activity.getString(R.string.book_locked) : item.text;
+            View row = list.add(Kind.FILE, label, entry.locked ? "" : updated);
             bind(row, () -> access(row, item, null, () -> openEditor(item.kind, item, null)),
                     () -> dialogs.fileOptions(item, entry.typed, () -> current(row),
                             () -> startMove(null, item), () -> changeLock(row, item, null),

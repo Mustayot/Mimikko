@@ -36,14 +36,17 @@ final class TodoEditor {
     private final NotebookEditorDialog dialog;
     private TodoDocument saved;
     private final FolderIndex.Folder folder;
+    private final NotebookLockIndex.Visit visit;
     private Reminder item;
 
-    TodoEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder) {
+    TodoEditor(Activity activity, Planner planner, Reminder item, FolderIndex.Folder folder,
+            NotebookLockIndex.Visit visit) {
         this.folder = folder;
+        this.visit = visit;
         this.activity = activity;
         this.planner = planner;
         this.item = item;
-        draft = item == null ? TodoDocument.empty() : planner.readTodo(item);
+        draft = item == null ? TodoDocument.empty() : planner.readTodo(item, visit);
         saved = draft.copy();
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = column();
@@ -110,7 +113,8 @@ final class TodoEditor {
             return false;
         }
         try {
-            item = planner.saveTodo(item, draft, folder);
+            item = visit == null ? planner.saveTodo(item, draft, folder)
+                    : planner.saveTodo(item, draft, folder, visit);
             saved = draft.committed(item.text);
             if (!item.text.contentEquals(title.getText())) title.setText(item.text);
             return true;

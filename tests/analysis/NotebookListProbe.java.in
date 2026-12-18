@@ -11,6 +11,7 @@ public final class NotebookListProbe {
     static class R {
         static class string {
             static int plan_delete = 2, book_folder_move = 3, book_folder_rename = 4;
+            static int book_lock_action = 5, book_unlock_action = 6, book_locked = 7;
             static int book_back, book_more_actions, book_intro_delete, book_folder_top,
                     book_memos, book_lists, book_title, book_diary, book_count, book_search_hint,
                     book_no_results, book_empty, book_date = 1;
@@ -160,11 +161,13 @@ public final class NotebookListProbe {
             throw new AssertionError();
         }
         int childCount(int n) { return n == Notebook.MEMOS ? 2 : 0; }
-        List<FolderIndex.Folder> folders(int n, String q) {
+        boolean canOpenNotebookFolder(int n, NotebookLockIndex.Visit visit) { return true; }
+        boolean noteFolderLocked(FolderIndex.Folder row) { return false; }
+        List<FolderIndex.Folder> folders(int n, String q, NotebookLockIndex.Visit visit) {
             return (q == null ? n == Notebook.MEMOS : q.equals("Sub"))
                     ? Collections.singletonList(sub) : Collections.emptyList();
         }
-        List<Notebook.Entry> notebook(int n, String q) {
+        List<Notebook.Entry> notebook(int n, String q, NotebookLockIndex.Visit visit) {
             return (q == null ? n == Notebook.MEMOS : q.equals("memo"))
                     ? Collections.singletonList(new Notebook.Entry(item, 123456789L, true))
                     : Collections.emptyList();
@@ -213,6 +216,11 @@ public final class NotebookListProbe {
     TextView heading;
     Notebook book = new Notebook(0);
     NotebookViewport viewport = new NotebookViewport();
+    NotebookLockIndex.Visit visit = new NotebookLockIndex.Visit();
+    static class PinPrompt { void close() {} }
+    PinPrompt pinPrompt;
+    void access(View row, Reminder item, FolderIndex.Folder folder, Runnable accepted) { accepted.run(); }
+    void changeLock(View row, Reminder item, FolderIndex.Folder folder) {}
     void openEditor(Reminder.Kind kind, Reminder item, FolderIndex.Folder folder) {
         actions.edit(kind, item, folder);
     }
@@ -309,7 +317,7 @@ public final class NotebookListProbe {
     void options() {
         at(0).open();
         at(0).menu();
-        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3", "4"}));
+        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3", "4", "5"}));
         actions.dialog.select.accept(null, 2); check(dialogs.renames == 1);
         at(0).menu();
         actions.dialog.select.accept(null, 0); check(dialogs.deletes == 1);
@@ -322,10 +330,11 @@ public final class NotebookListProbe {
         kinds(Kind.EMPTY);
         page.child.cancel.open(); check(move == null && planner.writes == 0);
         at(1).menu();
-        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3"}));
+        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "3", "5"}));
         actions.dialog.select.accept(null, 0); check(actions.requests == 1);
-        dialogs.fileOptions(planner.item, false, () -> true, () -> { throw new AssertionError(); });
-        check(Arrays.equals(actions.dialog.offered, new String[]{"2"}));
+        dialogs.fileOptions(planner.item, false, () -> true, () -> { throw new AssertionError(); },
+                () -> {}, false, true);
+        check(Arrays.equals(actions.dialog.offered, new String[]{"2", "5"}));
         actions.dialog.select.accept(null, 1);
     }
     void moveJourney() {

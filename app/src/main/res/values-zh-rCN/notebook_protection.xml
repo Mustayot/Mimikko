@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_lock_title">记事本锁</string>
+    <string name="book_lock_action">加锁</string>
+    <string name="book_unlock_action">解锁</string>
+    <string name="book_locked">已加锁</string>
+    <string name="book_pin_setup">设置四位密码</string>
+    <string name="book_pin_enter">输入四位密码</string>
+    <string name="book_pin_again">再次输入相同密码</string>
+    <string name="book_pin_invalid">请输入四位数字</string>
+    <string name="book_pin_mismatch">两次密码不一致</string>
+    <string name="book_pin_rejected">密码错误或尝试过多，请稍后再试。</string>
+</resources>

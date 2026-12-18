@@ -1,6 +1,6 @@
 <resources>
     <string name="notes_backup_title">备忘录备份与恢复</string>
-    <string name="notes_backup_scope">仅包含普通便签的文件夹、备忘录和待办。桌面、设置和壁纸另行处理。不支持旧版或受保护的便签。</string>
+    <string name="notes_backup_scope">仅包含普通便签的文件夹、备忘录和待办。桌面、设置和壁纸另行处理。不支持旧版或受保护的便签。 导出未加密的便签副本之前，请先解除便签锁。</string>
     <string name="notes_backup_save">保存便签备份</string>
     <string name="notes_backup_load">打开便签备份</string>
     <string name="notes_backup_counts">文件夹：%1$d · 备忘录：%2$d · 待办：%3$d</string>

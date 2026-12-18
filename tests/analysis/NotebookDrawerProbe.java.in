@@ -70,7 +70,7 @@ $NotebookMenu
         final Actions actions = new Actions();
         BooleanSupplier ownsDrawer;
         FolderIndex displayedFolders = planner.index;
-        Object move;
+        Object move, pinPrompt;
         boolean released;
         Menu menu = new Menu(book);
         void back() { if (!menu.back()) book.back(planner.index); }

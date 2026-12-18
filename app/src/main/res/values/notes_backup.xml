@@ -1,6 +1,6 @@
 <resources>
     <string name="notes_backup_title">Notes backup and restore</string>
-    <string name="notes_backup_scope">Includes ordinary Notebook folders, memos and checklists only. Home, Settings and Wallpaper are separate. Legacy and protected notes are not supported.</string>
+    <string name="notes_backup_scope">Includes ordinary Notebook folders, memos and checklists only. Home, Settings and Wallpaper are separate. Legacy and protected notes are not supported. Unlock protected entries before exporting an unencrypted Notebook copy.</string>
     <string name="notes_backup_save">Save Notes backup</string>
     <string name="notes_backup_load">Open Notes backup</string>
     <string name="notes_backup_counts">Folders: %1$d · Memos: %2$d · Checklists: %3$d</string>

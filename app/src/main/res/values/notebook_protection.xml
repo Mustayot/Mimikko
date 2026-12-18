@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_lock_title">Notebook lock</string>
+    <string name="book_lock_action">Lock</string>
+    <string name="book_unlock_action">Unlock</string>
+    <string name="book_locked">Locked</string>
+    <string name="book_pin_setup">Enter a new four-digit PIN</string>
+    <string name="book_pin_enter">Enter the four-digit PIN</string>
+    <string name="book_pin_again">Enter the same PIN again</string>
+    <string name="book_pin_invalid">Enter four digits</string>
+    <string name="book_pin_mismatch">PINs do not match</string>
+    <string name="book_pin_rejected">Incorrect PIN or too many attempts. Try again later.</string>
+</resources>

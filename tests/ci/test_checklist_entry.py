@@ -26,11 +26,14 @@ class ChecklistEntryTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_entry_callbacks(self):
         code = (ROOT / "tests/analysis/ChecklistEntryProbe.java.in").read_text(encoding="utf-8")
-        for name in ("TodoEditor", "TodoDocument", "NotebookEditorDialog"):
+        for name in ("TodoEditor", "TodoDocument", "NotebookEditorDialog", "NotebookLockIndex"):
             source = (PLANNER / (name + ".java")).read_text(encoding="utf-8")
             code = code.replace("$" + name, "static " + source[source.index("final class " + name):])
         actions = (PLANNER / "NotebookActions.java").read_text(encoding="utf-8")
-        code = code.replace("$ACTIONS", actions[actions.index("    void edit("):actions.index("    void dismiss()")])
+        owns_start = actions.index("    private boolean ownsConfirmation()")
+        owns_end = actions.index("\n    }", owns_start) + 6
+        code = code.replace("$ACTIONS", actions[owns_start:owns_end] + "\n" +
+                            actions[actions.index("    void edit("):actions.index("    void dismiss()")])
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp) / "ChecklistEntryProbe.java"
             probe.write_text(code, encoding="utf-8")

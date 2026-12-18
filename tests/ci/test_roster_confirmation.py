@@ -95,7 +95,8 @@ class RosterConfirmationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             sources = [PLANNER / f"{name}.java" for name in (
-                "NotebookActions", "Reminder", "Roster", "Recurrence")]
+                "NotebookActions", "NotebookLockIndex", "FolderIndex", "Notebook",
+                "Reminder", "Roster", "Recurrence")]
             for relative, java in DOUBLES.items():
                 source = root / relative
                 source.parent.mkdir(parents=True, exist_ok=True)

@@ -1,7 +1,6 @@
 package com.android.launcher3;
 
 import android.content.Context;
-import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -58,24 +57,11 @@ final class ShortcutChoiceGrid extends LinearLayout {
         @Override public long getItemId(int index) { return index; }
 
         @Override public View getView(int index, View recycled, ViewGroup parent) {
-            TextView cell = (TextView) recycled;
-            if (cell == null) {
-                cell = new TextView(getContext());
-                cell.setGravity(Gravity.CENTER);
-                cell.setPadding(dp(2), dp(6), dp(2), dp(6));
-                cell.setMinimumHeight(dp(72));
-                cell.setLines(2);
-                cell.setEllipsize(TextUtils.TruncateAt.END);
-                cell.setCompoundDrawablePadding(dp(4));
-            }
+            ShortcutTileView cell = ShortcutTileView.obtain(recycled, getContext());
             Item<AppInfo> item = getItem(index);
             cell.setTag(item);
-            // The preview remains readable even where the grid truncates a long title.
-            cell.setText(pool.title(item));
-            cell.setContentDescription(pool.targetLabel(item));
-            Drawable icon = pool.icon(item);
-            if (icon != null) icon.setBounds(0, 0, dp(32), dp(32));
-            cell.setCompoundDrawablesRelative(null, icon, null, null);
+            cell.bind(item.preset.id, pool.title(item), pool.targetLabel(item), pool.icon(item),
+                    true, item.activity == null || item.activity.currentUser);
             return cell;
         }
     }

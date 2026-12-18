@@ -56,7 +56,8 @@ final class HomeShortcutEditor {
         dragHint = new TextView(context);
         dragHint.setText(R.string.shortcut_pool_drag_hint);
         contents.addView(dragHint);
-        grid = new ShortcutDragGrid(context, pool, this::select, this::settle);
+        grid = new ShortcutDragGrid(context, pool, this::select, this::settle,
+                item -> { if (active()) edited(pool.remove(item)); });
         contents.addView(grid, new LinearLayout.LayoutParams(-1, -2));
         actions = column();
         contents.addView(actions);

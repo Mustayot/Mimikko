@@ -1,0 +1,105 @@
+package org.mimikko.launcher;
+
+import java.util.Locale;
+import java.util.ArrayList;
+import java.util.List;
+
+final class GuideFrameProbe {
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+
+    static void inspect(GuideSurface.Kind kind, float width, float height,
+                        String firstPoint, String rightCorner, String... rails) {
+        GuideSurface shape = new GuideSurface(kind);
+        ((Drawable) shape).bounds = new Rect(10, 20, 139, 49);
+        Canvas canvas = new Canvas();
+        shape.draw(canvas);
+        check(canvas.sx == 129 / width && canvas.sy == 29 / height);
+        check(canvas.tx == 10 && canvas.ty == 20);
+        check(canvas.ops.size() == rails.length + 1);
+        for (int i = 0; i < rails.length; i++) check(canvas.ops.get(i).equals(rails[i]));
+        check(canvas.ops.get(rails.length).startsWith("path:61"));
+        check(canvas.lastPath.operations.get(0).equals(firstPoint));
+        check(canvas.lastPath.operations.get(2).equals(rightCorner));
+        check(canvas.lastPath.operations.get(canvas.lastPath.operations.size() - 1).equals("close"));
+        shape.setAlpha(128);
+        Canvas dim = new Canvas();
+        shape.draw(dim);
+        check(dim.layer == 128 && dim.ops.equals(canvas.ops));
+        shape.setAlpha(0);
+        Canvas hidden = new Canvas();
+        shape.draw(hidden);
+        check(hidden.ops.isEmpty() && hidden.layer == -1);
+    }
+
+    public static void main(String[] args) {
+        inspect(GuideSurface.Kind.FIELD, 392f, 88f, "M 11 0", "Q 390 0 390 8");
+        inspect(GuideSurface.Kind.CHECKED, 392f, 88f, "M 11 0", "Q 389 0 389 8",
+                "255 0 8 6 80", "255 386 8 392 80");
+        inspect(GuideSurface.Kind.SUMMARY, 534f, 364f, "M 10 0", "Q 532 0 532 8",
+                "255 0 10 4 354", "255 530 10 534 354");
+        check(GuideSurfaceGeometry.fixedSelectorWidth(1f, 129, 129));
+        check(!GuideSurfaceGeometry.fixedSelectorWidth(1.3f, 120, 129));
+        check(!GuideSurfaceGeometry.fixedSelectorWidth(1f, 130, 129));
+        StateListDrawable selector = (StateListDrawable) GuideSurface.choice();
+        check(selector.selectors.equals(java.util.Arrays.asList(1, 0)));
+    }
+}
+
+class Color { static final int WHITE = -1; }
+class ColorFilter {}
+class PixelFormat { static final int TRANSLUCENT = -3; }
+class Paint {
+    static final int ANTI_ALIAS_FLAG = 1;
+    int alpha;
+    Paint(int flags) {}
+    void setColor(int color) {}
+    void setAlpha(int alpha) { this.alpha = alpha; }
+    void setColorFilter(ColorFilter f) {}
+}
+class Rect {
+    final int left, top, right, bottom;
+    Rect(int left, int top, int right, int bottom) {
+        this.left=left; this.top=top; this.right=right; this.bottom=bottom;
+    }
+    boolean isEmpty() { return width() <= 0 || height() <= 0; }
+    int width() { return right-left; }
+    int height() { return bottom-top; }
+}
+class Canvas {
+    final List<String> ops = new ArrayList<>();
+    int layer = -1;
+    float sx, sy, tx, ty;
+    Path lastPath;
+    int save() { return 1; }
+    int saveLayerAlpha(float a, float b, float c, float d, int alpha) { layer = alpha; return 1; }
+    void translate(float x, float y) { tx=x; ty=y; }
+    void scale(float x, float y) { sx=x; sy=y; }
+    void drawPath(Path path, Paint paint) { lastPath=path; ops.add("path:" + paint.alpha); }
+    void drawRect(float a,float b,float c,float d,Paint p) {
+        ops.add(String.format(Locale.ROOT, "%d %.0f %.0f %.0f %.0f", p.alpha,a,b,c,d));
+    }
+    void restoreToCount(int x) {}
+}
+class Path {
+    final List<String> operations = new ArrayList<>();
+    void moveTo(float x,float y) { operations.add(String.format(Locale.ROOT,"M %.0f %.0f",x,y)); }
+    void lineTo(float x,float y) { operations.add(String.format(Locale.ROOT,"L %.0f %.0f",x,y)); }
+    void quadTo(float x,float y,float a,float b) {
+        operations.add(String.format(Locale.ROOT,"Q %.0f %.0f %.0f %.0f",x,y,a,b));
+    }
+    void close() { operations.add("close"); }
+}
+class Drawable {
+    Rect bounds;
+    Rect getBounds() { return bounds; }
+    void draw(Canvas c) {}
+    void setAlpha(int a) {}
+    void setColorFilter(ColorFilter f) {}
+    int getOpacity() { return 0; }
+    void invalidateSelf() {}
+}
+class StateListDrawable extends Drawable {
+    final List<Integer> selectors = new ArrayList<>();
+    void addState(int[] state, GuideSurface shape) { selectors.add(state.length); }
+}
+class android { static class R { static class attr { static final int state_checked = 1; } } }

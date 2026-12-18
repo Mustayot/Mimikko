@@ -369,16 +369,18 @@ public final class FirstRun {
     private Button navigation(Context context, boolean back, GuideClickGate.Pager.Binding binding) {
         Runnable action = back ? this::previous : this::advance;
         int text = back ? R.string.guide_back : R.string.guide_next;
-        GuideNavArtwork.Label art = context.getResources().getBoolean(R.bool.guide_original_welcome)
-                ? GuideNavArtwork.label(guide.page(), back) : null;
-        Button button = art == null ? new Button(context) : new GuideNavButton(context, art, back);
+        GuideNavArtwork.Label art = GuideNavArtwork.label(guide.page(), back);
+        boolean historical = context.getResources().getBoolean(R.bool.guide_original_welcome);
+        boolean ordinaryForm = art != null && guide.page() != GuidePresenter.Page.WELCOME;
+        Button button = art != null && (historical || ordinaryForm)
+                ? new GuideNavButton(context, historical ? art : null, back) : new Button(context);
         button.setText(text);
         button.setOnClickListener(view -> {
             if (view.isAttachedToWindow() && !busy() && attempt == null
                     && binding.accept(back, SystemClock.uptimeMillis())) action.run();
         });
         // GuideButtonImageView.setShowBack + hv: keep the active 20 dp icon slot and 10 dp gap
-        // on one side only. The ordinary build retains the existing text button.
+        // on one side only. Ordinary form navigation keeps the native label and draws the arrow.
         button.setBackground(null);
         focusFeedback(button);
         button.setStateListAnimator(null);
@@ -436,19 +438,21 @@ public final class FirstRun {
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();
         attempt = new Preparation(source, profile::recordPackage, () -> showPreparation(recheck));
-        // A cold entry has no guide panel to retain while the worker checks local inputs.
-        if (pager.getChildCount() == 0) {
-            Context context = dialog.getContext();
-            LinearLayout checking = column(context);
-            checking.addView(GuideForm.title(context, R.string.guide_check), WRAP_CONTENT, WRAP_CONTENT);
-            display(checking, 0);
+        // Qz/ZQ mount the actual M144 surface before connecting the source, even on cold entry.
+        if (preparationPanel == null) {
+            next = null;
+            preparationPanel = new PreparationPanel(dialog.getContext());
+            preparationPanel.checking();
+            display(preparationPanel.page, 0);
+        } else if (!recheck) {
+            preparationPanel.checking();
         }
         // A fast missing result goes straight to Retry, not a fictional unpacking animation.
         Preparation pending = attempt;
-        if (!recheck) callbacks.postDelayed(() -> {
+        if (!recheck && source != Preparation.MISSING) callbacks.postDelayed(() -> {
             if (pending == attempt && pending.state() == Preparation.State.PREPARING) pending.begin();
         }, 200);
-        source.prepare(attempt);
+        source.prepare(pending);
     }
 
     private void preparationAction(Preparation owner) {
@@ -463,17 +467,11 @@ public final class FirstRun {
     }
 
     private void showPreparation(boolean recheck) {
-        if (preparationPanel == null) {
-            next = null;
-            preparationPanel = new PreparationPanel(dialog.getContext());
-            preparationPanel.bind(attempt);
-            display(preparationPanel.page, 0);
-        } else {
-            boolean stillMissing = recheck && attempt.state() == Preparation.State.UNAVAILABLE
-                    && preparationPanel.retry.getVisibility() == View.VISIBLE;
-            preparationPanel.bind(attempt);
-            if (stillMissing) Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
-        }
+        if (preparationPanel == null || attempt == null) return;
+        boolean stillMissing = recheck && attempt.state() == Preparation.State.UNAVAILABLE
+                && preparationPanel.retry.getVisibility() == View.VISIBLE;
+        preparationPanel.bind(attempt);
+        if (stillMissing) Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
     }
 
     // M144 Qz/ZQ bind one pager. Progress, completion and retries update only the footer.
@@ -482,8 +480,11 @@ public final class FirstRun {
         final View progress;
         final ProgressBar bar;
         final TextView notice;
+        final View checking;
         final Button retry;
         final Button enter;
+        private Preparation retryOwner;
+        private Preparation enterOwner;
 
         PreparationPanel(Context context) {
             page = LayoutInflater.from(context).inflate(R.layout.preparation_panel, pager, false);
@@ -492,6 +493,7 @@ public final class FirstRun {
                 preview.addView(new PreparationCarousel(context), 0,
                         new LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1));
             }
+            checking = page.findViewById(R.id.preparation_checking);
             progress = page.findViewById(R.id.preparation_progress);
             bar = page.findViewById(R.id.preparation_bar);
             notice = page.findViewById(R.id.preparation_notice);
@@ -499,7 +501,15 @@ public final class FirstRun {
             enter = action(R.id.preparation_enter);
         }
 
+        void checking() {
+            checking.setVisibility(View.VISIBLE);
+            progress.setVisibility(View.GONE);
+            notice.setVisibility(View.GONE);
+            bindActions(null, null);
+        }
+
         void bind(Preparation owner) {
+            checking.setVisibility(View.GONE);
             Preparation.State state = owner.state();
             boolean loading = state == Preparation.State.PREPARING || state == Preparation.State.PROGRESS;
             if (loading) {
@@ -512,13 +522,23 @@ public final class FirstRun {
                         ? R.string.guide_missing : R.string.guide_interrupted);
             }
             notice.setVisibility(owner.retryable() ? View.VISIBLE : View.GONE);
-            bindAction(retry, owner, owner.retryable());
-            bindAction(enter, owner, state == Preparation.State.READY);
+            bindActions(owner.retryable() ? owner : null,
+                    state == Preparation.State.READY ? owner : null);
         }
 
-        private void bindAction(Button button, Preparation owner, boolean visible) {
-            button.setOnClickListener(visible ? view -> preparationAction(owner) : null);
-            button.setVisibility(visible ? View.VISIBLE : View.GONE);
+        private void bindActions(Preparation retryFor, Preparation enterFor) {
+            if (retryOwner != retryFor) retryOwner = bindAction(retry, retryFor);
+            if (enterOwner != enterFor) enterOwner = bindAction(enter, enterFor);
+        }
+
+        private Preparation bindAction(Button button, Preparation owner) {
+            // View.PerformClick resolves its listener when it runs, not when it was queued.
+            // An old Retry on this stable panel must not be delivered to its replacement.
+            button.cancelPendingInputEvents();
+            button.setPressed(false);
+            button.setOnClickListener(owner == null ? null : view -> preparationAction(owner));
+            button.setVisibility(owner == null ? View.GONE : View.VISIBLE);
+            return owner;
         }
 
         private Button action(int id) {
@@ -685,8 +705,8 @@ public final class FirstRun {
         view.setBackground(surface);
         view.setTextSize(14);
         view.setTextColor(Color.WHITE);
-        if (view instanceof EditText) view.setWidth(dp(129));
-        else view.setMinWidth(dp(129));
+        if (view instanceof EditText) view.setWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
+        else view.setMinWidth(dp(GuideSurfaceGeometry.CONTROL_DP));
         view.setPadding(0, 0, 0, 0);
     }
 
@@ -709,7 +729,11 @@ public final class FirstRun {
             styleField(item, GuideSurface.choice());
             padTarget(item, visible, GuideTouchGeometry.selectorTop(i, gap, outside),
                     GuideTouchGeometry.selectorBottom(i, labels.length, gap, outside));
-            group.addView(item, new RadioGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT));
+            int referenceWidth = dp(GuideSurfaceGeometry.CONTROL_DP);
+            boolean fixed = GuideSurfaceGeometry.fixedSelectorWidth(
+                    context.getResources().getConfiguration().fontScale,
+                    android.text.Layout.getDesiredWidth(item.getText(), item.getPaint()), referenceWidth);
+            group.addView(item, new RadioGroup.LayoutParams(fixed ? referenceWidth : WRAP_CONTENT, WRAP_CONTENT));
         }
         group.check(group.getChildAt(selected).getId());
         group.setOnCheckedChangeListener((view, id) -> {

@@ -166,6 +166,8 @@ final class LocalBackupShelf {
         private final long size, revision;
         private final Object key;
 
+        long modifiedMillis() { return time.toMillis(); }
+
         private Entry(Path directory, String name, BasicFileAttributes attrs, long revision) {
             this.directory = directory;
             this.name = name;

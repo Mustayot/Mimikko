@@ -59,7 +59,7 @@ final class BackupShelfActionsProbe {
         save(shelf, "Keep", DesktopSnapshot.BOTH);
         Files.write(root.resolve("local_backups/Corrupt.mmd"), new byte[]{1, 3});
         byte[] keep = shelf.read("Keep.mmd").encode();
-        List<String> restores = new ArrayList<>();
+        List<LocalBackupShelf.Entry> restores = new ArrayList<>();
         LinearLayout parent = new LinearLayout(activity);
         BackupShelfView view = new BackupShelfView(activity, parent, restores::add);
         view.resume();
@@ -67,12 +67,12 @@ final class BackupShelfActionsProbe {
         activity.deliver();
 
         row(parent, "Valid.mmd").click();
-        require(restores.equals(java.util.Arrays.asList("Valid.mmd")), "tap must keep restore route");
+        require(restores.size() == 1 && "Valid.mmd".equals(restores.get(0).name), "tap must keep restore route");
         AlertDialog valid = options(activity, row(parent, "Keep.mmd"), 3);
         require(String.valueOf(R.string.snapshot_device_share).contentEquals(valid.items[1]),
                 "validated record is missing Share");
         valid.choose(0);
-        require(restores.equals(java.util.Arrays.asList("Valid.mmd", "Keep.mmd")),
+        require(restores.size() == 2 && "Keep.mmd".equals(restores.get(1).name),
                 "row action must keep restore route");
 
         options(activity, row(parent, "Valid.mmd"), 3).choose(2);
@@ -96,6 +96,12 @@ final class BackupShelfActionsProbe {
         AlertDialog stale = activity.dialog;
         shelf.remove(entry(shelf, "Valid.mmd"));
         save(shelf, "Valid", DesktopSnapshot.SETTINGS);
+        try {
+            shelf.read(restores.get(0));
+            throw new AssertionError("old restore action read a same-name replacement");
+        } catch (java.io.IOException expected) {
+            // Restore identified the original listed file, not the replacement with its name.
+        }
         stale.confirm();
         activity.deliver(); // Failure notice and refresh.
         activity.deliver(); // Refreshed rows.

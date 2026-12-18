@@ -88,7 +88,42 @@ public final class OldQuickMenuRevealProbe {
 $WINDOW_METHODS
     }
 
+    private static void lateRelease() {
+        var failed = new java.util.ArrayList<String>();
+        String[] labels = {"left", "right", "vertical"};
+        int[][] direction = {{-16, 0}, {16, 0}, {0, 16}};
+        for (boolean onReplace : new boolean[]{false, true}) {
+            int x = onReplace ? 224 : 120, y = 20;
+            for (int index = 0; index < direction.length; index++) {
+                Pair p = new Pair();
+                View child = onReplace ? p.action : p.title;
+                p.row.dispatchTouchEvent(e(0, 31, x, y));
+                p.row.dispatchTouchEvent(e(2, 31, x + 2, y + 1)); // Still within slop.
+                p.row.dispatchTouchEvent(e(1, 31, x + direction[index][0], y + direction[index][1]));
+                if (child.clicks != 0 || child.cancels != 1 || p.reveals.get() != 0
+                        || p.action.selected || p.row.parentBlocked) {
+                    failed.add((onReplace ? "Replace " : "row face ") + labels[index]);
+                }
+                int prior = child.clicks;
+                p.tap(31, x);
+                check(child.clicks == prior + 1 && p.reveals.get() == 0,
+                        "A canceled release poisoned the immediate next tap");
+            }
+
+            Pair p = new Pair();
+            View child = onReplace ? p.action : p.title;
+            p.row.dispatchTouchEvent(e(0, 32, x, y));
+            p.row.dispatchTouchEvent(e(2, 32, x + 2, y + 1));
+            p.row.dispatchTouchEvent(e(1, 32, x + 8, y)); // Exactly touch slop remains a tap.
+            check(child.clicks == 1 && child.cancels == 0 && p.reveals.get() == 0,
+                    "The real tap at the slop boundary was lost");
+        }
+        check(failed.isEmpty(), "Late UP crossed slop without retiring the child: " + failed);
+        System.out.println("Six uncaptured late releases canceled; slop-boundary taps preserved");
+    }
+
     public static void main(String[] args) {
+        lateRelease();
         Pair p = new Pair();
         p.tap(4, 120);
         p.tap(5, 228);

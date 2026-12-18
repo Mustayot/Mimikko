@@ -194,4 +194,5 @@ class OldQuickMenuRevealTest(unittest.TestCase):
                             probe], check=True, timeout=30)
             run = subprocess.run([java, "-cp", tmp, "com.android.launcher3.OldQuickMenuRevealProbe"],
                                  capture_output=True, text=True, check=True, timeout=30)
+            self.assertIn("Six uncaptured late releases canceled; slop-boundary taps preserved", run.stdout)
             self.assertIn("zero abandoned taps; clean next taps and explicit replacement passed", run.stdout)

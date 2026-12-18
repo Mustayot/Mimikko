@@ -44,7 +44,10 @@ right-side action. A tap, vertically dominant scroll, cancellation, extra
 pointer, below-threshold release or old window does not reveal a new action.
 There is no write or launch on swipe release. Over-slop drags which do not
 own a reveal and multi-finger input send CANCEL to the actual pressed row
-control before discarding the remaining touch stream. The Old window cancels
+control before discarding the remaining touch stream. This includes the final
+uncaptured UP crossing touch slop after all earlier MOVE samples stayed inside
+it; that UP can neither click nor acquire a reveal. An UP still inside or on
+the slop boundary remains a tap. The Old window cancels
 before Android can split a second pointer across rows. Clean next taps and
 the ordinary keyboard/accessibility action remain separate. Users can activate the existing
 explicit action without swiping. Back clears a revealed row; canceling the

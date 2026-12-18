@@ -118,8 +118,49 @@ positive OS receipt records the last app-applied private slot, so ordinary reope
 does not repeat an acknowledged change. If the receipt cannot be replaced, the latest
 positive acknowledgement outranks the stale durable receipt across recreated stores in
 this process. Only a successful durable write is restart evidence. This does not poll system wallpaper contents or restore the day while
-Mimikko is closed. Midnight with an uninterrupted foreground window and rotating
-gestures are not automatic; the next eligible Home visit re-evaluates the day.
+Mimikko is closed. Midnight with an uninterrupted foreground window does not dispatch;
+the next eligible Home visit re-evaluates the day. Rotating is controlled
+separately below.
+
+## Rotate after a Home page switch
+
+[verified, L3 static] [MimikkoLauncher.kn](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L748-L759)
+checks the leading `bhq.cD(500L)` window before notifying
+[the controller](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L426-L437).
+[bhq](../../archived/decoded/smali_classes3/def/bhq.smali) uses elapsed realtime
+and does not renew the window on suppressed notifications.
+The [wallpaper utility](../../reference/source/def/WallpaperUtils$bmo.java#L327-L355)
+advances a persisted numbered position and tries at most the following six slots.
+An empty deck never selects another source.
+
+[provisional] In **Wallpaper Settings → Rotating**, separately enable **Rotate
+wallpaper on Home page changes** and save the desired numbered slots. The
+switch applies only to a genuine one-finger Home release that makes Launcher3
+snap to a different attached page. The same exact page must finish settling.
+Opening Home, a canceled or same-page swipe, restoral, a programmatic page
+change, a replaced page, an ineligible window, and repeating the draw do not
+advance the deck. A new native snap retires queued rotation from the previous
+page. This restores the foreground finger route; keyboard, accessibility and
+programmatic parity with the official notify path are not claimed.
+
+The existing six-slot order, private copies and system HOME-only write remain.
+Each accepted turn tries the next readable saved image, once, using the same
+foreground/device-lock check at Android handoff. A missing or refused image
+does not advance. A positive Android receipt advances the cursor; if the
+owner retires before the cursor is saved, the same recorded image is not sent
+again and a fresh eligible turn can reconcile the cursor. No wall clock, alarm,
+network, lock-screen operation or external image offer is introduced.
+
+A normal MWS1 or authorized Weekly MWS2 record never opts into Rotating.
+MWS3 represents separately armed Rotating, without changing slot ordering,
+filenames, cursor encoding or Weekly receipts. Turning off the switch or
+switching mode revokes it. Earlier builds do not read an armed MWS3 record;
+turn it off before using the same data with an older candidate.
+
+Focused host tests exercise the real slot owner with a simulated Android
+acknowledgement and the real turn owner against lifecycle and lock doubles.
+They check the production Workspace hook but are not Android dispatch, image
+rendering or paired official 2.7.6 evidence. These remain NOT_RUN.
 
 ## Evidence
 

@@ -1,0 +1,65 @@
+package com.android.launcher3;
+
+public final class WallpaperPageTurnProbe {
+    private static void check(boolean result, String message) {
+        if (!result) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        int[] snapRevocations = {0};
+        WallpaperPageTurn turn = new WallpaperPageTurn(() -> snapRevocations[0]++);
+        Object first = new Object(), second = new Object(), other = new Object();
+        check(!turn.take(first, first, false, true), "initial draw caused a change");
+        turn.expect(first, second);
+        check(!turn.take(second, second, false, true), "programmatic page change caused rotation");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(first, first);
+        turn.finishRelease();
+        check(!turn.take(first, first, false, true), "uncommitted swipe advanced rotation");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(first, second);
+        turn.finishRelease();
+        check(!turn.take(first, second, true, true), "rotated during the scroll");
+        check(turn.take(second, second, false, true), "committed adjacent page not reported");
+        check(!turn.take(second, second, false, true), "one swipe reported twice");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(first, second);
+        turn.finishRelease();
+        check(!turn.take(other, other, false, true)
+                && !turn.take(second, second, false, true), "replaced page revived a ticket");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(first, second);
+        turn.finishRelease();
+        check(!turn.take(second, second, false, false)
+                && !turn.take(second, second, false, true), "locked page retained a ticket");
+        turn.begin(first);
+        turn.cancel();
+        turn.beginRelease();
+        turn.expect(first, second);
+        turn.finishRelease();
+        check(!turn.take(second, second, false, true), "canceled touch advanced rotation");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(first, second);
+        turn.finishRelease();
+        turn.cancel(); // Focus, owner, or competing surface invalidates the committed release.
+        check(!turn.take(second, second, false, true), "retired focus revived a queued snap");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(first, second);
+        turn.finishRelease();
+        turn.expect(first, second);
+        check(!turn.take(second, second, false, true), "programmatic snap replaced a release");
+        turn.begin(first);
+        turn.beginRelease();
+        turn.expect(other, second);
+        turn.finishRelease();
+        check(!turn.take(second, second, false, true), "changed origin produced a stale ticket");
+        check(snapRevocations[0] == 10, "snap failed to retire competing rotation");
+        System.out.println("committed native snap, focus revocation and exact stable page guards passed");
+    }
+}

@@ -1,0 +1,150 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+
+public final class WallpaperWeeklyStoreProbe {
+    private static final WallpaperSlots.Mode WEEKLY = WallpaperSlots.Mode.WEEKLY;
+    private static final byte[] FIRST = {(byte) 0xff, (byte) 0xd8, 1, (byte) 0xff, (byte) 0xd9};
+    private static final byte[] SECOND = {(byte) 0xff, (byte) 0xd8, 2, (byte) 0xff, (byte) 0xd9};
+    private static final Instant MONDAY = Instant.parse("2026-12-13T16:00:00Z");
+    private static final Instant TUESDAY = MONDAY.plusSeconds(86400);
+    private static final Instant WEDNESDAY = TUESDAY.plusSeconds(86400);
+
+    private static void check(boolean holds, String message) {
+        if (!holds) throw new AssertionError(message);
+    }
+
+    private interface Operation { void run() throws IOException; }
+
+    private static void fails(Class<? extends IOException> kind, Operation operation) throws IOException {
+        try {
+            operation.run();
+            throw new AssertionError("expected " + kind.getSimpleName());
+        } catch (IOException stopped) {
+            if (!kind.isInstance(stopped)) throw stopped;
+        }
+    }
+
+    private static void retainedOldReceipt(Path data) throws Exception {
+        Files.createDirectory(data);
+        WallpaperSlotStore store = new WallpaperSlotStore(data);
+        WallpaperSlots mode = store.mode(0, WEEKLY, () -> {});
+        WallpaperSlots a = store.save(mode.generation, WEEKLY, 0, FIRST, () -> {});
+        WallpaperSlots b = store.save(a.generation, WEEKLY, 1, SECOND, () -> {});
+        store.automaticWeekly(b.generation, true, () -> {});
+        AtomicInteger sends = new AtomicInteger();
+        WallpaperSlotStore.ScheduledHomeEffect accepted = (bytes, edge) -> {
+            edge.check();
+            return sends.incrementAndGet();
+        };
+        check(store.applyWeekly(() -> MONDAY, () -> {}, accepted), "did not establish old receipt A");
+        Path receipt = data.resolve("wallpaper-slots/accepted");
+        byte[] old = Files.readAllBytes(receipt);
+        Path parked = data.resolve("old-receipt");
+        Path blocker = receipt.resolve("nonempty");
+        try {
+            check(store.applyWeekly(() -> TUESDAY, () -> {}, (bytes, edge) -> {
+                int result = accepted.apply(bytes, edge); // The system has accepted B.
+                Files.move(receipt, parked);
+                Files.createDirectory(receipt);
+                Files.createFile(blocker); // Fail the exact atomic replacement.
+                return result;
+            }), "the confirmed effect B was lost");
+        } finally {
+            if (Files.exists(parked)) {
+                Files.deleteIfExists(blocker);
+                Files.deleteIfExists(receipt);
+                Files.move(parked, receipt);
+            }
+        }
+        check(Arrays.equals(Files.readAllBytes(receipt), old) && sends.get() == 2,
+                "old durable A was not retained after the failed replacement");
+        check(!store.applyWeekly(() -> TUESDAY, () -> {}, accepted)
+                && !new WallpaperSlotStore(data.resolve(".")).applyWeekly(() -> TUESDAY, () -> {}, accepted)
+                && sends.get() == 2, "old durable A superseded the newer acknowledged B");
+        check(new WallpaperSlotStore(data).applyWeekly(() -> MONDAY, () -> {}, accepted)
+                && !new WallpaperSlotStore(data).applyWeekly(() -> MONDAY, () -> {}, accepted)
+                && sends.get() == 3, "successful replacement did not restore durable behavior");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path data = Paths.get(args[0], "private");
+        Files.createDirectory(data);
+        WallpaperSlotStore store = new WallpaperSlotStore(data);
+        WallpaperSlots first = store.mode(0, WEEKLY, () -> {});
+        WallpaperSlots monday = store.save(first.generation, WEEKLY, 0, FIRST, () -> {});
+        WallpaperSlots tuesday = store.save(monday.generation, WEEKLY, 1, SECOND, () -> {});
+        AtomicInteger writes = new AtomicInteger();
+        AtomicReference<Instant> now = new AtomicReference<>(MONDAY);
+        AtomicReference<byte[]> actual = new AtomicReference<>();
+        WallpaperSlotStore.ScheduledHomeEffect os = (jpeg, edge) -> {
+            edge.check();
+            actual.set(jpeg);
+            return writes.incrementAndGet();
+        };
+        check(WallpaperSlots.weekday(MONDAY.minusSeconds(1)) == 6
+                && WallpaperSlots.weekday(MONDAY) == 0, "wrong Shanghai weekday boundary");
+        check(!new WallpaperSlotStore(data).applyWeekly(now::get, () -> {}, os) && writes.get() == 0,
+                "old config enabled an OS write");
+        check(!WallpaperSlots.decode(tuesday.encode()).automaticWeekly, "old record promoted to consent");
+        fails(WallpaperSlotStore.Stale.class,
+                () -> store.automaticWeekly(monday.generation, true, () -> {}));
+        WallpaperSlots allowed = store.automaticWeekly(tuesday.generation, true, () -> {});
+        check(new WallpaperSlotStore(data).load().automaticWeekly, "explicit consent did not persist");
+        check(Arrays.equals(store.preview(store.offer(allowed.generation, WEEKLY, 0)), FIRST),
+                "enabling changed private images");
+        check(writes.get() == 0, "enabling submitted the OS write from settings");
+
+        AtomicBoolean live = new AtomicBoolean(true);
+        WallpaperSlotStore.MutationFence gate = () -> {
+            if (!live.get()) throw new WallpaperSlotStore.Interrupted();
+        };
+        fails(WallpaperSlotStore.Interrupted.class, () -> store.applyWeekly(now::get, gate,
+                (jpeg, edge) -> { live.set(false); return os.apply(jpeg, edge); }));
+        check(writes.get() == 0, "retired Home crossed the OS edge");
+        live.set(true);
+        fails(WallpaperSlotStore.Stale.class, () -> store.applyWeekly(now::get, gate,
+                (jpeg, edge) -> { now.set(TUESDAY); return os.apply(jpeg, edge); }));
+        check(writes.get() == 0, "weekday change was not revalidated at the OS edge");
+        now.set(MONDAY);
+        fails(IOException.class, () -> store.applyWeekly(now::get, gate, (jpeg, edge) -> 0));
+        check(store.applyWeekly(now::get, gate, os) && Arrays.equals(actual.get(), FIRST),
+                "no confirmed Monday wallpaper");
+        check(!new WallpaperSlotStore(data).applyWeekly(now::get, gate, os) && writes.get() == 1,
+                "recreated Home duplicated the acknowledged image");
+
+        now.set(TUESDAY);
+        check(new WallpaperSlotStore(data).applyWeekly(now::get, gate, os)
+                && writes.get() == 2 && Arrays.equals(actual.get(), SECOND),
+                "Tuesday did not advance to its exact saved image");
+        now.set(WEDNESDAY);
+        check(!store.applyWeekly(now::get, gate, os) && writes.get() == 2,
+                "empty weekday fell back to another image");
+
+        WallpaperSlots rotating = store.mode(allowed.generation, WallpaperSlots.Mode.ROTATING, gate);
+        WallpaperSlots reselected = store.mode(rotating.generation, WEEKLY, gate);
+        now.set(MONDAY);
+        check(!reselected.automaticWeekly && !store.applyWeekly(now::get, gate, os)
+                && reselected.get(WEEKLY, 0).equals(allowed.get(WEEKLY, 0)), "switching modes kept consent or lost saved slot");
+        WallpaperSlots restored = store.automaticWeekly(reselected.generation, true, gate);
+        Path own = data.resolve("wallpaper-slots").resolve(restored.get(WEEKLY, 0) + ".jpg");
+        Files.delete(own);
+        Path unrelated = data.resolve("unrelated.jpg");
+        Files.write(unrelated, FIRST);
+        Files.createSymbolicLink(own, unrelated);
+        check(!store.applyWeekly(now::get, gate, os) && writes.get() == 2
+                && Arrays.equals(Files.readAllBytes(unrelated), FIRST), "schedule followed a non-owned file");
+        WallpaperSlots off = store.automaticWeekly(restored.generation, false, gate);
+        check(!off.automaticWeekly && !store.applyWeekly(now::get, gate, os), "explicit opt-out ineffective");
+        retainedOldReceipt(Paths.get(args[0], "receipt-fault"));
+        System.out.println("weekly consent, Shanghai-day, private data and OS edge controls passed");
+    }
+}

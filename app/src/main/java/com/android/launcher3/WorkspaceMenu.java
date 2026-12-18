@@ -50,6 +50,7 @@ public final class WorkspaceMenu {
 
     private final Launcher home;
     private final Discovery discovery;
+    private final WallpaperWeeklyHome weeklyWallpaper;
     private final SharedPreferences prefs;
     private final UserManagerCompat users;
     private final DrawerCatalog<AppInfo> catalog;
@@ -70,6 +71,7 @@ public final class WorkspaceMenu {
         ClassicDrawerPinyin.configure(home);
         touch = new HomeMenuTouch(home, this::showSelected);
         discovery = new Discovery(home);
+        weeklyWallpaper = new WallpaperWeeklyHome(home);
         org.mimikko.launcher.planner.ReminderReceiver.recoverOnHome(home);
         prefs = Utilities.getPrefs(home);
         users = UserManagerCompat.getInstance(home);
@@ -164,6 +166,7 @@ public final class WorkspaceMenu {
         FrameLayout frame = home.getWindow().findViewById(android.R.id.content);
         if (frame == null) return;
         discovery.restore(frame);
+        weeklyWallpaper.mount(frame);
         frame.getViewTreeObserver().removeOnPreDrawListener(checkFloating);
         frame.setForeground((flags & WARM) == 0 ? null : HomeTintSettings.layer(home));
         if (floating != null) frame.removeView(floating);

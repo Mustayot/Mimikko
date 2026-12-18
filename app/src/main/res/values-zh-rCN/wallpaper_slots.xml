@@ -12,7 +12,7 @@
     <string name="local_wallpaper_position">%1$d</string>
     <string name="local_wallpaper_today">预览今天的壁纸</string>
     <string name="local_wallpaper_next">预览下一张壁纸</string>
-    <string name="local_wallpaper_scope">此版本不会自动更换壁纸。你可以预览已保存的私有副本，并确认将其设为安卓桌面壁纸。</string>
+    <string name="local_wallpaper_scope">你可以预览保存的私有副本，并确认将其设为安卓桌面壁纸。每周自动更换需要单独开启。</string>
     <string name="local_wallpaper_choose">选择图片</string>
     <string name="local_wallpaper_change">更换图片</string>
     <string name="local_wallpaper_preview">预览壁纸</string>
@@ -42,4 +42,6 @@
         <item>周六</item>
         <item>周日</item>
     </string-array>
+    <string name="local_wallpaper_weekly_automatic">进入桌面时自动应用每周壁纸</string>
+    <string name="local_wallpaper_weekly_automatic_hint">返回兽耳桌面时，把今天保存的图片设为系统桌面壁纸。星期按北京时间计算。关闭每周模式或切换到其他模式后，停止自动更换。</string>
 </resources>

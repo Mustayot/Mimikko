@@ -27,6 +27,20 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     check=True, text=True, capture_output=True, timeout=30)
             self.assertIn("22 controls passed", result.stdout)
 
+    def test_weekly_automatic_store_and_confirmed_android_edge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = Path(tmp, "WallpaperWeeklyStoreProbe.java")
+            probe.write_bytes((ROOT / "tests/analysis/WallpaperWeeklyStoreProbe.java.in").read_bytes())
+            javac = [shutil.which("javac")] if shutil.which("javac") else [
+                "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+            subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
+                                    "-d", tmp, APP / "WallpaperSlots.java",
+                                    APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
+            result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperWeeklyStoreProbe",
+                                     tmp], check=True, text=True, capture_output=True, timeout=30)
+            self.assertIn("weekly consent, Shanghai-day, private data and OS edge controls passed",
+                          result.stdout)
+
     def test_transactional_app_private_store_and_apply_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp, "WallpaperSlotStoreProbe.java")

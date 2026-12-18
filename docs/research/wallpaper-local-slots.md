@@ -25,10 +25,10 @@ and does not replace wallpaper scrolling, contrast or workspace settings.
   reads the weekly index in `Asia/Shanghai`, with no fallback when that
   slot is empty. The rotating helper advances from a saved cursor, checks
   six possible positions of the seven and skips empty/missing copies.
-  The legacy tips describe automatic midnight/gesture changes; this slice
-  makes no automatic change and has no Home-lifecycle hook, receiver,
-  scheduled work, or background apply. The local mode selects which
-  deck the user configures, not a running automation.
+  [Home start](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L93-L111)
+  invokes the weekly service check. The weekly utility compares the selected weekday image
+  with the last applied path and ignores absent slots. The legacy tips also describe midnight
+  and rotating gestures, which are outside the foreground weekly recovery below.
 
 ## Home shortcuts
 
@@ -76,15 +76,13 @@ confirmation, removes only its now-unreferenced managed copy and
 does not change the active wallpaper.
 
 Review a saved slot directly or use the configured deck's
-**Preview today’s slot** / **Preview next slot**. The latter honors the
-source day/cursor selection without automatically changing anything.
+**Preview today’s slot** / **Preview next slot**. Preview honors the source day/cursor selection without applying anything by itself.
 Only a further explicit **Set Home wallpaper** confirmation calls
 the [Android WallpaperManager](https://developer.android.com/reference/android/app/WallpaperManager)
 with `FLAG_SYSTEM`, no separate lock-screen request and no OS
 backup permission for that image. Gallery or apply refusal is visible.
 No existing scene, source file, or wallpaper is read or trimmed, and the
-original view's enabled switches are not represented as working
-automation. For the explicit rotating operation the cursor advances only
+deck switches alone do not grant any automation. For the explicit rotating operation the cursor advances only
 on Android's nonzero acceptance ID; this intentionally does not advance
 on an unsupported/failed application. Configuration changes invalidate
 stale drafts and confirmations. Each confirmed write requires its own focused, attached settings or confirmation
@@ -96,21 +94,47 @@ A call already submitted to Android can finish after leaving and cannot
 be recalled: an acknowledged wallpaper change is reported as such,
 even when a retired grant prevents saving the rotation cursor. A
 confirmed local record that already committed is not rolled back.
-Nothing is retried automatically. The independent scene preview setting
-may still cover the system wallpaper in Mimikko.
+The independent scene preview setting may still cover the system wallpaper in Mimikko.
+
+## Weekly wallpaper on Home
+
+[provisional] In **Wallpaper Settings → Weekly**, the separate **Apply the weekly wallpaper
+on Home** switch grants future system Home wallpaper changes for the saved weekly deck.
+The previous configuration, and selecting Weekly alone, grant nothing. Turning the new
+switch off, disabling Weekly, or selecting Rotating revokes that permission without
+deleting any images. An existing app-private record in MWS1 remains readable; the enum,
+slot order and private filenames are unchanged. MWS2 marks an explicitly armed Weekly
+record; revoking permission returns to MWS1. An older candidate build cannot read the
+armed record until the switch is turned off in this build.
+
+On each resumed, focused, settled Mimikko Home visit, a single worker checks the Shanghai
+weekday and uses only that day's existing private copy. Missing, unreadable, malformed
+or out-of-directory material never falls back or changes wallpaper. Focus loss, pause,
+replacement or detach retires the visit; device lock and the active weekday are rechecked
+at the actual Android handoff. Only the existing HOME-only wallpaper call is used;
+no new permissions, system receiver, background alarm or telemetric callback. Only a
+positive OS receipt records the last app-applied private slot, so ordinary reopening
+does not repeat an acknowledged change. Receipt writes record an outcome, not permission
+to repeat it. This does not poll system wallpaper contents or restore the day while
+Mimikko is closed. Midnight with an uninterrupted foreground window and rotating
+gestures are not automatic; the next eligible Home visit re-evaluates the day.
 
 ## Evidence
 
 [Host fixtures](../../tests/ci/test_wallpaper_slots.py) use generated
 miniature images and Android method doubles only: 22 state, 32 private
 store, 22 Android transport, and seven result/preview receipt controls. The exact queued Activity owner probe
-adds 16 pause, focus, lock, cancel, fresh re-entry and receipt controls.
+adds pause, focus, lock, cancel, fresh re-entry and receipt controls. The new
+weekly controls cover old-record opt-out, explicit authorization, shadow-free Shanghai
+selection, lost ownership and day rollover at the Android edge, positive-receipt
+deduplication, refusal, symlink/missing input, and revocation without deleting a deck.
+The dedicated foreground probe compiles the actual owner against Android signatures
+and exercises pause, detach, lock, focus regain and absent repeated pre-draw writes.
 The P9 owner harness separately checks exact dispatch and stale,
 locked, unfocused and disposed tiles. Scoped Java compilation used the
 real wallpaper, Photo and P9 sources against API 35 with Launcher
 seams; AAPT2 compiled both locales. The exact system
 effect, picker/denied-provider behavior, launcher-versus-system visuals,
 focus and paired 2.7.6 comparison remain **NOT_RUN**. Verify these with
-isolated synthetic imagery before acceptance. No historic catalog,
-automatic wallpaper changes, account state, wallpaper setup or backup
-migration beyond the app-owned record is claimed.
+isolated synthetic imagery before acceptance. No historic catalog, background schedule, automatic rotating gestures, account
+state or backup migration beyond the app-owned record is claimed.

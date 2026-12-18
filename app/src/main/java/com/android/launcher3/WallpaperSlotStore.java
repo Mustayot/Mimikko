@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -11,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.nio.file.StandardCopyOption.ATOMIC_MOVE;
@@ -22,7 +24,8 @@ import static java.nio.file.StandardOpenOption.WRITE;
 final class WallpaperSlotStore {
     static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final Object LOCK = new Object();
-    private final Path root, record;
+    private final Path root, record, accepted;
+    private String lastConfirmed;
 
     interface MutationFence {
         void check() throws IOException;
@@ -30,6 +33,10 @@ final class WallpaperSlotStore {
 
     interface HomeEffect {
         int apply(byte[] checkedJpeg) throws IOException;
+    }
+
+    interface ScheduledHomeEffect {
+        int apply(byte[] checkedJpeg, MutationFence fence) throws IOException;
     }
 
     static final class Stale extends IOException { }
@@ -63,6 +70,7 @@ final class WallpaperSlotStore {
     WallpaperSlotStore(Path noBackupFiles) {
         root = noBackupFiles.resolve("wallpaper-slots");
         record = root.resolve("slots");
+        accepted = root.resolve("accepted");
     }
 
     WallpaperSlots load() throws IOException {
@@ -88,6 +96,13 @@ final class WallpaperSlotStore {
         synchronized (LOCK) {
             WallpaperSlots previous = current(expected);
             return publish(previous, previous.mode(mode), fence);
+        }
+    }
+
+    WallpaperSlots automaticWeekly(long expected, boolean enabled, MutationFence fence) throws IOException {
+        synchronized (LOCK) {
+            WallpaperSlots previous = current(expected);
+            return publish(previous, previous.automaticWeekly(enabled), fence);
         }
     }
 
@@ -157,6 +172,7 @@ final class WallpaperSlotStore {
             // An OS ID > 0 is its acceptance receipt; never guess success or retry.
             fence.check();
             if (ownedAndroid.apply(jpeg) <= 0) throw new IOException("Android did not confirm wallpaper");
+            rememberApplied(offer.id);
             if (offer.fromNext && offer.deck == WallpaperSlots.Mode.ROTATING) {
                 try {
                     return new Applied(true, publish(state, state.rotated(offer.slot), fence));
@@ -166,6 +182,55 @@ final class WallpaperSlotStore {
                 }
             }
             return new Applied(true, state);
+        }
+    }
+
+    /** One consented Home visit: no fallback for an empty weekday and no inferred OS receipt. */
+    boolean applyWeekly(Supplier<Instant> now, MutationFence live, ScheduledHomeEffect effect) throws IOException {
+        synchronized (LOCK) {
+            live.check();
+            WallpaperSlots state = loadLocked();
+            if (!state.automaticWeekly) return false;
+            int slot = state.next(now.get(), this::readable);
+            if (slot < 0) return false;
+            String id = state.get(WallpaperSlots.Mode.WEEKLY, slot);
+            if (id.equals(acceptedId())) return false;
+            byte[] jpeg = image(id);
+            MutationFence currentDay = () -> {
+                live.check();
+                if (WallpaperSlots.weekday(now.get()) != slot) throw new Stale();
+            };
+            currentDay.check();
+            if (effect.apply(jpeg, currentDay) <= 0) throw new IOException("Android did not confirm wallpaper");
+            rememberApplied(id);
+            return true;
+        }
+    }
+
+    private String acceptedId() throws IOException {
+        try {
+            String key = new String(read(accepted, 32), StandardCharsets.US_ASCII);
+            if (!WallpaperSlots.validId(key)) throw new IOException("Invalid wallpaper receipt");
+            return key;
+        } catch (NoSuchFileException absent) {
+            return lastConfirmed;
+        }
+    }
+
+    private void rememberApplied(String id) {
+        lastConfirmed = id;
+        try {
+            Path pending = Files.createTempFile(root, "state-", ".pending");
+            try {
+                try (FileChannel output = FileChannel.open(pending, WRITE, NOFOLLOW_LINKS)) {
+                    write(output, id.getBytes(StandardCharsets.US_ASCII));
+                }
+                Files.move(pending, accepted, ATOMIC_MOVE, REPLACE_EXISTING);
+            } finally {
+                removePrivate(pending);
+            }
+        } catch (IOException | RuntimeException unavailable) {
+            // An OS-acknowledged write is not rolled back; failed metadata cannot authorize a retry.
         }
     }
 

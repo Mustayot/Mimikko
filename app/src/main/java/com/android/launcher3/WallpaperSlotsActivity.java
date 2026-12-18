@@ -323,6 +323,7 @@ public final class WallpaperSlotsActivity extends Activity {
         });
         list.addView(select);
         if (snapshot.mode != mode) return;
+        if (mode == WallpaperSlots.Mode.WEEKLY) weeklyAutomation(snapshot);
         action(list, mode == WallpaperSlots.Mode.WEEKLY ? R.string.local_wallpaper_today
                 : R.string.local_wallpaper_next, () -> showSaved(snapshot, mode, -1));
         HorizontalScrollView scroll = new HorizontalScrollView(this);
@@ -350,6 +351,24 @@ public final class WallpaperSlotsActivity extends Activity {
             row.addView(card, new LinearLayout.LayoutParams(dp(140), -2));
         }
         list.addView(scroll);
+    }
+
+    private void weeklyAutomation(WallpaperSlots snapshot) {
+        Switch automatic = new Switch(this);
+        automatic.setMinimumHeight(dp(48));
+        automatic.setText(R.string.local_wallpaper_weekly_automatic);
+        automatic.setChecked(snapshot.automaticWeekly);
+        automatic.setEnabled(ready());
+        automatic.setOnClickListener(view -> {
+            if (state != snapshot || !ready() || !view.isAttachedToWindow()
+                    || !view.isShown() || !view.hasWindowFocus()) return;
+            boolean enabled = automatic.isChecked();
+            performWrite(null, ticket -> files.automaticWeekly(snapshot.generation, enabled,
+                    ticket::checkMutation), changed -> updated(changed, 0),
+                    R.string.local_wallpaper_state_error);
+        });
+        list.addView(automatic);
+        text(list, R.string.local_wallpaper_weekly_automatic_hint, 13);
     }
 
     private void updated(WallpaperSlots changed, int notification) {

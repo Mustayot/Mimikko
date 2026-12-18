@@ -288,6 +288,28 @@ Android [requires a for-result launch](https://developer.android.com/reference/a
 
 [verified] Checked the eleven listed layout names including hv at default, land, sw600dp and v21 paths. Only v21/az also resolved; checked v21 styles/colors/dimensions and land/sw600dp dimensions for relevant overrides. Not an exhaustive qualifier inventory. No legacy IDs consumed or vendor resources copied. Host JUnit 4.13.2 with API 35 stubs and local R doubles: 15 tests including [GuideFormTest](../../app/src/test/java/org/mimikko/launcher/GuideFormTest.java). Deliberately subtracting title height and gap before centering failed two tests (career top 204 instead of 221 at height 560). Arithmetic only, not Android measurement or rendering.
 
+### Ordinary form frames and navigation
+
+**PROVISIONAL M143.2–6 (#40/#33).** The ordinary Career and Default selectors
+keep [cx](../../archived/decoded/res/drawable/cx.xml)'s selected/unselected
+order. [GuideSurface](../../app/src/main/java/org/mimikko/launcher/GuideSurface.java)
+now follows the exact quadratic contour and authored rail-before-fill order of
+[k_](../../archived/decoded/res/drawable/k_.xml), [kd](../../archived/decoded/res/drawable/kd.xml)
+(also the Name field through ke) and [f1](../../archived/decoded/res/drawable/f1.xml)
+(Confirmation through f2). Both rails and the 24% fill share the same outer
+opacity. The 129 dp reference width applies to standard-scale choices whose
+labels fit; large or translated labels keep the readable adaptive width and
+the existing native touch targets.
+
+Career, Birthday, Name, Default and Confirmation now expose ordinary Back/Next
+arrows in [hv](../../archived/decoded/res/layout/hv.xml)'s 20 dp directional slot
+and keep native translated labels, focus and the existing pager click gate.
+The segmented arrows use native strokes rather than archived ink; the private
+Classic artwork path is unchanged. Welcome, Agreement and the last page do not
+gain new actions. Role requests, consent, persisted fields and M144 are unchanged.
+Host checks exercise real path calls, opacity grouping and source resource joins.
+Installed focus/rotation, RTL presentation and paired official 2.7.6 are NOT_RUN.
+
 ### Confirmation panel
 
 **PROVISIONAL M143.6, #40/#33.** [Code](https://github.com/Mustayot/Mimikko/commit/4e09236ab23ca0ac8cc2d2f792106b877164a0a6) on [01429b0](https://github.com/Mustayot/Mimikko/commit/01429b0543dd433afabdc61332947924f07dfc10). [verified] The L3 [eu layout](../../archived/decoded/res/layout/eu.xml) uses a fixed 220 dp panel, 10 dp left and 17 dp vertical padding, and four rows with 20 dp between 1:2 columns. Values are single-line, 14 sp ([dt](../../archived/decoded/res/values/dimens.xml)), white ([kz](../../archived/decoded/res/values/colors.xml)). [reported] The [pinned L1 resource comparison](classic-reference.md#first-run-resource-comparison) includes eu and dt and records a match, not a measured screen.
@@ -351,6 +373,26 @@ Local replay: reach M144 through the candidate's ordinary guide; confirm the una
 ### Preparation presentation continuity
 
 **M144 · #40/#33 · PROVISIONAL.** On [d0b9401](https://github.com/Mustayot/Mimikko/commit/d0b9401a79a13bf4f4b8f483984be2ce348725fd), each progress or state callback replaced the whole page, including the live pager. [L3 Qz/ZQ, adf/ade/ke and cY](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java) bind once and update the bar and actions in place. [FirstRun](../../app/src/main/java/org/mimikko/launcher/FirstRun.java) now keeps [one panel](../../app/src/main/res/layout/preparation_panel.xml) for the overlay, rebinding Retry and Enter to the current attempt, not the prior listener. No carousel in the ordinary profile. The local unavailable notice, offline exit, vertically scrollable minimum and expandable action band remain adaptations.
+
+The same M144 panel now mounts **before** asking the source, both after a confirmed
+guide and on cold re-entry. This follows L3 Qz/ZQ ordering; the local checking
+caption in its footer does not claim loading, and the absent source produces a
+missing notice and Retry without a progress animation. Real preparation,
+interruption and completion update that one panel. A repeated immediate miss
+retains the Retry focus and carousel position. Android resolves a queued
+`View.PerformClick` against the listener at delivery; rebinding Retry/Enter
+cancels the old button input and resets its pressed state, without changing the
+saved profile or a different window. Enter still rechecks the live original
+snapshot before Home; a replaced snapshot goes through preparation again. The
+ordinary no-role/missing notice and explicit offline exit remain adaptations,
+and original cards still require the existing private comparison profile.
+
+Focused host controls exercise the exact first-run method bodies with view
+doubles and the real Preparation state machine: cold/after-form mounting before
+source entry; checking vs actual progress; a 100% report that cannot enable
+Enter; queued Retry, stale/busy owner, interruption and immediate missing retry;
+changed readiness vs verified Home. Android screen, physical input, opt-in
+packaging, and paired 2.7.6 remain **NOT_RUN**.
 
 For the opt-in preview, [CircleIndicator](../../reference/source/me/relex/circleindicator/CircleIndicator.java) hJ/hK/hL and [its resource IDs](../../reference/source/me/relex/circleindicator/b.java) resolve via public.xml to [ql](../../archived/decoded/res/drawable/ql.xml) and [r](../../archived/decoded/res/animator/r.xml). Each 5 dp oval has 5 dp margins on both sides. Selection grows 1 → 1.8, opacity 0.5 → 1 over the platform short duration; the previous dot uses the reverse linear fraction. [The carousel](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) splits one rounded 6 dp gap between margins and edge padding, rather than adding half a gap outside each edge. Selection follows settled snaps, not ViewPager's target callback; compare timing and interrupted gestures on device.
 

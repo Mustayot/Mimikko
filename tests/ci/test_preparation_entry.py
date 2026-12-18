@@ -7,6 +7,10 @@ import unittest
 import xml.etree.ElementTree as ET
 
 JAVA = Path(__file__).resolve().parents[2] / "app/src/main/java/org/mimikko/launcher"
+COMPILER = [shutil.which("javac")] if shutil.which("javac") else [
+    "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+
+
 HARNESS = """
 package org.mimikko.launcher;
 
@@ -18,13 +22,20 @@ final class PreparationEntryProbe {
     final Source source = new Source();
     final GuideClickGate.Pager navigationTiming = new GuideClickGate.Pager();
     Preparation attempt;
-    int label, renders;
+    PreparationPanel preparationPanel;
+    Object next;
+    int label, renders, layouts;
     boolean renderedRecheck;
 
     static final int WRAP_CONTENT = -2;
     static final class Pager {
         int children;
         int getChildCount() { return children; }
+    }
+    final class PreparationPanel {
+        final LinearLayout page = new LinearLayout();
+        PreparationPanel(Context context) { }
+        void checking() { page.title = R.string.guide_check; }
     }
     static final class Context { }
     static final class Dialog {
@@ -50,9 +61,12 @@ final class PreparationEntryProbe {
     static final class Profile {
         void recordPackage() { throw new AssertionError("unexpected write"); }
     }
-    static final class Source implements Preparation.Source {
+    final class Source implements Preparation.Source {
         @Override public boolean verified() { return false; }
-        @Override public void prepare(Preparation owner) { }
+        @Override public void prepare(Preparation owner) {
+            check(preparationPanel != null && pager.children == 1,
+                    "M144 panel was not mounted before asking the source");
+        }
         @Override public void load(Preparation owner) { throw new AssertionError("unexpected load"); }
     }
     void closeSky() { }
@@ -60,6 +74,7 @@ final class PreparationEntryProbe {
     void display(LinearLayout page, int direction) {
         check(direction == 0, "unexpected transition");
         pager.children = 1;
+        layouts++;
         label = page.title;
     }
     void showPreparation(boolean recheck) {
@@ -77,7 +92,8 @@ $METHOD
         cold.prepare();
         check(cold.pager.children == 1 && cold.label == R.string.guide_check,
                 "cold entry blank instead of availability");
-        check(cold.renders == 0, "premature loading");
+        check(cold.renders == 0 && cold.layouts == 1, "premature loading or duplicate mount");
+        PreparationPanel coldPanel = cold.preparationPanel;
         cold.attempt.unavailable();
         cold.callbacks.pending.run();
         check(cold.renders == 1 && cold.attempt.state() == Preparation.State.UNAVAILABLE,
@@ -86,7 +102,8 @@ $METHOD
         cold.prepare();
         check(cold.callbacks.pending == null, "retry showed fictional unpacking");
         cold.attempt.unavailable();
-        check(cold.renderedRecheck, "retry discarded current panel");
+        check(cold.renderedRecheck && cold.layouts == 1 && coldPanel == cold.preparationPanel,
+                "retry discarded current panel");
 
         PreparationEntryProbe guide = new PreparationEntryProbe();
         guide.pager.children = 1;
@@ -97,7 +114,8 @@ $METHOD
         check(!old.accept(true, 1), "preparation did not revoke the outgoing guide callback");
         GuideClickGate.Pager.Binding fresh = guide.navigationTiming.show(GuidePresenter.Page.CONFIRM);
         check(fresh.accept(false, 1), "preparation did not retire the old timing window");
-        check(guide.label == 123 && guide.renders == 0, "replaced existing guide too early");
+        check(guide.label == R.string.guide_check && guide.renders == 0 && guide.layouts == 1,
+                "after-form transition left the outgoing guide instead of the checking panel");
         guide.callbacks.pending.run();
         check(guide.renders == 1 && guide.attempt.state() == Preparation.State.PREPARING,
                 "delayed progress not shown");
@@ -120,7 +138,11 @@ final class PreparationPanelProbe {
     }
     static class Button extends View {
         java.util.function.Consumer<View> click;
+        boolean queued;
+        void setPressed(boolean pressed) { }
         void setOnClickListener(java.util.function.Consumer<View> listener) { click = listener; }
+        void cancelPendingInputEvents() { queued = false; }
+        void dispatchQueued() { if (queued && click != null) { queued = false; click.accept(this); } }
     }
     static class ProgressBar {
         boolean indeterminate;
@@ -132,7 +154,7 @@ final class PreparationPanelProbe {
         int label;
         void setText(int text) { label = text; }
     }
-    static class R { static class string { static int guide_missing = 1, guide_interrupted = 2; } }
+    static class R { static class string { static int guide_missing = 1, guide_interrupted = 2, guide_check = 3; } }
     static class Toast {
         static int LENGTH_LONG = 1, shown;
         static Toast makeText(Object home, int label, int duration) { return new Toast(); }
@@ -148,8 +170,9 @@ final class PreparationPanelProbe {
     final class PreparationPanel {
         final View page = new View(), progress = new View();
         final ProgressBar bar = new ProgressBar();
-        final TextView notice = new TextView();
+        final TextView notice = new TextView(), checking = new TextView();
         final Button retry = new Button(), enter = new Button();
+        Preparation retryOwner, enterOwner;
         PreparationPanel(Object context) {}
 $BINDING
     }
@@ -159,19 +182,29 @@ $BINDING
         if (attempt != null) attempt.detach();
         attempt = new Preparation(Preparation.MISSING, () -> { throw new AssertionError(); },
                 () -> showPreparation(recheck));
+        if (preparationPanel == null) {
+            preparationPanel = new PreparationPanel(dialog.getContext());
+            preparationPanel.checking();
+            display(preparationPanel.page, 0);
+        } else if (!recheck) preparationPanel.checking();
     }
 $SHOW
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     void run() {
         start(false);
+        check(preparationPanel.checking.visible() && !preparationPanel.progress.visible());
         attempt.unavailable();
         PreparationPanel panel = preparationPanel;
-        check(panel.retry.visible() && !panel.progress.visible() && !panel.enter.visible());
+        check(panel.retry.visible() && !panel.progress.visible() && !panel.enter.visible()
+                && !panel.checking.visible());
         check(panel.notice.visible() && panel.notice.label == R.string.guide_missing);
         panel.retry.focused = true;
+        panel.retry.queued = true;
         start(true);
         attempt.unavailable();
         check(panel.retry.focused && Toast.shown == 1);
+        panel.retry.dispatchQueued();
+        check(clicked == null);  // Already queued input is not owned by the new attempt.
         panel.retry.click.accept(panel.retry);
         check(clicked == attempt);
 
@@ -196,6 +229,68 @@ $SHOW
         check(displays == 1 && panel == preparationPanel);
     }
     public static void main(String[] args) { new PreparationPanelProbe().run(); }
+}
+"""
+
+
+ACTION_PROBE = """
+package org.mimikko.launcher;
+
+final class PreparationActionProbe {
+    Preparation attempt;
+    final Profile profile = new Profile();
+    final Source source = new Source();
+    boolean pending;
+    int prepares, releases;
+
+    static final class Profile {
+        GuidePresenter.Entry entry(java.util.function.BooleanSupplier verified) {
+            return verified.getAsBoolean() ? GuidePresenter.Entry.HOME : GuidePresenter.Entry.PREPARE;
+        }
+    }
+    static final class Source implements Preparation.Source {
+        boolean ready;
+        @Override public boolean verified() { return ready; }
+        @Override public void prepare(Preparation owner) { owner.unavailable(); }
+        @Override public void load(Preparation owner) { owner.loaded(); }
+    }
+
+    boolean busy() { return pending; }
+    void prepare() { prepares++; }
+    void dispose() { releases++; }
+
+$ACTION
+
+    static void check(boolean pass, String message) {
+        if (!pass) throw new AssertionError(message);
+    }
+    void run() {
+        Preparation stale = new Preparation(source, () -> {}, () -> {});
+        stale.unavailable();
+        attempt = new Preparation(source, () -> {}, () -> {});
+        preparationAction(stale);
+        preparationAction(attempt);
+        check(prepares == 0 && releases == 0, "stale Retry or premature Enter accepted");
+        attempt.unavailable();
+        pending = true;
+        preparationAction(attempt);
+        pending = false;
+        check(prepares == 0, "busy Retry accepted");
+        preparationAction(attempt);
+        check(prepares == 1 && releases == 0, "current owned Retry did not start");
+
+        source.ready = true;
+        attempt = new Preparation(source, () -> {}, () -> {});
+        attempt.filesComplete();
+        check(attempt.state() == Preparation.State.READY, "test failed to reach readiness");
+        source.ready = false;
+        preparationAction(attempt);
+        check(prepares == 2 && releases == 0, "obsolete Ready bypassed source recheck");
+        source.ready = true;
+        preparationAction(attempt);
+        check(releases == 1, "verified current Enter did not return Home");
+    }
+    public static void main(String[] args) { new PreparationActionProbe().run(); }
 }
 """
 
@@ -247,7 +342,7 @@ $SURFACE
 """
 
 
-@unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "JDK required")
+@unittest.skipUnless(shutil.which("java"), "Java compiler and runtime required")
 class PreparationEntryTest(unittest.TestCase):
     def test_cold_entry_and_existing_panel_before_delayed_progress(self):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
@@ -257,7 +352,7 @@ class PreparationEntryTest(unittest.TestCase):
             probe = Path(temp) / "PreparationEntryProbe.java"
             probe.write_text(HARNESS.replace("$METHOD", first_run[start:end]), encoding="utf-8")
             sources = ("Preparation.java", "GuideClickGate.java", "GuidePresenter.java")
-            subprocess.run(["javac", "-d", temp, *(str(JAVA / name) for name in sources),
+            subprocess.run(COMPILER + ["-d", temp, *(str(JAVA / name) for name in sources),
                             str(probe)], check=True)
             subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationEntryProbe"],
                            check=True)
@@ -266,20 +361,33 @@ class PreparationEntryTest(unittest.TestCase):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         start = first_run.index("    private void showPreparation(")
         end = first_run.index("\n    }", start) + len("\n    }")
-        bind = first_run.index("        void bind(Preparation owner)")
+        bind = first_run.index("        void checking()")
         stop = first_run.index("        private Button action(", bind)
         source = PANEL_PROBE.replace("$SHOW", first_run[start:end]).replace("$BINDING", first_run[bind:stop])
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PreparationPanelProbe.java"
             probe.write_text(source, encoding="utf-8")
-            subprocess.run(["javac", "-d", temp, JAVA / "Preparation.java", probe], check=True)
+            subprocess.run(COMPILER + ["-d", temp, JAVA / "Preparation.java", probe], check=True)
             subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationPanelProbe"], check=True)
+
+    def test_retired_or_unverified_completion_never_enters_home(self):
+        first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
+        start = first_run.index("    private void preparationAction(")
+        end = first_run.index("\n    }", start) + len("\n    }")
+        with tempfile.TemporaryDirectory() as temp:
+            probe = Path(temp) / "PreparationActionProbe.java"
+            probe.write_text(ACTION_PROBE.replace("$ACTION", first_run[start:end]), encoding="utf-8")
+            sources = ("Preparation.java", "GuidePresenter.java")
+            subprocess.run(COMPILER + ["-d", temp, *(str(JAVA / name) for name in sources),
+                                       str(probe)], check=True)
+            subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.PreparationActionProbe"],
+                           check=True)
 
     def test_default_actions_hidden_until_owner_binds(self):
         layout = ET.parse(JAVA.parents[3] / "res/layout/preparation_panel.xml")
         android = "{http://schemas.android.com/apk/res/android}"
         by_id = {node.get(android + "id"): node for node in layout.iter()}
-        for name in ("enter", "retry", "notice", "progress"):
+        for name in ("checking", "enter", "retry", "notice", "progress"):
             self.assertEqual(by_id["@+id/preparation_" + name].get(android + "visibility"), "gone")
         self.assertEqual(by_id["@+id/preparation_bar"].get(android + "max"), "100")
 

@@ -352,6 +352,26 @@ Local replay: reach M144 through the candidate's ordinary guide; confirm the una
 
 **M144 · #40/#33 · PROVISIONAL.** On [d0b9401](https://github.com/Mustayot/Mimikko/commit/d0b9401a79a13bf4f4b8f483984be2ce348725fd), each progress or state callback replaced the whole page, including the live pager. [L3 Qz/ZQ, adf/ade/ke and cY](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java) bind once and update the bar and actions in place. [FirstRun](../../app/src/main/java/org/mimikko/launcher/FirstRun.java) now keeps [one panel](../../app/src/main/res/layout/preparation_panel.xml) for the overlay, rebinding Retry and Enter to the current attempt, not the prior listener. No carousel in the ordinary profile. The local unavailable notice, offline exit, vertically scrollable minimum and expandable action band remain adaptations.
 
+The same M144 panel now mounts **before** asking the source, both after a confirmed
+guide and on cold re-entry. This follows L3 Qz/ZQ ordering; the local checking
+caption in its footer does not claim loading, and the absent source produces a
+missing notice and Retry without a progress animation. Real preparation,
+interruption and completion update that one panel. A repeated immediate miss
+retains the Retry focus and carousel position. Android resolves a queued
+`View.PerformClick` against the listener at delivery; rebinding Retry/Enter
+cancels the old button input and resets its pressed state, without changing the
+saved profile or a different window. Enter still rechecks the live original
+snapshot before Home; a replaced snapshot goes through preparation again. The
+ordinary no-role/missing notice and explicit offline exit remain adaptations,
+and original cards still require the existing private comparison profile.
+
+Focused host controls exercise the exact first-run method bodies with view
+doubles and the real Preparation state machine: cold/after-form mounting before
+source entry; checking vs actual progress; a 100% report that cannot enable
+Enter; queued Retry, stale/busy owner, interruption and immediate missing retry;
+changed readiness vs verified Home. Android screen, physical input, opt-in
+packaging, and paired 2.7.6 remain **NOT_RUN**.
+
 For the opt-in preview, [CircleIndicator](../../reference/source/me/relex/circleindicator/CircleIndicator.java) hJ/hK/hL and [its resource IDs](../../reference/source/me/relex/circleindicator/b.java) resolve via public.xml to [ql](../../archived/decoded/res/drawable/ql.xml) and [r](../../archived/decoded/res/animator/r.xml). Each 5 dp oval has 5 dp margins on both sides. Selection grows 1 → 1.8, opacity 0.5 → 1 over the platform short duration; the previous dot uses the reverse linear fraction. [The carousel](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) splits one rounded 6 dp gap between margins and edge padding, rather than adding half a gap outside each edge. Selection follows settled snaps, not ViewPager's target callback; compare timing and interrupted gestures on device.
 
 Run `python -m unittest discover -s tests/ci -p 'test*preparation*.py'` with a JDK. The host probes exercise the production callback methods against doubles, including Retry focus and rebinding, progress during a single presentation, cancellation and stale attempts. On Android, additionally drag card 4 through a progress change, then retry and verify the same settled card and focus after another immediate miss. Check large text, small windows and the first/last card in both orientations. Installed scrolling, actual focus, animator timing, runtime preparation and official 2.7.6 paired comparison **NOT_RUN**; no readiness or parity inferred.

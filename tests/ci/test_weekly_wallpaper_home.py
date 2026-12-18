@@ -122,12 +122,21 @@ STUBS = {
                 final CountDownLatch atEdge = new CountDownLatch(1);
                 final CountDownLatch move = new CountDownLatch(1);
                 final CountDownLatch returned = new CountDownLatch(1);
+                final boolean rotating;
                 boolean written;
+                Attempt(boolean rotating) { this.rotating = rotating; }
             }
             WallpaperSlotStore(Path root) { }
             boolean applyWeekly(Supplier<Instant> now, MutationFence fence, ScheduledHomeEffect effect)
                     throws IOException {
-                Attempt attempt = new Attempt();
+                return attempt(false, fence, effect);
+            }
+            boolean applyRotating(MutationFence fence, ScheduledHomeEffect effect) throws IOException {
+                return attempt(true, fence, effect);
+            }
+            private boolean attempt(boolean rotating, MutationFence fence, ScheduledHomeEffect effect)
+                    throws IOException {
+                Attempt attempt = new Attempt(rotating);
                 attempts.add(attempt);
                 try {
                     fence.check();
@@ -166,6 +175,7 @@ class WeeklyWallpaperHomeTest(unittest.TestCase):
         java = shutil.which("java")
         sources = STUBS | {
             "WallpaperWeeklyHome.java": (APP / "WallpaperWeeklyHome.java").read_text(encoding="utf-8"),
+            "WallpaperPageTurn.java": (APP / "WallpaperPageTurn.java").read_text(encoding="utf-8"),
             "WallpaperWeeklyHomeProbe.java": (ROOT / "tests/analysis/WallpaperWeeklyHomeProbe.java.in")
                                           .read_text(encoding="utf-8"),
         }

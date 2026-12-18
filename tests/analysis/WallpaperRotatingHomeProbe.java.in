@@ -1,0 +1,91 @@
+package com.android.launcher3;
+
+import android.view.View;
+
+import java.util.concurrent.TimeUnit;
+import static com.android.launcher3.WallpaperSlotStore.attempts;
+
+public final class WallpaperRotatingHomeProbe {
+    private static void check(boolean holds, String message) {
+        if (!holds) throw new AssertionError(message);
+    }
+
+    private static WallpaperSlotStore.Attempt next(boolean rotation) throws Exception {
+        WallpaperSlotStore.Attempt task = attempts.poll(3, TimeUnit.SECONDS);
+        check(task != null && task.rotating == rotation, "wrong Home work queued");
+        check(task.atEdge.await(3, TimeUnit.SECONDS), "work failed to reach its gate");
+        return task;
+    }
+
+    private static void finish(WallpaperSlotStore.Attempt task, boolean written) throws Exception {
+        task.move.countDown();
+        check(task.returned.await(3, TimeUnit.SECONDS) && task.written == written, "wrong OS commitment");
+    }
+
+    private static void empty(String message) throws Exception {
+        check(attempts.poll(40, TimeUnit.MILLISECONDS) == null, message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Launcher home = new Launcher();
+        View frame = new View();
+        WallpaperWeeklyHome owner = new WallpaperWeeklyHome(home);
+        owner.mount(frame);
+        frame.focus(true);
+        owner.onActivityResumed(home);
+        finish(next(false), true);
+        empty("initial Home visit queued rotation");
+
+        Object first = new Object(), second = new Object();
+        owner.pageTurn.begin(first);
+        owner.pageTurn.beginRelease();
+        owner.pageTurn.expect(first, second);
+        owner.pageTurn.finishRelease();
+        home.workspace.transition = true;
+        frame.tree.draw.onPreDraw();
+        check(!owner.pageTurn.take(first, second, true, false), "middle of snap took rotation");
+        home.workspace.transition = false;
+        check(owner.pageTurn.take(second, second, false, true), "real snap lost on moving frame");
+        owner.settledPageTurn(1000);
+        finish(next(true), true);
+        owner.settledPageTurn(1499);
+        empty("nearby switch escaped the original 500 ms guard");
+        owner.settledPageTurn(1500);
+        WallpaperSlotStore.Attempt blurred = next(true);
+        frame.focus(false);
+        frame.focus(true);
+        finish(blurred, false);
+        finish(next(false), true);
+
+        owner.settledPageTurn(2000);
+        WallpaperSlotStore.Attempt locking = next(true);
+        home.app.lock.locked = true;
+        finish(locking, false);
+        home.app.lock.locked = false;
+
+        owner.settledPageTurn(2500);
+        WallpaperSlotStore.Attempt moving = next(true);
+        // The old worker is blocked immediately before its system edge.
+        // Do not deliver a MOVE, a draw, or a new release before unblocking it.
+        owner.pageTurn.begin(second);
+        finish(moving, false);
+        owner.pageTurn.beginRelease();
+        owner.pageTurn.expect(second, first);
+        owner.pageTurn.finishRelease();
+        check(owner.pageTurn.take(first, first, false, true),
+                "starting the new touch destroyed its own committed turn");
+        check(!owner.pageTurn.take(first, first, false, true), "the new turn dispatched twice");
+        owner.settledPageTurn(3000);
+        finish(next(true), true);
+        owner.settledPageTurn(3500);
+        WallpaperSlotStore.Attempt drawer = next(true);
+        owner.retire();
+        finish(drawer, false);
+        owner.onActivityPaused(home);
+        owner.settledPageTurn(4000);
+        empty("paused owner started rotation");
+        owner.onActivityDestroyed(home);
+        System.out.println("live rotation passed original cadence, moving frames, focus, device lock and drawer gates");
+        System.exit(0);
+    }
+}

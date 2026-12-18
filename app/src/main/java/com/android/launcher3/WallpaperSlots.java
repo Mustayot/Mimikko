@@ -12,6 +12,7 @@ final class WallpaperSlots {
     static final int MAX_RECORD_BYTES = 2048;
     private static final String MAGIC = "MWS1";
     private static final String WEEKLY_MAGIC = "MWS2";
+    private static final String ROTATING_MAGIC = "MWS3";
     private static final ZoneId ORIGINAL_WEEK = ZoneId.of("Asia/Shanghai");
 
     enum Mode { OFF, WEEKLY, ROTATING }
@@ -19,13 +20,13 @@ final class WallpaperSlots {
     final long generation;
     final Mode mode;
     final int cursor;
-    final boolean automaticWeekly;
+    final boolean automaticWeekly, automaticRotating;
     private final String[] slots;
 
     private WallpaperSlots(long generation, Mode mode, int cursor, String[] slots,
-            boolean automaticWeekly) {
+            boolean automatic) {
         if (generation < 0 || cursor < -1 || cursor >= COUNT || slots.length != COUNT * 2
-                || (automaticWeekly && mode != Mode.WEEKLY)) {
+                || (automatic && mode == Mode.OFF)) {
             throw new IllegalArgumentException();
         }
         for (String id : slots) if (id != null && !validId(id)) throw new IllegalArgumentException();
@@ -33,7 +34,8 @@ final class WallpaperSlots {
         this.mode = Objects.requireNonNull(mode);
         this.cursor = cursor;
         this.slots = slots;
-        this.automaticWeekly = automaticWeekly;
+        automaticWeekly = automatic && mode == Mode.WEEKLY;
+        automaticRotating = automatic && mode == Mode.ROTATING;
     }
 
     static WallpaperSlots empty() {
@@ -64,7 +66,7 @@ final class WallpaperSlots {
         if (Objects.equals(slots[index], id)) return this;
         String[] updated = slots.clone();
         updated[index] = id;
-        return new WallpaperSlots(Math.incrementExact(generation), mode, cursor, updated, automaticWeekly);
+        return new WallpaperSlots(Math.incrementExact(generation), mode, cursor, updated, automaticWeekly || automaticRotating);
     }
 
     WallpaperSlots mode(Mode chosen) {
@@ -73,8 +75,19 @@ final class WallpaperSlots {
     }
 
     WallpaperSlots automaticWeekly(boolean enabled) {
-        if (enabled && mode != Mode.WEEKLY) throw new IllegalStateException();
-        if (enabled == automaticWeekly) return this;
+        return automatic(Mode.WEEKLY, enabled);
+    }
+
+    WallpaperSlots automaticRotating(boolean enabled) {
+        return automatic(Mode.ROTATING, enabled);
+    }
+
+    private WallpaperSlots automatic(Mode deck, boolean enabled) {
+        if (mode != deck) {
+            if (enabled) throw new IllegalStateException();
+            return this;
+        }
+        if (enabled == (automaticWeekly || automaticRotating)) return this;
         return new WallpaperSlots(Math.incrementExact(generation), mode, cursor, slots, enabled);
     }
 
@@ -101,11 +114,12 @@ final class WallpaperSlots {
 
     WallpaperSlots rotated(int slot) {
         if (mode != Mode.ROTATING || get(mode, slot) == null) throw new IllegalStateException();
-        return new WallpaperSlots(Math.incrementExact(generation), mode, slot, slots, false);
+        return new WallpaperSlots(Math.incrementExact(generation), mode, slot, slots, automaticRotating);
     }
 
     byte[] encode() {
-        StringBuilder row = new StringBuilder(automaticWeekly ? WEEKLY_MAGIC : MAGIC).append('\n').append(generation).append('\n')
+        String magic = automaticWeekly ? WEEKLY_MAGIC : automaticRotating ? ROTATING_MAGIC : MAGIC;
+        StringBuilder row = new StringBuilder(magic).append('\n').append(generation).append('\n')
                 .append(mode.name()).append('\n').append(cursor).append('\n');
         for (String id : slots) row.append(id == null ? "-" : id).append('\n');
         return row.toString().getBytes(StandardCharsets.US_ASCII);
@@ -114,14 +128,20 @@ final class WallpaperSlots {
     static WallpaperSlots decode(byte[] bytes) {
         if (bytes == null || bytes.length > MAX_RECORD_BYTES) throw new IllegalArgumentException();
         String[] lines = new String(bytes, StandardCharsets.US_ASCII).split("\\n", -1);
-        if (lines.length != 2 * COUNT + 5 || (!MAGIC.equals(lines[0]) && !WEEKLY_MAGIC.equals(lines[0]))
+        if (lines.length != 2 * COUNT + 5 || (!MAGIC.equals(lines[0])
+                && !WEEKLY_MAGIC.equals(lines[0]) && !ROTATING_MAGIC.equals(lines[0]))
                 || !lines[lines.length - 1].isEmpty()
                 || !lines[1].matches("0|[1-9][0-9]{0,18}") || !lines[3].matches("-1|[0-6]")) {
             throw new IllegalArgumentException();
         }
         String[] slots = new String[COUNT * 2];
         for (int i = 0; i < slots.length; i++) slots[i] = "-".equals(lines[4 + i]) ? null : lines[4 + i];
-        return new WallpaperSlots(Long.parseLong(lines[1]), Mode.valueOf(lines[2]),
-                Integer.parseInt(lines[3]), slots, WEEKLY_MAGIC.equals(lines[0]));
+        Mode mode = Mode.valueOf(lines[2]);
+        if ((WEEKLY_MAGIC.equals(lines[0]) && mode != Mode.WEEKLY)
+                || (ROTATING_MAGIC.equals(lines[0]) && mode != Mode.ROTATING)) {
+            throw new IllegalArgumentException();
+        }
+        return new WallpaperSlots(Long.parseLong(lines[1]), mode, Integer.parseInt(lines[3]),
+                slots, !MAGIC.equals(lines[0]));
     }
 }

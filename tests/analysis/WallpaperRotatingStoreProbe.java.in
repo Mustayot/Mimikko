@@ -1,0 +1,82 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public final class WallpaperRotatingStoreProbe {
+    private static final WallpaperSlots.Mode ROTATING = WallpaperSlots.Mode.ROTATING;
+    private static final WallpaperSlots.Mode WEEKLY = WallpaperSlots.Mode.WEEKLY;
+    private static final byte[] FIRST = {(byte) 0xff, (byte) 0xd8, 1, (byte) 0xff, (byte) 0xd9};
+    private static final byte[] SECOND = {(byte) 0xff, (byte) 0xd8, 2, (byte) 0xff, (byte) 0xd9};
+    private static final WallpaperSlotStore.MutationFence LIVE = () -> {};
+
+    private static void check(boolean holds, String message) {
+        if (!holds) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path data = Paths.get(args[0], "rotation");
+        Files.createDirectory(data);
+        WallpaperSlotStore store = new WallpaperSlotStore(data);
+        WallpaperSlots mode = store.mode(0, ROTATING, LIVE);
+        WallpaperSlots one = store.save(mode.generation, ROTATING, 0, FIRST, LIVE);
+        WallpaperSlots two = store.save(one.generation, ROTATING, 2, SECOND, LIVE);
+        AtomicInteger sent = new AtomicInteger();
+        WallpaperSlotStore.ScheduledHomeEffect android = (image, edge) -> {
+            edge.check();
+            check(Arrays.equals(image, sent.get() % 2 == 0 ? FIRST : SECOND),
+                    "not the next readable numbered image");
+            return sent.incrementAndGet();
+        };
+        check(!WallpaperSlots.decode(two.encode()).automaticRotating
+                && !store.applyRotating(LIVE, android), "old configuration implicitly armed rotation");
+        WallpaperSlots enabled = store.automaticRotating(two.generation, true, LIVE);
+        check(store.load().automaticRotating && !store.load().automaticWeekly && sent.get() == 0,
+                "separate persisted consent must not dispatch an image");
+        byte[] bad = enabled.encode();
+        bad[3] = '2'; // MWS2 is Weekly-only, not an alias for a Rotating record.
+        try {
+            WallpaperSlots.decode(bad);
+            throw new AssertionError("accepted inconsistent mode and marker");
+        } catch (IllegalArgumentException expected) { }
+        try {
+            store.applyRotating(LIVE, (image, edge) -> 0);
+            throw new AssertionError("zero OS receipt accepted");
+        } catch (IOException expected) { }
+        check(store.load().cursor == -1 && sent.get() == 0, "failed apply advanced cursor");
+        try {
+            store.applyRotating(() -> { throw new WallpaperSlotStore.Interrupted(); }, android);
+            throw new AssertionError("retired Home could still apply");
+        } catch (WallpaperSlotStore.Interrupted expected) { }
+        check(sent.get() == 0, "retired Home reached Android");
+        check(store.applyRotating(LIVE, android), "did not apply slot zero first");
+        check(new WallpaperSlotStore(data).load().cursor == 0 && store.load().automaticRotating,
+                "positive receipt did not durably advance an armed cursor");
+        AtomicInteger fence = new AtomicInteger();
+        // An already-issued OS call cannot be rolled back. Withhold the cursor publication
+        // after retirement; the exact receipt permits reconciliation without duplicate writes.
+        check(store.applyRotating(() -> {
+            if (fence.get() > 0) throw new WallpaperSlotStore.Interrupted();
+        }, (image, edge) -> {
+            int id = android.apply(image, edge);
+            fence.incrementAndGet();
+            return id;
+        }), "accepted system effect was misreported after ownership retired");
+        check(store.load().cursor == 0 && sent.get() == 2, "retired owner updated cursor");
+        check(!new WallpaperSlotStore(data).applyRotating(LIVE, android)
+                && store.load().cursor == 2 && sent.get() == 2, "reconciliation resubmitted the accepted image");
+        Files.delete(data.resolve("wallpaper-slots").resolve(one.get(ROTATING, 0) + ".jpg"));
+        check(!store.applyRotating(LIVE, android) && sent.get() == 2,
+                "six-position search repeated the current slot or used a missing file");
+        WallpaperSlots weekly = store.mode(store.load().generation, WEEKLY, LIVE);
+        WallpaperSlots again = store.mode(weekly.generation, ROTATING, LIVE);
+        check(!again.automaticRotating && !again.automaticWeekly && again.cursor == 2
+                && again.get(ROTATING, 2).equals(two.get(ROTATING, 2)), "mode switch retained consent or lost deck");
+        check(!store.applyRotating(LIVE, android) && sent.get() == 2, "returning to Rotating dispatched");
+        System.out.println("M234 rotation consent, cursor, receipt, interruption and no fallback guards passed");
+    }
+}

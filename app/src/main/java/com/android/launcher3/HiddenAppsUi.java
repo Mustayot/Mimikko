@@ -149,12 +149,13 @@ final class HiddenAppsUi {
         clearInput();
         HiddenAppSession.State state = session.state();
         boolean gesture = session.mode() == GESTURE;
+        body.setBackgroundColor(HiddenGateChrome.BACKDROP);
         if (state == UNAVAILABLE) {
-            info(R.string.hider_unavailable);
+            gateLabel(R.string.hider_unavailable);
             button(R.string.hider_close, this::dismiss);
             return;
         }
-        info(R.string.menu_hidden);
+        gateLabel(R.string.menu_hidden);
         int label;
         switch (state) {
             case SETUP: label = R.string.hider_setup; break;
@@ -164,9 +165,9 @@ final class HiddenAppsUi {
                     : R.string.hider_previous_pin; break;
             default: label = gesture ? R.string.hider_enter_pattern : R.string.hider_enter_pin;
         }
-        info(label);
-        if (state == SETUP && gesture) info(R.string.hider_pattern_minimum);
-        if (feedback != 0) info(feedback);
+        gateLabel(label);
+        if (state == SETUP && gesture) gateLabel(R.string.hider_pattern_minimum);
+        if (feedback != 0) gateLabel(feedback);
         if (gesture && !buttonsOnly) {
             int shown = surface;
             body.addView(new HiddenPatternView(home, attempt -> {
@@ -182,16 +183,18 @@ final class HiddenAppsUi {
             keypad(gesture);
         }
         if (state == SETUP || state == UNLOCK) {
-            button(gesture ? R.string.hider_use_pin : R.string.hider_use_pattern, () -> {
+            LinearLayout actions = HiddenGateChrome.actionStrip(home, state == UNLOCK);
+            body.addView(actions);
+            gateButton(actions, gesture ? R.string.hider_use_pin : R.string.hider_use_pattern, () -> {
                 session.toggleMode();
                 renderGate(0);
             });
-        }
-        if (state == UNLOCK) {
-            button(R.string.hider_change, () -> {
-                session.change();
-                renderGate(0);
-            });
+            if (state == UNLOCK) {
+                gateButton(actions, R.string.hider_change, () -> {
+                    session.change();
+                    renderGate(0);
+                });
+            }
         }
         if (state == VERIFY_CHANGE || state == VERIFY_SWITCH || state == SETUP || state == CONFIRM) {
             button(R.string.hider_cancel_change, () -> {
@@ -206,24 +209,31 @@ final class HiddenAppsUi {
 
     private void keypad(boolean gesture) {
         int shown = surface;
-        TextView status = new TextView(home);
-        status.setText(R.string.hider_mask_empty);
-        body.addView(status);
-        int rows = gesture ? 3 : 4;
+        HiddenGateChrome.Dots dots = gesture ? null : new HiddenGateChrome.Dots(home);
+        TextView status = gesture ? HiddenGateChrome.label(home, R.string.hider_mask_empty) : null;
+        if (gesture) body.addView(status);
+        else body.addView(dots);
+        LinearLayout pad = new HiddenGateChrome.Keypad(home);
+        LinearLayout.LayoutParams padPosition = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        padPosition.gravity = Gravity.CENTER_HORIZONTAL;
+        body.addView(pad, padPosition);
+        int rows = gesture ? HiddenGateGeometry.COLUMNS : HiddenGateGeometry.PIN_ROWS;
         for (int y = 0; y < rows; y++) {
             LinearLayout line = new LinearLayout(home);
-            body.addView(line);
-            for (int x = 0; x < 3; x++) {
-                int index = y * 3 + x;
+            line.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            pad.addView(line, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            for (int x = 0; x < HiddenGateGeometry.COLUMNS; x++) {
+                int index = y * HiddenGateGeometry.COLUMNS + x;
                 if (index == 9) {
                     line.addView(new View(home), new LinearLayout.LayoutParams(0, dp(48), 1));
                     continue;
                 }
                 boolean erase = index == 11;
                 char digit = index == 10 ? '0' : (char) ('1' + index);
-                Button key = new Button(home);
-                if (erase) key.setText(R.string.hider_delete_digit);
-                else key.setText(String.valueOf(digit));
+                Button key = new HiddenGateChrome.Key(home, erase);
+                if (!erase) key.setText(String.valueOf(digit));
                 key.setOnClickListener(v -> {
                     if (shown != surface || busy) return;
                     if (erase) {
@@ -233,10 +243,12 @@ final class HiddenAppsUi {
                     } else if (used < 4) {
                         entry[used++] = digit;
                     }
-                    status.setText(home.getString(R.string.hider_mask, used));
+                    if (dots != null) dots.count(used);
+                    else status.setText(home.getString(R.string.hider_mask, used));
                     if (!gesture && used == 4) submit(Arrays.copyOf(entry, 4));
                 });
-                line.addView(key, new LinearLayout.LayoutParams(0, dp(48), 1));
+                line.addView(key, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             }
         }
         if (gesture) {
@@ -262,7 +274,8 @@ final class HiddenAppsUi {
         }
         busy = true;
         newSurface();
-        info(R.string.hider_checking);
+        body.setBackgroundColor(HiddenGateChrome.BACKDROP);
+        gateLabel(R.string.hider_checking);
         button(R.string.hider_close, this::dismiss);
         WORKER.execute(() -> {
             HiddenAppSession.Outcome outcome = run.submit(attempt);
@@ -501,10 +514,12 @@ final class HiddenAppsUi {
         bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         View control;
-        if (originalArt) {
+        boolean ordinaryAdd = !picking && home.getResources().getConfiguration().fontScale <= 1.3f;
+        if (originalArt || ordinaryAdd) {
             ImageButton mark = new ImageButton(home, null, android.R.attr.borderlessButtonStyle);
-            mark.setImageResource(actionIcon);
-            mark.setPadding(dp(11), dp(11), dp(11), dp(11));
+            mark.setImageResource(originalArt ? actionIcon : R.drawable.hidden_gate_add);
+            int inset = dp(originalArt ? 11 : 14);
+            mark.setPadding(inset, inset, inset, inset);
             mark.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
             mark.setContentDescription(home.getText(actionLabel));
             mark.setTooltipText(home.getText(actionLabel));
@@ -630,6 +645,10 @@ final class HiddenAppsUi {
         body.addView(message);
     }
 
+    private void gateLabel(int resource) {
+        body.addView(HiddenGateChrome.label(home, resource));
+    }
+
     private void newSurface() {
         if (picker != null) picker.cancel();
         picker = null;
@@ -644,13 +663,16 @@ final class HiddenAppsUi {
     }
 
     private void button(int label, Runnable action) {
+        gateButton(body, label, action);
+    }
+
+    private void gateButton(LinearLayout parent, int label, Runnable action) {
         int shown = surface;
-        Button button = new Button(home);
-        button.setText(label);
+        Button button = HiddenGateChrome.action(home, label);
         button.setOnClickListener(v -> {
             if (shown == surface && dialog != null) action.run();
         });
-        body.addView(button);
+        HiddenGateChrome.addAction(parent, button);
     }
 
     private int dp(int value) {

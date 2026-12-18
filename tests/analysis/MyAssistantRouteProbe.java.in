@@ -488,6 +488,100 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant Switch checked transitions: " + persisted + "/8");
     }
 
+    private static void randomReminders() {
+        String switchKey = "key_servant_random_notice", maskKey = "key_servant_random_notice_flag";
+        Context context = new Context();
+        View service = new View();
+        MyAssistantRoute route = new MyAssistantRoute(context, service);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        View entry = settings.content.findViewById(R.id.my_assistant_random_notice);
+        entry.focused = false;
+        entry.performClick();
+        check(AlertDialog.latest == settings, "unfocused M126 entry opened");
+        entry.focused = true;
+        entry.performClick();
+        AlertDialog notice = AlertDialog.latest;
+        check(notice != settings && notice.title == R.string.my_assistant_random_notice_title,
+                "M123 does not open the original random-notice settings");
+        check(context.prefs.writes == 0 && parent.isShowing() && settings.isShowing(),
+                "opening M126 wrote preferences or discarded an ancestor");
+        entry.performClick();
+        check(AlertDialog.latest == notice, "duplicate modal M126");
+        settings.content.<View>findViewById(R.id.my_assistant_position_reset).performClick();
+        check(AlertDialog.latest == notice, "background reset opened above M126");
+
+        int[] ids = {R.id.random_notice_identity, R.id.random_notice_official, R.id.random_notice_cute,
+                R.id.random_notice_birthday, R.id.random_notice_daily};
+        int[] flags = {1, 2, 8, 16, 32};
+        CompoundButton master = notice.content.findViewById(R.id.random_notice_enabled);
+        check(master.isChecked(), "random reminders default off");
+        for (int id : ids) {
+            CompoundButton category = notice.content.findViewById(id);
+            check(category.isEnabled() && category.isChecked(), "legacy default mask lost a category");
+        }
+        context.prefs.edit().putInt(maskKey, 128 | 59).apply();
+        int mask = 128 | 59;
+        for (int i = 0; i < ids.length; i++) {
+            CompoundButton category = notice.content.findViewById(ids[i]);
+            category.setChecked(false); // Switch thumb drag does not send a click.
+            mask &= ~flags[i];
+            check(context.prefs.getInt(maskKey, -1) == mask, "category changed unknown or unrelated bits");
+        }
+        CompoundButton identity = notice.content.findViewById(ids[0]);
+        master.setChecked(false);
+        check(!context.prefs.getBoolean(switchKey, true) && !identity.isEnabled()
+                && context.prefs.getInt(maskKey, -1) == 128, "master disabled or rewrote saved categories");
+        identity.setChecked(true);
+        check(!identity.isChecked() && context.prefs.getInt(maskKey, -1) == 128,
+                "disabled category accepted checked change");
+        master.setChecked(true);
+        identity.focused = false;
+        identity.setChecked(true);
+        check(!identity.isChecked() && context.prefs.getInt(maskKey, -1) == 128,
+                "unfocused category wrote preference");
+        identity.focused = true;
+        identity.setChecked(true);
+        check(context.prefs.getInt(maskKey, -1) == 129, "re-enable did not restore known choices");
+
+        context.prefs.deferNotification = true;
+        context.prefs.edit().putBoolean("muted", true).apply();
+        int writes = context.prefs.writes;
+        identity.setChecked(false);
+        check(identity.isChecked() && !identity.isEnabled() && context.prefs.writes == writes,
+                "live mute allowed stale thumb input");
+        context.prefs.deferNotification = false;
+        context.prefs.dispatch("muted");
+        notice.dismiss();
+        check(parent.isShowing() && settings.isShowing() && !entry.isEnabled(),
+                "Back did not return to the same muted M123 settings owner");
+        entry.performClick();
+        check(AlertDialog.latest == notice, "muted M123 can still reopen M126");
+        childMaster(settings).setChecked(true);
+        entry.performClick();
+        AlertDialog reopened = AlertDialog.latest;
+        check(reopened != notice && reopened.content.<CompoundButton>findViewById(ids[0]).isChecked()
+                && !reopened.content.<CompoundButton>findViewById(ids[4]).isChecked(),
+                "reopen lost the exact saved flags");
+        identity.setChecked(false);
+        check(context.prefs.getInt(maskKey, -1) == 129, "old child edited the new visit");
+        context.prefs.edit().putBoolean(maskKey, true).apply(); // Preserve bad private data.
+        CompoundButton broken = reopened.content.findViewById(ids[0]);
+        writes = context.prefs.writes;
+        check(!broken.isEnabled() && reopened.content.<View>findViewById(R.id.random_notice_unreadable)
+                .visibility == View.VISIBLE, "malformed mask was offered for mutation");
+        broken.setChecked(!broken.isChecked());
+        check(context.prefs.writes == writes, "malformed flag was overwritten from UI");
+
+        service.attach(false);
+        check(!reopened.isShowing() && !settings.isShowing() && !parent.isShowing()
+                && context.prefs.observers() == 0, "service detach leaked the M126 window or listener");
+        route.dispose();
+        System.out.println("Assistant M126 random-reminder controls passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -514,7 +608,7 @@ public final class MyAssistantRouteProbe {
         AlertDialog child = AlertDialog.latest;
         check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
         check(childMaster(child).isChecked() && childTouch(child).isChecked(), "initial defaults");
-        check(context.prefs.observers() == 3 && context.prefs.writes == 0, "opening did not subscribe without writes");
+        check(context.prefs.observers() == 4 && context.prefs.writes == 0, "opening did not subscribe without writes");
 
         childTouch(child).performClick();
         check(!homeTouch.isChecked() && context.prefs.writes == 1, "touch choice did not reach Home once");
@@ -588,5 +682,6 @@ public final class MyAssistantRouteProbe {
         supportedReminders();
         homeSettings();
         checkedChangeCases();
+        randomReminders();
     }
 }

@@ -106,6 +106,24 @@
                 android:text="@string/my_assistant_battery_voice_summary"
                 android:textColor="?android:attr/textColorSecondary"
                 android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/my_assistant_random_notice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="?android:attr/selectableItemBackground"
+                android:gravity="start|center_vertical"
+                android:minHeight="48dp"
+                android:text="@string/my_assistant_random_notice_title"
+                android:textAllCaps="false" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="6dp"
+                android:text="@string/my_assistant_random_notice_summary"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout

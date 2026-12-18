@@ -36,7 +36,7 @@ DOUBLES = {
             public interface OnSharedPreferenceChangeListener {
                 void onSharedPreferenceChanged(SharedPreferences prefs, String key);
             }
-            private final Map<String, Boolean> values = new LinkedHashMap<>();
+            private final Map<String, Object> values = new LinkedHashMap<>();
             private final Set<OnSharedPreferenceChangeListener> listeners = new LinkedHashSet<>();
             public int writes;
             public boolean deferNotification;
@@ -46,7 +46,10 @@ DOUBLES = {
                 }
             }
             public boolean getBoolean(String key, boolean fallback) {
-                return values.getOrDefault(key, fallback);
+                return (Boolean) values.getOrDefault(key, fallback);
+            }
+            public int getInt(String key, int fallback) {
+                return (Integer) values.getOrDefault(key, fallback);
             }
             public void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l) {
                 listeners.add(l);
@@ -58,14 +61,17 @@ DOUBLES = {
             public Editor edit() { return new Editor(); }
             public class Editor {
                 private String key;
-                private boolean value;
+                private Object value;
+                public Editor putInt(String key, int value) {
+                    this.key = key; this.value = value; return this;
+                }
                 public Editor putBoolean(String key, boolean value) {
                     this.key = key; this.value = value; return this;
                 }
                 public void apply() {
                     writes++;
-                    Boolean old = values.put(key, value);
-                    if (!deferNotification && (old == null || old != value)) dispatch(key);
+                    Object old = values.put(key, value);
+                    if (!deferNotification && !java.util.Objects.equals(old, value)) dispatch(key);
                 }
             }
         }
@@ -78,10 +84,11 @@ DOUBLES = {
                         my_assistant_position_reset_done=21, my_assistant_position_reset_ack=22,
                         my_assistant_exchange_unavailable=30, my_assistant_exchange_rules_title=31,
                         my_assistant_exchange_rules_body=32, my_assistant_exchange_rules_ack=33,
-                        my_assistant_unprepared=34, classic_role_current=35, my_assistant_profile_level=36;
+                        my_assistant_unprepared=34, classic_role_current=35, my_assistant_profile_level=36,
+                        my_assistant_random_notice_title=37;
             }
             public static final class layout {
-                public static final int my_assistant=5, my_assistant_voice=6;
+                public static final int my_assistant=5, my_assistant_voice=6, my_assistant_random_notices=50;
             }
             public static final class id {
                 public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
@@ -92,7 +99,11 @@ DOUBLES = {
                         my_assistant_show_character=23, my_assistant_character_touch=24,
                         my_assistant_position_lock=25, my_assistant_position_reset=26,
                         my_assistant_exchange_rules=40, my_assistant_exchange=41, my_assistant_profile_name=42,
-                        my_assistant_profile_level=43, my_assistant_guest_rewards=44;
+                        my_assistant_profile_level=43, my_assistant_guest_rewards=44,
+                        my_assistant_random_notice=51, random_notice_enabled=52,
+                        random_notice_identity=53, random_notice_official=54,
+                        random_notice_cute=55, random_notice_birthday=56, random_notice_daily=57,
+                        random_notice_unreadable=58;
             }
         }
     """,
@@ -259,6 +270,15 @@ DOUBLES = {
                     view.add(R.id.my_assistant_character_touch, new Switch());
                     view.add(R.id.my_assistant_position_lock, new Switch());
                     view.add(R.id.my_assistant_position_reset, new View());
+                    view.add(R.id.my_assistant_random_notice, new View());
+                }
+                if (id == R.layout.my_assistant_random_notices) {
+                    view.add(R.id.random_notice_unreadable, new View());
+                    for (int row : new int[] {R.id.random_notice_enabled, R.id.random_notice_identity,
+                            R.id.random_notice_official, R.id.random_notice_cute,
+                            R.id.random_notice_birthday, R.id.random_notice_daily}) {
+                        view.add(row, new Switch());
+                    }
                 }
                 return view;
             }
@@ -390,6 +410,23 @@ class MyAssistantEntryTest(unittest.TestCase):
         ])
         self.assertEqual(len(sections[2].findall("TextView")), 2)
 
+        rows = [row.get(android_id) for row in sections[0]]
+        self.assertGreater(rows.index("@+id/my_assistant_random_notice"),
+                           rows.index("@+id/my_assistant_battery_voice"))
+
+    def test_random_notice_layout_preserves_master_and_original_categories(self):
+        resources = ROOT / "app/src/main/res"
+        path = resources / "layout/my_assistant_random_notices.xml"
+        root = ElementTree.parse(path).getroot()
+        android_id = "{http://schemas.android.com/apk/res/android}id"
+        self.assertEqual(root.tag, "ScrollView")
+        self.assertEqual([v.get(android_id) for v in root.iter("Switch")], ["@+id/random_notice_" + x
+                         for x in ("enabled", "identity", "official", "cute", "birthday", "daily")])
+        labels = ElementTree.parse(resources / "values-zh-rCN/companion_random_notice.xml")
+        self.assertEqual([v.text for v in labels.iter("string")][:7],
+                         ["非定时提醒", "开启或者关闭助手非定时提醒语音", "身份提醒", "日常提醒(正式)",
+                          "日常提醒(可爱)", "他人生日提醒", "不定时日常提醒"])
+
     def test_profile_and_data_subtrees_retain_original_order(self):
         path = ROOT / "app/src/main/res/layout/my_assistant.xml"
         layout = ElementTree.parse(path)
@@ -408,6 +445,8 @@ class MyAssistantEntryTest(unittest.TestCase):
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
         display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
         wardrobe = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
+        random = [ASSISTANT.parent / ("companion/" + name + ".java") for name in
+                  ("CompanionRandomNotices", "CompanionRandomNoticeControls")]
         probe = ROOT / "tests/analysis/MyAssistantRouteProbe.java.in"
         with tempfile.TemporaryDirectory() as workspace:
             work = Path(workspace)
@@ -423,7 +462,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, display, wardrobe, harness] + files,
+                            "-d", work, actual, binding, display, wardrobe, harness] + random + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
@@ -433,6 +472,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("29 Android-signature host assertions passed", result.stdout)
             self.assertIn("Assistant original-owner controls passed", result.stdout)
             self.assertIn("Assistant supported reminder controls passed", result.stdout)
+            self.assertIn("Assistant M126 random-reminder controls passed", result.stdout)
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
             self.assertIn("Assistant Switch checked transitions: 8/8", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)

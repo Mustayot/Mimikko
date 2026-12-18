@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** One M147 visit: stable row identity, L3 write-through edits, and revocable picker choices. */
@@ -47,15 +48,17 @@ final class ServiceEditSession {
 
     private final ServiceGrid grid;
     private final Consumer<String> persist;
+    private final BooleanSupplier ownsVisit;
     private final List<Row> added = new ArrayList<>();
     private final EnumMap<Card, Row> available = new EnumMap<>(Card.class);
     private long nextId = 1;
     private long revision;
     private boolean open = true;
 
-    ServiceEditSession(ServiceGrid grid, Consumer<String> persist) {
+    ServiceEditSession(ServiceGrid grid, Consumer<String> persist, BooleanSupplier ownsVisit) {
         this.grid = grid;
         this.persist = persist;
+        this.ownsVisit = ownsVisit;
         for (Card card : grid.added()) added.add(new Row(nextId++, card, true));
         for (Card card : grid.available()) available.put(card, new Row(nextId++, card, false));
     }
@@ -71,7 +74,7 @@ final class ServiceEditSession {
     }
 
     Row toggle(Row row) {
-        if (!open || row == null || row.card == null) return null;
+        if (!canEdit() || row == null || row.card == null) return null;
         if (!row.added) {
             if (available.get(row.card) != row || !grid.add(row.card)) return null;
             available.remove(row.card);
@@ -114,7 +117,7 @@ final class ServiceEditSession {
     }
 
     boolean swap(Row first, Row second) {
-        if (!open || first == null || second == null) return false;
+        if (!canEdit() || first == null || second == null) return false;
         int from = added.indexOf(first);
         int to = added.indexOf(second);
         if (!grid.swap(from, to)) return false;
@@ -124,7 +127,7 @@ final class ServiceEditSession {
     }
 
     Move choice(Row row, int step) {
-        if (!open || row == null || Math.abs(step) != 1 || !row.editable()) return null;
+        if (!canEdit() || row == null || Math.abs(step) != 1 || !row.editable()) return null;
         int from = added.indexOf(row);
         int to = from + step;
         if (from < 0 || to < 0 || to >= added.size()) return null;
@@ -139,6 +142,10 @@ final class ServiceEditSession {
 
     void close() {
         open = false;
+    }
+
+    private boolean canEdit() {
+        return open && ownsVisit.getAsBoolean();
     }
 
     private void changed(String encoded) {

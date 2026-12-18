@@ -68,8 +68,9 @@ class ServiceEditorFocusProbe {
     Row pendingFocus;
     View focusOrigin, focus;
     boolean restoreHandle;
-    boolean showing = true;
+    boolean showing = true, visitCurrent = true;
     boolean isShowing() { return showing; }
+    boolean editorFocused() { return showing && visitCurrent && moveDialog == null && list.hasWindowFocus(); }
     View getCurrentFocus() { return focus; }
 
 $POST

@@ -14,6 +14,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -27,21 +28,26 @@ import org.mimikko.launcher.assistant.ServiceGrid.Card;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 
 /** M147: bo/gy/gz/h0 layout, two sections, write-through edits and an exit-only OK. */
 final class ServiceEditor extends Dialog {
     private final ServiceEditSession session;
     private final Rows rows;
+    private final Predicate<ServiceEditor> ownsVisit;
     private RecyclerView list;
     private AlertDialog moveDialog;
     private Row pendingFocus;
     private View focusOrigin;
     private boolean restoreHandle;
 
-    ServiceEditor(Context context, ServiceGrid grid, Consumer<String> save) {
+    ServiceEditor(Context context, ServiceGrid grid, Predicate<ServiceEditor> ownsVisit,
+            BiConsumer<ServiceEditor, String> save) {
         super(context, android.R.style.Theme_Material_NoActionBar);
-        session = new ServiceEditSession(grid, save);
+        this.ownsVisit = ownsVisit;
+        session = new ServiceEditSession(grid, encoded -> save.accept(this, encoded),
+                this::currentVisit);
         rows = new Rows();
     }
 
@@ -67,7 +73,12 @@ final class ServiceEditor extends Dialog {
         done.setPadding(0, dp(8), 0, dp(8));
         done.setMinHeight(dp(48));
         done.setFocusable(true);
-        done.setOnClickListener(v -> dismiss());
+        done.setOnClickListener(v -> {
+            if (editorFocused() && v.isAttachedToWindow()) {
+                retire();
+                dismiss();
+            }
+        });
         panel.addView(done, -1, -2);
         setContentView(panel);
     }
@@ -78,12 +89,28 @@ final class ServiceEditor extends Dialog {
     }
 
     @Override protected void onStop() {
+        retire();
+        super.onStop();
+    }
+
+    void retire() {
         session.close();
         clearRowFocus();
         AlertDialog picker = moveDialog;
         moveDialog = null;
         if (picker != null) picker.dismiss();
-        super.onStop();
+    }
+
+    private boolean currentVisit() {
+        return isShowing() && list != null && list.isAttachedToWindow() && ownsVisit.test(this);
+    }
+
+    private boolean editorFocused() {
+        return currentVisit() && moveDialog == null && list.hasWindowFocus();
+    }
+
+    private Row focusedRow(Holder holder) {
+        return editorFocused() && holder.itemView.isAttachedToWindow() ? rows.current(holder) : null;
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -208,7 +235,7 @@ final class ServiceEditor extends Dialog {
                 holder.handle = grip;
                 grip.setContentDescription(context.getString(R.string.service_grid_move, name));
                 grip.setOnClickListener(v -> {
-                    if (rows.current(holder) == row) moveByButton(row, v);
+                    if (v.isAttachedToWindow() && focusedRow(holder) == row) moveByButton(row, v);
                 });
             } else {
                 grip.setVisibility(View.INVISIBLE);
@@ -240,7 +267,7 @@ final class ServiceEditor extends Dialog {
             toggle.setContentDescription(context.getString(row.added
                     ? R.string.service_grid_remove : R.string.card_add, name));
             toggle.setOnClickListener(v -> {
-                if (rows.current(holder) != row) return;
+                if (!v.isAttachedToWindow() || focusedRow(holder) != row) return;
                 boolean follow = v.hasFocus();
                 Row next = session.toggle(row);
                 if (next == null) return;
@@ -269,7 +296,7 @@ final class ServiceEditor extends Dialog {
     }
 
     private void moveByButton(Row row, View origin) {
-        if (moveDialog != null || !isShowing()) return;
+        if (!editorFocused()) return;
         List<String> names = new ArrayList<>();
         List<Move> choices = new ArrayList<>();
         for (int direction : new int[]{-1, 1}) {
@@ -281,13 +308,17 @@ final class ServiceEditor extends Dialog {
         if (names.isEmpty()) return;
         AlertDialog picker = new AlertDialog.Builder(getContext()).setTitle(ServicePage.label(row.card))
                 .setItems(names.toArray(new String[0]), (d, index) -> {
-                    if (moveDialog == d && session.commit(choices.get(index))) rows.replace();
+                    AlertDialog active = moveDialog;
+                    if (active == null || active != d || !currentVisit() || !active.isShowing()) return;
+                    Window window = active.getWindow();
+                    if (window != null && window.getDecorView().hasWindowFocus()
+                            && session.commit(choices.get(index))) rows.replace();
                 }).create();
         moveDialog = picker;
         picker.setOnDismissListener(d -> {
             if (moveDialog != picker) return;
             moveDialog = null;
-            if (isShowing() && !list.isInTouchMode()) requestRowFocus(row, true, origin);
+            if (currentVisit() && !list.isInTouchMode()) requestRowFocus(row, true, origin);
         });
         picker.show();
     }
@@ -301,7 +332,7 @@ final class ServiceEditor extends Dialog {
 
     private void scheduleRowFocus(Row row) {
         list.post(() -> {
-            if (!isShowing() || pendingFocus != row) return;
+            if (!currentVisit() || pendingFocus != row) return;
             RecyclerView.ViewHolder candidate = list.findViewHolderForItemId(row.id);
             if (candidate instanceof Holder && ((Holder) candidate).bound == row) {
                 focusIfReady((Holder) candidate);
@@ -322,7 +353,7 @@ final class ServiceEditor extends Dialog {
     }
 
     private boolean canRetryFocus(View goal) {
-        if (pendingFocus == null || !isShowing() || moveDialog != null || !list.hasWindowFocus()) {
+        if (pendingFocus == null || !editorFocused()) {
             return false;
         }
         View focused = getCurrentFocus();
@@ -359,7 +390,7 @@ final class ServiceEditor extends Dialog {
 
     private final class Drag extends ItemTouchHelper.Callback {
         @Override public int getMovementFlags(RecyclerView view, RecyclerView.ViewHolder holder) {
-            Row row = rows.current((Holder) holder);
+            Row row = focusedRow((Holder) holder);
             return makeMovementFlags(row != null && row.editable()
                     ? ItemTouchHelper.UP | ItemTouchHelper.DOWN : 0, 0);
         }
@@ -367,7 +398,7 @@ final class ServiceEditor extends Dialog {
         @Override public boolean onMove(RecyclerView view, RecyclerView.ViewHolder row,
                 RecyclerView.ViewHolder target) {
             int from = row.getAdapterPosition(), to = target.getAdapterPosition();
-            if (!session.swap(rows.current((Holder) row), rows.current((Holder) target))) return false;
+            if (!session.swap(focusedRow((Holder) row), focusedRow((Holder) target))) return false;
             rows.moved(from, to);
             return true;
         }

@@ -1,0 +1,64 @@
+package com.android.launcher3;
+
+import android.content.Context;
+import android.view.MotionEvent;
+import android.widget.Button;
+import android.widget.TextView;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public final class OldQuickMenuRevealProbe {
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static MotionEvent event(int action, int pointer, float x, float y) {
+        return new MotionEvent(action, pointer, x, y);
+    }
+
+    public static void main(String[] args) {
+        Context context = new Context();
+        TextView title = new TextView(context);
+        Button action = new Button(context);
+        AtomicInteger reveal = new AtomicInteger();
+        OldQuickMenuSlotView row = new OldQuickMenuSlotView(context, title, action,
+                opened -> reveal.incrementAndGet());
+
+        check(!row.onInterceptTouchEvent(event(0, 4, 120, 20)), "tap down intercepted");
+        check(!row.onInterceptTouchEvent(event(1, 4, 120, 20)), "tap up intercepted");
+        check(reveal.get() == 0, "tap revealed replace");
+
+        row.onInterceptTouchEvent(event(0, 6, 120, 20));
+        check(!row.onInterceptTouchEvent(event(2, 6, 115, 60)), "vertical scroll intercepted");
+        check(!row.onInterceptTouchEvent(event(2, 6, 65, 62)), "late turn captured an abandoned stream");
+
+        row.onInterceptTouchEvent(event(0, 7, 230, 20));
+        check(!row.onInterceptTouchEvent(event(2, 7, 167, 20)), "explicit Replace target intercepted");
+
+        row.onInterceptTouchEvent(event(0, 4, 120, 20));
+        check(row.onInterceptTouchEvent(event(2, 4, 100, 22)), "leftward row swipe was not captured");
+        check(title.translation == -20 && row.parentBlocked, "initial reveal offset not bounded");
+        row.onTouchEvent(event(1, 4, 86, 24));
+        check(reveal.get() == 1 && action.selected && title.translation == -48,
+                "completed swipe did not expose the exact right-side action");
+        row.resetReveal();
+        check(!action.selected && title.translation == 0, "Back/rebind did not reset the row");
+
+        row.onInterceptTouchEvent(event(0, 3, 112, 20));
+        check(row.onInterceptTouchEvent(event(2, 3, 101, 20)), "short horizontal attempt not isolated");
+        row.onTouchEvent(event(1, 3, 101, 20));
+        check(reveal.get() == 1 && !action.selected, "below-threshold release exposed a command");
+
+        row.onInterceptTouchEvent(event(0, 2, 144, 20));
+        check(row.onInterceptTouchEvent(event(2, 2, 60, 20)), "new horizontal trial failed");
+        row.onTouchEvent(event(5, 8, 60, 20));
+        row.onTouchEvent(event(1, 2, 60, 20));
+        check(reveal.get() == 1 && !action.selected && title.translation == 0,
+                "additional pointer revived or retained an old reveal");
+
+        row.onInterceptTouchEvent(event(0, 5, 120, 20));
+        check(row.onInterceptTouchEvent(event(2, 5, 85, 20)), "cancel trial failed");
+        row.onTouchEvent(event(3, 5, 85, 20));
+        check(reveal.get() == 1 && title.translation == 0 && !action.selected, "canceled swipe persisted");
+        System.out.println("accepted reveal without activating replacement");
+    }
+}

@@ -7,6 +7,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.Window;
+import android.widget.ListView;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
@@ -46,6 +48,7 @@ final class HomeMenuDialog extends AlertDialog {
     private final FrameLayout normal;
     private HomeShortcutEditor editor;
     private AlertDialog exchange;
+    private OldQuickMenuSlotView revealedOldRow;
     private final Button[] exchangeButtons = new Button[OldQuickMenuCatalog.DEFAULTS.size()];
     private HomeMenuVersion version;
     private List<Item<AppInfo>> pinned = Collections.emptyList();
@@ -91,6 +94,9 @@ final class HomeMenuDialog extends AlertDialog {
         oldScroll = new ScrollView(getContext());
         oldRows = new LinearLayout(getContext());
         oldRows.setOrientation(LinearLayout.VERTICAL);
+        oldRows.setGravity(Gravity.CENTER_HORIZONTAL);
+        oldRows.setBackgroundColor(HomeOldQuickMenu.SCRIM);
+        oldScroll.setFillViewport(true);
         oldScroll.addView(oldRows, new ScrollView.LayoutParams(-1, -2));
         normal.addView(oldScroll, new FrameLayout.LayoutParams(-1, -1));
         grid.setEmptyView(empty);
@@ -119,6 +125,7 @@ final class HomeMenuDialog extends AlertDialog {
             setTitle(home.getString(R.string.home_menu_title, home.getString(version.label)));
         }
         if (version == HomeMenuVersion.SHORTCUT) {
+            clearOldReveal();
             oldScroll.setVisibility(View.GONE);
             if (previous != version || !sameItems) {
                 grid.setNumColumns(version.columns);
@@ -162,30 +169,45 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     private void bindOldRows() {
+        clearOldReveal();
         oldRows.removeAllViews();
         for (Row<AppInfo> slot : oldMenu.rows()) {
-            LinearLayout row = new LinearLayout(getContext());
-            row.setGravity(Gravity.CENTER_VERTICAL);
             TextView content = new TextView(getContext());
             oldMenu.bindLabel(content, slot, false);
-            if (slot.available()) {
-                content.setFocusable(true);
-                content.setOnClickListener(view -> {
-                    if (!oldMenuOwns(view) || exchange != null) return;
-                    if (oldMenu.launch(view, slot)) dismiss();
-                    else showOldUnavailable();
-                });
-            }
-            row.addView(content, new LinearLayout.LayoutParams(0, -2, 1));
-            Button replace = new Button(getContext());
+            content.setFocusable(slot.available());
+            // Keep the surface touchable for a swipe even when the saved app is unavailable.
+            content.setOnClickListener(view -> {
+                if (!oldMenuOwns(view) || exchange != null) return;
+                if (revealedOldRow != null) {
+                    clearOldReveal();
+                    return;
+                }
+                if (!slot.available()) return;
+                if (oldMenu.launch(view, slot)) dismiss();
+                else showOldUnavailable();
+            });
+            Button replace = new Button(getContext(), null, android.R.attr.borderlessButtonStyle);
             replace.setText(R.string.desktop_old_menu_exchange);
             replace.setContentDescription(home.getString(R.string.desktop_old_menu_exchange_slot,
                     slot.index + 1));
             replace.setOnClickListener(view -> openOldExchange(slot, view));
-            row.addView(replace, -2, -2);
+            OldQuickMenuSlotView row = new OldQuickMenuSlotView(getContext(), content, replace, shown -> {
+                if (!oldMenuOwns(shown) || exchange != null) {
+                    shown.resetReveal();
+                    return;
+                }
+                clearOldReveal();
+                revealedOldRow = shown;
+            });
             exchangeButtons[slot.index] = replace;
             oldRows.addView(row, -1, -2);
         }
+    }
+
+    private void clearOldReveal() {
+        OldQuickMenuSlotView previous = revealedOldRow;
+        revealedOldRow = null;
+        if (previous != null) previous.resetReveal();
     }
 
     private boolean oldMenuOwns(View child) {
@@ -208,9 +230,7 @@ final class HomeMenuDialog extends AlertDialog {
         if (offer.options.isEmpty()) {
             options.setMessage(R.string.desktop_old_menu_no_choices);
         } else {
-            CharSequence[] titles = new CharSequence[offer.options.size()];
-            for (int i = 0; i < titles.length; i++) titles[i] = oldMenu.title(offer.options.get(i));
-            options.setItems(titles, (dialog, index) -> {
+            options.setAdapter(oldMenu.poolRows(offer.options), (dialog, index) -> {
                 if (dialog != exchange || !oldMenuOwns(anchor)) return;
                 if (oldMenu.exchange(offer, offer.options.get(index))) bindOldRows();
                 else showOldUnavailable();
@@ -221,6 +241,7 @@ final class HomeMenuDialog extends AlertDialog {
         picker.setOnDismissListener(dialog -> {
             if (exchange != picker) return;
             exchange = null;
+            clearOldReveal();
             if (!returnFocus || closing || version != HomeMenuVersion.QUICK) return;
             Button target = exchangeButtons[slot.index];
             target.post(() -> {
@@ -232,6 +253,25 @@ final class HomeMenuDialog extends AlertDialog {
             });
         });
         picker.show();
+        Window popup = picker.getWindow();
+        int screen = home.getResources().getDisplayMetrics().widthPixels;
+        int maximum = Math.round(340 * home.getResources().getDisplayMetrics().density);
+        boolean largeText = home.getResources().getConfiguration().fontScale > 1.3f;
+        int panelWidth = largeText ? screen : Math.min(maximum, Math.round(screen * .72f));
+        if (popup != null) {
+            popup.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            popup.setLayout(panelWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        ListView optionsView = picker.getListView();
+        if (optionsView != null) {
+            optionsView.setAlpha(0);
+            optionsView.post(() -> {
+                if (exchange != picker || !optionsView.isAttachedToWindow()) return;
+                float edge = optionsView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? -1 : 1;
+                optionsView.setTranslationX(panelWidth * edge);
+                optionsView.animate().translationX(0).alpha(1).setDuration(200).start();
+            });
+        }
     }
 
     private void showOldUnavailable() {
@@ -282,11 +322,21 @@ final class HomeMenuDialog extends AlertDialog {
                 version == HomeMenuVersion.SHORTCUT ? View.VISIBLE : View.GONE);
         getButton(BUTTON_POSITIVE).setOnClickListener(v -> openEditor());
         getButton(BUTTON_NEUTRAL).setOnClickListener(v -> {
+            if (version == HomeMenuVersion.QUICK) clearOldReveal();
             stopWaitingForLayout();
             tiles.cancel();
             settings = HomeMenuSettings.open(home, this::bind,
                     selected -> previewRows(selected, prefs.showsLabels(), oldMenu, shortcuts));
         });
+    }
+
+    @Override @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (version == HomeMenuVersion.QUICK && revealedOldRow != null) {
+            clearOldReveal();
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override protected void onStart() {
@@ -322,6 +372,7 @@ final class HomeMenuDialog extends AlertDialog {
         AlertDialog oldExchange = exchange;
         exchange = null;
         if (oldExchange != null) oldExchange.dismiss();
+        clearOldReveal();
         motion.cancel();
         super.onStop();
     }

@@ -2,7 +2,10 @@ package com.android.launcher3;
 
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.Process;
 import android.view.Gravity;
@@ -29,6 +32,7 @@ import java.util.function.Supplier;
 /** Renders only declared Old slots and resolves them against this Home's visible catalog. */
 final class HomeOldQuickMenu {
     private static final String KEY = "home.quick-menu.slots.v1";
+    static final int SCRIM = 0xff36363d; // Solid ordinary contrast surface, no wallpaper read.
     private final Launcher home;
     private final SharedPreferences prefs;
     private final Supplier<List<AppInfo>> visible;
@@ -115,18 +119,25 @@ final class HomeOldQuickMenu {
     }
 
     BaseAdapter previewRows() {
-        List<Row<AppInfo>> preview = rows();
+        return rowAdapter(rows(), true);
+    }
+
+    BaseAdapter poolRows(List<Row<AppInfo>> options) {
+        return rowAdapter(options, false);
+    }
+
+    private BaseAdapter rowAdapter(List<Row<AppInfo>> preview, boolean readOnly) {
         return new BaseAdapter() {
             @Override public int getCount() { return preview.size(); }
             @Override public Object getItem(int position) { return preview.get(position); }
             @Override public long getItemId(int position) { return position; }
-            @Override public boolean areAllItemsEnabled() { return false; }
-            @Override public boolean isEnabled(int position) { return false; }
+            @Override public boolean areAllItemsEnabled() { return !readOnly; }
+            @Override public boolean isEnabled(int position) { return !readOnly; }
 
             @Override public View getView(int position, View convert, ViewGroup parent) {
                 TextView view = convert instanceof TextView ? (TextView) convert
                         : new TextView(parent.getContext());
-                bindLabel(view, preview.get(position), true);
+                bindLabel(view, preview.get(position), readOnly);
                 view.setClickable(false);
                 view.setLongClickable(false);
                 view.setFocusable(false);
@@ -136,17 +147,31 @@ final class HomeOldQuickMenu {
     }
 
     void bindLabel(TextView text, Row<AppInfo> row, boolean preview) {
-        int gap = dp(8);
+        int gap = dp(6);
         int iconSize = dp(preview ? 52 : 56);
         text.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         text.setPaddingRelative(gap, dp(preview ? 4 : 8), gap, dp(preview ? 4 : 8));
-        text.setMinHeight(iconSize);
+        text.setMinHeight(iconSize + dp(preview ? 8 : 16));
         text.setCompoundDrawablePadding(gap);
+        text.setTextColor(row.available() ? Color.WHITE : 0xffd2d2d2);
+        text.setBackgroundColor(SCRIM);
         text.setText(status(row));
         text.setContentDescription(status(row));
-        Drawable icon = icon(row);
-        if (icon != null) icon.setBounds(0, 0, iconSize, iconSize);
-        text.setCompoundDrawablesRelative(icon, null, null, null);
+
+        GradientDrawable plate = new GradientDrawable();
+        plate.setShape(GradientDrawable.OVAL);
+        plate.setColor(0xffd2d2d2);
+        Drawable mark = icon(row);
+        if (mark == null) {
+            plate.setBounds(0, 0, iconSize, iconSize);
+            text.setCompoundDrawablesRelative(plate, null, null, null);
+            return;
+        }
+        LayerDrawable layered = new LayerDrawable(new Drawable[] {plate, mark.mutate()});
+        int inset = dp(12);
+        layered.setLayerInset(1, inset, inset, inset, inset);
+        layered.setBounds(0, 0, iconSize, iconSize);
+        text.setCompoundDrawablesRelative(layered, null, null, null);
     }
 
     private int dp(int value) {

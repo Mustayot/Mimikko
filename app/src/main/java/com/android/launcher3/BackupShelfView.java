@@ -20,7 +20,7 @@ final class BackupShelfView {
     private final Activity owner;
     private final LinearLayout rows;
     private final LocalBackupShelf shelf;
-    private final Consumer<String> open;
+    private final Consumer<LocalBackupShelf.Entry> open;
     private final Executor worker;
     private boolean resumed;
     private boolean refreshOnResume;
@@ -28,11 +28,11 @@ final class BackupShelfView {
     private int generation;
     private int action;
 
-    BackupShelfView(Activity owner, LinearLayout parent, Consumer<String> open) {
+    BackupShelfView(Activity owner, LinearLayout parent, Consumer<LocalBackupShelf.Entry> open) {
         this(owner, parent, open, ForkJoinPool.commonPool());
     }
 
-    BackupShelfView(Activity owner, LinearLayout parent, Consumer<String> open, Executor worker) {
+    BackupShelfView(Activity owner, LinearLayout parent, Consumer<LocalBackupShelf.Entry> open, Executor worker) {
         this.owner = owner;
         this.open = open;
         this.worker = worker;
@@ -91,7 +91,7 @@ final class BackupShelfView {
             row.setOnClickListener(v -> {
                 if (resumed && current(display)) {
                     action++;
-                    open.accept(entry.name);
+                    open.accept(entry);
                 }
             });
             row.setOnLongClickListener(v -> {
@@ -137,7 +137,7 @@ final class BackupShelfView {
                     if (!active(display, selected)) return;
                     if (restorable && which == 0) {
                         action++;
-                        open.accept(entry.name);
+                        open.accept(entry);
                     } else if (restorable && which == 1) {
                         confirmShare(display, selected, entry);
                     } else {

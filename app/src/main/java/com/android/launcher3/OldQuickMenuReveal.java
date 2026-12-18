@@ -28,6 +28,13 @@ final class OldQuickMenuReveal {
         return captured;
     }
 
+    boolean rejectsHorizontalTap(float x, float y, float slop, boolean canReveal) {
+        if (pointer < 0) return false;
+        float dx = x - startX;
+        return Math.abs(dx) > slop && Math.abs(dx) > Math.abs(y - startY)
+                && (dx > 0 || !canReveal);
+    }
+
     float distance(float x, int extent) {
         return captured ? Math.min(extent, Math.max(0, startX - x)) : 0;
     }

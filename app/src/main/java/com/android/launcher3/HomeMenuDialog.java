@@ -55,6 +55,7 @@ final class HomeMenuDialog extends AlertDialog {
     private Entries entries;
     private boolean closing;
     private boolean captured;
+    private boolean oldTouchStream, dropOldTouch;
 
     HomeMenuDialog(Launcher home, HomeOldQuickMenu oldMenu, HomeShortcutPool shortcuts,
             Decision direction) {
@@ -397,7 +398,30 @@ final class HomeMenuDialog extends AlertDialog {
                 editing.afterTouch(event);
             }
         }
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            oldTouchStream = version == HomeMenuVersion.QUICK;
+            dropOldTouch = false;
+        } else if (dropOldTouch) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                dropOldTouch = false;
+            }
+            return true;
+        } else if (oldTouchStream) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                oldTouchStream = false;
+            } else if (event.getPointerCount() > 1) {
+                // At the window boundary, cancel before ViewGroup can split a
+                // second pointer into another row or into the Replace button.
+                dropOldTouch = true;
+                oldTouchStream = false;
+                motion.cancel();
+                if (!captured) cancelChildren(event);
+                captured = false;
+                return true;
+            }
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
             captured = false;
             motion.cancel();
             // Never take a scrolling app list's stream. The title remains a dismissal surface.
@@ -413,15 +437,22 @@ final class HomeMenuDialog extends AlertDialog {
             Decision result = motion.next(event);
             if (result == Decision.CAPTURE && !captured) {
                 captured = true;
-                MotionEvent cancel = MotionEvent.obtain(event);
-                cancel.setAction(MotionEvent.ACTION_CANCEL);
-                super.dispatchTouchEvent(cancel);
-                cancel.recycle();
+                cancelChildren(event);
             }
             if (result == Decision.UP || result == Decision.DOWN) closeFromSwipe(result);
             if (captured) return true;
         }
         return super.dispatchTouchEvent(event);
+    }
+
+    private void cancelChildren(MotionEvent event) {
+        MotionEvent cancel = MotionEvent.obtain(event);
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
+        try {
+            super.dispatchTouchEvent(cancel);
+        } finally {
+            cancel.recycle();
+        }
     }
 
     static BaseAdapter previewRows(HomeMenuVersion selected, boolean labels,

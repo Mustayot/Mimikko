@@ -19,7 +19,7 @@ final class OldQuickMenuSlotView extends FrameLayout {
     private final Button replace;
     private final Consumer<OldQuickMenuSlotView> onRevealed;
     private final int revealWidth, slop;
-    private boolean grabbed, revealed;
+    private boolean grabbed, revealed, canReveal, dropTouch;
 
     @SuppressLint("RtlHardcoded") // The donor opens on the physical right in both layouts.
     OldQuickMenuSlotView(Context context, TextView entry, Button replace,
@@ -62,24 +62,50 @@ final class OldQuickMenuSlotView extends FrameLayout {
         replace.setSelected(false);
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN) {
+            dropTouch = false;
+            canReveal = !revealed && event.getX() < getWidth() - revealWidth;
+            swipe.down(event.getPointerId(0), event.getX(), event.getY());
+        } else if (dropTouch) {
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                dropTouch = false;
+            }
+            return true;
+        } else if (action != MotionEvent.ACTION_CANCEL) {
+            int owner = event.findPointerIndex(swipe.pointer());
+            boolean rightOrActionDrag = action == MotionEvent.ACTION_MOVE && !grabbed && owner >= 0
+                    && swipe.rejectsHorizontalTap(event.getX(owner), event.getY(owner), slop, canReveal);
+            if (event.getPointerCount() > 1 || rightOrActionDrag) {
+                // Retire the real child press before discarding the tail. Merely
+                // cancelling the reveal recognizer would leave the Button's tap alive.
+                MotionEvent cancel = MotionEvent.obtain(event);
+                cancel.setAction(MotionEvent.ACTION_CANCEL);
+                try {
+                    super.dispatchTouchEvent(cancel);
+                } finally {
+                    cancel.recycle();
+                    resetReveal();
+                    dropTouch = true;
+                }
+                return true;
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
     @Override public boolean onInterceptTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                swipe.cancel();
-                if (!revealed && event.getX() < getWidth() - revealWidth) {
-                    swipe.down(event.getPointerId(0), event.getX(), event.getY());
-                }
-                return false;
             case MotionEvent.ACTION_MOVE:
                 int index = event.findPointerIndex(swipe.pointer());
-                if (index >= 0 && swipe.move(event.getX(index), event.getY(index), slop)) {
+                if (canReveal && index >= 0 && swipe.move(event.getX(index), event.getY(index), slop)) {
                     grabbed = true;
                     getParent().requestDisallowInterceptTouchEvent(true);
                     entry.setTranslationX(-swipe.distance(event.getX(index), revealWidth));
                     return true;
                 }
                 return false;
-            case MotionEvent.ACTION_POINTER_DOWN:
             case MotionEvent.ACTION_CANCEL:
                 swipe.cancel();
                 return false;

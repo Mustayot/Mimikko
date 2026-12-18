@@ -14,9 +14,11 @@ def main():
         start = re.search(rf"^    private (?:void|boolean) {name}\(\) \{{", source, re.M)
         end = source.index("\n    }", start.end())
         methods.append(source[start.start():end + len("\n    }")])
+    width = re.search(r"clearWidth = dp\(header, (\d+)\);", source).group(1)
     with tempfile.TemporaryDirectory(prefix="mimikko-drawer-clear-") as folder:
         probe = Path(folder) / "DrawerClearProbe.java"
-        probe.write_text(TEMPLATE.replace("$CLEAR_METHODS", "\n\n".join(methods)))
+        probe.write_text(TEMPLATE.replace("$CLEAR_METHODS", "\n\n".join(methods))
+                         .replace("$CLEAR_WIDTH", width))
         subprocess.run(["java", str(probe)], check=True)
 
 
@@ -43,7 +45,7 @@ TEMPLATE = """final class DrawerClearProbe {
             end = wanted;
         }
     }
-    static final int searchEndPadding = 7, clearWidth = 44;
+    static final int searchEndPadding = 7, clearWidth = $CLEAR_WIDTH;
     final View clearSearch = new View();
     final Field field = new Field();
     boolean selecting;
@@ -61,7 +63,7 @@ $CLEAR_METHODS
         probe.field.query = "test";
         probe.updateClearSearch();
         probe.updateClearSearch();
-        expect(probe.clearSearch.visibility == View.VISIBLE && probe.field.end == 51, "show once");
+        expect(probe.clearSearch.visibility == View.VISIBLE && probe.field.end == searchEndPadding + clearWidth, "show once");
         probe.selecting = true;
         probe.clearSearch();
         probe.updateClearSearch();

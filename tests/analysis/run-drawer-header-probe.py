@@ -14,7 +14,7 @@ def method(text, signature):
 def run(native):
     code = (native / "allapps/search/AppsSearchContainerLayout.java").read_text()
     batch = Path("app/src/main/java/com/android/launcher3/allapps/DrawerBatchEntry.java").read_text()
-    start = batch.index("        int width = dp(header, originalArt ?")
+    start = batch.index("        int width = dp(header, 48);")
     end = batch.index("        field.setLayoutParams(fieldParams);", start)
     # Run the same geometry controls on the pre-recovery header.
     configure = "public void useClassicSearchRow(int fieldHeight, int inset, int buttonHeight)"
@@ -30,7 +30,9 @@ def run(native):
         test.write_text(probe)
         subprocess.run(["java", str(test)], check=True)
     chrome = Path("app/src/main/java/com/android/launcher3/allapps/ClassicDrawerSearchChrome.java").read_text()
-    assert chrome.index("R.bool.local_drawer_search_art") < chrome.index("if (mark == null || box == null)")
+    assert chrome.index("R.bool.local_drawer_search_art") < chrome.index("R.drawable.drawer_search_mark")
+    assert chrome.index("R.drawable.drawer_search_mark") < chrome.index("if (mark == null || box == null)")
+    assert "IME_ACTION_SEARCH" in chrome and "setTextColor(Color.WHITE)" in chrome
     assert chrome.index("field.setLayoutParams(params)") < chrome.index(".useClassicSearchRow(")
     assert "params.height, dp(field, 8), dp(field, 48)" in chrome
     assert "field.setVisibility(View.INVISIBLE)" in batch
@@ -101,19 +103,19 @@ class DrawerHeaderProbe extends HeaderBase {
         if (!ok) throw new AssertionError(message);
     }
 
-    void exercise(int height, boolean originalArt, int status, boolean landscape) {
+    void exercise(int height, boolean wrapping, int status, boolean landscape) {
         Object header = this;
         View field = mSearchInput;
         params.height = 60;
         params.bottomMargin = -8;
         field.params.height = height;
         field.params.bottomMargin = 8;
-        if (originalArt) useClassicSearchRow(height, 8, 48);
+        if (wrapping) useClassicSearchRow(height, 8, 48);
 @BUTTONS@
         mLauncher.vertical = landscape;
         mLauncher.insets.top = status;
         onMeasure(320, 600);
-        if (!originalArt) {
+        if (!wrapping) {
             check(params.height == 60 + (landscape ? 0 : status) && params.bottomMargin == -8
                     && paddingTop == 0 && left == 8 && right == 8 && mDivider.visibility != GONE,
                     "stock geometry changed");
@@ -144,7 +146,7 @@ class DrawerHeaderProbe extends HeaderBase {
                 }
             }
         }
-        System.out.println("DrawerHeaderProbe: 42 Classic and 6 stock inset, row and travel cases PASS");
+        System.out.println("DrawerHeaderProbe: 42 shared wrapping and 6 stock fallback inset, row and travel cases PASS");
     }
 }
 """

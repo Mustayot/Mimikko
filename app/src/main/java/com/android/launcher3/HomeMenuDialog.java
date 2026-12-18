@@ -1,7 +1,6 @@
 package com.android.launcher3;
 
 import android.app.AlertDialog;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -397,19 +396,11 @@ final class HomeMenuDialog extends AlertDialog {
         @Override public long getItemId(int index) { return index; }
 
         @Override public View getView(int index, View recycled, ViewGroup parent) {
-            TextView text = recycled == null ? new TextView(parent.getContext()) : (TextView) recycled;
-            int gap = Math.round(8 * text.getResources().getDisplayMetrics().density);
-            text.setGravity(Gravity.CENTER);
-            text.setPadding(gap, gap, gap, gap);
-            text.setMinHeight(6 * gap);
-            text.setCompoundDrawablePadding(gap);
+            ShortcutTileView tile = ShortcutTileView.obtain(recycled, parent.getContext());
             Item<AppInfo> item = rows.get().get(index);
-            text.setText(labels ? shortcuts.title(item) : null);
-            text.setContentDescription(shortcuts.description(item));
-            Drawable icon = shortcuts.icon(item);
-            if (icon != null) icon.setBounds(0, 0, gap * 5, gap * 5);
-            text.setCompoundDrawablesRelative(null, icon, null, null);
-            return text;
+            tile.bind(item.preset.id, shortcuts.title(item), shortcuts.description(item), shortcuts.icon(item),
+                    labels, item.activity == null || item.activity.currentUser);
+            return tile;
         }
     }
 }

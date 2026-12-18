@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="classic_role_chooser_title">助手切换</string>
     <string name="classic_role_current">当前助手</string>
     <string name="classic_role_use">选择</string>
     <string name="classic_role_active">任职中</string>

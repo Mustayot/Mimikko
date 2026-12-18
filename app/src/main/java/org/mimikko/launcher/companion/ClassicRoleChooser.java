@@ -3,58 +3,62 @@ package org.mimikko.launcher.companion;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
-import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
 
 import java.util.function.BiPredicate;
 
-/** The installed branch of M124. Only the row's status action requests a different assistant. */
+/** Installed-only M124 chooser. Only an explicit status action asks the current owner to switch. */
 final class ClassicRoleChooser {
     private ClassicRoleChooser() {}
 
     static AlertDialog create(Context context, ClassicWardrobe.Binding binding,
             BiPredicate<DialogInterface, ClassicWardrobe.Role> select) {
-        ScrollView scroll = new ScrollView(context);
-        LinearLayout rows = new LinearLayout(context);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(rows);
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setTitle(R.string.classic_role_current)
-                .setView(scroll)
-                .setNegativeButton(android.R.string.cancel, null).create();
+        LayoutInflater inflater = LayoutInflater.from(context);
+        View panel = inflater.inflate(R.layout.classic_role_chooser, null);
+        LinearLayout rows = panel.findViewById(R.id.classic_role_candidates);
+        AlertDialog dialog = new AlertDialog(context) {
+            @Override protected void onStart() {
+                super.onStart();
+                Window window = getWindow();
+                if (window != null) {
+                    window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                }
+            }
+        };
+        dialog.setView(panel);
+        panel.findViewById(R.id.classic_role_back).setOnClickListener(view -> {
+            if (focused(dialog, view)) dialog.dismiss();
+        });
         float density = context.getResources().getDisplayMetrics().density;
-        int side = Math.round(10 * density);
         for (ClassicWardrobe.Role role : binding.roster.roles) {
-            LinearLayout row = new LinearLayout(context);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(Math.round(97 * density));
-            row.setPaddingRelative(side, 0, side, 0);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            View row = inflater.inflate(R.layout.classic_role_candidate, rows, false);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) row.getLayoutParams();
             if (rows.getChildCount() > 0) params.topMargin = Math.round(6 * density);
-            rows.addView(row, params);
-            TextView name = new TextView(context);
-            name.setTextSize(13);
+            TextView name = row.findViewById(R.id.classic_role_name);
             name.setText(role.name == null ? context.getString(R.string.classic_role_current) : role.name);
-            row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            Button status = new Button(context);
-            status.setMinWidth(Math.round(64 * density));
-            status.setMinimumHeight(Math.round(48 * density));
+            Button status = row.findViewById(R.id.classic_role_choice);
             status.setText(role == binding.active ? R.string.classic_role_active : R.string.classic_role_use);
             status.setContentDescription(context.getString(R.string.classic_role_status,
                     name.getText(), status.getText()));
             status.setEnabled(binding.canSwitch(role));
             if (status.isEnabled()) status.setOnClickListener(view -> {
-                if (view.isAttachedToWindow() && view.hasWindowFocus() && dialog.isShowing()
+                if (focused(dialog, view) && binding.canSwitch(role)
                         && select.test(dialog, role)) dialog.dismiss();
             });
-            row.addView(status);
+            rows.addView(row, params);
         }
         return dialog;
+    }
+
+    private static boolean focused(AlertDialog dialog, View view) {
+        return dialog.isShowing() && view.isAttachedToWindow() && view.hasWindowFocus();
     }
 }

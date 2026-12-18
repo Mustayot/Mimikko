@@ -22,7 +22,7 @@ final class ServiceEditSessionProbe {
     static void editBackAndReopen() {
         ArrayList<String> saved = new ArrayList<>();
         ServiceGrid grid = new ServiceGrid(null, CATALOG);
-        ServiceEditSession editor = new ServiceEditSession(grid, saved::add);
+        ServiceEditSession editor = new ServiceEditSession(grid, saved::add, () -> true);
         Row user = find(editor, Card.USER, true, 0);
         Row news = find(editor, Card.NEWS, true, 0);
         Row schedule = find(editor, Card.SCHEDULE, true, 0);
@@ -47,7 +47,7 @@ final class ServiceEditSessionProbe {
         check(editor.toggle(restored) == null && !editor.swap(restored, schedule),
                 "Back/OK/detach ends all callbacks without undoing persisted edits");
         String order = saved.get(saved.size() - 1);
-        var reopened = new ServiceEditSession(new ServiceGrid(order, CATALOG), saved::add);
+        var reopened = new ServiceEditSession(new ServiceGrid(order, CATALOG), saved::add, () -> true);
         check(reopened.rows().stream().filter(r -> r.card != null && r.added).map(r -> r.card).toList()
                         .equals(grid.added()), "cold reopen shows the exact editor order");
         check(saved.size() == 4, "no extra writes on reopen or stale callbacks");
@@ -56,7 +56,7 @@ final class ServiceEditSessionProbe {
     static void duplicateAndEmpty() {
         ArrayList<String> saved = new ArrayList<>();
         ServiceGrid dup = new ServiceGrid("2-0,2-3,2-0,42-0", CATALOG);
-        ServiceEditSession editor = new ServiceEditSession(dup, saved::add);
+        ServiceEditSession editor = new ServiceEditSession(dup, saved::add, () -> true);
         Row first = find(editor, Card.NEWS, true, 0), second = find(editor, Card.NEWS, true, 1);
         Row roster = find(editor, Card.SCHEDULE, true, 0);
         check(first.id != second.id && saved.isEmpty(), "legacy duplicates unique and load is a no-op");
@@ -76,7 +76,7 @@ final class ServiceEditSessionProbe {
 
     static void adjacentPickerAndPinnedTarget() {
         var saved = new ArrayList<String>();
-        var editor = new ServiceEditSession(new ServiceGrid(null, CATALOG), saved::add);
+        var editor = new ServiceEditSession(new ServiceGrid(null, CATALOG), saved::add, () -> true);
         Row daily = find(editor, Card.DAILY, true, 0);
         check(editor.choice(daily, -1) == null, "cannot move across the locked target");
         var choice = editor.choice(daily, 1);
@@ -84,10 +84,50 @@ final class ServiceEditSessionProbe {
                 "keyboard adjacent move commits once without stale callback");
     }
 
+    static void retiredVisitCannotChangeLiveGrid() {
+        var saved = new ArrayList<String>();
+        var grid = new ServiceGrid("0-0,2-0,2-3", CATALOG);
+        var current = new java.util.concurrent.atomic.AtomicInteger(1);
+        var prior = new ServiceEditSession(grid, saved::add, () -> current.get() == 1);
+        Row news = find(prior, Card.NEWS, true, 0);
+        Row roster = find(prior, Card.SCHEDULE, true, 0);
+        Row wallpaper = find(prior, Card.WALLPAPER, false, 0);
+        var stagedMove = prior.choice(roster, -1);
+        check(stagedMove != null, "one originally current keyboard choice");
+
+        // Services owner was replaced before Android delivered an old click or drag.
+        current.set(2);
+        var next = new ServiceEditSession(grid, saved::add, () -> current.get() == 2);
+        String exact = grid.order();
+        check(prior.toggle(wallpaper) == null && prior.toggle(news) == null,
+                "retired visit must reject queued Add and Remove before touching the live grid");
+        check(!prior.swap(roster, news) && !prior.commit(stagedMove) && prior.choice(roster, -1) == null,
+                "retired visit must reject displaced drag and child picker");
+        check(saved.isEmpty() && exact.equals(grid.order()) && prior.rows().contains(wallpaper)
+                        && prior.rows().contains(news),
+                "rejected edits change neither preferences nor either visit's in-memory list");
+
+        Row nextRoster = find(next, Card.SCHEDULE, true, 0);
+        Row nextNews = find(next, Card.NEWS, true, 0);
+        check(next.swap(nextRoster, nextNews), "current editor can still drag-swap two rows");
+        Row nextWallpaper = find(next, Card.WALLPAPER, false, 0);
+        check(next.toggle(nextWallpaper).added, "current editor can still Add immediately");
+        Row removed = next.toggle(nextNews);
+        check(removed != null && !removed.added, "current editor can still Remove immediately");
+        check(saved.equals(List.of("0-0,2-3,2-0", "0-0,2-3,2-0,2-1", "0-0,2-3,2-1")),
+                "only the live visited path persists, in exact source order");
+        next.close();
+        check(next.toggle(removed) == null && !next.swap(nextRoster, nextNews),
+                "Back or OK retires the native session even before ownership callback runs");
+        check(new ServiceGrid(saved.getLast(), CATALOG).added().equals(grid.added()),
+                "fresh Services owner sees the disclosed final deck, not the stale one");
+    }
+
     public static void main(String[] args) {
         editBackAndReopen();
         duplicateAndEmpty();
         adjacentPickerAndPinnedTarget();
-        System.out.println("ServiceEditSessionProbe: edit/reopen, duplicate/empty, keyboard groups passed");
+        retiredVisitCannotChangeLiveGrid();
+        System.out.println("ServiceEditSessionProbe: edit/reopen, duplicate/empty, keyboard and exact-visit groups passed");
     }
 }

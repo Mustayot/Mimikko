@@ -123,7 +123,6 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             tile.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
             tile.setText(R.string.service_grid_custom);
             tile.setFocusable(true);
-            tile.setOnClickListener(this::customize);
         } else if (type == Card.DAILY.type) {
             // hz.xml front image: StaticRatioRoundImageView truncates width * 0.48.
             tile.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
@@ -220,7 +219,12 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
 
     @Override public void onBindViewHolder(Holder holder, int position) {
         Card card = cardAt(position);
-        if (card == null) return;
+        if (card == null) {
+            Object binding = new Object();
+            holder.customBinding = binding;
+            holder.itemView.setOnClickListener(view -> customize(holder, binding));
+            return;
+        }
         if (card == Card.USER) {
             bindUserActions(holder);
             return;
@@ -252,6 +256,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
 
     @Override public void onViewRecycled(Holder holder) {
         holder.userBinding = null;
+        holder.customBinding = null;
         super.onViewRecycled(holder);
     }
 
@@ -260,11 +265,15 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                 Toast.LENGTH_SHORT).show();
     }
 
-    private void customize(View anchor) {
-        if (!editorOwnerReady() || !controls.hasWindowFocus() || editor != null) return;
+    private void customize(Holder holder, Object binding) {
+        View anchor = holder.itemView;
+        if (!editorOwnerReady() || !controls.hasWindowFocus() || editor != null
+                || holder.customBinding != binding || !anchor.isAttachedToWindow()
+                || holder.getItemViewType() != CUSTOM
+                || holder.getAdapterPosition() != display.size()) return;
         clearReturnFocus();
         boolean focusAnchor = anchor.hasFocus();
-        ServiceEditor current = new ServiceEditor(launcher, grid, this::publishEdit);
+        ServiceEditor current = new ServiceEditor(launcher, grid, this::ownsEdit, this::publishEdit);
         editor = current;
         current.setOnDismissListener(ignored -> {
             if (editor != current) return;
@@ -281,8 +290,12 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         current.show();
     }
 
-    private void publishEdit(String encodedOrder) {
-        if (disposed || editor == null || !editor.isShowing() || !controls.isAttachedToWindow()) return;
+    private boolean ownsEdit(ServiceEditor candidate) {
+        return editor == candidate && editorOwnerReady();
+    }
+
+    private void publishEdit(ServiceEditor candidate, String encodedOrder) {
+        if (!ownsEdit(candidate) || !candidate.isShowing()) return;
         prefs.edit().putString(ServiceGrid.KEY, encodedOrder).apply();
         display = grid.packed();
         notifyDataSetChanged();
@@ -343,7 +356,10 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         clearReturnFocus();
         ServiceEditor previous = editor;
         editor = null;
-        if (previous != null) previous.dismiss();
+        if (previous != null) {
+            previous.retire();
+            previous.dismiss();
+        }
     }
 
     void dispose() {
@@ -359,7 +375,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
-        private Object userBinding;
+        private Object userBinding, customBinding;
 
         Holder(View itemView) {
             super(itemView);

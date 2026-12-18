@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="classic_role_chooser_title">Switch assistant</string>
     <string name="classic_role_current">Current assistant</string>
     <string name="classic_role_use">Select</string>
     <string name="classic_role_active">In use</string>

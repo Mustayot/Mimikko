@@ -42,9 +42,36 @@ The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFr
 
 [Verified, L3 static] In [j9](../../archived/decoded/res/layout/j9.xml), a padded horizontal row wraps 30 dp children with 8 dp above and below. [The original drawer's inset handler](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppsContainerView.java) supplies the top inset to that bar in the normal layout, or moves the whole drawer below the inset in the vertical-bar layout. These are static layout inputs, not an observed 2.7.6 height.
 
-[Provisional, local comparison] Reuse the existing single search field, query clearing, Add and Create controls. Release the stock fixed height, shadow overlap, divider and outer edge padding; the foreground already supplies the 8 dp start. Center the input in a row no smaller than the existing 48 dp touch targets (a deliberate 2 dp increase over the nominal 46 dp content); expand for enlarged text. Keep the invisible input measured in selection modes so the first app row does not jump. Use the same field top for drawer travel. The ordinary build keeps its native layout.
+[Provisional, local comparison] Reuse the existing single search field, query clearing, Add and Create controls. Release the stock fixed height, shadow overlap, divider and outer edge padding; the foreground already supplies the 8 dp start. Center the input in a row no smaller than the existing 48 dp touch targets (a deliberate 2 dp increase over the nominal 46 dp content); expand for enlarged text. Keep the invisible input measured in selection modes so the first app row does not jump. Use the same field top for drawer travel. At this earlier checkpoint the ordinary build kept its prior native layout; the ordinary path below now uses the included geometry.
 
 [Verified, host only] The [header probe](../../tests/analysis/run-drawer-header-probe.py) takes the applied Launcher3 Java source directory. It runs the sizing, measurement, scroll-offset and adjacent button calculations with layout doubles. The previous shell failed the included-row condition. Check ordinary and local variants on Android with narrow and large-text profiles, a status cutout, rotation, both layout directions and the keyboard. Enter Add and Create, type a name, cancel, search, clear and return Home; check the first visible app, rail alignment, focus, action targets and drawer travel against 2.7.6. Real view measurement, blur, exact pixels and paired Android remain **NOT_RUN**.
+
+**Ordinary P4 foreground.** Ordinary Home now uses the same included j9 row
+geometry on the original native field: 20 dp leading magnifier, 8 dp gap,
+30 dp minimum input, donor Search IME action and a wrap-content header.
+The drawer theme continues to own text, hint and surface colors; the
+maintained mark uses the field palette. Classic keeps its isolated,
+digest-bound art and cursor. The ordinary mark is a native outline of the
+source form, not a claim of the original pixels or blurred background.
+
+In the same drawer, the two logical-end 48 dp buttons present the
+source-backed overlapping-plus (Add apps) and folder-plus (Create folder)
+forms, with explicit native accessibility labels and tooltips. Existing
+modes keep one search controller: Add substitutes remaining capacity;
+Create edits a separate, transient folder name. The native confirmation
+mark changes in place. Clear still acts only on the ordinary query. Cancel,
+system Back, focus return, valid confirmation, catalog, placement and all
+existing session owners are the same paths. No vendor image, permission,
+preference, query matching algorithm or placement policy changes. These
+new ordinary marks approximate the donor contours where exact comparison
+art is absent. The [focused host controls](../../tests/ci/test_drawer_ordinary_chrome.py)
+exercise the exact maintained Clear and selection callbacks with synthetic
+inputs, including Add on one free cell, Create with a distinct exact name
+and ordered apps, write-free canceled modes and native-focus return to each
+originating action. The positive confirmation stops at the existing
+placement boundary; no actual app, folder, policy or stored state is used.
+Installed header sizing, keyboard/IME, native touch,
+accessibility and paired 2.7.6 remain **NOT_RUN**.
 
 ### P4 batch-add apps to the current page
 
@@ -70,8 +97,7 @@ separate from the app icon. The mode 8 hide picker retains its own secure owner.
 
 [provisional] The maintained drawer mounts these two normal actions in that
 logical order and enters mode-specific controls on the same recycler. In the
-local art variant, the original marks are digest-bound; ordinary builds retain
-text buttons and the existing circle indicator. Cancel and ordinary Back return
+local art variant, the original marks are digest-bound; ordinary builds use the maintained native action marks and keep the existing circle indicator. Cancel and ordinary Back return
 keyboard focus to the exact originating control without opening the search IME.
 Asynchronous withdrawal (pause, model update or detach) does not restore focus.
 The picker never offers an existing exact component/profile pin as selectable:

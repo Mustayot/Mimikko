@@ -1,5 +1,6 @@
 package com.android.launcher3.allapps;
 
+import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -59,7 +60,8 @@ public final class DrawerBatchEntry {
         folder = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
         style(folder);
         folder.setId(R.id.desktop_create_folder);
-        label(folder, R.string.desktop_create_folder, R.drawable.desktop_batch_folder);
+        label(folder, R.string.desktop_create_folder, R.drawable.desktop_batch_folder,
+                R.drawable.drawer_create_folder_mark);
         folder.setOnClickListener(view -> {
             if (!selecting) create.run();
         });
@@ -71,7 +73,8 @@ public final class DrawerBatchEntry {
         };
         style(action);
         action.setId(R.id.drawer_batch_action);
-        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps);
+        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps,
+                R.drawable.drawer_add_apps_mark);
         action.setOnClickListener(view -> {
             if (selecting) confirm.run();
             else open.run();
@@ -82,7 +85,7 @@ public final class DrawerBatchEntry {
                 if (selecting) cancel.run();
             }
         });
-        int width = dp(header, originalArt ? 48 : 72);
+        int width = dp(header, 48);
         int buttonHeight = dp(header, 48);
         FrameLayout.LayoutParams fieldParams = (FrameLayout.LayoutParams) field.getLayoutParams();
         FrameLayout.LayoutParams actionParams = new FrameLayout.LayoutParams(
@@ -101,7 +104,7 @@ public final class DrawerBatchEntry {
         // Ordinary-search only. Leave one real query in the existing controller and use
         // its TextWatcher to clear results. Mode 4/16 cannot receive this action.
         searchEndPadding = field.getPaddingEnd();
-        clearWidth = dp(header, 44);
+        clearWidth = dp(header, 48);
         clearSearch = new Button(header.getContext(), null, android.R.attr.borderlessButtonStyle);
         style(clearSearch);
         clearSearch.setId(R.id.desktop_clear_search);
@@ -135,7 +138,6 @@ public final class DrawerBatchEntry {
                 new LinearLayout.LayoutParams(dp(header, 68), buttonHeight));
         selectionMark = new ImageView(header.getContext());
         selectionMark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        selectionMark.setVisibility(originalArt ? View.VISIBLE : View.GONE);
         LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(header, 20), dp(header, 20));
         markParams.setMarginEnd(dp(header, 8));
         selectionBar.addView(selectionMark, markParams);
@@ -160,10 +162,8 @@ public final class DrawerBatchEntry {
         folderName.setTextSize(14);
         folderName.setTextColor(field.getCurrentTextColor());
         folderName.setHintTextColor(field.getHintTextColors());
-        if (originalArt) {
-            folderName.setBackgroundResource(R.drawable.classic_drawer_search_box);
-            folderName.setPaddingRelative(dp(header, 8), 0, dp(header, 8), 0);
-        }
+        folderName.setBackgroundResource(R.drawable.classic_drawer_search_box);
+        folderName.setPaddingRelative(dp(header, 8), 0, dp(header, 8), 0);
         selectionBar.addView(folderName,
                 new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
         FrameLayout.LayoutParams strip = new FrameLayout.LayoutParams(
@@ -212,12 +212,14 @@ public final class DrawerBatchEntry {
         field.setVisibility(View.INVISIBLE);
         updateClearSearch();
         folder.setVisibility(View.INVISIBLE);
-        if (originalArt) selectionMark.setImageResource(createFolder
-                ? R.drawable.desktop_folder_mark : R.drawable.desktop_batch_mode);
+        selectionMark.setImageDrawable(createFolder
+                ? icon(R.drawable.desktop_folder_mark, R.drawable.drawer_folder_name_mark)
+                : icon(R.drawable.desktop_batch_mode, R.drawable.drawer_add_apps_mark));
         folderName.setVisibility(createFolder ? View.VISIBLE : View.GONE);
         remaining.setVisibility(createFolder ? View.GONE : View.VISIBLE);
         if (createFolder) folderName.setText(R.string.desktop_folder_default);
-        label(action, android.R.string.ok, R.drawable.desktop_batch_confirm);
+        label(action, android.R.string.ok, R.drawable.desktop_batch_confirm,
+                R.drawable.drawer_batch_confirm_mark);
         selectionBar.setVisibility(View.VISIBLE);
         showRemaining(capacity, false);
         cancelAction.requestFocus();
@@ -262,19 +264,26 @@ public final class DrawerBatchEntry {
         field.setEnabled(fieldEnabled);
         field.setVisibility(fieldVisibility);
         updateClearSearch();
-        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps);
+        label(action, R.string.drawer_batch_add, R.drawable.desktop_batch_apps,
+                R.drawable.drawer_add_apps_mark);
         action.setEnabled(true);
     }
 
-    private void label(Button button, int text, int icon) {
-        if (!originalArt) {
-            button.setText(text);
-            return;
-        }
-        button.setContentDescription(button.getContext().getText(text));
-        button.setTooltipText(button.getContext().getText(text));
-        button.setForeground(button.getContext().getDrawable(icon));
+    private void label(Button button, int text, int original, int ordinary) {
+        Drawable mark = icon(original, ordinary);
+        CharSequence label = button.getContext().getText(text);
+        // Keep the same native Button, gesture and keyboard target in each mode.
+        button.setText(mark == null ? label : null);
+        button.setContentDescription(label);
+        button.setTooltipText(label);
+        button.setForeground(mark);
         button.setForegroundGravity(Gravity.CENTER);
+    }
+
+    private Drawable icon(int original, int ordinary) {
+        Drawable mark = field.getContext().getDrawable(originalArt ? original : ordinary);
+        if (!originalArt && mark != null) mark.mutate().setTintList(field.getTextColors());
+        return mark;
     }
 
     private static void style(Button button) {

@@ -23,6 +23,10 @@ final class DrawerBatchModesProbe {
         long current = 7;
         long drawerBatchScreen() { return current; }
         Workspace getWorkspace() { return workspace; }
+        String getString(int id) { return "Default folder"; }
+    }
+    static final class R {
+        static final class string { static final int desktop_folder_default = 1; }
     }
     static final class Button {
         boolean shown = true;
@@ -34,6 +38,8 @@ final class DrawerBatchModesProbe {
         final Button action = new Button(), folder = new Button();
         final Runnable cancelSelection;
         boolean selecting, folderSelecting, visible = true, touchMode;
+        String title = "";
+        String folderTitle() { return title; }
         Header(Runnable cancel) { cancelSelection = cancel; }
         void enter(int capacity, boolean makeFolder) {
             selecting = true;
@@ -88,6 +94,19 @@ final class DrawerBatchModesProbe {
     List<Integer> cells(CellLayout ignored) { return vacant == 1 ? List.of(0) : List.of(); }
     void unavailable() { }
     void refreshRows() { }
+    int submissions;
+    long submittedScreen;
+    CellLayout submittedPage;
+    List<String> submittedEntries;
+    String submittedTitle;
+    boolean submit(long target, CellLayout owner, List<String> entries, String title) {
+        submissions++;
+        submittedScreen = target;
+        submittedPage = owner;
+        submittedEntries = entries;
+        submittedTitle = title;
+        return true;
+    }
 
 $BATCH
 
@@ -158,8 +177,29 @@ $BATCH
         app.home.current = -1;
         app.open(false);
         check(!app.active(), "Nonordinary destination must not enter selection");
+        check(app.submissions == 0, "Cancel, detachment and rejected entries never submit");
+        app.home.current = 7;
+        app.open(false);
+        app.confirm();
+        check(app.active() && app.submissions == 0, "Confirm without a selected app does not submit");
+        app.toggle(work);
+        app.confirm();
+        check(!app.active() && app.submissions == 1 && app.submittedScreen == 7
+                && app.submittedPage == app.home.workspace.page
+                && app.submittedEntries.equals(List.of("profile2/Activity"))
+                && app.submittedTitle == null, "Add confirms exactly its one selected app and original page");
+        app.open(true);
+        app.header.title = "  Original folder  ";
+        app.toggle(other);
+        app.toggle(work);
+        app.confirm();
+        check(!app.active() && app.submissions == 2
+                && app.submittedEntries.equals(List.of("profile1/Other", "profile2/Activity"))
+                && "  Original folder  ".equals(app.submittedTitle),
+                "Create confirms the scoped folder name and ordered apps");
+
         layout(true, 56, 104);
-        layout(false, 80, 152);
+        layout(false, 56, 104);
         System.out.println("Drawer batch modes: exact eligibility, capacity, cancel and focus passed");
     }
 }

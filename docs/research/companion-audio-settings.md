@@ -71,6 +71,34 @@ The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercis
 
 The Assistant settings panel exposes those five source-backed controls in the original relative order. A single mounted binding can save wardrobe, shake and battery preferences before a character is loaded; their defaults and master-mute behavior use the existing preferences read by the guarded playback paths. Targeted host controls verify each write, no eager writes, the mute race, Back, reopen and disposal. This is settings access, not confirmation that these reminders can play with an original character: playback and installed cold reopen are NOT_RUN. Network playback remains NOT_IMPLEMENTED; no permission or inert network switch was added. App reminders, the shake sensitivity editor, and exact original visual styling remain outside the supported scope.
 
+### Native installed-assistant chooser (M124)
+
+[Verified, L3 static] [ServantChooseActivity](../../reference/source/com/mimikko/servant/function/choose/ServantChooseActivity.java)
+enables Back in the [db toolbar](../../archived/decoded/res/layout/db.xml),
+uses a vertical [bi list](../../archived/decoded/res/layout/bi.xml), and binds
+the [gv row](../../archived/decoded/res/layout/gv.xml) with a 97dp height,
+13sp name and separate 64dp status region. Its original title is `助手切换`
+(`a2g`); statuses 0 and 1 are the installed choice and active state.
+Other original status branches require their corresponding download or
+extraction data and are not presented by this maintained local route.
+
+[Provisional] From the existing eligible My Assistant → Current assistant
+entry, M124 keeps a native Back toolbar visible while the source-ordered rows
+scroll; the name and exact role status remain separate. Rows can grow for text
+and keep a 48dp actionable status target. Neither opening nor Back changes
+selection. Only a qualified nonactive row's explicit action requests the
+existing owner and trial; the current ownership, first-frame acceptance
+and durable rollback contracts are unchanged. No portrait, affinity,
+progress, delete/download control, or synthetic installed choice is shown.
+
+[Focused host controls](../../tests/ci/test_classic_role_chooser.py) check
+the donor-shaped XML and exercise the exact chooser and roster/binding against
+Android-signature peers: ordered duplicate labels with distinct role identity,
+active and legacy single-role nonactions, stale/closed/foreign owners,
+toolbar Back, failed compare, explicit private commit and reopen. Android UI
+and accessibility, the actual Home first-frame transition and paired official
+2.7.6 verification are **NOT_RUN** for this change.
+
 ## Unscheduled reminder settings
 
 **PROVISIONAL M126 / #11 / #33.** The M123 reminder group opens the original

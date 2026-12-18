@@ -54,7 +54,7 @@ does not resume the old write or discard its destination automatically.
 ## Checks and limits
 
 [verified, host] The current album selection and PhotoReview host probes check
-ordered selection across folder switches, duplicate/foreign exclusion, explicit
+selection order independent of album presentation, duplicate/foreign exclusion, explicit
 reconfirmation after a revoked entry, editor preservation, Back from preview,
 and denial when a loaded but not yet accepted preview loses its grant. Actual
 API 35 scoped Java compile and AAPT2 resource linkage passed without assembling

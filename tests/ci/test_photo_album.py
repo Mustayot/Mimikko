@@ -72,3 +72,17 @@ public final class AlbumProbe {
             names.append({node.get("name") for node in ET.parse(APP / "res" / config / "photo_album.xml").getroot()})
         self.assertEqual(names[0], names[1])
         self.assertIn("photo_album_finish", names[0])
+
+    def test_crop_routes_keep_m304_toolbar_and_separate_screen_crop(self):
+        crop = (JAVA / "SquareCropView.java").read_text(encoding="utf-8")
+        photo, theme = crop.split("// The settings-theme crop retains", 1)
+        self.assertIn("R.string.photo_crop_back", photo)
+        self.assertIn("R.string.photo_crop_done", photo)
+        self.assertIn("R.color.photo_crop_stage", photo)
+        self.assertIn("back.setOnClickListener(v -> editor.dismiss())", photo)
+        self.assertNotIn(".setNeutralButton", photo)
+        self.assertIn(".setNeutralButton(R.string.photo_adjust", theme)
+        self.assertIn("if (confirm.use(view.crop)) editor.dismiss()", theme)
+        colors = {n.get("name"): n.text for n in ET.parse(APP / "res/values/photo_crop.xml").getroot()
+                  if n.tag == "color"}
+        self.assertEqual(colors, {"photo_crop_toolbar": "#fff7657c", "photo_crop_stage": "#ff2b2b2b"})

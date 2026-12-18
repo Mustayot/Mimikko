@@ -7,12 +7,18 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.drawable.ColorDrawable;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
+import android.text.TextUtils;
 import android.view.GestureDetector;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.function.Consumer;
@@ -64,33 +70,79 @@ final class SquareCropView extends View {
     private static AlertDialog show(Activity owner, Bitmap image, SquareCrop start, int title,
             Confirm confirm, Consumer<AlertDialog> dismissed) {
         SquareCropView view = new SquareCropView(owner, image, start);
-        AlertDialog editor = new AlertDialog.Builder(owner)
-                .setTitle(title)
-                .setView(view)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.photo_adjust, null)
-                .setPositiveButton(android.R.string.ok, null)
-                .create();
+        final AlertDialog editor;
+        final Button accept;
+        if (title == R.string.photo_square) {
+            // M304 ei.xml: an album toolbar above the crop view. M213 disables the
+            // optional Durban controller, so don't show a permanent adjustment row.
+            int toolbarColor = owner.getColor(R.color.photo_crop_toolbar);
+            int stageColor = owner.getColor(R.color.photo_crop_stage);
+            LinearLayout content = new LinearLayout(owner);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setFitsSystemWindows(true);
+            content.setBackgroundColor(stageColor);
+            LinearLayout bar = new LinearLayout(owner);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setBackgroundColor(toolbarColor);
+            bar.setMinimumHeight(Math.round(48 * owner.getResources().getDisplayMetrics().density));
+            Button back = toolbarAction(owner, R.string.photo_crop_back);
+            bar.addView(back);
+            TextView heading = new TextView(owner);
+            heading.setText(R.string.photo_crop_title);
+            heading.setTextColor(0xffffffff);
+            heading.setTextSize(18);
+            heading.setGravity(Gravity.CENTER);
+            heading.setSingleLine(true);
+            heading.setEllipsize(TextUtils.TruncateAt.END);
+            LauncherSettingsMenu.markHeading(heading);
+            bar.addView(heading, new LinearLayout.LayoutParams(0, -1, 1));
+            accept = toolbarAction(owner, R.string.photo_crop_done);
+            bar.addView(accept);
+            content.addView(bar, -1, -2);
+            content.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+            editor = new AlertDialog.Builder(owner).setView(content).create();
+            back.setOnClickListener(v -> editor.dismiss());
+            showSecurely(editor);
+            editor.getWindow().setBackgroundDrawable(new ColorDrawable(stageColor));
+            editor.getWindow().setLayout(-1, -1);
+        } else {
+            // The settings-theme crop retains its existing separate dialog and geometry.
+            editor = new AlertDialog.Builder(owner).setTitle(title).setView(view)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setNeutralButton(R.string.photo_adjust, null)
+                    .setPositiveButton(android.R.string.ok, null).create();
+            showSecurely(editor);
+            editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> view.performClick());
+            accept = editor.getButton(AlertDialog.BUTTON_POSITIVE);
+        }
         editor.setOnDismissListener(d -> {
             if (view.adjustments != null) view.adjustments.dismiss();
             dismissed.accept(editor);
         });
+        // Keep a labeled alternative to gestures; this is not the original controller row.
         view.setOnClickListener(v -> {
-            if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
+            if (!editor.isShowing() || (view.adjustments != null && view.adjustments.isShowing())
+                    || owner.isFinishing() || owner.isDestroyed()) return;
             view.adjustments = new AlertDialog.Builder(owner)
                     .setTitle(R.string.photo_adjust)
-                    .setItems(R.array.photo_adjustments, (d, which) -> view.adjust(which))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .create();
+                    .setItems(R.array.photo_adjustments, (d, which) -> {
+                        if (editor.isShowing() && !owner.isFinishing() && !owner.isDestroyed()) view.adjust(which);
+                    }).setNegativeButton(android.R.string.cancel, null).create();
             showSecurely(view.adjustments);
         });
-        showSecurely(editor);
-        editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> view.performClick());
-        editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        accept.setOnClickListener(v -> {
             if (!editor.isShowing() || owner.isFinishing() || owner.isDestroyed()) return;
             if (confirm.use(view.crop)) editor.dismiss();
         });
         return editor;
+    }
+
+    private static Button toolbarAction(Activity owner, int label) {
+        Button action = new Button(owner, null, android.R.attr.borderlessButtonStyle);
+        action.setText(label);
+        action.setTextColor(0xffffffff);
+        action.setAllCaps(false);
+        return action;
     }
 
     private static void showSecurely(AlertDialog dialog) {

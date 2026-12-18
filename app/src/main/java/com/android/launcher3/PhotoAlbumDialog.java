@@ -241,7 +241,8 @@ final class PhotoAlbumDialog {
         if (readable) {
             cell.setFocusable(true);
             cell.setOnClickListener(view -> {
-                if (!owns() || !dialog.isShowing()) return;
+                if (!owns() || !dialog.isShowing() || cards.get(item) != card
+                        || (filter != null && !filter.equals(card.bucket()))) return;
                 if (PhotoAlbumInfo.granted(owner, item)) {
                     lost = false;
                     selection.toggle(item);

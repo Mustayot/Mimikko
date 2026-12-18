@@ -38,6 +38,45 @@ class ClassicRoleChooserTest(unittest.TestCase):
         labels = ET.parse(ROOT / "app/src/main/res/values-zh-rCN/classic_wardrobe.xml")
         self.assertEqual(labels.findtext("string[@name='classic_role_chooser_title']"), "助手切换")
 
+    def test_forced_white_role_panel_does_not_inherit_dark_launcher_ink(self):
+        res = ROOT / "app/src/main/res"
+        ns = "{http://schemas.android.com/apk/res/android}"
+        toolbar = ET.parse(res / "layout/classic_role_chooser.xml").getroot()[0]
+        row = ET.parse(res / "layout/classic_role_candidate.xml").getroot()
+        name, status = row
+        back, title = toolbar
+        for container in (toolbar, row):
+            self.assertEqual(container.get(ns + "background"), "@android:color/white")
+        for control in (back, status):
+            self.assertEqual(control.get(ns + "background"), "@drawable/classic_role_action_feedback")
+            self.assertEqual(control.get(ns + "backgroundTint"), "@null")
+        self.assertEqual(status.get(ns + "textColor"), "@color/classic_role_action_ink")
+        ink = ET.parse(res / "color/classic_role_action_ink.xml").getroot()
+        self.assertEqual(ink[0].get(ns + "state_enabled"), "false")
+        self.assertIsNone(ink[1].get(ns + "state_enabled"))
+        feedback = ET.parse(res / "drawable/classic_role_action_feedback.xml").getroot()
+        self.assertEqual(feedback[0].get(ns + "state_enabled"), "false")
+        self.assertEqual(feedback[1].get(ns + "state_pressed"), "true")
+        self.assertEqual(feedback[2].get(ns + "state_focused"), "true")
+        self.assertEqual(feedback[-1].get(ns + "drawable"), "@android:color/transparent")
+
+        def luminance(hex_color):
+            self.assertRegex(hex_color, r"^#[0-9a-fA-F]{6}$")
+            fractions = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in fractions]
+            return sum(x * w for x, w in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+        backgrounds = ["#ffffff", *[node.get(ns + "color") for node in feedback.iter("solid")]]
+        sources = [name.get(ns + "textColor"), title.get(ns + "textColor"), back.get(ns + "tint"),
+                   ink[0].get(ns + "color"), ink[1].get(ns + "color")]
+        # All colors resolve without either raw Launcher theme; both enter the same light surface.
+        for launcher_text in ("#333333", "#ffffff"):
+            for foreground in sources:
+                for background in backgrounds:
+                    with self.subTest(launcher_text=launcher_text, ink=foreground, surface=background):
+                        light, dark = sorted((luminance(foreground), luminance(background)), reverse=True)
+                        self.assertGreaterEqual((light + 0.05) / (dark + 0.05), 4.5)
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_installed_owner_and_private_selection(self):
         probe = (ROOT / "tests/analysis/ClassicRoleChooserProbe.java.in").read_text(encoding="utf-8")

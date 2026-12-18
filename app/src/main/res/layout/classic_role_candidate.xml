@@ -24,6 +24,8 @@
     <Button
         android:id="@+id/classic_role_choice"
         style="?android:attr/borderlessButtonStyle"
+        android:background="@drawable/classic_role_action_feedback"
+        android:backgroundTint="@null"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:minWidth="64dp"
@@ -31,5 +33,6 @@
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:textAllCaps="false"
+        android:textColor="@color/classic_role_action_ink"
         android:textSize="13sp" />
 </LinearLayout>

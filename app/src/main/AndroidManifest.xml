@@ -78,6 +78,7 @@
         <activity
             android:name="org.mimikko.launcher.proxy.ServantProxyActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:label="@string/floating_servant_page"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity

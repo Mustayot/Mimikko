@@ -4,7 +4,8 @@
     <string name="floating_proxy_mute">一键静音</string>
     <string name="floating_proxy_unmute">取消静音</string>
     <string name="floating_assistant_actions">启用助手操作</string>
-    <string name="floating_assistant_actions_hint">轻点悬浮球打开助手页，长按可切换助手或一键静音。关闭后仍打开桌面工具。</string>
+    <string name="floating_assistant_actions_hint">长按悬浮球可选择助手或一键静音，轻点执行当前选中的操作。关闭后仍打开桌面工具。</string>
+    <string name="floating_actions_sample">功能</string>
     <string name="floating_mute_short">静音</string>
     <string name="floating_unmute_short">出声</string>
     <string name="floating_servant_missing_renderer">此处尚不能显示完整的原版角色。</string>

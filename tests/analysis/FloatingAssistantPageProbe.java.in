@@ -1,12 +1,16 @@
 package org.mimikko.launcher.proxy;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.view.View;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
 import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
 import org.mimikko.launcher.planner.PlannerActivity;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public final class FloatingAssistantPageProbe {
     private static void check(boolean condition, String label) {
@@ -15,6 +19,50 @@ public final class FloatingAssistantPageProbe {
 
     private static void tint(View tab, int expected) {
         check(tab.normal == expected && tab.pressed == expected - 0x141e00, "wrong donor color");
+    }
+
+    // Minimal task model for the documented Android standard/singleTop contract, not a device run.
+    private static final class Task extends Activity {
+        private final boolean singleTop;
+        private final List<ServantProxyActivity> pages = new ArrayList<>();
+
+        Task(String launchMode) { singleTop = "singleTop".equals(launchMode); }
+
+        @Override public void startActivity(Intent intent) {
+            super.startActivity(intent);
+            check(intent.target == ServantProxyActivity.class, "M266 changed its explicit target");
+            if (singleTop && !pages.isEmpty()) return;
+            ServantProxyActivity page = new ServantProxyActivity();
+            pages.add(page);
+            page.onCreate(null);
+            page.onResume();
+        }
+
+        ServantProxyActivity top() { return pages.get(pages.size() - 1); }
+
+        void back() {
+            ServantProxyActivity page = pages.remove(pages.size() - 1);
+            page.onPause();
+            page.onDestroy();
+        }
+    }
+
+    private static void repeatEntry(String launchMode) {
+        Task task = new Task(launchMode);
+        ServantProxyActivity.open(task);
+        ServantProxyActivity first = task.top();
+        // A second accepted Home callback can run before loss of focus reaches Home.
+        ServantProxyActivity.open(task);
+        check(task.top() == first, "repeat accepted before focus loss created a second page");
+        task.back();
+        check(task.pages.isEmpty(), "one Back did not return directly to Home");
+        ServantProxyActivity.open(task);
+        ServantProxyActivity reopened = task.top();
+        check(reopened != first, "a fresh action after Back failed to create a fresh page");
+        reopened.findViewById(R.id.floating_assistant_exit).dispatch();
+        check(reopened.isFinishing(), "Exit no longer finishes the visible page");
+        task.back();
+        check(task.pages.isEmpty(), "Exit left a hidden duplicate page");
     }
 
     public static void main(String[] args) {
@@ -79,6 +127,7 @@ public final class FloatingAssistantPageProbe {
         check(page.isFinishing() && MyAssistantWorkspaceEntry.opened == 2, "exit did not retire all callbacks");
         page.onDestroy();
         check(MyAssistantWorkspaceEntry.disposed == 2, "destroy did not dispose the Assistant owner");
+        repeatEntry(args[0]);
         System.out.println("page, lifecycle, return and offline controls passed");
     }
 }

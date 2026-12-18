@@ -121,7 +121,7 @@ final class FloatingControlSettings {
 
     private void refreshPreviewLabel() {
         preview.setText(FloatingControlAppearance.assistantActions(prefs)
-                ? R.string.floating_proxy_assistant : R.string.floating_tools_short);
+                ? R.string.floating_actions_sample : R.string.floating_tools_short);
     }
 
     private void refresh() {

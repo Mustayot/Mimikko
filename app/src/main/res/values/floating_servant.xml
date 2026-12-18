@@ -6,7 +6,8 @@
     <item type="drawable" name="floating_proxy_voice_on">@null</item>
     <item type="drawable" name="floating_proxy_voice_off">@null</item>
     <string name="floating_assistant_actions">Use Assistant actions</string>
-    <string name="floating_assistant_actions_hint">Tap the floating control to open the Assistant page. Hold it to select Assistant or one-tap mute. Turn this off to keep Desktop tools.</string>
+    <string name="floating_assistant_actions_hint">Hold the floating control to choose Assistant or one-tap mute, then tap to use the selected action. Turn this off to keep Desktop tools.</string>
+    <string name="floating_actions_sample">Actions</string>
     <string name="floating_mute_short">Mute</string>
     <string name="floating_unmute_short">Unmute</string>
     <string name="floating_servant_missing_renderer">The full-size original character is not available here yet.</string>

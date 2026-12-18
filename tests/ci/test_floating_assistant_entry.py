@@ -1,4 +1,5 @@
 """Verify the maintained M266 entry and isolation of its optional historical artwork."""
+import os
 from pathlib import Path
 import re
 import shutil
@@ -152,10 +153,39 @@ class FloatingAssistantEntryTest(unittest.TestCase):
                                        "-d", str(classes), *sources],
                                       cwd=directory, capture_output=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stderr.decode())
-            result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.proxy.FloatingAssistantPageProbe"],
-                                    cwd=classes, capture_output=True, timeout=15)
+            manifest = os.environ.get("MIMIKKO_M266_MERGED_MANIFEST")
+            activities = self.page_manifest(Path(manifest) if manifest else APP / "AndroidManifest.xml")
+            mode = activities[0].attrib.get(A + "launchMode", "standard")
+            result = subprocess.run([java, "-cp", ".", "org.mimikko.launcher.proxy.FloatingAssistantPageProbe",
+                                     mode], cwd=classes, capture_output=True, timeout=15)
             self.assertEqual(result.returncode, 0, result.stderr.decode())
             self.assertIn("page, lifecycle, return and offline controls passed", result.stdout.decode())
+
+    @staticmethod
+    def page_manifest(path):
+        manifest = ElementTree.parse(path).getroot()
+        return [activity for activity in manifest.findall("./application/activity")
+                if activity.attrib.get(A + "name") == PAGE]
+
+    def assert_single_same_task_page(self, path):
+        activities = self.page_manifest(path)
+        self.assertEqual(len(activities), 1, str(path))
+        attrs = activities[0].attrib
+        self.assertEqual(attrs.get(A + "launchMode"), "singleTop",
+                         "repeat Home callbacks must not stack a second top Assistant")
+        self.assertEqual(attrs.get(A + "exported"), "false")
+        for attribute in ("taskAffinity", "process", "documentLaunchMode", "noHistory", "clearTaskOnLaunch"):
+            self.assertNotIn(A + attribute, attrs, str(path))
+        self.assertIsNone(activities[0].find("intent-filter"))
+
+    def test_page_is_single_top_in_the_same_task(self):
+        self.assert_single_same_task_page(APP / "AndroidManifest.xml")
+        merged = os.environ.get("MIMIKKO_M266_MERGED_MANIFEST")
+        if merged:
+            self.assert_single_same_task_page(Path(merged))
+        source = PAGE_JAVA.read_text(encoding="utf-8")
+        self.assertIn("home.startActivity(new Intent(home, ServantProxyActivity.class));", source)
+        self.assertNotIn("onNewIntent", source, "repeat dispatch must not reset the visible page")
 
     def test_ordinary_entry_and_opt_in_keep_distinct_destinations(self):
         manifest = ElementTree.parse(APP / "AndroidManifest.xml").getroot()

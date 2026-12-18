@@ -48,7 +48,9 @@ The settled Home button opens the native page; hold selects Assistant or the exi
 master-voice proxy without executing it. Existing installs keep the tools behavior until
 explicitly switched. This preference is independent of placement, tint and snapshot scope.
 The page opens the existing local Assistant and its Settings, and the existing Duty roster.
-Back from either child returns to the same page. System Back or Exit returns to Home.
+Back from either child returns to the same page. The non-exported page is singleTop
+in the existing Home task: a repeated launch while already on top does not stack
+or restart it. System Back or Exit returns to Home; a later tap opens a fresh page.
 Unready or hidden roles are not substituted. The page displays that its full-size renderer
 is still missing, marks Bangumi offline and does not open anything in its place.
 
@@ -60,4 +62,7 @@ missing full-size model. No additional permissions, Input Method access or accou
 [verified, host] The [focused control](../../tests/ci/test_floating_assistant_entry.py)
 checks ordinary manifest and opt-in wiring, native source against platform signatures, lower-end
 layout, colors, explicit child/exit routes, denial, repeat/stale taps and rebinding after focus returns.
+The repeat-entry host control consumes the manifest launch mode and models one
+Back/Exit and fresh reopen. Pass the processed normal manifest in
+MIMIKKO_M266_MERGED_MANIFEST to check the packaged activity contract too.
 Installed Android touch, accessibility, rotation and paired 2.7.6 behavior are NOT_RUN.

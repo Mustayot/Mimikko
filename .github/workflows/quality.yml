@@ -159,7 +159,7 @@ jobs:
         with:
           persist-credentials: false
           show-progress: false
-          fetch-depth: 2
+          fetch-depth: 16
           sparse-checkout: |
             app
             gradle

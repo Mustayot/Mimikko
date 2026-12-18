@@ -7,10 +7,12 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from uuid import uuid4
 from zipfile import ZipFile
 
 PACKAGE = "org.mimikko.launcher"
 HOME = "com.android.launcher3.Launcher"
+SETTINGS = "com.android.launcher3.DesktopTools"
 ICON = PACKAGE + "/org.mimikko.launcher.SetupActivity"
 SERIAL = "emulator-5554"
 LAUNCHER = "android.intent.category.LAUNCHER"
@@ -64,14 +66,36 @@ def shell(*args):
     return adb("shell", *args)
 
 
-def observe():
-    path = "/data/local/tmp/ordinary-grid.xml"
-    shell("uiautomator", "dump", path)
-    return ET.fromstring(shell("cat", path))
+def observe(run=command, sample_id=None):
+    """Read only an XML file confirmed written by this very Android 9 dump."""
+    path = f"/data/local/tmp/ordinary-grid-{sample_id or uuid4().hex}.xml"
+    def device(*args):
+        return run("-s", SERIAL, "shell", *args)
+
+    probe = device("test", "-e", path)
+    require(probe.returncode == 1 and not probe.stdout.strip() and not probe.stderr.strip(),
+            "NOT_RUN sample path was not demonstrably fresh")
+    try:
+        created = device("uiautomator", "dump", path)
+        expected = f"UI hierchary dumped to: {path}"
+        if created.returncode != 0 or created.stderr.strip() or created.stdout.strip() != expected:
+            # API 28 reports idle/root failures on stderr and can exit zero.
+            # Do not read any XML after such a failed observation.
+            return None
+        sample = device("cat", path)
+        require(sample.returncode == 0 and not sample.stderr.strip(), "NOT_RUN fresh UI XML unavailable")
+        root = ET.fromstring(sample.stdout)
+        require(root.tag == "hierarchy" and root.find("node") is not None,
+                "NOT_RUN fresh UI hierarchy missing")
+        return root
+    finally:
+        # This path is uniquely generated, checked absent above, and lives on
+        # this disposable AVD only. Keep raw UI files out of artifacts/logs.
+        device("rm", "-f", path)
 
 
 def package_nodes(root):
-    return [n for n in root.iter("node") if n.get("package") == PACKAGE]
+    return [] if root is None else [n for n in root.iter("node") if n.get("package") == PACKAGE]
 
 
 def nodes_named(root, name):
@@ -111,6 +135,25 @@ def grid_row(root):
 def grid_size(root):
     node = grid_row(root)
     return size(node.get("content-desc", "").splitlines()[2]) if node is not None else None
+
+
+def modal_present(root):
+    if root is None:
+        return False
+    dialog_ids = {"alertTitle", "parentPanel", "buttonPanel", "select_dialog_listview"}
+    return any(n.get("resource-id", "").split(":id/")[-1] in dialog_ids
+               or n.get("text", "").startswith("Current desktop grid:")
+               for n in root.iter("node"))
+
+
+def grid_settings(root):
+    heading = unique(nodes_named(root, "launcher_settings_heading"))
+    return (heading is not None and heading.get("text") == "Icon layout"
+            and not modal_present(root) and grid_row(root) is not None)
+
+
+def grid_checkpoint(root, settings_resumed):
+    return grid_size(root) if settings_resumed and grid_settings(root) else None
 
 
 def item_for_size(root, target):
@@ -154,26 +197,47 @@ def wait_node(selector, label):
     return wait_for(lambda: selector(observe()), label)
 
 
-def home_resumed():
-    expected = PACKAGE + "/" + HOME
-    return any(expected in line and "mResumedActivity:" in line
+def resumed(activity):
+    component = re.escape(PACKAGE + "/" + activity)
+    return any(re.search(r"(?:mResumedActivity|topResumedActivity):.*\s" + component + r"(?=\s|})", line)
                for line in shell("dumpsys", "activity", "activities").splitlines())
+
+
+def home_resumed():
+    return resumed(HOME)
+
+
+def current_grid():
+    if not resumed(SETTINGS):
+        return None
+    root = observe()
+    return grid_checkpoint(root, resumed(SETTINGS))
 
 
 def open_home():
     shell("am", "start", "-W", "-a", MAIN, "-c", LAUNCHER, "-n", ICON)
     wait_for(home_resumed, "actual Launcher activity from ordinary icon")
-    root = observe()
-    skip = unique(exact_label(root, "Use Home without the assistant"))
-    if skip is not None:
+    def first_surface():
+        if not home_resumed():
+            return None
+        root = observe()
+        skip = unique(exact_label(root, "Use Home without the assistant"))
+        return ("skip", skip) if skip is not None else (
+            ("home", None) if unique(nodes_named(root, "workspace")) is not None and not modal_present(root)
+            else None)
+
+    state, skip = wait_for(first_surface, "first-run skip or actual workspace")
+    if state == "skip":
         tap(skip)
-    wait_node(lambda r: unique(nodes_named(r, "workspace")), "uncovered Home workspace")
+        wait_for(lambda: (surface := first_surface()) and surface[0] == "home", "uncovered Home workspace")
 
 
 def open_grid():
-    root = observe()
+    require(home_resumed(), "NOT_RUN ordinary Launcher not foreground")
+    root = wait_for(observe, "fresh Home UI")
     workspace = unique(nodes_named(root, "workspace"))
-    require(workspace is not None, "NOT_RUN cannot identify visible Home workspace")
+    require(workspace is not None and not modal_present(root) and home_resumed(),
+            "NOT_RUN cannot positively identify unobscured foreground Home workspace")
     a, b, c, d = bounds(workspace)
     controls = []
     for n in package_nodes(root):
@@ -191,16 +255,26 @@ def open_grid():
     shell("input", "swipe", str(x), str(y), str(x), str(y), "800")
     tap(wait_node(lambda r: unique(nodes_named(r, "settings_button")), "overview Desktop settings"))
     tap(wait_node(lambda r: unique(nodes_named(r, "launcher_settings_icons")), "Icon layout"))
-    return wait_for(lambda: grid_size(observe()), "numeric active grid")
+    return wait_for(current_grid, "numeric active grid on foreground Icon layout")
+
+
+def confirmation_title(target):
+    return f"Current desktop grid: {target[0]} × {target[1]} (rows × columns)"
+
+
+def confirmation_button(root, target, label):
+    if not resumed(SETTINGS) or unique(exact_label(root, confirmation_title(target))) is None:
+        return None
+    return unique(exact_label(root, label))
 
 
 def select_grid(baseline, target=None):
-    tap(wait_node(grid_row, "Grid size row"))
+    require(resumed(SETTINGS), "NOT_RUN Icon layout not foreground before selection")
+    tap(wait_node(lambda r: grid_row(r) if grid_settings(r) else None, "Grid size row"))
     if target is None:
         target = wait_for(lambda: other_size(observe(), baseline), "different available grid")
     tap(wait_node(lambda r: item_for_size(r, target), "selected target numeric grid"))
-    title = f"Current desktop grid: {target[0]} × {target[1]} (rows × columns)"
-    wait_node(lambda r: unique(exact_label(r, title)), "grid-specific confirmation dialog")
+    wait_node(lambda r: confirmation_button(r, target, "Cancel"), "grid-specific confirmation dialog")
     return target
 
 
@@ -214,12 +288,18 @@ def pids():
     return set(output.split())
 
 
-def default_home():
-    output = shell("cmd", "package", "resolve-activity", "--brief", "-a", MAIN,
-                   "-c", "android.intent.category.HOME")
+def home_component(output):
     component = output.splitlines()[-1] if output else ""
-    require(re.fullmatch(r"[\w.]+/[\w.$]+", component) and not component.startswith(PACKAGE + "/"),
-            "BLOCKED no independent system Home fallback")
+    if (not re.fullmatch(r"[\w.]+/[\w.$]+", component) or component.startswith(PACKAGE + "/")
+            or component.rsplit(".", 1)[-1] in ("ResolverActivity", "ChooserActivity")):
+        return None
+    return component
+
+
+def default_home():
+    component = home_component(shell("cmd", "package", "resolve-activity", "--brief", "-a", MAIN,
+                                     "-c", "android.intent.category.HOME"))
+    require(component, "BLOCKED resolved HOME is not a concrete independent fallback")
     return component
 
 
@@ -235,18 +315,19 @@ def witness(apk):
     require(paths.returncode in (0, 1) and not paths.stdout.strip() and not paths.stderr.strip(),
             "BLOCKED refusing to replace or modify an existing package")
     print(f"witness_apk_sha256={digest(apk)} api=28 abi=x86", flush=True)
-    require(adb("install", str(apk)) == "Success", "BLOCKED ordinary APK install failed")
     role = default_home()
+    require(adb("install", str(apk)) == "Success", "BLOCKED ordinary APK install failed")
+    require(default_home() == role, "BLOCKED installing introduced a different HOME resolver")
     open_home()
     initial = open_grid()
     target = select_grid(initial)
-    tap(wait_node(lambda r: unique(exact_label(r, "Cancel")), "cancel confirmation"))
-    observed = wait_for(lambda: grid_size(observe()), "grid after cancellation")
+    tap(wait_node(lambda r: confirmation_button(r, target, "Cancel"), "cancel exact confirmation"))
+    observed = wait_for(current_grid, "foreground Icon layout grid after confirmation closes")
     require(observed == initial, f"FAIL cancel changed {format_size(initial)} to {format_size(observed)}")
     print(f"CANCEL {format_size(initial)} -> {format_size(observed)}", flush=True)
     require(select_grid(initial, target) == target, "NOT_RUN cannot reselect the exact target")
-    tap(wait_node(lambda r: unique(exact_label(r, "OK")), "confirm grid change"))
-    wait_for(lambda: grid_size(observe()) == target, "exact target after application")
+    tap(wait_node(lambda r: confirmation_button(r, target, "OK"), "confirm exact grid change"))
+    wait_for(lambda: current_grid() == target, "exact target after confirmation closes")
     print(f"APPLY {format_size(initial)} -> {format_size(target)}", flush=True)
     for _ in range(2):
         if home_resumed():
@@ -270,6 +351,7 @@ def witness(apk):
 def self_test():
     root = ET.fromstring(f'''<hierarchy>
       <node package="other" content-desc="Grid size&#10;Wrong package&#10;9x9" clickable="true"/>
+      <node package="{PACKAGE}" resource-id="{PACKAGE}:id/launcher_settings_heading" text="Icon layout"/>
       <node package="{PACKAGE}" content-desc="Grid size&#10;Arrange Home apps&#10;4×5" clickable="true"/>
       <node package="{PACKAGE}" text="4x5" checkable="true"/>
       <node package="{PACKAGE}" text="5x4" checkable="true"/>
@@ -277,10 +359,49 @@ def self_test():
     </hierarchy>''')
     assert grid_size(root) == (4, 5) and other_size(root, (4, 5)) == (5, 4)
     assert item_for_size(root, (8, 8)) is None and size("grid changed to 5x4") is None
-    root.append(root[1])
+    assert grid_checkpoint(root, True) == (4, 5) and grid_checkpoint(root, False) is None
+    assert home_component("com.android.launcher3/.Launcher") == "com.android.launcher3/.Launcher"
+    assert home_component("android/com.android.internal.app.ResolverActivity") is None
+    assert home_component(f"{PACKAGE}/{HOME}") is None
+    heading = unique(nodes_named(root, "launcher_settings_heading"))
+    root.remove(heading)
+    assert grid_checkpoint(root, True) is None
+    root.append(heading)
+    dialog = ET.SubElement(root, "node", {"resource-id": "android:id/alertTitle",
+                                          "text": confirmation_title((5, 4))})
+    assert grid_size(root) == (4, 5) and grid_checkpoint(root, True) is None
+    root.remove(dialog)
+    assert grid_checkpoint(root, True) == (4, 5)
+    root.append(unique([n for n in package_nodes(root) if n.get("content-desc", "").startswith("Grid size")]))
     assert grid_size(root) is None
     assert grid_size(ET.fromstring('<hierarchy/>')) is None
-    print("PASS parser controls: exact size, foreign and non-option rejection, ambiguous or missing control")
+
+    def fake_dump(test_result=1, dump_status=0, stdout=None, stderr="", xml='<hierarchy><node/></hierarchy>'):
+        seen = []
+        def run(*args):
+            mode, *rest = args[3:]
+            seen.append(mode)
+            path = rest[-1]
+            result = {"test": (test_result, "", ""),
+                      "uiautomator": (dump_status, f"UI hierchary dumped to: {path}" if stdout is None else stdout,
+                                      stderr), "cat": (0, xml, ""), "rm": (0, "", "")}[mode]
+            return subprocess.CompletedProcess(args, *result)
+        return run, seen
+
+    fresh, calls = fake_dump()
+    assert observe(fresh, "fresh").tag == "hierarchy" and calls == ["test", "uiautomator", "cat", "rm"]
+    for params in ({"stderr":"ERROR: could not get idle state."}, {"stdout":""}, {"dump_status":1},
+                   {"stdout":"UI hierchary dumped to: /data/local/tmp/prior.xml"}):
+        failed, calls = fake_dump(**params)
+        assert observe(failed, "failed") is None and calls == ["test", "uiautomator", "rm"]
+    stale, calls = fake_dump(test_result=0)
+    try:
+        observe(stale, "stale")
+    except WitnessError:
+        assert calls == ["test"]
+    else:
+        raise AssertionError("existing/stale XML was accepted")
+    print("PASS exact numeric grid, foreground/modal exclusion, fresh dump and stale/failure controls")
 
 
 if __name__ == "__main__":

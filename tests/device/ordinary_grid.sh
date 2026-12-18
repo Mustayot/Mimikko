@@ -41,8 +41,10 @@ work=$2
 apk=$3
 name=ordinary-grid
 export ANDROID_SERIAL=emulator-5554 ANDROID_AVD_HOME="$work/avds"
-# No access to a connected device, host services, or network provider.
+# Measure the host network namespace, not guest Wi-Fi/data radio settings.
 test "$(ip -o link show | wc -l)" = 1
+ip -o link show lo | grep -q 'LOOPBACK'
+echo 'host_runner_network_namespace=loopback_only; guest_radios=NOT_MEASURED'
 source "$(dirname "$0")/../parity/emulator_lifecycle.sh"
 pid=""
 trap cleanup_replay EXIT

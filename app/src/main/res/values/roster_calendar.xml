@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- L3 bc/gq base c_, before an original user skin is applied. -->
+    <color name="roster_calendar_accent">#FFF7657C</color>
+</resources>

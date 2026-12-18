@@ -98,6 +98,34 @@ check the last switch and permissions remain reachable, test large text,
 TalkBack, rotation and both layout directions, then compare all twelve
 cards and returns against a paired 2.7.6 run.
 
+## Ordinary native calendar surface
+
+**PROVISIONAL #14/#33.** Home's schedule shortcut and the Services card
+still open the same M217 roster; its Calendar action opens this M219 surface.
+[The Calendar layout](../../app/src/main/res/layout/roster_calendar.xml)
+recovers the 60 dp minimum header, 47/16 sp date hierarchy, separate
+date/Today target and end-aligned text Back to list from bc. The 16 sp
+Return uses dark rose ink for 5.04:1 on the base pink, rather than the
+original white at 2.95:1. Insets, touch targets, variable text height and
+the secure dialog remain maintained
+platform adaptations, not equivalence to the original Activity.
+
+The week strip binds seven equally weighted l0 cells from gq, in the
+existing Sunday-first order. In each cell the weekday is above the
+30 dp date disc. The 2 dp task mark sits under the date *inside* the disc,
+uses the displayed date's foreground (base pink for the selected day),
+and is gone if there are no tasks. XML binds the unskinned L3 c_ pink;
+no new artwork, theme indirection or vendor resource set is installed.
+Independent week browsing, the selected-day pager, Today, and read-only
+rows retain the same owners. Neither entry grants new permissions,
+accesses remote data, adds tasks from Calendar or changes any reminder.
+
+[Surface controls](../../tests/ci/test_roster_calendar_surface.py) compare
+the active layouts and caller/return seams with pinned bc/gq/l0 inputs.
+Compare actual thin marks, palette and target bounds at narrow width,
+large text/RTL, footer return, system Back and repeated opening. Android
+inflation, TalkBack and paired official 2.7.6 are **NOT_RUN**.
+
 ## Verification and replay
 
 The focused [M220 result suite](../../tests/ci/test_roster_task_return.py)

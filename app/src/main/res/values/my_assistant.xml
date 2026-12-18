@@ -3,4 +3,16 @@
     <string name="my_assistant_settings">Assistant settings</string>
     <string name="my_assistant_done">Done</string>
     <string name="my_assistant_back">Back</string>
+    <string name="my_assistant_unprepared">No original Assistant is prepared</string>
+    <string name="my_assistant_profile_level">Lv %1$d</string>
+    <string name="my_assistant_guest_affection">Affection: 0</string>
+    <string name="my_assistant_guest_energy">Energy: 0</string>
+    <string name="my_assistant_exchange">Exchange</string>
+    <string name="my_assistant_exchange_rules">Exchange rules</string>
+    <string name="my_assistant_exchange_rules_title">How affection is earned</string>
+    <string name="my_assistant_exchange_rules_body">In the original app, a signed-in account earned 2 energy per hour, up to 48 per day and 100 stored. Membership could raise those limits. Energy continued to accumulate offline after sign-in, but exchanging it for the current Assistant’s affection required an internet connection. The original account and exchange service is not connected here.</string>
+    <string name="my_assistant_exchange_rules_ack">Got it</string>
+    <string name="my_assistant_exchange_unavailable">Exchange requires the original account service, which is not connected.</string>
+    <string name="my_assistant_data">Assistant data</string>
+    <string name="my_assistant_offline_notice">Offline. Affection and energy are not synchronized with the original service.</string>
 </resources>

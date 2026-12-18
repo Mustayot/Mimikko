@@ -7,6 +7,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.CompoundButton;
+import android.widget.Toast;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
@@ -16,7 +17,7 @@ import org.mimikko.launcher.companion.ClassicWardrobeEntry;
 import org.mimikko.launcher.companion.CompanionDisplayControls;
 import org.mimikko.launcher.companion.CompanionVoiceControls;
 
-/** P9 My assistant reaches the M123 settings without a server or a second playback owner. */
+/** P9 → M122 profile and M123 settings on the same local Home/playback owner. */
 final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final Context context;
     private final View servicePage;
@@ -26,6 +27,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
     private AlertDialog menu;
     private AlertDialog settings;
+    private AlertDialog rules;
     private CompanionVoiceControls voiceControls;
     private CompanionDisplayControls displayControls;
     private AlertDialog resetNotice;
@@ -53,22 +55,25 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         prompt.setOnDismissListener(v -> {
             if (menu == prompt) close();
         });
-        if (wardrobe != null && ClassicReadiness.hasOriginalSource()) {
-            Runnable[] fields = {
-                    field(prompt, content, R.id.my_assistant_role, ClassicWardrobeEntry.Row.ASSISTANT),
-                    field(prompt, content, R.id.my_assistant_outfit, ClassicWardrobeEntry.Row.OUTFIT),
-                    field(prompt, content, R.id.my_assistant_color, ClassicWardrobeEntry.Row.COLOR),
-                    field(prompt, content, R.id.my_assistant_language, ClassicWardrobeEntry.Row.LANGUAGE),
-                    field(prompt, content, R.id.my_assistant_level, ClassicWardrobeEntry.Row.LEVEL),
-                    field(prompt, content, R.id.my_assistant_salutation, ClassicWardrobeEntry.Row.SALUTATION)
-            };
-            refreshRows = focused -> {
-                if (focused && ownsParent(prompt)) {
-                    for (Runnable field : fields) field.run();
-                }
-            };
+        content.findViewById(R.id.my_assistant_exchange_rules)
+                .setOnClickListener(v -> { if (v.hasWindowFocus()) openRules(prompt); });
+        content.findViewById(R.id.my_assistant_exchange)
+                .setOnClickListener(v -> { if (v.hasWindowFocus()) requestExchange(prompt); });
+        Runnable[] fields = {
+                field(prompt, content, R.id.my_assistant_role, ClassicWardrobeEntry.Row.ASSISTANT),
+                field(prompt, content, R.id.my_assistant_outfit, ClassicWardrobeEntry.Row.OUTFIT),
+                field(prompt, content, R.id.my_assistant_color, ClassicWardrobeEntry.Row.COLOR),
+                field(prompt, content, R.id.my_assistant_level, ClassicWardrobeEntry.Row.LEVEL),
+                field(prompt, content, R.id.my_assistant_language, ClassicWardrobeEntry.Row.LANGUAGE),
+                field(prompt, content, R.id.my_assistant_salutation, ClassicWardrobeEntry.Row.SALUTATION)
+        };
+        renderProfile(content);
+        for (Runnable field : fields) field.run();
+        refreshRows = focused -> {
+            if (!focused || !interactiveParent(prompt)) return;
+            renderProfile(content);
             for (Runnable field : fields) field.run();
-        }
+        };
         prompt.show();
         if (refreshRows != null && ownsParent(prompt)) {
             menuTree = content.getViewTreeObserver();
@@ -80,6 +85,53 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         return !disposed && menu == parent && parent.isShowing() && servicePage.isAttachedToWindow();
     }
 
+    private boolean interactiveParent(AlertDialog parent) {
+        return ownsParent(parent) && settings == null && rules == null;
+    }
+
+    private void renderProfile(View content) {
+        ClassicWardrobeEntry.Profile profile = originalSource() ? wardrobe.currentProfile() : null;
+        TextView name = content.findViewById(R.id.my_assistant_profile_name);
+        if (profile != null && profile.name != null) {
+            name.setText(profile.name);
+        } else {
+            name.setText(profile == null ? R.string.my_assistant_unprepared : R.string.classic_role_current);
+        }
+        TextView level = content.findViewById(R.id.my_assistant_profile_level);
+        boolean levelKnown = profile != null && profile.level > 0;
+        level.setText(levelKnown ? context.getString(R.string.my_assistant_profile_level, profile.level) : "");
+        level.setVisibility(levelKnown ? View.VISIBLE : View.GONE);
+        // The original logged-out branch displays an empty reward record, not the separate
+        // development bird's progression or an invented response from the former service.
+        content.findViewById(R.id.my_assistant_guest_rewards)
+                .setVisibility(profile != null ? View.VISIBLE : View.GONE);
+    }
+
+    private boolean originalSource() {
+        return wardrobe != null && ClassicReadiness.hasOriginalSource();
+    }
+
+    private void requestExchange(AlertDialog parent) {
+        if (!interactiveParent(parent) || !originalSource() || wardrobe.currentProfile() == null) return;
+        Toast.makeText(context, R.string.my_assistant_exchange_unavailable, Toast.LENGTH_SHORT).show();
+    }
+
+    private void openRules(AlertDialog parent) {
+        if (!interactiveParent(parent)) return;
+        AlertDialog prompt = new AlertDialog.Builder(context)
+                .setTitle(R.string.my_assistant_exchange_rules_title)
+                .setMessage(R.string.my_assistant_exchange_rules_body)
+                .setNegativeButton(R.string.my_assistant_exchange_rules_ack, null)
+                .create();
+        rules = prompt;
+        closeAppearance();
+        if (!ownsParent(parent) || rules != prompt) return;
+        prompt.setOnDismissListener(v -> {
+            if (rules == prompt) rules = null;
+        });
+        prompt.show();
+    }
+
     // Capture the inflated, localized title once. Never append to a previous value on return.
     private Runnable field(AlertDialog parent, View content, int id, ClassicWardrobeEntry.Row row) {
         TextView view = content.findViewById(id);
@@ -87,8 +139,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         boolean voice = row == ClassicWardrobeEntry.Row.LANGUAGE || row == ClassicWardrobeEntry.Row.LEVEL
                 || row == ClassicWardrobeEntry.Row.SALUTATION;
         return () -> {
-            String value = wardrobe.currentLabel(row);
-            boolean canOpen = !voice || wardrobe.hasVoiceChoices(row);
+            boolean available = originalSource();
+            String value = available ? wardrobe.currentLabel(row) : null;
+            boolean canOpen = available && (!voice || wardrobe.hasVoiceChoices(row));
             if (value != null) {
                 view.setAllCaps(false);
                 view.setSingleLine(false);
@@ -105,8 +158,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             @Override public View source() { return row; }
 
             @Override public boolean current() {
-                return !disposed && menu == parent && parent.isShowing() && settings == null
-                        && servicePage.isAttachedToWindow() && row.isAttachedToWindow();
+                return interactiveParent(parent) && originalSource() && row.isAttachedToWindow();
             }
 
             @Override public boolean leaveForApply() {
@@ -123,8 +175,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void openSettings(AlertDialog parent) {
-        if (menu != parent || !parent.isShowing() || settings != null
-                || !servicePage.isAttachedToWindow()) return;
+        if (!interactiveParent(parent)) return;
         View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
         CompoundButton master = content.findViewById(R.id.my_assistant_voice_master);
         CompoundButton dressUp = content.findViewById(R.id.my_assistant_dressup_voice);
@@ -195,8 +246,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     private void close() {
-        AlertDialog child = settings, parent = menu;
+        AlertDialog child = settings, help = rules, parent = menu;
         menu = null;
+        rules = null;
         if (menuTree != null && menuTree.isAlive()) {
             menuTree.removeOnWindowFocusChangeListener(refreshRows);
         }
@@ -205,6 +257,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         clearSettings();
         closeAppearance();
         if (child != null) child.dismiss();
+        if (help != null) help.dismiss();
         if (parent != null && parent.isShowing()) parent.dismiss();
     }
 

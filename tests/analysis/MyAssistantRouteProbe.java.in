@@ -6,6 +6,7 @@ import android.view.View;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.android.launcher3.R;
 
@@ -107,6 +108,77 @@ public final class MyAssistantRouteProbe {
         route.dispose();
         ClassicReadiness.configured = false;
         System.out.println("Assistant original-owner controls passed");
+    }
+
+    private static void profileAndExchange() {
+        Context context = new Context();
+        View page = new View();
+        class Wardrobe implements ClassicWardrobeEntry {
+            Profile profile;
+            int profileReads;
+            @Override public Profile currentProfile() { profileReads++; return profile; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                throw new AssertionError("profile and rules must not prepare a role");
+            }
+            @Override public void closeAppearance(Owner owner) {
+                throw new AssertionError("no appearance owner opened");
+            }
+        }
+        Wardrobe wardrobe = new Wardrobe();
+        MyAssistantRoute route = new MyAssistantRoute(context, page, wardrobe);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        TextView name = parent.content.findViewById(R.id.my_assistant_profile_name);
+        TextView level = parent.content.findViewById(R.id.my_assistant_profile_level);
+        View rewards = parent.content.findViewById(R.id.my_assistant_guest_rewards);
+        View exchange = parent.content.findViewById(R.id.my_assistant_exchange);
+        View rules = parent.content.findViewById(R.id.my_assistant_exchange_rules);
+        int toasts = Toast.shown;
+        check(name.getText().toString().endsWith(" " + R.string.my_assistant_unprepared)
+                && level.visibility == View.GONE && rewards.visibility == View.GONE
+                && wardrobe.profileReads == 0, "ordinary Home advertised original profile data");
+        exchange.performClick();
+        check(Toast.shown == toasts && context.prefs.writes == 0, "unprepared profile started exchange");
+
+        rules.performClick();
+        AlertDialog information = AlertDialog.latest;
+        check(information != parent && information.isShowing() && parent.isShowing()
+                && information.title == R.string.my_assistant_exchange_rules_title
+                && information.message == R.string.my_assistant_exchange_rules_body, "rules not shown on M122");
+        settingsRow(parent).performClick();
+        rules.performClick();
+        check(AlertDialog.latest == information, "background row replaced the current rules owner");
+        information.dismiss();
+
+        ClassicReadiness.configured = true;
+        wardrobe.profile = new ClassicWardrobeEntry.Profile("Committed role", 3);
+        parent.content.getViewTreeObserver().focus(true);
+        check("Committed role".contentEquals(name.getText()) && level.visibility == View.VISIBLE
+                && level.getText().toString().contains("[3]") && rewards.visibility == View.VISIBLE,
+                "current admitted role and level not shown");
+        exchange.performClick();
+        check(Toast.shown == toasts + 1 && Toast.last == R.string.my_assistant_exchange_unavailable
+                && parent.isShowing() && context.prefs.writes == 0, "offline exchange changed state or left M122");
+        wardrobe.profile = new ClassicWardrobeEntry.Profile("Next committed role", 0);
+        parent.content.getViewTreeObserver().focus(true);
+        check("Next committed role".contentEquals(name.getText()) && level.visibility == View.GONE,
+                "focus kept old title or presented unknown level");
+        wardrobe.profile = null;
+        parent.content.getViewTreeObserver().focus(true);
+        check(rewards.visibility == View.GONE && level.visibility == View.GONE, "stale profile after revocation");
+        exchange.performClick();
+        check(Toast.shown == toasts + 1, "stale exchange survived profile loss");
+
+        rules.performClick();
+        AlertDialog detached = AlertDialog.latest;
+        page.attach(false);
+        check(!parent.isShowing() && !detached.isShowing()
+                && !parent.content.getViewTreeObserver().observing(), "detach kept rules or profile observers alive");
+        rules.performClick();
+        check(AlertDialog.latest == detached, "old callback reopened rules after detach");
+        route.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant profile and offline exchange lifecycle passed");
     }
 
     private static void supportedReminders() {
@@ -425,6 +497,7 @@ public final class MyAssistantRouteProbe {
         check(context.prefs.observers() == 0 && context.prefs.writes == 6, "final observer or write count drifted");
         System.out.println("P9 / M123: " + checks + " Android-signature host assertions passed");
         originalOwner(context, service);
+        profileAndExchange();
         supportedReminders();
         homeSettings();
         checkedChangeCases();

@@ -9,11 +9,11 @@ recovery does not infer a new Home gesture or qualify 2.7.6 behavior.
   those slots, including unavailable placeholders, instead of listing the full
   installed drawer. Catalog IDs and package aliases are data, not intent input.
 - L3 QuickMenuContainer opens a replacement pool for one row, saves to that
-  position and closes the pool before the menu. The candidate uses a focusable
-  Replace button and a native nested picker instead of the original row swipe
-  and looping side list. Back from the picker writes nothing and leaves the
-  underlying menu intact. Explicit replacements save a current-profile exact
-  component; a changed component cannot silently take over.
+  position and closes the pool before the menu. The maintained Old row supports
+  a left swipe to expose the physical-right Replace action; its explicit focusable
+  button remains available without swiping. Back from the full picker writes
+  nothing and leaves the same underlying menu intact. Explicit replacements
+  save the current-profile exact component; replacements are revalidated.
 - The supported non-app paths are the maintained duty roster, Android
   System settings, My Assistant and the first-slot [Wallpaper library](wallpaper-local-slots.md#home-shortcuts).
   Catalog apps are eligible only when unambiguous and visible in the current
@@ -25,8 +25,41 @@ recovery does not infer a new Home gesture or qualify 2.7.6 behavior.
 The host probe checks the original defaults, stable replacement and cold reopen,
 alias deduplication, ambiguity, stale choices and hidden app guards. Its wiring
 checks are source-level. Native Android focus, Back and visual comparison with
-official 2.7.6 were not run. The explicit Replace control, picker surface and
-fallback icons are provisional.
+official 2.7.6 were not run. The focusable Replace fallback, finite picker and local icons are provisional.
+
+## Old live, replacement and preview chrome
+
+[verified, L3 static] [i8](../../archived/decoded/res/layout/i8.xml) centers the
+list and places the replacement pool on the end side. [gm](../../archived/decoded/res/layout/gm.xml)
+has a 200dp face, 48dp replacement region, icon inset and circular plate;
+[gn](../../archived/decoded/res/layout/gn.xml) uses the same plate for the
+replacement candidates. The adapter distinguishes 56dp live/52dp preview
+images and 8dp/4dp vertical insets. The included lineage's SwipeLayout
+defaults to its physical right edge, and the [pool owner](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/QuickMenuContainer.java#L238-L264)
+enter animation is 200ms. Original labels and archived resources do not
+authorize new external app routes.
+
+[provisional] A single horizontal left swipe on the row face exposes the
+right-side action. A tap, vertically dominant scroll, cancellation, extra
+pointer, below-threshold release or old window does not reveal a new action.
+There is no write or launch on swipe release. Over-slop drags which do not
+own a reveal and multi-finger input send CANCEL to the actual pressed row
+control before discarding the remaining touch stream. This includes the final
+uncaptured UP crossing touch slop after all earlier MOVE samples stayed inside
+it; that UP can neither click nor acquire a reveal. An UP still inside or on
+the slop boundary remains a tap. The Old window cancels
+before Android can split a second pointer across rows. Clean next taps and
+the ordinary keyboard/accessibility action remain separate. Users can activate the existing
+explicit action without swiping. Back clears a revealed row; canceling the
+actual picker preserves the saved position, and selecting a visible allowed
+replacement changes exactly that slot. The finite maintained picker opens
+toward the logical end and preserves inherited focus and dialog ownership.
+The live/picker plates use already visible installed icons or the existing
+native fallbacks, and the static preview shares the independently sized row
+geometry without interactive content. Old is a solid dark surface, not a
+snapshot of the desktop. The original looping donor pool, artwork, live
+backdrop and swipe motion on Android remain unimplemented or untested,
+respectively. Native timing, keyboard/TalkBack and paired 2.7.6 are NOT_RUN.
 
 ## My Assistant in Old
 

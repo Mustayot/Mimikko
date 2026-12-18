@@ -37,8 +37,11 @@ assert "return oldMenu.previewRows();" in dialog
 assert "owner.oldMenu, owner.shortcuts" in workspace
 assert "new HomeMenuDialog(home, oldMenu, shortcuts, direction)" in workspace
 preview = bridge.split("BaseAdapter previewRows()", 1)[1].split("\n    }", 1)[0]
-assert "setClickable(false)" in preview and "setLongClickable(false)" in preview
-assert "setOnClickListener" not in preview and "return false;" in preview
+assert "return rowAdapter(rows(), true)" in preview
+adapter = bridge.split("BaseAdapter rowAdapter(", 1)[1].split("\n    }", 1)[0]
+assert "setClickable(false)" in adapter and "setLongClickable(false)" in adapter
+assert "setOnClickListener" not in adapter
+assert "isEnabled(int position) { return !readOnly; }" in adapter
 projection = bridge.split("OldQuickMenu<AppInfo> projection()", 1)[1]
 assert "Process.myUserHandle().equals(app.user)" in projection
 assert "app.componentName.equals(app.intent.getComponent())" in projection

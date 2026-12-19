@@ -216,6 +216,8 @@ public final class ClassicFolderSceneProbe {
         final DragLayer.LayoutParams lp = new DragLayer.LayoutParams();
         final DragController mDragController = new DragController();
         /* SCENE_BEGIN */
+        // Name-session behavior has its own native callback probe.
+        void retireFolderNameEdit() {}
         final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
         final ClassicFolderAppearance mClassicAppearance = new ClassicFolderAppearance();
         final Content mContent = new Content();

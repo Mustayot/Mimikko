@@ -1,6 +1,8 @@
 package com.android.launcher3;
 
 import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -122,6 +124,29 @@ final class LauncherSettingsMenu {
                 row.setOnClickListener(view -> open.accept(action));
                 add(body, row, section == Section.FOOTER);
             }
+            if (section == Section.APP) addInstalledVersion(context, inflater, body);
+        }
+    }
+
+    private static void addInstalledVersion(Context context, LayoutInflater inflater, LinearLayout body) {
+        View row = inflater.inflate(R.layout.launcher_setting_version, body, false);
+        TextView title = row.findViewById(R.id.launcher_setting_version_title);
+        TextView value = row.findViewById(R.id.launcher_setting_version_value);
+        String version = installedVersionName(context);
+        value.setText(version == null ? context.getText(R.string.launcher_settings_version_unavailable)
+                : context.getString(R.string.launcher_settings_version_value, version));
+        row.setContentDescription(title.getText() + "\n" + value.getText());
+        body.addView(row);
+    }
+
+    private static String installedVersionName(Context context) {
+        try {
+            // M150 reads this package's installed versionName, not the reference version.
+            PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+            String version = info == null ? null : info.versionName;
+            return version == null || version.trim().isEmpty() ? null : version;
+        } catch (PackageManager.NameNotFoundException | SecurityException unavailable) {
+            return null;
         }
     }
 

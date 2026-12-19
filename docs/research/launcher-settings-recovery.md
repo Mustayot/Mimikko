@@ -73,6 +73,26 @@ classic replay checkpoint covers this path.
 
 [unverified] M46 replay does not cover this branch. On a matched offline Home profile compare fresh and saved selections, rejected input, Back, OK, restart, rotation, focus, icon sizing and both click and long press on a populated dock. Check neighboring items and ranks before and after. Without the private overlay the candidate retains its platform checkboxes and separate document step. Device behavior, styling and 1:1 acceptance remain NOT_RUN.
 
+## Installed version in the App section
+
+[Verified, L3 static] [`LauncherSettingFragment.afn`](../../reference/source/def/LauncherSettingFragment.java#L185-L195)
+puts **当前版本号** after About and the network-backed version check. It
+uses the `版本 ` prefix, disables the row, and
+[`bgp.getAppVersionName`](../../archived/decoded/smali_classes3/def/bgp.smali#L335-L372)
+reads `PackageInfo.versionName` for the Activity’s own package.
+
+[Provisional] The maintained P9 → Settings App section keeps App information
+and About as separate actions and shows the installed build’s version after
+them. It does not report the target 2.7.6 version or query an update provider.
+Version unavailable is local feedback if Android cannot supply a name. The
+row is readable by accessibility services but has no button role or click
+action; App information, About and their Back paths are unchanged. No
+original icon or online version check is included.
+
+Run `python3 -B -m unittest discover -s tests/ci -p test_launcher_installed_version.py`
+for source routing, bilingual resource and exact row metadata controls.
+Installed UI/accessibility and paired 2.7.6 remain **NOT_RUN**.
+
 ## About Mimikko
 
 - [L3 P9 presenter](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L144-L152) binds the user card’s Settings click to [`/launcher_settings/main`](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/usercard/UserCardPresenter.java#L221-L225). The candidate already reaches M150 through the private settings owner; this change does not touch the card, its saved order or the launcher host.

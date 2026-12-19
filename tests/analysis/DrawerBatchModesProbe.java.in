@@ -11,19 +11,72 @@ final class DrawerBatchModesProbe {
     record AppInfo(ComponentKey key) {
         ComponentKey toComponentKey() { return key; }
     }
-    static final class CellLayout {}
+    static final class HomePages {
+        static final long COMPANION = 0, SERVICE = -301;
+    }
+    static final class CellLayout {
+        Workspace parent;
+        boolean attached = true;
+        Workspace getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+    }
+    static final class Companion {
+        CellLayout parent;
+        boolean attached = true;
+        CellLayout getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+    }
     static final class Workspace {
-        final CellLayout page = new CellLayout();
+        final CellLayout page = new CellLayout(), companion = new CellLayout(), service = new CellLayout();
+        final Home home;
+        CellLayout rebound;
+        boolean aliasCurrentIndex, switching, inTransition, activeTouch;
         Set<ComponentKey> pins = Set.of();
-        CellLayout getScreenWithId(long id) { return id == 7 ? page : null; }
+        Workspace(Home home) {
+            this.home = home;
+            page.parent = this; companion.parent = this; service.parent = this;
+        }
+        CellLayout getScreenWithId(long id) {
+            if (id == 7) return page;
+            if (id == HomePages.COMPANION) return rebound == null ? companion : rebound;
+            if (id == HomePages.SERVICE) return service;
+            return null;
+        }
+        int getCurrentPage() { return 0; }
+        int getNextPage() { return 0; }
+        long getScreenIdForPageIndex(int ignored) { return home.current; }
+        CellLayout getChildAt(int ignored) {
+            return aliasCurrentIndex ? page : getScreenWithId(home.current);
+        }
+        boolean isSwitchingState() { return switching; }
+        boolean isPageInTransition() { return inTransition; }
+        boolean isTouchActive() { return activeTouch; }
         Set<ComponentKey> pinnedDrawerTargets() { return pins; }
     }
+    static final class Controller {
+        boolean isTransitioning() { return false; }
+        boolean isDragging() { return false; }
+        boolean isInAccessibleDrag() { return false; }
+    }
+    static final class AbstractFloatingView {
+        static Object getTopOpenView(Home home) { return home.rival; }
+    }
     static final class Home {
-        final Workspace workspace = new Workspace();
+        final Workspace mWorkspace = new Workspace(this), workspace = mWorkspace;
+        final Companion mHomeCompanion = new Companion();
+        final Controller mAllAppsController = new Controller(),
+                mDragController = new Controller(), mAccessibilityDelegate = new Controller();
+        boolean mHomeResumed = true, drawerVisible = true, workspaceLocked;
+        Object rival;
         long current = 7;
-        long drawerBatchScreen() { return current; }
-        Workspace getWorkspace() { return workspace; }
+        Home() { mHomeCompanion.parent = mWorkspace.companion; }
+        boolean isAllAppsVisible() { return drawerVisible; }
+        boolean isFinishing() { return false; }
+        boolean isDestroyed() { return false; }
+        boolean isWorkspaceLocked() { return workspaceLocked; }
+        Workspace getWorkspace() { return mWorkspace; }
         String getString(int id) { return "Default folder"; }
+$NATIVE
     }
     static final class R {
         static final class string { static final int desktop_folder_default = 1; }
@@ -197,6 +250,58 @@ $BATCH
                 && app.submittedEntries.equals(List.of("profile1/Other", "profile2/Activity"))
                 && "  Original folder  ".equals(app.submittedTitle),
                 "Create confirms the scoped folder name and ordered apps");
+
+        app.home.current = HomePages.COMPANION;
+        app.open(false);
+        check(app.active(), "Default companion drawer can select real workspace cells");
+        app.toggle(work);
+        app.confirm();
+        check(app.submissions == 3 && app.submittedScreen == HomePages.COMPANION
+                && app.submittedPage == app.home.workspace.companion
+                && app.submittedEntries.equals(List.of("profile2/Activity")) && app.submittedTitle == null,
+                "Companion Add returns exactly to its bound screen");
+        app.open(true);
+        app.header.title = "Companion folder";
+        app.toggle(work);
+        app.toggle(other);
+        app.confirm();
+        check(app.submissions == 4 && app.submittedScreen == HomePages.COMPANION
+                && app.submittedPage == app.home.workspace.companion
+                && app.submittedEntries.equals(List.of("profile2/Activity", "profile1/Other"))
+                && "Companion folder".equals(app.submittedTitle),
+                "Companion Folder returns the named ordered selection to the same screen");
+
+        app.vacant = 0;
+        app.open(false); app.open(true);
+        check(!app.active(), "Full companion accepts neither placement");
+        app.vacant = 1;
+        app.home.current = HomePages.SERVICE;
+        app.open(false); app.open(true);
+        check(!app.active(), "Bound Services is not a placement page");
+        app.home.current = HomePages.COMPANION;
+        app.home.mHomeCompanion.parent = app.home.workspace.page;
+        app.open(false);
+        check(!app.active(), "Screen id zero without its own companion underlay cannot place");
+        app.home.mHomeCompanion.parent = app.home.workspace.companion;
+        app.home.workspace.aliasCurrentIndex = true;
+        app.open(true);
+        check(!app.active(), "A mapped screen must also be the exact pager child");
+        app.home.workspace.aliasCurrentIndex = false;
+        app.home.workspace.companion.attached = false;
+        app.open(true);
+        check(!app.active(), "Detached companion cannot place");
+        app.home.workspace.companion.attached = true;
+        app.home.mHomeResumed = false;
+        app.open(false);
+        check(!app.active(), "Paused launcher cannot place");
+        app.home.mHomeResumed = true;
+        app.open(true);
+        app.toggle(work);
+        app.home.workspace.rebound = new CellLayout();
+        app.home.workspace.rebound.parent = app.home.workspace;
+        app.toggle(other);
+        check(!app.active() && app.submissions == 4, "Same-ID replacement retires the original picker");
+        app.home.workspace.rebound = null;
 
         layout(true, 56, 104);
         layout(false, 56, 104);

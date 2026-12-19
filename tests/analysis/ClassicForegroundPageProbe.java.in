@@ -234,11 +234,34 @@ final class ClassicForegroundPageProbe {
         revoked.done();
     }
 
+    private static void originalResetOwnership() {
+        Fixture page = new Fixture();
+        page.open(true);
+        page.present();
+        check(page.visit.positionResetAction() == null, "unproved foreground admitted reset");
+        ClassicHomePlayback renderer = ClassicHomePlayback.last;
+        renderer.presented.accept(() -> true);
+        Runnable reset = page.visit.positionResetAction();
+        check(reset != null, "proved foreground lost reset");
+        page.page.focus = false;
+        page.visit.focus(false);
+        check(page.mount.children.isEmpty(), "covered viewport kept rendering");
+        reset.run();
+        check(renderer.surface.resetWrites == 1, "covered settings could not reset its own role");
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        reset.run();
+        check(renderer.surface.resetWrites == 1, "old callback wrote after role replacement");
+        page.done();
+        reset.run();
+        check(renderer.surface.resetWrites == 1, "old callback wrote after finish");
+    }
+
     public static void main(String... args) {
         placement();
         lifecycle();
         invalidAndDeadline();
         profileProjection();
+        originalResetOwnership();
         System.out.println("M128 foreground: " + checks + " scoped controls passed");
     }
 }
@@ -359,7 +382,7 @@ class FakeSurface implements ClassicHomePlayback.PreparedSurface {
     final List<String> events=view.events;
     final ClassicPack pack=new ClassicPack();
     final Consumer<BooleanSupplier> failure;
-    int paused,released;
+    int paused,released,resetWrites;
     FakeSurface(Consumer<BooleanSupplier> failure,boolean same){
         this.failure=failure;
         if(!same)pack.variant.appearance="other role";
@@ -388,6 +411,7 @@ class ClassicHomePlayback {
     void holdPresentation(){surface.events.add("hold");}
     void acceptPresentation(BooleanSupplier proof){if(proof.getAsBoolean())surface.events.add("accept");}
     void voicePolicyChanged(){}
+    Runnable foregroundPositionReset(){return () -> surface.resetWrites++;}
 }
 class ClassicSession {
     final FakeSurface surface;

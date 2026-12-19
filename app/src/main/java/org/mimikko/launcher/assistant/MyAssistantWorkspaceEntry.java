@@ -15,14 +15,14 @@ public final class MyAssistantWorkspaceEntry {
     }
 
     public boolean open(View page) {
-        return open(page, null);
+        return open(page, null, null);
     }
 
-    public boolean open(View page, ClassicWardrobeEntry profile) {
+    public boolean open(View page, ClassicWardrobeEntry profile, Runnable foregroundReset) {
         if (page == null || !page.isAttachedToWindow() || !page.isShown()
                 || !page.hasWindowFocus()) return false;
         dispose();
-        route = new MyAssistantRoute(home, page, profile);
+        route = new MyAssistantRoute(home, page, profile, foregroundReset);
         try {
             route.open();
             return true;

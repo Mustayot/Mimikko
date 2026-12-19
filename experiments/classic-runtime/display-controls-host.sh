@@ -161,7 +161,12 @@ public final class Probe {
 
     public static void main(String[] arguments) throws IOException {
         if (arguments.length != 0) {
-            coldJourney(arguments[0], Paths.get(arguments[1]));
+            Path record = Paths.get(arguments[1]);
+            if ("cold-reset".equals(arguments[0])) {
+                verifyForegroundReset(new Store(record.resolveSibling("foreground.properties")));
+            } else {
+                coldJourney(arguments[0], record);
+            }
             return;
         }
         Store store = new Store();
@@ -340,16 +345,46 @@ public final class Probe {
         } else if ("cold-readback".equals(phase)) {
             check(Math.abs(a.frame().offsetX - .10f) < .001f && Math.abs(b.frame().scaleX - 2.0331045f) < .001f
                     && store.writes == 0, "expected both committed role-specific positions without eager writes");
+            Map<String, Object> role = new HashMap<>();
+            Map<String, Object> matrix = new HashMap<>();
+            List<Number> tr = Arrays.<Number>asList(1.25, 0, 0, 0, 0, 1.25, 0, 0,
+                    0, 0, 1, 0, .23, -.34, 0, 1);
+            matrix.put("tr", tr);
+            role.put("viewMatrix", matrix);
+            ClassicGaze.View reset = ClassicPagePlacement.originalResetView(role);
+            store.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply();
+            a.resetAction(reset).run();
+            check(a.frame().scaleX == 1.25f && a.frame().offsetX == .23f && a.frame().offsetY == -.34f
+                    && Math.abs(b.frame().scaleX - 2.0331045f) < .001f && store.writes == 2
+                    && store.getBoolean(CompanionDisplayControls.LOCK, false),
+                    "exact metadata reset failed while locked or changed another setting");
+            a.resetAction(reset).run();
+            check(store.writes == 2, "identical foreground reset was not idempotent");
+            store.edit().putBoolean(CompanionDisplayControls.LOCK, false).apply();
+            a.stop();
+            ClassicPositionInput reopened = ClassicPositionInput.foreground(store, fallback, "role_A");
+            reopened.start();
+            check(reopened.frame().offsetX == .23f, "original reset transform did not survive owner replacement");
+            reopened.stop();
+            tr.set(1, .2);
+            check(ClassicPagePlacement.originalResetView(role) == null
+                    && a.resetAction(ClassicPagePlacement.originalResetView(role)) == null,
+                    "a sheared transform was quietly turned into a default or an eligible store write");
+            tr.set(1, 0);
+            tr.set(5, 1.4);
+            check(ClassicPagePlacement.originalResetView(role) == null, "nonuniform transform was taken");
+            check(ClassicPagePlacement.originalResetView(new HashMap<>()).offsetY == fallback.offsetY,
+                    "only a missing matrix uses the source fallback");
             ClassicPositionInput c = ClassicPositionInput.foreground(store, fallback, "role_C");
             c.start();
             zoom(c);
             c.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 1, MotionEvent.FLAG_CANCELED, false, 45));
-            check(!c.ownsStream() && c.frame() == fallback && store.writes == 0,
+            check(!c.ownsStream() && c.frame() == fallback && store.writes == 3,
                     "Android canceled lift committed a foreground placement");
             zoom(c);
             c.stop();
             c.sample(lift);
-            check(c.frame() == fallback && store.writes == 0, "closed visit committed on stale lift");
+            check(c.frame() == fallback && store.writes == 3, "closed visit committed on stale lift");
         }
         ClassicPositionInput home = new ClassicPositionInput(store, new ClassicGaze.View(1, 1, 0, 0));
         home.start();
@@ -360,6 +395,20 @@ public final class Probe {
         b.stop();
         check(store.listeners.isEmpty(), "released type-1 panes retained a preference observer");
         System.out.println("M128 per-role placement " + phase + " passed");
+    }
+
+    private static void verifyForegroundReset(Store store) {
+        ClassicGaze.View fallback = ClassicPagePlacement.firstView();
+        ClassicPositionInput a = ClassicPositionInput.foreground(store, fallback, "role_A");
+        ClassicPositionInput b = ClassicPositionInput.foreground(store, fallback, "role_B");
+        a.start();
+        b.start();
+        check(a.frame().scaleX == 1.25f && a.frame().offsetX == .23f && a.frame().offsetY == -.34f
+                && Math.abs(b.frame().scaleX - 2.0331045f) < .001f && store.writes == 0,
+                "separate process lost the reset or corrupted another role");
+        a.stop();
+        b.stop();
+        System.out.println("M128 original reset cold readback passed");
     }
 
     private static void coldJourney(String phase, Path record) throws IOException {
@@ -418,6 +467,6 @@ java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-option
     "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java" \
     "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java"
 java -cp "$out" org.mimikko.launcher.companion.Probe
-for phase in toggle-leave cold-reopen cold-readback; do
+for phase in toggle-leave cold-reopen cold-readback cold-reset; do
     java -cp "$out" org.mimikko.launcher.companion.Probe "$phase" "$out/display.properties"
 done

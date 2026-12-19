@@ -12,6 +12,7 @@ final class ClassicHomePlayback {
         void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
+        default Runnable foregroundPositionReset() { return null; }
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
         void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);

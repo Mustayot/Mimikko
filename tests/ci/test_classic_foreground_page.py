@@ -38,11 +38,12 @@ class ClassicForegroundPageTest(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         for phase in ("toggle-leave", "cold-reopen", "cold-readback"):
             self.assertIn("M128 per-role placement " + phase + " passed", run.stdout)
+        self.assertIn("M128 original reset cold readback passed", run.stdout)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
-        for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicWindowFailure"):
+        for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicPosition", "ClassicWindowFailure"):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
             code = java[java.index("class " + name):]
             probe += "\n" + ("final " if name != "ClassicForeground" else "") + code

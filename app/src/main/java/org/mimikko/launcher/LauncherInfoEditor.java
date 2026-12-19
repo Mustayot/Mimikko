@@ -185,8 +185,9 @@ public final class LauncherInfoEditor extends AlertDialog {
         getButton(BUTTON_POSITIVE).setOnClickListener(v -> save());
         getButton(BUTTON_NEGATIVE).setOnClickListener(v -> back());
         if (Build.VERSION.SDK_INT >= 33) {
+            // A keyboard shown after this dialog owns the first Back while editing.
             getWindow().getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::back);
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::back);
         }
     }
 

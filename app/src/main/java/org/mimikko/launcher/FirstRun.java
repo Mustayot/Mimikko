@@ -176,8 +176,9 @@ public final class FirstRun {
         observingLifecycle = true;
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
         if (Build.VERSION.SDK_INT >= 33) {
+            // A keyboard shown after this dialog owns the first Back while editing.
             window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::systemPrevious);
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::systemPrevious);
         }
         if (entry == GuidePresenter.Entry.GUIDE) {
             if (returning && guide.page() == GuidePresenter.Page.CONFIRM) {

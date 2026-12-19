@@ -86,6 +86,11 @@ final class Preparation {
         }
     }
 
+    // The footer may have been covered while this exact snapshot was replaced.
+    void recheckReady() {
+        if (state == State.READY && !source.verified()) state = State.UNAVAILABLE;
+    }
+
     void error() { if (active()) show(State.ERROR); }
     void cancel() {
         if (!active()) return;

@@ -153,6 +153,29 @@ The middle column is L3 static [verified], not an L1 observation. The last colum
 | M143.7: interrupt at 4999 ms vs wait at least 5000 ms | awn.adl()V, awr.x(Runnable), ads()V, aws; ew | Back stays; destruction or explicit offline exit cancels pending work. Background alone does not cancel. One private preference edit applies name, career, birthday and initialized flag in order. No role, package or draft stored here. Inspect process loss before and after asynchronous disk flush separately. |
 | M144: retry, interrupt, offline exit, launch an app, return, cold reopen | NewFeaturesActivity$1 callbacks, cY(Z)V; az; servant_library/utils/b.fA,fB | Missing pair → unavailable with Retry and offline exit, never fake progress or success. Retry rechecks the same absent capability. Exit dismisses for this Launcher instance, not permanently. Same instance stays usable. New instance checks guide then preparation again. No package version written. |
 
+### M144 return while preparation is running
+
+The original [M144 activity](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java)
+mounts its pager, then binds preparation once. Covering it does not unbind;
+`onDestroy` does. Completion records the package and exposes Enter, whose
+explicit activation returns the successful result. This is distinct from the
+earlier M143 terminal timer and does not start a loader in the background.
+
+In the maintained route an already-started local attempt retains its exact
+owner while Launcher is covered. Progress and completion update only the
+same resumed, focused preparation footer. A covered completion can record
+the existing version only after the current original binding passes the
+unchanged check; it never enters Home. A replacement before foreground
+presentation shows Retry rather than stale Enter. Neither pause nor resume
+retries automatically. Pending input is retired on focus loss, and leaving
+through the explicit offline action or destroying the owner still detaches the
+request and prevents any late completion from writing or navigating.
+
+Focused probes exercise same-owner completion, both focus/resume callback
+orders, detached views, stale ready results, queued Retry/Enter, and final
+disposal. Android lifecycle and original 2.7.6 remain **NOT_RUN**; an ordinary
+build without a qualified source still reports unavailable.
+
 ### Why cold return can check again
 
 [verified, L3 static] [M56 c.aiL](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L198)

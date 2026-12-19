@@ -12,9 +12,10 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog;
-    private Object pager, preparationPanel, next, name, birthdayPicker;
+    private Object pager, next, name, birthdayPicker;
+    private PreparationPanel preparationPanel;
     private Preparation attempt;
-    private boolean observingLifecycle, resumed, started, guideHandoffPending;
+    private boolean observingLifecycle, resumed, started, guideHandoffPending, preparationDeferred;
     private int starts, preparations;
 
     private void open() { dialog = new Dialog(); starts++; }
@@ -25,7 +26,12 @@ final class GuideHandoffProbe {
             profile.packageWrites++;
         }, () -> {});
     }
+    private void refreshPreparation() {}
     private void clearViewport() {}
+    static final class PreparationPanel {
+        int cancellations;
+        void cancelPendingActions() { cancellations++; }
+    }
     private void cancelEmptyNameToast() {}
     private void closeSky() {}
     private void retireTravel() {}
@@ -96,10 +102,32 @@ final class GuideHandoffProbe {
         check(delayed.preparations == 1 && delayed.starts == 1 && delayed.profile.checks == 1,
                 "same-owner resume missed, duplicated, or remounted the handoff");
         check(delayed.attempt.state() == Preparation.State.PREPARING, "resume cancelled its new attempt");
+        Preparation originalAttempt = delayed.attempt;
+        delayed.preparationPanel = new PreparationPanel();
         delayed.pause();
-        check(delayed.attempt.state() == Preparation.State.CANCELLED, "active pause no longer cancels attempt");
+        check(delayed.preparationPanel.cancellations == 1, "covered UI kept pending actions");
+        check(originalAttempt.state() == Preparation.State.PREPARING,
+                "covering M144 incorrectly canceled the existing local request");
+        delayed.source.valid = true;
+        originalAttempt.filesComplete();
+        check(originalAttempt.state() == Preparation.State.READY && delayed.profile.packageWrites == 1
+                && delayed.dialog != null, "covered M144 lost the exact ready result or bypassed Enter");
         delayed.resume();
-        check(delayed.preparations == 1, "resume silently retried preparation");
+        check(delayed.attempt == originalAttempt && delayed.preparations == 1
+                && delayed.profile.packageWrites == 1 && delayed.dialog != null,
+                "resume silently retried preparation, wrote again, or skipped Enter");
+
+        GuideHandoffProbe interrupted = atLast();
+        interrupted.finish();
+        Preparation retiredAttempt = interrupted.attempt;
+        interrupted.pause();
+        interrupted.dispose();
+        interrupted.source.valid = true;
+        retiredAttempt.filesComplete();
+        interrupted.resume();
+        check(retiredAttempt.state() == Preparation.State.CANCELLED && interrupted.dialog == null
+                && interrupted.profile.packageWrites == 0 && interrupted.preparations == 1,
+                "closing a covered owner let a callback write or retry preparation");
 
         GuideHandoffProbe foreground = atLast();
         foreground.finish();

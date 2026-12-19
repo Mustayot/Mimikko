@@ -97,14 +97,14 @@ public final class ClassicPreparationProbe implements ClassicPreparation.Backend
         w.callback.onResult(ORIGINAL);
         check(stale.state() == Preparation.State.CANCELLED && w.writes == 0, "old generation advanced M144");
 
-        Preparation paused = w.page(source);
+        Preparation withdrawn = w.page(source);
         ClassicReadiness.Callback retired = w.callback;
         int before = w.cancels;
-        paused.cancel();
+        withdrawn.cancel();
         retired.onResult(REPLACEMENT);
-        check(paused.state() == Preparation.State.CANCELLED && w.cancels == before + 1
-                && w.writes == 0, "paused owner accepted a late load or retained its ticket");
-        check(paused.retryable(), "pause captured an unrecoverable preparation");
+        check(withdrawn.state() == Preparation.State.CANCELLED && w.cancels == before + 1
+                && w.writes == 0, "withdrawn owner accepted a late load or retained its ticket");
+        check(withdrawn.retryable(), "withdrawal captured an unrecoverable preparation");
 
         Preparation live = w.page(source);
         retired.onResult(REPLACEMENT);
@@ -152,7 +152,7 @@ public final class ClassicPreparationProbe implements ClassicPreparation.Backend
 
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class ClassicPreparationOwnerTest(unittest.TestCase):
-    def test_missing_stale_pause_and_cold_qualification(self):
+    def test_missing_stale_withdrawal_and_cold_qualification(self):
         compiler = [shutil.which("javac")] if shutil.which("javac") else [
             "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
         with tempfile.TemporaryDirectory() as temp:

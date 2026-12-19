@@ -25,7 +25,7 @@ final class PreparationEntryProbe {
     PreparationPanel preparationPanel;
     Object next;
     int label, renders, layouts, viewportClears;
-    boolean renderedRecheck;
+    boolean renderedRecheck, resumed = true, preparationDeferred;
 
     static final int WRAP_CONTENT = -2;
     static final class Pager {
@@ -133,7 +133,9 @@ final class PreparationPanelProbe {
     static class View {
         static final int VISIBLE = 0, GONE = 8;
         int visibility = GONE;
-        boolean focused;
+        boolean focused, attached = true, windowFocused = true;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return windowFocused; }
         void setVisibility(int value) { visibility = value; if (value == GONE) focused = false; }
         int getVisibility() { return visibility; }
         boolean visible() { return visibility == VISIBLE; }
@@ -162,9 +164,19 @@ final class PreparationPanelProbe {
         static Toast makeText(Object home, int label, int duration) { return new Toast(); }
         void show() { shown++; }
     }
-    static class Dialog { Object getContext() { return this; } }
+    static class Dialog {
+        Object getContext() { return this; }
+        boolean isShowing() { return true; }
+    }
+    static class Activity {
+        boolean finishing;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return false; }
+    }
     final Dialog dialog = new Dialog();
-    Object next, home;
+    final Activity home = new Activity();
+    boolean resumed = true, preparationDeferred;
+    Object next;
     int displays;
     Preparation attempt, clicked;
     PreparationPanel preparationPanel;
@@ -229,6 +241,57 @@ $SHOW
         attempt.unavailable();
         check(panel.retry.visible() && !panel.progress.visible() && !panel.enter.visible());
         check(displays == 1 && panel == preparationPanel);
+
+        // Real source opts into one preparation before the dialog is covered.
+        int[] packageWrites = {0};
+        boolean[] valid = {true};
+        Preparation.Source original = new Preparation.Source() {
+            public boolean verified() { return valid[0]; }
+            public void load(Preparation owner) { owner.loaded(); }
+            public void prepare(Preparation owner) { owner.begin(); }
+        };
+        attempt.detach();
+        attempt = new Preparation(original, () -> packageWrites[0]++, () -> showPreparation(false));
+        attempt.begin();
+        check(panel.progress.visible() && !panel.enter.visible());
+        resumed = false;
+        panel.page.windowFocused = false;
+        panel.retry.queued = true;
+        panel.enter.queued = true;
+        panel.cancelPendingActions();
+        attempt.progress(3, 4);
+        attempt.filesComplete();
+        check(packageWrites[0] == 1 && preparationDeferred && panel.progress.visible()
+                && !panel.enter.visible() && !panel.retry.queued && !panel.enter.queued);
+        panel.page.windowFocused = true;
+        refreshPreparation();
+        check(preparationDeferred && !panel.enter.visible()); // Focus alone cannot resume the host.
+        resumed = true;
+        panel.page.windowFocused = false;
+        refreshPreparation();
+        check(preparationDeferred && !panel.enter.visible()); // Neither can resume alone.
+        panel.page.windowFocused = true;
+        panel.page.attached = false;
+        refreshPreparation();
+        check(preparationDeferred && !panel.enter.visible());
+        panel.page.attached = true;
+        refreshPreparation();
+        check(panel.enter.visible() && !panel.progress.visible() && !preparationDeferred
+                && packageWrites[0] == 1 && displays == 1 && panel == preparationPanel);
+        panel.enter.dispatchQueued();
+        check(clicked != attempt);
+
+        attempt.detach();
+        attempt = new Preparation(original, () -> packageWrites[0]++, () -> showPreparation(false));
+        attempt.begin();
+        resumed = false;
+        attempt.filesComplete();
+        check(attempt.state() == Preparation.State.READY && packageWrites[0] == 2);
+        valid[0] = false; // The authorized snapshot changed before the same window refocused.
+        resumed = true;
+        refreshPreparation();
+        check(attempt.state() == Preparation.State.UNAVAILABLE && panel.retry.visible()
+                && !panel.enter.visible() && displays == 1 && packageWrites[0] == 2);
     }
     public static void main(String[] args) { new PreparationPanelProbe().run(); }
 }
@@ -242,7 +305,7 @@ final class PreparationActionProbe {
     Preparation attempt;
     final Profile profile = new Profile();
     final Source source = new Source();
-    boolean pending;
+    boolean pending, currentForeground = true;
     int prepares, releases;
 
     static final class Profile {
@@ -258,6 +321,7 @@ final class PreparationActionProbe {
     }
 
     boolean busy() { return pending; }
+    boolean preparationFocused() { return currentForeground; }
     void prepare() { prepares++; }
     void dispose() { releases++; }
 
@@ -274,6 +338,10 @@ $ACTION
         preparationAction(attempt);
         check(prepares == 0 && releases == 0, "stale Retry or premature Enter accepted");
         attempt.unavailable();
+        currentForeground = false;
+        preparationAction(attempt);
+        currentForeground = true;
+        check(prepares == 0, "covered Retry requested new work");
         pending = true;
         preparationAction(attempt);
         pending = false;
@@ -289,6 +357,10 @@ $ACTION
         preparationAction(attempt);
         check(prepares == 2 && releases == 0, "obsolete Ready bypassed source recheck");
         source.ready = true;
+        currentForeground = false;
+        preparationAction(attempt);
+        check(releases == 0, "covered Enter left the window");
+        currentForeground = true;
         preparationAction(attempt);
         check(releases == 1, "verified current Enter did not return Home");
     }
@@ -350,6 +422,8 @@ class PreparationEntryTest(unittest.TestCase):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         self.assertIn("if (a == home) pause();", first_run)
         self.assertIn("registerActivityLifecycleCallbacks(ownerLifecycle);", first_run)
+        self.assertIn("if (focused) refreshPreparation();", first_run)
+        self.assertIn("else if (preparationPanel != null) preparationPanel.cancelPendingActions();", first_run)
         root = Path(__file__).resolve().parents[2]
         probe = (root / "tests/analysis/GuideHandoffProbe.java.in").read_text(encoding="utf-8")
         methods = []
@@ -385,8 +459,8 @@ class PreparationEntryTest(unittest.TestCase):
 
     def test_single_presentation_across_progress_and_retries(self):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
-        start = first_run.index("    private void showPreparation(")
-        end = first_run.index("\n    }", start) + len("\n    }")
+        start = first_run.index("    private boolean preparationFocused(")
+        end = first_run.index("    // M144 Qz/ZQ", start)
         bind = first_run.index("        void checking()")
         stop = first_run.index("        private Button action(", bind)
         source = PANEL_PROBE.replace("$SHOW", first_run[start:end]).replace("$BINDING", first_run[bind:stop])

@@ -94,6 +94,7 @@ public final class FirstRun {
     private boolean returning;
     private Preparation attempt;
     private PreparationPanel preparationPanel;
+    private boolean preparationDeferred;
     private boolean started;
     private boolean resumed;
     private boolean guideHandoffPending;
@@ -131,6 +132,7 @@ public final class FirstRun {
         resumed = true;
         if (started) {
             handoffGuide();
+            refreshPreparation();
             return;
         }
         started = true;
@@ -139,7 +141,9 @@ public final class FirstRun {
 
     private void pause() {
         resumed = false;
-        if (attempt != null) attempt.cancel();
+        // L3 M144 stays bound while covered. The already-owned local request can finish,
+        // but queued actions from the now covered window cannot apply on return.
+        if (preparationPanel != null) preparationPanel.cancelPendingActions();
     }
 
     private void open() {
@@ -147,6 +151,13 @@ public final class FirstRun {
         if (entry == GuidePresenter.Entry.HOME) return;
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
             @Override public void onBackPressed() { systemPrevious(); }
+
+            @Override public void onWindowFocusChanged(boolean focused) {
+                super.onWindowFocusChanged(focused);
+                if (dialog != this) return;
+                if (focused) refreshPreparation();
+                else if (preparationPanel != null) preparationPanel.cancelPendingActions();
+            }
         };
         dialog.setCanceledOnTouchOutside(false);
         Context theme = dialog.getContext();
@@ -230,6 +241,7 @@ public final class FirstRun {
         dialog = null;
         pager = null;
         preparationPanel = null;
+        preparationDeferred = false;
         next = null;
         name = null;
     }
@@ -480,6 +492,8 @@ public final class FirstRun {
     }
 
     private void prepare() {
+        if (!resumed) return;
+        preparationDeferred = false;
         navigationTiming.clear();
         clearViewport();
         closeSky();
@@ -504,7 +518,7 @@ public final class FirstRun {
     }
 
     private void preparationAction(Preparation owner) {
-        if (busy() || owner != attempt) return;
+        if (!preparationFocused() || busy() || owner != attempt) return;
         if (owner.state() == Preparation.State.READY) {
             // Completion and Enter are separate. Recheck if the package vanished between them.
             if (profile.entry(source::verified) == GuidePresenter.Entry.HOME) dispose();
@@ -514,10 +528,26 @@ public final class FirstRun {
         }
     }
 
+    private boolean preparationFocused() {
+        return resumed && preparationPanel != null && dialog != null && dialog.isShowing()
+                && preparationPanel.page.isAttachedToWindow() && preparationPanel.page.hasWindowFocus()
+                && !home.isFinishing() && !home.isDestroyed();
+    }
+
+    private void refreshPreparation() {
+        if (preparationDeferred) showPreparation(false);
+    }
+
     private void showPreparation(boolean recheck) {
         if (preparationPanel == null || attempt == null) return;
-        boolean stillMissing = recheck && attempt.state() == Preparation.State.UNAVAILABLE
+        if (!preparationFocused()) {
+            preparationDeferred = true;
+            return;
+        }
+        if (preparationDeferred) attempt.recheckReady();
+        boolean stillMissing = recheck && !preparationDeferred && attempt.state() == Preparation.State.UNAVAILABLE
                 && preparationPanel.retry.getVisibility() == View.VISIBLE;
+        preparationDeferred = false;
         preparationPanel.bind(attempt);
         if (stillMissing) Toast.makeText(home, R.string.guide_missing, Toast.LENGTH_LONG).show();
     }
@@ -572,6 +602,13 @@ public final class FirstRun {
             notice.setVisibility(owner.retryable() ? View.VISIBLE : View.GONE);
             bindActions(owner.retryable() ? owner : null,
                     state == Preparation.State.READY ? owner : null);
+        }
+
+        void cancelPendingActions() {
+            retry.cancelPendingInputEvents();
+            retry.setPressed(false);
+            enter.cancelPendingInputEvents();
+            enter.setPressed(false);
         }
 
         private void bindActions(Preparation retryFor, Preparation enterFor) {

@@ -21,6 +21,10 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         update = method(surface, "public void onSurfaceTextureUpdated(")
         self.assertIn("BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);", update)
         self.assertIn("playback.activityFrame(target.lease(), inputWindow != null);", update)
+        # The isolated device harness compiles the actual ClassicSurface against this peer.
+        smoke = ROOT / "experiments/classic-runtime/device-smoke/ClassicHomePlayback.java"
+        self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
+                      smoke.read_text(encoding="utf-8"))
         field = "private boolean idleFrameReady;"
         hook = "if (l3Activities) performer.waitForIdleUntil(() -> idleFrameReady);"
         self.assertIn(field, playback)

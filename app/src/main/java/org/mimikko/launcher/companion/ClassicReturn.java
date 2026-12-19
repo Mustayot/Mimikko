@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /** L3 ResumeUtils: one return per Home foreground interval, not per surface or focus change. */
 final class ClassicReturn {
@@ -51,19 +53,21 @@ final class ClassicReturn {
         return take;
     }
 
-    String choose(ZonedDateTime now, long previousResume, long pause, String birthday,
-            String career, int flags, long elapsed) {
+    String choose(ZonedDateTime now, long previousResume, long pause, Supplier<String> birthday,
+            Supplier<String> career, IntSupplier optionalFlags, long elapsed) {
         if (ClassicActionTiming.sleeping(now.toLocalTime())) return null;
         ZonedDateTime previous = Instant.ofEpochMilli(previousResume).atZone(now.getZone());
         // The original compares DAY_OF_YEAR, not elapsed days or the year.
         if (previous.getDayOfYear() != now.getDayOfYear() || previous.getHour() < 6) {
-            return birthday(now, birthday) ? "birthday" : "morning_resume";
+            return birthday(now, birthday.get()) ? "birthday" : "morning_resume";
         }
         float hours = (now.toInstant().toEpochMilli() - pause) * 1f / 60f / 60f / 1000f;
         if (hours > 1f && hours <= 3f) return "resume_short";
         if (hours > 5f) return "resume_long";
+        // ResumeUtils consults the optional M126 mask and career only after the ordinary cues.
+        int flags = optionalFlags.getAsInt();
         if (flags == 0) return null;
-        List<String> choices = pool(now.toLocalTime(), career, flags);
+        List<String> choices = pool(now.toLocalTime(), career.get(), flags);
         if (choices.isEmpty()) return null;
         int draw = random.nextInt(1000);
         if (elapsed - lastNotice <= 10_000 || draw >= 250) return null;

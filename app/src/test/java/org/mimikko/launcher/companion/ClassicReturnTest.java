@@ -25,7 +25,7 @@ public final class ClassicReturnTest {
 
     private String choose(ZonedDateTime now, ZonedDateTime last, long away, String date) {
         return returns.choose(now, last.toInstant().toEpochMilli(),
-                now.toInstant().toEpochMilli() - away, date, "STUDENT", 0, 20_000);
+                now.toInstant().toEpochMilli() - away, () -> date, () -> "STUDENT", () -> 0, 20_000);
     }
 
     @Test public void oncePerActualResumeNotPerWindowAndShortPauseDoesNotLeak() {
@@ -94,7 +94,7 @@ public final class ClassicReturnTest {
 
     private String notice(long time) {
         long now = DAY.toInstant().toEpochMilli();
-        return returns.choose(DAY, now, now, null, "OFFICE", 59, time);
+        return returns.choose(DAY, now, now, () -> null, () -> "OFFICE", () -> 59, time);
     }
 
     @Test public void randomProbabilityIndexAndCooldownUseOneDrawPerEligibleReturn() {

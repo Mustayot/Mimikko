@@ -75,6 +75,36 @@
 
 [verified] The candidate patch rejects already-pinned drawer copies by user and component and wraps folder moves, drops and dissolution callbacks in placement batches. [unverified] This does not establish visual timing, naming behavior or crash-atomicity of a whole drag. Use the [paired procedure](../development/build-and-test.md#isolated-reference-passes) and [Home return checks](core-screen-parity.md#home-and-app-return). Use only disposable, permitted inputs; leave unavailable matches blocked rather than installing third-party packages or collecting an app inventory.
 
+### Rename the open folder (P3.rename)
+
+[Verified, L3 static] The [original Folder](../../reference/source/com/android/launcher3/folder/Folder.java#L350-L378)
+and [ExtendedEditText](../../reference/source/com/android/launcher3/ExtendedEditText.java#L48-L95)
+use the native select-all name field. IME Done, the first Back while editing,
+and focus loss commit the exact entered title to the same folder. An active
+edit is also [finished on close](../../reference/source/com/android/launcher3/folder/Folder.java#L620-L635).
+The first Back ends editing, not the open folder. Empty and space-containing
+strings are not normalized in this donor path.
+
+[Provisional] The maintained Folder starts ownership synchronously for the
+focused editor in the attached open folder. It drops ownership before the
+existing writer/announcement and before focus callbacks can re-enter. The
+original close still commits; a detached view or replacement bind instead
+retires its transient draft without writing to either folder. This is a
+lifecycle correction in the existing title owner, not a new persistence
+scheme. Shortcut order, item placement, workspace gestures and keyboard
+implementation are unchanged.
+
+[Verified, host] The [native name probe](../../tests/analysis/run-folder-name-owner-probe.py)
+executes the applied pinned callbacks on synthetic focus and writer doubles.
+The predecessor's normal Done path issued two writes and two announcements.
+The candidate performs one per completed name edit with the same saved
+folder identity. It also covers Back, ordinary focus loss, exact Unicode,
+space and empty input, a close before posted work, model rebind, and detach.
+Installed Android IME/Back, process-cold persistence, TalkBack and paired
+2.7.6 remain **NOT_RUN**. Verify on a disposable folder of at least two apps:
+Done, first Back, outside close, reopen by icon, and process-cold reopen
+must show the expected saved label on the same folder and its closed icon.
+
 ### Accessible Move to Home from an open folder
 
 [Verified, L3 static] The [native donor action](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L162-L178)

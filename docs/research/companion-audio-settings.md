@@ -147,6 +147,35 @@ The existing host checks exercise the real preference binding and synthetic
 dialog lifecycle, not Android focus or UI rendering. The sampled Android
 settings journey, cold app reopen, original audio, and paired 2.7.6 are **NOT_RUN**.
 
+### Guide profile to an ordinary Home return
+
+**PROVISIONAL #11/#40; M143/M188 → P1, with M126 preferences.** In the
+[original Launcher lifecycle](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L246),
+[ResumeUtils.resume](../../reference/source/com/mimikko/servant/utils/ResumeUtils.java#L64)
+selects the ordinary awake-day/birthday and absence cues before consulting the
+optional random switch. Its [time finder](../../reference/source/com/mimikko/mimikkoui/servant_library/utils/d.java#L83)
+reads the birthday only in the birthday branch and the career and category
+mask only for optional reminders. The valid time, priority and category rules
+are unchanged.
+
+The maintained Home consumes the event only on the first currently qualified
+owned frame, not on guide finish, focus alone, or an M128 view. The same
+private birthday written on guide completion (and editable through M188)
+is read only for the first awake/day greeting. The short and long absence
+cues do not read the profile or M126 mask; disabling optional M126 reminders
+reads neither career nor its saved mask. A malformed value outside the chosen
+branch no longer prevents the ordinary cue or its resume-day update. A malformed
+value needed by the chosen branch still fails closed without a write, repair,
+or retry of the already consumed event. Master mute at resume and at frame
+consumption still suppresses an order.
+
+[Host playback-boundary tests](../../tests/ci/test_classic_return_preferences.py)
+exercise the real guide save and Home return input with synthetic preferences:
+a saved birthday, a same-day two-hour absence, disabled and invalid optional
+settings, late mute, and one consumption. These tests observe requested action
+names and persisted markers, not audio or Android lifecycle delivery. Installed
+Android, actual original playback, and paired 2.7.6 are **NOT_RUN**.
+
 ## Sources
 
 - [L3 M123 settings fragment](../../archived/decoded/smali_classes2/com/mimikko/servant/function/setting/MyServantSettingActivity%24a.smali), [state defaults](../../archived/decoded/smali_classes2/com/mimikko/servant/utils/f.smali#L1031) and [order routing](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L395).

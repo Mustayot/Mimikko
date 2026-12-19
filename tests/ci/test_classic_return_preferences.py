@@ -18,6 +18,9 @@ public interface SharedPreferences {
     default Editor edit() { throw new AssertionError(); }
     interface Editor {
         Editor putLong(String key, long value);
+        default Editor putString(String key, String value) { throw new AssertionError(key); }
+        default Editor putBoolean(String key, boolean value) { throw new AssertionError(key); }
+        default Editor putInt(String key, int value) { throw new AssertionError(key); }
         void apply();
     }
 }
@@ -97,6 +100,146 @@ final class ClassicPerformer {
     int requests;
     String last;
     void request(String action) { requests++; last = action; }
+}
+""",
+    "GuidePreparationVersion.java": """
+package org.mimikko.launcher;
+final class Preparation {
+    static final int VERSION = 6;
+}
+""",
+    "GuideReturnProfile.java": """
+package org.mimikko.launcher;
+import android.content.SharedPreferences;
+public final class GuideReturnProfile {
+    public static void complete(SharedPreferences prefs, String birthday) {
+        new GuideProfile(prefs).save("Fixture", GuidePresenter.Career.STUDENT, birthday);
+    }
+}
+""",
+    "ReturnBranchProbe.java": """
+package org.mimikko.launcher.companion;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.TimeZone;
+import org.mimikko.launcher.GuideReturnProfile;
+
+public final class ReturnBranchProbe implements SharedPreferences, SharedPreferences.Editor {
+    final Map<String, Object> values = new HashMap<>();
+    final Set<String> reads = new HashSet<>();
+    int writes;
+    public boolean getBoolean(String key, boolean fallback) {
+        reads.add(key);
+        return (Boolean) values.getOrDefault(key, fallback);
+    }
+    public int getInt(String key, int fallback) {
+        reads.add(key);
+        return (Integer) values.getOrDefault(key, fallback);
+    }
+    public long getLong(String key, long fallback) {
+        reads.add(key);
+        return (Long) values.getOrDefault(key, fallback);
+    }
+    public String getString(String key, String fallback) {
+        reads.add(key);
+        return (String) values.getOrDefault(key, fallback);
+    }
+    public Editor edit() { return this; }
+    public Editor putLong(String key, long value) { values.put(key, value); return this; }
+    public Editor putString(String key, String value) { values.put(key, value); return this; }
+    public Editor putBoolean(String key, boolean value) { values.put(key, value); return this; }
+    public void apply() { writes++; }
+
+    static final String MASK = "key_servant_random_notice_flag";
+    static final String ENABLED = "key_servant_random_notice";
+    static final String BIRTHDAY = "key_birthday";
+    static final String CAREER = "key_career";
+    static final String RESUME = "key_resume_time";
+    static final String PAUSE = "key_pause_time";
+
+    static void check(boolean ok, String failure) {
+        if (!ok) throw new AssertionError(failure);
+    }
+
+    static void accepts(ReturnBranchProbe prefs, ReturnBranchProbe profile, String action) {
+        ClassicReturnInput input = new ClassicReturnInput(prefs);
+        ClassicPerformer performer = new ClassicPerformer();
+        Context context = new Context(profile);
+        input.setResumed(true);
+        check(prefs.writes == 0 && performer.requests == 0, "resume is not presented yet");
+        input.frame(context, performer);
+        check(prefs.writes == 1 && performer.requests == (action == null ? 0 : 1)
+                && java.util.Objects.equals(performer.last, action), "wrong return cue: " + action);
+        input.frame(context, performer);
+        check(prefs.writes == 1 && performer.requests == (action == null ? 0 : 1),
+                "duplicate first-frame handling");
+    }
+
+    public static void main(String[] args) {
+        OffsetDateTime utc = OffsetDateTime.now(ZoneOffset.UTC);
+        ZoneOffset local = ZoneOffset.ofHours(12 - utc.getHour());
+        TimeZone.setDefault(TimeZone.getTimeZone(local));
+        OffsetDateTime now = utc.withOffsetSameInstant(local);
+        long noon = now.toInstant().toEpochMilli();
+        String birthday = now.format(DateTimeFormatter.ofPattern("'2000年'MM月dd日", Locale.ROOT));
+        // Run the same save path as completed M143. No initialized account or model fixture.
+        ReturnBranchProbe profile = new ReturnBranchProbe();
+        GuideReturnProfile.complete(profile, birthday);
+
+        ReturnBranchProbe firstAwake = new ReturnBranchProbe();
+        firstAwake.values.put(RESUME, noon - 86_400_000L);
+        firstAwake.values.put(MASK, "not an int");
+        profile.values.put(CAREER, true);
+        accepts(firstAwake, profile, "birthday");
+        check(profile.reads.equals(java.util.Collections.singleton(BIRTHDAY)), "birthday read extra profile fields");
+        check(!firstAwake.reads.contains(ENABLED) && !firstAwake.reads.contains(MASK),
+                "birthday read the optional M126 branch");
+        check("not an int".equals(firstAwake.values.get(MASK)) && profile.writes == 1,
+                "return repaired preferences or changed profile");
+
+        profile.reads.clear();
+        profile.values.put(BIRTHDAY, 123);
+        ReturnBranchProbe absence = new ReturnBranchProbe();
+        absence.values.put(RESUME, noon - 1_000L);
+        absence.values.put(PAUSE, noon - 7_200_000L);
+        absence.values.put(MASK, "not an int");
+        accepts(absence, profile, "resume_short");
+        check(profile.reads.isEmpty() && !absence.reads.contains(MASK),
+                "absence cue read profile or optional reminder categories");
+
+        ReturnBranchProbe disabled = new ReturnBranchProbe();
+        disabled.values.put(RESUME, noon - 1_000L);
+        disabled.values.put(PAUSE, noon - 1_000L);
+        disabled.values.put(ENABLED, false);
+        disabled.values.put(MASK, "not an int");
+        accepts(disabled, profile, null);
+        check(profile.reads.isEmpty() && disabled.reads.contains(ENABLED) && !disabled.reads.contains(MASK),
+                "disabled M126 still asked for its profile or categories");
+
+        ReturnBranchProbe malformed = new ReturnBranchProbe();
+        malformed.values.put(RESUME, noon - 1_000L);
+        malformed.values.put(PAUSE, noon - 1_000L);
+        malformed.values.put(MASK, "not an int");
+        ClassicReturnInput input = new ClassicReturnInput(malformed);
+        ClassicPerformer performer = new ClassicPerformer();
+        input.setResumed(true);
+        input.frame(new Context(profile), performer);
+        check(malformed.reads.contains(MASK) && malformed.writes == 0 && performer.requests == 0,
+                "invalid active optional settings did not fail closed");
+        malformed.values.put(MASK, 59);
+        input.frame(new Context(profile), performer);
+        check(malformed.writes == 0 && performer.requests == 0,
+                "correcting optional data replayed an already consumed return");
+    }
 }
 """,
     "MutedReturnProbe.java": """
@@ -180,7 +323,13 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stderr)
 
 
+    def test_completed_guide_profile_reaches_only_the_original_return_branch(self):
+        self.check_return_frame("ReturnBranchProbe")
+
     def test_global_mute_still_retires_the_local_return_cue(self):
+        self.check_return_frame("MutedReturnProbe")
+
+    def check_return_frame(self, class_name):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
             cases = []
@@ -190,11 +339,12 @@ class ClassicReturnPreferencesTest(unittest.TestCase):
                 cases.append(path)
             production = [SOURCE.parent / (name + ".java") for name in (
                 "ClassicReturnInput", "ClassicReturn", "ClassicActionTiming", "CompanionRandomNotices")]
+            production += [SOURCE.parent.parent / filename for filename in ("GuideProfile.java", "GuidePresenter.java")]
             compiled = subprocess.run(
                 ["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8",
                  "-target", "8", "-Xlint:-options", "-d", temp, *production, *cases],
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
-            result = subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.companion.MutedReturnProbe"],
+            result = subprocess.run(["java", "-cp", temp, f"org.mimikko.launcher.companion.{class_name}"],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

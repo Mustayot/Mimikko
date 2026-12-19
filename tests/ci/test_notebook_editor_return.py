@@ -1,4 +1,5 @@
 """Host-only check of the shared Back, save and discard paths. No device or user data."""
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,7 +17,17 @@ class NotebookEditorReturnTest(unittest.TestCase):
             body = "layout" if kind == "Note" else "scroll"
             self.assertIn(f"new NotebookEditorDialog(activity, {body}, R.string.plan_{kind.lower()}, "
                           "item, this::save)", editor)
-            self.assertIn("dialog.showEditor(closed);", editor)
+            # Both routes must use the guarded dialog once, not AlertDialog.show() directly.
+            self.assertEqual(len(re.findall(r"\bdialog\s*\.\s*showEditor\s*\(", editor)), 1, kind)
+            self.assertNotRegex(editor, r"\bdialog\s*\.\s*show\s*\(")
+            show = r"\bvoid\s+show\s*\(\s*Runnable\s+closed\s*\)\s*\{\s*"
+            if kind == "Note":
+                # The dock's dismiss cleanup must precede restoration of the owning route.
+                self.assertRegex(editor, show + r"dock\.start\(\);\s*dialog\.showEditor\(\s*\(\)\s*->\s*\{\s*"
+                                 r"dock\.stop\(\);\s*closed\.run\(\);\s*\}\s*\);")
+                self.assertEqual(len(re.findall(r"\bclosed\s*\.\s*run\s*\(", editor)), 1, kind)
+            else:
+                self.assertRegex(editor, show + r"dialog\.showEditor\(\s*closed\s*\);\s*\}")
             self.assertIn("return !dialog.isShowing() || save();", editor)
             self.assertIn(f"planner.save{kind}(item, draft, folder)", editor)
 

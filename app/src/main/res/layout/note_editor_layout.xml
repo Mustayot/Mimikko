@@ -20,71 +20,80 @@
             android:orientation="vertical" />
     </ScrollView>
 
-    <!-- f0: the mutually exclusive selectors are above the fixed format actions. -->
+    <!-- f0: one focus-owned group after the weighted scrolling document. -->
     <LinearLayout
-        android:id="@+id/note_color_panel"
+        android:id="@+id/note_format_dock"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@android:color/white"
+        android:importantForAccessibility="noHideDescendants"
         android:orientation="vertical"
         android:visibility="gone">
-
-        <TextView
-            style="@style/NoteFormatHeading"
-            android:text="@string/note_format_color_heading" />
-
-        <HorizontalScrollView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/note_color_choices"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/note_size_panel"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@android:color/white"
-        android:orientation="vertical"
-        android:visibility="gone">
-
-        <TextView
-            style="@style/NoteFormatHeading"
-            android:text="@string/note_format_size_heading" />
 
         <LinearLayout
-            android:id="@+id/note_size_choices"
+            android:id="@+id/note_color_panel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="5dp"
-            android:paddingBottom="10dp" />
-    </LinearLayout>
+            android:background="@android:color/white"
+            android:orientation="vertical"
+            android:visibility="gone">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
+            <TextView
+                style="@style/NoteFormatHeading"
+                android:text="@string/note_format_color_heading" />
 
-        <Button
-            android:id="@+id/note_show_colors"
-            style="@style/NoteFormatAction"
-            android:text="@string/note_color" />
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
 
-        <Button
-            android:id="@+id/note_alignment"
-            style="@style/NoteFormatAction" />
+                <LinearLayout
+                    android:id="@+id/note_color_choices"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+        </LinearLayout>
 
-        <Button
-            android:id="@+id/note_show_sizes"
-            style="@style/NoteFormatAction"
-            android:text="@string/note_size" />
+        <LinearLayout
+            android:id="@+id/note_size_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@android:color/white"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/NoteFormatHeading"
+                android:text="@string/note_format_size_heading" />
+
+            <LinearLayout
+                android:id="@+id/note_size_choices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingTop="5dp"
+                android:paddingBottom="10dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/note_show_colors"
+                style="@style/NoteFormatAction"
+                android:text="@string/note_color" />
+
+            <Button
+                android:id="@+id/note_alignment"
+                style="@style/NoteFormatAction" />
+
+            <Button
+                android:id="@+id/note_show_sizes"
+                style="@style/NoteFormatAction"
+                android:text="@string/note_size" />
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

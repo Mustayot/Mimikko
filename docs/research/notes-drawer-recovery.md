@@ -123,16 +123,40 @@ footer stays separate, resizes with the keyboard and keeps the two choice
 panels alive for the current draft. Selection reflection changes only the
 indicators and labels, not the document; typing closes the current selector.
 Color, size and alignment still apply through the existing field and save
-through the existing owner. The 48 dp targets, native text actions, always
-reachable dock and existing protected dialog are adaptations. The original
-icons, focus-triggered entrance and animated transitions are not implemented.
+through the existing owner. The 48 dp targets, native text actions and existing protected dialog are
+adaptations. Original control icons remain NOT_IMPLEMENTED.
 
-Run `python -m unittest discover -s tests/ci -p 'test_note*editor*.py'` with a
-JDK. The host checks bind the native editor against synthetic view and
-storage doubles, including explicit choice, caret movement, input, the
-alignment cycle and existing save/return. Controller reachability, IME
-resize, accessibility and actual scroll/rendering need an Android run;
-no installed or paired official 2.7.6 observation is claimed. Device
+### Focus-owned formatting (M252)
+
+[Verified, L3 static] `f0` starts the function container hidden.
+[NoteEditFragment.eg/aoB](../../reference/source/com/mimikko/mimikkoui/note/ui/edit/NoteEditFragment.java)
+routes writable editor focus to show; blur hides and resets the chooser.
+[AnimatorUtils baw](../../archived/decoded/smali_classes3/def/baw.smali)
+animates the current translation/alpha to zero displacement/opaque, or down
+by the container height/transparent, using 300 ms linear motion. The group
+becomes gone after exit.
+
+[Provisional] [NoteFormattingDock](../../app/src/main/java/org/mimikko/launcher/planner/NoteFormattingDock.java)
+binds that group to the current attached native editor. Focus into the
+already-open dock from the note stays inside the same owner for keyboard and
+accessibility use; accessory clicks do not dismiss their own chooser. A blur
+immediately retires actions, then closes any color/size selector when exit
+finishes. Refocus cancels the prior exit instead of applying its queued
+callback. Detach and dismissal retire the listener and animation; reduced
+motion uses the same final states without waiting. This is presentation
+only: existing focus-to-edit, format mutation, protected content and
+pause/confirm-save ownership are unchanged.
+
+[Verified, host] Run `python3 -m unittest discover -s tests/ci -p test_note_editor_format.py -v`.
+Three tests cover the shared Home/Planner entry, layout, existing format/save
+path, focus into the dock, blur and blocked outgoing actions, interrupted
+exit, stale callback/observer after detach or reopen, and reduced motion.
+The two exact layouts and English/Chinese labels linked with official SDK 35
+AAPT2; actual NoteEditor, NoteFormattingDock and unchanged dialog compiled
+against SDK 35 with only planner-side seams.
+
+[Not run] Installed focus/IME resize, TalkBack traversal, actual motion or
+scroll/rendering and paired official 2.7.6. Device
 retest: from Home and Planner open a long memo, scroll to its end, select
 a word and change color/size. Type, reopen the chooser, and verify the
 existing save and cold reopen of the formatted memo.

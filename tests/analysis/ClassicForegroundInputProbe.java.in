@@ -67,6 +67,18 @@ class ClassicForegroundInputProbe {
         check(home.playback.count == 0, "intercepted Home stream played");
         stroke(home, 0, 300); stroke(home, 2, 170); stroke(home, 1, 170);
         check(home.playback.count == 1, "uninterrupted Home flick missing");
+        Surface placing = open(true, false);
+        placing.position = new Position();
+        stroke(placing, MotionEvent.ACTION_DOWN, 40);
+        check(placing.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 40, 2))
+                && placing.position.begins == 1 && placing.stroke == null,
+                "foreground touch-off should still permit the placement controller to own the pair");
+        check(placing.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 70, 2))
+                && placing.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 70, 2)),
+                "foreground did not deliver paired movement and lift");
+        check(placing.position.samples == 2 && placing.playback.count == 0
+                && placing.singleTap == null && !placing.holdPosted,
+                "a placement event competed with the original touch reaction or launcher edit");
         System.out.println("foreground/Home gesture controls passed");
     }
 }
@@ -126,18 +138,22 @@ class Detector {
     boolean onTouchEvent(MotionEvent event) { return false; }
 }
 class MotionEvent {
-    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5;
-    final int action; final float x;
-    MotionEvent(int action, float x) { this.action = action; this.x = x; }
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5,
+            ACTION_POINTER_UP=6;
+    final int action, points; final float x;
+    MotionEvent(int action, float x) { this(action, x, 1); }
+    MotionEvent(int action, float x, int points) { this.action = action; this.x = x; this.points = points; }
     float getX() { return x; } float getY() { return 20; }
-    int getActionMasked() { return action; } int getPointerCount() { return 1; }
+    int getActionMasked() { return action; } int getPointerCount() { return points; }
     long getDownTime() { return 1; } int getPointerId(int which) { return 4; }
 }
 class Position {
-    boolean ownsStream() { return false; }
-    void sample(MotionEvent event) { throw new AssertionError("unexpected placement"); }
+    int begins, samples;
+    boolean ownsStream() { return begins != 0; }
+    void sample(MotionEvent event) { samples++; }
     void begin(MotionEvent event, int pointer, int w, int h, BooleanSupplier lease, LookPoint prev) {
-        throw new AssertionError("unexpected placement");
+        if (!lease.getAsBoolean()) throw new AssertionError("placement leased to retired viewport");
+        begins++;
     }
 }
 class Scene { LookPoint point; }

@@ -1,0 +1,97 @@
+package com.android.launcher3;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.Toast;
+
+final class DesktopGridPromptProbe {
+    final Activity owner = new Activity();
+    final View row = new View();
+    final LauncherAppState app = new LauncherAppState();
+    final int[] refreshed = {0};
+    final DesktopGridPrompt prompt = new DesktopGridPrompt(owner, row, app, () -> refreshed[0]++);
+
+    static void check(boolean ok, String label) { if (!ok) throw new AssertionError(label); }
+
+    LayoutInflater.Board choose() {
+        prompt.open();
+        AlertDialog picker = AlertDialog.visible;
+        check(picker != null && picker.isShowing() && !picker.outside, "missing owned picker");
+        return (LayoutInflater.Board) picker.panel;
+    }
+
+    AlertDialog review(int index) {
+        LayoutInflater.Board board = choose();
+        AlertDialog picker = AlertDialog.visible;
+        board.list.choose(index);
+        AlertDialog review = AlertDialog.visible;
+        check(review != picker && !picker.isShowing() && review.isShowing()
+                && review.message == R.string.desktop_grid_confirmation, "separate confirmation missing");
+        return review;
+    }
+
+    public static void main(String[] args) {
+        DesktopGridPromptProbe a = new DesktopGridPromptProbe();
+        LayoutInflater.Board chooser = a.choose();
+        AlertDialog first = AlertDialog.visible;
+        check(first.window.w == 193 && first.window.bg != 0, "narrow bound or donor window missing");
+        check(chooser.list.checked == 1 && chooser.list.selected == 1 && chooser.list.mode == 1
+                && chooser.list.adapter.values[1].equals("5×4"), "initial checked order");
+        chooser.list.choose(1);
+        check(first.isShowing() && a.app.change.writes == 0, "current selection consumed or wrote");
+        chooser.cancel.tap();
+        check(!first.isShowing() && a.app.change.writes == 0, "Cancel wrote");
+        AlertDialog canceled = a.review(0);
+        canceled.negative.tap();
+        canceled.positive.tap();
+        check(a.app.change.writes == 0, "cancel or retired confirm wrote");
+
+        AlertDialog ok = a.review(0);
+        a.row.focus = false; // the confirmation owns focus rather than the row
+        ok.window.decor.focus = false;
+        ok.positive.tap();
+        check(a.app.change.writes == 0 && ok.isShowing(), "unfocused confirmation wrote");
+        ok.window.decor.focus = true;
+        ok.positive.tap();
+        ok.positive.tap();
+        check(a.app.change.writes == 1 && a.app.change.target == ClassicGridProfile.R4C4 && !a.row.enabled,
+                "confirmation must submit precisely once");
+        a.app.change.callback.accept(DesktopGridStore.Result.BLOCKED);
+        check(a.refreshed[0] == 1 && Toast.count == 1, "existing blocked result feedback lost");
+
+        a.row.focus = true;
+        AlertDialog stale = a.review(0);
+        a.app.profile = new InvariantDeviceProfile();
+        stale.positive.tap();
+        check(a.app.change.writes == 1, "changed profile with same shape was silently accepted");
+        a.prompt.invalidateIfChanged();
+        check(!stale.isShowing(), "stale source modal not retired");
+        AlertDialog detachable = a.review(0);
+        a.row.attached = false;
+        detachable.positive.tap();
+        a.prompt.invalidateIfChanged();
+        check(a.app.change.writes == 1 && !detachable.isShowing(), "detached confirmation wrote or remained");
+
+        a.row.attached = true;
+        AlertDialog tall = a.review(5);
+        a.app.change.choices = ClassicGridProfile.offered(160,250);
+        tall.positive.tap();
+        check(!tall.isShowing() && a.app.change.writes == 1, "now-unoffered profile wrote");
+        AlertDialog paused = a.review(0);
+        a.prompt.close();
+        paused.positive.tap();
+        check(a.app.change.writes == 1, "paused owner callback wrote");
+        AlertDialog delayed = a.review(0);
+        delayed.positive.tap();
+        check(a.app.change.writes == 2, "second explicit owned prompt blocked");
+        a.prompt.close();
+        a.app.change.callback.accept(DesktopGridStore.Result.BLOCKED);
+        check(a.refreshed[0] == 1 && Toast.count == 1, "late UI work survived pause");
+
+        AlertDialog.failNext = true;
+        a.prompt.open();
+        a.choose(); // stale window-token failure cannot lock out a fresh dialog
+    }
+}

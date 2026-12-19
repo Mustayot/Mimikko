@@ -12,11 +12,14 @@ final class LauncherHelpProbe {
     }
     static class Bundle {}
     static class Context {}
+    static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
     static class View {
         boolean shown = true, focus = true;
+        int visibility = VISIBLE;
+        void setVisibility(int next) { visibility = next; }
         Consumer<View> click;
         void setOnClickListener(Consumer<View> callback) { click = callback; }
-        boolean isShown() { return shown; }
+        boolean isShown() { return shown && visibility == VISIBLE; }
         boolean hasWindowFocus() { return focus; }
         void tap() { click.accept(this); }
     }
@@ -66,38 +69,124 @@ $FEEDBACK
     static class DesktopBottomPageState {
         enum Action { WIDGETS, DESKTOP_SETTINGS, CHECK_IN, HIDDEN_APPS, SYSTEM_SETTINGS, HELP }
     }
+    static class ValueAnimator {
+        static boolean enabled = true;
+        static boolean areAnimatorsEnabled() { return enabled; }
+    }
+
+    static class Header {
+        final Activity context = new Activity();
+        final View help = new View(), home = new View(), settings = new View();
+        final View normal = new View(), remove = new View();
+        boolean visible, shown, validOwner = true, approachedFromBelow;
+        final BooleanSupplier overview = () -> visible, actionsAvailable = () -> validOwner;
+        Object dropPage;
+        int visibility = GONE, motion, homes, systems;
+        float alpha = 1f, y;
+        final Animator animator = new Animator();
+
+        class Animator {
+            float targetAlpha, targetY;
+            long duration;
+            Runnable end;
+            Animator alpha(float value) { targetAlpha = value; return this; }
+            Animator translationY(float value) { targetY = value; return this; }
+            Animator setDuration(long value) { duration = value; return this; }
+            Animator withEndAction(Runnable action) { end = action; return this; }
+            void start() { }
+            void cancel() { end = null; }
+            void settle() {
+                alpha = targetAlpha;
+                y = targetY;
+                Runnable action = end;
+                end = null;
+                if (action != null) action.run();
+            }
+        }
+
+        Header() { bindActions(() -> homes++, () -> systems++); }
+        float getAlpha() { return alpha; }
+        void setAlpha(float value) { alpha = value; }
+        void setTranslationY(float value) { y = value; }
+        int getHeight() { return 0; }
+        int dp(int value) { return value; }
+        void setTargetActive(boolean active) { check(!active); }
+        int getVisibility() { return visibility; }
+        void setVisibility(int value) { visibility = value; }
+        Animator animate() { return animator; }
+        Activity getContext() { return context; }
+
+$HEADER
+    }
+
     final Activity home = new Activity();
-    final View help = new View();
-    boolean classicChrome = true, visible = true;
-    BooleanSupplier overview = () -> visible;
-    Object dropPage;
-    float alpha = 1f;
-    float getAlpha() { return alpha; }
-    Activity getContext() { return home; }
     boolean openSystemSettings() { throw new AssertionError(); }
     void showHiddenChoices() { throw new AssertionError(); }
-$HEADER
 $PANEL
 
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     public static void main(String[] ignored) {
-        LauncherHelpProbe header = new LauncherHelpProbe();
-        for (int mode = 0; mode < 9; mode++) {
-            LauncherHelpProbe retired = new LauncherHelpProbe();
-            retired.classicChrome = mode != 0;
-            retired.visible = mode != 1;
-            retired.help.shown = mode != 2;
-            retired.help.focus = mode != 3;
-            if (mode == 4) retired.dropPage = new Object();
-            if (mode == 5) retired.alpha = 0f;
-            retired.home.finishing = mode == 6;
-            retired.home.destroyed = mode == 7;
-            retired.home.focused = mode != 8;
-            retired.openHelp();
-            check(retired.home.opened == 0);
+        Header header = new Header();
+        header.help.tap();
+        check(header.context.opened == 0);
+        header.visible = true;
+        header.update();
+        check(header.visibility == VISIBLE && header.alpha == 0f && header.y == -56f);
+        check(header.animator.duration == 200L);
+        header.help.tap(); header.settings.tap(); header.home.tap();
+        check(header.context.opened == 0 && header.systems == 0 && header.homes == 0);
+        header.animator.settle();
+        header.help.tap(); header.settings.tap(); header.home.tap();
+        check(header.context.opened == 1 && header.context.target == LauncherHelpActivity.class);
+        check(header.systems == 1 && header.homes == 1);
+
+        header.showTarget(true);
+        header.dropPage = new Object();
+        header.help.tap(); header.settings.tap(); header.home.tap();
+        check(header.normal.visibility == GONE && header.remove.visibility == VISIBLE);
+        check(header.context.opened == 1 && header.systems == 1 && header.homes == 1);
+        header.showTarget(false);
+        check(header.dropPage == null && header.normal.visibility == VISIBLE
+                && header.remove.visibility == INVISIBLE);
+        header.visible = false;
+        header.update();
+        Runnable staleExit = header.animator.end;
+        header.help.tap();
+        check(header.context.opened == 1 && staleExit != null && header.animator.duration == 200L);
+        header.visible = true;
+        header.update();
+        staleExit.run();
+        header.animator.settle();
+        check(header.visibility == VISIBLE && header.alpha == 1f && header.y == 0f);
+        header.help.tap();
+        check(header.context.opened == 2);
+
+        for (int mode = 0; mode < 8; mode++) {
+            Header retired = new Header();
+            retired.visible = retired.shown = true;
+            retired.help.shown = mode != 0;
+            retired.help.focus = mode != 1;
+            retired.validOwner = mode != 2;
+            if (mode == 3) retired.dropPage = new Object();
+            if (mode == 4) retired.alpha = 0f;
+            retired.context.finishing = mode == 5;
+            retired.context.destroyed = mode == 6;
+            retired.context.focused = mode != 7;
+            retired.help.tap();
+            check(retired.context.opened == 0);
         }
-        header.openHelp();
-        check(header.home.opened == 1 && header.home.target == LauncherHelpActivity.class);
+
+        ValueAnimator.enabled = false;
+        header.visible = false;
+        header.showTarget(true);
+        header.dropPage = new Object();
+        header.update();
+        check(header.visibility == GONE && header.dropPage == null);
+        header.visible = true;
+        header.update();
+        check(header.visibility == VISIBLE && header.alpha == 1f && header.y == 0f);
+        header.help.tap();
+        check(header.context.opened == 3);
         LauncherHelpProbe panel = new LauncherHelpProbe();
         check(panel.openBottomDestination(DesktopBottomPageState.Action.HELP));
         check(panel.home.opened == 1 && panel.home.target == LauncherHelpActivity.class);

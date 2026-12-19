@@ -1,5 +1,6 @@
 package com.android.launcher3;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -7,7 +8,7 @@ import java.util.function.Consumer;
 
 final class IconPackVisitProbe {
     static class Activity {
-        final IconCache icons = new IconCache();
+        IconCache icons = new IconCache();
         final ArrayList<Integer> toasts = new ArrayList<>();
         boolean finishing, destroyed;
         boolean isFinishing() { return finishing; }
@@ -254,7 +255,10 @@ $NATIVE
         owner.icons.applied.get(0).accept(IconPackSession.Result.APPLIED);
         check(owner.finishes == 0 && owner.toasts.isEmpty(), "old application changed renewed owner's UI");
         owner.icons.discover(A, B); // A label read was started before the old application changed selection.
-        check(rebound.value.visibility == View.GONE, "stale committed label was published");
+        check(rebound.value.visibility == View.GONE && owner.icons.reads.size() == 1,
+                "stale committed label was published or lost its refresh");
+        owner.icons.discover(A);
+        check("Missing".equals(rebound.value.text), "retired success needed a reopened chooser");
         settings.choose();
         owner.icons.discover(A); // B is no longer offered.
         AlertDialog retry = AlertDialog.last;
@@ -277,6 +281,117 @@ $NATIVE
         check(owner.toasts.size() == 1 && owner.finishes == 0, "late cache receipt escaped old visit");
     }
 
+    private static void defaultToInstalledAfterNewOwner() {
+        ReturnOwner original = new ReturnOwner();
+        original.intent.fromHome = true;
+        IconPackSettings prior = new IconPackSettings(original, original::returnFromIconPack);
+        LinearLayout priorRow = row();
+        priorRow.attach(true);
+        prior.bind(priorRow);
+        prior.resume();
+        prior.choose();
+        original.icons.discover(A, B);
+        AlertDialog.last.pick(2);
+        prior.pause();
+        priorRow.attach(false);
+
+        ReturnOwner replacement = new ReturnOwner();
+        replacement.icons = original.icons;
+        replacement.intent.fromHome = true;
+        IconPackSettings current = new IconPackSettings(replacement, replacement::returnFromIconPack);
+        LinearLayout mounted = row();
+        mounted.attach(true);
+        current.bind(mounted);
+        current.resume();
+        check("Default".equals(mounted.value.text), "pending apply was painted before commit");
+        replacement.icons.selected = B.packageName;
+        Consumer<IconPackSession.Result> receipt = original.icons.applied.get(0);
+        receipt.accept(IconPackSession.Result.APPLIED);
+        receipt.accept(IconPackSession.Result.APPLIED);
+        check(replacement.icons.reads.size() == 1, "retired Default→B did not coalesce a fresh committed read");
+        replacement.icons.discover(A, B);
+        check("Same".equals(mounted.value.text) && mounted.description.toString().endsWith("Same"),
+                "Default→B stayed at Default with no further user action");
+        check(original.finishes == 0 && replacement.finishes == 0 && original.toasts.isEmpty()
+                        && replacement.toasts.isEmpty(),
+                "retired receipt crossed owner for success/navigation");
+    }
+
+    private static void installedToMissingAfterRebind() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = true;
+        owner.icons.selected = A.packageName;
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout old = row();
+        old.attach(true);
+        settings.bind(old);
+        settings.resume();
+        owner.icons.discover(A, B);
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog.last.pick(2);
+        settings.pause();
+        old.attach(false);
+
+        LinearLayout current = row();
+        current.attach(true);
+        settings.bind(current);
+        settings.resume(); // A discovery is held while B commits.
+        check(owner.icons.reads.size() == 1, "A label read not staged before B completion");
+        owner.icons.selected = B.packageName;
+        owner.icons.applied.get(0).accept(IconPackSession.Result.APPLIED);
+        owner.icons.discover(A); // delayed A discovery; B lookup must be requested only once.
+        check(owner.icons.reads.size() == 1, "retired A→B did not leave exactly one fresh lookup");
+        owner.icons.discover(A);
+        check("Missing".equals(current.value.text) && owner.icons.reads.isEmpty(),
+                "A→B missing package left a blank/stale label");
+        check(owner.toasts.isEmpty() && owner.finishes == 0, "old A→B acknowledged another visit");
+    }
+
+    private static void staleReadRequestsOneLatestSnapshot() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.icons.selected = A.packageName;
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout current = row();
+        current.attach(true);
+        settings.bind(current);
+        settings.resume();
+        owner.icons.selected = B.packageName;
+        owner.icons.discover(A);
+        check(owner.icons.reads.size() == 1, "stale discovery dropped instead of refreshing current identity");
+        owner.icons.selected = A.packageName;
+        owner.icons.discover(B); // No second automatic retry from the same read chain.
+        check(owner.icons.reads.isEmpty() && owner.toasts.isEmpty() && owner.finishes == 0,
+                "changing names spun up repeated reads or a false success");
+    }
+
+    private static void retiredResultDoesNotReachAForeignCache() {
+        ReturnOwner origin = new ReturnOwner();
+        IconPackSettings old = new IconPackSettings(origin, origin::returnFromIconPack);
+        LinearLayout originRow = row();
+        originRow.attach(true);
+        old.bind(originRow);
+        old.resume();
+        old.choose();
+        origin.icons.discover(A, B);
+        AlertDialog.last.pick(2);
+        old.pause();
+
+        ReturnOwner other = new ReturnOwner();
+        other.icons.selected = A.packageName;
+        IconPackSettings listener = new IconPackSettings(other, other::returnFromIconPack);
+        LinearLayout otherRow = row();
+        otherRow.attach(true);
+        listener.bind(otherRow);
+        listener.resume();
+        other.icons.discover(A);
+        origin.icons.selected = B.packageName;
+        origin.icons.applied.get(0).accept(IconPackSession.Result.APPLIED);
+        check(other.icons.reads.isEmpty() && "Same".equals(otherRow.value.text)
+                        && other.toasts.isEmpty() && other.finishes == 0,
+                "retired receipt touched an unrelated cache owner");
+    }
+
     private static void unknownCallerNoRoute() {
         ReturnOwner owner = new ReturnOwner();
         owner.intent.fromHome = false;
@@ -292,6 +407,10 @@ $NATIVE
 
     public static void main(String[] args) {
         chooseAndReturn();
+        defaultToInstalledAfterNewOwner();
+        installedToMissingAfterRebind();
+        staleReadRequestsOneLatestSnapshot();
+        retiredResultDoesNotReachAForeignCache();
         staleAndFailure();
         unknownCallerNoRoute();
     }

@@ -35,7 +35,11 @@ change and closes Settings when it was opened directly by this launcher in the
 same task. No HOME intent, default change, store, pack launch or added package
 discovery is used. A paused, detached, replaced or otherwise retired visit
 cannot show a stale result or navigate; an already accepted cache transaction
-has its existing semantics. Clearing derived cache remains separate.
+has its existing semantics. A retired successful commit can invalidate only
+the current mounted row's read-only label against the same IconCache. It cannot
+pass on a toast or navigation right. Concurrent label lookups coalesce by exact
+identity; one stale discovery may request the current identity again. Clearing
+derived cache remains separate.
 
 The synthetic ordinary-entry/attach tests exercise committed value, stale
 callbacks, missing packs and duplicate labels, same choice, Cancel, failure,

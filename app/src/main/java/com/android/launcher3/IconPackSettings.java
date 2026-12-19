@@ -9,8 +9,24 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.lang.ref.WeakReference;
+
 /** The mounted M150 icon-pack row owns its dialogs and any acknowledged local return. */
 final class IconPackSettings {
+    // IconCache is process-local. A retired successful transaction can refresh the latest
+    // mounted reader, but it must never transfer its acknowledgement or navigation rights.
+    private static WeakReference<IconPackSettings> currentReadout = new WeakReference<>(null);
+
+    private static final class LabelRead {
+        final String selection;
+
+        LabelRead(String selection) { this.selection = selection; }
+    }
+
+    private static final class ApplyReceipt {
+        boolean received;
+    }
+
     private final Activity owner;
     private final Runnable returnToHome;
     private LinearLayout row;
@@ -20,6 +36,7 @@ final class IconPackSettings {
     private long visit;
     private Object operation;
     private AlertDialog visible;
+    private LabelRead labelRead;
     private final View.OnAttachStateChangeListener mount = new View.OnAttachStateChangeListener() {
         @Override public void onViewAttachedToWindow(View view) {
             if (view == row && foreground) refreshAfterAttach();
@@ -59,13 +76,13 @@ final class IconPackSettings {
     private void refreshAfterAttach() {
         long stamp = visit;
         row.post(() -> {
-            if (owns(stamp)) refresh();
+            if (owns(stamp)) activateReadout();
         });
     }
 
     void resume() {
         foreground = true;
-        refresh();
+        activateReadout();
     }
 
     void pause() {
@@ -76,23 +93,40 @@ final class IconPackSettings {
     void retire() {
         visit++;
         operation = null;
+        labelRead = null;
         AlertDialog outgoing = visible;
         visible = null;
         if (outgoing != null) outgoing.dismiss();
     }
 
+    private void activateReadout() {
+        if (!owns(visit)) return;
+        currentReadout = new WeakReference<>(this);
+        refresh();
+    }
+
     private void refresh() {
-        long stamp = visit;
-        if (!owns(stamp)) return;
-        IconCache icons = LauncherAppState.getInstance(owner).getIconCache();
+        if (owns(visit)) refresh(LauncherAppState.getInstance(owner).getIconCache(), visit, true);
+    }
+
+    private void refresh(IconCache icons, long stamp, boolean retryIfStale) {
         String expected = icons.localIconPackSelection();
         if (expected.isEmpty()) {
+            labelRead = null;
             renderValue(owner.getString(R.string.launcher_icon_pack_default));
             return;
         }
+        if (labelRead != null && expected.equals(labelRead.selection)) return;
+        LabelRead read = new LabelRead(expected);
+        labelRead = read;
         renderValue(null);
-        icons.loadLocalIconPackChoices(packs -> {
-            if (!owns(stamp) || !expected.equals(icons.localIconPackSelection())) return;
+        if (!icons.loadLocalIconPackChoices(packs -> {
+            if (labelRead != read || !owns(stamp)) return;
+            labelRead = null;
+            if (!expected.equals(icons.localIconPackSelection())) {
+                if (retryIfStale) refresh(icons, stamp, false);
+                return;
+            }
             for (LocalIconPack.Choice pack : packs) {
                 if (expected.equals(pack.packageName)) {
                     renderValue(pack.label);
@@ -100,11 +134,20 @@ final class IconPackSettings {
                 }
             }
             renderValue(owner.getString(R.string.launcher_icon_pack_missing));
-        });
+        }) && labelRead == read) labelRead = null;
+    }
+
+    private static void refreshMountedReadout(IconCache icons) {
+        IconPackSettings current = currentReadout.get();
+        if (current == null || !current.owns(current.visit)) return;
+        if (LauncherAppState.getInstance(current.owner).getIconCache() == icons) {
+            current.refresh(icons, current.visit, true);
+        }
     }
 
     void choose() {
         if (!ready()) return;
+        currentReadout = new WeakReference<>(this);
         IconCache icons = LauncherAppState.getInstance(owner).getIconCache();
         long stamp = visit;
         Object request = new Object();
@@ -139,15 +182,23 @@ final class IconPackSettings {
     }
 
     private void apply(IconCache icons, long stamp, String expected, String picked, CharSequence label) {
-        Object request = new Object();
+        ApplyReceipt request = new ApplyReceipt();
         operation = request;
         if (!icons.chooseLocalIconPack(expected, picked, outcome -> {
-            if (!finish(stamp, request)) return;
-            if (outcome == IconPackSession.Result.APPLIED && picked.equals(icons.localIconPackSelection())) {
-                renderValue(label);
-                toast(R.string.launcher_icon_pack_applied);
-                returnToHome.run();
-            } else if (outcome != IconPackSession.Result.UNCHANGED) {
+            if (request.received) return;
+            request.received = true;
+            boolean ownsReceipt = finish(stamp, request) && currentReadout.get() == this;
+            if (outcome == IconPackSession.Result.APPLIED) {
+                if (ownsReceipt && picked.equals(icons.localIconPackSelection())) {
+                    labelRead = null;
+                    renderValue(label);
+                    toast(R.string.launcher_icon_pack_applied);
+                    returnToHome.run();
+                } else {
+                    refreshMountedReadout(icons);
+                    if (ownsReceipt) toast(R.string.launcher_icon_pack_unavailable);
+                }
+            } else if (ownsReceipt && outcome != IconPackSession.Result.UNCHANGED) {
                 refresh();
                 toast(R.string.launcher_icon_pack_unavailable);
             }

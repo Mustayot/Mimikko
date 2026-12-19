@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="checkin_board">Check-in</string>
+    <string name="checkin_anime">Today’s anime</string>
+    <string name="checkin_games">Games this month</string>
+    <string name="checkin_makeup">Make up</string>
+    <string name="checkin_card">Today’s card</string>
+    <string name="checkin_bulletin">Bulletin board</string>
+    <string name="checkin_today">Check in</string>
+    <string name="checkin_stamped">Checked in</string>
+    <string name="checkin_offline">Dates are recorded on this device. Online announcements, listings and cards are unavailable.</string>
+    <string name="checkin_rules_unavailable">The original rules page is unavailable offline.</string>
+</resources>

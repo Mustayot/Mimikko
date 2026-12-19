@@ -1,0 +1,214 @@
+package org.mimikko.launcher.companion;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.support.v4.view.ViewPager;
+import android.view.View;
+import android.widget.Button;
+
+import com.android.launcher3.R;
+
+import java.time.*;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/** Ordinary entry/adapter extracted verbatim; only views, the queued executor and store are doubles. */
+final class OriginalCheckInProbe {
+    static final class Store {
+        Clock clock = Clock.fixed(Instant.parse("2026-02-06T12:00:00Z"), ZoneOffset.UTC);
+        final Set<Long> stamps = new HashSet<>();
+        int writes;
+        LocalDate localDay() { return LocalDate.now(clock); }
+        Journal journal() {
+            Journal dates = new Journal(clock, 4, 4, 0, 0);
+            dates.stamped.addAll(stamps);
+            return dates;
+        }
+        CheckInRecords checkIns(CheckInRecords.Window page) {
+            long today = localDay().toEpochDay();
+            return new CheckInRecords(page == null ?
+                    new CheckInRecords.Window(today - 45, today, 3) : page, Collections.emptyMap());
+        }
+        JournalTable.Receipt submitToday(Journal.Entry entry) {
+            if (entry.target != localDay().toEpochDay()) return null;
+            return submit(entry);
+        }
+        JournalTable.Receipt submit(Journal.Entry entry) {
+            require(entry.kind == Journal.Kind.STAMP && journal().eligible(entry), "duplicate or invented write");
+            writes++;
+            stamps.add(entry.target);
+            JournalTable.Receipt receipt = new JournalTable.Receipt();
+            receipt.entry = entry;
+            receipt.recorded = localDay().toEpochDay();
+            return receipt;
+        }
+    }
+
+    static final class Panel {
+        final Context context = new Context();
+        final Store store = new Store();
+        final JournalDialogs journal = new JournalDialogs(context, v -> {}, v -> {});
+        AlertDialog dialog;
+        OriginalCheckInBoard checkInBoard;
+        boolean idle = true, defer;
+        Runnable pending;
+        boolean idle() { return idle; }
+        <T> void run(Supplier<T> work, Consumer<T> ready) { run(work, ready, () -> {}); }
+        <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed) {
+            Runnable send = () -> ready.accept(work.get());
+            if (defer) pending = send; else send.run();
+        }
+        /* PANEL ENTRY */
+    }
+
+    final Panel panel = new Panel();
+    boolean resumed = true, disposed;
+    /* HOME ENTRY */
+
+    static void require(boolean ok, String msg) { if (!ok) throw new AssertionError(msg); }
+
+    static Button find(View v, String text) {
+        if (v instanceof Button && text.equals(((Button) v).text)) return (Button) v;
+        for (View child : v.children) {
+            Button b = find(child, text);
+            if (b != null) return b;
+        }
+        return null;
+    }
+
+    Button button(AlertDialog dialog, int id) {
+        Button b = find(dialog.root, panel.context.getString(id));
+        require(b != null, "button missing: " + id);
+        return b;
+    }
+
+    static ViewPager pager(View v) {
+        if (v instanceof ViewPager) return (ViewPager) v;
+        for (View child : v.children) {
+            ViewPager p = pager(child);
+            if (p != null) return p;
+        }
+        return null;
+    }
+
+    static void click(Button b) { b.retainedClick.accept(b); }
+    static void back(AlertDialog d) { d.beginBack(); d.finishBack(); }
+
+    void test() {
+        panel.idle = false;
+        require(!openCheckIn(), "busy Home entered");
+        panel.idle = true;
+        require(openCheckIn(), "ordinary entry rejected");
+        AlertDialog board = panel.dialog;
+        require(find(board.root, panel.context.getString(R.string.journal_plays)) == null
+                && board.neutral == null && board.isShowing(), "fixture reached from Home");
+        require(!button(board, R.string.checkin_anime).enabled && !button(board, R.string.checkin_games).enabled
+                && !button(board, R.string.checkin_card).enabled, "remote results appeared");
+        click(button(board, R.string.check_in_rules));
+        AlertDialog rules = AlertDialog.latest;
+        require(rules != board && board.isShowing(), "board lost behind rules");
+        click(button(board, R.string.checkin_today));
+        require(panel.store.writes == 0, "background board accepted a stamp");
+        back(rules);
+        rules.positive.accept(rules, 0);
+        click(button(board, R.string.check_in_records));
+        AlertDialog records = AlertDialog.latest;
+        records.positive.accept(records, 0);
+        AlertDialog older = AlertDialog.latest;
+        require(older != records && board.isShowing(), "records did not page over same board");
+        records.negative.accept(records, 0);
+        older.negative.accept(older, 0);
+        require(!older.isShowing() && board.isShowing(), "records return");
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        ViewPager pages = pager(month.root);
+        require(pages != null && pages.getCurrentItem() == 1, "newest month not selected");
+        View january = pages.children.get(0);
+        Button olderDate = find(january.children.get(january.children.size() - 1), "31");
+        require(olderDate != null && olderDate.enabled, "missing dated January control");
+        click(olderDate);
+        require(AlertDialog.latest == month, "offscreen date opened");
+        click(find(month.root, "‹"));
+        require(pages.getCurrentItem() == 0 && !find(month.root, "‹").enabled, "previous bound");
+        pages.setCurrentItem(1, true); // The real widget owns swipes; deliver its page selection.
+        require(!find(month.root, "›").enabled, "page listener not reflected in arrows");
+        click(olderDate);
+        require(AlertDialog.latest == month, "retained page cell opened");
+        click(find(month.root, "‹"));
+        click(olderDate);
+        AlertDialog prompt = AlertDialog.latest;
+        back(prompt);
+        prompt.positive.accept(prompt, 0);
+        require(panel.store.writes == 0, "dismissed date confirmed");
+        click(olderDate);
+        AlertDialog second = AlertDialog.latest;
+        prompt.positive.accept(prompt, 0);
+        second.positive.accept(second, 0);
+        second.positive.accept(second, 0);
+        long target = LocalDate.of(2026, 1, 31).toEpochDay();
+        require(panel.store.writes == 1 && panel.store.stamps.contains(target),
+                "wrong date or duplicate submission");
+        AlertDialog refreshed = AlertDialog.latest;
+        require(refreshed != month && board.isShowing(), "lost calendar/board");
+        month.negative.accept(month, 0);
+        back(refreshed);
+        Button today = button(board, R.string.checkin_today);
+        Consumer<View> retained = today.retainedClick;
+        click(today);
+        retained.accept(today);
+        require(panel.store.writes == 2 && !today.enabled, "today not committed once");
+        panel.defer = true;
+        click(button(board, R.string.check_in_records));
+        require(panel.pending != null, "missing pending records read");
+        board.dismiss();
+        require(!panel.context.observingClock(), "clock receiver leaked after Home");
+        panel.pending.run();
+        require(!board.isShowing() && !AlertDialog.latest.isShowing(), "late read reopened on Home");
+    }
+
+    void rollover(boolean stamped, boolean zoneChange) {
+        Instant initial = Instant.parse(zoneChange ? "2026-02-06T23:30:00Z" : "2026-02-06T23:59:59Z");
+        panel.store.clock = Clock.fixed(initial, ZoneOffset.UTC);
+        long first = panel.store.localDay().toEpochDay();
+        if (stamped) panel.store.stamps.add(first);
+        require(openCheckIn(), "ordinary board failed");
+        AlertDialog board = panel.dialog;
+        Button action = button(board, stamped ? R.string.checkin_stamped : R.string.checkin_today);
+        require(action.enabled != stamped, "wrong initial eligibility");
+        // For an unstamped screen, put the tap on the worker before the clock change.
+        if (!stamped) {
+            panel.defer = true;
+            click(action);
+        }
+        panel.store.clock = zoneChange ? Clock.fixed(initial, ZoneOffset.ofHours(1))
+                : Clock.fixed(initial.plusSeconds(1), ZoneOffset.UTC);
+        if (!stamped) {
+            Runnable oldWrite = panel.pending;
+            panel.defer = false;
+            oldWrite.run();
+            require(panel.store.writes == 0 && !panel.store.stamps.contains(first),
+                    "stale Today implicitly backfilled the old date");
+        } else {
+            panel.context.sendClock(zoneChange ? Intent.ACTION_TIMEZONE_CHANGED : Intent.ACTION_DATE_CHANGED);
+        }
+        require(board.isShowing() && action.enabled && action == button(board, R.string.checkin_today),
+                "board did not refresh the new day in place");
+        click(action);
+        require(panel.store.writes == 1 && panel.store.stamps.contains(first + 1)
+                && panel.store.stamps.contains(first) == stamped, "wrong stamp after rollover");
+        board.dismiss();
+    }
+
+    public static void main(String[] args) {
+        new OriginalCheckInProbe().test();
+        for (boolean stamped : new boolean[]{false, true}) {
+            for (boolean zoneChange : new boolean[]{false, true}) {
+                new OriginalCheckInProbe().rollover(stamped, zoneChange);
+            }
+        }
+    }
+}

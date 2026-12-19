@@ -9,6 +9,10 @@ import android.os.SystemClock;
 import android.view.View;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.util.Map;
@@ -68,12 +72,19 @@ final class ClassicPlaybackTrial {
         }
 
         ClassicVerifiedFiles snapshot(Path appFiles) throws IOException {
-            String selected = new ClassicSelectionStore(
-                    appFiles.resolve("classic-playback-trial-selection")).read();
-            if (!(release + ":" + look.key()).equals(selected)) {
-                throw new IOException("Exact private trial selection unavailable");
+            Path record = appFiles.resolve("classic-playback-trial-selection");
+            if (!Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) throw missingSelection();
+            try (InputStream in = Files.newInputStream(record, LinkOption.NOFOLLOW_LINKS)) {
+                for (byte b : (release + ":" + look.key()).getBytes(StandardCharsets.US_ASCII)) {
+                    if (in.read() != b) throw missingSelection();
+                }
+                if (in.read() != -1) throw missingSelection();
             }
             return ClassicVerifiedFiles.read(appFiles, release, pins);
+        }
+
+        private IOException missingSelection() {
+            return new IOException("Exact private trial selection unavailable");
         }
 
         ClassicActions checkSelection(ClassicAppearance actual, ClassicVoiceProfile active,

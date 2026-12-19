@@ -33,7 +33,17 @@ change when Android schedules or delivers a notification.
 their M220/M221 form. The four original modes stay in source order.
 Companion voice remains unavailable. Vibrate only requires a device motor. **No
 additional sound** preserves the existing notification behavior. The
-ordinary accessible dialog is not the original wheel.
+ordinary sheet now uses the [L3 bottom container](../../archived/decoded/res/layout/lq.xml)
+and [ring control](../../archived/decoded/res/layout/lu.xml) as source evidence:
+a 300 dp sheet, five visible cyclic rows, 15 sp and atmospheric fading, and
+one confirmation action in the heading row. The action reads **Choose** only
+for Custom and **OK** otherwise; a swipe, tap, keyboard arrow or supported
+accessibility scroll moves the sheet selection without changing the draft.
+Motion is bounded to a finite snap. A second pointer, cancel, window focus
+loss or detach cannot settle an old gesture, and the button cannot submit an
+unsettled choice. The unavailable companion/motor and no-additional-sound
+policies stay explicit in the maintained sheet. Appearance uses accessible
+candidate colors and no historical art.
 
 Default alarm sound stages Android's configured alarm tone. **Local
 music** opens a single system audio document picker with a local-only
@@ -90,6 +100,15 @@ the host controls only exercise dispatch, ownership and the waveform,
 not OS policy, physical vibration or exact 2.7.6 timing.
 
 ## Evidence and next comparison
+
+The ordinary native sheet is verified against synthetic motion, draw, focus,
+keyboard and accessibility controls and exact schedule-editor dispatch: cyclic
+wrap, tap and drag/fling settle; retired, multi-contact and cancelled gestures;
+and one explicit choice without draft changes on open or cancel. A scoped
+Java check against public API 35 compiled the actual sheet and picker binding.
+Installed wheel gestures, IME/focus, TalkBack and the paired original 2.7.6
+comparison remain NOT_RUN. The document picker and audio/content boundary do
+not change.
 
 The pinned [official 2.7.6 APK](classic-reference.md#reference-pins)
 matches SHA-256 `3f556a60d6298db063e6fab71b661fd58ae9f96e6a94be515ed6771a0ab64f1e`.

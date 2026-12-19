@@ -1,0 +1,34 @@
+package com.android.launcher3;
+
+/** Bounded output size and donor center-fill transform for new local slot imports. */
+final class WallpaperCenterCrop {
+    private static final int MAX_EDGE = 1024;
+    final int width, height;
+
+    WallpaperCenterCrop(int displayWidth, int displayHeight) {
+        if (displayWidth <= 0 || displayHeight <= 0) throw new IllegalArgumentException();
+        double limit = Math.min(1d, (double) MAX_EDGE / Math.max(displayWidth, displayHeight));
+        width = Math.max(1, (int) Math.round(displayWidth * limit));
+        height = Math.max(1, (int) Math.round(displayHeight * limit));
+    }
+
+    Placement place(int imageWidth, int imageHeight) {
+        if (imageWidth <= 0 || imageHeight <= 0) throw new IllegalArgumentException();
+        double scale = Math.max((double) width / imageWidth, (double) height / imageHeight);
+        double horizontal = (width - imageWidth * scale) / 2;
+        double vertical = (height - imageHeight * scale) / 2;
+        return new Placement((float) horizontal, (float) vertical, (float) (width - horizontal),
+                (float) (height - vertical));
+    }
+
+    static final class Placement {
+        final float left, top, right, bottom;
+
+        Placement(float left, float top, float right, float bottom) {
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+        }
+    }
+}

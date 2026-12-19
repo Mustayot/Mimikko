@@ -70,6 +70,8 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     public HomeCompanion(Context context, TouchRegistration touchRegistration) {
         super(context);
+        setId(R.id.classic_home_companion);
+        setSaveEnabled(false);
         this.touchRegistration = touchRegistration;
         launcher = Launcher.getLauncher(context);
         workspace = launcher.getWorkspace();
@@ -396,6 +398,10 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
         return canPrepareClassic() && classic != null
                 && !classic.playback.session.closed() && classic.snapshot == ClassicReadiness.current()
                 && classic.snapshot.wardrobe() != null;
+    }
+
+    ClassicReadiness.Snapshot presentedForegroundRole() {
+        return hasClassicWardrobe() ? classic.snapshot : null;
     }
 
     /** Service/assistant entry point. Keep the caller's unavailable state when no catalog qualifies. */

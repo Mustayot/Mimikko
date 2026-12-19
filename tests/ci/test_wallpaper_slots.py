@@ -79,13 +79,17 @@ class WallpaperSlotsTest(unittest.TestCase):
             return source[first:source.index("\n    }", first) + len("\n    }")]
 
         route = "\n".join(extract(signature) for signature in ("    private static final class Pick",
-                          "    @Override protected void onActivityResult(", "    private static final class Imported",
+                          "    @Override protected void onActivityResult(", "    private WallpaperCenterCrop importFrame(",
+                          "    private static final class Imported", "    private void performImport(",
                           "    private void preview(Bitmap"))
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             exact = root / "WallpaperSlotsPlatform.java"
             platform = (APP / exact.name).read_text(encoding="utf-8")
             exact.write_text(re.sub(r"(?m)^import android\.[^;]+;\n", "", platform), encoding="utf-8")
+            frame = root / "WallpaperImportFrame.java"
+            frame.write_text(re.sub(r"(?m)^import android\.[^;]+;\n", "",
+                                    (APP / frame.name).read_text(encoding="utf-8")), encoding="utf-8")
             platform_probe = root / "WallpaperPlatformProbe.java"
             platform_probe.write_bytes((ROOT / "tests/analysis/WallpaperPlatformProbe.java.in").read_bytes())
             owner_probe = root / "WallpaperOwnerRouteProbe.java"
@@ -93,11 +97,13 @@ class WallpaperSlotsTest(unittest.TestCase):
             owner_probe.write_text(template.replace("$ACTIVITY", route), encoding="utf-8")
             javac = [shutil.which("javac")] if shutil.which("javac") else [
                 "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
-            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java")]
+            sources = [APP / n for n in ("WallpaperSlots.java", "WallpaperSlotStore.java", "WallpaperCenterCrop.java")]
             subprocess.run(javac + ["-source", "8", "-target", "8", "-Xlint:-options",
-                                    "-d", tmp, *sources, exact, platform_probe, owner_probe], check=True, timeout=30)
-            for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 7)):
+                                    "-d", tmp, *sources, exact, frame, platform_probe, owner_probe], check=True, timeout=30)
+            for harness, count in (("WallpaperPlatformProbe", 22), ("WallpaperOwnerRouteProbe", 12)):
                 result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3." + harness],
                                         text=True, capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertIn(f"{count} host controls passed", result.stdout)
+                if harness == "WallpaperPlatformProbe":
+                    self.assertIn("9 geometry and raster controls passed", result.stdout)

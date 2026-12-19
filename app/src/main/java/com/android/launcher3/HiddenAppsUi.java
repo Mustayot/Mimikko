@@ -342,10 +342,9 @@ final class HiddenAppsUi {
             float density = home.getResources().getDisplayMetrics().density;
             int widthPx = body.getWidth() - body.getPaddingLeft() - body.getPaddingRight();
             int widthDp = (int) (widthPx / density);
-            boolean originalArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
             int preferred = DrawerColumns.normalize(prefs.getInt(DrawerColumns.KEY, DrawerColumns.DEFAULT));
-            int columns = originalArt ? HiddenAppPresentation.pickerColumns(preferred, widthDp,
-                    home.getResources().getConfiguration().fontScale) : 1;
+            int columns = HiddenAppPresentation.pickerColumns(preferred, widthDp,
+                    home.getResources().getConfiguration().fontScale);
             newSurface();
             int shown = surface;
             Map<String, AppInfo> offered = new LinkedHashMap<>();
@@ -427,7 +426,8 @@ final class HiddenAppsUi {
     }
 
     private CheckBox pickerCell(AppInfo app, HiddenAppPresentation labels, boolean compact) {
-        CheckBox check = new CheckBox(home);
+        boolean sourceArt = home.getResources().getBoolean(R.bool.desktop_drawer_art);
+        CheckBox check = compact && !sourceArt ? new HiddenAppPickerCell(home) : new CheckBox(home);
         check.setAllCaps(false);
         check.setText(display(label(app, labels)));
         check.setContentDescription(description(app, labels));
@@ -445,16 +445,17 @@ final class HiddenAppsUi {
             check.setCompoundDrawablePadding(dp(compact ? 5 : 16));
         }
         if (compact) {
-            // j8/RadioContainer checks the icon via a separate 16dp marker. Keep CheckBox
-            // as the accessible item and change only its artwork for this isolated build.
-            StateListDrawable marks = new StateListDrawable();
-            marks.addState(new int[]{android.R.attr.state_checked},
-                    home.getDrawable(R.drawable.desktop_hidden_checked));
-            marks.addState(new int[0], home.getDrawable(R.drawable.desktop_hidden_unchecked));
+            // The native CheckBox remains the only action and supplies accessibility state.
             check.setButtonDrawable((Drawable) null);
             check.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.TOP);
-            check.setForeground(new InsetDrawable(marks, dp(4)));
-            check.setForegroundGravity(Gravity.TOP | Gravity.END);
+            if (sourceArt) {
+                StateListDrawable marks = new StateListDrawable();
+                marks.addState(new int[]{android.R.attr.state_checked},
+                        home.getDrawable(R.drawable.desktop_hidden_checked));
+                marks.addState(new int[0], home.getDrawable(R.drawable.desktop_hidden_unchecked));
+                check.setForeground(new InsetDrawable(marks, dp(4)));
+                check.setForegroundGravity(Gravity.TOP | Gravity.END);
+            }
         }
         return check;
     }

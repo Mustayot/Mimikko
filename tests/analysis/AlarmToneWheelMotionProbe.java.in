@@ -1,0 +1,226 @@
+package org.mimikko.launcher.planner;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BiConsumer;
+
+final class AlarmToneWheelMotionProbe {
+    static final class Context { }
+    static final class Resources {
+        Resources getDisplayMetrics() { return this; }
+        float density = 1, scaledDensity = 1;
+        String getText(int any) { return "Unavailable"; }
+    }
+    static final class Parent {
+        boolean exclusive;
+        void requestDisallowInterceptTouchEvent(boolean value) { exclusive = value; }
+    }
+    static class View {
+        static final int IMPORTANT_FOR_ACCESSIBILITY_YES = 1;
+        final Parent parent = new Parent();
+        final Resources resources = new Resources();
+        boolean attached = true, enabled = true;
+        int height = 150, invalidations, selectedEvents;
+        View(Context context) { }
+        void setFocusable(boolean enabled) { }
+        void setImportantForAccessibility(int mode) { }
+        Resources getResources() { return resources; }
+        Parent getParent() { return parent; }
+        int getWidth() { return 360; }
+        int getHeight() { return height; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isEnabled() { return enabled; }
+        void invalidate() { invalidations++; }
+        void postInvalidateOnAnimation() { invalidations++; }
+        protected void onDraw(Canvas canvas) { }
+        public boolean onTouchEvent(MotionEvent event) { return false; }
+        public boolean performClick() { return false; }
+        public void computeScroll() { }
+        protected void onDetachedFromWindow() { attached = false; }
+        protected void onSizeChanged(int w, int h, int ow, int oh) { }
+        public void onWindowFocusChanged(boolean focused) { }
+        void sendAccessibilityEvent(int type) { selectedEvents++; }
+        public boolean onKeyDown(int key, KeyEvent event) { return false; }
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo node) { }
+        public boolean performAccessibilityAction(int action, Bundle arguments) { return false; }
+    }
+    static final class Canvas {
+        final List<String> labels = new ArrayList<>();
+        void drawText(CharSequence value, int start, int end, float x, float y, TextPaint ink) {
+            labels.add(value.subSequence(start, end).toString());
+            check(ink.alpha >= 0 && ink.alpha <= 255, "nonfinite alpha");
+        }
+    }
+    static final class Paint {
+        static final int ANTI_ALIAS_FLAG = 1;
+        enum Align { CENTER }
+    }
+    static final class Color { static final int DKGRAY = 1; }
+    static final class TextPaint {
+        int alpha;
+        TextPaint(int flags) { }
+        void setTextAlign(Paint.Align align) { }
+        void setTextSize(float size) { }
+        float ascent() { return -6; }
+        float descent() { return 3; }
+        void setColor(int color) { }
+        void setAlpha(int value) { alpha = value; }
+    }
+    static final class TextUtils {
+        enum TruncateAt { END }
+        static CharSequence ellipsize(CharSequence text, TextPaint paint, float width, TruncateAt where) {
+            return text;
+        }
+    }
+    static final class MotionEvent {
+        static final int ACTION_DOWN = 0, ACTION_UP = 1, ACTION_MOVE = 2, ACTION_CANCEL = 3,
+                ACTION_POINTER_DOWN = 5;
+        final int action, pointer;
+        final float y, speed;
+        MotionEvent(int action, float y) { this(action, y, 7, 0f); }
+        MotionEvent(int action, float y, int pointer, float speed) {
+            this.action = action;
+            this.y = y;
+            this.pointer = pointer;
+            this.speed = speed;
+        }
+        int getActionMasked() { return action; }
+        int getActionIndex() { return 0; }
+        int getPointerId(int index) { return pointer; }
+        int findPointerIndex(int identity) { return identity == pointer ? 0 : -1; }
+        float getY() { return y; }
+        float getY(int index) { return y; }
+    }
+    static final class VelocityTracker {
+        float speed;
+        static VelocityTracker obtain() { return new VelocityTracker(); }
+        void addMovement(MotionEvent event) { speed = event.speed; }
+        void computeCurrentVelocity(int units, int maximum) {
+            speed = Math.min(maximum, Math.max(-maximum, speed));
+        }
+        float getYVelocity(int pointer) { return speed; }
+        void recycle() { }
+    }
+    static final class ViewConfiguration {
+        static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
+        int getScaledTouchSlop() { return 7; }
+        int getScaledMinimumFlingVelocity() { return 50; }
+        int getScaledMaximumFlingVelocity() { return 8000; }
+    }
+    static final class Scroller {
+        boolean finished = true;
+        int start, end, step, flings;
+        Scroller(Context ctx) { }
+        void forceFinished(boolean value) { finished = value; }
+        boolean isFinished() { return finished; }
+        void fling(int x, int y, int vx, int vy, int minX, int maxX, int minY, int maxY) {
+            flings++;
+            end = Math.max(minY, Math.min(maxY, y + vy / 50));
+        }
+        int getFinalY() { return end; }
+        void startScroll(int x, int y, int dx, int dy, int ms) {
+            check(ms > 0 && ms <= 300, "unbounded animation");
+            start = y;
+            end = y + dy;
+            step = 0;
+            finished = false;
+        }
+        int getCurrY() { return (start + end) / 2; }
+        boolean computeScrollOffset() {
+            if (finished) return false;
+            if (step++ > 0) finished = true;
+            return true;
+        }
+    }
+    static final class KeyEvent {
+        static final int KEYCODE_DPAD_UP = 19, KEYCODE_DPAD_DOWN = 20;
+    }
+    static final class Bundle { }
+    static final class NumberPicker { }
+    static final class R {
+        static final class string { static final int schedule_tone_unavailable = 8; }
+    }
+    static final class AccessibilityEvent { static final int TYPE_VIEW_SELECTED = 1; }
+    static final class AccessibilityNodeInfo {
+        String label, role;
+        boolean scrollable;
+        final List<Integer> actions = new ArrayList<>();
+        void setClassName(String value) { role = value; }
+        void setText(String text) { label = text; }
+        void setContentDescription(String text) { label = text; }
+        void setScrollable(boolean value) { scrollable = value; }
+        void addAction(AccessibilityAction action) { actions.add(action.getId()); }
+        enum AccessibilityAction {
+            ACTION_SCROLL_FORWARD, ACTION_SCROLL_BACKWARD;
+            int getId() { return ordinal(); }
+        }
+    }
+
+$NATIVE
+
+    private static void check(boolean yes, String why) {
+        if (!yes) throw new AssertionError(why);
+    }
+
+    private static void send(AlarmToneWheel wheel, int action, float y) {
+        check(wheel.onTouchEvent(new MotionEvent(action, y)), "wheel did not own event");
+    }
+
+    public static void main(String[] args) {
+        List<Boolean> ready = new ArrayList<>();
+        AlarmToneWheel wheel = new AlarmToneWheel(new Context(),
+                new String[]{"Companion", "Default", "Custom", "Vibrate", "None"},
+                0, (index, settled) -> ready.add(settled));
+        Canvas draw = new Canvas();
+        wheel.onDraw(draw);
+        check(draw.labels.equals(java.util.Arrays.asList("Vibrate", "None", "Companion", "Default", "Custom")),
+                "five rows/order at cyclic boundary");
+        send(wheel, MotionEvent.ACTION_DOWN, 75);
+        check(wheel.parent.exclusive && !ready.get(ready.size() - 1), "touch didn't disable commit");
+        send(wheel, MotionEvent.ACTION_MOVE, 94);
+        send(wheel, MotionEvent.ACTION_UP, 94);
+        check(!wheel.parent.exclusive && !wheel.settled() && wheel.selection() == 0,
+                "motion committed before snap");
+        wheel.computeScroll();
+        check(!wheel.settled(), "settled on intermediary frame");
+        wheel.computeScroll();
+        check(wheel.settled() && wheel.selection() == 4, "one short downward drag didn't wrap");
+
+        send(wheel, MotionEvent.ACTION_DOWN, 45);
+        send(wheel, MotionEvent.ACTION_CANCEL, 45);
+        check(wheel.settled() && wheel.selection() == 4, "cancel changed selection");
+        send(wheel, MotionEvent.ACTION_DOWN, 75);
+        send(wheel, MotionEvent.ACTION_MOVE, 42);
+        send(wheel, MotionEvent.ACTION_POINTER_DOWN, 41);
+        wheel.computeScroll();
+        check(wheel.settled() && wheel.selection() == 4, "second contact selected");
+        send(wheel, MotionEvent.ACTION_DOWN, 75);
+        send(wheel, MotionEvent.ACTION_MOVE, 42);
+        check(wheel.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 19, 7, -1750)), "fling release escaped");
+        check(wheel.scroller.flings == 1 && !wheel.settled(), "velocity branch did not animate");
+        wheel.onWindowFocusChanged(false);
+        wheel.computeScroll();
+        check(wheel.settled() && wheel.selection() == 4, "stale focus callback selected");
+        send(wheel, MotionEvent.ACTION_DOWN, 105);
+        send(wheel, MotionEvent.ACTION_UP, 105);
+        check(!wheel.settled(), "visible row tap did not snap");
+        wheel.computeScroll();
+        wheel.computeScroll();
+        check(wheel.selection() == 0, "tap did not select adjacent cyclic row");
+        AccessibilityNodeInfo node = new AccessibilityNodeInfo();
+        wheel.onInitializeAccessibilityNodeInfo(node);
+        check(node.scrollable && node.actions.size() == 2 && "Companion".equals(node.label),
+                "wheel lacks native adjustable semantics");
+        check(wheel.performAccessibilityAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD.getId(),
+                new Bundle()) && wheel.selection() == 1, "assistive forward");
+        check(wheel.onKeyDown(KeyEvent.KEYCODE_DPAD_UP, new KeyEvent()) && wheel.selection() == 0,
+                "keyboard back");
+        send(wheel, MotionEvent.ACTION_DOWN, 105);
+        send(wheel, MotionEvent.ACTION_UP, 105);
+        wheel.onDetachedFromWindow();
+        wheel.computeScroll();
+        check(wheel.selection() == 0 && wheel.settled()
+                        && !wheel.onKeyDown(KeyEvent.KEYCODE_DPAD_DOWN, new KeyEvent()),
+                "detached wheel advanced");
+    }
+}

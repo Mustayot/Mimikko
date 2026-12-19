@@ -69,7 +69,7 @@ Installed measurement, large text, RTL, and paired 2.7.6 are **NOT_RUN**.
 
 The focused [host regression](../../tests/ci/test_my_assistant_entry.py) exercises the P9 route and exact controller against platform signatures: opening causes no writes, each user change reaches the current Home owner once, master mute gates entry to the touch choice without replacing it, returning and reopening retains the choice, external edits refresh both control pairs without extra writes, a delayed callback cannot let stale touch input bypass master mute, detach releases mounted dialogs, and stale controls cannot write or reopen after disposal. The exact shared preference binding was exercised with the route; Home’s attachment and playback callback source wiring was also checked. It does not emulate Android windows, state restoration or sound. In an isolated install, open the service card, change touch then master, Back twice, verify the existing Home settings, and cold-reopen both routes. Compare the original preparation branch, settings list, labels and Android focus separately. This route, native sound and the official 2.7.6 comparison are NOT_RUN. No new character data or original renderer is supplied.
 
-The Assistant settings panel exposes those five source-backed controls in the original relative order. A single mounted binding can save wardrobe, shake and battery preferences before a character is loaded; their defaults and master-mute behavior use the existing preferences read by the guarded playback paths. Targeted host controls verify each write, no eager writes, the mute race, Back, reopen and disposal. This is settings access, not confirmation that these reminders can play with an original character: playback and installed cold reopen are NOT_RUN. Network playback remains NOT_IMPLEMENTED; no permission or inert network switch was added. App reminders, the shake sensitivity editor, and exact original visual styling remain outside the supported scope.
+The Assistant settings panel exposes those source-backed controls in the original relative order, with [app-launch voice](#native-home-app-launch-voice) before Unscheduled Reminders. A single mounted binding can save wardrobe, shake and battery preferences before a character is loaded; their defaults and master-mute behavior use the existing preferences read by the guarded playback paths. Targeted host controls verify each write, no eager writes, the mute race, Back, reopen and disposal. This is settings access, not confirmation that these reminders can play with an original character: playback and installed cold reopen are NOT_RUN. Network playback remains NOT_IMPLEMENTED; no permission or inert network switch was added. Other app-launch origins, the shake sensitivity editor, and exact original visual styling remain outside the supported scope.
 
 ### Native installed-assistant chooser (M124)
 
@@ -98,6 +98,37 @@ active and legacy single-role nonactions, stale/closed/foreign owners,
 toolbar Back, failed compare, explicit private commit and reopen. Android UI
 and accessibility, the actual Home first-frame transition and paired official
 2.7.6 verification are **NOT_RUN** for this change.
+
+## Native Home app-launch voice
+
+**PROVISIONAL M123 → P1, #11.** The original
+[settings builder](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java#L85)
+puts `吐槽语音` before the random-reminder route; the
+[preference default](../../reference/source/com/mimikko/servant/utils/f.java#L119)
+is enabled. [MimikkoLauncher.g](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java#L657)
+requests the exact component package after the start succeeds, through
+[the standard companion order and master/app mute gate](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L383).
+
+The native M123 switch saves this independent preference. Existing master mute
+disables the control without replacing its choice. The maintained P1 host offers
+the category only after the same-personal-profile native launch succeeds from
+a view, while the existing original character's presentation lease is live.
+App Info, another profile, launch failure, the launcher itself, covered
+Home, missing originals and fallback characters do not enter the path. No
+app package is saved or sent elsewhere. The existing catalog, wake/sleep
+rules, priorities and audio policy decide whether an eligible order exists;
+there is no authored or downloaded replacement. The original foreground-only
+Home lease still stops output on pause/focus loss, so this does not reproduce
+the vendor service's across-app playback or all-apps/hidden-app origins.
+This release does not claim that an original remark finishes on device.
+
+The [host route probe](../../tests/ci/test_classic_app_launch_voice.py)
+runs the real local launch hook and playback policy against platform signatures
+and an order sink. It covers failure, wrong profile, no view, self,
+stale/missing ownership, malformed preferences and exact category identity.
+[The existing M123 route probe](../../tests/ci/test_my_assistant_entry.py)
+exercises the native checked-control save/retire behavior. Android focus,
+actual track playback and paired official 2.7.6 are **NOT_RUN**.
 
 ## Ordinary settings screen navigation
 

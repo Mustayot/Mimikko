@@ -149,6 +149,16 @@ final class ClassicHomePlayback {
 
     void voicePolicyChanged() { performer.voicePolicyChanged(); }
 
+    void appLaunched(String packageName) {
+        if (!usesL3Activities()) return;
+        try {
+            if (CompanionVoiceControls.muted(settings) || !CompanionVoiceControls.appVoiceEnabled(settings)) return;
+        } catch (ClassCastException malformed) {
+            return;
+        }
+        performer.appLaunch(packageName);
+    }
+
     boolean usesL3Activities() { return shake != null; }
 
     void activityFrame(BooleanSupplier window, boolean unmasked) {

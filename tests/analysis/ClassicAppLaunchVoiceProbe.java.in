@@ -1,0 +1,157 @@
+import java.time.LocalTime;
+import java.util.HashMap;
+import java.util.Map;
+
+final class ClassicAppLaunchVoiceProbe {
+    private static final String APP_PACKAGE = "org.fixture.Reader_2";
+    private static final String APP = "key_servant_app_notice";
+    private static final String MUTE = "muted";
+    HomeCompanion mHomeCompanion = new HomeCompanion();
+    Intent intent = new Intent(APP_PACKAGE);
+    Object optsBundle;
+    String user = Process.myUserHandle();
+    Object v = new Object();
+    String getPackageName() { return "org.fixture.Launcher"; }
+
+    boolean launch() {
+        // LAUNCH
+        // NOTIFY
+        return true;
+    }
+
+    static void check(boolean value, String reason) {
+        if (!value) throw new AssertionError(reason);
+    }
+
+    public static void main(String[] args) {
+        ClassicAppLaunchVoiceProbe route = new ClassicAppLaunchVoiceProbe();
+        HomeCompanion home = route.mHomeCompanion;
+        ClassicHomePlayback playback = home.classic.playback;
+        ClassicPerformer performer = playback.performer;
+        SharedPreferences prefs = playback.settings;
+        check(!route.launch() && performer.requests == 0, "rejected app launch supplied an action");
+        AppLaunch.accept = true;
+        route.user = "work";
+        check(route.launch() && performer.requests == 0, "another profile supplied an action");
+        route.user = Process.myUserHandle();
+        route.v = null;
+        check(route.launch() && performer.requests == 0, "noninteractive launch supplied an action");
+        route.v = new Object();
+        route.intent = new Intent(route.getPackageName());
+        check(route.launch() && performer.requests == 0, "this launcher supplied an action");
+        route.intent = new Intent(APP_PACKAGE);
+        home.current = false;
+        check(route.launch() && performer.requests == 0, "stale attachment supplied an action");
+        home.current = true;
+        playback.original = false;
+        check(route.launch() && performer.requests == 0, "fixture supplied an original action");
+        playback.original = true;
+        performer.live = false;
+        check(route.launch() && performer.requests == 0, "covered surface supplied an action");
+        performer.live = true;
+        for (Object setting : new Object[]{false, "malformed"}) {
+            prefs.values.put(APP, setting);
+            check(route.launch() && performer.requests == 0, "app preference supplied an action unexpectedly");
+        }
+        prefs.values.remove(APP);
+        for (Object setting : new Object[]{true, "malformed"}) {
+            prefs.values.put(MUTE, setting);
+            check(route.launch() && performer.requests == 0, "master preference supplied an action unexpectedly");
+        }
+        prefs.values.remove(MUTE);
+        check(route.launch() && performer.requests == 1 && APP_PACKAGE.equals(performer.last)
+                && performer.source == ClassicPerformer.VoiceSource.APP_LAUNCH,
+                "successful owned launch missed the exact original category");
+        check(ClassicVoice.allows(prefs, performer.source), "default APP_LAUNCH source is silent");
+        prefs.values.put(APP, false);
+        check(!ClassicVoice.allows(prefs, performer.source)
+                && ClassicVoice.allows(prefs, ClassicPerformer.VoiceSource.REGULAR),
+                "app switch changed another source or allowed delayed voice");
+        prefs.values.remove(APP);
+        performer.broken = true;
+        check(route.launch(), "optional companion backend changed successful app launch");
+    }
+}
+
+final class HomeCompanion {
+    static final class ClassicAttachment {
+        final ClassicHomePlayback playback = new ClassicHomePlayback();
+        Object view() { return this; }
+    }
+    ClassicAttachment classic = new ClassicAttachment();
+    boolean current = true;
+    boolean canDispatchClassic(Object view) { return current && view == classic; }
+    // HOME
+}
+
+final class ClassicHomePlayback {
+    final SharedPreferences settings = new SharedPreferences();
+    final ClassicPerformer performer = new ClassicPerformer();
+    boolean original = true;
+    boolean usesL3Activities() { return original; }
+    // PLAYBACK
+}
+final class ClassicPerformer {
+    enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK, APP_LAUNCH }
+    java.util.function.Supplier<LocalTime> localTime = () -> LocalTime.NOON;
+    boolean live = true, broken;
+    int requests;
+    String last;
+    VoiceSource source;
+    boolean canDispatch() { return live; }
+    boolean submit(String name, LocalTime time, boolean sleeping, VoiceSource origin) {
+        if (broken) throw new IllegalStateException("optional backend");
+        requests++;
+        last = name;
+        source = origin;
+        return true;
+    }
+    // CUE
+}
+final class ClassicVoice {
+    // VOICE
+}
+final class ClassicActionTiming {
+    static boolean sleeping(LocalTime time) { return false; }
+}
+final class SharedPreferences {
+    final Map<String, Object> values = new HashMap<>();
+    boolean getBoolean(String name, boolean fallback) {
+        return (Boolean) values.getOrDefault(name, fallback);
+    }
+}
+final class CompanionVoiceControls {
+    private static final String APP_VOICE = "key_servant_app_notice";
+    private static final String MUTED = "muted";
+    // PREFS
+    static boolean touchEnabled(SharedPreferences prefs) { return true; }
+    static boolean shakeEnabled(SharedPreferences prefs) { return true; }
+    static boolean systemNoticesEnabled(SharedPreferences prefs) { return true; }
+    static boolean batteryEnabled(SharedPreferences prefs) { return true; }
+    static boolean networkEnabled(SharedPreferences prefs) { return true; }
+}
+final class Intent {
+    final Component component;
+    Intent(String pkg) { component = new Component(pkg); }
+    Component getComponent() { return component; }
+    Object getSourceBounds() { return null; }
+}
+final class Component {
+    final String pkg;
+    Component(String pkg) { this.pkg = pkg; }
+    String getPackageName() { return pkg; }
+}
+final class Process {
+    static String myUserHandle() { return "personal"; }
+}
+final class AppLaunch {
+    static boolean accept;
+    static boolean start(Object context, Component component, String user, Object source, Object opts) {
+        return accept;
+    }
+}
+final class Toast {
+    static final int LENGTH_SHORT = 0;
+    static Toast makeText(Object context, int label, int duration) { return new Toast(); }
+    void show() {}
+}

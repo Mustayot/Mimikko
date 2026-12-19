@@ -90,6 +90,7 @@ public final class FirstRun {
             };
     private GuideSky sky;
     private String draftName;
+    private BirthdayPicker birthdayPicker;
     private boolean returning;
     private Preparation attempt;
     private PreparationPanel preparationPanel;
@@ -213,6 +214,7 @@ public final class FirstRun {
         resumed = false;
         guideHandoffPending = false;
         guide.dispose();
+        birthdayPicker = null;
         cancelEmptyNameToast();
         closeSky();
         if (observingLifecycle) {
@@ -258,6 +260,9 @@ public final class FirstRun {
 
     private void advance() {
         if (busy() || attempt != null) return;
+        if (guide.page() == GuidePresenter.Page.BIRTHDAY && birthdayPicker != null) {
+            birthdayPicker.commitEditorInput();
+        }
         boolean held = guide.page() == GuidePresenter.Page.DEFAULT && HomeChoice.held(home);
         GuidePresenter.Action action = guide.next(name == null ? "" : name.getText().toString(),
                 held, SystemClock.uptimeMillis());
@@ -301,6 +306,7 @@ public final class FirstRun {
             if (ime != null) ime.hideSoftInputFromWindow(name.getWindowToken(), 0);
         }
         name = null;
+        birthdayPicker = null;
         next = guide.page() == GuidePresenter.Page.LAST ? null : navigation(theme, false, binding);
         switch (guide.page()) {
             case WELCOME:
@@ -315,7 +321,8 @@ public final class FirstRun {
                         index -> guide.select(GuidePresenter.Career.values()[index]));
                 break;
             case BIRTHDAY:
-                form(body, R.string.guide_date, 0, datePicker(theme), 0);
+                birthdayPicker = datePicker(theme);
+                form(body, R.string.guide_date, 0, birthdayPicker, 0);
                 break;
             case NAME:
                 name = new EditText(theme);
@@ -725,7 +732,7 @@ public final class FirstRun {
                 MATCH_PARENT, MATCH_PARENT);
     }
 
-    private View datePicker(Context context) {
+    private BirthdayPicker datePicker(Context context) {
         return new BirthdayPicker(context, guide, () -> birthdayEditor(context));
     }
 
@@ -738,7 +745,12 @@ public final class FirstRun {
         int lastYear = new GregorianCalendar().get(Calendar.YEAR);
         picker.setMaxDate(new GregorianCalendar(lastYear, Calendar.DECEMBER, 31).getTimeInMillis());
         picker.init(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH),
-                (view, year, month, day) -> guide.setBirthday(year, month, day));
+                (view, year, month, day) -> {
+                    if (guide.page() == GuidePresenter.Page.BIRTHDAY && birthdayPicker != null
+                            && birthdayPicker.ownsEditor(view)) {
+                        guide.setBirthday(year, month, day);
+                    }
+                });
         return picker;
     }
 

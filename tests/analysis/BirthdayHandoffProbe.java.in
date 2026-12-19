@@ -40,6 +40,7 @@ final class BirthdayHandoffProbe {
         final AccessibilityManager services = new AccessibilityManager();
         <T> T getSystemService(Class<T> type) { return type.cast(services); }
         Context getResources() { return this; }
+        Context getApplicationContext() { return this; }
         Configuration getConfiguration() { return config; }
         String getString(int id) { return "date"; }
     }
@@ -47,7 +48,7 @@ final class BirthdayHandoffProbe {
     static final class Gravity { static final int CENTER = 1; }
     static final class Color { static final int WHITE = -1; }
     static final class R {
-        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4; }
+        static class string { static final int guide_date = 0, guide_day = 1, guide_month = 2, guide_year = 3, guide_identity = 4, guide_empty = 5, home_unavailable = 6; }
         static class layout { static final int guide_birthday = 4; }
     }
     static final class android {
@@ -74,6 +75,7 @@ final class BirthdayHandoffProbe {
         boolean requestFocus() { return focused = true; }
         void clearFocus() { focused = false; }
         void setFocusable(boolean value) {}
+        void setEnabled(boolean value) { enabled = value; }
         Consumer<View> click;
         void setOnClickListener(Consumer<View> f) { click = f; }
         void setContentDescription(String s) {}
@@ -104,6 +106,7 @@ final class BirthdayHandoffProbe {
             child.parent = null;
             child = null;
         }
+        View getChildAt(int index) { return index == 0 ? child : null; }
         void setFillViewport(boolean value) {}
     }
     static final class LinearLayout extends View {
@@ -127,7 +130,17 @@ final class BirthdayHandoffProbe {
     static final class DatePicker extends View {
         interface Listener { void changed(DatePicker v, int y, int m, int d); }
         LocalDate seed;
+        LocalDate pending;
+        int flushes;
         Listener listener;
+        @Override void clearFocus() {
+            super.clearFocus();
+            flushes++;
+            if (pending == null) return;
+            LocalDate value = pending;
+            pending = null;
+            listener.changed(this, value.getYear(), value.getMonthValue() - 1, value.getDayOfMonth());
+        }
         DatePicker(Context c) { super(c); }
         void setMinimumHeight(int h) {}
         void setMinDate(long t) {}
@@ -208,6 +221,17 @@ final class BirthdayHandoffProbe {
         int length() { return text.length(); }
         void setSelection(int end) {}
     }
+    static final class HomeChoice {
+        static boolean held(Context home) { return false; }
+        static boolean open(Context home, boolean ask) { return false; }
+    }
+    static final class SystemClock { static long uptimeMillis() { return 0; } }
+    static final class Toast {
+        static final int LENGTH_SHORT = 0, LENGTH_LONG = 1;
+        static Toast makeText(Context home, String message, int duration) { return new Toast(); }
+        static Toast makeText(Context home, int message, int duration) { return new Toast(); }
+        void show() {}
+    }
     static $INFO
     static final class LauncherInfoEditor {
         final Context context;
@@ -216,6 +240,8 @@ final class BirthdayHandoffProbe {
         $FIELDS
         LauncherInfoEditor(Context c, SharedPreferences prefs, Executor worker, LauncherInfo info) {
             context = c;
+            home = c;
+            next = new View(c);
             initial = info;
             name.setText(info.name);
             role = info.career;
@@ -230,6 +256,17 @@ final class BirthdayHandoffProbe {
         int dp(int n) { return n; }
         void render() {}
         $MODAL
+        final Context home;
+        Object attempt;
+        Toast emptyNameToast;
+        int shown;
+        boolean blocked;
+        BirthdayPicker birthdayPicker;
+        View next;
+        boolean busy() { return blocked; }
+        void cancelEmptyNameToast() {}
+        void showPage(int direction) { birthdayPicker = null; shown++; }
+        $ADVANCE
         $INLINE
     }
 
@@ -239,13 +276,88 @@ final class BirthdayHandoffProbe {
     }
     static BirthdayPicker inline(LauncherInfoEditor owner) {
         BirthdayPicker view = (BirthdayPicker) owner.datePicker(owner.context);
+        owner.birthdayPicker = view;
+        while (owner.guide.page().ordinal() < GuidePresenter.Page.BIRTHDAY.ordinal()) {
+            owner.guide.next("", false, 0);
+        }
         view.onAttachedToWindow();
         view.resize(190);
         view.drain();
         return view;
     }
 
+    private static void birthdayNextCommitsOnlyTheLiveInput() {
+        for (int i = 0; i < 3; i++) {
+            LauncherInfoEditor owner = owner();
+            for (int j = 0; j < 3; j++) owner.guide.next("", false, 0);
+            owner.context.services.set(i != 2);
+            BirthdayPicker picker = inline(owner);
+            owner.birthdayPicker = picker;
+            if (i != 2) {
+                DatePicker nativeInput = (DatePicker) picker.child;
+                nativeInput.pending = LocalDate.of(2000, 2, 29);
+                if (i == 1) {
+                    owner.blocked = true;
+                    owner.advance();
+                    check(nativeInput.flushes == 0 && owner.shown == 0
+                            && owner.guide.page() == GuidePresenter.Page.BIRTHDAY, "busy Next flushed input");
+                    owner.blocked = false;
+                    owner.attempt = new Object();
+                    owner.advance();
+                    check(nativeInput.flushes == 0 && owner.shown == 0, "attempt-owned Next flushed input");
+                    owner.attempt = null;
+                }
+            } else {
+                picker.wheel.release(Calendar.MONTH, 1, -20, 20);
+                check(picker.child instanceof LinearLayout, "control unexpectedly selected native input");
+            }
+            owner.advance();
+            check(owner.guide.page() == GuidePresenter.Page.NAME && owner.shown == 1, "guide didn't advance once");
+            check(owner.guide.birthday().get(Calendar.DAY_OF_MONTH) == 29,
+                    "typed civil day lost before guide advanced");
+            if (picker.child instanceof DatePicker) {
+                DatePicker old = (DatePicker) picker.child;
+                old.listener.changed(old, 2000, 3, 23);
+                check(owner.guide.birthday().get(Calendar.DAY_OF_MONTH) == 29, "stale spinner still updated NAME");
+            }
+            owner.guide.next("Guest", false, 0);
+            owner.guide.select(false);
+            owner.guide.next("", false, 0);
+            check(owner.guide.page() == GuidePresenter.Page.CONFIRM
+                    && owner.guide.birthday().get(Calendar.MONTH) == Calendar.FEBRUARY,
+                    "confirmed civil day changed");
+            owner.guide.next("", false, 0);
+            check(owner.guide.finish(5000, (name, role, date) ->
+                    check(date.equals("2000年02月29日"), "persisted " + date)), "finish did not save");
+        }
+    }
+
+    private static void birthdayNextRejectsRetiredInput() {
+        LauncherInfoEditor owner = owner();
+        owner.context.services.set(true);
+        BirthdayPicker first = inline(owner);
+        DatePicker retired = (DatePicker) first.child;
+        retired.listener.changed(retired, 2000, 1, 29);
+        check(owner.guide.back(), "could not leave Birthday");
+        owner.guide.next("", false, 0);
+        BirthdayPicker fresh = inline(owner);
+        DatePicker current = (DatePicker) fresh.child;
+        check(current.seed.equals(LocalDate.of(2000, 2, 29)), "revisit lost accepted date");
+        for (DatePicker stale : new DatePicker[] {retired, current}) {
+            if (stale == current) fresh.onDetachedFromWindow();
+            stale.listener.changed(stale, 2000, 11, 17);
+            check(owner.guide.birthday().get(Calendar.DAY_OF_MONTH) == 29,
+                    "detached or replaced birthday editor could still alter the civil day");
+        }
+        fresh.onAttachedToWindow();
+        owner.advance();
+        check(current.flushes == 1 && owner.guide.birthday().get(Calendar.DAY_OF_MONTH) == 29,
+                "unmodified spinner must not replace the accepted date");
+    }
+
     public static void main(String[] args) {
+        birthdayNextCommitsOnlyTheLiveInput();
+        birthdayNextRejectsRetiredInput();
         LauncherInfoEditor owner = owner();
         BirthdayPicker p = inline(owner);
         AccessibilityManager services = owner.context.services;

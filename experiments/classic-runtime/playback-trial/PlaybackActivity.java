@@ -7,6 +7,7 @@ import android.graphics.SurfaceTexture;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.TextureView;
 import android.widget.FrameLayout;
@@ -27,6 +28,7 @@ public final class PlaybackActivity extends Activity {
     private Consumer<String> done;
     private boolean resumed, used, closed;
     private int tapCount;
+    private long origin, presentedAt = -1, idleAt = -1, tapAt = -1, returnedAt = -1;
     private boolean idle, tapped, returned;
 
     @Override protected void onCreate(Bundle saved) {
@@ -38,6 +40,7 @@ public final class PlaybackActivity extends Activity {
     void begin(PlaybackSpec spec, ClassicPlaybackTrial trial, SharedPreferences prefs, Consumer<String> done) {
         if (used || !resumed || closed) { done.accept("OWNER_UNAVAILABLE"); return; }
         used = true;
+        origin = SystemClock.elapsedRealtime();
         this.spec = spec;
         this.done = done;
         try {
@@ -46,6 +49,7 @@ public final class PlaybackActivity extends Activity {
                         if (!current.getAsBoolean()) return;
                         if (lease != null) { end("WINDOW_REPLACED"); return; }
                         lease = current;
+                        presentedAt = elapsed();
                     }, current -> { if (current.getAsBoolean()) end("RENDER_FAILED"); },
                     () -> end("SESSION_RELEASED"));
             view = (TextureView) playback.view();
@@ -67,15 +71,18 @@ public final class PlaybackActivity extends Activity {
                             end("VIEWPORT_MISMATCH"); return;
                         }
                         idle = true;
+                        idleAt = elapsed();
                         capture(true);
                         int before = playback.bodyCommands();
                         if (!playback.tap(spec.x, spec.y) || playback.bodyCommands() != before + 1) {
                             end("COORDINATE_DENIED"); return;
                         }
                         tapped = true;
+                        tapAt = elapsed();
                         tapCount = before + 1;
                     } else if (playback.bodyCommands() > tapCount) {
                         returned = true;
+                        returnedAt = elapsed();
                         end("SEQUENCE_OBSERVED");
                         return;
                     } else {
@@ -120,6 +127,8 @@ public final class PlaybackActivity extends Activity {
         return pixels;
     }
 
+    private long elapsed() { return SystemClock.elapsedRealtime() - origin; }
+
     void end(String reason) {
         if (closed) return;
         closed = true;
@@ -130,6 +139,7 @@ public final class PlaybackActivity extends Activity {
             host.removeAllViews();
             playback = null;
             if (done != null) done.accept(reason + "\nidle_body=" + idle + "\ncoordinate_tap_body=" + tapped
+                    + "\nobserved_elapsed_ms(presented,idle,tap,return)=" + presentedAt + "," + idleAt + "," + tapAt + "," + returnedAt
                     + "\nreturn_idle_body=" + returned + "\nsampled_pixels_changed_during_tap=" + evidence.changed
                     + "\ntouch_player_position_advanced=" + evidence.advanced
                     + "\naudible_output=NOT_MEASURED\nlip_sync_fidelity=NOT_MEASURED");

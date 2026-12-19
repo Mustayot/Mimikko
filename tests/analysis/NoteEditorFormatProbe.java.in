@@ -11,6 +11,7 @@ class NoteEditorFormatProbe {
         NoteEditor editor = new NoteEditor(activity, planner, null, null, planner.expectedVisit);
         NotebookEditorDialog dialog = NotebookEditorDialog.last;
         View root = dialog.view;
+        View dock = root.findViewById(R.id.note_format_dock);
         View colors = root.findViewById(R.id.note_color_panel);
         View sizes = root.findViewById(R.id.note_size_panel);
         Button colorAction = root.findViewById(R.id.note_show_colors);
@@ -19,7 +20,10 @@ class NoteEditorFormatProbe {
         LinearLayout sizeRow = root.findViewById(R.id.note_size_choices);
         LinearLayout colorRow = root.findViewById(R.id.note_color_choices);
         NoteField field = NoteField.last;
-        require(colors.visibility == View.GONE && sizes.visibility == View.GONE, "panels start closed");
+        require(dock.visibility == View.GONE && colors.visibility == View.GONE
+                && sizes.visibility == View.GONE, "dock and panels start closed");
+        colorAction.tap();
+        require(colors.visibility == View.GONE, "unshown editor accepted a chooser action");
         require(sizeRow.children.size() == 3 && colorRow.children.size() == NoteDocument.paletteSize(),
                 "selectors are incomplete");
         int[] sp = {18, 24, 32};
@@ -29,14 +33,18 @@ class NoteEditorFormatProbe {
         editor.show(() -> {});
         require(field.focusRequested && dialog.window.mode == WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
                 "document focus or keyboard resize lost");
+        require(dock.visibility == View.VISIBLE && ValueAnimator.last.duration == 300,
+                "document focus did not expose a 300ms dock");
+        ValueAnimator.last.finish();
         colorAction.tap();
         require(colors.visibility == View.VISIBLE && sizes.visibility == View.GONE && colorAction.selected,
                 "color panel did not open alone");
         colorRow.children.get(1).tap();
         require(field.color == 1 && colorRow.children.get(1).selected && !colorRow.children.get(0).selected,
                 "color choice not reflected on field and controls");
+        sizeAction.requestFocus(); // keyboard/accessibility navigation into the accessory group
         sizeAction.tap();
-        require(colors.visibility == View.GONE && sizes.visibility == View.VISIBLE && sizeAction.selected
+        require(dock.visibility == View.VISIBLE && colors.visibility == View.GONE && sizes.visibility == View.VISIBLE && sizeAction.selected
                 && !colorAction.selected, "color panel not retired before size opens");
         sizeRow.children.get(2).tap();
         require(field.size == 6 && sizeRow.children.get(2).selected, "size choice not reflected");
@@ -57,6 +65,54 @@ class NoteEditorFormatProbe {
         require(planner.saves == 0, "changing toolbar state wrote the document");
         require(editor.onPause() && planner.saves == 1, "existing pause-save no longer owns the edit");
 
+        sizeAction.tap();
+        root.sendFocus(new View()); // dialog-owned button outside the edit group
+        ValueAnimator exiting = ValueAnimator.last;
+        exiting.frame(.5f);
+        require(dock.visibility == View.VISIBLE && dock.alpha == .5f && dock.translation == 24f
+                && dock.accessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                "blur did not retire actions while doing the L3 half slide");
+        int before = field.align;
+        align.tap();
+        require(field.align == before, "outgoing dock accepted a stale action");
+        field.requestFocus();
+        ValueAnimator reopening = ValueAnimator.last;
+        exiting.finish(); // queued old terminal callback must not hide or close the new visit
+        require(dock.visibility == View.VISIBLE && sizes.visibility == View.VISIBLE,
+                "stale hide retired the re-focused chooser");
+        reopening.finish();
+
+        root.sendFocus(null);
+        ValueAnimator.last.finish();
+        require(dock.visibility == View.GONE && sizes.visibility == View.GONE && !sizeAction.selected,
+                "completed blur did not reset the chooser");
+        root.sendFocus(sizeAction);
+        require(dock.visibility == View.GONE, "retired child focused its hidden parent");
+        ValueAnimator.enabled = false;
+        field.requestFocus();
+        require(dock.visibility == View.VISIBLE && dock.alpha == 1f && dock.translation == 0f,
+                "reduced motion lost the shown final state");
+        root.sendFocus(null);
+        require(dock.visibility == View.GONE, "reduced motion lost the hidden final state");
+        field.requestFocus();
+        ValueAnimator.enabled = true;
+        root.sendFocus(null);
+        ValueAnimator lateOnDetach = ValueAnimator.last;
+        ViewTreeObserver.OnGlobalFocusChangeListener stale = root.observer.listener;
+        root.detach();
+        require(dock.visibility == View.GONE && root.observer.listener == null,
+                "detach kept the old formatting owner registered");
+        root.attach();
+        field.requestFocus();
+        stale.onGlobalFocusChanged(field, null);
+        lateOnDetach.finish();
+        require(dock.visibility == View.VISIBLE, "old observer or animation hid the reattached editor");
+        ViewTreeObserver.OnGlobalFocusChangeListener after = root.observer.listener;
+        editor.dismiss();
+        after.onGlobalFocusChanged(null, field);
+        require(dock.visibility == View.GONE && root.observer.listener == null && planner.saves == 1,
+                "dismiss leaked its dock or changed save ownership");
+
         Canvas canvas = new Canvas();
         ((Button) colorRow.children.get(0)).setSelected(true);
         ((Button) colorRow.children.get(0)).onDraw(canvas);
@@ -71,8 +127,59 @@ final class Activity {
     float density = 1f;
     String getString(int id, Object... args) { return ""; }
 }
-class View {
+interface ViewParent {}
+class ViewTreeObserver {
+    interface OnGlobalFocusChangeListener {
+        void onGlobalFocusChanged(View previous, View focused);
+    }
+    OnGlobalFocusChangeListener listener;
+    boolean isAlive() { return true; }
+    void addOnGlobalFocusChangeListener(OnGlobalFocusChangeListener next) { listener = next; }
+    void removeOnGlobalFocusChangeListener(OnGlobalFocusChangeListener previous) {
+        if (listener == previous) listener = null;
+    }
+}
+class View implements ViewParent {
+    interface OnAttachStateChangeListener {
+        void onViewAttachedToWindow(View view);
+        void onViewDetachedFromWindow(View view);
+    }
     static final int VISIBLE = 0, GONE = 8;
+    static final int IMPORTANT_FOR_ACCESSIBILITY_AUTO = 0,
+            IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
+    View parent, focused;
+    final ViewTreeObserver observer = new ViewTreeObserver();
+    final List<OnAttachStateChangeListener> attachListeners = new ArrayList<>();
+    boolean attached;
+    float alpha = 1f, translation;
+    int accessibility;
+    View top() { return parent == null ? this : parent.top(); }
+    View findFocus() { return focused; }
+    ViewParent getParent() { return parent; }
+    ViewTreeObserver getViewTreeObserver() { return top().observer; }
+    boolean isAttachedToWindow() { return top().attached; }
+    boolean requestFocus() { top().sendFocus(this); return true; }
+    void sendFocus(View next) {
+        View previous = focused;
+        focused = next;
+        if (observer.listener != null) observer.listener.onGlobalFocusChanged(previous,next);
+    }
+    void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attachListeners.add(listener); }
+    void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { attachListeners.remove(listener); }
+    void attach() {
+        attached = true;
+        for (OnAttachStateChangeListener listener : new ArrayList<>(attachListeners)) listener.onViewAttachedToWindow(this);
+    }
+    void detach() {
+        attached = false;
+        focused = null;
+        for (OnAttachStateChangeListener listener : new ArrayList<>(attachListeners)) listener.onViewDetachedFromWindow(this);
+    }
+    float getAlpha() { return alpha; }
+    void setAlpha(float value) { alpha=value; }
+    float getTranslationY() { return translation; }
+    void setTranslationY(float value) { translation=value; }
+    void setImportantForAccessibility(int value) { accessibility=value; }
     final Map<Integer, View> ids = new HashMap<>();
     int visibility = VISIBLE;
     boolean selected;
@@ -94,7 +201,7 @@ class View {
 }
 class LinearLayout extends View {
     List<View> children = new ArrayList<>();
-    void addView(View child) { children.add(child); }
+    void addView(View child) { children.add(child); child.parent=this; }
     void addView(View child, int w, int h) {
         if (w != 48 || h != 48) throw new AssertionError("swatch target");
         addView(child);
@@ -125,16 +232,26 @@ class LayoutInflater {
         View view = new View();
         view.ids.put(R.id.note_document_scroll, new ScrollView());
         view.ids.put(R.id.note_document_body, new LinearLayout());
+        view.ids.get(R.id.note_document_body).parent = view;
+        View dock = new View();
+        dock.parent = view;
+        dock.visibility = View.GONE;
+        view.ids.put(R.id.note_format_dock, dock);
         for (int id : new int[]{R.id.note_size_panel,R.id.note_color_panel}) {
             View panel = new View();
             panel.visibility = View.GONE;
+            panel.parent = dock;
             view.ids.put(id, panel);
         }
         for (int id : new int[]{R.id.note_show_colors,R.id.note_show_sizes,R.id.note_alignment}) {
-            view.ids.put(id, new Button(context, null, 0));
+            Button action = new Button(context, null, 0);
+            action.parent = dock;
+            view.ids.put(id, action);
         }
         view.ids.put(R.id.note_color_choices, new LinearLayout());
         view.ids.put(R.id.note_size_choices, new LinearLayout());
+        view.ids.get(R.id.note_color_choices).parent = view.ids.get(R.id.note_color_panel);
+        view.ids.get(R.id.note_size_choices).parent = view.ids.get(R.id.note_size_panel);
         return view;
     }
 }
@@ -146,7 +263,7 @@ class NoteField extends View {
     TextWatcher watcher;
     NoteDocument draft;
     NoteField(Activity host, NoteDocument saved) { last = this; draft = saved; }
-    void requestFocus() { focusRequested = true; }
+    @Override boolean requestFocus() { focusRequested = true; return super.requestFocus(); }
     void addTextChangedListener(TextWatcher listener) { watcher = listener; }
     void setError(String message) { throw new AssertionError(message); }
     int alignment() { return align; }
@@ -178,13 +295,36 @@ class NotebookEditorDialog {
     final View view;
     final Window window = new Window();
     boolean open;
+    Runnable onClosed;
     NotebookEditorDialog(Activity host, View content, int title, Reminder item, java.util.function.BooleanSupplier save) {
         last = this; view = content;
     }
     Window getWindow() { return window; }
-    void showEditor(Runnable closed) { open = true; }
+    void showEditor(Runnable closed) { open = true; onClosed=closed; view.attach(); }
     boolean isShowing() { return open; }
-    void dismiss() { open = false; }
+    void dismiss() { open = false; view.detach(); onClosed.run(); }
+}
+class Animator {}
+class AnimatorListenerAdapter { public void onAnimationEnd(Animator ended) {} }
+class LinearInterpolator {}
+class ValueAnimator extends Animator {
+    static ValueAnimator last;
+    static boolean enabled = true;
+    long duration;
+    float fraction;
+    java.util.function.Consumer<ValueAnimator> update;
+    AnimatorListenerAdapter listener;
+    static ValueAnimator ofFloat(float from, float to) { return new ValueAnimator(); }
+    static boolean areAnimatorsEnabled() { return enabled; }
+    void setDuration(long value) { duration=value; }
+    void setInterpolator(LinearInterpolator value) {}
+    void addUpdateListener(java.util.function.Consumer<ValueAnimator> value) { update=value; }
+    void addListener(AnimatorListenerAdapter value) { listener=value; }
+    Object getAnimatedValue() { return fraction; }
+    void start() { last=this; frame(0f); }
+    void frame(float value) { fraction=value; update.accept(this); }
+    void finish() { frame(1f); listener.onAnimationEnd(this); }
+    void cancel() { listener.onAnimationEnd(this); }
 }
 class Window { int mode; void setSoftInputMode(int value) { mode = value; } }
 class WindowManager { static class LayoutParams { static int SOFT_INPUT_ADJUST_RESIZE = 16; } }

@@ -30,6 +30,7 @@ final class AlarmToneEditor {
     private AlarmTone.Request request;
     private int code;
     private String incomingGrant;
+    private AlarmToneSheet chooser;
 
     AlarmToneEditor(Activity owner, AlarmTone initial, BooleanSupplier showsForm,
             Runnable refresh, IntConsumer failed) {
@@ -63,51 +64,38 @@ final class AlarmToneEditor {
     }
 
     void open(Consumer<AlertDialog> show) {
-        if (!showsForm.getAsBoolean() || waiting()) return;
+        if (!showsForm.getAsBoolean() || waiting()
+                || (chooser != null && chooser.dialog.isShowing())) return;
         String[] labels = new String[MODES.length];
-        int[] selected = {-1};
+        int selected = -1;
         for (int i = 0; i < MODES.length; i++) {
             labels[i] = owner.getString(label(MODES[i]));
-            if (MODES[i] == current().mode) selected[0] = i;
+            if (MODES[i] == current().mode) selected = i;
         }
-        AlertDialog dialog = new AlertDialog.Builder(owner).setTitle(R.string.schedule_tone_heading)
-                .setSingleChoiceItems(labels, selected[0], (receiver, index) -> {
-                    AlertDialog choice = (AlertDialog) receiver;
-                    if (!showsForm.getAsBoolean() || waiting() || !choice.isShowing()) return;
-                    Mode mode = MODES[index];
-                    if (!available(mode)) {
-                        choice.getListView().clearChoices();
-                        if (selected[0] >= 0) choice.getListView().setItemChecked(selected[0], true);
-                        choice.getListView().invalidateViews();
-                        return;
-                    }
-                    selected[0] = index;
-                    updateConfirm(choice, selected[0]);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, null).create();
-        show.accept(dialog);
-        if (!dialog.isShowing()) return;
-        updateConfirm(dialog, selected[0]);
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (!dialog.isShowing() || !showsForm.getAsBoolean()
-                    || waiting() || selected[0] < 0) return;
-            Mode mode = MODES[selected[0]];
-            if (!available(mode)) return;
-            dialog.dismiss();
-            if (mode == Mode.CUSTOM) {
-                pick();
-            } else if (draft.select(AlarmTone.restore(mode.code, null, owner.getPackageName()))) {
-                incomingGrant = null;
-                refresh.run();
-            }
-        });
+        AlarmToneSheet sheet = new AlarmToneSheet(owner, labels, selected,
+                index -> available(MODES[index]),
+                index -> index >= 0 && MODES[index] == Mode.CUSTOM
+                        ? R.string.schedule_tone_choose : android.R.string.ok,
+                this::confirmChoice);
+        chooser = sheet;
+        show.accept(sheet.dialog);
+        if (sheet.dialog.isShowing()) sheet.position();
+        else if (chooser == sheet) chooser = null;
     }
 
-    private void updateConfirm(AlertDialog dialog, int index) {
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(index >= 0 && available(MODES[index]));
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText(index >= 0 && MODES[index] == Mode.CUSTOM
-                ? R.string.schedule_tone_choose : android.R.string.ok);
+    private void confirmChoice(AlarmToneSheet sheet, int index) {
+        if (chooser != sheet || !sheet.dialog.isShowing() || !showsForm.getAsBoolean()
+                || waiting() || index < 0 || index >= MODES.length) return;
+        Mode mode = MODES[index];
+        if (!available(mode)) return;
+        chooser = null;
+        sheet.dialog.dismiss();
+        if (mode == Mode.CUSTOM) {
+            pick();
+        } else if (draft.select(AlarmTone.restore(mode.code, null, owner.getPackageName()))) {
+            incomingGrant = null;
+            refresh.run();
+        }
     }
 
     private boolean available(Mode mode) {
@@ -185,6 +173,9 @@ final class AlarmToneEditor {
     }
 
     void retire() {
+        AlarmToneSheet outgoing = chooser;
+        chooser = null;
+        if (outgoing != null) outgoing.dialog.dismiss();
         discardRequest();
         draft.retire();
         incomingGrant = null;

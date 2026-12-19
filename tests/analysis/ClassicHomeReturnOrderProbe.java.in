@@ -1,0 +1,177 @@
+package org.mimikko.launcher.companion;
+
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Random;
+import java.util.function.BooleanSupplier;
+
+final class ClassicHomeReturnOrderProbe {
+    static final class Clock implements ClassicSession.Timer {
+        Runnable task;
+        long now = 1000, delay;
+        public long now() { return now; }
+        public boolean schedule(Runnable next, long after) {
+            require(task == null, "overlapping work");
+            task = next;
+            delay = after;
+            return true;
+        }
+        public void cancel(Runnable work) {
+            require(task == work, "foreign cancellation");
+            task = null;
+        }
+        void advance() {
+            Runnable next = task;
+            if (next == null) return;
+            task = null;
+            now += delay;
+            next.run();
+        }
+    }
+
+    final Clock clock = new Clock();
+    final List<String> voices = new ArrayList<>();
+    final ClassicSession session;
+    final ClassicHomePlayback playback;
+    ClassicPerformer.Presentation window;
+    boolean presentable = true;
+
+    ClassicHomeReturnOrderProbe(boolean home, String cue) {
+        ClassicActions actions = new ClassicActions(Arrays.asList(
+                row("idle"), row("morning_resume")), "role", "zh", 1, "", new Random(1));
+        ClassicPerformer performer = new ClassicPerformer(actions,
+                new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
+                () -> presentable, source -> true, new ClassicPerformer.Surface() {
+                    public void resume(ClassicPerformer.Presentation p) { window = p; }
+                    public void pause() {}
+                    public void release() {}
+                    public void idle() {}
+                    public void body(String key, int in, int out, long start, int duration) {}
+                    public void lip(String key, long start, int duration) {}
+                }, new ClassicPerformer.Speaker() {
+                    public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
+                            BooleanSupplier live) {
+                        require(live.getAsBoolean(), "played on retired window");
+                        voices.add(key);
+                    }
+                    public void stop() {}
+                    public void release() {}
+                });
+        session = new ClassicSession(performer, clock, () -> { throw new AssertionError("released unexpectedly"); });
+        performer.bind(session);
+        playback = new ClassicHomePlayback(performer, home, cue);
+    }
+
+    static ClassicActions.Row row(String name) {
+        return new ClassicActions.Row(name, "role", "zh", 1, "",
+                new ClassicSession.Order(1, 100, name, null, null, 0, 0));
+    }
+
+    void show() {
+        session.resume();
+        window.present(null, () -> true);
+    }
+
+    static void require(boolean pass, String message) {
+        if (!pass) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        ClassicHomeReturnOrderProbe returning = new ClassicHomeReturnOrderProbe(true, "morning_resume");
+        returning.show();
+        returning.clock.advance(); // Idle can be dequeued before the first actual texture update.
+        returning.playback.activityFrame(() -> true, false);
+        returning.clock.advance();
+        require(returning.voices.isEmpty(), "a held or masked texture admitted activity");
+        returning.frame();
+        require(returning.voices.equals(Collections.singletonList("morning_resume")),
+                "EARLY_IDLE_SWALLOWED_RETURN " + returning.voices);
+        returning.frame();
+        require(returning.voices.size() == 1, "return replay");
+        returning.clock.advance();
+        returning.clock.advance();
+        require(returning.voices.equals(Arrays.asList("morning_resume", "idle")), "idle did not follow greeting");
+
+        ClassicHomeReturnOrderProbe noCue = new ClassicHomeReturnOrderProbe(true, null);
+        noCue.show();
+        noCue.clock.advance();
+        require(noCue.voices.isEmpty(), "home idle ran before the first frame");
+        noCue.frame();
+        noCue.clock.advance();
+        require(noCue.voices.equals(Collections.singletonList("idle")), "no-cue window never became idle");
+        noCue.playback.stopActivities();
+        noCue.session.pause();
+        noCue.show();
+        noCue.clock.advance();
+        require(noCue.voices.size() == 1, "a replacement skipped its own frame");
+        noCue.frame();
+        noCue.clock.advance();
+        require(noCue.voices.size() == 2, "replacement failed to restart idle");
+
+        ClassicHomeReturnOrderProbe revoked = new ClassicHomeReturnOrderProbe(true, "morning_resume");
+        revoked.show();
+        revoked.presentable = false;
+        revoked.frame();
+        revoked.clock.advance();
+        require(revoked.voices.isEmpty(), "covered window admitted sound");
+        revoked.presentable = true;
+        revoked.playback.activityFrame(() -> false, true);
+        revoked.clock.advance();
+        require(revoked.voices.isEmpty(), "retired window admitted sound");
+        revoked.frame();
+        require(revoked.voices.equals(Collections.singletonList("morning_resume")), "live return was lost");
+
+        ClassicHomeReturnOrderProbe page = new ClassicHomeReturnOrderProbe(false, "morning_resume");
+        page.show();
+        page.clock.advance();
+        page.frame();
+        require(page.voices.equals(Collections.singletonList("idle")), "M128 idle or cue changed");
+    }
+
+    void frame() { playback.activityFrame(() -> true, true); }
+}
+
+final class ClassicHomePlayback {
+    final ClassicPerformer performer;
+    final Home home = new Home();
+    final FakeInput shake;
+    final FakeInput power;
+    final Object settings = new Object();
+    // PLAYBACK_FIELD
+
+    ClassicHomePlayback(ClassicPerformer performer, boolean ordinaryHome, String cue) {
+        this.performer = performer;
+        shake = ordinaryHome ? new FakeInput() : null;
+        power = shake;
+        home.returnInput = new ReturnInput(cue);
+        // PLAYBACK_HOOK
+    }
+
+    boolean usesL3Activities() { return shake != null; }
+    // PLAYBACK_METHODS
+
+    static final class FakeInput {
+        void frame(BooleanSupplier live, BooleanSupplier order) {}
+        void frame(BooleanSupplier live, java.util.function.Consumer<ClassicPower.Action> order) {}
+        void stop() {}
+    }
+    static final class Home {
+        ReturnInput returnInput;
+        Object getContext() { return this; }
+    }
+    static final class ReturnInput {
+        String cue;
+        ReturnInput(String cue) { this.cue = cue; }
+        void frame(Object context, ClassicPerformer performer) {
+            String once = cue;
+            cue = null;
+            performer.request(once);
+        }
+    }
+}
+final class CompanionVoiceControls {
+    static boolean systemNoticesEnabled(Object ignored) { throw new AssertionError("unexpected power callback"); }
+}

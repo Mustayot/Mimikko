@@ -244,8 +244,9 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         if (position != null && position.ownsStream() && !playback.canTrackPose()) cancelGesture();
         if (trackingScene != null && trackingScene.point != null && !playback.canTrackPose()) clearLook();
         Scene scene = trackingScene;
-        if (workspaceWindow != null) workspaceWindow.accept(Graphics.LOOP.inputWindow(target));
-        playback.activityFrame(target.lease());
+        BooleanSupplier inputWindow = Graphics.LOOP.inputWindow(target);
+        if (workspaceWindow != null) workspaceWindow.accept(inputWindow);
+        playback.activityFrame(target.lease(), inputWindow != null);
         if (scene != null && scene == trackingScene && !holdPresentation) scene.tilt = playback.tilt();
     }
 

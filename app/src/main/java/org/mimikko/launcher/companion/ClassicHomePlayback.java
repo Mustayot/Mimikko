@@ -36,6 +36,7 @@ final class ClassicHomePlayback {
     private final ClassicShakeInput shake;
     private final ClassicPowerInput power;
     private final SharedPreferences settings;
+    private boolean idleFrameReady;
     final View view;
     final ClassicSession session;
 
@@ -104,6 +105,7 @@ final class ClassicHomePlayback {
         this.settings = settings;
         shake = l3Activities ? new ClassicShakeInput(home.getContext(), view) : null;
         power = l3Activities ? new ClassicPowerInput(home.getContext()) : null;
+        if (l3Activities) performer.waitForIdleUntil(() -> idleFrameReady);
     }
 
     Runnable foregroundPositionReset() {
@@ -149,10 +151,17 @@ final class ClassicHomePlayback {
 
     boolean usesL3Activities() { return shake != null; }
 
-    void activityFrame(BooleanSupplier window) {
+    void activityFrame(BooleanSupplier window, boolean unmasked) {
         if (!usesL3Activities()) return;
         BooleanSupplier live = () -> window.getAsBoolean() && performer.canDispatch();
-        if (live.getAsBoolean()) home.returnInput.frame(home.getContext(), performer);
+        if (unmasked && !idleFrameReady && live.getAsBoolean()) {
+            // Keep the original resume-before-idle order; the held initial swap is not eligible.
+            home.returnInput.frame(home.getContext(), performer);
+            if (live.getAsBoolean()) {
+                idleFrameReady = true;
+                performer.refreshPresentation();
+            }
+        }
         shake.frame(live, performer::shake);
         power.frame(live, action -> {
             if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);
@@ -162,6 +171,7 @@ final class ClassicHomePlayback {
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
 
     void stopActivities() {
+        idleFrameReady = false;
         if (shake != null) shake.stop();
         if (power != null) power.stop();
     }

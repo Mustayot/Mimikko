@@ -1,0 +1,170 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public final class HomeIntentReturnProbe {
+    static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        Intent home = new Intent(Intent.ACTION_MAIN, 0);
+        Launcher l = new Launcher();
+        Workspace original = l.mWorkspace;
+        original.state = Workspace.State.OVERVIEW;
+        l.onNewIntent(home);
+        original.drain();
+        check(original.state == Workspace.State.NORMAL && l.shows == 1,
+                "first Home closes Overview through the existing return");
+        check(original.page == 7 && original.snaps == 0,
+                "first Home must preserve Overview's page 7; got " + original.page);
+        l.onNewIntent(home);
+        original.drain();
+        check(original.page == 4 && original.snaps == 1, "settled next Home goes to selected page 4");
+
+        original.page = 8;
+        l.mState = State.APPS;
+        l.onNewIntent(home);
+        original.drain();
+        check(l.mState == State.WORKSPACE && original.page == 8, "first Home closes an open Drawer");
+        l.mOnResumeState = State.APPS;
+        l.onNewIntent(home);
+        original.drain();
+        check(original.page == 8, "pending Drawer must not snap either");
+        l.mOnResumeState = State.NONE;
+        l.top = new Folder();
+        l.onNewIntent(home);
+        original.drain();
+        check(l.top == null && original.page == 8, "first Home closes a Folder, not its underlying page");
+
+        l.onNewIntent(new Intent(Intent.ACTION_MAIN, Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT));
+        original.drain();
+        check(l.mOnResumeState == State.WORKSPACE && original.page == 8
+                && l.mAppsView.resets == 1 && l.mWidgetsView.scrolls == 1,
+                "external Home preserves the deferred workspace, drawer and widget native resets");
+        l.mOnResumeState = State.NONE;
+        l.mLauncherCallbacks.allowDefault = false;
+        l.onNewIntent(home);
+        original.drain();
+        check(original.page == 8, "existing Home callback veto still applies");
+        l.mLauncherCallbacks.allowDefault = true;
+        original.touch = true;
+        l.onNewIntent(home);
+        original.drain();
+        check(original.page == 8, "active pager touch owns its current destination");
+        original.touch = false;
+
+        original.switching = true;
+        l.onNewIntent(home);
+        original.drain();
+        check(original.page == 8, "an unsettled workspace does not snap");
+        original.switching = false;
+        l.onNewIntent(home);
+        check(original.jobs.size() == 1, "eligible native Home still posts page selection");
+        l.mState = State.APPS;
+        original.drain();
+        check(original.page == 8, "posted return cannot override a newer drawer");
+        l.mState = State.WORKSPACE;
+        l.onNewIntent(home);
+        l.top = new Folder();
+        original.drain();
+        check(original.page == 8, "posted return cannot override a newer folder");
+        l.top = null;
+        l.onNewIntent(home);
+        l.mWorkspace = new Workspace();
+        original.drain();
+        check(l.mWorkspace.page == 7 && l.mWorkspace.snaps == 0 && original.page == 8,
+                "posted return cannot move either workspace after replacement");
+        l.mHasFocus = false;
+        l.onNewIntent(home);
+        l.mWorkspace.drain();
+        check(l.mWorkspace.page == 7, "no-focus Home is not a repeat Home");
+        l.mHasFocus = true;
+        l.mOnResumeState = State.NONE;
+        l.onNewIntent(new Intent("OTHER", 0));
+        l.mWorkspace.drain();
+        check(l.mWorkspace.page == 7, "non-MAIN is not Home");
+        l.onNewIntent(home);
+        l.mWorkspace.drain();
+        check(l.mWorkspace.page == 4 && l.mWorkspace.snaps == 1, "settled positive path remains");
+        System.out.println("PASS native Home: Overview, Drawer, Folder, cold return, touch, switching and late owner");
+    }
+
+    enum State { NONE, WORKSPACE, APPS, WIDGETS }
+    record Intent(String action, int flags) {
+        static final String ACTION_MAIN = "MAIN";
+        static final int FLAG_ACTIVITY_BROUGHT_TO_FRONT = 0x400000;
+        String getAction() { return action; }
+        int getFlags() { return flags; }
+    }
+    static class Workspace {
+        enum State { NORMAL, OVERVIEW; final int containerType = 1; }
+        State state = State.NORMAL;
+        int page = 7, snaps;
+        boolean touch, switching;
+        final List<Runnable> jobs = new ArrayList<>();
+        State getState() { return state; }
+        int getCurrentPage() { return page; }
+        void exitWidgetResizeMode() {}
+        boolean isTouchActive() { return touch; }
+        boolean isSwitchingState() { return switching; }
+        boolean post(Runnable job) { return jobs.add(job); }
+        void drain() { List.copyOf(jobs).forEach(Runnable::run); jobs.clear(); }
+        void moveToDefaultScreen(boolean animate) { page = 4; snaps++; }
+    }
+    static class AbstractFloatingView {
+        Object getExtendedTouchView() { return null; }
+        static AbstractFloatingView getTopOpenView(Launcher l) { return l.top; }
+        static void closeAllOpenViews(Launcher l, boolean animate) { l.top = null; }
+    }
+    static class PopupContainerWithArrow extends AbstractFloatingView {}
+    static class Folder extends AbstractFloatingView { Object getFolderIcon() { return null; } }
+    static class Action { enum Command { HOME_INTENT } }
+    static class ContainerType { static final int DEEPSHORTCUTS = 3, FOLDER = 4; }
+    static class UserEventDispatcher {
+        void logActionCommand(Action.Command c, Object view, int type) {}
+        void logActionCommand(Action.Command c, int type, int page) {}
+    }
+    static class Log { static void d(String s, String msg) {} }
+    static class View { Object getWindowToken() { return null; } }
+    static class Window { View peekDecorView() { return null; } }
+    static class InputMethodManager { void hideSoftInputFromWindow(Object token, int flags) {} }
+    static class Menu { void dismiss() {} }
+    static class Apps { int resets; void reset() { resets++; } }
+    static class Widgets { int scrolls; void scrollToTop() { scrolls++; } }
+    static class PinItemDragListener { static void handleDragRequest(Launcher l, Intent intent) {} }
+    static class Callbacks {
+        boolean allowDefault = true;
+        void onHomeIntent() {}
+        void onNewIntent(Intent intent) {}
+        boolean shouldMoveToDefaultScreenOnHomeIntent() { return allowDefault; }
+    }
+    static class BaseLauncher { protected void onNewIntent(Intent intent) {} }
+    static class Launcher extends BaseLauncher {
+        static final String TAG = "Launcher", INPUT_METHOD_SERVICE = "ime";
+        static final boolean DEBUG_RESUME_TIME = false;
+        boolean mHasFocus = true, mMoveToDefaultScreenFromNewIntent;
+        State mOnResumeState = State.NONE, mState = State.WORKSPACE;
+        Workspace mWorkspace = new Workspace();
+        final Menu mWorkspaceMenu = new Menu();
+        final Apps mAppsView = new Apps();
+        final Widgets mWidgetsView = new Widgets();
+        final Callbacks mLauncherCallbacks = new Callbacks();
+        AbstractFloatingView top;
+        int shows;
+        void interruptOverviewPageDrop() {}
+        void cancelCompanionWorkspaceTouch() {}
+        void closeNotesDrawer() {}
+        void exitSpringLoadedDragMode() {}
+        Window getWindow() { return new Window(); }
+        Object getSystemService(String name) { return new InputMethodManager(); }
+        boolean isAppsViewVisible() { return mState == State.APPS || mOnResumeState == State.APPS; }
+        boolean isWidgetsViewVisible() { return mState == State.WIDGETS || mOnResumeState == State.WIDGETS; }
+        UserEventDispatcher getUserEventDispatcher() { return new UserEventDispatcher(); }
+        void showWorkspace(boolean animate) {
+            mState = State.WORKSPACE;
+            mWorkspace.state = Workspace.State.NORMAL;
+            shows++;
+        }
+        /* NATIVE METHODS */
+    }
+}

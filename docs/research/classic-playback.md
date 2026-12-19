@@ -19,6 +19,33 @@
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
+## Ordinary Home return before initial idle
+
+**PROVISIONAL #11/#40, M143/M188 → P1.** The original
+[M56 resume method](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java#L243)
+calls its resume services before resuming the companion manager.
+[ResumeUtils](../../reference/source/com/mimikko/servant/utils/ResumeUtils.java#L64)
+requests the applicable morning, birthday or absence cue in that stage.
+This proves source request ordering, not observed audio timing.
+
+Previously the maintained Home could post an idle on the held-window draw,
+before the owned texture update considered a return. An equal-priority idle
+could then reject the only return request for that visit. On the existing
+qualified Home L3 activity path, automatic initial idle now waits until the
+first current unmasked texture update has offered the return. If the return
+is absent, muted, or rejected by the existing action rules, automatic idle
+is permitted at that update; an admitted return keeps the same action
+priority and completion deadline. An obscured, stale or masked window cannot
+satisfy the gate. Each replacement texture must qualify again, without
+replaying a consumed Home return. M128 and the other non-L3-activity playback
+owners keep their existing idle behavior. No provider or content changes.
+
+The [Java host probe](../../tests/ci/test_classic_home_return_order.py) runs
+the real performer, priority/session and extracted Home texture-update policy:
+equal priorities, return then idle, no cue, retired and covered input, replacement
+window and independent M128. It does not run Android TextureView, GLES, motion or
+audio; installed and paired official 2.7.6 are **NOT_RUN**.
+
 ## Named actions
 
 [verified, L3 static] [ServantControllerService.ak](../../archived/decoded/smali/com/mimikko/servant/service/ServantControllerService.smali#L587) builds a name list and admits each category before querying. It tries the time-suffixed machine name before the plain name. During sleep, unless the name contains `sleep`, a name containing `tap_` or equal to `awake` goes exclusively to `awake`; other names go to `sleep_idle`. See [controller Java](../../reference/source/com/mimikko/servant/service/ServantControllerService.java#L296) and [name lookup](../../reference/source/com/mimikko/servant/utils/a.java#L33).

@@ -166,6 +166,29 @@ checks readiness; no persisted offline skip, success flag or package
 version is inferred from the available source. Installed cold return and
 L1 pairing remain NOT_RUN.
 
+## Terminal guide handoff while Home is paused
+
+**PROVISIONAL M143.7 → M144, #40.** The [L3 terminal callback](../../reference/source/def/LastFragment.java)
+saves and closes the guide; [MimikkoLauncher.onStart/onResume](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/MimikkoLauncher.java)
+then run the [entry check](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/c.java).
+In the maintained single-Activity route, the five-second terminal timer still commits the profile
+in the background, but it no longer mounts preparation or asks the source while Launcher is paused.
+The same owner's next resume rechecks the current package and starts M144 once if needed.
+When Launcher is already resumed, the ordinary handoff remains immediate. Destroying the owner
+retires the pending handoff; a new owner independently checks the persisted profile.
+
+| Replay | Maintained effect |
+| --- | --- |
+| Background on the terminal page before 5 s, then let the timer fire | Save the profile once. Do not start preparation or write package readiness while paused. |
+| Resume the same owner and current original readiness is unavailable | Mount the existing preparation panel once; retain Retry and explicit offline exit. |
+| Resume and a current original package already meets the existing gate | Return to Home; neither check nor timer synthesizes readiness. A stale version alone still leads to M144. |
+| Leave offline or destroy the owner before the deadline | Cancel the guide timer, with no profile or package write. If destroyed after commit, the new owner reads the profile and checks preparation normally. |
+
+The [host probe](../../tests/ci/test_preparation_entry.py) drives the actual guide timer, resume,
+pause and disposal methods with an Activity double. It checks 4,999/5,000 ms, exactly one
+handoff, current rather than cached readiness and cancellation of an already-running attempt.
+Installed Android lifecycle ordering, background timer scheduling and paired official 2.7.6 are **NOT_RUN**.
+
 ## Guide navigation click timing
 
 **PROVISIONAL M143, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/42646a2953b241bfb8a735455c8924b79f8f4eb3) on [01429b0](https://github.com/Mustayot/Mimikko/commit/01429b0543dd433afabdc61332947924f07dfc10). [verified] L3 [awi.kg(I)](../../archived/decoded/smali_classes3/def/awi.smali#L329) dispatches into [l(Integer)](../../archived/decoded/smali_classes3/def/awi.smali#L105) and [awi.aX(View)](../../archived/decoded/smali_classes3/def/awi.smali#L222) into [aY(View)](../../archived/decoded/smali_classes3/def/awi.smali#L59). Each wraps one view's click source with throttleFirst(1000 ms). The [name](../../archived/decoded/smali_classes3/def/awo.smali#L168), [agreement](../../archived/decoded/smali_classes3/def/awh.smali#L34) and [role](../../archived/decoded/smali_classes3/def/awp.smali#L52) bindings use these routes. This does not impose one window across the page or on hardware/system Back.

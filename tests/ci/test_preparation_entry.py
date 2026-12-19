@@ -346,6 +346,30 @@ $SURFACE
 
 @unittest.skipUnless(shutil.which("java"), "Java compiler and runtime required")
 class PreparationEntryTest(unittest.TestCase):
+    def test_terminal_guide_handoff_waits_for_resumed_home(self):
+        first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
+        self.assertIn("if (a == home) pause();", first_run)
+        self.assertIn("registerActivityLifecycleCallbacks(ownerLifecycle);", first_run)
+        root = Path(__file__).resolve().parents[2]
+        probe = (root / "tests/analysis/GuideHandoffProbe.java.in").read_text(encoding="utf-8")
+        methods = []
+        for method in ("public void resume()", "private void pause()", "public void dispose()",
+                       "private void finish()", "private void handoffGuide()"):
+            start = first_run.index("    " + method)
+            end = first_run.index("\n    }", start) + len("\n    }")
+            methods.append(first_run[start:end])
+        with tempfile.TemporaryDirectory() as temp:
+            fixture = Path(temp) / "GuideHandoffProbe.java"
+            fixture.write_text(probe.replace("// FIRST_RUN_METHODS", "\n".join(methods)),
+                               encoding="utf-8")
+            sources = ("GuidePresenter.java", "GuideClickGate.java", "Preparation.java")
+            subprocess.run(COMPILER + ["-d", temp, *(str(JAVA / name) for name in sources),
+                                       str(fixture)], check=True)
+            result = subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.GuideHandoffProbe"],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("first-run foreground handoff controls passed", result.stdout)
+
     def test_cold_entry_and_existing_panel_before_delayed_progress(self):
         first_run = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         start = first_run.index("    private void prepare() {")

@@ -3182,24 +3182,25 @@ index 9c23c19..dc93b82 100644
 -        return mContext.getString(R.string.move_to_position, id + mStartPosition + 1);
 +        return mContext.getString(R.string.move_to_position, String.valueOf(id + mStartPosition + 1));
 diff --git a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
-index a0ad07a..a1941b9 100644
+index a0ad07a..05b1884 100644
 --- a/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 +++ b/src/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java
 @@ -0,0 +1 @@
 +// Modified for the independent Mimikko Home port.
 @@ -12,0 +14 @@ import android.view.View;
 +import android.view.ViewParent;
-@@ -34,0 +37 @@ import com.android.launcher3.Workspace;
+@@ -41,0 +44,2 @@ import com.android.launcher3.util.Thunk;
 +import org.mimikko.launcher.companion.HomePages;
-@@ -100,0 +104,5 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
++
+@@ -100,0 +105,5 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +    private static boolean selectingDrawerCell(View host) {
 +        return host instanceof com.android.launcher3.BubbleTextView
 +                && ((com.android.launcher3.BubbleTextView) host).isDrawerBatchCell();
 +    }
 +
-@@ -101,0 +110 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -101,0 +111 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        if (selectingDrawerCell(host)) return;
-@@ -142,0 +152,12 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -142,0 +153,12 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        if (selectingDrawerCell(host)) {
 +            // Keep standard activation and focus navigation on the existing cell.
 +            if (action == AccessibilityNodeInfo.ACTION_CLICK
@@ -3212,16 +3213,16 @@ index a0ad07a..a1941b9 100644
 +            }
 +            return false;
 +        }
-@@ -150,0 +172 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -150,0 +173 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +        if (selectingDrawerCell(host)) return false;
-@@ -161,0 +184 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -161,0 +185 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +            if (mLauncher.getWorkspace().alreadyPinned(item)) return true;
-@@ -184 +207,3 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -184 +208,3 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -                    announceConfirmation(R.string.item_added_to_workspace);
 +                    if (item.itemType != LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET) {
 +                        announceConfirmation(R.string.item_added_to_workspace);
 +                    }
-@@ -189,23 +214 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -189,23 +215 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            Folder folder = Folder.getOpen(mLauncher);
 -            folder.close(true);
 -            ShortcutInfo info = (ShortcutInfo) item;
@@ -3246,7 +3247,7 @@ index a0ad07a..a1941b9 100644
 -                }
 -            });
 +            return moveFolderChildToWorkspace(host, item);
-@@ -237,0 +241,58 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -237,0 +242,59 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 +    private boolean moveFolderChildToWorkspace(View host, ItemInfo item) {
 +        if (!(item instanceof ShortcutInfo) || mLauncher.isWorkspaceLocked()
 +                || mLauncher.isFinishing() || mLauncher.isDestroyed()
@@ -3298,21 +3299,22 @@ index a0ad07a..a1941b9 100644
 +    private static boolean ownsFolderChild(Folder folder, View host, ShortcutInfo child) {
 +        if (folder == null || host == null || !host.isAttachedToWindow() || host.getTag() != child) return false;
 +        FolderInfo owner = folder.getInfo();
-+        if (owner == null || child.container != owner.id || !owner.contents.contains(child)) return false;
++        if (owner == null || owner.id < 0 || child.id < 0 || child.container != owner.id
++                || !owner.contents.contains(child)) return false;
 +        for (ViewParent parent = host.getParent(); parent != null; parent = parent.getParent()) {
 +            if (parent == folder) return true;
 +        }
 +        return false;
 +    }
 +
-@@ -307 +368,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -307 +370,2 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        announceConfirmation(mLauncher.getString(R.string.widget_resized, info.spanX, info.spanY));
 +        announceConfirmation(mLauncher.getString(R.string.widget_resized,
 +                String.valueOf(info.spanX), String.valueOf(info.spanY)));
-@@ -413 +475 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -413 +477 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -        boolean found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +        boolean found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
-@@ -418 +480 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
+@@ -418 +482 @@ public class LauncherAccessibilityDelegate extends AccessibilityDelegate impleme
 -            found = layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 +            found = screenId > 0 && layout.findCellForSpan(outCoordinates, info.spanX, info.spanY);
 diff --git a/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java b/src/com/android/launcher3/accessibility/OverviewAccessibilityDelegate.java

@@ -12,4 +12,5 @@ java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -source 8 -target 8 -Xl
     "$runtime/android/org/mimikko/launcher/companion/ClassicPlaybackTrial.java" \
     "$runtime/../../app/src/main/java/org/mimikko/launcher/companion/ClassicVoice.java" \
     "$runtime/android/org/mimikko/launcher/companion/PlaybackTrialOwner.java" \
-    "$here/PlaybackTrialHost.java" "$here/PlaybackTrialOwnerHost.java"
+    "$here/PlaybackSpec.java" "$here/PlaybackEvidence.java" "$here/PlaybackActivity.java" "$here/PlaybackRunner.java" \
+    "$here/PlaybackInputHost.java" "$here/PlaybackTrialHost.java" "$here/PlaybackTrialOwnerHost.java"

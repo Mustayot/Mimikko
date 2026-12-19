@@ -9,6 +9,10 @@ import android.os.SystemClock;
 import android.view.View;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.util.Map;
@@ -17,6 +21,7 @@ import java.util.Random;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.function.ObjIntConsumer;
 
 /**
  * Local experiment only; deliberately has no path to ClassicReadiness or an approved catalog.
@@ -68,12 +73,19 @@ final class ClassicPlaybackTrial {
         }
 
         ClassicVerifiedFiles snapshot(Path appFiles) throws IOException {
-            String selected = new ClassicSelectionStore(
-                    appFiles.resolve("classic-playback-trial-selection")).read();
-            if (!(release + ":" + look.key()).equals(selected)) {
-                throw new IOException("Exact private trial selection unavailable");
+            Path record = appFiles.resolve("classic-playback-trial-selection");
+            if (!Files.isRegularFile(record, LinkOption.NOFOLLOW_LINKS)) throw missingSelection();
+            try (InputStream in = Files.newInputStream(record, LinkOption.NOFOLLOW_LINKS)) {
+                for (byte b : (release + ":" + look.key()).getBytes(StandardCharsets.US_ASCII)) {
+                    if (in.read() != b) throw missingSelection();
+                }
+                if (in.read() != -1) throw missingSelection();
             }
             return ClassicVerifiedFiles.read(appFiles, release, pins);
+        }
+
+        private IOException missingSelection() {
+            return new IOException("Exact private trial selection unavailable");
         }
 
         ClassicActions checkSelection(ClassicAppearance actual, ClassicVoiceProfile active,
@@ -111,16 +123,25 @@ final class ClassicPlaybackTrial {
         private final ClassicSession session;
         private final ClassicPerformer performer;
         private final PlaybackTrialOwner owner;
+        private final BodyCounter commands;
+        private final ClassicVoice voice;
 
         private Playback(ClassicSurface surface, ClassicSession session,
-                ClassicPerformer performer, PlaybackTrialOwner owner) {
+                ClassicPerformer performer, PlaybackTrialOwner owner, BodyCounter commands, ClassicVoice voice) {
             this.surface = surface;
             this.session = session;
             this.performer = performer;
             this.owner = owner;
+            this.commands = commands;
+            this.voice = voice;
         }
 
         View view() { owner.assertThread(); return surface; }
+        int bodyCommands() { owner.assertThread(); return commands.count; }
+        void observeTouchPosition(ObjIntConsumer<Object> sample) {
+            owner.assertThread();
+            if (!session.closed()) voice.observeTouchPosition(sample);
+        }
         void resume() { owner.assertThread(); session.resume(); }
         void pause() { owner.assertThread(); session.pause(); }
         void close() { owner.close(); }
@@ -129,6 +150,22 @@ final class ClassicPlaybackTrial {
         boolean tap(float x, float y) {
             owner.assertThread();
             return !session.closed() && surface.rehearsalTap(performer, x, y);
+        }
+    }
+
+    // An event is counted only after the real surface received the command. It is not pixel evidence.
+    private static final class BodyCounter implements ClassicPerformer.Surface {
+        private final ClassicSurface surface;
+        int count;
+        BodyCounter(ClassicSurface surface) { this.surface = surface; }
+        @Override public void resume(ClassicPerformer.Presentation p) { surface.resume(p); }
+        @Override public void pause() { surface.pause(); }
+        @Override public void release() { surface.release(); }
+        @Override public void idle() { surface.idle(); }
+        @Override public void lip(String key, long start, int duration) { surface.lip(key, start, duration); }
+        @Override public void body(String key, int in, int out, long start, int duration) {
+            surface.body(key, in, out, start, duration);
+            count++;
         }
     }
 
@@ -162,12 +199,13 @@ final class ClassicPlaybackTrial {
                 // Rendering, metadata and MediaDataSource retain the very same verified bytes.
                 ClassicVoice voice = new ClassicVoice(pack, audio, testOnlySettings);
                 owner.ownVoice(voice::release);
+                BodyCounter commands = new BodyCounter(surface);
                 ClassicPerformer performer = new ClassicPerformer(actions, timing, clock, localTime,
-                        mayPresent, voice::canSpeak, surface, voice);
+                        mayPresent, voice::canSpeak, commands, voice);
                 ClassicSession session = new ClassicSession(performer, clock, () -> owner.sessionReleased(onReleased));
                 performer.bind(session);
                 performer.onWindowPresented(presented);
-                Playback playback = new Playback(surface, session, performer, owner);
+                Playback playback = new Playback(surface, session, performer, owner, commands, voice);
                 owner.transfer(session);
                 claimed = true;
                 return playback;

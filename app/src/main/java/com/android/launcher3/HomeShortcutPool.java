@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Process;
 import android.view.View;
 
+import org.mimikko.launcher.bangumi.BangumiCenterActivity;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.ArrayList;
@@ -267,6 +268,9 @@ final class HomeShortcutPool {
                 case TASKS:
                     PlannerActivity.openRoster(home);
                     return true;
+                case BANGUMI:
+                    home.startActivity(new Intent(home, BangumiCenterActivity.class));
+                    return true;
                 case EYE_COMFORT:
                     DesktopTools.openEyeComfort(home);
                     return true;
@@ -290,6 +294,7 @@ final class HomeShortcutPool {
         switch (item.preset.local) {
             case WALLPAPER: return home.getText(R.string.shortcut_pool_wallpaper);
             case TASKS: return home.getText(R.string.roster_title);
+            case BANGUMI: return home.getText(R.string.service_grid_bangumi);
             case EYE_COMFORT: return home.getText(R.string.tint_title);
             case DESKTOP_SETTINGS: return home.getText(R.string.launcher_settings_title);
             case MY_ASSISTANT: return home.getText(R.string.service_grid_mine);
@@ -324,6 +329,7 @@ final class HomeShortcutPool {
             switch (item.preset.local) {
                 case WALLPAPER: return home.getDrawable(android.R.drawable.ic_menu_gallery);
                 case TASKS: return home.getDrawable(android.R.drawable.ic_menu_agenda);
+                case BANGUMI: return home.getDrawable(android.R.drawable.ic_menu_slideshow);
                 case EYE_COMFORT: return home.getDrawable(android.R.drawable.ic_menu_view);
                 case MY_ASSISTANT: return home.getDrawable(android.R.drawable.ic_menu_myplaces);
                 case DESKTOP_SETTINGS: return home.getDrawable(android.R.drawable.ic_menu_preferences);

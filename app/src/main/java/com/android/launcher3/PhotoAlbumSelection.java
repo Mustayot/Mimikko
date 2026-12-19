@@ -53,6 +53,8 @@ final class PhotoAlbumSelection<T> {
 
     /** Fixed page order; edits go to this visit's live selection, exactly like AlbumPreviewFragment. */
     static final class Preview<T> {
+        enum Finish { READY, EMPTY, GRANT_LOST, RETIRED }
+
         private final PhotoAlbumSelection<T> album;
         private final List<T> pages;
         private final Predicate<T> granted;
@@ -72,8 +74,8 @@ final class PhotoAlbumSelection<T> {
             return active && !album.closed && pages.contains(item) && granted.test(item);
         }
         boolean toggle(T item) { return available(item) && album.toggle(item); }
-        boolean finish() {
-            if (!active || album.closed) return false;
+        Finish finish() {
+            if (!active || album.closed) return Finish.RETIRED;
             boolean lost = false;
             for (T item : pages) {
                 if (!granted.test(item)) {
@@ -81,7 +83,9 @@ final class PhotoAlbumSelection<T> {
                     lost |= acknowledgedLoss.add(item);
                 }
             }
-            return !lost && !album.finish(granted).isEmpty();
+            if (lost) return Finish.GRANT_LOST;
+            if (album.count() == 0) return Finish.EMPTY;
+            return album.finish(granted).isEmpty() ? Finish.GRANT_LOST : Finish.READY;
         }
         void close() { active = false; }
     }

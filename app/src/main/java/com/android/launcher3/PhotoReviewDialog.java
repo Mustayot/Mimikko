@@ -47,7 +47,7 @@ final class PhotoReviewDialog {
     private PhotoReviewLoad loading;
     private Bitmap candidate;
     private int position, generation;
-    private boolean closed, accepted;
+    private boolean closed, accepted, emptySelection;
 
     PhotoReviewDialog(Activity owner, List<Uri> sources,
             BiConsumer<Uri, Bitmap> use, Consumer<PhotoReviewDialog> dismissed) {
@@ -164,7 +164,8 @@ final class PhotoReviewDialog {
         checked.setEnabled(candidate != null && selection.available(source));
         Button done = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         done.setText(owner.getString(R.string.photo_album_finish, selection.count()));
-        done.setEnabled(selection.count() > 0);
+        // Original preview Finish remains actionable at zero; the album owns that feedback.
+        done.setEnabled(true);
     }
 
     private void load() {
@@ -213,7 +214,9 @@ final class PhotoReviewDialog {
     private void confirm() {
         if (!canReview()) return;
         if (selection != null) {
-            if (!selection.finish()) {
+            PhotoAlbumSelection.Preview.Finish result = selection.finish();
+            if (result == PhotoAlbumSelection.Preview.Finish.RETIRED) return;
+            if (result == PhotoAlbumSelection.Preview.Finish.GRANT_LOST) {
                 if (!selection.available(sources.get(position))) {
                     clearPage();
                 }
@@ -221,7 +224,8 @@ final class PhotoReviewDialog {
                 status.setText(R.string.photo_album_revoked);
                 return;
             }
-            accepted = true;
+            accepted = result == PhotoAlbumSelection.Preview.Finish.READY;
+            emptySelection = result == PhotoAlbumSelection.Preview.Finish.EMPTY;
             close();
             return;
         }
@@ -247,6 +251,7 @@ final class PhotoReviewDialog {
     }
 
     boolean accepted() { return accepted; }
+    boolean emptySelection() { return emptySelection; }
 
     void close() {
         if (closed) return;

@@ -6,6 +6,7 @@
     <string name="photo_album_finish">Finish (%1$d)</string>
     <string name="photo_album_preview">Preview (%1$d)</string>
     <string name="photo_album_preview_checked">Include this photo</string>
+    <string name="photo_album_choose_one">Choose at least one photo.</string>
     <string name="photo_album_item">Photo %1$d</string>
     <string name="photo_album_loading">Loading photos…</string>
     <string name="photo_album_empty">No granted photos can be opened in this album.</string>

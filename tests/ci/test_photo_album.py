@@ -135,6 +135,8 @@ public final class AlbumProbe {
         self.assertIn("selection.preview(this::granted)", album)
         self.assertIn("if (selectionPreview != closed) return;", album)
         self.assertIn("if (!closed.accepted() || !publishSelection()) resume();", album)
+        self.assertIn("if (closed.emptySelection()) {", album)
+        self.assertIn("Toast.makeText(owner, R.string.photo_album_choose_one, Toast.LENGTH_SHORT)", album)
         self.assertIn("if (canPresent() && selectionPreview == null && !publishSelection()) render();", album)
         self.assertIn("selectionPreview = null;\n        if (preview != null) preview.close();", album)
 

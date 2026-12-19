@@ -15,6 +15,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -330,6 +331,9 @@ final class PhotoAlbumDialog {
                 if (!owns() || !ownerForeground) return;
                 // A confirmed preview Finish has the same meaning as album Finish.
                 if (!closed.accepted() || !publishSelection()) resume();
+                if (closed.emptySelection()) {
+                    Toast.makeText(owner, R.string.photo_album_choose_one, Toast.LENGTH_SHORT).show();
+                }
             });
             dialog.hide();
             selectionPreview.show();

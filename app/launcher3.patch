@@ -5147,9 +5147,11 @@ diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.jav
 @@ -113,0 +114,2 @@
 +
 +    private final ClassicWorkspaceMarkers mClassicPageMarkers = new ClassicWorkspaceMarkers();
-@@ -155,0 +158,13 @@ protected void onDraw(Canvas canvas) {
+@@ -155,0 +158,15 @@ protected void onDraw(Canvas canvas) {
 +        com.android.launcher3.Workspace workspace = mLauncher.getWorkspace();
 +        if (workspace != null && workspace.getPageIndicator() == this
++                && getResources().getConfiguration().orientation
++                        == android.content.res.Configuration.ORIENTATION_PORTRAIT
 +                && workspace.getState() == com.android.launcher3.Workspace.State.NORMAL
 +                && !workspace.isSwitchingState() && !mLauncher.isWorkspaceLoading()
 +                && !mLauncher.isAllAppsVisible() && !mLauncher.getDragController().isDragging()
@@ -5161,9 +5163,9 @@ diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.jav
 +            return;
 +        }
 +
-@@ -202,0 +218 @@ public void setActiveMarker(int activePage) {
+@@ -202,0 +220 @@ public void setActiveMarker(int activePage) {
 +        invalidate();
-@@ -206,0 +223 @@ protected void onPageCountChanged() {
+@@ -206,0 +225 @@ protected void onPageCountChanged() {
 +        invalidate();
 diff --git a/src/com/android/launcher3/popup/PopupContainerWithArrow.java b/src/com/android/launcher3/popup/PopupContainerWithArrow.java
 index 8441598..b3f23d5 100644

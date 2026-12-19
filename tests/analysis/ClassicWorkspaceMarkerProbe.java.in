@@ -55,6 +55,24 @@ final class ClassicWorkspaceMarkerProbe {
         check(!MARKERS.draw(fallback, 100, 20, 1, false, WHITE, 2, 1, i -> i)
                 && !MARKERS.draw(fallback, 2, 32, 1, false, WHITE, 2, 1, i -> i)
                 && colors(fallback));
+        // sw720dp uses the same 48dp LineCaret in portrait and landscape.
+        Caret caret = new Caret();
+        Canvas tabletPortrait = new Canvas();
+        caret.onDraw(tabletPortrait);
+        check(colors(tabletPortrait, DIM_WHITE, WHITE) && caret.stock == 0);
+        caret.resources.config.orientation = Configuration.ORIENTATION_LANDSCAPE;
+        Canvas sameSizeLandscape = new Canvas();
+        caret.onDraw(sameSizeLandscape);
+        check(colors(sameSizeLandscape) && caret.stock == 1);
+        caret.resources.config.orientation = Configuration.ORIENTATION_UNDEFINED;
+        Canvas unclassified = new Canvas();
+        caret.onDraw(unclassified);
+        check(colors(unclassified) && caret.stock == 2);
+        caret.resources.config.orientation = Configuration.ORIENTATION_PORTRAIT;
+        Canvas restoredPortrait = new Canvas();
+        caret.onDraw(restoredPortrait);
+        check(colors(restoredPortrait, DIM_WHITE, WHITE) && caret.stock == 2);
+
         System.out.println(controls + " workspace marker controls passed");
     }
 }
@@ -64,6 +82,7 @@ final class Paint {
     int color;
     Paint(int flags) { if (flags != ANTI_ALIAS_FLAG) throw new AssertionError(); }
     void setColor(int color) { this.color = color; }
+    int getColor() { return color; }
 }
 
 final class Canvas {
@@ -84,4 +103,59 @@ final class Canvas {
     void drawCircle(float x, float y, float radius, Paint paint) {
         dots.add(new Dot(x, y, radius, paint.color));
     }
+}
+
+final class Caret {
+    static final int LAYOUT_DIRECTION_RTL = 1;
+    final Resources resources = new Resources();
+    final Launcher mLauncher = new Launcher(this);
+    final ClassicWorkspaceMarkers mClassicPageMarkers = new ClassicWorkspaceMarkers();
+    final Paint mLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    int stock;
+
+    Caret() { mLinePaint.setColor(0xffffffff); }
+    int getWidth() { return 880; }
+    int getHeight() { return 48; }
+    int getLayoutDirection() { return 0; }
+    Resources getResources() { return resources; }
+
+    void onDraw(Canvas canvas) {
+$DRAW_ROUTE
+        stock++;
+    }
+}
+
+final class Launcher {
+    final Workspace workspace;
+    Launcher(Caret caret) { workspace = new Workspace(caret); }
+    Workspace getWorkspace() { return workspace; }
+    boolean isWorkspaceLoading() { return false; }
+    boolean isAllAppsVisible() { return false; }
+    Launcher getDragController() { return this; }
+    boolean isDragging() { return false; }
+}
+
+final class Workspace {
+    enum State { NORMAL }
+    final Caret caret;
+    final long[] ids = {-301, 0, 71};
+    Workspace(Caret caret) { this.caret = caret; }
+    Caret getPageIndicator() { return caret; }
+    State getState() { return State.NORMAL; }
+    boolean isSwitchingState() { return false; }
+    int getChildCount() { return ids.length; }
+    int getCurrentPage() { return 2; }
+    long getScreenIdForPageIndex(int i) { return ids[i]; }
+}
+
+final class Resources {
+    final Configuration config = new Configuration();
+    float density = 1f;
+    Configuration getConfiguration() { return config; }
+    Resources getDisplayMetrics() { return this; }
+}
+
+final class Configuration {
+    static final int ORIENTATION_UNDEFINED = 0, ORIENTATION_PORTRAIT = 1, ORIENTATION_LANDSCAPE = 2;
+    int orientation = ORIENTATION_PORTRAIT;
 }

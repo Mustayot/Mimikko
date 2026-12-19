@@ -35,14 +35,21 @@ class ClassicWorkspaceMarkersTest(unittest.TestCase):
         source = "\n".join(line for line in source.splitlines()
                            if not line.startswith("import android."))
         probe = (ROOT / "tests/analysis/ClassicWorkspaceMarkerProbe.java.in").read_text(encoding="utf-8")
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        draw = patch.split("@@ protected void onDraw(Canvas canvas) {", 1)[1].split("\n@@ ", 1)[0]
+        draw = "\n".join(line[1:] for line in draw.splitlines() if line.startswith("+"))
+        # Only Android/Launcher type names are substituted; the hook's conditions and order are exact.
+        draw = draw.replace("com.android.launcher3.Workspace", "Workspace")
+        draw = draw.replace("android.content.res.Configuration", "Configuration")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / markers.name).write_text(source, encoding="utf-8")
             fixture = root / "ClassicWorkspaceMarkerProbe.java"
-            fixture.write_text(probe, encoding="utf-8")
+            fixture.write_text(probe.replace("$DRAW_ROUTE", draw), encoding="utf-8")
             subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
                             root / markers.name, fixture], check=True, timeout=30)
             result = subprocess.run(
                 ["java", "-cp", tmp, "com.android.launcher3.pageindicators.ClassicWorkspaceMarkerProbe"],
-                check=True, text=True, capture_output=True, timeout=30)
-            self.assertIn("13 workspace marker controls passed", result.stdout)
+                text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("17 workspace marker controls passed", result.stdout)

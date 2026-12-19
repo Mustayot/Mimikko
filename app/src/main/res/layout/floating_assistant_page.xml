@@ -36,6 +36,7 @@
                 android:id="@+id/floating_assistant_bangumi"
                 style="@style/FloatingAssistantTab"
                 android:drawableTop="@android:drawable/ic_menu_slideshow"
+                android:textColor="#333333"
                 android:text="@string/floating_servant_bangumi" />
 
             <Button

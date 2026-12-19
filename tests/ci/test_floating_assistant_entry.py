@@ -122,6 +122,29 @@ class FloatingAssistantEntryTest(unittest.TestCase):
         self.assertEqual(items["android:minWidth"], "48dp")
         self.assertEqual(items["android:minHeight"], "48dp")
 
+    def test_enabled_bangumi_label_contrast_over_both_donor_fills(self):
+        scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml")
+        buttons = scene.findall(".//Button")
+        ink = {b.get(A+"id"): b.get(A+"textColor") for b in buttons if b.get(A+"textColor")}
+        self.assertEqual(ink, {"@+id/floating_assistant_bangumi": "#333333"})
+        # Flat text color is not replaced on focus or disability. The background tint has
+        # only pressed and default states; the enabled action does not fake a disabled state.
+        code = PAGE_JAVA.read_text()
+        tint = int(re.search(r"action\(R\.id\.floating_assistant_bangumi, 0x([0-9a-f]+),", code)[1], 16)
+        self.assertIn("new int[][]{{android.R.attr.state_pressed}, new int[0]}", code)
+        self.assertIn("new int[]{tint - 0x141e00, tint}", code)
+
+        def luminance(rgb):
+            def linear(value):
+                s = value / 255
+                return s / 12.92 if s <= 0.04045 else ((s + .055) / 1.055) ** 2.4
+            return sum(weight * linear((rgb >> shift) & 255) for weight, shift in
+                       ((.2126, 16), (.7152, 8), (.0722, 0)))
+
+        foreground = luminance(int(next(iter(ink.values()))[1:], 16))
+        for bg in (tint, tint - 0x141e00):
+            self.assertGreaterEqual((luminance(bg) + .05) / (foreground + .05), 4.5)
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_live_routes_reject_stale_and_repeated_events(self):
         java = shutil.which("java")

@@ -43,7 +43,7 @@
     <string name="local_apply">Apply for free</string>
     <string name="local_avatar_preview">%1$s  ·  Preview on your local profile. Your names will stay the same.</string>
     <string name="local_preview">Tap the head to try the call unless muted. This preview does not change your bird or count as play.</string>
-    <string name="journal_title">Check-ins and missions</string>
+    <string name="journal_title">Local test journal and missions</string>
     <string name="journal_history">History</string>
     <string name="journal_older">Older entries</string>
     <string name="journal_empty">No stamps or stickers yet.</string>

@@ -43,7 +43,7 @@
     <string name="local_apply">免费应用</string>
     <string name="local_avatar_preview">%1$s  ·  本机头像预览，不改变名称和昵称。</string>
     <string name="local_preview">轻点头部试听叫声（静音时无声）。预览不改变小鸟状态，也不计入任务。</string>
-    <string name="journal_title">签到与任务</string>
+    <string name="journal_title">本机测试日志与任务</string>
     <string name="journal_history">历史记录</string>
     <string name="journal_older">更早记录</string>
     <string name="journal_empty">还没有印章或贴纸。</string>

@@ -12,6 +12,7 @@ import org.mimikko.launcher.companion.CompanionState.Item;
 import org.mimikko.launcher.companion.CompanionState.Progress;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Function;
 
@@ -71,8 +72,16 @@ final class CompanionStore extends SQLiteOpenHelper {
         }
     }
 
+    LocalDate localDay() {
+        return LocalDate.now(Clock.systemDefaultZone());
+    }
+
     Journal journal() {
         return transaction(db -> JournalTable.read(db, Clock.systemDefaultZone()));
+    }
+
+    JournalTable.Receipt submitToday(Journal.Entry expected) {
+        return transaction(db -> JournalTable.recordToday(db, Clock.systemDefaultZone(), expected));
     }
 
     JournalTable.Receipt submit(Journal.Entry entry) {

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="checkin_board">公告签到</string>
+    <string name="checkin_anime">今日更新番剧</string>
+    <string name="checkin_games">本月发售游戏</string>
+    <string name="checkin_makeup">补签</string>
+    <string name="checkin_card">今日签到卡片</string>
+    <string name="checkin_bulletin">公告板</string>
+    <string name="checkin_today">签到</string>
+    <string name="checkin_stamped">已签到</string>
+    <string name="checkin_offline">签到日期保存在此设备上。在线公告、番剧、游戏和卡片暂不可用。</string>
+    <string name="checkin_rules_unavailable">原版签到规则网页在离线状态下不可用。</string>
+</resources>

@@ -1,0 +1,289 @@
+package org.mimikko.launcher;
+
+import java.util.ArrayList;
+import java.util.GregorianCalendar;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class GuideSystemBackProbe {
+    private final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2026, 11, 19), "Test");
+    private final GuideViewport viewport = new GuideViewport();
+    private GuideViewport.Visit viewportVisit;
+    private ScrollView pageScroll, agreementScroll;
+    private final GuidePageTravel travel = new GuidePageTravel();
+    private final View[] pageLayers = new View[GuidePresenter.Page.values().length];
+    private int pageOwner = -1;
+    private ValueAnimator transition;
+    private final FrameLayout pager = new FrameLayout();
+    private final Dialog dialog = new Dialog();
+    private Object attempt, sky;
+    private boolean revealing;
+    private static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+
+    static final class Dialog {
+        boolean showing = true;
+        boolean isShowing() { return showing; }
+    }
+
+    static class View {
+        static final int VISIBLE = 0, INVISIBLE = 4, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS = 4;
+        interface OnLayoutChangeListener {
+            void onLayoutChange(View view, int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom);
+        }
+        boolean attached, laidOut, enabled = true;
+        int visibility = VISIBLE, accessibility, max;
+        float alpha = 1f, translation;
+        OnLayoutChangeListener callback;
+        Object getContext() { return this; }
+        void addOnLayoutChangeListener(OnLayoutChangeListener listener) { callback = listener; }
+        void removeOnLayoutChangeListener(OnLayoutChangeListener listener) {
+            if (callback == listener) callback = null;
+        }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isLaidOut() { return laidOut; }
+        void clearFocus() { }
+        void setEnabled(boolean value) { enabled = value; }
+        void setImportantForAccessibility(int mode) { accessibility = mode; }
+        void setVisibility(int value) { visibility = value; }
+        void setAlpha(float value) { alpha = value; }
+        void setTranslationY(float value) { translation = value; }
+        void attach(boolean value) { attached = value; }
+        void layout() {
+            laidOut = true;
+            if (callback != null) callback.onLayoutChange(this, 0, 0, 8, 8, 0, 0, 0, 0);
+        }
+    }
+
+    static class ViewGroup extends View {
+        final List<View> children = new ArrayList<>();
+        void addView(View view) { children.add(view); view.attach(attached); }
+        void removeView(View view) { if (children.remove(view)) view.attach(false); }
+        void removeAllViews() { for (View view : new ArrayList<>(children)) removeView(view); }
+        View getChildAt(int i) { return children.get(i); }
+        int getChildCount() { return children.size(); }
+        @Override void attach(boolean value) {
+            super.attach(value);
+            for (View child : children) child.attach(value);
+        }
+        @Override void layout() {
+            super.layout();
+            for (View child : children) child.layout();
+        }
+    }
+
+    static final class FrameLayout extends ViewGroup { }
+
+    static final class ScrollView extends ViewGroup {
+        private int y;
+        ScrollView(Object context) { }
+        void addView(View body, int width, int height) { addView(body); max = body.max; }
+        void setFillViewport(boolean fill) { check(fill, "outer viewport"); }
+        int getScrollY() { return y; }
+        void scrollTo(int x, int offset) { y = Math.max(0, Math.min(max, offset)); }
+    }
+
+    static final class LinearInterpolator { }
+    static final class ValueAnimator {
+        long duration;
+        float fraction;
+        boolean started, cancelled, linear;
+        Consumer<ValueAnimator> updates;
+        static ValueAnimator ofFloat(float start, float stop) { return new ValueAnimator(); }
+        void setDuration(long ms) { duration = ms; }
+        void setInterpolator(LinearInterpolator linear) { this.linear = linear != null; }
+        void addUpdateListener(Consumer<ValueAnimator> listener) { updates = listener; }
+        boolean isStarted() { return started; }
+        float getAnimatedFraction() { return fraction; }
+        void start() { started = true; }
+        void cancel() {
+            cancelled = true;
+            tick(1); // Android cancellation may deliver a last update; treat it as stale.
+            started = false;
+        }
+        void tick(float clockFraction) {
+            fraction = clockFraction;
+            updates.accept(this);
+            if (fraction >= 1) started = false;
+        }
+    }
+
+$NATIVE
+
+    private void mount() {
+        pager.attach(true);
+        showPage(0);
+        pager.layout();
+    }
+
+    private void showPage(int direction) {
+        enterViewport();
+        ViewGroup body = new ViewGroup();
+        body.max = 2000;
+        if (sky != null && guide.page() == GuidePresenter.Page.AGREEMENT) {
+            agreementScroll = new ScrollView(body.getContext());
+            agreementScroll.max = 2100;
+            body.addView(agreementScroll);
+        }
+        display(body, direction);
+    }
+
+    private void nextPage() {
+        check(!busy(), "fixture attempted a busy on-screen Next");
+        check(guide.next("Test", false, 0) == GuidePresenter.Action.SHOW, "fixture guide step");
+        showPage(1);
+    }
+
+    private void end() {
+        check(transition != null && transition.duration == 800 && transition.linear, "donor linear 800 ms missing");
+        transition.tick(1);
+        pager.layout();
+        check(pager.getChildCount() == 1 && !busy(), "settled page did not clear old layers");
+    }
+
+    private View layer(GuidePresenter.Page page) { return pageLayers[page.ordinal()]; }
+
+    private static void check(boolean yes, String detail) {
+        if (!yes) throw new AssertionError(detail);
+    }
+
+    private static void close(float expected, float actual, String detail) {
+        check(Math.abs(expected - actual) < .001f, detail + ": " + actual);
+    }
+
+    private static void fromSampleAndWelcomeLimit() {
+        GuideSystemBackProbe probe = new GuideSystemBackProbe();
+        probe.mount();
+        probe.nextPage();
+        ValueAnimator forward = probe.transition;
+        forward.tick(.25f);
+        probe.previous();
+        check(probe.guide.page() == GuidePresenter.Page.AGREEMENT && !forward.cancelled,
+                "on-screen Back bypassed its existing motion gate");
+        probe.systemPrevious();
+        ValueAnimator back = probe.transition;
+        View welcome = probe.layer(GuidePresenter.Page.WELCOME);
+        check(forward.cancelled && back != null && back != forward, "system Back did not retarget current run");
+        check(probe.guide.page() == GuidePresenter.Page.WELCOME, "Back did not use the current logical target");
+        close(-25, welcome.translation, "Back jumped to a page boundary instead of last applied position");
+        close(.5f, welcome.alpha, "visual alpha was not continuous");
+        forward.tick(.8f);
+        close(-25, welcome.translation, "stale forward callback changed new page");
+        probe.systemPrevious();
+        check(probe.transition == back, "Welcome admitted another Back");
+        back.tick(.5f);
+        close(-12.5f, welcome.translation, "reverse motion was not linear from sampled position");
+        probe.end();
+        close(0, welcome.translation, "Welcome did not settle");
+        probe.nextPage();
+        ValueAnimator unframed = probe.transition;
+        probe.systemPrevious();
+        check(unframed.cancelled && !probe.busy() && probe.pager.getChildCount() == 1
+                && probe.guide.page() == GuidePresenter.Page.WELCOME,
+                "retarget at zero distance started another trip");
+    }
+
+    private static void repeatedBackAndReader() {
+        GuideSystemBackProbe probe = new GuideSystemBackProbe();
+        probe.sky = new Object();
+        probe.mount();
+        probe.nextPage();
+        probe.end();
+        check(probe.pageScroll == null && probe.agreementScroll != null, "fixture lacks nested Agreement");
+        probe.agreementScroll.scrollTo(0, 570);
+        probe.nextPage();
+        ValueAnimator toCareer = probe.transition;
+        toCareer.tick(.8f); // The real drawer frame is physically at 1.8; logical target is Career.
+        View oldCareer = probe.layer(GuidePresenter.Page.CAREER);
+        probe.systemPrevious();
+        check(probe.guide.page() == GuidePresenter.Page.AGREEMENT && toCareer.cancelled,
+                "first interrupted Back did not select Agreement");
+        check(!oldCareer.enabled && oldCareer.accessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS,
+                "drawing-only old Career retained input or accessibility ownership");
+        ValueAnimator toAgreement = probe.transition;
+        ScrollView unlaidReader = probe.agreementScroll;
+        toAgreement.tick(.25f); // physically 1.6, nested replacement still unlaid
+        probe.systemPrevious();
+        ValueAnimator toWelcome = probe.transition;
+        check(probe.guide.page() == GuidePresenter.Page.WELCOME && toAgreement.cancelled
+                && toWelcome != toAgreement, "second in-flight Back did not replace the target");
+        View careerFrame = probe.layer(GuidePresenter.Page.CAREER);
+        close(-40, careerFrame.translation, "second Back lost the sampled intermediate position");
+        toAgreement.tick(.99f);
+        close(-40, careerFrame.translation, "retired Agreement animation still owned Career");
+        toWelcome.tick(.375f);
+        View agreementFrame = probe.layer(GuidePresenter.Page.AGREEMENT);
+        close(0, agreementFrame.translation, "intermediate visual traversal left a discontinuity");
+        check(!agreementFrame.enabled, "transited Agreement could be interacted with");
+        unlaidReader.layout();
+        check(unlaidReader.getScrollY() == 0, "retired nested layout wrote its old viewport");
+        probe.end();
+        probe.nextPage();
+        probe.end();
+        check(probe.agreementScroll.getScrollY() == 570,
+                "repeated Back erased the neighboring nested reading position");
+    }
+
+    private static void detachPreparationAndTerminal() {
+        GuideSystemBackProbe probe = new GuideSystemBackProbe();
+        probe.mount();
+        probe.nextPage();
+        ValueAnimator obsolete = probe.transition;
+        obsolete.tick(.2f);
+        probe.pagerDetached(new View()); // An unrelated attach notification cannot claim this owner.
+        check(probe.transition == obsolete, "different pager retired the current run");
+        probe.pager.attach(false);
+        probe.pagerDetached(probe.pager);
+        View agreement = probe.layer(GuidePresenter.Page.AGREEMENT);
+        check(obsolete.cancelled && !probe.busy() && probe.pager.getChildCount() == 1,
+                "detaching the real pager did not settle its logical target");
+        probe.systemPrevious();
+        obsolete.tick(.8f);
+        check(probe.guide.page() == GuidePresenter.Page.AGREEMENT && agreement.alpha == 1f,
+                "detached pager accepted system Back or stale animation");
+        probe.pager.attach(true);
+        probe.attempt = new Object();
+        probe.clearViewport();
+        View prepared = new View();
+        probe.display(prepared, 0);
+        probe.systemPrevious();
+        check(probe.pageOwner == -1 && probe.pager.getChildCount() == 1
+                && probe.guide.page() == GuidePresenter.Page.AGREEMENT,
+                "system Back changed the Preparation owner");
+        probe.attempt = null;
+        probe.showPage(0);
+        probe.revealing = true;
+        probe.systemPrevious();
+        check(probe.guide.page() == GuidePresenter.Page.AGREEMENT, "form reveal gate changed");
+        probe.revealing = false;
+        probe.dialog.showing = false;
+        probe.systemPrevious();
+        check(probe.guide.page() == GuidePresenter.Page.AGREEMENT, "closed dialog accepted queued Back");
+        probe.dialog.showing = true;
+        while (probe.guide.page() != GuidePresenter.Page.DEFAULT) {
+            probe.nextPage();
+            probe.end();
+        }
+        check(probe.guide.next("Test", false, 0) == GuidePresenter.Action.ASK_HOME
+                && probe.guide.pickerPending(), "fixture did not enter the ordinary pending role state");
+        probe.systemPrevious();
+        check(probe.guide.page() == GuidePresenter.Page.DEFAULT && probe.guide.pickerPending(),
+                "system Back bypassed the pending role guard");
+        probe.guide.pickerReturned(); // Simulate platform return without making a role request.
+        probe.guide.select(false);
+        probe.nextPage();
+        probe.end();
+        probe.nextPage();
+        ValueAnimator last = probe.transition;
+        probe.systemPrevious();
+        check(probe.guide.page() == GuidePresenter.Page.LAST && probe.transition == last,
+                "terminal guide page allowed interrupted Back");
+        probe.end();
+    }
+
+    public static void main(String[] args) {
+        fromSampleAndWelcomeLimit();
+        repeatedBackAndReader();
+        detachPreparationAndTerminal();
+    }
+}

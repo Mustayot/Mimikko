@@ -1,0 +1,11 @@
+<resources>
+    <color name="bangumi_ink">#333333</color>
+    <color name="bangumi_accent">#AC3557</color>
+    <style name="BangumiAction">
+        <item name="android:gravity">center</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/bangumi_ink</item>
+        <item name="android:minHeight">48dp</item>
+    </style>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bangumi_all">全部新番</string>
+    <string name="bangumi_follow">在追新番</string>
+    <string name="bangumi_all_days">全部</string>
+    <string name="bangumi_edit">编辑</string>
+    <string name="bangumi_close">关闭</string>
+    <string name="bangumi_delete">删除</string>
+    <string name="bangumi_none_selected">未选择任何番剧</string>
+    <string name="bangumi_search">搜索</string>
+    <string name="bangumi_cancel">取消</string>
+    <string name="bangumi_clear">清空历史记录</string>
+    <string name="bangumi_delete_term">从搜索历史中删除“%1$s”</string>
+    <string name="bangumi_catalog_offline">离线时无法获取原版番剧表。</string>
+    <string name="bangumi_no_follows">本机没有在追的番剧。</string>
+    <string name="bangumi_follows_unavailable">离线时无法获取在追番剧的详情。</string>
+    <string name="bangumi_hot">大家都在搜</string>
+    <string name="bangumi_hot_unavailable">离线时无法获取热门搜索词。</string>
+    <string name="bangumi_results_unavailable">当前离线，未向原服务请求搜索结果。</string>
+    <string name="bangumi_unavailable_share">分享（原版分享页不可用）</string>
+    <string-array name="bangumi_week">
+        <item>周一</item>
+        <item>周二</item>
+        <item>周三</item>
+        <item>周四</item>
+        <item>周五</item>
+        <item>周六</item>
+        <item>周日</item>
+    </string-array>
+</resources>

@@ -26,14 +26,33 @@ DOUBLES = {
             private final HashMap<Integer,View> views = new HashMap<>();
             public Intent launched;
             public boolean finishing, destroyed;
-            public int layout;
+            public int layout, enter, leave, transitionCount;
+            public static final int OVERRIDE_TRANSITION_OPEN=0, OVERRIDE_TRANSITION_CLOSE=1;
+            public static int openedEnter, openedLeave, closedEnter, closedLeave;
+            private Intent intent = new Intent(this, Object.class);
+            public Intent getIntent() { return intent; }
+            public void setIntent(Intent input) { intent=input; }
+            public boolean isChangingConfigurations() { return false; }
+            public void overrideActivityTransition(int type,int in,int out) {
+                if (type==OVERRIDE_TRANSITION_OPEN) { openedEnter=in; openedLeave=out; }
+                else { closedEnter=in; closedLeave=out; }
+                transitionCount++;
+            }
+            public void overridePendingTransition(int in,int out) { enter=in; leave=out; transitionCount++; }
             protected void onCreate(Bundle state) {}
+            protected void onStart() {}
             protected void onResume() {}
             protected void onPause() {}
+            protected void onStop() {}
             protected void onDestroy() { destroyed = true; }
             public void onWindowFocusChanged(boolean focused) {}
             public void setContentView(int resource) { layout = resource; }
-            public View findViewById(int resource) { return views.computeIfAbsent(resource, k -> new View()); }
+            @SuppressWarnings("unchecked")
+            public <T extends View> T findViewById(int resource) {
+                return (T) views.computeIfAbsent(resource, k ->
+                    k == com.android.launcher3.R.id.floating_assistant_character
+                            ? new android.widget.FrameLayout() : new View());
+            }
             public void startActivity(Intent intent) { launched = intent; }
             public String getString(int resource) { return Integer.toString(resource); }
             public boolean isDestroyed() { return destroyed; }
@@ -45,12 +64,35 @@ DOUBLES = {
     "Intent.java": """package android.content;
         public class Intent {
             public final Class<?> target;
+            private final java.util.Map<String,String> extras = new java.util.HashMap<>();
+            public Intent putExtra(String key,String value) { extras.put(key,value); return this; }
+            public String getStringExtra(String key) { return extras.get(key); }
             public Intent(android.app.Activity activity, Class<?> target) { this.target = target; }
         }""",
     "ColorStateList.java": """package android.content.res;
         public class ColorStateList {
             public final int[] colors;
             public ColorStateList(int[][] states, int[] colors) { this.colors = colors; }
+        }""",
+    "FrameLayout.java": """package android.widget; public class FrameLayout extends android.view.View {}""",
+    "Build.java": """package android.os; public class Build {
+        public static class VERSION { public static int SDK_INT = 35; }
+    }""",
+    "ClassicForeground.java": """package org.mimikko.launcher.companion;
+        public class ClassicForeground {
+            public static int started, resumed, stopped, paused, destroyed, focused;
+            public static final String SAMPLE = "fixture-offer";
+            public static String captured;
+            public static String offer(android.app.Activity owner) { return SAMPLE; }
+            public static void revoke(String value) {}
+            public ClassicForeground(android.app.Activity activity, android.widget.FrameLayout view,
+                    android.view.View hint, String token) { captured = token; }
+            public void start() { started++; }
+            public void resume() { resumed++; }
+            public void focus(boolean yes) { focused++; }
+            public void pause() { paused++; }
+            public void stop() { stopped++; }
+            public void destroy() { destroyed++; }
         }""",
     "Bundle.java": """package android.os; public class Bundle { }""",
     "android/R.java": """package android; public final class R {
@@ -121,6 +163,24 @@ class FloatingAssistantEntryTest(unittest.TestCase):
         self.assertEqual(items["android:textSize"], "11sp")
         self.assertEqual(items["android:minWidth"], "48dp")
         self.assertEqual(items["android:minHeight"], "48dp")
+
+    def test_donor_foreground_surface_and_transition_pairs(self):
+        scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml").getroot()
+        self.assertEqual(scene[0].attrib[A + "id"], "@+id/floating_assistant_character")
+        self.assertEqual(scene[1].attrib[A + "id"], "@+id/floating_assistant_unavailable")
+        for name, entering, z, curve, detach in (
+            ("open_enter", True, "top", "decelerate_cubic", True),
+            ("open_exit", False, "normal", None, False),
+            ("close_enter", True, "normal", None, True),
+            ("close_exit", False, "top", "accelerate_cubic", True),
+        ):
+            root = ElementTree.parse(APP / "res" / "anim" / ("servant_page_" + name + ".xml")).getroot()
+            alpha = root.find("alpha").attrib
+            self.assertEqual(root.get(A + "zAdjustment"), z)
+            self.assertEqual(root.get(A + "detachWallpaper") == "true", detach)
+            self.assertEqual(alpha.get(A + "interpolator"), "@android:interpolator/" + curve if curve else None)
+            self.assertEqual((alpha[A + "duration"], alpha[A + "fromAlpha"], alpha[A + "toAlpha"]),
+                             ("280", str(int(not entering)), str(int(entering))))
 
     def test_enabled_bangumi_label_contrast_over_both_donor_fills(self):
         scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml")
@@ -209,7 +269,7 @@ class FloatingAssistantEntryTest(unittest.TestCase):
         if merged:
             self.assert_single_same_task_page(Path(merged))
         source = PAGE_JAVA.read_text(encoding="utf-8")
-        self.assertIn("home.startActivity(new Intent(home, ServantProxyActivity.class));", source)
+        self.assertIn("home.startActivity(new Intent(home, ServantProxyActivity.class).putExtra(FOREGROUND, offer));", source)
         self.assertNotIn("onNewIntent", source, "repeat dispatch must not reset the visible page")
 
     def test_ordinary_entry_and_opt_in_keep_distinct_destinations(self):

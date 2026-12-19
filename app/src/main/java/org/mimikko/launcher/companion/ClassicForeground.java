@@ -48,22 +48,24 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private final View unavailable;
     private final Offer source;
     private final SharedPreferences settings;
+    private ViewTreeObserver observer;
+    private Slot slot;
+    private boolean started, resumed, focused, closed, failed;
     private final SharedPreferences.OnSharedPreferenceChangeListener policy = (prefs, key) -> {
         update();
         if (slot != null && slot.playback != null) slot.playback.voicePolicyChanged();
     };
-    private ViewTreeObserver observer;
-    private Slot slot;
-    private boolean started, resumed, focused, closed, failed;
 
     public ClassicForeground(Activity activity, FrameLayout mount, View unavailable, String token) {
         this.activity = activity;
         this.mount = mount;
         this.unavailable = unavailable;
         source = last != null && last.token.equals(token) ? last : null;
-        settings = CompanionVoiceControls.preferences(activity);
-        mount.addOnAttachStateChangeListener(this);
-        if (mount.isAttachedToWindow()) onViewAttachedToWindow(mount);
+        settings = source == null ? null : CompanionVoiceControls.preferences(activity);
+        if (source != null) {
+            mount.addOnAttachStateChangeListener(this);
+            if (mount.isAttachedToWindow()) onViewAttachedToWindow(mount);
+        }
     }
 
     public void start() { started = true; update(); }
@@ -164,11 +166,14 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             }
             candidate.playback.session.resume();
         } catch (RuntimeException | LinkageError unavailableSurface) {
-            try {
-                if (ownedSurface && candidate.playback == null) surface.release();
-            } finally {
-                fail(candidate);
+            if (ownedSurface && candidate.playback == null) {
+                try {
+                    surface.release();
+                } catch (RuntimeException | LinkageError ignored) {
+                    // A failed page-only backend must not take down the activity.
+                }
             }
+            fail(candidate);
         }
     }
 
@@ -202,8 +207,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         View view = previous.playback.view;
         view.setVisibility(View.INVISIBLE);
         try {
-            previous.playback.session.pause();
-            previous.playback.session.release();
+            try {
+                previous.playback.session.pause();
+            } finally {
+                previous.playback.session.release();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Attachment authority was already retired; do not leave the view mounted.
         } finally {
             if (view.getParent() == mount) mount.removeView(view);
         }

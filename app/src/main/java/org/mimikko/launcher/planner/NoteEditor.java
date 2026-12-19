@@ -29,6 +29,7 @@ final class NoteEditor {
     private final Planner planner;
     private final NoteField field;
     private final NotebookEditorDialog dialog;
+    private final NoteFormattingDock dock;
     private final View colorPanel;
     private final View sizePanel;
     private final Button colorAction;
@@ -68,6 +69,8 @@ final class NoteEditor {
         colorAction.setOnClickListener(v -> toggle(Panel.COLORS));
         sizeAction.setOnClickListener(v -> toggle(Panel.SIZES));
         alignment.setOnClickListener(v -> format(field::align));
+        dock = new NoteFormattingDock(layout, field, layout.findViewById(R.id.note_format_dock),
+                () -> showPanel(Panel.NONE));
         fillColors(layout.findViewById(R.id.note_color_choices));
         fillSizes(layout.findViewById(R.id.note_size_choices));
         field.selectionChanged = this::updateSelection;
@@ -111,6 +114,7 @@ final class NoteEditor {
     }
 
     private void toggle(Panel requested) {
+        if (!dock.actionable()) return;
         View requestedPanel = requested == Panel.COLORS ? colorPanel : sizePanel;
         showPanel(requestedPanel.getVisibility() == View.VISIBLE ? Panel.NONE : requested);
     }
@@ -161,6 +165,7 @@ final class NoteEditor {
     }
 
     private void format(Runnable change) {
+        if (!dock.actionable()) return;
         try {
             change.run();
             field.requestFocus();
@@ -170,7 +175,11 @@ final class NoteEditor {
     }
 
     void show(Runnable closed) {
-        dialog.showEditor(closed);
+        dock.start();
+        dialog.showEditor(() -> {
+            dock.stop();
+            closed.run();
+        });
         if (dialog.getWindow() != null) {
             dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
@@ -186,6 +195,7 @@ final class NoteEditor {
     }
 
     void dismiss() {
+        dock.stop();
         dialog.dismiss();
     }
 

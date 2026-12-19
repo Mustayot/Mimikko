@@ -41,7 +41,7 @@ final class MakeupDialog {
         box.addView(grid);
         dialog = builder.setTitle(R.string.journal_makeup_title)
                 .setView(scroll)
-                .setNegativeButton(R.string.journal_title, (d, i) -> back.run())
+                .setNegativeButton(R.string.check_in_back, (d, i) -> back.run())
                 .setOnCancelListener(d -> back.run())
                 .setOnDismissListener(d -> {
                     if (confirmation != null) confirmation.dismiss();
@@ -52,6 +52,11 @@ final class MakeupDialog {
         page(calendar.last);
         dialog.show();
         return dialog;
+    }
+
+    void close() {
+        if (confirmation != null) confirmation.dismiss();
+        dialog.dismiss();
     }
 
     private static LinearLayout column(Context context) {

@@ -41,6 +41,7 @@ final class CompanionPanel {
     private final CheckBox owl, cape, teal, hoot, missingClip;
     private final Button edit, claim, catalog, calendar;
     private final JournalDialogs journal;
+    private OriginalCheckInBoard checkInBoard;
     private final TextView status;
     private CompanionState state;
     private BirdSelection.Look look;
@@ -146,7 +147,28 @@ final class CompanionPanel {
         });
     }
 
-    void openJournal(String result) {
+    void openCheckIn() {
+        run(store::journal, state -> {
+            if (checkInBoard != null) checkInBoard.close();
+            checkInBoard = new OriginalCheckInBoard(context, state, new OriginalCheckInBoard.Data() {
+                public void records(CheckInRecords.Window page, Consumer<CheckInRecords> ready,
+                        Runnable failed) {
+                    run(() -> store.checkIns(page), ready, failed);
+                }
+
+                public void stamp(Journal.Entry entry, Consumer<String> ready, Runnable failed) {
+                    run(() -> store.submit(entry), receipt -> ready.accept(journal.describe(receipt)), failed);
+                }
+
+                public void refresh(Consumer<Journal> ready, Runnable failed) {
+                    run(store::journal, ready, failed);
+                }
+            });
+            dialog = checkInBoard.show();
+        });
+    }
+
+    private void openJournal(String result) {
         run(store::journal, board -> dialog = journal.board(board, result,
                 () -> openMakeup(null), () -> openRecords(null),
                 () -> dialog = journal.rules(() -> openJournal(null))));
@@ -173,7 +195,14 @@ final class CompanionPanel {
     }
 
     private <T> void run(Supplier<T> work, Consumer<T> ready) {
-        if (disposed || saving) return;
+        run(work, ready, () -> {});
+    }
+
+    private <T> void run(Supplier<T> work, Consumer<T> ready, Runnable failed) {
+        if (disposed || saving) {
+            failed.run();
+            return;
+        }
         saving = true;
         enableControls();
         WORKER.execute(() -> {
@@ -192,6 +221,7 @@ final class CompanionPanel {
                     saving = false;
                     if (state != null) restore(state.active);
                     enableControls();
+                    failed.run();
                     Toast.makeText(context, R.string.local_failure, Toast.LENGTH_LONG).show();
                 });
             }
@@ -362,6 +392,7 @@ final class CompanionPanel {
         disposed = true;
         selection.cancel();
         journal.close();
+        if (checkInBoard != null) checkInBoard.close();
         if (dialog != null) dialog.dismiss();
         WORKER.execute(store::close);
     }

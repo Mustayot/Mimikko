@@ -1,0 +1,54 @@
+package com.android.launcher3;
+
+import android.content.Context;
+import android.graphics.Canvas;
+
+final class OrdinaryHiddenPickerProbe {
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        HiddenAppPresentation labels = new HiddenAppPresentation();
+        labels.add("Clock", "android.clock/Main");
+        labels.add("ＣＬＯＣＫ", "android.clock/Main");
+        labels.add("Calendar", "android.calendar/Main");
+        check(labels.needsDetail("clock") && labels.needsDetail("    "), "ambiguity or unnamed fallback");
+        check(labels.needsProfile("android.clock/Main") && !labels.needsProfile("android.calendar/Main"),
+                "exact component profile hint");
+        check(!labels.needsDetail("Calendar"), "short unambiguous tile refused");
+        check(HiddenAppPresentation.pickerColumns(4,360,1f)==4, "ordinary configured columns");
+        check(HiddenAppPresentation.pickerColumns(4,131,1f)==1, "narrow list fallback");
+        check(HiddenAppPresentation.pickerColumns(5,280,2.1f)==1, "large type list fallback");
+        check(HiddenAppPresentation.pickerColumns(4,0,1f)==1, "unmeasured list fallback");
+        check(HiddenAppPresentation.fitsCompact("Calendar",64,26,46,21), "fit label refused");
+        check(!HiddenAppPresentation.fitsCompact("Calendar",43,26,46,21)
+                && !HiddenAppPresentation.fitsCompact("Calendar",64,14,46,21)
+                && !HiddenAppPresentation.fitsCompact("Cal\u2028endar",64,26,46,21),
+                "too wide, tall, or multiline must expand");
+
+        HiddenAppPickerCell cell = new HiddenAppPickerCell(new Context());
+        Canvas mark = new Canvas();
+        cell.onDraw(mark);
+        check(mark.circles==2 && mark.paths==0 && mark.firstColor==-1, "unchecked radio marker");
+        check(mark.x==62f && mark.y==16f && mark.r==7.5f, "marker must follow actual 40dp icon");
+        cell.checked = true;
+        cell.drawableStateChanged();
+        mark = new Canvas();
+        cell.onDraw(mark);
+        check(cell.invalidated==1 && mark.circles==1 && mark.paths==1 && mark.firstColor==0xffac3557,
+                "ordinary native checked visual did not update");
+        cell.direction = 1;
+        mark = new Canvas();
+        cell.onDraw(mark);
+        check(mark.x==38f && mark.y==16f, "logical-end marker under RTL");
+        cell.width=6;
+        mark = new Canvas();
+        cell.onDraw(mark);
+        check(mark.x==3f && mark.r==2.5f, "cramped cell marker outside bounds");
+        cell.height=0;
+        mark = new Canvas();
+        cell.onDraw(mark);
+        check(mark.circles==0, "unlaid cell shouldn't draw");
+    }
+}

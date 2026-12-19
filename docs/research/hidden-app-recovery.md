@@ -64,6 +64,29 @@ a solid privacy surface rather than the donor's personal wallpaper blur.
 The original rejection spring and transition animation are NOT_IMPLEMENTED.
 Installed appearance and touch, and paired 2.7.6 comparison, are NOT_RUN.
 
+## Ordinary M76 Add picker
+
+[Verified, L3 static] [AppHiderActivity.bn](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/apphider/AppHiderActivity.java)
+requests drawer mode 8. [MimikkoAppListAdapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/d.java)
+and [RadioContainer](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/RadioContainer.java)
+use [j8](../../archived/decoded/res/layout/j8.xml) to place a 16 dp check mark
+at the icon's upper edge. Its state is separate from the app artwork.
+
+[Provisional] In the ordinary app, Add now uses the configured drawer columns
+where the secure manager has room. Short unambiguous entries share the icon
+grid. Unmeasured or narrow windows, increased text size, long/multiline and
+ambiguous or unnamed labels retain readable full-width rows when needed; exact
+profile details remain available. The ordinary mark follows the upper icon
+corner at logical End, with independent contrasting artwork, not the original
+private PNG. It is drawn by the existing native checkable control rather than a
+second tap target. The isolated Classic foreground resources are unchanged.
+Cancel and explicit confirmation return through the same unlocked manager
+without moving the real drawer or altering selection, storage, credentials,
+visibility rules, or exact package/profile validation. Four scoped presentation groups passed: donor/linkage and synthetic label,
+width, font, marker state and geometry controls, plus two unchanged M84
+presentation groups. Ordinary Android touch/accessibility and paired 2.7.6
+remain NOT_RUN.
+
 ## Local lock boundary
 
 [HiddenAppSession](../../app/src/main/java/com/android/launcher3/HiddenAppSession.java) guards list reveal, selection writes and launch; the same [catalog](../../app/src/main/java/com/android/launcher3/DrawerCatalog.java) still filters the ordinary drawer, predictions and search. No protected destination is available before the current session unlocks. Leaving Home, closing the panel, replacing the credential or refreshing the catalog invalidates a grant or stale callback. Reopening always asks for the credential. First-time setup does not access any previous installation or device secret.

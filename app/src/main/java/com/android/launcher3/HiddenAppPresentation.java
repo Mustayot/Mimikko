@@ -34,6 +34,13 @@ final class HiddenAppPresentation {
         return Math.max(1, Math.min(preferredCount, availableDp / minimum));
     }
 
+    static int pickerMarkerLeft(int width, int icon, int badge, boolean rtl) {
+        int usableIcon = Math.min(width, icon);
+        int iconLeft = (width - usableIcon) / 2;
+        int desired = rtl ? iconLeft : iconLeft + usableIcon - badge;
+        return Math.max(0, Math.min(width - badge, desired));
+    }
+
     /** Unknown measurements and multiline labels fail closed to the full-width row. */
     static boolean fitsCompact(CharSequence title, int widthPx, int heightPx,
             float shapedWidthPx, int lineHeightPx) {

@@ -670,6 +670,56 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M123 and M126 inflation contexts passed");
     }
 
+    private static void foregroundReadOnlyProfile() {
+        Context context = new Context();
+        View source = new View();
+        ClassicReadiness.configured = true;
+        boolean[] admitted = {true};
+        ClassicWardrobeEntry projection = new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() {
+                return admitted[0] ? new Profile("Committed Role", 4) : null;
+            }
+            @Override public String currentLabel(Row row) {
+                return admitted[0] && row != Row.SALUTATION ? "Committed " + row : null;
+            }
+            @Override public boolean offersAppearanceActions() { return false; }
+            @Override public boolean hasVoiceChoices(Row row) { return true; }
+            @Override public boolean openAppearance(Row row, Owner owner) {
+                throw new AssertionError("foreground must never open a chooser");
+            }
+            @Override public void closeAppearance(Owner owner) {
+                throw new AssertionError("no chooser should be owned");
+            }
+        };
+        MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
+        check(entry.open(source, projection), "ordinary M128 launcher did not open M122");
+        AlertDialog parent = AlertDialog.latest;
+        TextView title = parent.content.findViewById(R.id.my_assistant_profile_name);
+        check("Committed Role".contentEquals(title.getText())
+                && parent.content.<View>findViewById(R.id.my_assistant_profile_level).visibility == View.VISIBLE,
+                "accepted M128 label/level lost at actual M122 entry");
+        for (int id : new int[]{R.id.my_assistant_role, R.id.my_assistant_outfit,
+                R.id.my_assistant_color, R.id.my_assistant_language, R.id.my_assistant_level}) {
+            View row = parent.content.findViewById(id);
+            check(row.visibility == View.VISIBLE && !row.isEnabled() && !row.performClick()
+                    && row.<View>findViewById(R.id.my_assistant_data_arrow).visibility == View.INVISIBLE,
+                    "known foreground row was hidden or became a chooser");
+        }
+        check(parent.content.<View>findViewById(R.id.my_assistant_salutation).visibility == View.GONE,
+                "unknown voice value became a selectable row");
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        check(settings != parent && settings.isShowing(), "read-only profile lost settings");
+        admitted[0] = false;
+        settings.dismiss();
+        check(parent.isShowing() && !"Committed Role".contentEquals(title.getText())
+                && parent.content.<View>findViewById(R.id.my_assistant_outfit).visibility == View.GONE
+                && context.prefs.writes == 0, "settings return retained stale profile or wrote preferences");
+        entry.dispose();
+        ClassicReadiness.configured = false;
+        System.out.println("Assistant M128 read-only profile and settings return passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -775,5 +825,6 @@ public final class MyAssistantRouteProbe {
         randomReminders();
         nativeToolbar();
         childInflationThemes();
+        foregroundReadOnlyProfile();
     }
 }

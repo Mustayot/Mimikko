@@ -3,7 +3,9 @@ package org.mimikko.launcher.assistant;
 import android.content.Context;
 import android.view.View;
 
-/** Opens the existing offline Assistant on the originating Workspace page, not off-screen P9. */
+import org.mimikko.launcher.companion.ClassicWardrobeEntry;
+
+/** Opens the existing offline Assistant on the originating local page, not off-screen P9. */
 public final class MyAssistantWorkspaceEntry {
     private final Context home;
     private MyAssistantRoute route;
@@ -13,10 +15,14 @@ public final class MyAssistantWorkspaceEntry {
     }
 
     public boolean open(View page) {
+        return open(page, null);
+    }
+
+    public boolean open(View page, ClassicWardrobeEntry profile) {
         if (page == null || !page.isAttachedToWindow() || !page.isShown()
                 || !page.hasWindowFocus()) return false;
         dispose();
-        route = new MyAssistantRoute(home, page);
+        route = new MyAssistantRoute(home, page, profile);
         try {
             route.open();
             return true;

@@ -28,6 +28,9 @@ public interface ClassicWardrobeEntry {
     /** Display a committed value even when no alternative can be selected. Never an ID or a trial. */
     default String currentLabel(Row row) { return null; }
 
+    /** The originating Home can edit; a read-only foreground projection cannot. */
+    default boolean offersAppearanceActions() { return true; }
+
     /** Only offer a voice change with named, prepared alternatives for this look. */
     default boolean hasVoiceChoices(Row row) { return false; }
 

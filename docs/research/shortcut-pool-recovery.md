@@ -21,6 +21,7 @@ among supported entries, separate from the original preset/default sequence
 in [shortcut/e](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/e.java).
 [Wallpaper](wallpaper-local-slots.md#home-shortcuts) is the first supported
 one-cell default, before Schedule. Saved choices still take precedence.
+The one-cell optional Bangumi tile (`bangumi`) opens the native All/Following center (M145) in the current task, with its existing offline search/history (M146) and Back behavior. It does not create a fresh-install default, expose the Old picker, or synthesize the unsupported two-cell Today card. The host checks cover pin, cold menu reconstruction, exact destination, and rejection after removal; actual Android launch/return, remote listings and official parity remain unverified.
 Eye Comfort (`eyeshield`) is a one-cell selectable option, not a new
 default. It opens the existing private Eye Comfort activity panel, the
 local destination of `/eys_shield/settings`. Schedule (`schedule`) keeps

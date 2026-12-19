@@ -13,6 +13,7 @@ if (start.projectProperties['localClassic'] != 'true'
 def assets = [
         wallpaper: ['drawable-xxhdpi/xt.png', '6fceb82c70b15dedc0b070821986ff0d4a1c0db94b5a072b5c108cb2137d0f09'],
         schedule: ['drawable-xxhdpi/xq.png', 'b408f0b8b839fc371bc833ff01e724c909b57954ae0a83dc3c08fbf758c1f8f1'],
+        bangumi: ['drawable-xxhdpi/xo.png', 'c82ca7eecb331b03c47cce0975ca51e94703018e14fb1c3f54f9efb32a72b92d'],
         eyeshield: ['drawable-xxhdpi/x2.png', 'fa29ec3c35d27ffb78f7fc8ec4546436d7daa9f60de4a33f5962b5e7320f4003'],
         qq: ['drawable-xxhdpi/xi.png', 'ced8a2eccd947c175d4b75fe20eb3b3514c909b5b358c9fa83dfff80d404a9f7'],
         bilibili: ['drawable-xxhdpi/wt.png', 'a2f457b4f56c6408c3686f5d1ce00909f3fbd9595f9bd87f9e15f97d789e582c'],

@@ -129,6 +129,17 @@ public final class AlbumProbe {
         self.assertEqual(names[0], names[1])
         self.assertIn("photo_album_finish", names[0])
 
+    def test_selection_preview_reuses_guarded_finish_and_retires_stale_dialog(self):
+        album = (JAVA / "PhotoAlbumDialog.java").read_text(encoding="utf-8")
+        self.assertIn("setNeutralButton(owner.getString(R.string.photo_album_preview, 0), null)", album)
+        self.assertIn("selection.preview(this::granted)", album)
+        self.assertIn("if (selectionPreview != closed) return;", album)
+        self.assertIn("if (!closed.accepted() || !publishSelection()) resume();", album)
+        self.assertIn("if (closed.emptySelection()) {", album)
+        self.assertIn("Toast.makeText(owner, R.string.photo_album_choose_one, Toast.LENGTH_SHORT)", album)
+        self.assertIn("if (canPresent() && selectionPreview == null && !publishSelection()) render();", album)
+        self.assertIn("selectionPreview = null;\n        if (preview != null) preview.close();", album)
+
     def test_crop_routes_keep_m304_toolbar_and_separate_screen_crop(self):
         crop = (JAVA / "SquareCropView.java").read_text(encoding="utf-8")
         photo, theme = crop.split("// The settings-theme crop retains", 1)

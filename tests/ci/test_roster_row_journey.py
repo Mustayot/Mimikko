@@ -35,7 +35,7 @@ class RosterRowJourneyTest(unittest.TestCase):
             run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterRowProbe"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("Roster row gesture: 10 controls passed", run.stdout)
+            self.assertIn("Roster row gesture: 17 controls passed", run.stdout)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_row_touch_keyboard_and_teardown_routes(self):
@@ -56,4 +56,4 @@ class RosterRowJourneyTest(unittest.TestCase):
             run = subprocess.run(["java", "-cp", root, "org.mimikko.launcher.planner.RosterTaskRowProbe"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("Roster row dispatch: 16 controls passed", run.stdout)
+            self.assertIn("Roster row dispatch: 28 controls passed", run.stdout)

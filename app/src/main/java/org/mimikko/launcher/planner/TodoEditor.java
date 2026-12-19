@@ -93,7 +93,7 @@ final class TodoEditor {
         View toolbar = activity.getLayoutInflater().inflate(R.layout.todo_editor_toolbar, null);
         TextView heading = toolbar.findViewById(R.id.todo_editor_heading);
         if (item == null || item.text.isEmpty()) {
-            heading.setText(R.string.plan_todo);
+            heading.setText(R.string.todo_editor_new_heading);
         } else {
             heading.setText(item.text);
         }

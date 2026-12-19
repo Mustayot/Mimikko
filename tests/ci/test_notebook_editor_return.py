@@ -41,11 +41,16 @@ class NotebookEditorReturnTest(unittest.TestCase):
         self.assertIn("body.addView(entries);", todo)
         self.assertNotIn("body.addView(title);", todo)
         self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), panel);", todo)
-        self.assertIn("heading.setText(R.string.plan_todo);", todo)
+        self.assertIn("heading.setText(R.string.todo_editor_new_heading);", todo)
         self.assertIn("heading.setText(item.text);", todo)
         # Pin the donor containment and localized native heading affordance independently.
         donor = ET.parse(ROOT / "archived/decoded/res/layout/f3.xml").getroot()[0]
         self.assertEqual([child.tag for child in donor][1:], ["EditText", "View", "WebView"])
+        donor_strings = ET.parse(ROOT / "archived/decoded/res/values/strings.xml")
+        native_strings = ET.parse(ROOT / "app/src/main/res/values/todo_editor.xml")
+        self.assertEqual(native_strings.find(".//string[@name='todo_editor_new_heading']").text,
+                         donor_strings.find(".//string[@name='a8w']").text)
+        self.assertEqual(native_strings.find(".//string[@name='todo_editor_new_heading']").text, "TODO")
         native = ET.parse(ROOT / "app/src/main/res/layout/todo_editor_toolbar.xml").getroot()
         android = "{http://schemas.android.com/apk/res/android}"
         self.assertEqual([child.tag for child in native], ["ImageButton", "TextView", "Space"])

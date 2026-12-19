@@ -1,0 +1,171 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+
+final class DrawerRailMotionProbe extends Surface {
+    static final class AlphabeticalAppsList {
+        static final class AdapterItem {
+            final int position, y;
+            AdapterItem(int position, int y) { this.position = position; this.y = y; }
+        }
+        static final class FastScrollSectionInfo {
+            final String sectionName;
+            final AdapterItem fastScrollToItem;
+            FastScrollSectionInfo(String name, AdapterItem item) {
+                sectionName = name; fastScrollToItem = item;
+            }
+        }
+        final List<AdapterItem> items = new ArrayList<>();
+        final List<FastScrollSectionInfo> sections = new ArrayList<>();
+        boolean filter;
+        boolean hasFilter() { return filter; }
+        List<AdapterItem> getAdapterItems() { return items; }
+        List<FastScrollSectionInfo> getFastScrollerSections() { return sections; }
+        void add(String label, int y) {
+            var item = new AdapterItem(items.size(), y);
+            items.add(item);
+            sections.add(new FastScrollSectionInfo(label, item));
+        }
+    }
+    static final class ValueAnimator {
+        static boolean enabled = true;
+        static boolean areAnimatorsEnabled() { return enabled; }
+    }
+    static final class RecyclerView { static final int SCROLL_STATE_DRAGGING = 1; }
+    static final class DragController {
+        boolean dragging;
+        boolean isDragging() { return dragging; }
+    }
+    static final class Launcher {
+        final DragController drag = new DragController();
+        boolean visible = true;
+        boolean isAllAppsVisible() { return visible; }
+        DragController getDragController() { return drag; }
+    }
+    final class AppsView {
+        int y = 15, max = 120, stops, state;
+        final List<Runnable> queued = new ArrayList<>();
+        final List<Integer> deltas = new ArrayList<>();
+        int getScrollState() { return state; }
+        void stopScroll() { stops++; }
+        int getCurrentScrollY() { return y; }
+        int getCurrentScrollY(int position, int offset) { return mApps.items.get(position).y - offset; }
+        int getAvailableScrollHeight() { return max; }
+        void scrollBy(int dy) { deltas.add(dy); y += dy; }
+        void postOnAnimation(Runnable action) { queued.add(action); }
+        void removeCallbacks(Runnable action) { queued.remove(action); }
+        void scrollToTop() { y = 0; }
+        void frame() { queued.removeFirst().run(); }
+        void drain() {
+            int count = 0;
+            while (!queued.isEmpty()) {
+                frame();
+                check(++count <= 10, "bounded ten-frame travel");
+            }
+        }
+    }
+    static final class LayoutManager {
+        int last = -1;
+        void scrollToPositionWithOffset(int position, int offset) { last = position; }
+    }
+    static final class SearchUiManager { void reset() { } }
+    final AlphabeticalAppsList mApps = new AlphabeticalAppsList();
+    final AppsView mAppsRecyclerView = new AppsView();
+    final LayoutManager mLayoutManager = new LayoutManager();
+    final SearchUiManager mSearchUiManager = new SearchUiManager();
+    final Launcher mLauncher = new Launcher();
+    final DrawerRailMotion mRailMotion = new DrawerRailMotion(mAppsRecyclerView::scrollBy,
+            mAppsRecyclerView::postOnAnimation, mAppsRecyclerView::removeCallbacks);
+    boolean isAttachedToWindow() { return true; }
+    boolean isShown() { return true; }
+    boolean hasWindowFocus() { return true; }
+
+$NATIVE
+
+    static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        var probe = new DrawerRailMotionProbe();
+        var list = probe.mAppsRecyclerView;
+        probe.mApps.add("A", 30); probe.mApps.add("M", 82); probe.mApps.add("Z", 200);
+
+        probe.jumpToSection("M");
+        check(probe.mLayoutManager.last == -1 && list.y == 15 && list.queued.size() == 1,
+                "no immediate adapter jump");
+        list.frame();
+        check(list.y == 22 && list.stops == 1, "first donor-sized frame");
+        list.drain();
+        check(list.y == 82 && list.deltas.size() == 10 && list.deltas.getLast() == 4, "exact target");
+        list.y = 77;
+        list.deltas.clear();
+        probe.jumpToSection("M");
+        list.drain();
+        check(list.y == 82 && list.deltas.equals(List.of(1, 1, 1, 1, 1)), "short trip does not overshoot");
+        probe.jumpToSection("Z");
+        list.drain();
+        check(list.y == 120, "last section capped to viewport");
+        probe.jumpToSection("A");
+        var stale = list.queued.getFirst();
+        list.frame();
+        check(list.y == 108, "first section returns toward origin, not its raw offset");
+        probe.jumpToSection("M");
+        stale.run();
+        check(list.y == 108, "stale frame cannot move after retarget");
+        list.drain();
+        check(list.y == 82, "reversal starts at current visible position");
+
+        probe.jumpToSection("A");
+        probe.mApps.items.set(0, new AlphabeticalAppsList.AdapterItem(0, 0));
+        list.drain();
+        check(list.y == 82, "same index with replaced item retires frame");
+        probe.jumpToSection("A");
+        check(list.queued.isEmpty(), "stale section cannot begin");
+        probe.jumpToSection("Z");
+        probe.mApps.filter = true;
+        list.drain();
+        check(list.y == 82, "search cannot be moved by retired alphabet");
+        probe.mApps.filter = false;
+        probe.jumpToSection("Z");
+        list.state = RecyclerView.SCROLL_STATE_DRAGGING;
+        list.drain();
+        check(list.y == 82, "direct scrolling takes ownership");
+        list.state = 0;
+        probe.jumpToSection("Z");
+        probe.mLauncher.drag.dragging = true;
+        list.drain();
+        check(list.y == 82, "app drag takes ownership");
+        probe.mLauncher.drag.dragging = false;
+
+        probe.jumpToSection("Z");
+        probe.onWindowFocusChanged(false);
+        check(list.queued.isEmpty(), "focus loss retires before the next frame");
+        probe.jumpToSection("Z");
+        probe.onDetachedFromWindow();
+        check(list.queued.isEmpty(), "detach retires before the next frame");
+        probe.jumpToSection("Z");
+        probe.reset();
+        check(list.y == 0 && list.queued.isEmpty(), "native reset owns scroll to top");
+        probe.jumpToSection("Z");
+        probe.mLauncher.visible = false;
+        list.drain();
+        check(list.y == 0, "Home transition retires drawer frames");
+        probe.mLauncher.visible = true;
+
+        ValueAnimator.enabled = false;
+        probe.jumpToSection("M");
+        check(probe.mLayoutManager.last == 1 && list.queued.isEmpty(), "reduced motion uses direct route");
+        ValueAnimator.enabled = true;
+        list.y = -1;
+        probe.jumpToSection("Z");
+        check(probe.mLayoutManager.last == 2 && list.queued.isEmpty(), "unmeasured uses native row");
+        System.out.println("Drawer rail: native caller, bounded travel, retarget and owner fences PASS");
+    }
+}
+
+class Surface {
+    public void onWindowFocusChanged(boolean focused) { }
+    protected void onDetachedFromWindow() { }
+}
+
+$MOTION

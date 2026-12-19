@@ -10,7 +10,7 @@
 | `Lcom/mimikko/mimikkoui/feature_launcher_settings/utils/b;->agg()Ljava/lang/String;`, `kI(I)V`; `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/e;->ajt()I`, `setAppIconsPerRow(I)V` | Settings delegates to the registered app-list service. Count read fallback is 4. Write the changed count and request application in the live container | [DrawerColumns](../../app/src/main/java/com/android/launcher3/allapps/DrawerColumns.java) replaces the delegate with one private count; no IPC or legacy preference import. Invalid numeric values fall back to 4 |
 | `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppsContainerView;->setColumnsPerRow(I)V`, `onMeasure(II)V`, `setIconsCountPerPage(II)V` | Set regular and predicted columns together, then feed list, adapter and recycler. The two-argument per-page setter does nothing | The patched All Apps view rereads the count on remeasure after returning from settings and updates all three consumers. Keep vertical drawer scrolling, search and the existing Home/hotseat/folders. If a narrow cell cannot fit the icon, shrink only that drawer icon and use its measured size for the drag scale |
 | `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/c;->ajk()Ljava/util/List;`, `MimikkoAllAppRecyclerView$2;->refresh()V`, `MimikkoAllAppRecyclerView;->getVisibleSectionNames()Ljava/util/List;` | Rebuild letters from actual section records, not a fixed alphabet, and highlight sections in view | [DrawerSectionRail](../../app/src/main/java/com/android/launcher3/allapps/DrawerSectionRail.java) takes the current visible catalog in existing sort order. It omits blank prediction headings, deduplicates labels and withdraws during search |
-| `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar;->dispatchTouchEvent(Landroid/view/MotionEvent;)Z`, `MimikkoAllAppRecyclerView;->a(ZF)V`, `ba(F)V` | Down and move map Y into index bands; leave invalid bands alone; release does not request a second scroll | Finger scrubs the rail and keyboard or accessibility can activate each section. Resolve the selected label against the current adapter on each jump rather than reusing an old row. Native drawer scroll remains available. Jump motion and highlight style are not claimed to match |
+| `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar;->dispatchTouchEvent(Landroid/view/MotionEvent;)Z`, `MimikkoAllAppRecyclerView;->a(ZF)V`, `ba(F)V` | Down and move map Y into index bands; leave invalid bands alone; release does not request a second scroll | Finger scrubs the rail and keyboard or accessibility can activate each section. Resolve the selected label against the current adapter on each jump rather than reusing an old row. Native drawer scroll remains available. [Rail travel](#p4-animated-rail-travel) follows the L3 frame rule; installed style and timing are not claimed |
 
 The generated [DrawerSettingFragment](../../reference/source/def/DrawerSettingFragment.java) preserves the recovered dialog structure but references obfuscated symbols, the old binder dependency and skin classes. Port only the dialog and count branch plus rail behavior supported by bytecode. Do not expose a rows-per-page control based on the key name alone.
 
@@ -159,6 +159,33 @@ remain **NOT_RUN**.
 [provisional] The maintained rail centers the weighted labels between the search and navigation insets. Scrubbing uses each laid-out label’s actual half-open bounds, excluding empty or unlaid labels and blank space. Dividing the whole strip would disagree with keyboard and accessible click targets when weighted layout rounds rows unevenly. A visible section changes color even without a press. Scrubbing bolds all labels until release, cancellation, loss of the owning pointer, catalog replacement or detachment. Preserve accessible child clicks, the launcher’s 32 dp gutter and theme colors when the page uses dark text. Those are not verified original geometry, typography or light-surface colors.
 
 [verified, host only] Seven DrawerLayout JVM tests and 19 private API-double assertions passed. With three labels, a synthetic 10 px glyph and 8 px interval in 420 usable pixels, the prior host stretched the strip to the entire column; the candidate used [183, 237). Also tested a cramped height, selection during a scrub, release without a second jump, pointer loss and replacement during a press. In an 89 px model of Android’s iterative weighted allocation, uniform division disagreed with 19 of 26 actual label centers. The corrected host matched accessible clicks at all 26 centers; JUnit covers exact edges, gaps and zero-height children. The double simulates weighted layout, not the Android layout engine. On both reference tracks and the candidate, compare actual text contrast and clipping, drag across bounds, search, rotation, accessibility and navigation insets. Android and pixel comparison NOT_RUN.
+
+### P4 animated rail travel
+
+[Verified, L3 static] [The donor recycler](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/allapps/MimikkoAllAppRecyclerView.java#L161-L180)
+stops inertia before passing the selected section to [its fast-scroll helper](../../archived/decoded/smali_classes2/com/mimikko/mimikkoui/launcher3/customization/allapps/a.smali).
+The first section targets the origin; a later section targets its
+current row capped by scroll height. The helper uses ten
+`postOnAnimation` slots with a signed ceiling-sized travel step, not a
+new adapter snap or the platform thumb's focus effects.
+
+[Provisional] The ordinary rail now drives the existing native recycler
+toward the exact live adapter row over at most ten rendered frames.
+The final partial step stops exactly at the destination. A new label
+retargets from the recycler's observed position, and replaced catalog
+rows, search, direct scrolling, app drag, focus loss, reset and detach
+retire the previous destination. Reduced motion and an unmeasured
+recycler keep the direct native section action. The existing 13 sp
+labels, touch bands, accessibility clicks, selected-state palette and
+fallback thumb are unchanged. No launch, layout persistence or catalog
+visibility policy changes.
+
+[Verified, host] The [applied native caller probe](../../tests/analysis/run-drawer-rail-motion-probe.py)
+reproduced the preceding instant jump and passed exact frame travel,
+short-step landing, first/last section, rapid reversal, stale item,
+rival scrolling/drag, drawer reset and reduced motion using view
+doubles. Installed recycling, actual frame timing, TalkBack and paired
+official 2.7.6 remain **NOT_RUN**.
 
 ### Drawer touch dispatch
 

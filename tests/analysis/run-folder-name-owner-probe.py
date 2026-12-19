@@ -2,12 +2,12 @@
 """Exercise the applied pinned Folder rename callbacks and existing writer dispatch."""
 import argparse
 from pathlib import Path
+import re
 import subprocess
 from tempfile import TemporaryDirectory
 
 
 def method(source, name):
-    import re
     start = re.search(r"^    (?:(?:private|protected|public) )?[A-Za-z][^\n{]*? " + name + r"\(", source, re.M)
     assert start, name
     return source[start.start():source.index("\n    }", start.end()) + len("\n    }")]

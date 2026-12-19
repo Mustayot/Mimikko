@@ -19,7 +19,15 @@ DOUBLES = {
             public String getString(int id, Object... args) {
                 return "Text " + id + java.util.Arrays.toString(args);
             }
-            public final SharedPreferences prefs = new SharedPreferences();
+            public final SharedPreferences prefs;
+            public final int theme;
+            public Context() { this(0); }
+            public Context(int theme) { this(new SharedPreferences(), theme); }
+            private Context(SharedPreferences prefs, int theme) {
+                this.prefs = prefs;
+                this.theme = theme;
+            }
+            public Context withTheme(int theme) { return new Context(prefs, theme); }
             public SharedPreferences getSharedPreferences(String name, int mode) {
                 if (!"home_bird".equals(name) || mode != MODE_PRIVATE) throw new AssertionError(name);
                 return prefs;
@@ -125,6 +133,7 @@ DOUBLES = {
             public static final int VISIBLE = 0, INVISIBLE = 4, GONE = 8;
             public boolean attached = true, focused = true;
             public int visibility;
+            public android.content.Context inflationContext;
             private final ViewTreeObserver tree = new ViewTreeObserver(this);
             public ViewTreeObserver getViewTreeObserver() { return tree; }
             public boolean hasWindowFocus() { return focused; }
@@ -271,9 +280,12 @@ DOUBLES = {
                 row.add(R.id.my_assistant_data_arrow, new View());
                 return row;
             }
-            public static LayoutInflater from(Context context) { return new LayoutInflater(); }
+            private final Context context;
+            private LayoutInflater(Context context) { this.context = context; }
+            public static LayoutInflater from(Context context) { return new LayoutInflater(context); }
             public View inflate(int id, View unused) {
                 View view = new View();
+                view.inflationContext = context;
                 if (id == R.layout.my_assistant) {
                     view.add(R.id.my_assistant_screen_back, new View());
                     view.add(R.id.my_assistant_settings, dataRow());
@@ -327,13 +339,15 @@ DOUBLES = {
             private final android.view.Window window = new android.view.Window();
             public android.view.Window getWindow() { return window; }
             public final View content;
+            public final Context pageContext;
             public final int title, message;
             private Consumer<AlertDialog> onDismiss;
             private Consumer<AlertDialog> queuedDismiss;
             public boolean deferDismiss;
             private boolean showing;
-            public AlertDialog(View content, int title, int message) {
+            public AlertDialog(View content, int title, int message, Context pageContext) {
                 this.content=content; this.title=title; this.message=message;
+                this.pageContext=pageContext;
             }
             public void show() { showing=true; latest=this; }
             public void dismiss() {
@@ -352,13 +366,15 @@ DOUBLES = {
             public static final class Builder {
                 private View content;
                 private int title, message;
-                public Builder(Context context) { }
-                public Builder(Context context, int theme) { }
+                private final Context context;
+                public Builder(Context context) { this.context = context; }
+                public Builder(Context context, int theme) { this.context = context.withTheme(theme); }
+                public Context getContext() { return context; }
                 public Builder setTitle(int value) { title=value; return this; }
                 public Builder setMessage(int value) { message=value; return this; }
                 public Builder setView(View value) { content=value; return this; }
                 public Builder setNegativeButton(int id, Object listener) { return this; }
-                public AlertDialog create() { return new AlertDialog(content, title, message); }
+                public AlertDialog create() { return new AlertDialog(content, title, message, context); }
             }
         }
     """,
@@ -574,6 +590,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
             self.assertIn("Assistant child callback order controls passed", result.stdout)
             self.assertIn("Assistant M122 toolbar and return controls passed", result.stdout)
+            self.assertIn("Assistant M123 and M126 inflation contexts passed", result.stdout)
 
 
 if __name__ == "__main__":

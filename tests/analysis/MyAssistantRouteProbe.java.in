@@ -644,6 +644,32 @@ public final class MyAssistantRouteProbe {
         System.out.println("Assistant M122 toolbar and return controls passed");
     }
 
+    private static void childInflationThemes() {
+        // A dark Launcher context must remain distinct from both light child-window contexts.
+        Context launcher = new Context(900);
+        View service = new View();
+        MyAssistantRoute route = new MyAssistantRoute(launcher, service);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        settings.content.<View>findViewById(R.id.my_assistant_random_notice).performClick();
+        AlertDialog notices = AlertDialog.latest;
+
+        boolean settingsUsesOwner = settings.content.inflationContext == settings.pageContext
+                && settings.pageContext.theme == R.style.ClassicAssistantPage;
+        boolean noticesUsesOwner = notices.content.inflationContext == notices.pageContext
+                && notices.pageContext.theme == R.style.ClassicAssistantPage;
+        check(settingsUsesOwner && noticesUsesOwner,
+                "Inflation must use its light window context: M123=" + settingsUsesOwner
+                + ", M126=" + noticesUsesOwner);
+        check(launcher.theme == 900 && parent.content.inflationContext == launcher
+                && notices.pageContext != settings.pageContext,
+                "Launcher/profile or the other child owned the page theme");
+        route.dispose();
+        System.out.println("Assistant M123 and M126 inflation contexts passed");
+    }
+
     public static void main(String[] args) {
         Context context = new Context();
         View service = new View();
@@ -748,5 +774,6 @@ public final class MyAssistantRouteProbe {
         checkedChangeCases();
         randomReminders();
         nativeToolbar();
+        childInflationThemes();
     }
 }

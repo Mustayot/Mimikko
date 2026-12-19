@@ -81,9 +81,9 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
     private void open(View source) {
         if (!current() || visit != null || source != entry || !source.hasWindowFocus()
                 || !mayOpen.getAsBoolean()) return;
-        View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_reminder_screen, null);
-        AlertDialog dialog = new AlertDialog.Builder(context, R.style.ClassicAssistantPage)
-                .setView(content).create();
+        AlertDialog.Builder page = new AlertDialog.Builder(context, R.style.ClassicAssistantPage);
+        View content = LayoutInflater.from(page.getContext()).inflate(R.layout.my_assistant_reminder_screen, null);
+        AlertDialog dialog = page.setView(content).create();
         content.<TextView>findViewById(R.id.assistant_page_title).setText(R.string.my_assistant_random_notice_title);
         Visit next = new Visit(dialog, content);
         for (int i = 0; i < FLAGS.length; i++) {

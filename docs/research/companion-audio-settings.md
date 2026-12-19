@@ -108,7 +108,8 @@ The checked-in M123 [bm](../../archived/decoded/res/layout/bm.xml) and M126
 [db toolbar](../../archived/decoded/res/layout/db.xml) above their fragment.
 Both settings activities enable Up. The maintained pages use a nonfloating
 light window, a fixed Back/title toolbar and a scrolling preferences body.
-Toolbar Back dismisses only its live, focused settings page. Reset remains
+Both bodies inflate with their own window theme, independent of the Launcher
+theme. Toolbar Back dismisses only its live, focused settings page. Reset remains
 a modal acknowledgement, not a new full page. No provider, notification or
 stored preference changes on navigation.
 

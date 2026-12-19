@@ -20,6 +20,15 @@ final class IconPackSettings {
     private long visit;
     private Object operation;
     private AlertDialog visible;
+    private final View.OnAttachStateChangeListener mount = new View.OnAttachStateChangeListener() {
+        @Override public void onViewAttachedToWindow(View view) {
+            if (view == row && foreground) refreshAfterAttach();
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            if (view == row) retire();
+        }
+    };
 
     IconPackSettings(Activity owner, Runnable returnToHome) {
         this.owner = owner;
@@ -27,8 +36,11 @@ final class IconPackSettings {
     }
 
     void bind(LinearLayout next) {
+        if (row == next) return;
         retire();
+        if (row != null) row.removeOnAttachStateChangeListener(mount);
         row = next;
+        row.addOnAttachStateChangeListener(mount);
         description = next.getContentDescription();
         value = new TextView(owner);
         value.setTextColor(0xff536d8a);
@@ -41,12 +53,14 @@ final class IconPackSettings {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.setMarginStart(dp(8));
         row.addView(value, params);
-        if (foreground) {
-            long stamp = visit;
-            row.post(() -> {
-                if (owns(stamp)) refresh();
-            });
-        }
+        if (foreground) refreshAfterAttach();
+    }
+
+    private void refreshAfterAttach() {
+        long stamp = visit;
+        row.post(() -> {
+            if (owns(stamp)) refresh();
+        });
     }
 
     void resume() {
@@ -77,7 +91,7 @@ final class IconPackSettings {
             return;
         }
         renderValue(null);
-        if (!icons.loadLocalIconPackChoices(packs -> {
+        icons.loadLocalIconPackChoices(packs -> {
             if (!owns(stamp) || !expected.equals(icons.localIconPackSelection())) return;
             for (LocalIconPack.Choice pack : packs) {
                 if (expected.equals(pack.packageName)) {
@@ -86,7 +100,7 @@ final class IconPackSettings {
                 }
             }
             renderValue(owner.getString(R.string.launcher_icon_pack_missing));
-        })) renderValue(owner.getString(R.string.launcher_icon_pack_missing));
+        });
     }
 
     void choose() {

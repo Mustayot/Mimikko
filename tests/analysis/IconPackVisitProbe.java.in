@@ -1,0 +1,298 @@
+package com.android.launcher3;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class IconPackVisitProbe {
+    static class Activity {
+        final IconCache icons = new IconCache();
+        final ArrayList<Integer> toasts = new ArrayList<>();
+        boolean finishing, destroyed;
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        Resources getResources() { return new Resources(); }
+        String getString(int key) {
+            if (key == R.string.launcher_icon_pack_default) return "Default";
+            if (key == R.string.launcher_icon_pack_missing) return "Missing";
+            return "Label " + key;
+        }
+    }
+    static final class Resources {
+        float density = 1;
+        Resources getDisplayMetrics() { return this; }
+    }
+    static class View {
+        static final int VISIBLE = 0, GONE = 8, IMPORTANT_FOR_ACCESSIBILITY_NO = 2;
+        interface OnAttachStateChangeListener {
+            void onViewAttachedToWindow(View view);
+            void onViewDetachedFromWindow(View view);
+        }
+        final List<OnAttachStateChangeListener> listeners = new ArrayList<>();
+        boolean attached, shown = true;
+        int visibility;
+        CharSequence description;
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean post(Runnable task) { task.run(); return true; }
+        CharSequence getContentDescription() { return description; }
+        void setContentDescription(CharSequence value) { description = value; }
+        void setVisibility(int value) { visibility = value; }
+        void setImportantForAccessibility(int ignored) { }
+        void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) { listeners.add(listener); }
+        void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) { listeners.remove(listener); }
+        void attach(boolean mounted) {
+            attached = mounted;
+            for (OnAttachStateChangeListener listener : new ArrayList<>(listeners)) {
+                if (mounted) listener.onViewAttachedToWindow(this);
+                else listener.onViewDetachedFromWindow(this);
+            }
+        }
+    }
+    static final class LinearLayout extends View {
+        static final class LayoutParams {
+            LayoutParams(int width, int height) {}
+            void setMarginStart(int n) {}
+        }
+        TextView value;
+        void addView(TextView view, LayoutParams params) { value = view; }
+    }
+    static final class TextView extends View {
+        CharSequence text;
+        TextView(Activity owner) {}
+        void setText(CharSequence text) { this.text = text; }
+        void setTextColor(int color) {}
+        void setTextSize(int size) {}
+        void setMaxLines(int lines) {}
+        void setEllipsize(TextUtils.TruncateAt where) {}
+        void setMaxWidth(int width) {}
+    }
+    static final class TextUtils { enum TruncateAt { END } }
+    interface DialogInterface {
+        interface OnClickListener { void onClick(DialogInterface dialog, int index); }
+        void dismiss();
+    }
+    static final class AlertDialog implements DialogInterface {
+        static AlertDialog last;
+        DialogInterface.OnClickListener changed, positive;
+        CharSequence[] choices;
+        int checked;
+        boolean showing;
+        public void dismiss() { showing = false; }
+        boolean isShowing() { return showing; }
+        void pick(int index) { changed.onClick(this, index); }
+        void confirm() { positive.onClick(this, -1); }
+        static final class Builder {
+            final AlertDialog dialog = new AlertDialog();
+            Builder(Activity ignored) { }
+            Builder setTitle(int id) { return this; }
+            Builder setMessage(int id) { return this; }
+            Builder setSingleChoiceItems(CharSequence[] labels, int index, OnClickListener press) {
+                dialog.choices = labels;
+                dialog.checked = index;
+                dialog.changed = press;
+                return this;
+            }
+            Builder setNegativeButton(int id, OnClickListener button) { return this; }
+            Builder setPositiveButton(int id, OnClickListener button) { dialog.positive = button; return this; }
+            AlertDialog show() { dialog.showing = true; last = dialog; return dialog; }
+        }
+    }
+    static final class R {
+        static final class string {
+            static final int launcher_icon_pack_default = 1, launcher_icon_pack_missing = 2,
+                    launcher_icon_pack = 3, launcher_icon_pack_unavailable = 4,
+                    launcher_icon_pack_applied = 5, launcher_icon_cache_clear = 6,
+                    launcher_icon_cache_confirm = 7, launcher_icon_cache_cleared = 8,
+                    launcher_icon_cache_failed = 9;
+        }
+    }
+    static final class android {
+        static final class R { static final class string { static final int cancel = 1, ok = 2; } }
+    }
+    static final class Toast {
+        static final int LENGTH_SHORT = 1;
+        final Activity owner;
+        final int label;
+        Toast(Activity owner, int label) { this.owner = owner; this.label = label; }
+        static Toast makeText(Activity owner, int label, int length) { return new Toast(owner, label); }
+        void show() { owner.toasts.add(label); }
+    }
+
+    static final class LocalIconPack {
+        static final class Choice {
+            final String packageName, label;
+            Choice(String packageName, String label) { this.packageName = packageName; this.label = label; }
+        }
+    }
+    static final class IconPackSession { enum Result { APPLIED, UNCHANGED, STALE, REJECTED } }
+    static final class LauncherAppState {
+        final IconCache icons;
+        LauncherAppState(IconCache icons) { this.icons = icons; }
+        static LauncherAppState getInstance(Activity owner) { return new LauncherAppState(owner.icons); }
+        IconCache getIconCache() { return icons; }
+    }
+    static final class IconCache {
+        String selected = "", picked, expected;
+        int writes, clears;
+        final List<Consumer<List<LocalIconPack.Choice>>> reads = new ArrayList<>();
+        final List<Consumer<IconPackSession.Result>> applied = new ArrayList<>();
+        Consumer<Boolean> afterClear;
+        boolean rejectRead;
+        String localIconPackSelection() { return selected; }
+        boolean loadLocalIconPackChoices(Consumer<List<LocalIconPack.Choice>> done) {
+            if (rejectRead) return false;
+            reads.add(done);
+            return true;
+        }
+        boolean chooseLocalIconPack(String expected, String chosen, Consumer<IconPackSession.Result> done) {
+            writes++;
+            this.expected = expected;
+            picked = chosen;
+            applied.add(done);
+            return true;
+        }
+        boolean clearLocalIconPackCache(Consumer<Boolean> done) { clears++; afterClear = done; return true; }
+        void discover(LocalIconPack.Choice... packs) {
+            reads.remove(0).accept(Arrays.asList(packs));
+        }
+    }
+    static final class Intent {
+        boolean fromHome;
+        boolean getBooleanExtra(String key, boolean fallback) { return fromHome; }
+    }
+    static final class ReturnOwner extends Activity {
+        static final String ICON_PACK_HOME_CALLER = "icon_pack_home_caller";
+        boolean foreground = true, taskRoot;
+        final Intent intent = new Intent();
+        int finishes;
+        Intent getIntent() { return intent; }
+        boolean isTaskRoot() { return taskRoot; }
+        void finish() { finishes++; finishing = true; }
+
+$RETURN
+    }
+
+$NATIVE
+
+    private static void check(boolean yes, String why) {
+        if (!yes) throw new AssertionError(why);
+    }
+
+    private static LinearLayout row() {
+        LinearLayout row = new LinearLayout();
+        row.setContentDescription("Icon pack\nChange app icons");
+        return row;
+    }
+
+    private static final LocalIconPack.Choice A = new LocalIconPack.Choice("fixture.of.alpha", "Same");
+    private static final LocalIconPack.Choice B = new LocalIconPack.Choice("fixture.of.beta", "Same");
+
+    private static void chooseAndReturn() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = true;
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout row = row();
+        settings.bind(row);
+        settings.resume();
+        check(row.value.visibility == View.GONE, "pre-attach value claimed");
+        row.attach(true);
+        check("Default".equals(row.value.text) && row.description.toString().endsWith("Default"),
+                "cold ordinary row never received its current value");
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog same = AlertDialog.last;
+        check(same.choices.length == 3 && same.checked == 0, "default/installed-only chooser");
+        same.pick(0);
+        check(same.showing && owner.icons.writes == 0, "same selection dismissed or wrote");
+        same.dismiss();
+        same.pick(2);
+        check(owner.icons.writes == 0 && owner.finishes == 0, "cancelled chooser still owned a row");
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog other = AlertDialog.last;
+        same.showing = true;
+        same.pick(2);
+        check(owner.icons.writes == 0, "old live-marked dialog accepted after reopening");
+        other.pick(2);
+        other.pick(2);
+        check(owner.icons.writes == 1 && "fixture.of.beta".equals(owner.icons.picked)
+                        && "".equals(owner.icons.expected), "wrote a duplicate-label wrong pack or repeated choice");
+        check("Default".equals(row.value.text) && owner.finishes == 0, "candidate applied optimistically");
+        owner.icons.selected = B.packageName;
+        owner.icons.applied.get(0).accept(IconPackSession.Result.APPLIED);
+        owner.icons.applied.get(0).accept(IconPackSession.Result.APPLIED);
+        check("Same".equals(row.value.text) && owner.finishes == 1
+                        && owner.toasts.equals(Arrays.asList(R.string.launcher_icon_pack_applied)),
+                "exact local success did not acknowledge and return once");
+    }
+
+    private static void staleAndFailure() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = true;
+        owner.icons.selected = A.packageName;
+        IconPackSettings settings = new IconPackSettings(owner, owner::returnFromIconPack);
+        LinearLayout old = row();
+        old.attach(true);
+        settings.bind(old);
+        settings.resume();
+        owner.icons.discover(A, B);
+        check("Same".equals(old.value.text), "committed nondefault label missing");
+        settings.choose();
+        owner.icons.discover(A, B);
+        AlertDialog dialog = AlertDialog.last;
+        check(dialog.checked == 1, "label ambiguity changed selected package");
+        dialog.pick(2);
+        settings.pause();
+        old.attach(false);
+        LinearLayout rebound = row();
+        settings.bind(rebound);
+        rebound.attach(true);
+        settings.resume();
+        owner.icons.selected = B.packageName;
+        owner.icons.applied.get(0).accept(IconPackSession.Result.APPLIED);
+        check(owner.finishes == 0 && owner.toasts.isEmpty(), "old application changed renewed owner's UI");
+        owner.icons.discover(A, B); // A label read was started before the old application changed selection.
+        check(rebound.value.visibility == View.GONE, "stale committed label was published");
+        settings.choose();
+        owner.icons.discover(A); // B is no longer offered.
+        AlertDialog retry = AlertDialog.last;
+        check(retry.checked == -1 && "Missing".equals(rebound.value.text), "missing selection guessed Default");
+        retry.pick(1);
+        owner.icons.applied.get(1).accept(IconPackSession.Result.REJECTED);
+        owner.icons.discover(A);
+        check(owner.finishes == 0 && "Missing".equals(rebound.value.text)
+                        && owner.toasts.equals(Arrays.asList(R.string.launcher_icon_pack_unavailable)),
+                "rejected choice forged success or hid committed value");
+        settings.choose();
+        settings.retire(); // Another settings action owns the surface now.
+        owner.icons.discover(A);
+        check(AlertDialog.last == retry && !retry.showing, "retired discovery reopened old chooser");
+        settings.confirmClear();
+        AlertDialog.last.confirm();
+        check(owner.icons.clears == 1 && owner.finishes == 0, "cache confirmation selected a pack");
+        settings.pause();
+        owner.icons.afterClear.accept(true);
+        check(owner.toasts.size() == 1 && owner.finishes == 0, "late cache receipt escaped old visit");
+    }
+
+    private static void unknownCallerNoRoute() {
+        ReturnOwner owner = new ReturnOwner();
+        owner.intent.fromHome = false;
+        owner.returnFromIconPack();
+        owner.intent.fromHome = true;
+        owner.taskRoot = true;
+        owner.returnFromIconPack();
+        owner.taskRoot = false;
+        owner.foreground = false;
+        owner.returnFromIconPack();
+        check(owner.finishes == 0, "unverified caller or task tried to route itself");
+    }
+
+    public static void main(String[] args) {
+        chooseAndReturn();
+        staleAndFailure();
+        unknownCallerNoRoute();
+    }
+}

@@ -29,20 +29,23 @@ final class ClassicReturnInput {
 
     void frame(Context context, ClassicPerformer performer) {
         if (!returns.takeFrame() || CompanionVoiceControls.muted(settings)) return;
-        // GuideProfile saves the user's selections here. Do not infer them from the active skin.
-        SharedPreferences profile = context.getSharedPreferences("first_run", Context.MODE_PRIVATE);
         ZonedDateTime now = ZonedDateTime.now();
         String action;
         try {
-            int flags = CompanionRandomNotices.effectiveFlags(settings);
             action = returns.choose(now, settings.getLong(RESUME, 0L), settings.getLong(PAUSE, 0L),
-                    profile.getString("key_birthday", null), profile.getString("key_career", "STUDENT"),
-                    flags, SystemClock.elapsedRealtime());
+                    () -> profile(context).getString("key_birthday", null),
+                    () -> profile(context).getString("key_career", "STUDENT"),
+                    () -> CompanionRandomNotices.effectiveFlags(settings), SystemClock.elapsedRealtime());
         } catch (ClassCastException invalidPreference) {
             return;
         }
         // Even a sleeping return advances the day marker. Missing media is never synthesized.
         settings.edit().putLong(RESUME, now.toInstant().toEpochMilli()).apply();
         if (action != null) performer.request(action);
+    }
+
+    private static SharedPreferences profile(Context context) {
+        // Read the guide/editor's private selections for the matching cue, not the current skin.
+        return context.getSharedPreferences("first_run", Context.MODE_PRIVATE);
     }
 }

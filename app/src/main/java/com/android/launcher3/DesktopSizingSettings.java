@@ -1,14 +1,11 @@
 package com.android.launcher3;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 
-import java.util.List;
 import java.util.function.IntConsumer;
 
 /** M163 workspace shape and independent size and label ranges. */
@@ -17,6 +14,7 @@ final class DesktopSizingSettings {
     private final LauncherAppState app;
     private final View layout;
     private final TextView gridValue;
+    private final DesktopGridPrompt grids;
     private DesktopIconSizing saved;
     private int icon;
     private int label;
@@ -31,7 +29,8 @@ final class DesktopSizingSettings {
         layout = context.getLayoutInflater().inflate(R.layout.desktop_grid_row, body, false);
         gridValue = layout.findViewById(R.id.desktop_grid_value);
         LayoutPreference.markAction(layout);
-        layout.setOnClickListener(view -> chooseGrid());
+        grids = new DesktopGridPrompt(context, layout, app, this::updateGridRow);
+        layout.setOnClickListener(view -> grids.open());
         Runnable gridStatus = this::updateGridRow;
         layout.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) {
@@ -41,6 +40,7 @@ final class DesktopSizingSettings {
 
             @Override public void onViewDetachedFromWindow(View view) {
                 app.desktopGridChange().unobserve(gridStatus);
+                grids.close();
             }
         });
         updateGridRow();
@@ -56,45 +56,7 @@ final class DesktopSizingSettings {
         LayoutPreference.describe(layout, context.getString(R.string.desktop_grid_title),
                 context.getString(R.string.desktop_grid_description), value);
         layout.setEnabled(app.desktopGridChange().canChoose());
-    }
-
-    private void chooseGrid() {
-        if (!app.desktopGridChange().canChoose() || context.isFinishing() || context.isDestroyed()) return;
-        InvariantDeviceProfile current = app.getInvariantDeviceProfile();
-        List<ClassicGridProfile> profiles = app.desktopGridChange().options();
-        if (profiles.isEmpty()) return;
-        CharSequence[] labels = new CharSequence[profiles.size()];
-        int checked = -1;
-        for (int i = 0; i < profiles.size(); i++) {
-            ClassicGridProfile profile = profiles.get(i);
-            labels[i] = context.getString(R.string.desktop_grid_dimensions, profile.rows, profile.columns);
-            if (current.numRows == profile.rows && current.numColumns == profile.columns) checked = i;
-        }
-        int selected = checked;
-        new AlertDialog.Builder(context).setTitle(R.string.desktop_grid_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    if (which < 0 || which == selected) return;
-                    dialog.dismiss();
-                    confirmGrid(profiles.get(which));
-                }).setNegativeButton(android.R.string.cancel, null).show();
-    }
-
-    private void confirmGrid(ClassicGridProfile target) {
-        new AlertDialog.Builder(context)
-                .setTitle(context.getString(R.string.desktop_sizing_grid, target.rows, target.columns))
-                .setMessage(R.string.desktop_grid_confirmation)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                    layout.setEnabled(false);
-                    app.desktopGridChange().apply(target, result -> {
-                        if (context.isFinishing() || context.isDestroyed()) return;
-                        updateGridRow();
-                        if (result == DesktopGridStore.Result.BLOCKED
-                                || result == DesktopGridStore.Result.STALE) {
-                            Toast.makeText(context, R.string.desktop_grid_unchanged, Toast.LENGTH_LONG).show();
-                        }
-                    });
-                }).show();
+        grids.invalidateIfChanged();
     }
 
     private void addSlider(LinearLayout body, int labelId, int value, IntConsumer changed) {
@@ -128,6 +90,7 @@ final class DesktopSizingSettings {
     }
 
     void saveChanges() {
+        grids.close(); // DesktopTools.onPause retires any grid prompt, even with no slider edits.
         DesktopIconSizing selected = new DesktopIconSizing(icon, label);
         if (saved.equals(selected)) return;
         DesktopIconPreferences.write(context, selected);

@@ -107,6 +107,20 @@ final class WallpaperQueuedPauseProbe {
         picker.resumed = true;
         picker.drain();
         check(picker.reads == 1 && picker.receipts == 1 && picker.effects == 0, "harmless picker read was canceled or wrote");
+        Owner hiddenDraft = new Owner();
+        hiddenDraft.runWork(null, null, t -> true, x -> hiddenDraft.receipts++, -1, x -> hiddenDraft.released++);
+        hiddenDraft.queue.remove().run();
+        hiddenDraft.onPause();
+        hiddenDraft.drain();
+        check(hiddenDraft.released == 1 && hiddenDraft.receipts == 0 && hiddenDraft.effects == 0,
+                "paused preview retained its bitmap or delivered outside the owner");
+        Owner retiredDraft = new Owner();
+        retiredDraft.runWork(null, null, t -> true, x -> retiredDraft.receipts++, -1, x -> retiredDraft.released++);
+        retiredDraft.queue.remove().run();
+        retiredDraft.closed = true;
+        retiredDraft.drain();
+        check(retiredDraft.released == 1 && retiredDraft.receipts == 0 && retiredDraft.effects == 0,
+                "retired preview retained its bitmap or delivered outside the owner");
         System.out.println("Wallpaper write owner: " + controls + " controls passed");
     }
 
@@ -177,7 +191,7 @@ final class WallpaperQueuedPauseProbe {
         final Executor IO = queue::add;
         final Window window = new Window();
         final KeyguardManager keyguard = new KeyguardManager();
-        int effects, reads, receipts, message;
+        int effects, reads, receipts, message, released;
         volatile boolean resumed = true, closed;
         Object pending;
         AlertDialog dialog;

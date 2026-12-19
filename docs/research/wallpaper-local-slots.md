@@ -20,7 +20,11 @@ and does not replace wallpaper scrolling, contrast or workspace settings.
   Seven Monday-first slots and seven numbered slots are independent.
   The settings mode is initially off; enabling either mode deselects the
   other without losing either deck. The original receives one picked file
-  for the exact request/position.
+  for the exact request/position. On that result, the original
+  `WallpaperSettingActivity.n` calls `bgq.b` with `bhk.gl/gm` display
+  dimensions. [bgq's bitmap overload](../../archived/decoded/smali_classes3/def/bgq.smali)
+  scales uniformly to cover the frame, centers both axes and clips the
+  overflow; it does not stretch the image.
 - Tracked [bmo](../../reference/source/def/WallpaperUtils$bmo.java)
   reads the weekly index in `Asia/Shanghai`, with no fallback when that
   slot is empty. The rotating helper advances from a saved cursor, checks
@@ -68,8 +72,15 @@ Open P9 **Wallpaper → Wallpaper Settings**. Pick one still image for a
 slot using Android's normal document picker. The app uses a single
 read-only result owned by that view and exact slot generation, with no
 persisted URI, metadata or storage permission. Its existing bounded
-Photo decoder orients the image and a new normalized JPEG is kept only
-after preview and **Save**. No source URI is retained or reopened after the draft,
+Photo decoder orients the image. New and replacement imports center-fill the
+owning display proportionally, at no more than 1024 pixels on the long side.
+The secure preview decodes the exact staged JPEG bytes that **Save** writes;
+Cancel leaves both decks unchanged, and Save itself does not apply the
+wallpaper. Opening a saved slot retains its original bytes and uses the
+separate **Set Home wallpaper** confirmation. The 1024-pixel cap, JPEG instead
+of the original WebP, Android document grant, and explicit private Save
+preview are maintained adaptations, not original media parity. No source URI
+is retained or reopened after the draft,
 and the source is never changed or removed. Committed copies live in private
 no-backup storage and survive ordinary reopen. Clearing a slot asks
 confirmation, removes only its now-unreferenced managed copy and
@@ -168,8 +179,12 @@ rendering or paired official 2.7.6 evidence. These remain NOT_RUN.
 
 [Host fixtures](../../tests/ci/test_wallpaper_slots.py) use generated
 miniature images and Android method doubles only: 22 state, 32 private
-store, 22 Android transport, and seven result/preview receipt controls. The exact queued Activity owner probe
-adds pause, focus, lock, cancel, fresh re-entry and receipt controls. The new
+store, 22 Android transport, 9 framing/raster, and 12 result/preview receipt
+controls. Synthetic decoding and Canvas doubles exercise centered rows and
+columns, portrait/landscape size bounds, grant denial, same staged bytes
+through preview and Save, and late-result recycling. The exact queued
+Activity owner probe adds pause, focus, lock, cancel, fresh re-entry,
+discarded-preview and receipt controls. The new
 weekly controls cover old-record opt-out, explicit authorization, shadow-free Shanghai
 selection, lost ownership and day rollover at the Android edge, positive-receipt
 deduplication, refusal, symlink/missing input, and revocation without deleting a deck.

@@ -69,6 +69,37 @@ final class WallpaperPlatformProbe {
         manager.result = 0;
         check(WallpaperSlotsPlatform.applyHome(context, Bitmap.FIXTURE, () -> { }) == 0);
         System.out.println("Wallpaper picker and Android transport: " + checks + " host controls passed");
+        framing();
+    }
+
+    private static void framing() throws IOException {
+        checks = 0;
+        WallpaperCenterCrop portrait = new WallpaperCenterCrop(1080, 2400);
+        WallpaperCenterCrop landscape = new WallpaperCenterCrop(2400, 1080);
+        check(portrait.width == 461 && portrait.height == 1024);
+        check(landscape.width == 1024 && landscape.height == 461);
+        WallpaperCenterCrop largest = new WallpaperCenterCrop(Integer.MAX_VALUE, 1);
+        check(largest.width == 1024 && largest.height == 1);
+        try {
+            new WallpaperCenterCrop(1200, 0);
+            throw new AssertionError("No guessed display geometry");
+        } catch (IllegalArgumentException expected) { checks++; }
+        WallpaperCenterCrop square = new WallpaperCenterCrop(3, 3);
+        WallpaperCenterCrop.Placement wider = square.place(5, 3);
+        check(wider.left == -1 && wider.top == 0 && wider.right == 4 && wider.bottom == 3);
+        WallpaperCenterCrop.Placement taller = square.place(3, 5);
+        check(taller.left == 0 && taller.top == -1 && taller.right == 3 && taller.bottom == 4);
+        Bitmap source = new Bitmap(3, 5);
+        for (int i = 0; i < source.pixels.length; i++) source.pixels[i] = (byte) (1 + i/3);
+        byte[] crop = WallpaperImportFrame.encode(source, square);
+        check(Canvas.lastOutput.recycled && !source.recycled);
+        Bitmap exact = WallpaperSlotsPlatform.preview(crop);
+        check(Arrays.equals(exact.pixels, new byte[]{2,2,2,3,3,3,4,4,4}));
+        Bitmap same = new Bitmap(3, 3);
+        Bitmap lastOutput = Canvas.lastOutput;
+        check(Arrays.equals(WallpaperImportFrame.encode(same, square), WallpaperSlotsPlatform.normalize(same))
+                && Canvas.lastOutput == lastOutput && !same.recycled);
+        System.out.println("Wallpaper framing: " + checks + " geometry and raster controls passed");
     }
 }
 
@@ -114,8 +145,10 @@ final class CancellationSignal { }
 final class ContentResolver {
     String mode;
     Uri received;
+    boolean deny;
     final ParcelFileDescriptor fd = new ParcelFileDescriptor();
     ParcelFileDescriptor openFileDescriptor(Uri uri, String mode, CancellationSignal cancel) {
+        if (deny) throw new SecurityException();
         this.mode=mode;
         received=uri;
         return fd;
@@ -129,23 +162,75 @@ final class ParcelFileDescriptor {
         @Override public void close() { owner.closed=true; }
     }
 }
+// Synthetic raster/JPEG stand-ins: probe geometry and exact byte routing, not Android photo codecs.
 final class Bitmap {
-    static final byte[] FIXTURE={(byte)255,(byte)216,1,2,(byte)255,(byte)217};
-    void recycle() { }
+    static final byte[] FIXTURE={(byte)255,(byte)216,5,3,1,2,3,4,5,1,2,3,4,5,1,2,3,4,5,(byte)255,(byte)217};
+    final int width, height;
+    final byte[] pixels;
+    byte[] decoded;
+    boolean recycled;
+    Bitmap(int width, int height) {
+        this.width=width; this.height=height;
+        pixels=new byte[width*height];
+    }
+    int getWidth() { return width; }
+    int getHeight() { return height; }
+    void recycle() {
+        if (recycled) throw new AssertionError("Bitmap released twice");
+        recycled = true;
+    }
+    enum Config { ARGB_8888 }
+    static Bitmap createBitmap(int w, int h, Config config) { return new Bitmap(w, h); }
     enum CompressFormat { JPEG }
     boolean compress(CompressFormat out, int quality, ByteArrayOutputStream stream) {
-        if (out != CompressFormat.JPEG || quality != 90) throw new AssertionError();
-        stream.write(FIXTURE, 0, FIXTURE.length);
+        if (out != CompressFormat.JPEG || quality != 90 || recycled) throw new AssertionError();
+        stream.write(255); stream.write(216); stream.write(width); stream.write(height);
+        stream.write(pixels, 0, pixels.length); stream.write(255); stream.write(217);
         return true;
     }
 }
-final class PhotoActivity {
-    static Bitmap decode(InputStream stream) throws IOException {
-        for (byte expected : Bitmap.FIXTURE) {
-            if (stream.read() != (expected & 0xff)) throw new IOException();
+final class Paint {
+    static final int ANTI_ALIAS_FLAG=1, FILTER_BITMAP_FLAG=2;
+    Paint(int flags) {
+        if (flags != (ANTI_ALIAS_FLAG | FILTER_BITMAP_FLAG)) throw new AssertionError();
+    }
+}
+final class RectF {
+    final float left, top, right, bottom;
+    RectF(float left, float top, float right, float bottom) {
+        this.left=left; this.top=top; this.right=right; this.bottom=bottom;
+    }
+}
+final class Canvas {
+    static Bitmap lastOutput;
+    final Bitmap cropped;
+    Canvas(Bitmap cropped) { this.cropped=cropped; lastOutput=cropped; }
+    void drawBitmap(Bitmap source, Object region, RectF frame, Paint paint) {
+        if (region != null || source.recycled || cropped.recycled) throw new AssertionError();
+        for (int y=0; y<cropped.height; y++) {
+            for (int x=0; x<cropped.width; x++) {
+                int sx=(int) Math.floor((x+0.5f-frame.left)*source.width/(frame.right-frame.left));
+                int sy=(int) Math.floor((y+0.5f-frame.top)*source.height/(frame.bottom-frame.top));
+                cropped.pixels[y*cropped.width+x]=source.pixels[sy*source.width+sx];
+            }
         }
-        if (stream.read() != -1) throw new IOException();
-        return new Bitmap();
+    }
+}
+final class PhotoActivity {
+    static int decodes;
+    static Bitmap first, last;
+    static Bitmap decode(InputStream stream) throws IOException {
+        ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+        for (int value; (value = stream.read()) != -1;) encoded.write(value);
+        byte[] data = encoded.toByteArray();
+        if (data.length < 7 || data[0] != (byte)255 || data[1] != (byte)216) throw new IOException();
+        int w=data[2]&255, h=data[3]&255;
+        if (data.length != 6 + w*h) throw new IOException();
+        Bitmap bitmap = new Bitmap(w,h);
+        System.arraycopy(data,4,bitmap.pixels,0,w*h);
+        bitmap.decoded = data;
+        if (decodes++ == 0) first = bitmap;
+        return last = bitmap;
     }
 }
 final class WallpaperManager {

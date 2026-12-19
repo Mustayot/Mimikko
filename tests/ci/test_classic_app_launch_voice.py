@@ -13,7 +13,7 @@ COMP = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
 
 @unittest.skipUnless(shutil.which("java"), "JDK required")
 class ClassicAppLaunchVoiceTest(unittest.TestCase):
-    def test_verified_same_profile_live_home_launch_only(self):
+    def test_accepted_dispatch_for_current_launcher_profile_and_live_home(self):
         texts = {name: (COMP / f"{name}.java").read_text(encoding="utf-8") for name in
                  ("HomeCompanion", "ClassicHomePlayback", "ClassicPerformer", "ClassicVoice",
                   "CompanionVoiceControls")}

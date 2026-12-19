@@ -31,7 +31,7 @@ final class ClassicAppLaunchVoiceProbe {
         SharedPreferences prefs = playback.settings;
         check(!route.launch() && performer.requests == 0, "rejected app launch supplied an action");
         AppLaunch.accept = true;
-        route.user = "work";
+        route.user = "different-profile";
         check(route.launch() && performer.requests == 0, "another profile supplied an action");
         route.user = Process.myUserHandle();
         route.v = null;
@@ -68,8 +68,12 @@ final class ClassicAppLaunchVoiceProbe {
                 && ClassicVoice.allows(prefs, ClassicPerformer.VoiceSource.REGULAR),
                 "app switch changed another source or allowed delayed voice");
         prefs.values.remove(APP);
+        Process.launcherProfile = "launcher-profile-b";
+        check(route.launch() && performer.requests == 1, "the previous profile handle remained accepted");
+        route.user = Process.myUserHandle();
+        check(route.launch() && performer.requests == 2, "matching the current handle should not require a profile type");
         performer.broken = true;
-        check(route.launch(), "optional companion backend changed successful app launch");
+        check(route.launch(), "optional companion backend changed accepted launcher dispatch");
     }
 }
 
@@ -142,7 +146,8 @@ final class Component {
     String getPackageName() { return pkg; }
 }
 final class Process {
-    static String myUserHandle() { return "personal"; }
+    static String launcherProfile = "launcher-profile-a";
+    static String myUserHandle() { return launcherProfile; }
 }
 final class AppLaunch {
     static boolean accept;

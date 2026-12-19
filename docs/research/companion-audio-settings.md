@@ -111,20 +111,25 @@ requests the exact component package after the start succeeds, through
 
 The native M123 switch saves this independent preference. Existing master mute
 disables the control without replacing its choice. The maintained P1 host offers
-the category only after the same-personal-profile native launch succeeds from
-a view, while the existing original character's presentation lease is live.
-App Info, another profile, launch failure, the launcher itself, covered
-Home, missing originals and fallback characters do not enter the path. No
+the category only after the verified, view-backed native app-start request
+returns successfully for the Launcher process's own profile and while the
+existing original character's presentation lease is live. This same-profile
+comparison does not classify the profile as primary, personal, work or
+secondary. App Info, cross-profile requests, a reported dispatch failure, the
+launcher itself, covered Home, missing originals and fallback characters do
+not enter the path. No
 app package is saved or sent elsewhere. The existing catalog, wake/sleep
 rules, priorities and audio policy decide whether an eligible order exists;
 there is no authored or downloaded replacement. The original foreground-only
 Home lease still stops output on pause/focus loss, so this does not reproduce
 the vendor service's across-app playback or all-apps/hidden-app origins.
-This release does not claim that an original remark finishes on device.
+A successful dispatch does not establish that Android displayed the target.
+The Home lease can expire immediately, even before audio starts.
 
 The [host route probe](../../tests/ci/test_classic_app_launch_voice.py)
-runs the real local launch hook and playback policy against platform signatures
-and an order sink. It covers failure, wrong profile, no view, self,
+runs the real local launch hook and playback policy with a synthetic dispatch
+result and an order sink. It covers dispatch failure, matching and different
+opaque Launcher profile handles, no view, self,
 stale/missing ownership, malformed preferences and exact category identity.
 [The existing M123 route probe](../../tests/ci/test_my_assistant_entry.py)
 exercises the native checked-control save/retire behavior. Android focus,

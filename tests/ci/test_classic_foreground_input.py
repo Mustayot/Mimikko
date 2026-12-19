@@ -1,0 +1,41 @@
+"""Run the actual M128 touch sampling, playback policy and gesture against host seams."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+COM = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
+
+
+def method(source, marker):
+    start = source.index(marker)
+    pos = source.index("{", start)
+    nesting = 1
+    for end in range(pos + 1, len(source)):
+        nesting += (source[end] == "{") - (source[end] == "}")
+        if not nesting:
+            return source[start:end + 1]
+    raise ValueError(marker)
+
+
+class ClassicForegroundInputTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_sampled_direct_page_and_deferred_workspace(self):
+        surface = (COM / "ClassicSurface.java").read_text(encoding="utf-8")
+        playback = (COM / "ClassicHomePlayback.java").read_text(encoding="utf-8")
+        gesture = (COM / "ClassicGesture.java").read_text(encoding="utf-8")
+        probe = (ROOT / "tests/analysis/ClassicForegroundInputProbe.java.in").read_text(encoding="utf-8")
+        probe = probe.replace("// SURFACE_METHODS", "\n".join(method(surface, start) for start in (
+            "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
+            "private boolean dispatch(")))
+        probe = probe.replace("// PLAYBACK_METHODS", "\n".join(method(playback, start) for start in (
+            "boolean isForegroundPage(", "boolean canTrackPose(", "boolean touchable(")))
+        probe += "\n" + gesture[gesture.index("final class ClassicGesture"):]
+        with tempfile.TemporaryDirectory(prefix="m128-input-") as folder:
+            path = Path(folder) / "ClassicForegroundInputProbe.java"
+            path.write_text(probe, encoding="utf-8")
+            result = subprocess.run(["java", str(path)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("foreground/Home gesture controls passed", result.stdout)

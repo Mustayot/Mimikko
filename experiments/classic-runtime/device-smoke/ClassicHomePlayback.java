@@ -26,6 +26,7 @@ final class ClassicHomePlayback {
 
     boolean touchable() { return performer.canDispatch(); }
     boolean canTrackPose() { return touchable(); }
+    boolean isForegroundPage() { return false; }
 
     boolean hit(ClassicGesture.Hit input) {
         return performer.hit(input);

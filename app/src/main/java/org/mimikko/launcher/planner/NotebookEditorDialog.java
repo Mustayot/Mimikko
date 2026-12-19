@@ -37,6 +37,12 @@ final class NotebookEditorDialog extends AlertDialog {
         setButton(BUTTON_POSITIVE, host.getString(android.R.string.ok), (DialogInterface.OnClickListener) null);
     }
 
+    void bindToolbar(View toolbar, View back) {
+        // The saved title stays in the secure content, and visible Back shares the write guard.
+        setCustomTitle(toolbar);
+        back.setOnClickListener(v -> finishEditing());
+    }
+
     void showEditor(Runnable closed) {
         NotebookActions.secure(this);
         setOnDismissListener(d -> closed.run());

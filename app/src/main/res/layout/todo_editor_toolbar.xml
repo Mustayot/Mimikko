@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="48dp"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+    <ImageButton
+        android:id="@+id/todo_editor_back"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/book_back"
+        android:padding="12dp"
+        android:src="?android:attr/homeAsUpIndicator"
+        android:tint="#99000000" />
+    <TextView
+        android:id="@+id/todo_editor_heading"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:textColor="#666666"
+        android:textSize="16sp" />
+    <Space
+        android:layout_width="48dp"
+        android:layout_height="1dp" />
+</LinearLayout>

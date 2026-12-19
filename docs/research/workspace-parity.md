@@ -75,6 +75,34 @@
 
 [verified] The candidate patch rejects already-pinned drawer copies by user and component and wraps folder moves, drops and dissolution callbacks in placement batches. [unverified] This does not establish visual timing, naming behavior or crash-atomicity of a whole drag. Use the [paired procedure](../development/build-and-test.md#isolated-reference-passes) and [Home return checks](core-screen-parity.md#home-and-app-return). Use only disposable, permitted inputs; leave unavailable matches blocked rather than installing third-party packages or collecting an app inventory.
 
+### Accessible Move to Home from an open folder
+
+[Verified, L3 static] The [native donor action](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L162-L178)
+moves the selected folder shortcut to a desktop slot and binds that row
+on return. [The donor allocator](../../reference/source/com/android/launcher3/accessibility/LauncherAccessibilityDelegate.java#L331-L349)
+tries the current workspace before visiting other pages. The previous
+maintained action skipped the bound companion desktop and reported the
+request unhandled even after queuing a move.
+
+[Provisional] A valid ordinary **Move to Home** consumes one action for the
+same saved child of the currently open folder. The bound companion
+desktop can now be the first destination when a real cell is vacant.
+When it cannot receive the item, keep the existing ordinary page
+fallback. Confirm the destination before removing the item; the native
+placement writer moves the existing record rather than copying it.
+The deferred visible binding must still belong to that exact screen
+and cell. Unowned, no-space and detached actions leave the original
+folder/item untouched. Other allocator callers, folder drag, drawer
+batch placement, widgets and Overview removal are unchanged.
+
+[Verified, host] The [native action probe](../../tests/analysis/run-accessible-folder-move-probe.py)
+ran the actual predecessor and candidate on synthetic folder and layout
+owners. It checked native action consumption, screen 0 placement and
+existing ordinary fallback, exact saved row and single placement edit,
+post-layout bind/announcement, and retired, unavailable-target and
+owner-loss cases. Android TalkBack dispatch, device persistence and
+paired official 2.7.6 remain **NOT_RUN**.
+
 ### Closed folder preview (P3.folder)
 
 [Verified, L3 static] [FolderIcon.init](../../reference/source/com/android/launcher3/folder/FolderIcon.java#L143-L150) directly creates [the grid rule](../../archived/decoded/smali/com/android/launcher3/folder/e.smali), not the upstream clipped four-icon rule. [The preview verifier](../../reference/source/com/android/launcher3/folder/c.java) admits the first nine bound ranks of each page. The rule uses fixed physical row-major 3×3 positions independent of item count; the Smali stores the RTL flag but does not use it to reverse columns. The profile and resource join supply [a full icon-size preview](../../reference/source/com/android/launcher3/k.java#L235-L238), `i0` 5 dp inset, `hz` 1 dp item gap, and [the default rounded background](../../reference/source/com/android/launcher3/folder/f.java#L66-L70) with `hy` 13 dp corner. Index 9 is an off-preview drop landing point, not a tenth tile. The intercepted enter and exit indices both resolve to 0. Pinned Launcher3 previously used a maximum of four with a quadrant filter for larger folders.

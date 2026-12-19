@@ -1,0 +1,196 @@
+import java.util.ArrayList;
+import java.util.List;
+
+final class AccessibleFolderMoveProbe {
+    static final int MOVE_TO_WORKSPACE = 1;
+    static final String TAG = "test";
+    static final class HomePages { static final long COMPANION = 0; }
+    static final class Log { static void wtf(String tag, String msg) { } }
+    static final class R { static final class string { static final int item_moved = 1; } }
+    static final class LauncherSettings {
+        static final class Favorites { static final long CONTAINER_DESKTOP = -100; }
+    }
+
+    interface ViewParent { ViewParent getParent(); }
+    static class View implements ViewParent {
+        ViewParent parent;
+        Object tag;
+        boolean attached = true;
+        @Override public ViewParent getParent() { return parent; }
+        Object getTag() { return tag; }
+        boolean isAttachedToWindow() { return attached; }
+    }
+    static final class CellLayout extends View {
+        boolean free = true;
+        View placed;
+        boolean findCellForSpan(int[] xy, int x, int y) {
+            if (free) { xy[0] = 1; xy[1] = 2; }
+            return free;
+        }
+        View getChildAt(int x, int y) { return placed; }
+    }
+    static class ItemInfo {
+        long id = 63, container = 41, screenId = 0;
+        int cellX, cellY, spanX = 1, spanY = 1;
+    }
+    static final class ShortcutInfo extends ItemInfo { }
+    static final class FolderInfo extends ItemInfo {
+        final List<ShortcutInfo> contents = new ArrayList<>();
+        FolderInfo() { id = 41; }
+        void remove(ShortcutInfo item, boolean animate) {
+            if (!contents.remove(item)) throw new AssertionError("source owner missing");
+        }
+    }
+    static final class Folder extends View {
+        final Launcher launcher;
+        final FolderInfo info = new FolderInfo();
+        Folder(Launcher launcher, ShortcutInfo child) {
+            this.launcher = launcher;
+            info.contents.add(child);
+        }
+        static Folder getOpen(Launcher launcher) { return launcher.open; }
+        FolderInfo getInfo() { return info; }
+        void close(boolean animated) { launcher.open = null; }
+    }
+    static final class Workspace extends View {
+        final CellLayout companion = new CellLayout(), other = new CellLayout(), empty = new CellLayout();
+        CellLayout rebound;
+        int extra;
+        Workspace() { companion.parent = this; other.parent = this; empty.parent = this; }
+        ArrayList<Long> getScreenOrder() { return new ArrayList<>(List.of(0L, 7L)); }
+        int getCurrentPage() { return 0; }
+        View getPageAt(int index) { return getChildAt(index); }
+        View getChildAt(int index) { return index == 0 ? companion : other; }
+        boolean hasCustomContent() { return false; }
+        CellLayout getScreenWithId(long id) {
+            return id == 0 ? rebound == null ? companion : rebound
+                    : id == 7 ? other : id == 8 ? empty : null;
+        }
+        void addExtraEmptyScreen() { extra++; }
+        long commitExtraEmptyScreen() { return 8; }
+    }
+    static final class Writer {
+        boolean active;
+        int edits, moves;
+        void editPlacement(Runnable edit) {
+            edits++;
+            active = true;
+            try { edit.run(); } finally { active = false; }
+        }
+        void moveItemInDatabase(ShortcutInfo child, long container, long screen, int x, int y) {
+            moves++;
+            child.container = container;
+            child.screenId = screen;
+            child.cellX = x; child.cellY = y;
+        }
+    }
+    static final class DragController { boolean isDragging() { return false; } }
+    static final class Launcher {
+        final Workspace mWorkspace = new Workspace();
+        final View mHomeCompanion = new View();
+        final Writer writer = new Writer();
+        final DragController drag = new DragController();
+        Folder open;
+        boolean locked, finishing;
+        final List<ItemInfo> bound = new ArrayList<>();
+        Launcher() { mHomeCompanion.parent = mWorkspace.companion; }
+        Workspace getWorkspace() { return mWorkspace; }
+        Writer getModelWriter() { return writer; }
+        boolean isWorkspaceLocked() { return locked; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return false; }
+        DragController getDragController() { return drag; }
+        void bindItems(List<ItemInfo> items, boolean animate) {
+            bound.addAll(items);
+            for (var item : items) mWorkspace.getScreenWithId(item.screenId).placed = new View();
+        }
+$OWNER
+    }
+    static final class Handler {
+        static final List<Runnable> pending = new ArrayList<>();
+        void post(Runnable action) { pending.add(action); }
+        static void drain() { for (Runnable r : List.copyOf(pending)) { pending.remove(r); r.run(); } }
+    }
+    final Launcher mLauncher = new Launcher();
+    final ShortcutInfo child = new ShortcutInfo();
+    final Folder folder = new Folder(mLauncher, child);
+    final View host = new View();
+    int announcements;
+    AccessibleFolderMoveProbe() {
+        mLauncher.open = folder;
+        host.tag = child;
+        host.parent = folder;
+    }
+    void announceConfirmation(int id) { check(id == R.string.item_moved, "move announcement"); announcements++; }
+
+    boolean runMove(View host, ItemInfo item, int action) {
+$ACTION
+        return false;
+    }
+
+$METHODS
+
+    static void check(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+    boolean runMove() { return runMove(host, child, MOVE_TO_WORKSPACE); }
+
+    public static void main(String[] args) {
+        var normal = new AccessibleFolderMoveProbe();
+        var launcher = normal.mLauncher;
+        boolean handled = normal.runMove();
+        if (args.length != 0) {
+            check(!handled && normal.child.screenId == 7 && launcher.writer.moves == 1,
+                    "predecessor redirects an ordinary move and reports it unhandled");
+            System.out.println("Baseline RED: ordinary move wrote to the fallback page and reported unhandled.");
+            return;
+        }
+        check(handled && normal.child.screenId == 0, "move handled on its original companion page");
+        check(launcher.writer.edits == 1 && launcher.writer.moves == 1
+                && launcher.open == null && normal.folder.info.contents.isEmpty()
+                && normal.child.id == 63 && normal.child.container == -100
+                && normal.child.cellX == 1 && normal.child.cellY == 2 && launcher.mWorkspace.extra == 0,
+                "same saved row moves once into a real cell");
+        check(launcher.bound.isEmpty() && normal.announcements == 0, "binding is deferred");
+        check(!normal.runMove() && launcher.writer.moves == 1, "a retired folder cannot move again");
+        Handler.drain();
+        check(launcher.bound.equals(List.of(normal.child)) && normal.announcements == 1,
+                "same saved item bound and announced exactly once");
+
+        var full = new AccessibleFolderMoveProbe();
+        full.mLauncher.mWorkspace.companion.free = false;
+        check(full.runMove() && full.child.screenId == 7, "full companion uses the existing fallback");
+        Handler.drain();
+
+        var none = new AccessibleFolderMoveProbe();
+        none.mLauncher.mWorkspace.companion.free = false;
+        none.mLauncher.mWorkspace.other.free = false;
+        none.mLauncher.mWorkspace.empty.free = false;
+        check(!none.runMove() && none.mLauncher.open == none.folder
+                && none.folder.info.contents.equals(List.of(none.child))
+                && none.mLauncher.writer.moves == 0 && Handler.pending.isEmpty(),
+                "no-space result leaves source folder and shortcut unchanged");
+
+        var retired = new AccessibleFolderMoveProbe();
+        retired.host.attached = false;
+        check(!retired.runMove() && retired.mLauncher.writer.moves == 0, "detached cell does not move");
+        retired.host.attached = true;
+        retired.host.parent = new View();
+        check(!retired.runMove() && retired.mLauncher.writer.moves == 0, "cell not belonging to folder does not move");
+        retired.host.parent = retired.folder;
+        retired.mLauncher.locked = true;
+        check(!retired.runMove() && retired.mLauncher.writer.moves == 0, "locked native workspace does not move");
+
+        var unowned = new AccessibleFolderMoveProbe();
+        unowned.mLauncher.mHomeCompanion.attached = false;
+        check(unowned.runMove() && unowned.child.screenId == 7,
+                "screen zero without its bound owner does not receive a move");
+        Handler.drain();
+
+        var rebound = new AccessibleFolderMoveProbe();
+        check(rebound.runMove(), "positive move before reload");
+        rebound.mLauncher.mWorkspace.rebound = new CellLayout();
+        Handler.drain();
+        check(rebound.mLauncher.writer.moves == 1 && rebound.mLauncher.bound.isEmpty()
+                && rebound.announcements == 0, "retired destination does not receive a second binding");
+        System.out.println("Accessible folder move: owned action, native edit, current page, and retired/no-space checks PASS");
+    }
+}

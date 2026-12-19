@@ -20,6 +20,33 @@ The app reads resources from the selected installed package, not a user-provided
 
 The pinned Launcher3 icon cache uses the existing personal-profile app pipeline, native badging and its existing database. Work profiles, explicit shortcut icons, widgets, promises and unresolved components do not inherit personal-pack art. The derived cache checks pack version and calendar date where applicable. Normal target-app version reconciliation still refreshes labels and art, even if an older low-resolution row bound before reconciliation. Date or selected-pack changes invalidate the relevant process cache; a cold restart checks stored stamps. No workspace database schema or launcher identity changes.
 
+### Ordinary selection and acknowledged return
+
+The checked-in [M150 presenter](../../archived/decoded/smali_classes3/def/axh.smali)
+binds the committed pack or Default in the row, leaves a click on the checked
+choice open, and returns to Home on its successful apply callback. The
+ordinary Settings row now shows the committed installed label, Default, or
+a known unavailable selection. Exact installed package identity, not a
+possibly duplicate label, owns a choice. Cancel and the checked choice
+do not write; rejection keeps the committed value and stays in Settings.
+
+Only an explicit, successfully applied change in a live visit acknowledges the
+change and closes Settings when it was opened directly by this launcher in the
+same task. No HOME intent, default change, store, pack launch or added package
+discovery is used. A paused, detached, replaced or otherwise retired visit
+cannot show a stale result or navigate; an already accepted cache transaction
+has its existing semantics. A retired successful commit can invalidate only
+the current mounted row's read-only label against the same IconCache. It cannot
+pass on a toast or navigation right. Concurrent label lookups coalesce by exact
+identity; one stale discovery may request the current identity again. Clearing
+derived cache remains separate.
+
+The synthetic ordinary-entry/attach tests exercise committed value, stale
+callbacks, missing packs and duplicate labels, same choice, Cancel, failure,
+successful local return and a foreign caller. API 35 scoped Java compilation
+covers the exact picker and row code with cache seams. Device pack artwork,
+focus and official paired 2.7.6 remain NOT_RUN.
+
 ## Verification and limits
 
 - Java 8 source/target host compilation passed on the current Home and settings projection: 20 hierarchy, stable ID, entry, picker and snapshot tests; six maintained appfilter parser tests; six synthetic pixel and bitmap-lifecycle groups for scale placement, cutout, layering and native fallback.

@@ -11,4 +11,5 @@
 
     <item name="launcher_settings_icon_pack" type="id" />
     <item name="launcher_settings_icon_cache" type="id" />
+    <string name="launcher_icon_pack_applied">Icon pack applied</string>
 </resources>

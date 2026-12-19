@@ -33,6 +33,7 @@ import java.util.concurrent.ForkJoinPool;
 /** Private launcher settings and maintained local tools. */
 public final class DesktopTools extends Activity {
     private static final String LOCAL_TOOLS = "local_tools";
+    private static final String ICON_PACK_HOME_CALLER = "icon_pack_home_caller";
     private static final String SNAPSHOT_PANEL = "snapshot_panel";
     private static final String NEW_BACKUP = "new_backup";
     private static final String DRAWER_LAYOUT = "drawer_layout";
@@ -52,7 +53,7 @@ public final class DesktopTools extends Activity {
     private DockChooser dockChooser;
     private static final String PICKER = "snapshot.request";
     private int pending;
-    private final IconPackSettings iconPacks = new IconPackSettings(this);
+    private final IconPackSettings iconPacks = new IconPackSettings(this, this::returnFromIconPack);
     static final int[] SNAPSHOT_SETTING_LABELS = {R.string.style_classic, R.string.style_dock,
             R.string.menu_reverse, R.string.style_fast, R.string.style_first,
             R.string.style_hide, R.string.style_warm, R.string.style_float};
@@ -76,6 +77,7 @@ public final class DesktopTools extends Activity {
 
     public static void open(Context context) {
         Intent intent = new Intent(context, DesktopTools.class);
+        if (context instanceof Launcher) intent.putExtra(ICON_PACK_HOME_CALLER, true);
         WorkspaceMenu.attachPreview(context, intent);
         context.startActivity(intent);
     }
@@ -185,6 +187,7 @@ public final class DesktopTools extends Activity {
     @Override protected void onResume() {
         super.onResume();
         foreground = true;
+        iconPacks.resume();
         if (backupShelf != null && restorePanel == null) backupShelf.resume();
         if (themeSurface != null) themeSurface.refresh();
         if (homeNotice != null) homeNotice.refresh();
@@ -193,6 +196,7 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onPause() {
         foreground = false;
+        iconPacks.pause();
         if (themeSurface != null) themeSurface.invalidate();
         if (backupShelf != null) backupShelf.pause();
         if (desktopSizing != null) desktopSizing.saveChanges();
@@ -280,6 +284,7 @@ public final class DesktopTools extends Activity {
         if (!localTools && !snapshotPanel) {
             dockChooser = new DockChooser(this);
             LauncherSettingsMenu.bind(this, body, this::openSetting);
+            iconPacks.bind(body.findViewById(R.id.launcher_settings_icon_pack));
             homeNotice = new DefaultHomeNotice(this,
                     () -> openSetting(LauncherSettingsMenu.Action.DEFAULT_HOME));
             return;
@@ -356,8 +361,15 @@ public final class DesktopTools extends Activity {
         body.addView(row);
     }
 
+    private void returnFromIconPack() {
+        if (foreground && getIntent().getBooleanExtra(ICON_PACK_HOME_CALLER, false)
+                && !isTaskRoot() && !isFinishing() && !isDestroyed()) finish();
+    }
+
     private void openSetting(LauncherSettingsMenu.Action action) {
         if (working || pending != 0 || isFinishing() || isDestroyed()) return;
+        if (action != LauncherSettingsMenu.Action.ICON_PACK
+                && action != LauncherSettingsMenu.Action.ICON_CACHE) iconPacks.retire();
         switch (action) {
             case ICON_PACK:
                 iconPacks.choose();

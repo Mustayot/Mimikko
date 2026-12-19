@@ -55,6 +55,9 @@ public final class PlaybackActivity extends Activity {
                 AudioManager audio = getSystemService(AudioManager.class);
                 if (audio == null) throw new IllegalStateException("Playback capture policy unavailable");
                 audio.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE);
+                if (audio.getAllowedCapturePolicy() != AudioAttributes.ALLOW_CAPTURE_BY_NONE) {
+                    throw new IllegalStateException("Playback capture policy unavailable");
+                }
             }
             playback = trial.bind(this, prefs, spec.timing, () -> spec.localTime,
                     () -> resumed && !closed, current -> {

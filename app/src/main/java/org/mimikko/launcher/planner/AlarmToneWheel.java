@@ -204,6 +204,11 @@ final class AlarmToneWheel extends View {
         super.onDetachedFromWindow();
     }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) stopMotion();
+    }
+
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         stopMotion();

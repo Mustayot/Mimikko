@@ -28,6 +28,27 @@ class AlarmToneSheetTest(unittest.TestCase):
             subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.planner.AlarmToneSheetProbe"],
                            check=True)
 
+    def test_native_motion_cancel_and_accessibility(self):
+        source = (JAVA / "AlarmToneWheel.java").read_text(encoding="utf-8")
+        body = source[source.index("final class AlarmToneWheel"):]
+        body = ("static " + body).replace("android.widget.NumberPicker.class", "NumberPicker.class")
+        body = body.replace("com.android.launcher3.R.string.", "R.string.")
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "AlarmToneWheelMotionProbe.java"
+            fixture = PROBE.with_name("AlarmToneWheelMotionProbe.java.in").read_text(encoding="utf-8")
+            path.write_text(fixture.replace("$NATIVE", body), encoding="utf-8")
+            subprocess.run(COMPILER + ["-d", temp, str(JAVA / "AlarmToneWheelState.java"), str(path)],
+                           check=True)
+            subprocess.run(["java", "-cp", temp, "org.mimikko.launcher.planner.AlarmToneWheelMotionProbe"],
+                           check=True)
+
+    def test_bottom_sheet_single_action_precedes_the_wheel(self):
+        sheet = (JAVA / "AlarmToneSheet.java").read_text(encoding="utf-8")
+        self.assertIn("window.setGravity(Gravity.BOTTOM);", sheet)
+        self.assertLess(sheet.index("body.addView(row,"), sheet.index("body.addView(wheel,"))
+        self.assertEqual(sheet.count("new Button("), 1)
+        self.assertIn("wheel.isAttachedToWindow() && wheel.settled()", sheet)
+
     def test_real_owner_keeps_secure_picker_and_one_form(self):
         source = (JAVA / "ScheduleEditor.java").read_text(encoding="utf-8")
         self.assertIn("toneEditor.open(this::showPicker)", source)

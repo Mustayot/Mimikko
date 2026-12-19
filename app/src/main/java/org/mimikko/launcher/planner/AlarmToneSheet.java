@@ -2,6 +2,7 @@ package org.mimikko.launcher.planner;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -31,7 +32,7 @@ final class AlarmToneSheet {
         body.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable surface = new GradientDrawable();
         surface.setColor(Color.WHITE);
-        float corner = dp(owner, 12);
+        float corner = dp(owner, 15);
         surface.setCornerRadii(new float[]{corner, corner, corner, corner, 0, 0, 0, 0});
         body.setBackground(surface);
         body.setMinimumHeight(dp(owner, 300));
@@ -42,11 +43,13 @@ final class AlarmToneSheet {
         row.setMinimumHeight(dp(owner, 56));
         TextView title = new TextView(owner);
         title.setText(R.string.schedule_tone_heading);
-        title.setTextColor(0xff536d8a);
+        title.setTextColor(0xffb5354d);
         title.setTextSize(16);
         row.addView(title, new LinearLayout.LayoutParams(0, WRAP_CONTENT, 1));
         Button action = new Button(owner);
         action.setAllCaps(false);
+        action.setTextColor(new ColorStateList(new int[][]{
+                {android.R.attr.state_enabled}, {}}, new int[]{0xffb5354d, 0xff6d6d6d}));
         action.setMinHeight(dp(owner, 48));
         row.addView(action, WRAP_CONTENT, WRAP_CONTENT);
         body.addView(row, MATCH_PARENT, WRAP_CONTENT);
@@ -58,7 +61,7 @@ final class AlarmToneSheet {
         body.addView(wheel, MATCH_PARENT, dp(owner, 150));
         wheel.updateAction();
         action.setOnClickListener(view -> {
-            if (wheel.settled()) confirm.accept(this, wheel.selection());
+            if (wheel.isAttachedToWindow() && wheel.settled()) confirm.accept(this, wheel.selection());
         });
 
         ScrollView bounds = new ScrollView(owner);
@@ -74,6 +77,7 @@ final class AlarmToneSheet {
         if (window == null) return;
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setGravity(Gravity.BOTTOM);
+        window.setDimAmount(.6f);
         window.setLayout(MATCH_PARENT, WRAP_CONTENT);
     }
 

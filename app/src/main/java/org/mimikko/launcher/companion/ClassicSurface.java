@@ -2,6 +2,7 @@ package org.mimikko.launcher.companion;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.SurfaceTexture;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -94,11 +95,24 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         this(context, pack, factory, failed, null);
     }
 
+    enum Placement { HOME, FOREGROUND }
+
     ClassicSurface(Context context, ClassicPack pack, Factory factory,
             Consumer<BooleanSupplier> failed, ClassicGaze.View homeView) {
+        this(context, pack, factory, failed, homeView, Placement.HOME);
+    }
+
+    ClassicSurface(Context context, ClassicPack pack, Factory factory,
+            Consumer<BooleanSupplier> failed, ClassicGaze.View viewport, Placement placement) {
         super(context);
-        position = ClassicPosition.movable(homeView)
-                ? new ClassicPositionInput(CompanionVoiceControls.preferences(context), homeView) : null;
+        if (ClassicPosition.movable(viewport)) {
+            SharedPreferences preferences = CompanionVoiceControls.preferences(context);
+            position = placement == Placement.FOREGROUND
+                    ? ClassicPositionInput.foreground(preferences, viewport, pack.variant.appearance.servant)
+                    : new ClassicPositionInput(preferences, viewport);
+        } else {
+            position = null;
+        }
         this.pack = pack;
         this.factory = factory;
         this.failed = failed;

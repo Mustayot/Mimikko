@@ -10,6 +10,33 @@ Provisional [#12](https://github.com/Mustayot/Mimikko/issues/12) and [#14](https
 - There is no alarm, process kill, default re-seeding, third-party app lookup or direct widget bind. The existing database commits coordinates, newly required pages and the selected profile together. The last known good layout remains intact when any selected grid cannot hold a whole widget, move an out-of-bounds companion cell without changing its role, or account for malformed/overlapping original placement. Keep hotseat rank, folder members and rank, widget ID and spans, current user/profile metadata, and other settings unchanged. Fitting positions keep their exact coordinates; each overflow uses the existing workspace allocator on ordinary pages, without automatically compacting the remaining pages. No chosen grid is imported/exported by the existing snapshot format.
 - The model worker drains prior placements. A pending change suppresses fresh model loads and prevents a returned Home from binding or accepting touches with the old cells. Only after commit does it publish the new invariant profile. Home reinflates before binding if the profile changed. The ID is recovered from the same database on a cold launch, even if a process died after commit but before the UI refreshed. If a previously selected six-row grid is no longer offered on a different viewport, it remains the stored geometry until a compatible explicit switch; it does not silently shrink.
 
+## Ordinary M163 profile prompt and reflow consent
+
+[Verified, L3 static] [DesktopSettingFragment.afe](../../reference/source/def/DesktopSettingFragment.java)
+uses an ordered single-choice PromptDialog, computes the checked index from the
+current stored profile, and leaves the same choice open without writing. The
+ordinary Icon layout screen now inflates the existing local donor-shaped
+[choice panel](../../app/src/main/res/layout/launcher_choice_panel.xml) and
+[leading checked row](../../app/src/main/res/layout/launcher_choice_item.xml)
+for that same M163 row. Current dimensions are checked and stay visible; Back
+and Cancel do not choose a grid. The panel is capped at 293 dp (shrinking for a
+narrow window) and retains native list scrolling and keyboard interaction.
+
+The maintained, deliberate reflow confirmation remains separate: selecting a
+different shape proposes it but never writes immediately. The exact live
+window and attached settings row must still own the offer, the invariant
+profile must still be the same, and the target must still be offered before
+the confirmation can submit. An external profile change, row detach or
+Activity pause retires any open prompt and its callbacks. Once accepted, the
+existing asynchronous reflow owns its transaction; closing the prompt does not
+roll that transaction back, and retired UI callbacks cannot show a later result.
+Slider behavior, chooser preference scope, eligible shapes, and storage are
+unchanged. The source wrote on selecting a different profile; the explicit
+extra confirmation is a candidate safety adaptation. The new source and Java dialog
+probes passed, including same-choice/Cancel, expired owner/source/options,
+failed window attachment, one explicit apply and retirement of late UI results.
+Installed behavior and official paired parity remain NOT_RUN.
+
 ## Evidence to retest
 
 The prior no-op failed four file-backed host controls. The candidate tests use a disposable SQLite database and actual reflow/store, settings controls and equivalent Android stubs; exact extracted Launcher3 lifecycle and LoaderCursor placement branches confirm that post-change rows fit. Fifteen host tests passed, including 432 generated valid layouts across all 36 profile pairs. Checks cover current-choice no-op, stale marker, explicit confirmation boundary, display ratio and rotation, exhausted ordinary pages, unchanged special cells and unknown-profile records, ineligible or malformed source, widget/folder IDs and spans, late rollback before success, and model/UI ordering. Removing the pending-grid loader guard caused the actual captured route control to fail. The pinned source overlay is validated with the same zero-context and whitespace flags as the app build. This does not establish whole Android build or hardware behavior.

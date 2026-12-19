@@ -4,28 +4,52 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import com.android.launcher3.R;
 import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
 import org.mimikko.launcher.bangumi.BangumiCenterActivity;
+import org.mimikko.launcher.companion.ClassicForeground;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 /** Native M266 page. Its local routes do not require a renderer, account or network. */
 public final class ServantProxyActivity extends Activity {
+    private static final String FOREGROUND = "org.mimikko.launcher.foreground.offer";
     private MyAssistantWorkspaceEntry assistant;
+    private ClassicForeground foreground;
+    private String offer;
     private boolean resumed;
     private boolean dispatching;
 
     public static void open(Activity home) {
-        home.startActivity(new Intent(home, ServantProxyActivity.class));
+        String offer = ClassicForeground.offer(home);
+        try {
+            home.startActivity(new Intent(home, ServantProxyActivity.class).putExtra(FOREGROUND, offer));
+        } catch (RuntimeException unavailable) {
+            ClassicForeground.revoke(offer);
+            throw unavailable;
+        }
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.servant_page_open_enter,
+                    R.anim.servant_page_open_exit);
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.servant_page_close_enter,
+                    R.anim.servant_page_close_exit);
+        } else {
+            overridePendingTransition(R.anim.servant_page_open_enter, R.anim.servant_page_open_exit);
+        }
         setContentView(R.layout.floating_assistant_page);
+        offer = getIntent().getStringExtra(FOREGROUND);
+        FrameLayout stage = findViewById(R.id.floating_assistant_character);
+        foreground = new ClassicForeground(this, stage,
+                findViewById(R.id.floating_assistant_unavailable), offer);
         assistant = new MyAssistantWorkspaceEntry(this);
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
@@ -44,20 +68,33 @@ public final class ServantProxyActivity extends Activity {
         });
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        foreground.start();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
         dispatching = false;
+        foreground.resume();
     }
 
     @Override protected void onPause() {
         resumed = false;
+        foreground.pause();
         if (assistant != null) assistant.dispose();
         super.onPause();
     }
 
+    @Override protected void onStop() {
+        foreground.stop();
+        super.onStop();
+    }
+
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (foreground != null) foreground.focus(focused);
         if (focused && resumed && !isFinishing()) dispatching = false;
     }
 
@@ -87,7 +124,16 @@ public final class ServantProxyActivity extends Activity {
         });
     }
 
+    @Override public void finish() {
+        super.finish();
+        if (Build.VERSION.SDK_INT < 34) {
+            overridePendingTransition(R.anim.servant_page_close_enter, R.anim.servant_page_close_exit);
+        }
+    }
+
     @Override protected void onDestroy() {
+        if (foreground != null) foreground.destroy();
+        if (!isChangingConfigurations()) ClassicForeground.revoke(offer);
         if (assistant != null) assistant.dispose();
         super.onDestroy();
     }

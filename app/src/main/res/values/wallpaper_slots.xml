@@ -16,6 +16,7 @@
     <string name="local_wallpaper_choose">Choose image</string>
     <string name="local_wallpaper_change">Change image</string>
     <string name="local_wallpaper_preview">Review wallpaper</string>
+    <string name="local_wallpaper_import_frame">This photo is center-cropped to fit this display. Save stores this preview privately; it does not set the wallpaper.</string>
     <string name="local_wallpaper_clear">Clear slot</string>
     <string name="local_wallpaper_clear_prompt">Clear %1$s? The original image and current wallpaper will not be deleted.</string>
     <string name="local_wallpaper_cleared">Slot cleared.</string>

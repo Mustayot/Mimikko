@@ -114,6 +114,8 @@ final class ClassicRoleChooserProbe {
             default ClassicHomePlayback.PreparedSurface create(Context c, Consumer<BooleanSupplier> failed) {
                 throw new AssertionError("chooser may not create a surface");
             }
+            default ClassicHomePlayback.PreparedSurface createPage(Context context,
+                    Consumer<BooleanSupplier> failed) { return null; }
             default List<ClassicActionTiming.Band> schedule() { return Collections.emptyList(); }
         }
     }

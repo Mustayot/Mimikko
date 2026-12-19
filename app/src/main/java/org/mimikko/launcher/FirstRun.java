@@ -58,6 +58,9 @@ public final class FirstRun {
     private final GuidePresenter guide;
     private final GuideClickGate.Pager navigationTiming = new GuideClickGate.Pager();
     private final GuideWelcome intro = new GuideWelcome();
+    private final GuideViewport viewport = new GuideViewport();
+    private GuideViewport.Visit viewportVisit;
+    private ScrollView pageScroll, agreementScroll;
     private final Handler callbacks = new Handler(Looper.getMainLooper());
     private Dialog dialog;
     private FrameLayout pager;
@@ -185,6 +188,7 @@ public final class FirstRun {
 
     public void dispose() {
         navigationTiming.clear();
+        clearViewport();
         guide.dispose();
         cancelEmptyNameToast();
         closeSky();
@@ -256,6 +260,7 @@ public final class FirstRun {
     }
 
     private void showPage(int direction) {
+        enterViewport();
         GuideClickGate.Pager.Binding binding = navigationTiming.show(guide.page());
         long now = SystemClock.uptimeMillis();
         intro.onPage(guide.page(), now);
@@ -434,6 +439,7 @@ public final class FirstRun {
 
     private void prepare() {
         navigationTiming.clear();
+        clearViewport();
         closeSky();
         boolean recheck = attempt != null && attempt.state() == Preparation.State.UNAVAILABLE;
         if (attempt != null) attempt.detach();
@@ -665,6 +671,7 @@ public final class FirstRun {
         content.setMargins(dp(15), dp(10), dp(15), dp(20));
         if (historical) {
             ScrollView reader = new ScrollView(context);
+            agreementScroll = reader;
             reader.setBackground(panel);
             reader.setOverScrollMode(View.OVER_SCROLL_NEVER);
             reader.setScrollBarSize(dp(8));
@@ -759,6 +766,45 @@ public final class FirstRun {
     }
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.
+    private void enterViewport() {
+        if (guide.page() == GuidePresenter.Page.LAST) {
+            clearViewport();
+            return;
+        }
+        viewportVisit = viewport.enter(guide.page(),
+                visibleOffset(pageScroll, viewportVisit == null ? 0 : viewportVisit.outer),
+                visibleOffset(agreementScroll, viewportVisit == null ? 0 : viewportVisit.reader));
+        pageScroll = agreementScroll = null;
+    }
+
+    private static int visibleOffset(ScrollView scroll, int pendingOffset) {
+        // Fast navigation before a layout, or a detached outgoing root, does not make
+        // that root's initial zero a new reading position.
+        return scroll != null && scroll.isAttachedToWindow() && scroll.isLaidOut()
+                ? scroll.getScrollY() : pendingOffset;
+    }
+
+    private void clearViewport() {
+        viewport.clear();
+        viewportVisit = null;
+        pageScroll = agreementScroll = null;
+    }
+
+    private void restoreViewport(ScrollView scroll, int offset, GuideViewport.Visit visit) {
+        if (scroll == null || offset == 0) return;
+        scroll.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override public void onLayoutChange(View view, int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                view.removeOnLayoutChangeListener(this);
+                if (viewport.owns(visit) && view.isAttachedToWindow()
+                        && (scroll == pageScroll || scroll == agreementScroll)) {
+                    // ScrollView clamps an old offset to the newly measured content.
+                    scroll.scrollTo(0, offset);
+                }
+            }
+        });
+    }
+
     private void display(View body, int direction) {
         View incoming = body;
         if (attempt != null || guide.page() != GuidePresenter.Page.AGREEMENT || sky == null) {
@@ -766,6 +812,11 @@ public final class FirstRun {
             scroll.setFillViewport(true);
             scroll.addView(body, MATCH_PARENT, WRAP_CONTENT);
             incoming = scroll;
+            if (viewportVisit != null) pageScroll = scroll;
+        }
+        if (viewportVisit != null) {
+            restoreViewport(pageScroll, viewportVisit.outer, viewportVisit);
+            restoreViewport(agreementScroll, viewportVisit.reader, viewportVisit);
         }
         swap(incoming, direction);
     }

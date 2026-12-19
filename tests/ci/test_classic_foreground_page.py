@@ -1,0 +1,39 @@
+"""Exercise actual M128 foreground owner and view composition with synthetic renderer seams."""
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+COM = ROOT / "app/src/main/java/org/mimikko/launcher/companion"
+
+
+class ClassicForegroundPageTest(unittest.TestCase):
+    def test_page_backend_keeps_the_default_and_home_paths_separate(self):
+        ordinary = (COM / "ClassicRuntime.java").read_text(encoding="utf-8")
+        self.assertIn("ORIGINAL_SOURCE = null", ordinary)
+        foreground = (COM / "ClassicForeground.java").read_text(encoding="utf-8")
+        self.assertIn("binding.createPage(activity", foreground)
+        self.assertNotIn("ClassicReadiness.prepare", foreground)
+        self.assertNotIn("ClassicReadiness.failed", foreground)
+        adapter = ROOT / "experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java"
+        adapter_code = adapter.read_text(encoding="utf-8")
+        self.assertIn("ClassicPagePlacement.replaceView(matrix, view, page)", adapter_code)
+        self.assertIn("new ClassicGles(foreground, witnessedTap, page)", adapter_code)
+        compile_script = ROOT / "experiments/classic-runtime/android-visual/compile.sh"
+        self.assertIn('"$prod/ClassicPagePlacement.java"', compile_script.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_exact_synthetic_foreground_owner_and_matrix(self):
+        probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")
+        for name in ("ClassicForeground", "ClassicPagePlacement", "ClassicGaze", "ClassicWindowFailure"):
+            java = (COM / (name + ".java")).read_text(encoding="utf-8")
+            code = java[java.index("class " + name):]
+            probe += "\n" + ("final " if name != "ClassicForeground" else "") + code
+        with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:
+            fixture = Path(scratch) / "ClassicForegroundPageProbe.java"
+            fixture.write_text(probe, encoding="utf-8")
+            run = subprocess.run(["java", str(fixture)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("M128 foreground:", run.stdout)

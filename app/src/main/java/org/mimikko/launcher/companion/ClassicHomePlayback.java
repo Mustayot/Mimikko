@@ -1,5 +1,6 @@
 package org.mimikko.launcher.companion;
 
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.AudioManager;
 import android.os.Handler;
@@ -28,6 +29,7 @@ final class ClassicHomePlayback {
     }
 
     private final HomeCompanion home;
+    private final BooleanSupplier canTouch;
     private final ClassicPerformer performer;
     private final PreparedSurface surface;
     private final ClassicShakeInput shake;
@@ -40,11 +42,28 @@ final class ClassicHomePlayback {
     static ClassicHomePlayback create(HomeCompanion home, PreparedSurface surface,
             List<ClassicActionTiming.Band> schedule, boolean l3Activities,
             Consumer<BooleanSupplier> presented, Runnable released) {
+        View view = surface.view();
+        return create(home, home.getContext(), surface, schedule, l3Activities,
+                () -> home.canDispatchClassic(view), () -> home.canUseClassicTouch(view),
+                presented, released);
+    }
+
+    static ClassicHomePlayback createPage(Context context, PreparedSurface surface,
+            List<ClassicActionTiming.Band> schedule, BooleanSupplier canPresent,
+            BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
+        // Foreground has its own idle/touch owner, not Home battery, auto-wake or settings.
+        return create(null, context, surface, schedule, false, canPresent, canTouch,
+                presented, released);
+    }
+
+    private static ClassicHomePlayback create(HomeCompanion home, Context context, PreparedSurface surface,
+            List<ClassicActionTiming.Band> schedule, boolean l3Activities, BooleanSupplier canPresent,
+            BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
         if (Looper.myLooper() != Looper.getMainLooper()) throw new IllegalStateException("UI only");
         ClassicPack pack = surface.pack();
         View view = surface.view();
         ClassicActionTiming timing = new ClassicActionTiming(schedule);
-        SharedPreferences settings = CompanionVoiceControls.preferences(home.getContext());
+        SharedPreferences settings = CompanionVoiceControls.preferences(context);
         Handler ui = new Handler(Looper.getMainLooper());
         ClassicSession.Timer clock = new ClassicSession.Timer() {
             @Override public long now() { return SystemClock.elapsedRealtime(); }
@@ -54,14 +73,14 @@ final class ClassicHomePlayback {
             @Override public void cancel(Runnable callback) { ui.removeCallbacks(callback); }
         };
         ClassicVoice voice = new ClassicVoice(pack,
-                home.getContext().getSystemService(AudioManager.class), settings);
+                context.getSystemService(AudioManager.class), settings);
         boolean bound = false;
         try {
             ClassicPerformer performer = new ClassicPerformer(pack.actions, timing, clock,
-                    LocalTime::now, () -> home.canDispatchClassic(view),
+                    LocalTime::now, canPresent,
                     voice::canSpeak, surface, voice);
             ClassicSession session = new ClassicSession(performer, clock, released);
-            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities);
+            ClassicHomePlayback playback = new ClassicHomePlayback(home, performer, surface, view, session, settings, l3Activities, canTouch);
             performer.bind(session);
             performer.onWindowPresented(presented);
             surface.bind(playback);
@@ -73,8 +92,10 @@ final class ClassicHomePlayback {
     }
 
     private ClassicHomePlayback(HomeCompanion home, ClassicPerformer performer, PreparedSurface surface,
-            View view, ClassicSession session, SharedPreferences settings, boolean l3Activities) {
+            View view, ClassicSession session, SharedPreferences settings, boolean l3Activities,
+            BooleanSupplier canTouch) {
         this.home = home;
+        this.canTouch = canTouch;
         this.performer = performer;
         this.surface = surface;
         this.view = view;
@@ -103,10 +124,10 @@ final class ClassicHomePlayback {
 
     // Keep the gesture's original window and, for flick, the action observed on MOVE.
     boolean hit(ClassicGesture.Hit input) {
-        return home.canUseClassicTouch(view) && performer.hit(input);
+        return canTouch.getAsBoolean() && performer.hit(input);
     }
 
-    boolean touchable() { return home.canUseClassicTouch(view) && performer.canDispatch(); }
+    boolean touchable() { return canTouch.getAsBoolean() && performer.canDispatch(); }
 
     // L3 gates hit reactions separately from looking at the pointer and adjusting position.
     // canDispatch includes the exact live presentation and Home's current visibility/ownership.
@@ -135,5 +156,5 @@ final class ClassicHomePlayback {
         if (power != null) power.stop();
     }
 
-    void hold() { if (touchable()) home.editPage(); }
+    void hold() { if (home != null && touchable()) home.editPage(); }
 }

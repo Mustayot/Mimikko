@@ -6,6 +6,7 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Point;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.CancellationSignal;
@@ -440,20 +441,44 @@ public final class WallpaperSlotsActivity extends Activity {
             render();
             return;
         }
+        WallpaperCenterCrop frame;
+        try {
+            frame = importFrame();
+        } catch (RuntimeException unavailable) {
+            message = R.string.local_wallpaper_picker_error;
+            render();
+            return;
+        }
         Uri selected = uri;
-        perform(ticket -> {
+        performImport(ticket -> {
+            byte[] jpeg;
             Bitmap bitmap = WallpaperSlotsPlatform.read(getContentResolver(), selected, ticket.cancel);
             try {
                 ticket.check();
-                return new Imported(bitmap, WallpaperSlotsPlatform.normalize(bitmap));
-            } catch (IOException | RuntimeException rejected) {
+                jpeg = WallpaperImportFrame.encode(bitmap, frame);
+            } finally {
                 bitmap.recycle();
+            }
+            ticket.check();
+            Bitmap exact = WallpaperSlotsPlatform.preview(jpeg);
+            try {
+                ticket.check();
+                return new Imported(exact, jpeg);
+            } catch (IOException | RuntimeException rejected) {
+                exact.recycle();
                 throw rejected;
             }
         }, copy -> preview(copy.bitmap, R.string.local_wallpaper_save, window -> performWrite(window,
                 ticket -> files.save(target.generation, target.deck, target.slot, copy.jpeg, ticket::checkMutation),
                 changed -> updated(changed, R.string.local_wallpaper_saved), R.string.local_wallpaper_state_error)),
                 R.string.local_wallpaper_picker_error);
+    }
+
+    private WallpaperCenterCrop importFrame() {
+        // Original M234 uses the owning display's full pixel aspect, not the picker/window bounds.
+        Point display = new Point();
+        getWindowManager().getDefaultDisplay().getRealSize(display);
+        return new WallpaperCenterCrop(display.x, display.y);
     }
 
     private static final class Imported {
@@ -494,6 +519,7 @@ public final class WallpaperSlotsActivity extends Activity {
         LinearLayout content = column();
         content.addView(image, -1, dp(280));
         if (accept == R.string.local_wallpaper_apply) text(content, R.string.local_wallpaper_apply_prompt, 14);
+        if (accept == R.string.local_wallpaper_save) text(content, R.string.local_wallpaper_import_frame, 14);
         AlertDialog choice = new AlertDialog.Builder(this).setTitle(R.string.local_wallpaper_preview)
                 .setView(content).setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(accept, null).create();
@@ -536,7 +562,11 @@ public final class WallpaperSlotsActivity extends Activity {
     }
 
     private <T> void perform(Action<T> action, Consumer<T> success, int failure) {
-        runWork(null, null, action, success, failure);
+        runWork(null, null, action, success, failure, null);
+    }
+
+    private void performImport(Action<Imported> action, Consumer<Imported> success, int failure) {
+        runWork(null, null, action, success, failure, copy -> copy.bitmap.recycle());
     }
 
     private <T> void performWrite(AlertDialog confirmation, Action<T> action, Consumer<T> success, int failure) {
@@ -555,7 +585,7 @@ public final class WallpaperSlotsActivity extends Activity {
             confirmation.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
             confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
         }
-        runWork(owner, confirmation, action, success, failure);
+        runWork(owner, confirmation, action, success, failure, null);
     }
 
     private void closeConfirmation(AlertDialog confirmation) {
@@ -566,7 +596,7 @@ public final class WallpaperSlotsActivity extends Activity {
     }
 
     private <T> void runWork(View writeWindow, AlertDialog confirmation, Action<T> action,
-            Consumer<T> success, int failure) {
+            Consumer<T> success, int failure, Consumer<T> discarded) {
         if (!owns() || pending != null || work != null) return;
         Ticket ticket = new Ticket(writeWindow, confirmation, () -> resumed && !closed, this::locked);
         work = ticket;
@@ -591,7 +621,10 @@ public final class WallpaperSlotsActivity extends Activity {
                 T result = value;
                 int status = denied;
                 runOnUiThread(() -> {
-                    if (!owns() || work != ticket) return;
+                    if (!owns() || work != ticket) {
+                        if (result != null && discarded != null) discarded.accept(result);
+                        return;
+                    }
                     finishWork(ticket);
                     if (result != null && (resumed || ticket.writing())) {
                         // An already acknowledged write is a receipt, not a pending effect to retry.
@@ -600,6 +633,7 @@ public final class WallpaperSlotsActivity extends Activity {
                     } else if (status == R.string.local_wallpaper_stale && resumed) {
                         reload(status);
                     } else {
+                        if (result != null && discarded != null) discarded.accept(result);
                         message = result == null ? status : R.string.local_wallpaper_interrupted;
                         render();
                     }

@@ -16,6 +16,7 @@
     <string name="local_wallpaper_choose">选择图片</string>
     <string name="local_wallpaper_change">更换图片</string>
     <string name="local_wallpaper_preview">预览壁纸</string>
+    <string name="local_wallpaper_import_frame">照片已按当前屏幕比例居中裁剪。保存仅将此预览存入应用，不会设置壁纸。</string>
     <string name="local_wallpaper_clear">清空此位置</string>
     <string name="local_wallpaper_clear_prompt">清空 %1$s？不会删除原始图片，也不会清除当前壁纸。</string>
     <string name="local_wallpaper_cleared">已清空此位置。</string>

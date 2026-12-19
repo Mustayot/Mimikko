@@ -1,0 +1,242 @@
+package org.mimikko.launcher;
+
+import java.util.Calendar;
+import java.util.GregorianCalendar;
+
+final class GuideViewportProbe {
+    private final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2026, Calendar.DECEMBER, 19), "Local");
+    private final GuideViewport viewport = new GuideViewport();
+    private GuideViewport.Visit viewportVisit;
+    private ScrollView pageScroll, agreementScroll;
+    private Object sky, attempt;
+    private View mounted;
+    private static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+
+    static class View {
+        interface OnLayoutChangeListener {
+            void onLayoutChange(View view, int left, int top, int right, int bottom,
+                    int oldLeft, int oldTop, int oldRight, int oldBottom);
+        }
+        boolean attached, laidOut;
+        int max;
+        View child;
+        OnLayoutChangeListener callback;
+        Object getContext() { return this; }
+        void addOnLayoutChangeListener(OnLayoutChangeListener listener) { callback = listener; }
+        void removeOnLayoutChangeListener(OnLayoutChangeListener listener) {
+            if (callback == listener) callback = null;
+        }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isLaidOut() { return laidOut; }
+        void attach(boolean value) {
+            attached = value;
+            if (child != null) child.attach(value);
+        }
+        void layout() {
+            laidOut = true;
+            deliver(callback, this);
+            if (child != null) child.layout();
+        }
+        static void deliver(OnLayoutChangeListener callback, View view) {
+            if (callback != null) callback.onLayoutChange(view, 0, 0, 10, 10, 0, 0, 0, 0);
+        }
+    }
+
+    static final class ScrollView extends View {
+        private int y;
+        ScrollView(Object context) { }
+        void addView(View body, int width, int height) { child = body; max = body.max; }
+        void setFillViewport(boolean fill) { check(fill, "ordinary guide viewport"); }
+        int getScrollY() { return y; }
+        void scrollTo(int x, int offset) { y = Math.max(0, Math.min(max, offset)); }
+    }
+
+$NATIVE
+
+    private void swap(View incoming, int direction) {
+        if (mounted != null) mounted.attach(false);
+        mounted = incoming;
+        incoming.attach(true);
+    }
+
+    private void show(int max) {
+        enterViewport();
+        View body = new View();
+        body.max = max;
+        if (sky != null && guide.page() == GuidePresenter.Page.AGREEMENT && attempt == null) {
+            ScrollView reader = new ScrollView(body.getContext());
+            reader.max = max;
+            agreementScroll = reader;
+            body.child = reader;
+        }
+        display(body, 0);
+    }
+
+    private ScrollView scroller() { return pageScroll == null ? agreementScroll : pageScroll; }
+
+    private void forward() {
+        check(guide.next("Local", false, 0) == GuidePresenter.Action.SHOW, "expected adjacent Next");
+    }
+
+    private void back() { check(guide.back(), "expected adjacent Back"); }
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+    }
+
+    private static void move(ScrollView view, int offset) {
+        view.scrollTo(0, offset);
+        check(view.getScrollY() == offset, "bad fixture scroll");
+    }
+
+    private static void ordinaryLongAndShort() {
+        GuideViewportProbe p = new GuideViewportProbe();
+        p.show(1200);
+        p.mounted.layout();
+        move(p.pageScroll, 400);
+        p.forward();
+        p.show(1800);
+        p.mounted.layout();
+        move(p.pageScroll, 830);
+        check(p.agreementScroll == null, "ordinary fallback gained a reader");
+        p.back();
+        p.show(1600);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 400, "Welcome Back reset its offset");
+        p.forward();
+        p.show(250);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 250, "shorter Agreement was not clamped");
+        move(p.pageScroll, 90);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 90, "later layout undid user scroll");
+        p.back();
+        p.show(1600);
+        p.mounted.layout();
+        p.forward();
+        p.show(1800);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 90, "re-expansion resurrected unobtainable offset");
+        p.forward();
+        p.show(1600);
+        p.mounted.layout();
+        p.back();
+        p.show(1600);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 90, "one-offscreen Agreement not kept");
+        p.back();
+        p.show(1600);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 0, "Welcome survived eviction two pages away");
+    }
+
+    private static void optionalReaderAndStaleLayouts() {
+        GuideViewportProbe p = new GuideViewportProbe();
+        p.sky = new Object();
+        p.show(1600);
+        p.mounted.layout();
+        move(p.pageScroll, 230);
+        p.forward();
+        p.show(1800);
+        p.mounted.layout();
+        check(p.pageScroll == null && p.agreementScroll.getScrollY() == 0, "outer offset leaked into reader");
+        move(p.agreementScroll, 970);
+        p.forward();
+        p.show(1600);
+        p.mounted.layout();
+        p.back();
+        p.show(1800);
+        ScrollView stale = p.agreementScroll;
+        View.OnLayoutChangeListener callback = stale.callback;
+        check(callback != null, "missing deferred native reader restore");
+        p.back();
+        p.show(1600);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 0, "reader offset leaked to evicted outer page");
+        p.forward();
+        p.show(1800);
+        // Simulate an already-queued callback from a different visit of this same page.
+        stale.attach(true);
+        View.deliver(callback, stale);
+        check(stale.getScrollY() == 0 && p.agreementScroll.getScrollY() == 0, "stale page owner wrote");
+        p.mounted.layout();
+        check(p.agreementScroll.getScrollY() == 970, "unlaid visit erased the retained reader");
+        p.forward();
+        p.show(1600);
+        p.mounted.layout();
+        p.back();
+        p.show(125);
+        ScrollView shortReader = p.scroller();
+        shortReader.attach(false);
+        shortReader.layout();
+        check(shortReader.getScrollY() == 0, "detached root restored");
+        p.forward();
+        p.show(1600);
+        p.mounted.layout();
+        p.back();
+        p.show(125);
+        p.mounted.layout();
+        check(p.scroller().getScrollY() == 125, "detached root poisoned a later clamped visit");
+    }
+
+    private static void jumpsClearAndPreparation() {
+        GuideViewportProbe p = new GuideViewportProbe();
+        p.show(1000);
+        p.mounted.layout();
+        p.forward();
+        p.show(1000);
+        p.mounted.layout();
+        move(p.pageScroll, 355);
+        p.back();
+        p.show(1000);
+        p.mounted.layout();
+        p.forward();
+        p.forward();
+        p.show(1000);
+        p.mounted.layout();
+        p.back();
+        p.show(1000);
+        p.mounted.layout();
+        check(p.pageScroll.getScrollY() == 0, "non-adjacent jump kept overlapping cached page");
+        move(p.pageScroll, 650);
+        p.back();
+        p.show(1000);
+        p.mounted.layout();
+        p.forward();
+        p.show(1000);
+        ScrollView outgoing = p.pageScroll;
+        View.OnLayoutChangeListener queued = outgoing.callback;
+        check(queued != null, "missing pending restoration");
+        p.clearViewport();
+        p.attempt = new Object();
+        p.display(new View(), 0);
+        check(p.pageScroll == null && p.agreementScroll == null && p.viewportVisit == null,
+                "preparation acquired ordinary guide ownership");
+        outgoing.attach(true);
+        View.deliver(queued, outgoing);
+        check(outgoing.getScrollY() == 0, "preparation accepted retired layout");
+        GuideViewportProbe renewed = new GuideViewportProbe();
+        renewed.show(1000);
+        renewed.mounted.layout();
+        renewed.forward();
+        renewed.show(1000);
+        renewed.mounted.layout();
+        check(renewed.pageScroll.getScrollY() == 0, "reading state crossed guide owners");
+        for (int i = 0; i < 4; ++i) renewed.forward(); // DEFAULT
+        renewed.guide.select(false);
+        renewed.forward(); // CONFIRM
+        renewed.show(1000);
+        renewed.mounted.layout();
+        move(renewed.pageScroll, 700);
+        renewed.forward();
+        renewed.show(1000);
+        renewed.mounted.layout();
+        check(renewed.viewportVisit == null && renewed.pageScroll == null, "terminal page kept state");
+    }
+
+    public static void main(String[] arguments) {
+        ordinaryLongAndShort();
+        optionalReaderAndStaleLayouts();
+        jumpsClearAndPreparation();
+    }
+}

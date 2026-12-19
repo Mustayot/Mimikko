@@ -24,7 +24,7 @@ final class PreparationEntryProbe {
     Preparation attempt;
     PreparationPanel preparationPanel;
     Object next;
-    int label, renders, layouts;
+    int label, renders, layouts, viewportClears;
     boolean renderedRecheck;
 
     static final int WRAP_CONTENT = -2;
@@ -70,6 +70,7 @@ final class PreparationEntryProbe {
         @Override public void load(Preparation owner) { throw new AssertionError("unexpected load"); }
     }
     void closeSky() { }
+    void clearViewport() { viewportClears++; }
     LinearLayout column(Context context) { return new LinearLayout(); }
     void display(LinearLayout page, int direction) {
         check(direction == 0, "unexpected transition");
@@ -114,6 +115,7 @@ $METHOD
         check(!old.accept(true, 1), "preparation did not revoke the outgoing guide callback");
         GuideClickGate.Pager.Binding fresh = guide.navigationTiming.show(GuidePresenter.Page.CONFIRM);
         check(fresh.accept(false, 1), "preparation did not retire the old timing window");
+        check(guide.viewportClears == 1, "preparation did not retire the outgoing viewport");
         check(guide.label == R.string.guide_check && guide.renders == 0 && guide.layouts == 1,
                 "after-form transition left the outgoing guide instead of the checking panel");
         guide.callbacks.pending.run();

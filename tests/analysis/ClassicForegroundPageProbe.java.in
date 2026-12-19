@@ -1,0 +1,339 @@
+import java.util.*;
+import java.util.function.*;
+
+final class ClassicForegroundPageProbe {
+    private static int checks;
+
+    private static void check(boolean ok, String message) {
+        if (!ok) throw new AssertionError(message);
+        checks++;
+    }
+
+    private static void rejected(Runnable work) {
+        try {
+            work.run();
+            throw new AssertionError("bad transform was accepted");
+        } catch (IllegalArgumentException good) {
+            checks++;
+        }
+    }
+
+    private static float[] multiply(float[] a, float[] b) {
+        float[] c = new float[16];
+        for (int row=0; row<4; row++) {
+            for (int col=0; col<4; col++) {
+                for (int k=0; k<4; k++) c[col*4+row] += a[k*4+row] * b[col*4+k];
+            }
+        }
+        return c;
+    }
+
+    private static float[] matrix(ClassicGaze.View v) {
+        return new float[]{v.scaleX,0,0,0, 0,v.scaleY,0,0, 0,0,1,0, v.offsetX,v.offsetY,0,1};
+    }
+
+    private static void placement() {
+        ClassicGaze.View home = new ClassicGaze.View(2f,3f,.4f,-.2f);
+        ClassicGaze.View page = ClassicPagePlacement.firstView();
+        check(page.scaleX == 1.5f && page.scaleY == 1.5f && page.offsetX == 0f
+                && page.offsetY == -.75f, "type-1 default was replaced with a Home or identity view");
+        float[] model = {1,2,0,0, -3,1,0,0, 0,0,1,0, 5,-7,2,1};
+        float[] product = multiply(matrix(home), model);
+        float[] original = product.clone();
+        float[] expected = multiply(matrix(page), model);
+        float[] actual = ClassicPagePlacement.replaceView(product, home, page);
+        for (int i=0; i<16; i++) {
+            check(Math.abs(actual[i]-expected[i]) < .0001f, "noncommuting column-major order, index " + i);
+        }
+        check(Arrays.equals(original, product), "foreground changed the admitted Home transform");
+        rejected(() -> new ClassicGaze.View(0,1,0,0));
+        rejected(() -> new ClassicGaze.View(Float.NaN,1,0,0));
+        rejected(() -> ClassicPagePlacement.replaceView(product,
+                new ClassicGaze.View(Float.MIN_VALUE,1,0,0), page));
+        rejected(() -> ClassicPagePlacement.replaceView(null, home, page));
+        product[10] = Float.POSITIVE_INFINITY;
+        rejected(() -> ClassicPagePlacement.replaceView(product,home,page));
+    }
+
+    private static final class Fixture {
+        final Activity home = new Activity(), page = new Activity();
+        final HomeCompanion ready = new HomeCompanion();
+        final Binding binding = new Binding();
+        final FrameLayout mount = new FrameLayout();
+        final View fallback = new View();
+        String token;
+        ClassicForeground visit;
+        Fixture() {
+            ClassicReadiness.current = new ClassicReadiness.Snapshot(binding);
+            ready.snapshot = ClassicReadiness.current;
+            home.widget=ready;
+            home.focus=true;
+        }
+        void open(boolean qualify) {
+            token = qualify ? ClassicForeground.offer(home) : "unowned_offer";
+            visit = new ClassicForeground(page,mount,fallback,token);
+        }
+        void present() {
+            visit.start();
+            visit.resume();
+            page.focus = true;
+            visit.focus(true);
+        }
+        void cover() {
+            visit.pause();
+            page.focus = false;
+            visit.focus(false);
+            visit.stop();
+        }
+        void done() {
+            cover();
+            visit.destroy();
+            ClassicForeground.revoke(token);
+        }
+    }
+
+    private static void lifecycle() {
+        Fixture f = new Fixture();
+        f.open(true);
+        check(f.token != null && f.token.equals(ClassicForeground.offer(f.home)), "repeat tap replaced a live grant");
+        f.visit.start(); f.visit.resume();
+        check(f.binding.calls == 0, "foreground created without window focus");
+        f.visit.focus(true);
+        check(f.binding.calls == 0, "boolean focus alone bypassed actual Activity focus");
+        f.page.focus = true;
+        f.visit.onPreDraw();
+        ClassicHomePlayback first = ClassicHomePlayback.last;
+        check(f.binding.calls == 1 && f.mount.children.size() == 1 && first.session.active
+                && f.fallback.visibility == View.VISIBLE && !first.view.accessible(), "proof-free placeholder replacement");
+        check(first.active.getAsBoolean() && first.touch.getAsBoolean(), "owned window lost touch");
+        first.presented.accept(() -> false);
+        check(f.fallback.visibility == View.VISIBLE, "stale frame hid fallback");
+        first.presented.accept(() -> true);
+        check(f.fallback.visibility == View.GONE && first.view.accessible(), "exact frame failed admission");
+        f.cover(); f.mount.flush();
+        check(!first.active.getAsBoolean() && first.surface.paused == 1 && first.surface.released == 1
+                && f.mount.children.isEmpty() && f.fallback.visibility == View.VISIBLE,
+                "cover failed to retire view/audio promptly or repeated release");
+        check(first.surface.events.equals(Arrays.asList("hold","resume","accept","invisible","pause","release","remove")),
+                "surface stop order changed: " + first.surface.events);
+        f.present();
+        ClassicHomePlayback current = ClassicHomePlayback.last;
+        check(current != first && f.binding.calls == 2 && f.mount.children.size() == 1, "return reused a stopped renderer");
+        first.presented.accept(() -> true);
+        check(f.fallback.visibility == View.VISIBLE, "late Home or previous window frame admitted");
+        current.presented.accept(() -> true);
+        f.page.preferences.touch = false;
+        f.page.preferences.changed();
+        check(!current.touch.getAsBoolean() && current.active.getAsBoolean(), "touch policy split lost");
+        f.page.preferences.show = false;
+        f.page.preferences.changed();
+        check(current.surface.released == 1 && f.mount.children.isEmpty(), "hidden policy left stale foreground");
+        f.page.preferences.show = true;
+        f.page.preferences.changed();
+        ClassicHomePlayback third = ClassicHomePlayback.last;
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        f.visit.onPreDraw();
+        check(third.surface.released == 1 && f.binding.calls == 3 && f.mount.children.isEmpty(),
+                "stale Home snapshot admitted or replaced foreground");
+        f.done();
+        check(f.mount.observer.listener == null && f.page.preferences.listener == null, "destroy leaked listeners");
+    }
+
+    private static void invalidAndDeadline() {
+        Fixture missing = new Fixture();
+        missing.open(false); missing.present();
+        check(missing.binding.calls == 0 && missing.fallback.visibility == View.VISIBLE, "forged offer loaded renderer");
+        missing.done();
+
+        Fixture unavailable = new Fixture();
+        unavailable.binding.available = false;
+        unavailable.open(true); unavailable.present(); unavailable.visit.onPreDraw();
+        check(unavailable.binding.calls == 1 && unavailable.mount.children.isEmpty(), "unavailable provider spun or installed fallback renderer");
+        unavailable.done();
+
+        Fixture mismatch = new Fixture();
+        mismatch.binding.match = false;
+        mismatch.open(true); mismatch.present();
+        check(mismatch.binding.last.released == 1 && mismatch.mount.children.isEmpty(), "mismatched qualified pack attached");
+        mismatch.done();
+
+        Fixture borrowed = new Fixture();
+        borrowed.binding.borrow = true;
+        borrowed.open(true); borrowed.present();
+        check(borrowed.binding.last.released == 0 && borrowed.mount.children.isEmpty(),
+                "foreground mutated or released another window's surface");
+        borrowed.done();
+
+        Fixture timeout = new Fixture();
+        timeout.open(true); timeout.present();
+        ClassicHomePlayback pending = ClassicHomePlayback.last;
+        timeout.mount.expire();
+        pending.presented.accept(() -> true);
+        check(pending.surface.released == 1 && timeout.fallback.visibility == View.VISIBLE
+                && timeout.mount.children.isEmpty(), "timed out frame admitted from retired window");
+        timeout.done();
+
+        Fixture failed = new Fixture();
+        failed.open(true); failed.present();
+        ClassicHomePlayback initial = ClassicHomePlayback.last;
+        initial.surface.failure.accept(() -> false); failed.mount.flush();
+        check(initial.surface.released == 0, "obsolete window failure killed current attachment");
+        initial.surface.failure.accept(() -> true); failed.mount.flush();
+        check(initial.surface.released == 1 && ClassicReadiness.current == failed.ready.snapshot,
+                "foreground failure leaked or invalidated Home");
+        failed.done();
+    }
+
+    public static void main(String... args) {
+        placement();
+        lifecycle();
+        invalidAndDeadline();
+        System.out.println("M128 foreground: " + checks + " scoped controls passed");
+    }
+}
+
+class Activity {
+    boolean focus, finishing, destroyed;
+    View widget;
+    final SharedPreferences preferences = new SharedPreferences();
+    View findViewById(int id) { return widget; }
+    boolean hasWindowFocus() { return focus; }
+    boolean isFinishing() { return finishing; }
+    boolean isDestroyed() { return destroyed; }
+}
+class HomeCompanion extends View {
+    ClassicReadiness.Snapshot snapshot;
+    ClassicReadiness.Snapshot presentedForegroundRole() { return snapshot; }
+}
+class SharedPreferences {
+    interface OnSharedPreferenceChangeListener { void changed(SharedPreferences prefs,String key); }
+    OnSharedPreferenceChangeListener listener;
+    boolean show=true, touch=true;
+    void registerOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){ listener=l; }
+    void unregisterOnSharedPreferenceChangeListener(OnSharedPreferenceChangeListener l){ if(listener==l) listener=null; }
+    void changed() { if(listener!=null) listener.changed(this,null); }
+}
+class CompanionVoiceControls {
+    static SharedPreferences preferences(Activity activity) { return activity.preferences; }
+}
+class CompanionDisplayControls {
+    static boolean showsCharacter(SharedPreferences settings) { return settings.show; }
+    static boolean allowsTouch(SharedPreferences settings) { return settings.touch; }
+}
+class ViewTreeObserver {
+    interface OnPreDrawListener { boolean onPreDraw(); }
+    OnPreDrawListener listener;
+    boolean isAlive(){ return true; }
+    void addOnPreDrawListener(OnPreDrawListener l) { listener=l; }
+    void removeOnPreDrawListener(OnPreDrawListener l) { if(listener==l)listener=null; }
+}
+class View {
+    interface OnAttachStateChangeListener {
+        void onViewAttachedToWindow(View view);
+        void onViewDetachedFromWindow(View view);
+    }
+    static final int VISIBLE=0, INVISIBLE=4, GONE=8,
+            IMPORTANT_FOR_ACCESSIBILITY_AUTO=0, IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS=4;
+    final ViewTreeObserver observer = new ViewTreeObserver();
+    final List<String> events=new ArrayList<>();
+    final List<Runnable> queued=new ArrayList<>(), deadlines=new ArrayList<>();
+    View parent;
+    boolean attached=true;
+    int visibility, importance;
+    boolean isAttachedToWindow(){return attached;}
+    void addOnAttachStateChangeListener(OnAttachStateChangeListener l){}
+    void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){}
+    ViewTreeObserver getViewTreeObserver(){return observer;}
+    View getParent(){ return parent; }
+    void setImportantForAccessibility(int flag){ importance=flag; }
+    boolean accessible(){return importance==IMPORTANT_FOR_ACCESSIBILITY_AUTO;}
+    void setVisibility(int state) { visibility=state; if(state==INVISIBLE)events.add("invisible"); }
+    boolean post(Runnable next){ queued.add(next);return true; }
+    boolean postDelayed(Runnable next,long millis){ deadlines.add(next);return true; }
+    void removeCallbacks(Runnable which){ deadlines.remove(which);queued.remove(which); }
+    void flush(){while(!queued.isEmpty())queued.remove(0).run();}
+    void expire(){while(!deadlines.isEmpty())deadlines.remove(0).run();flush();}
+}
+class FrameLayout extends View {
+    static class LayoutParams { static final int MATCH_PARENT=-1; }
+    final List<View> children=new ArrayList<>();
+    void addView(View v,int w,int h){children.add(v);v.parent=this;}
+    void removeView(View v){children.remove(v);v.events.add("remove");v.parent=null;}
+}
+class ClassicReadiness {
+    static Snapshot current;
+    static Snapshot current(){ return current; }
+    static class Snapshot {
+        final Prepared prepared;
+        Snapshot(Prepared p){prepared=p;}
+    }
+    interface Prepared {
+        ClassicHomePlayback.PreparedSurface createPage(Activity owner,Consumer<BooleanSupplier> failure);
+        String appearance(); String voiceProfile(); List<Object> schedule();
+    }
+}
+class Binding implements ClassicReadiness.Prepared {
+    boolean available=true, match=true, borrow;
+    int calls;
+    FakeSurface last;
+    public ClassicHomePlayback.PreparedSurface createPage(Activity owner, Consumer<BooleanSupplier> failure){
+        calls++;
+        if(!available)return null;
+        last=new FakeSurface(failure,match);
+        if(borrow)last.view.parent=new View();
+        return last;
+    }
+    public String appearance(){return "qualified";} public String voiceProfile(){return "voice";}
+    public List<Object> schedule(){return Collections.emptyList();}
+}
+class ClassicPack {
+    final Variant variant=new Variant();
+    String profile="voice";
+    static class Variant {String appearance="qualified";}
+}
+class FakeSurface implements ClassicHomePlayback.PreparedSurface {
+    final View view=new View();
+    final List<String> events=view.events;
+    final ClassicPack pack=new ClassicPack();
+    final Consumer<BooleanSupplier> failure;
+    int paused,released;
+    FakeSurface(Consumer<BooleanSupplier> failure,boolean same){
+        this.failure=failure;
+        if(!same)pack.variant.appearance="other role";
+    }
+    public View view(){return view;}
+    public ClassicPack pack(){return pack;}
+    public void release(){released++;events.add("release");}
+}
+class ClassicHomePlayback {
+    interface PreparedSurface {View view(); ClassicPack pack(); void release();}
+    static ClassicHomePlayback last;
+    final FakeSurface surface;
+    final View view;
+    final BooleanSupplier active,touch;
+    final Consumer<BooleanSupplier> presented;
+    final ClassicSession session;
+    ClassicHomePlayback(FakeSurface s, BooleanSupplier a, BooleanSupplier t,
+            Consumer<BooleanSupplier> proof, Runnable dropped) {
+        surface=s;view=s.view;active=a;touch=t;presented=proof;
+        session=new ClassicSession(s,dropped);
+    }
+    static ClassicHomePlayback createPage(Activity a, PreparedSurface s,List<Object> list,
+            BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped) {
+        return last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped);
+    }
+    void holdPresentation(){surface.events.add("hold");}
+    void acceptPresentation(BooleanSupplier proof){if(proof.getAsBoolean())surface.events.add("accept");}
+    void voicePolicyChanged(){}
+}
+class ClassicSession {
+    final FakeSurface surface;
+    final Runnable dropped;
+    boolean active;
+    ClassicSession(FakeSurface s,Runnable d){surface=s;dropped=d;}
+    void resume(){active=true;surface.events.add("resume");}
+    void pause(){if(active){active=false;surface.paused++;surface.events.add("pause");}}
+    void release(){surface.release();dropped.run();}
+}
+class ClassicWardrobeStatus { static final int PREPARATION_TIMEOUT_MS=10_000; }
+class R { static class id { static final int classic_home_companion=1; } }

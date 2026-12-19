@@ -118,11 +118,21 @@ checks the empty action, occupied confirmation, cancellation, stale selection,
 and post-commit notification with Android doubles. The maintained patch
 applies against the pinned Launcher3 source; these are not Android UI results.
 
-[unverified] The candidate uses a visible Overview button, not the original
-drag target or delete animation. The legacy companion-specific branch is not
-implemented. Android and paired L1 are NOT_RUN. On an isolated install, compare
-an empty page, an occupied page with a folder and widget, cancellation, and
-a cold reopen. Verify that the current Home and its neighbors remain intact.
+[provisional] An ordinary held page can also be raised into the top delete target.
+The [original pager](../../reference/source/com/android/launcher3/PagedView.java#L1200-L1211)
+updates the held preview and target on UP before ending the reorder. The
+maintained target uses the translated shortcuts container and its final UP sample,
+even when that sample first reaches the target. It requires a prior eligible
+single-finger MOVE from the same bound page and a valid approach from below.
+The independent Remove page button, cancel, page/role checks, occupied-page
+confirmation and existing transaction remain unchanged. The ordinary target
+uses a platform delete mark.
+
+[unverified] The original delete animation and special companion deletion remain
+unimplemented. Android touch/dispatch and paired official 2.7.6 are NOT_RUN.
+On an isolated install compare a crossing on MOVE and on UP, retreat, Cancel,
+the selected Home, an empty page and a page with a folder and widget; verify
+neighbor selection and cold reopen.
 
 ## Service card grid
 

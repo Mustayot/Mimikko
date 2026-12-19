@@ -23,6 +23,7 @@ import org.mimikko.launcher.companion.CompanionState.Item;
 import org.mimikko.launcher.companion.CompanionState.Progress;
 import org.mimikko.launcher.companion.ReactionController.Motion;
 
+import java.time.LocalDate;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
@@ -151,13 +152,17 @@ final class CompanionPanel {
         run(store::journal, state -> {
             if (checkInBoard != null) checkInBoard.close();
             checkInBoard = new OriginalCheckInBoard(context, state, new OriginalCheckInBoard.Data() {
+                public LocalDate localDay() { return store.localDay(); }
+
                 public void records(CheckInRecords.Window page, Consumer<CheckInRecords> ready,
                         Runnable failed) {
                     run(() -> store.checkIns(page), ready, failed);
                 }
 
-                public void stamp(Journal.Entry entry, Consumer<String> ready, Runnable failed) {
-                    run(() -> store.submit(entry), receipt -> ready.accept(journal.describe(receipt)), failed);
+                public void stamp(Journal.Entry entry, boolean todayOnly,
+                        Consumer<String> ready, Runnable failed) {
+                    run(() -> todayOnly ? store.submitToday(entry) : store.submit(entry),
+                            receipt -> ready.accept(journal.describe(receipt)), failed);
                 }
 
                 public void refresh(Consumer<Journal> ready, Runnable failed) {

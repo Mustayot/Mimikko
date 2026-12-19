@@ -100,7 +100,18 @@ final class JournalTable {
         // A retry may be outside the calendar window or after earning a later design.
         Receipt previous = find(db, entry);
         if (previous != null) return previous;
+        return insert(db, read(db, clock), entry);
+    }
+
+    static Receipt recordToday(SQLiteDatabase db, Clock clock, Entry expected) {
         Journal now = read(db, clock);
+        // The user authorized the displayed day as Today, never an implicit make-up.
+        if (expected.kind != Kind.STAMP || expected.target != now.today.toEpochDay()) return null;
+        Receipt previous = find(db, expected);
+        return previous == null ? insert(db, now, expected) : previous;
+    }
+
+    private static Receipt insert(SQLiteDatabase db, Journal now, Entry entry) {
         if (!now.eligible(entry)) return null;
         int design = entry.kind == Kind.STAMP ? -1 : ThreadLocalRandom.current().nextInt(2);
         db.execSQL("INSERT INTO journal(kind,target,recorded,rules,design) VALUES(?,?,?,1,?)",

@@ -1,0 +1,131 @@
+package org.mimikko.launcher.planner;
+
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import static org.mimikko.launcher.planner.AlarmTone.Mode;
+
+final class AlarmToneSheetProbe {
+    static final class AlertDialog {
+        boolean showing;
+        boolean isShowing() { return showing; }
+        void dismiss() { showing = false; }
+    }
+    static final class Owner {
+        String getString(int id) { return String.valueOf(id); }
+        String getPackageName() { return "org.mimikko.launcher"; }
+    }
+    static final class AlarmToneSheet {
+        final AlertDialog dialog = new AlertDialog();
+        final int initial;
+        final String[] labels;
+        final IntPredicate enabled;
+        final IntFunction<Integer> action;
+        final BiConsumer<AlarmToneSheet, Integer> submit;
+        boolean positioned;
+        AlarmToneSheet(Owner owner, String[] labels, int initial, IntPredicate enabled,
+                      IntFunction<Integer> action, BiConsumer<AlarmToneSheet, Integer> submit) {
+            this.initial = initial;
+            this.labels = labels;
+            this.enabled = enabled;
+            this.action = action;
+            this.submit = submit;
+        }
+        void position() { positioned = dialog.isShowing(); }
+        void confirm(int index) { submit.accept(this, index); }
+    }
+    static final class R {
+        static final class string { static final int schedule_tone_choose = 100; }
+    }
+    static final class android {
+        static final class R { static final class string { static final int ok = 101; } }
+    }
+    final Owner owner = new Owner();
+    final AlarmTone.Draft draft = new AlarmTone.Draft(AlarmTone.restore(1, null, owner.getPackageName()));
+    final BooleanSupplier showsForm = () -> this.live;
+    final Runnable refresh = () -> this.refreshes++;
+    boolean live = true, motor, pending;
+    int refreshes, picks, opened;
+    String incomingGrant;
+    AlarmToneSheet chooser;
+    static final Mode[] MODES = {Mode.COMPANION, Mode.SYSTEM, Mode.CUSTOM, Mode.VIBRATE, Mode.UNCHANGED};
+    int label(Mode mode) { return mode.code; }
+    AlarmTone current() { return draft.current(); }
+    boolean waiting() { return pending; }
+    void pick() { picks++; pending = true; }
+    void show(AlertDialog dialog) { opened++; dialog.showing = true; }
+
+$NATIVE
+
+    private static void check(boolean yes, String message) {
+        if (!yes) throw new AssertionError(message);
+    }
+
+    private static void editorRoutes() {
+        AlarmToneSheetProbe editor = new AlarmToneSheetProbe();
+        editor.open(editor::show);
+        AlarmToneSheet first = editor.chooser;
+        check(first.positioned && first.initial == 1, "current alert mode not centered");
+        check(first.labels.length == 5 && first.labels[4].equals("-1"), "local no-extra-sound missing");
+        check(first.action.apply(2) == 100 && first.action.apply(1) == 101, "wrong sole action");
+        check(!first.enabled.test(0) && !first.enabled.test(3), "unavailable offers enabled");
+        editor.open(editor::show);
+        check(editor.opened == 1 && first == editor.chooser, "duplicate chooser");
+        first.confirm(0);
+        first.confirm(3);
+        first.confirm(-1);
+        first.confirm(99);
+        check(first.dialog.isShowing() && editor.refreshes == 0 && editor.picks == 0,
+                "unsupported/stale input changed draft");
+        first.dialog.dismiss();
+        editor.open(editor::show);
+        first.dialog.showing = true; // Delayed callback while a new chooser owns the same form.
+        first.confirm(4);
+        check(editor.chooser != first && editor.refreshes == 0, "old sheet changed a live form");
+        AlarmToneSheet second = editor.chooser;
+        editor.live = false;
+        second.confirm(4);
+        check(editor.refreshes == 0, "retired form changed");
+        editor.live = true;
+        second.confirm(4);
+        check(editor.current().mode == Mode.UNCHANGED && editor.refreshes == 1 && editor.picks == 0,
+                "no-extra-sound selection did not stay local");
+        second.confirm(4);
+        check(editor.refreshes == 1, "double native confirmation changed draft twice");
+        editor.open(editor::show);
+        check(editor.chooser.initial == 4, "reopen did not center staged choice");
+        AlarmToneSheet choose = editor.chooser;
+        choose.confirm(2);
+        choose.confirm(2);
+        check(editor.picks == 1 && editor.current().mode == Mode.UNCHANGED && editor.refreshes == 1,
+                "custom should use one existing picker without precommitting");
+        editor.open(editor::show);
+        check(editor.chooser == null, "pending picker admitted another sheet");
+        editor.pending = false;
+        editor.motor = true;
+        editor.open(editor::show);
+        check(editor.chooser.enabled.test(3), "available vibration blocked");
+        editor.chooser.confirm(3);
+        check(editor.current().mode == Mode.VIBRATE && editor.current().vibrate, "vibration selection");
+    }
+
+    private static void wheelBounds() {
+        check(AlarmToneWheelState.wrap(-1, 5) == 4 && AlarmToneWheelState.wrap(5, 5) == 0,
+                "donor cyclic behavior");
+        check(AlarmToneWheelState.roundRows(15f, 30f, 5) == 0, "half row should retain center");
+        check(AlarmToneWheelState.roundRows(-15f, 30f, 5) == 0, "negative half should retain center");
+        check(AlarmToneWheelState.roundRows(-15.1f, 30f, 5) == -1, "directional snap");
+        check(AlarmToneWheelState.roundRows(15.1f, 30f, 5) == 1, "directional snap");
+        check(AlarmToneWheelState.roundRows(Float.NaN, 30f, 5) == 0
+                && AlarmToneWheelState.roundRows(12f, 0f, 5) == 0, "invalid extent admitted");
+        check(AlarmToneWheelState.roundRows(1e20f, 30f, 5) == 5
+                && AlarmToneWheelState.roundRows(-1e20f, 30f, 5) == -5, "unbounded interaction");
+    }
+
+    public static void main(String[] args) {
+        editorRoutes();
+        wheelBounds();
+    }
+}

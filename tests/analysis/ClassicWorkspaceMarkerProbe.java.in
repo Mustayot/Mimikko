@@ -1,0 +1,161 @@
+package com.android.launcher3.pageindicators;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Draws the production marker over synthetic bound page IDs and Canvas doubles. */
+final class ClassicWorkspaceMarkerProbe {
+    private static final ClassicWorkspaceMarkers MARKERS = new ClassicWorkspaceMarkers();
+    private static final int WHITE = 0xffffffff, DIM_WHITE = 0x34ffffff;
+    private static int controls;
+
+    private static void check(boolean predicate) {
+        if (!predicate) throw new AssertionError("workspace marker control " + (controls + 1));
+        controls++;
+    }
+
+    private static Canvas draw(int selected, long... pages) {
+        Canvas canvas = new Canvas();
+        if (!MARKERS.draw(canvas, 100, 32, 1f, false, WHITE, pages.length, selected, i -> pages[i])) {
+            throw new AssertionError("unexpected stock fallback");
+        }
+        return canvas;
+    }
+
+    private static boolean colors(Canvas canvas, int... colors) {
+        if (canvas.dots.size() != colors.length) return false;
+        for (int i = 0; i < colors.length; i++) {
+            if (canvas.dots.get(i).color != colors[i]) return false;
+        }
+        return true;
+    }
+
+    public static void main(String[] args) {
+        check(colors(draw(-1))); // Before pages are bound.
+        check(colors(draw(0, -301))); // Services alone.
+        check(colors(draw(1, -301, 0), WHITE)); // The companion is a real workspace page.
+        check(colors(draw(0, 61), WHITE)); // No leading Services: don't discard page zero.
+        check(colors(draw(0, -301, 31, 77), DIM_WHITE, DIM_WHITE));
+        check(colors(draw(2, -301, 31, 77), DIM_WHITE, WHITE));
+        check(colors(draw(1, -301, 77, 31), WHITE, DIM_WHITE)); // New bound order after restore.
+        check(colors(draw(2, -301, 31, -200, -201), DIM_WHITE)); // Never select a phantom add page.
+        check(colors(draw(3, -301, -200, 31, 77), DIM_WHITE, WHITE)); // Skip negative gaps.
+        Canvas row = draw(1, -301, 31, 77);
+        check(row.dots.get(0).x == 42.5f && row.dots.get(1).x == 57.5f
+                && row.dots.get(0).radius == 5f && row.dots.get(0).y == 26f);
+        Canvas rtl = new Canvas();
+        check(MARKERS.draw(rtl, 100, 32, 1, true, 0x00000000, 3, 1, i -> i - 1)
+                && colors(rtl, 0xff000000, 0x34000000)
+                && rtl.dots.get(0).x == 57.5f && rtl.dots.get(1).x == 42.5f);
+        Canvas cramped = new Canvas();
+        check(MARKERS.draw(cramped, 40, 32, 1, false, WHITE, 8, 1, i -> i)
+                && cramped.dots.get(0).x - cramped.dots.get(0).radius >= 0
+                && cramped.dots.get(7).x + cramped.dots.get(7).radius <= 40);
+        Canvas fallback = new Canvas();
+        check(!MARKERS.draw(fallback, 100, 20, 1, false, WHITE, 2, 1, i -> i)
+                && !MARKERS.draw(fallback, 2, 32, 1, false, WHITE, 2, 1, i -> i)
+                && colors(fallback));
+        // sw720dp uses the same 48dp LineCaret in portrait and landscape.
+        Caret caret = new Caret();
+        Canvas tabletPortrait = new Canvas();
+        caret.onDraw(tabletPortrait);
+        check(colors(tabletPortrait, DIM_WHITE, WHITE) && caret.stock == 0);
+        caret.resources.config.orientation = Configuration.ORIENTATION_LANDSCAPE;
+        Canvas sameSizeLandscape = new Canvas();
+        caret.onDraw(sameSizeLandscape);
+        check(colors(sameSizeLandscape) && caret.stock == 1);
+        caret.resources.config.orientation = Configuration.ORIENTATION_UNDEFINED;
+        Canvas unclassified = new Canvas();
+        caret.onDraw(unclassified);
+        check(colors(unclassified) && caret.stock == 2);
+        caret.resources.config.orientation = Configuration.ORIENTATION_PORTRAIT;
+        Canvas restoredPortrait = new Canvas();
+        caret.onDraw(restoredPortrait);
+        check(colors(restoredPortrait, DIM_WHITE, WHITE) && caret.stock == 2);
+
+        System.out.println(controls + " workspace marker controls passed");
+    }
+}
+
+final class Paint {
+    static final int ANTI_ALIAS_FLAG = 1;
+    int color;
+    Paint(int flags) { if (flags != ANTI_ALIAS_FLAG) throw new AssertionError(); }
+    void setColor(int color) { this.color = color; }
+    int getColor() { return color; }
+}
+
+final class Canvas {
+    static final class Dot {
+        final float x, y, radius;
+        final int color;
+
+        Dot(float x, float y, float radius, int color) {
+            this.x = x;
+            this.y = y;
+            this.radius = radius;
+            this.color = color;
+        }
+    }
+
+    final List<Dot> dots = new ArrayList<>();
+
+    void drawCircle(float x, float y, float radius, Paint paint) {
+        dots.add(new Dot(x, y, radius, paint.color));
+    }
+}
+
+final class Caret {
+    static final int LAYOUT_DIRECTION_RTL = 1;
+    final Resources resources = new Resources();
+    final Launcher mLauncher = new Launcher(this);
+    final ClassicWorkspaceMarkers mClassicPageMarkers = new ClassicWorkspaceMarkers();
+    final Paint mLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    int stock;
+
+    Caret() { mLinePaint.setColor(0xffffffff); }
+    int getWidth() { return 880; }
+    int getHeight() { return 48; }
+    int getLayoutDirection() { return 0; }
+    Resources getResources() { return resources; }
+
+    void onDraw(Canvas canvas) {
+$DRAW_ROUTE
+        stock++;
+    }
+}
+
+final class Launcher {
+    final Workspace workspace;
+    Launcher(Caret caret) { workspace = new Workspace(caret); }
+    Workspace getWorkspace() { return workspace; }
+    boolean isWorkspaceLoading() { return false; }
+    boolean isAllAppsVisible() { return false; }
+    Launcher getDragController() { return this; }
+    boolean isDragging() { return false; }
+}
+
+final class Workspace {
+    enum State { NORMAL }
+    final Caret caret;
+    final long[] ids = {-301, 0, 71};
+    Workspace(Caret caret) { this.caret = caret; }
+    Caret getPageIndicator() { return caret; }
+    State getState() { return State.NORMAL; }
+    boolean isSwitchingState() { return false; }
+    int getChildCount() { return ids.length; }
+    int getCurrentPage() { return 2; }
+    long getScreenIdForPageIndex(int i) { return ids[i]; }
+}
+
+final class Resources {
+    final Configuration config = new Configuration();
+    float density = 1f;
+    Configuration getConfiguration() { return config; }
+    Resources getDisplayMetrics() { return this; }
+}
+
+final class Configuration {
+    static final int ORIENTATION_UNDEFINED = 0, ORIENTATION_PORTRAIT = 1, ORIENTATION_LANDSCAPE = 2;
+    int orientation = ORIENTATION_PORTRAIT;
+}

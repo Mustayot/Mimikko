@@ -11,7 +11,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "app/src/main/java/com/android/launcher3"
 SOURCES = ("PhotoActivity", "PhotoSession", "PhotoReviewDialog", "PhotoReviewLoad",
-           "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation")
+           "PhotoReviewSelection", "PhotoReviewImage", "PhotoReviewViewport", "PhotoFilter", "PhotoOrientation",
+           "PhotoAlbumSelection")
 DOUBLES = {
     "MotionEvent": """package android.view;
         public class MotionEvent {
@@ -268,7 +269,17 @@ DOUBLES = {
             public static final int FLAG_SECURE = 8192;
         } }""",
     "Window": """package android.view;
-        public class Window { public int flags; public void addFlags(int value) { flags |= value; } }""",
+        public class Window {
+            public int flags;
+            public final View decor = new View(new android.content.Context());
+            public View getDecorView() { return decor; }
+            public void addFlags(int value) { flags |= value; }
+        }""",
+    "ViewTreeObserver": """package android.view;
+        public class ViewTreeObserver {
+            public java.util.function.Consumer<Boolean> focus;
+            public void addOnWindowFocusChangeListener(java.util.function.Consumer<Boolean> l) { focus = l; }
+        }""",
     "View": """package android.view;
         import android.content.Context;
         import java.util.*;
@@ -276,7 +287,10 @@ DOUBLES = {
         public class View {
             private final Context context;
             public final List<View> children = new ArrayList<>();
-            public boolean enabled = true;
+            public boolean enabled = true, focused = true;
+            public final ViewTreeObserver tree = new ViewTreeObserver();
+            public ViewTreeObserver getViewTreeObserver() { return tree; }
+            public boolean hasWindowFocus() { return focused; }
             public Consumer<View> click;
             public View(Context context) { this.context = context; }
             public Context getContext() { return context; }
@@ -297,6 +311,12 @@ DOUBLES = {
         }""",
     "Button": """package android.widget;
         public class Button extends TextView { public Button(android.content.Context c) { super(c); } }""",
+    "CheckBox": """package android.widget;
+        public class CheckBox extends Button {
+            public boolean checked;
+            public CheckBox(android.content.Context c) { super(c); }
+            public void setChecked(boolean value) { checked = value; }
+        }""",
     "ImageView": """package android.widget;
         public class ImageView extends android.view.View {
             public android.graphics.Bitmap image;

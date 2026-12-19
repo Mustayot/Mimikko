@@ -4,6 +4,8 @@
     <string name="photo_album_all">全部可用照片</string>
     <string name="photo_album_other">未提供相册信息的照片</string>
     <string name="photo_album_finish">完成（%1$d）</string>
+    <string name="photo_album_preview">预览（%1$d）</string>
+    <string name="photo_album_preview_checked">选中这张照片</string>
     <string name="photo_album_item">照片 %1$d</string>
     <string name="photo_album_loading">正在加载照片…</string>
     <string name="photo_album_empty">此相册中没有可以打开的已选照片。</string>

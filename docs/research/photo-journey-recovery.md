@@ -55,7 +55,15 @@ provider may already have left an empty destination. To make a copy, reopen
 the photo, repeat any desired edit and explicitly start a new export. The app
 does not resume the old write or discard its destination automatically.
 
+### Selected-only preview before Finish
+
+In the L3 [Album fragment `b.bQ` and result handler](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/b.java), Preview (count) opens request 100 with selected files as fixed page inputs and the same ordered live selection. [AlbumPreviewFragment `d.aqM/aqS`](../../reference/source/com/mimikko/mimikkoui/photo_process/album/ui/d.java) checks the current page, updates the count, and leaves the revised selection with the album on Back. Its Finish returns success to the album's own completion branch.
+
+The maintained album now provides **Preview (count)** alongside **Finish (count)**. Preview starts at the first selected photo and permits paging and checking/unchecking from that fixed group. Rechecking appends to the album's order; Back keeps the edits without choosing anything for the editor. Finish follows the same album completion boundary as the original. For the maintained single-image editor this advances to the existing **Use this photo** confirmation, never replacing the editor on its own. Both dialogs are secure. Preview rejects an unfocused or retired window, clears pixels and pending decode on focus loss, and checks exact grants again when finishing. If a grant is lost, the remaining selected photos require another explicit Finish. The work adds no media permission, gallery scan, persisted URI, camera or video change.
+
 ## Checks and limits
+
+The selected-preview checkpoint passed six focused host groups, including 18,015 existing fit/zoom/paging checks and actual preview code over synthetic URI/drawable/window doubles. The new probe verifies fixed ordered pages, live checkbox edits, focus retirement, return without applying a photo, and a second explicit Finish after permission revocation. Device interaction and official visual pairing remain NOT_RUN.
 
 [verified, host] The current album selection and PhotoReview host probes check
 selection order independent of album presentation, duplicate/foreign exclusion, explicit

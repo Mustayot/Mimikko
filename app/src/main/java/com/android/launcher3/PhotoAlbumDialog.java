@@ -46,11 +46,12 @@ final class PhotoAlbumDialog {
     private final ScrollView scroll;
     private final LinearLayout grid;
     private AlertDialog folders;
+    private PhotoReviewDialog selectionPreview;
     private Map<String, String> shownFolders;
     private FutureTask<Void> load;
     private volatile PhotoReviewLoad activeRead;
     private volatile CancellationSignal activeMetadata;
-    private boolean ownerForeground = true;
+    private boolean ownerForeground = true, resumeAfterPreviewPause;
     private String filter;
     private boolean loaded, lost;
     private volatile boolean closed;
@@ -79,6 +80,7 @@ final class PhotoAlbumDialog {
         body.addView(scroll, LinearLayout.LayoutParams.MATCH_PARENT, dp(292));
         dialog = builder.setTitle(R.string.photo_album_title).setView(body)
                 .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(owner.getString(R.string.photo_album_preview, 0), null)
                 .setPositiveButton(owner.getString(R.string.photo_album_finish, 0), null)
                 .setOnDismissListener(ignored -> close()).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -96,6 +98,7 @@ final class PhotoAlbumDialog {
                     }
                 });
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> finish());
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> openSelectionPreview());
         render();
         load = new FutureTask<>(() -> {
             for (Uri item : selection.sources()) {
@@ -221,6 +224,9 @@ final class PhotoAlbumDialog {
         Button finish = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         finish.setText(owner.getString(R.string.photo_album_finish, selection.count()));
         finish.setEnabled(selection.count() > 0);
+        Button preview = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        preview.setText(owner.getString(R.string.photo_album_preview, selection.count()));
+        preview.setEnabled(selection.count() > 0);
         int announcement = lost ? R.string.photo_album_revoked : !loaded ? R.string.photo_album_loading
                 : known.isEmpty() ? R.string.photo_album_empty : 0;
         status.setText(announcement == 0 ? "" : owner.getText(announcement));
@@ -303,23 +309,55 @@ final class PhotoAlbumDialog {
         }
     }
 
-    private void finish() {
-        if (!canPresent()) return;
+    private void openSelectionPreview() {
+        if (!canPresent() || selectionPreview != null) return;
         int priorCount = selection.count();
         refreshGrants();
-        if (selection.count() != priorCount) {
+        if (priorCount != selection.count()) {
             render();
             return;
         }
-        List<Uri> chosen = selection.finish(item -> PhotoAlbumInfo.granted(owner, item));
-        if (chosen.isEmpty()) {
-            lost = true;
+        PhotoAlbumSelection.Preview<Uri> edit = selection.preview(this::granted);
+        if (edit == null) {
             refreshGrants();
             render();
             return;
         }
+        try {
+            selectionPreview = new PhotoReviewDialog(owner, edit, closed -> {
+                if (selectionPreview != closed) return;
+                selectionPreview = null;
+                if (!owns() || !ownerForeground) return;
+                // A confirmed preview Finish has the same meaning as album Finish.
+                if (!closed.accepted() || !publishSelection()) resume();
+            });
+            dialog.hide();
+            selectionPreview.show();
+        } catch (RuntimeException | OutOfMemoryError unavailable) {
+            PhotoReviewDialog preview = selectionPreview;
+            selectionPreview = null;
+            if (preview != null) preview.close(); else edit.close();
+            resume();
+        }
+    }
+
+    private void finish() {
+        if (canPresent() && selectionPreview == null && !publishSelection()) render();
+    }
+
+    private boolean publishSelection() {
+        int priorCount = selection.count();
+        refreshGrants();
+        if (selection.count() != priorCount) return false;
+        List<Uri> chosen = selection.finish(item -> PhotoAlbumInfo.granted(owner, item));
+        if (chosen.isEmpty()) {
+            lost = true;
+            refreshGrants();
+            return false;
+        }
         dialog.hide();
         review.accept(chosen);
+        return true;
     }
 
     void resume() {
@@ -333,8 +371,16 @@ final class PhotoAlbumDialog {
         ownerForeground = foreground;
         refreshGrants();
         if (!foreground) {
+            PhotoReviewDialog preview = selectionPreview;
+            if (preview != null) {
+                resumeAfterPreviewPause = true;
+                preview.close();
+            }
             closeFolders();
             clearPresentation();
+        } else if (!dialog.isShowing() && selectionPreview == null && resumeAfterPreviewPause) {
+            resumeAfterPreviewPause = false;
+            resume();
         } else {
             render();
         }
@@ -374,6 +420,9 @@ final class PhotoAlbumDialog {
         Button finish = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         finish.setText(owner.getString(R.string.photo_album_finish, 0));
         finish.setEnabled(false);
+        Button preview = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        preview.setText(owner.getString(R.string.photo_album_preview, 0));
+        preview.setEnabled(false);
     }
 
     private boolean granted(Uri item) {
@@ -389,6 +438,9 @@ final class PhotoAlbumDialog {
         if (closed) return;
         closed = true;
         selection.cancel();
+        PhotoReviewDialog preview = selectionPreview;
+        selectionPreview = null;
+        if (preview != null) preview.close();
         PhotoReviewLoad reader = activeRead;
         if (reader != null) reader.cancel();
         CancellationSignal metadata = activeMetadata;

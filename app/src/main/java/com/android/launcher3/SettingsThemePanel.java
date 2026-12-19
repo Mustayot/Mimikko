@@ -31,6 +31,7 @@ final class SettingsThemePanel {
     private final Runnable repaintShell;
     private final Handler main = new Handler(Looper.getMainLooper());
     private Phase phase = Phase.READING;
+    private Phase renderedPhase;
     private SettingsTheme.Snapshot saved;
     private Bitmap savedPhoto;
     private byte[] photo;
@@ -103,6 +104,7 @@ final class SettingsThemePanel {
     }
 
     private void render() {
+        renderedPhase = phase;
         content.removeAllViews();
         preview = null;
         palette = null;
@@ -197,8 +199,7 @@ final class SettingsThemePanel {
         try {
             owner.startActivityForResult(intent, PHOTO);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
-            phase = Phase.READY;
-            updateApply();
+            resumeAfterPicker();
             toast(R.string.settings_theme_image_failed);
         }
     }
@@ -206,15 +207,17 @@ final class SettingsThemePanel {
     void onPhotoResult(int result, Intent data) {
         boolean initial = phase == Phase.FIRST_PICK;
         if (!editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
-        phase = Phase.READY;
-        updateApply();
         if (result != Activity.RESULT_OK) {
             if (initial) back(); // L3: leave a newly opened editor with no background.
-            else requestBlur();
+            else {
+                resumeAfterPicker();
+                requestBlur();
+            }
             return;
         }
         Uri uri = data == null ? null : data.getData();
         if (!DesktopTools.external(uri) || (owner.getPackageName() + ".backup_share").equals(uri.getAuthority())) {
+            resumeAfterPicker();
             toast(R.string.settings_theme_image_failed);
             requestBlur();
             return;
@@ -229,6 +232,14 @@ final class SettingsThemePanel {
             }
             return () -> framePhoto(ticket, source);
         }, R.string.settings_theme_image_failed);
+    }
+
+    private void resumeAfterPicker() {
+        phase = Phase.READY;
+        // A blur failure may have rebuilt disabled controls while the external picker was open.
+        // Keep the mounted controls on ordinary cancellation, including their focus and scroll.
+        if (renderedPhase == Phase.READY) updateApply();
+        else render();
     }
 
     private void framePhoto(int ticket, Bitmap source) {

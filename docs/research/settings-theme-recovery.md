@@ -150,3 +150,16 @@ window return, layout readiness, absent selection and stale/disabled input.
 The fixed-toolbar placement and dispatch are checked against XML/source,
 not measured on Android. Original screen composition, font scaling, RTL,
 TalkBack and paired official 2.7.6 appearance/interaction remain NOT_RUN.
+
+### Replacement picker cancellation during preview recovery
+
+[verified, host] A saved image can start a blur worker before a replacement
+picker opens. If the worker fails while the picker owns focus, the fallback
+preview is re-rendered with controls disabled. The picker cancellation now
+restores those controls for the current editor. Ordinary cancellation retains
+the mounted controls and their current selection. Neither path applies the
+draft; Apply still requires a matching visible preview. The full controller
+and palette were exercised with deterministic executor, picker and decoder
+doubles for a concurrent blur failure, an ordinary cancel, a missing handler,
+and a retired replacement decode. Installed picker and Android focus are
+NOT_RUN.

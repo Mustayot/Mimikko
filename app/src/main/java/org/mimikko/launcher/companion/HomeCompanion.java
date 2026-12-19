@@ -1048,7 +1048,7 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
 
     public boolean openCheckIn() {
         if (!resumed || disposed || !panel.idle()) return false;
-        panel.openJournal(null);
+        panel.openCheckIn();
         return true;
     }
 

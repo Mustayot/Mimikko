@@ -1,0 +1,144 @@
+import java.util.function.BooleanSupplier;
+
+// Only the Android input transport, clock, presented hits and outputs are doubles.
+class ClassicForegroundInputProbe {
+    static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+    static void stroke(Surface s, int action, float x) {
+        check(s.onTouchEvent(new MotionEvent(action, x)), "sample refused: " + action);
+    }
+    static Surface open(boolean page, boolean reactions) {
+        Surface s = new Surface();
+        ClassicHomePlayback p = new ClassicHomePlayback();
+        p.home = page ? null : new Object();
+        p.canTouch = () -> s.allowed;
+        s.allowed = reactions;
+        s.bind(p);
+        return s;
+    }
+    public static void main(String[] ignored) {
+        Surface page = open(true, true);
+        check(page.taps.longPress, "page must let Android suppress long-held taps");
+        stroke(page, MotionEvent.ACTION_DOWN, 300);
+        check(!page.holdPosted, "page registered Home edit timer");
+        stroke(page, MotionEvent.ACTION_MOVE, 200);
+        check(page.playback.count == 0, "equality triggered a flick");
+        stroke(page, MotionEvent.ACTION_MOVE, 199);
+        check(page.playback.count == 1 && page.playback.x == 300, "page did not flick at crossing origin before lift");
+        check(page.stroke.canTrackPose(page.target), "flick ended gaze");
+        stroke(page, MotionEvent.ACTION_MOVE, 165);
+        stroke(page, MotionEvent.ACTION_UP, 165);
+        check(page.playback.count == 1 && page.singleTap == null && !page.click, "duplicate on move/lift");
+
+        Surface miss = open(true, true);
+        miss.target.match = false;
+        stroke(miss, 0, 300); stroke(miss, 2, 180);
+        miss.target.match = true;
+        stroke(miss, 2, 140); stroke(miss, 1, 140);
+        check(miss.playback.count == 0 && miss.singleTap == null, "re-tested a first crossing miss");
+
+        Surface quiet = open(true, false);
+        stroke(quiet, 0, 300); quiet.allowed = true; stroke(quiet, 2, 170);
+        check(quiet.stroke.gazeX() == 170 && !quiet.holdPosted, "touch-off tracking was lost");
+        stroke(quiet, 1, 170);
+        check(quiet.playback.count == 0 && quiet.singleTap == null, "mid-stroke enable armed a reaction");
+
+        Surface disable = open(true, true);
+        stroke(disable, 0, 300); disable.allowed = false; stroke(disable, 2, 170);
+        disable.allowed = true; stroke(disable, 2, 150); stroke(disable, 1, 150);
+        check(disable.playback.count == 0, "disabled crossing replayed after re-enable");
+
+        Surface revoked = open(true, true);
+        stroke(revoked, 0, 300); revoked.target.revoked = true;
+        stroke(revoked, 2, 170); stroke(revoked, 1, 170);
+        check(revoked.playback.count == 0, "revoked presentation emitted a flick");
+        Surface bg = open(true, true);
+        stroke(bg, 0, 300); bg.playback.performer.active = false;
+        check(!bg.onTouchEvent(new MotionEvent(2, 170)) && bg.stroke == null, "background retained stream");
+
+        Surface home = open(false, true);
+        check(!home.taps.longPress, "Home detector ownership changed");
+        stroke(home, 0, 300);
+        check(home.holdPosted, "Home edit hold missing");
+        stroke(home, 2, 170);
+        check(home.playback.count == 0, "Home flick beat the pager");
+        stroke(home, 3, 170);
+        check(home.playback.count == 0, "intercepted Home stream played");
+        stroke(home, 0, 300); stroke(home, 2, 170); stroke(home, 1, 170);
+        check(home.playback.count == 1, "uninterrupted Home flick missing");
+        System.out.println("foreground/Home gesture controls passed");
+    }
+}
+
+class Surface {
+    final Detector taps = new Detector();
+    final ClassicPerformer.Presentation target = new ClassicPerformer.Presentation();
+    final int slop = 8, width = 400, height = 400;
+    final Runnable hold = () -> {};
+    ClassicHomePlayback playback;
+    Scene trackingScene;
+    Position position;
+    Object workspaceWindow;
+    boolean allowed, click, holdPosted, doubleTap, workspaceTouchObserved, holdPresentation;
+    int pointer;
+    long strokeDownTime, tapDownTime;
+    ClassicGesture stroke;
+    ClassicGesture.Hit singleTap;
+    void removeCallbacks(Runnable run) { holdPosted = false; }
+    void postDelayed(Runnable run, long delay) { holdPosted = true; }
+    void trackStroke() {}
+    void clearLook() {}
+    void cancelGesture() {
+        if (stroke != null) stroke.cancel();
+        stroke = null; singleTap = null; holdPosted = false;
+    }
+    boolean performClick() { click = true; return true; }
+    // SURFACE_METHODS
+}
+
+class ClassicHomePlayback {
+    Object home;
+    BooleanSupplier canTouch;
+    ClassicPerformer performer = new ClassicPerformer();
+    int count; float x;
+    boolean usesL3Activities() { return home != null; }
+    boolean hit(ClassicGesture.Hit hit) { count++; x = hit.x; return true; }
+    // PLAYBACK_METHODS
+}
+
+class ClassicPerformer {
+    boolean active = true;
+    boolean canDispatch() { return active; }
+    static class Presentation {
+        boolean revoked, match = true;
+        BooleanSupplier lease() { return () -> !revoked; }
+        boolean canTrack(float x, float y) { return !revoked; }
+        boolean acceptsTap(float x, float y) { return true; }
+        String actionAt(int kind, float x, float y) { return match ? "fixture" : null; }
+    }
+}
+class ClassicHitAreas { static final int TAP = 1, FLICK = 2; }
+class ViewConfiguration { static int getLongPressTimeout() { return 500; } }
+class Detector {
+    boolean longPress;
+    void setIsLongpressEnabled(boolean enabled) { longPress = enabled; }
+    boolean onTouchEvent(MotionEvent event) { return false; }
+}
+class MotionEvent {
+    static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3, ACTION_POINTER_DOWN=5;
+    final int action; final float x;
+    MotionEvent(int action, float x) { this.action = action; this.x = x; }
+    float getX() { return x; } float getY() { return 20; }
+    int getActionMasked() { return action; } int getPointerCount() { return 1; }
+    long getDownTime() { return 1; } int getPointerId(int which) { return 4; }
+}
+class Position {
+    boolean ownsStream() { return false; }
+    void sample(MotionEvent event) { throw new AssertionError("unexpected placement"); }
+    void begin(MotionEvent event, int pointer, int w, int h, BooleanSupplier lease, LookPoint prev) {
+        throw new AssertionError("unexpected placement");
+    }
+}
+class Scene { LookPoint point; }
+class LookPoint {}

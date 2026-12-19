@@ -10,6 +10,9 @@
     <string name="launcher_settings_default_home">Default launcher</string>
     <string name="launcher_settings_backups">Backup and restore</string>
     <string name="launcher_settings_app_info">App information</string>
+    <string name="launcher_settings_current_version">Current version</string>
+    <string name="launcher_settings_version_value">Version %1$s</string>
+    <string name="launcher_settings_version_unavailable">Version unavailable</string>
     <item type="id" name="launcher_settings_scroll_area" />
     <item type="id" name="launcher_settings_icons" />
     <item type="id" name="launcher_settings_drawer" />

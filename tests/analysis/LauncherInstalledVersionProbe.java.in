@@ -1,0 +1,103 @@
+import java.util.ArrayList;
+import java.util.List;
+
+/** The production row with synthetic package and view metadata; no installed package lookup. */
+class LauncherInstalledVersionProbe {
+    static int checks;
+
+    public static void main(String[] args) {
+        record("0.1.fixture-alpha", 0, "Version 0.1.fixture-alpha");
+        record("3.2.fixture+debug", 0, "Version 3.2.fixture+debug");
+        record(" \t", 0, "Version unavailable");
+        record(null, 0, "Version unavailable");
+        record("ignored", 1, "Version unavailable");
+        record("ignored", 2, "Version unavailable");
+        System.out.println(checks + " installed-version controls passed");
+    }
+
+    private static void record(String version, int failure, String expected) {
+        Context context = new Context();
+        context.pm.version = version;
+        context.pm.failure = failure;
+        LinearLayout body = new LinearLayout();
+        LayoutInflater inflater = new LayoutInflater();
+        addInstalledVersion(context, inflater, body);
+        View row = inflater.row;
+        if (context.pm.calls != 1 || body.rows.size() != 1 || body.rows.get(0) != row
+                || !expected.equals(row.value.getText())
+                || !("Current version\n" + expected).contentEquals(row.description)) {
+            throw new AssertionError("Wrong own-package version information for control " + checks);
+        }
+        checks++;
+    }
+
+$ROWS
+
+    static class R {
+        static class layout { static final int launcher_setting_version = 1; }
+        static class id {
+            static final int launcher_setting_version_title = 2, launcher_setting_version_value = 3;
+        }
+        static class string {
+            static final int launcher_settings_version_value = 4, launcher_settings_version_unavailable = 5;
+        }
+    }
+
+    static class Context {
+        final PackageManager pm = new PackageManager();
+        PackageManager getPackageManager() { return pm; }
+        String getPackageName() { return "org.fixture.mimikko"; }
+        CharSequence getText(int resource) {
+            if (resource != R.string.launcher_settings_version_unavailable) throw new AssertionError();
+            return "Version unavailable";
+        }
+        String getString(int resource, Object argument) {
+            if (resource != R.string.launcher_settings_version_value) throw new AssertionError();
+            return "Version " + argument;
+        }
+    }
+
+    static class PackageManager {
+        static class NameNotFoundException extends Exception { }
+        int calls, failure;
+        String version;
+        PackageInfo getPackageInfo(String packageName, int flags) throws NameNotFoundException {
+            if (!"org.fixture.mimikko".equals(packageName) || flags != 0) throw new AssertionError();
+            calls++;
+            if (failure == 1) throw new NameNotFoundException();
+            if (failure == 2) throw new SecurityException();
+            PackageInfo info = new PackageInfo();
+            info.versionName = version;
+            return info;
+        }
+    }
+
+    static class PackageInfo { String versionName; }
+    static class TextView {
+        CharSequence text;
+        TextView(String initial) { text = initial; }
+        CharSequence getText() { return text; }
+        void setText(CharSequence text) { this.text = text; }
+    }
+    static class View {
+        final TextView title = new TextView("Current version"), value = new TextView("");
+        CharSequence description;
+        TextView findViewById(int id) {
+            if (id == R.id.launcher_setting_version_title) return title;
+            if (id == R.id.launcher_setting_version_value) return value;
+            throw new AssertionError();
+        }
+        void setContentDescription(CharSequence value) { description = value; }
+    }
+    static class LinearLayout {
+        final List<View> rows = new ArrayList<>();
+        void addView(View view) { rows.add(view); }
+    }
+    static class LayoutInflater {
+        final View row = new View();
+        View inflate(int layout, LinearLayout body, boolean attach) {
+            if (layout != R.layout.launcher_setting_version || attach) throw new AssertionError();
+            return row;
+        }
+    }
+}

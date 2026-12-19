@@ -131,7 +131,12 @@ final class ClassicHomePlayback {
 
     // L3 gates hit reactions separately from looking at the pointer and adjusting position.
     // canDispatch includes the exact live presentation and Home's current visibility/ownership.
-    boolean canTrackPose() { return usesL3Activities() ? performer.canDispatch() : touchable(); }
+    boolean canTrackPose() {
+        return isForegroundPage() || usesL3Activities() ? performer.canDispatch() : touchable();
+    }
+
+    // Only createPage constructs a playback with no Launcher owner.
+    boolean isForegroundPage() { return home == null; }
 
     void refreshPresentation() { performer.refreshPresentation(); }
 

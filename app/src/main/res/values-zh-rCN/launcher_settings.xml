@@ -10,6 +10,9 @@
     <string name="launcher_settings_default_home">设为默认桌面</string>
     <string name="launcher_settings_backups">备份与恢复</string>
     <string name="launcher_settings_app_info">应用信息</string>
+    <string name="launcher_settings_current_version">当前版本号</string>
+    <string name="launcher_settings_version_value">版本 %1$s</string>
+    <string name="launcher_settings_version_unavailable">版本信息不可用</string>
     <string name="launcher_summary_icon_pack">使用已安装的图标包更换应用图标。</string>
     <string name="launcher_summary_icon_cache">换图标包后没有生效？在这里刷新图标。</string>
     <string name="launcher_summary_icon_layout">调整桌面图标大小和排列行列数。</string>

@@ -1,0 +1,90 @@
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.function.IntConsumer;
+
+class ThemePaletteProbe {
+    static final class R { static class string { static int settings_theme_color_name; } }
+    static final class android { static class R { static class attr { static int selectableItemBackgroundBorderless; } } }
+    static class TypedValue { int resourceId; }
+    static class Context {
+        Context getTheme() { return this; }
+        boolean resolveAttribute(int a, TypedValue b, boolean c) { return true; }
+        String getString(int id, String text) { return text; }
+    }
+    static class Resources { Resources getDisplayMetrics() { return this; } float density = 1.5f; }
+    static class Paint {
+        static int ANTI_ALIAS_FLAG = 1;
+        enum Style { FILL, STROKE }
+        Style style; int color; float stroke;
+        Paint(int flags) {}
+        void setStyle(Style s) { style=s; }
+        void setColor(int c) { color=c; }
+        void setStrokeWidth(float n) { stroke=n; }
+    }
+    static class Canvas {
+        ArrayList<String> marks = new ArrayList<>();
+        void drawCircle(float x,float y,float r,Paint p) {
+            marks.add(x+":"+y+":"+r+":"+p.style+":"+p.color+":"+p.stroke);
+        }
+    }
+    static class View {
+        final Resources res=new Resources();
+        int x,w,h; boolean enabled=true,selected,attached=true,focused=true;
+        String label; java.util.function.Consumer<View> tap;
+        Resources getResources(){return res;}
+        void setSelected(boolean v){selected=v;}
+        boolean isSelected(){return selected;}
+        int getWidth(){return w;} int getHeight(){return h;} float getX(){return x;}
+        void invalidate(){} void setContentDescription(String s){label=s;}
+        void setEnabled(boolean b){enabled=b;} boolean isEnabled(){return enabled;}
+        boolean hasWindowFocus(){return focused;} boolean isAttachedToWindow(){return attached;}
+        void setOnClickListener(java.util.function.Consumer<View> c){tap=c;}
+    }
+    static class Button extends View {
+        Button(Context c){} void setBackgroundResource(int i){}
+        void setMinWidth(int n){} void setMinHeight(int n){} void setPadding(int a,int b,int c,int d){}
+        protected void onDraw(Canvas c){}
+    }
+    static class LinearLayout extends View {
+        static final int HORIZONTAL=0;
+        final ArrayList<View> children=new ArrayList<>(); LinearLayout(Context c){}
+        void setOrientation(int i){}
+        static class LayoutParams { int w,h; LayoutParams(int w,int h){this.w=w;this.h=h;} }
+        void addView(View v,LayoutParams p){children.add(v);v.w=p.w;v.h=p.h;}
+        int getChildCount(){return children.size();} View getChildAt(int i){return children.get(i);}
+    }
+    static class HorizontalScrollView extends View {
+        LinearLayout strip; int lastX=-1,moves=0; HorizontalScrollView(Context c){}
+        void setHorizontalScrollBarEnabled(boolean b){} void addView(LinearLayout l){strip=l;}
+        void scrollTo(int x,int y){lastX=x;moves++;}
+        public void onWindowFocusChanged(boolean f){focused=f;}
+        protected void onLayout(boolean ch,int l,int t,int r,int b){w=r-l;
+            int left=0;for(View v:strip.children){v.x=left;left+=v.w;}}
+    }
+    static class SettingsTheme { static int paletteSize(){return 17;} static int color(int i){return 0xff123400+i;} }
+    $PALETTE
+
+    static void check(boolean v){if(!v)throw new AssertionError();}
+    public static void main(String[] args){
+        int[] io={-1}; Context c=new Context();
+        SettingsThemePalette p=new SettingsThemePalette(c,15,true,i->io[0]=i);
+        p.onWindowFocusChanged(true); check(p.moves==0);
+        p.onLayout(true,0,0,200,72); check(p.moves==1&&p.lastX==15*72);
+        View chosen=p.strip.getChildAt(15);check(chosen.selected && chosen.label.equals("#12340F"));
+        Canvas on=new Canvas(); ((Button)chosen).onDraw(on); int hue=SettingsTheme.color(15);
+        check(on.marks.equals(java.util.List.of("36.0:36.0:15.0:FILL:"+hue+":0.0",
+                "36.0:36.0:18.0:STROKE:"+hue+":0.75")));
+        View next=p.strip.getChildAt(2); next.tap.accept(next);check(io[0]==2);
+        p.select(2);p.onLayout(false,0,0,200,72); check(next.selected&&!chosen.selected&&p.moves==1);
+        Canvas off=new Canvas(); ((Button)chosen).onDraw(off);check(off.marks.size()==1);
+        p.onWindowFocusChanged(false);p.onWindowFocusChanged(true);check(p.moves==2&&p.lastX==144);
+        io[0]=-1;next.focused=false;next.tap.accept(next);next.focused=true;next.attached=false;
+        next.tap.accept(next);next.attached=true;next.enabled=false;next.tap.accept(next);check(io[0]==-1);
+        SettingsThemePalette none=new SettingsThemePalette(c,-1,false,i->{throw new AssertionError();});
+        none.onLayout(true,0,0,200,72);none.onWindowFocusChanged(true);check(none.moves==0);
+        none.select(16);none.onLayout(false,0,0,200,72);check(none.moves==0);
+        none.select(-1);
+        for(View v:none.strip.children){check(!v.enabled&&!v.selected);v.tap.accept(v);}
+        System.out.println("M202 palette: pass");
+    }
+}

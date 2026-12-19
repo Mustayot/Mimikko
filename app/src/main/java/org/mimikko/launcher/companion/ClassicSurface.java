@@ -139,7 +139,12 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         holdPresentation = false;
         if (!Graphics.LOOP.accept(target, presented)) holdPresentation = true;
     }
-    @Override public void bind(ClassicHomePlayback owner) { playback = owner; }
+    @Override public void bind(ClassicHomePlayback owner) {
+        playback = owner;
+        // M128 keeps the detector's normal long-press suppression of a confirmed tap;
+        // only a Launcher-owned view needs the separate hold-to-edit callback.
+        taps.setIsLongpressEnabled(owner.isForegroundPage());
+    }
 
     private void open() {
         if (released || texture == null || target == null || width < 1 || height < 1) return;
@@ -330,7 +335,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             strokeDownTime = event.getDownTime();
             trackStroke();
             // The Workspace owns its normal blank-cell long press when it supplies passive input.
-            if (!workspaceTouchObserved && stroke.mayHold()) {
+            if (!workspaceTouchObserved && !playback.isForegroundPage() && stroke.mayHold()) {
                 postDelayed(hold, ViewConfiguration.getLongPressTimeout());
             }
         } else if (!activeStroke) {
@@ -343,6 +348,10 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             stroke.move(event.getX(), event.getY());
             trackStroke();
             if (!stroke.mayHold()) removeCallbacks(hold);
+            if (playback.isForegroundPage()) {
+                ClassicGesture.Hit flick = stroke.takeFlick(target);
+                if (flick != null) dispatch(flick);
+            }
         } else if (action == MotionEvent.ACTION_UP) {
             ClassicGesture.Hit hit = stroke.up(target);
             stroke = null;

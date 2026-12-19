@@ -99,13 +99,22 @@ final class ClassicGesture {
 
     boolean mayHold() { return !ended && holdRegion && tapCandidate && window.getAsBoolean(); }
 
+    // A foreground page has no Workspace gesture arbiter. Consume its frozen crossing
+    // once without ending pose tracking; Home leaves the ticket untouched until UP.
+    Hit takeFlick(ClassicPerformer.Presentation current) {
+        if (ended || !crossedFlick || flickAction == null || !canTrackPose(current)) return null;
+        Hit hit = new Hit(source, window, ClassicHitAreas.FLICK, downX, downY, flickAction);
+        flickAction = null;
+        return hit;
+    }
+
     void cancel() { ended = true; }
 
     Hit up(ClassicPerformer.Presentation current) {
         if (ended) return null;
         ended = true;
         if (!reactions || source != current || !window.getAsBoolean()) return null;
-        // L3 flick is recognized on MOVE. Defer only the dispatch so the pager can still cancel.
+        // Home defers dispatch so the pager can still cancel. A page already took its hit.
         if (crossedFlick) {
             return flickAction == null ? null
                     : new Hit(source, window, ClassicHitAreas.FLICK, downX, downY, flickAction);

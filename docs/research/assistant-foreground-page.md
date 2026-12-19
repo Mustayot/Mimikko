@@ -13,6 +13,25 @@ Only a currently presented, already qualified original Home binding can offer an
 
 The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a new type-1 visit. This is not recovery of the stored historical `viewMatrix1` or persistence of its pinch edits. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Home-only power, shake and return events do not register here.
 
+## My Assistant profile and Settings return
+
+The original [ServantPageActivity.aE](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)
+opens `/servant/my` from My Assistant; the
+[original M122 presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
+reads the selected role. This local route now shows the exact previously admitted
+Home role's committed name, level and known appearance/voice labels when opened
+from M128. Opening the profile retires foreground drawing on focus loss, not
+the read-only role projection. Back from Settings returns to the same profile.
+An absent, revoked, replaced or hidden source cannot supply labels. The
+projection is not an appearance chooser or a new route to prepare or write
+selection. Changing appearance in this foreground path remains unimplemented;
+existing Home selection ownership is unchanged.
+
+Host controls exercise the actual foreground action wiring, qualified snapshot
+lifetime and profile/Settings navigation with signature doubles, including both
+missing and stale projections. Android focus and installed paired 2.7.6 behavior
+remain **NOT_RUN**. No profile content is bundled or downloaded.
+
 ## Verification and limits
 
 The synthetic foreground probe exercises present/missing/revoked/mismatched bindings, noncommuting affine composition and nonfinite inverse refusal, Start/Resume/actual focus gating, first-frame proof, separate window lifetimes, background/re-entry, timeout, stale frame/failure callbacks, preference changes and release in hide/pause/release/remove order. Existing ordinary navigation tests still exercise tabs, return, repeat entry and Exit; transition-resource checks verify both Android API paths. A scoped real SDK 35 check links the layout, four animations and English/Chinese resources with AAPT2 and compiles the six actual activity/owner/playback and transform classes against Android APIs with companion-side seams. The isolated GLES adapter’s new composition wiring is checked in source; its device output is not tested. None of these checks execute a model or read an owner file.

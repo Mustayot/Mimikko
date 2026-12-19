@@ -71,11 +71,16 @@ final class ShortcutLocalToolsProbe {
 
     static final class DesktopBottomPage { void dismiss() {} }
 
-    // The M123 route stays separate and unchanged. This records ownership at its entry.
+    // Workspace shortcuts must not gain the separate M128 projection.
+    interface ClassicWardrobeEntry {}
     static final class MyAssistantRoute {
         final Launcher home;
         final View owner;
-        MyAssistantRoute(Context context, View page) { home = (Launcher) context; owner = page; }
+        MyAssistantRoute(Context context, View page, ClassicWardrobeEntry profile) {
+            expect(profile == null, "ordinary shortcut borrowed a foreground profile");
+            home = (Launcher) context;
+            owner = page;
+        }
         void open() {
             if (home.assistantUnavailable) throw new IllegalStateException("ordinary UI unavailable");
             expect(home.openAssistant == null, "previous assistant owner not retired");

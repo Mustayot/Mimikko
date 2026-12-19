@@ -122,8 +122,9 @@ public final class FloatingAssistantPageProbe {
         mine.dispatch();
         schedule.dispatch();
         check(MyAssistantWorkspaceEntry.opened == 1 && PlannerActivity.opened == 0
-                && MyAssistantWorkspaceEntry.source == page.findViewById(R.id.floating_assistant_surface),
-                "assistant did not retain its source or admitted a second route");
+                && MyAssistantWorkspaceEntry.source == page.findViewById(R.id.floating_assistant_surface)
+                && MyAssistantWorkspaceEntry.profile == ClassicForeground.PROFILE,
+                "assistant lost its surface/projection or admitted a second route");
         page.onWindowFocusChanged(false);
         page.onWindowFocusChanged(true);
         MyAssistantWorkspaceEntry.canOpen = false;

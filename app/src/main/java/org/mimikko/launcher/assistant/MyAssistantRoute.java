@@ -175,7 +175,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         return () -> {
             boolean available = originalSource();
             String value = available ? wardrobe.currentLabel(row) : null;
-            boolean canOpen = available && (!voice || wardrobe.hasVoiceChoices(row));
+            boolean canOpen = available && wardrobe.offersAppearanceActions()
+                    && (!voice || wardrobe.hasVoiceChoices(row));
             valueView.setText(value == null ? "" : value);
             valueView.setVisibility(value == null ? View.GONE : View.VISIBLE);
             target.setContentDescription(value == null ? title.getText() : title.getText() + "\n" + value);
@@ -193,7 +194,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             @Override public View source() { return row; }
 
             @Override public boolean current() {
-                return interactiveParent(parent) && originalSource() && row.isAttachedToWindow();
+                return interactiveParent(parent) && originalSource() && wardrobe.offersAppearanceActions()
+                        && row.isAttachedToWindow();
             }
 
             @Override public boolean leaveForApply() {

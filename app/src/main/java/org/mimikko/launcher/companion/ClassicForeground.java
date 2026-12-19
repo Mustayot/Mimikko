@@ -68,6 +68,32 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         }
     }
 
+    /** M128's M122 child may read the accepted Home role, not borrow its chooser. */
+    public ClassicWardrobeEntry profileEntry() {
+        return new ClassicWardrobeEntry() {
+            @Override public Profile currentProfile() {
+                ClassicWardrobe.Binding binding = profileBinding();
+                return binding == null ? null
+                        : new Profile(binding.currentLabel(Row.ASSISTANT), binding.voiceProfile().level);
+            }
+
+            @Override public String currentLabel(Row row) {
+                ClassicWardrobe.Binding binding = profileBinding();
+                return binding == null || row == null ? null : binding.currentLabel(row);
+            }
+
+            @Override public boolean offersAppearanceActions() { return false; }
+            @Override public boolean openAppearance(Row row, Owner owner) { return false; }
+            @Override public void closeAppearance(Owner owner) {}
+        };
+    }
+
+    private ClassicWardrobe.Binding profileBinding() {
+        // The child dialog covers this Activity; focus loss retires the GL window, not
+        // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.
+        return currentSource() ? source.snapshot.wardrobe() : null;
+    }
+
     public void start() { started = true; update(); }
     public void resume() { resumed = true; update(); }
     public void focus(boolean windowFocused) { focused = windowFocused; update(); }
@@ -111,10 +137,13 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private boolean window() {
-        return !closed && !failed && started && resumed && focused && observer != null
-                && !activity.isFinishing() && !activity.isDestroyed() && mount.isAttachedToWindow()
-                && activity.hasWindowFocus() && source != null && source == last
-                && source.snapshot == ClassicReadiness.current()
+        return !failed && focused && activity.hasWindowFocus() && currentSource();
+    }
+
+    private boolean currentSource() {
+        return !closed && started && resumed && observer != null && !activity.isFinishing()
+                && !activity.isDestroyed() && mount.isAttachedToWindow()
+                && source != null && source == last && source.snapshot == ClassicReadiness.current()
                 && CompanionDisplayControls.showsCharacter(settings);
     }
 

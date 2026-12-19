@@ -13,6 +13,63 @@ CONTROLLER = "app/src/main/java/com/android/launcher3/WorkspacePageRemoval.java"
 PROBE = "tests/analysis/WorkspacePageRemovalUiProbe.java.in"
 PACKAGE = "com/android/launcher3/"
 DOUBLES = {
+    "android/animation/Animator.java": r'''package android.animation;
+public class Animator {}
+''',
+    "android/animation/AnimatorListenerAdapter.java": r'''package android.animation;
+public class AnimatorListenerAdapter { public void onAnimationEnd(Animator animator) {} }
+''',
+    "android/animation/ValueAnimator.java": r'''package android.animation;
+public class ValueAnimator extends Animator {
+    public static boolean enabled;
+    public static boolean areAnimatorsEnabled() { return enabled; }
+    public interface AnimatorUpdateListener { void onAnimationUpdate(ValueAnimator animation); }
+}
+''',
+    "android/animation/PropertyValuesHolder.java": r'''package android.animation;
+public final class PropertyValuesHolder {
+    final String property;
+    final float target;
+    private PropertyValuesHolder(String property, float target) {
+        this.property = property; this.target = target;
+    }
+    public static PropertyValuesHolder ofFloat(String property, float target) {
+        return new PropertyValuesHolder(property, target);
+    }
+}
+''',
+    "android/animation/ObjectAnimator.java": r'''package android.animation;
+public final class ObjectAnimator extends ValueAnimator {
+    public static ObjectAnimator last;
+    public final Object target;
+    public long duration;
+    public AnimatorListenerAdapter listener;
+    public AnimatorUpdateListener update;
+    public boolean cancelled;
+    final PropertyValuesHolder[] properties;
+    private ObjectAnimator(Object target, PropertyValuesHolder[] properties) {
+        this.target = target; this.properties = properties;
+    }
+    public static ObjectAnimator ofPropertyValuesHolder(Object target, PropertyValuesHolder... values) {
+        return new ObjectAnimator(target, values);
+    }
+    public String channels() {
+        return properties[0].property + ":" + properties[0].target + "/" +
+                properties[1].property + ":" + properties[1].target;
+    }
+    public void setDuration(long ms) { duration = ms; }
+    public void addListener(AnimatorListenerAdapter listener) { this.listener = listener; }
+    public void addUpdateListener(AnimatorUpdateListener listener) { update = listener; }
+    public void removeAllListeners() { listener = null; }
+    public void removeAllUpdateListeners() { update = null; }
+    public void start() { last = this; }
+    public void cancel() { cancelled = true; end(); }
+    public void end() { if (listener != null) listener.onAnimationEnd(this); }
+}
+''',
+    "android/os/Looper.java": r'''package android.os;
+public final class Looper { public static Looper getMainLooper() { return new Looper(); } }
+''',
     "android/app/AlertDialog.java": r'''package android.app;
 import android.content.DialogInterface;
 public final class AlertDialog implements DialogInterface {
@@ -69,7 +126,26 @@ public final class Log { public static int w(String a,String b) { return 0; } }
 ''',
     "android/view/View.java": r'''package android.view;
 public class View {
+    public static final int VISIBLE = 0;
     Object tag;
+    public Object parent;
+    OnAttachStateChangeListener attachListener;
+    public interface OnAttachStateChangeListener {
+        void onViewAttachedToWindow(View v);
+        void onViewDetachedFromWindow(View v);
+    }
+    public Object getParent() { return parent; }
+    public boolean isAttachedToWindow() { return parent != null; }
+    public boolean isShown() { return isAttachedToWindow(); }
+    public int getWindowVisibility() { return VISIBLE; }
+    public void addOnAttachStateChangeListener(OnAttachStateChangeListener l) { attachListener = l; }
+    public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l) {
+        if (attachListener == l) attachListener = null;
+    }
+    public void detach() {
+        parent = null;
+        if (attachListener != null) attachListener.onViewDetachedFromWindow(this);
+    }
     public View() {}
     public View(Object tag) { this.tag=tag; }
     public Object getTag() { return tag; }
@@ -120,6 +196,8 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     final LauncherModel model=new LauncherModel(this);
     WorkspacePageRemovalStore.Outcome storeResult;
     long screen=2;
+    boolean focused=true, loading;
+    public boolean hasWindowFocus() { return focused; }
     public long removableOverviewPage() { return screen > 1 && !WorkspacePageRemoval.pending() ? screen : -1; }
     public Workspace getWorkspace() { return workspace; }
     public LauncherModel getModel() { return model; }
@@ -130,7 +208,7 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     public LauncherAppWidgetHost getAppWidgetHost() { return new LauncherAppWidgetHost(this); }
     public boolean isDestroyed() { return false; }
     public boolean isFinishing() { return false; }
-    public boolean isWorkspaceLoading() { return false; }
+    public boolean isWorkspaceLoading() { return loading; }
     public void updateOverviewHomePage() {}
 }
 ''',
@@ -146,7 +224,8 @@ final class LauncherModel {
     final Launcher home;
     LauncherModel(Launcher home) { this.home=home; }
     static Object getWorkerLooper() { return null; }
-    Callbacks getCallback() { return home; }
+    Callbacks callback;
+    Callbacks getCallback() { return callback == null ? home : callback; }
     void forceReload() { home.events.add("reload"); }
 }
 final class LauncherAppWidgetHost {
@@ -167,14 +246,24 @@ final class ShortcutInfo extends ItemInfo {}
 final class LauncherAppWidgetInfo extends ItemInfo { int appWidgetId; }
 final class CellLayout extends View { final ViewGroup rows; CellLayout(ViewGroup rows) {this.rows=rows;}
     ViewGroup getShortcutsAndWidgets() { return rows; } }
-final class Workspace {
+final class Workspace extends ViewGroup {
     final Launcher home;
     final ViewGroup rows=new ViewGroup();
     final CellLayout page=new CellLayout(rows);
-    Workspace(Launcher home) { this.home=home; }
-    CellLayout getScreenWithId(long id) { return id==2 ? page : null; }
+    CellLayout current=page;
+    boolean overview = true, switching;
+    Workspace(Launcher home) { this.home=home; page.parent=this; }
+    boolean isInOverviewMode() { return overview; }
+    boolean isSwitchingState() { return switching; }
+    int getNextPage() { return 1; }
+    long getScreenIdForPageIndex(int page) { return home.screen; }
+    CellLayout getScreenWithId(long id) { return id==2 ? current : null; }
     void add(long id) { ItemInfo item=new ItemInfo(); item.id=id; rows.addView(new View(item)); }
-    void applyCommittedPageRemoval(long removed,long reveal) { home.events.add("reveal"); }
+    void applyCommittedPageRemoval(long removed,long reveal) {
+        if (removed != 2 || reveal != 3) throw new AssertionError("neighbor from store changed");
+        current.detach();
+        home.events.add("reveal");
+    }
 }
 final class LauncherProvider {
     static final String AUTHORITY="synthetic";

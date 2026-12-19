@@ -128,11 +128,25 @@ The independent Remove page button, cancel, page/role checks, occupied-page
 confirmation and existing transaction remain unchanged. The ordinary target
 uses a platform delete mark.
 
-[unverified] The original delete animation and special companion deletion remain
-unimplemented. Android touch/dispatch and paired official 2.7.6 are NOT_RUN.
-On an isolated install compare a crossing on MOVE and on UP, retreat, Cancel,
-the selected Home, an empty page and a page with a folder and widget; verify
-neighbor selection and cold reopen.
+[provisional] [L3 TopMenuBar.d/f](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L322-L361)
+fades the exact page's content and background to zero over 150 ms before
+detaching it. The maintained Overview uses those two properties and duration
+only after the validated transaction commits, before the existing neighbor
+selection and reload. This intentional order prevents a failed write from
+visually removing a page. Cancel or failure does not start a fade. A new page
+binding, lost foreground/Overview, detachment or disabled animations proceeds
+without or ends the visual delay; the already committed result still publishes
+once. Legacy snap interpolation and the companion-specific deletion are not
+implemented.
+
+[verified, host] The [removal probe](../../tests/ci/test_workspace_page_removal_ui.py)
+checks the exact fading page, both channels and duration, confirm-before-commit,
+failure, Cancel, reduced motion, interchangeable callback order, stale replacement
+and publication after interruption, with animator/Android doubles. Android
+rendering, touch and paired official 2.7.6 remain NOT_RUN. On an isolated install
+compare a crossing on MOVE and on UP, retreat, Cancel, the selected Home, an
+empty page and a page with a folder and widget; verify the fade, neighbor
+selection and cold reopen.
 
 ## Service card grid
 

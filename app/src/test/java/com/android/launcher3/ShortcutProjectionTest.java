@@ -27,7 +27,7 @@ public class ShortcutProjectionTest {
         assertEquals(ShortcutPresets.Local.TASKS, visible.get(1).preset.local);
         assertNull(ShortcutPresets.get("today_bangumi"));
         assertNull(ShortcutPresets.get("shouer_broadcast"));
-        assertNull(ShortcutPresets.get("bangumi"));
+        assertEquals(ShortcutPresets.Local.BANGUMI, ShortcutPresets.get("bangumi").local);
     }
 
     @Test public void defaultsUseExactAliasesInRecoveredOrderAndNeverLookalikePackages() {

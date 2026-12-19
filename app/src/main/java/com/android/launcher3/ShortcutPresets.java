@@ -9,7 +9,7 @@ import java.util.Map;
 
 /** Unit-span app identities from L3 xml/y, with no archived art, strings or URLs. */
 final class ShortcutPresets {
-    enum Local { WALLPAPER, TASKS, DESKTOP_SETTINGS, EYE_COMFORT, MY_ASSISTANT }
+    enum Local { WALLPAPER, TASKS, BANGUMI, DESKTOP_SETTINGS, EYE_COMFORT, MY_ASSISTANT }
 
     static final class Preset {
         final String id;
@@ -35,6 +35,7 @@ final class ShortcutPresets {
         Map<String, Preset> catalog = new LinkedHashMap<>();
         local(catalog, "wallpaper", Local.WALLPAPER);
         local(catalog, "schedule", Local.TASKS);
+        local(catalog, "bangumi", Local.BANGUMI);
         local(catalog, "eyeshield", Local.EYE_COMFORT);
         app(catalog, "qq", "com.tencent.mobileqq,com.tencent.qqlite,com.tencent.qq.kddi,com.tencent.mobileqqi");
         app(catalog, "bilibili", "tv.danmaku.bili");

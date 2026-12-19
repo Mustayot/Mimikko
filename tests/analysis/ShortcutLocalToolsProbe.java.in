@@ -71,11 +71,16 @@ final class ShortcutLocalToolsProbe {
 
     static final class DesktopBottomPage { void dismiss() {} }
 
-    // The M123 route stays separate and unchanged. This records ownership at its entry.
+    // Workspace shortcuts must not gain the separate M128 projection.
+    interface ClassicWardrobeEntry {}
     static final class MyAssistantRoute {
         final Launcher home;
         final View owner;
-        MyAssistantRoute(Context context, View page) { home = (Launcher) context; owner = page; }
+        MyAssistantRoute(Context context, View page, ClassicWardrobeEntry profile) {
+            expect(profile == null, "ordinary shortcut borrowed a foreground profile");
+            home = (Launcher) context;
+            owner = page;
+        }
         void open() {
             if (home.assistantUnavailable) throw new IllegalStateException("ordinary UI unavailable");
             expect(home.openAssistant == null, "previous assistant owner not retired");
@@ -192,6 +197,7 @@ $EYE
 $WP_OPEN
 $WP_BACK
     }
+    static class BangumiCenterActivity {}
     static class PlannerActivity {
         static void open(Context owner) { owner.planner++; }
         $ROSTER_EXTRA
@@ -242,6 +248,32 @@ $ON_CLICK
         if (!value) throw new AssertionError(message);
     }
 
+    private static void bangumiJourney() {
+        var home = new Launcher();
+        var pool = pool(home);
+        expect(pool.pinned().stream().noneMatch(i -> i.preset.id.equals("bangumi")),
+                "the optional one-cell center never impersonates the default daily card");
+        var offer = pool.picker();
+        var target = find(offer.options, "bangumi");
+        expect(pool.choose(offer, target) == HomeShortcutPool.Change.SAVED, "pin optional center");
+        var reopened = pool(home);
+        var menu = new Dialog(home, reopened);
+        var selected = find(menu.pinned, "bangumi");
+        var idx = menu.pinned.indexOf(selected);
+        expect(reopened.title(selected).equals(home.getText(R.string.service_grid_bangumi))
+                && selected.activity == null, "local destination not an installed package alias");
+        menu.openItem(menu.tile(), idx);
+        expect(menu.closing && home.last.activity == BangumiCenterActivity.class
+                && home.last.owner == home && home.last.panel == null && home.last.flags == 0,
+                "open native All page without forcing Following or replacing task");
+        var stale = new Dialog(home, reopened);
+        expect(reopened.remove(selected), "remove exact selected item");
+        int count = home.intents;
+        stale.openItem(stale.tile(), idx);
+        expect(!stale.closing && home.intents == count && home.notices == 1,
+                "retired pin cannot launch the center or another slot");
+    }
+
     private static HomeShortcutPool pool(Launcher home) {
         return new HomeShortcutPool(home, Collections::emptyList, app -> null, app -> false,
                 home.ownerMenu::openAssistantShortcut, home.ownerMenu::openWallpaperShortcut);
@@ -255,6 +287,7 @@ $ON_CLICK
         var home = new Launcher();
         var pool = pool(home);
         wallpaperJourney();
+        bangumiJourney();
         // A previously edited pool never acquires Wallpaper implicitly on upgrade.
         home.prefs.values.put("home.shortcut-order.v1", "schedule");
         expect(pool.pinned().size() == 1 && pool.pinned().get(0).preset.id.equals("schedule"),
@@ -476,8 +509,7 @@ $ON_CLICK
         var reopened = pool(home);
         expect(reopened.pinned().stream().map(item -> item.preset.id).toList().equals(
                 List.of("schedule", "my_servant")), "persist exact optional order on reopen");
-        expect(ShortcutPresets.get("today_bangumi") == null && ShortcutPresets.get("shouer_broadcast") == null
-                && ShortcutPresets.get("bangumi") == null,
+        expect(ShortcutPresets.get("today_bangumi") == null && ShortcutPresets.get("shouer_broadcast") == null,
                 "unavailable remote shortcuts stay excluded");
 
         var first = new Dialog(home, reopened);

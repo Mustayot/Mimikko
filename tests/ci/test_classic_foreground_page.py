@@ -31,6 +31,8 @@ class ClassicForegroundPageTest(unittest.TestCase):
             java = (COM / (name + ".java")).read_text(encoding="utf-8")
             code = java[java.index("class " + name):]
             probe += "\n" + ("final " if name != "ClassicForeground" else "") + code
+        entry = (COM / "ClassicWardrobeEntry.java").read_text(encoding="utf-8")
+        probe += "\n" + entry[entry.index("interface ClassicWardrobeEntry"):]
         with tempfile.TemporaryDirectory(prefix="mimikko-m128-owner-") as scratch:
             fixture = Path(scratch) / "ClassicForegroundPageProbe.java"
             fixture.write_text(probe, encoding="utf-8")

@@ -184,10 +184,61 @@ final class ClassicForegroundPageProbe {
         failed.done();
     }
 
+    private static void profileProjection() {
+        Fixture active = new Fixture();
+        active.open(true);
+        ClassicWardrobeEntry profile = active.visit.profileEntry();
+        check(profile.currentProfile() == null, "an inactive foreground exposed a profile");
+        active.present();
+        check("Qualified role".equals(profile.currentProfile().name)
+                && profile.currentProfile().level == 4
+                && "Qualified OUTFIT".equals(profile.currentLabel(ClassicWardrobeEntry.Row.OUTFIT))
+                && "Qualified SALUTATION".equals(profile.currentLabel(ClassicWardrobeEntry.Row.SALUTATION)),
+                "profile lost the actual committed binding's labels");
+        check(!profile.offersAppearanceActions()
+                && !profile.openAppearance(ClassicWardrobeEntry.Row.OUTFIT, null),
+                "read-only projection exposed the Home chooser");
+        active.page.focus = false;
+        active.visit.focus(false);
+        check(active.mount.children.isEmpty() && profile.currentProfile() != null,
+                "My Assistant covering the viewport lost its own committed role");
+        active.page.preferences.show = false;
+        check(profile.currentProfile() == null, "hidden role leaked a live profile");
+        active.page.preferences.show = true;
+        active.cover();
+        check(profile.currentProfile() == null, "stopped activity retained the profile");
+        active.present();
+        check(profile.currentProfile() != null, "return to current foreground lost role");
+        active.mount.attached = false;
+        check(profile.currentProfile() == null, "detached surface kept its profile");
+        active.mount.attached = true;
+        ClassicReadiness.current = new ClassicReadiness.Snapshot(new Binding());
+        check(profile.currentProfile() == null
+                && profile.currentLabel(ClassicWardrobeEntry.Row.COLOR) == null,
+                "a retired snapshot or foreign role was displayed");
+        active.done();
+
+        Fixture rejected = new Fixture();
+        rejected.open(false);
+        rejected.present();
+        check(rejected.visit.profileEntry().currentProfile() == null, "forged offer supplied a profile");
+        rejected.done();
+
+        Fixture revoked = new Fixture();
+        revoked.open(true);
+        revoked.present();
+        ClassicWardrobeEntry stale = revoked.visit.profileEntry();
+        check(stale.currentProfile() != null, "live offer failed to show profile");
+        ClassicForeground.revoke(revoked.token);
+        check(stale.currentProfile() == null, "revoked offer kept its profile");
+        revoked.done();
+    }
+
     public static void main(String... args) {
         placement();
         lifecycle();
         invalidAndDeadline();
+        profileProjection();
         System.out.println("M128 foreground: " + checks + " scoped controls passed");
     }
 }
@@ -266,13 +317,25 @@ class ClassicReadiness {
     static class Snapshot {
         final Prepared prepared;
         Snapshot(Prepared p){prepared=p;}
+        ClassicWardrobe.Binding wardrobe() {
+            return prepared instanceof ClassicWardrobe.Binding ? (ClassicWardrobe.Binding) prepared : null;
+        }
     }
     interface Prepared {
         ClassicHomePlayback.PreparedSurface createPage(Activity owner,Consumer<BooleanSupplier> failure);
-        String appearance(); String voiceProfile(); List<Object> schedule();
+        String appearance(); VoiceProfile voiceProfile(); List<Object> schedule();
     }
 }
-class Binding implements ClassicReadiness.Prepared {
+class VoiceProfile { final int level = 4; }
+class ClassicWardrobe {
+    abstract static class Binding implements ClassicReadiness.Prepared {
+        String currentLabel(ClassicWardrobeEntry.Row row) {
+            return row == ClassicWardrobeEntry.Row.ASSISTANT ? "Qualified role" : "Qualified " + row;
+        }
+    }
+}
+class Binding extends ClassicWardrobe.Binding {
+    static final VoiceProfile VOICE = new VoiceProfile();
     boolean available=true, match=true, borrow;
     int calls;
     FakeSurface last;
@@ -283,12 +346,12 @@ class Binding implements ClassicReadiness.Prepared {
         if(borrow)last.view.parent=new View();
         return last;
     }
-    public String appearance(){return "qualified";} public String voiceProfile(){return "voice";}
+    public String appearance(){return "qualified";} public VoiceProfile voiceProfile(){return VOICE;}
     public List<Object> schedule(){return Collections.emptyList();}
 }
 class ClassicPack {
     final Variant variant=new Variant();
-    String profile="voice";
+    final VoiceProfile profile=Binding.VOICE;
     static class Variant {String appearance="qualified";}
 }
 class FakeSurface implements ClassicHomePlayback.PreparedSurface {

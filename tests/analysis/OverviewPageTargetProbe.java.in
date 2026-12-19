@@ -122,11 +122,13 @@ final class OverviewPageTargetProbe {
         final DragLayer mDragLayer = new DragLayer();
         final Header mOverviewHeader;
         final OverviewPageDrop mOverviewPageDrop = new OverviewPageDrop();
-        boolean mHomeResumed = true, mHasFocus = true;
+        boolean mHomeResumed = true, mHasFocus = true, finished, destroyed;
         Object rival;
         Runnable mPendingOverviewDrop;
         Launch(boolean classic) { mOverviewHeader = new Header(mDragLayer, classic); }
         boolean isWorkspaceLocked() { return mWorkspace.busy; }
+        boolean isFinishing() { return finished; }
+        boolean isDestroyed() { return destroyed; }
 @CONTROLLER@
     }
     static final class Pager {
@@ -154,6 +156,21 @@ final class OverviewPageTargetProbe {
     static MotionEvent event(float x, float y) { return new MotionEvent(x,y,3,1); }
 
     public static void main(String[] args) {
+        Launch owner = new Launch(false);
+        check(!owner.canActivateOverviewHeader(), "reordering owns the header");
+        owner.mWorkspace.reordering = false;
+        check(owner.canActivateOverviewHeader(), "settled foreground Overview visit");
+        owner.rival = new Object();
+        check(!owner.canActivateOverviewHeader(), "rival floating owner");
+        owner.rival = null;
+        owner.mHasFocus = false;
+        check(!owner.canActivateOverviewHeader(), "window focus lost");
+        owner.mHasFocus = true;
+        owner.finished = true;
+        check(!owner.canActivateOverviewHeader(), "finishing owner");
+        owner.finished = false;
+        owner.destroyed = true;
+        check(!owner.canActivateOverviewHeader(), "destroyed owner");
         for (boolean classic : new boolean[]{true,false}) {
             Launch side = new Launch(classic);
             Pager pager = new Pager(side);
@@ -166,8 +183,10 @@ final class OverviewPageTargetProbe {
             pager.up(event(40,135));
             side.mWorkspace.drain();
             check(side.mWorkspacePageRemoval.requested.equals(List.of(11L)), "exact released page");
-            check(classic || side.mOverviewHeader.getVisibility() == INVISIBLE,
-                    "ordinary overlay disappears on exit");
+            check(side.mOverviewHeader.remove.getVisibility() == INVISIBLE
+                            && side.mOverviewHeader.normal.getVisibility() == VISIBLE
+                            && !side.mOverviewHeader.selected,
+                    "drag target retires, with the normal header restored in both profiles");
 
             Launch finalCrossing = new Launch(classic);
             finalCrossing.beginOverviewPageDrop();

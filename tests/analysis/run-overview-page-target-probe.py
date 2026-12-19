@@ -46,6 +46,7 @@ def run(native, header, drop):
         "void cancelOverviewPageDrop()",
         "long removableOverviewPage()",
         "private boolean canUseOverview()",
+        "private boolean canActivateOverviewHeader()",
     ]
     for key, value in {
         "HEADER": "\n".join(method(header.read_text(), name, i != 0)
@@ -62,8 +63,14 @@ def run(native, header, drop):
         source = Path(scratch, "OverviewPageTargetProbe.java")
         source.write_text(template)
         subprocess.run(["java", str(source)], check=True)
-    setup = launcher[launcher.index("mOverviewHomeButton = findViewById(R.id.overview_home_screen);"):]
-    assert setup.index("mDragLayer.addView(mOverviewHeader, top);") < setup.index("if (classicOverview)")
+    setup = launcher[launcher.index("mOverviewHeader = new WorkspaceOverviewHeader(this,"):]
+    assert setup.index("mDragLayer.addView(mOverviewHeader, top);") < setup.index(
+        "mOverviewHomeButton = mOverviewHeader.homeButton();")
+    assert "this::canActivateOverviewHeader, this::chooseOverviewHomePage" in setup
+    assert "mWorkspaceMenu.openSystemSettings()" in setup
+    assert "mOverviewHomeButton = findViewById(R.id.overview_home_screen)" not in launcher
+    assert "overview_home_screen" not in (
+        native.parents[3] / "res/layout/overview_panel.xml").read_text()
     assert "android.R.drawable.ic_menu_delete" in header.read_text()
     assert "interruptOverviewPageDrop();" in method(launcher, "public void startBinding()")
     assert "interruptOverviewPageDrop();" in method(launcher, "public void onWindowFocusChanged(boolean hasFocus)")

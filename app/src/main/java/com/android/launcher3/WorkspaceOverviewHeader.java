@@ -24,14 +24,14 @@ import java.util.function.BooleanSupplier;
 
 /** L3 iw: the Overview header is distinct from the horizontal bottom row and BottomPage. */
 final class WorkspaceOverviewHeader extends FrameLayout {
-    private final BooleanSupplier overview;
+    private final BooleanSupplier overview, actionsAvailable;
     private final ViewTreeObserver.OnPreDrawListener refresh = this::update;
     private final LinearLayout normal;
     private final Button home;
     private final ImageButton help, settings;
     private final ImageView remove;
     private static final int UNMAPPED = -1, IN_TARGET = 0, BELOW_TARGET = 1;
-    private final boolean classicChrome;
+    private final boolean originalArt;
     private final Rect pageBounds = new Rect(), targetBounds = new Rect();
     private CellLayout dropPage;
     private boolean approachedFromBelow;
@@ -39,21 +39,20 @@ final class WorkspaceOverviewHeader extends FrameLayout {
     private boolean shown;
     private int motion;
 
-    WorkspaceOverviewHeader(Context context, boolean classicChrome, BooleanSupplier overview,
-            Runnable openSystemSettings) {
+    WorkspaceOverviewHeader(Context context, boolean originalArt, BooleanSupplier overview,
+            BooleanSupplier actionsAvailable, Runnable chooseHome, Runnable openSystemSettings) {
         super(context);
         this.overview = overview;
-        this.classicChrome = classicChrome;
+        this.originalArt = originalArt;
+        this.actionsAvailable = actionsAvailable;
         setClipChildren(false);
-        // Keep the ordinary target measured without showing or enabling its header.
-        setVisibility(classicChrome ? GONE : INVISIBLE);
+        setVisibility(GONE);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         normal = new LinearLayout(context);
         normal.setGravity(Gravity.CENTER_VERTICAL);
-        normal.setVisibility(classicChrome ? VISIBLE : GONE);
 
-        help = icon(R.drawable.desktop_bottom_help_mark, R.string.desktop_bottom_help);
-        help.setOnClickListener(view -> openHelp());
+        help = icon(originalArt ? R.drawable.desktop_bottom_help_mark : android.R.drawable.ic_menu_help,
+                R.string.desktop_bottom_help);
         normal.addView(help, buttonParams());
 
         FrameLayout center = new FrameLayout(context);
@@ -65,20 +64,24 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         home.setMinWidth(dp(80));
         home.setGravity(Gravity.CENTER);
         home.setPadding(dp(10), dp(4), dp(10), dp(4));
-        home.setCompoundDrawablesRelativeWithIntrinsicBounds(
-                null, context.getDrawable(R.drawable.desktop_overview_home_mark), null, null);
+        if (getResources().getConfiguration().fontScale <= 1.3f) {
+            home.setCompoundDrawablesRelativeWithIntrinsicBounds(null, context.getDrawable(originalArt
+                    ? R.drawable.desktop_overview_home_mark : R.drawable.desktop_overview_home_outline),
+                    null, null);
+        }
         center.addView(home, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER));
         normal.addView(center, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
 
-        settings = icon(R.drawable.desktop_bottom_system_mark, R.string.desktop_bottom_system);
-        settings.setOnClickListener(view -> openSystemSettings.run());
+        settings = icon(originalArt ? R.drawable.desktop_bottom_system_mark
+                : android.R.drawable.ic_menu_preferences, R.string.desktop_bottom_system);
+        bindActions(chooseHome, openSystemSettings);
         normal.addView(settings, buttonParams());
         addView(normal, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         remove = new ImageView(context);
-        remove.setImageResource(classicChrome ? R.drawable.desktop_overview_delete_mark
+        remove.setImageResource(originalArt ? R.drawable.desktop_overview_delete_mark
                 : android.R.drawable.ic_menu_delete);
         remove.setScaleType(ImageView.ScaleType.CENTER);
         remove.setContentDescription(context.getText(R.string.overview_remove_page));
@@ -97,9 +100,9 @@ final class WorkspaceOverviewHeader extends FrameLayout {
                 new int[0]}, new int[]{dark ? 0x80444444 : 0x80ffffff,
                 dark ? foreground : 0xffffcee3, foreground});
         home.setTextColor(text);
-        home.setCompoundDrawableTintList(dark ? text : null);
+        home.setCompoundDrawableTintList(dark || !originalArt ? text : null);
         remove.setImageTintList(dark ? text : null);
-        if (dark) {
+        if (dark || !originalArt) {
             help.setColorFilter(foreground);
             settings.setColorFilter(foreground);
         } else {
@@ -108,9 +111,24 @@ final class WorkspaceOverviewHeader extends FrameLayout {
         }
     }
 
+    private void bindActions(Runnable chooseHome, Runnable openSystemSettings) {
+        help.setOnClickListener(view -> openHelp());
+        home.setOnClickListener(view -> {
+            if (canActivate(view)) chooseHome.run();
+        });
+        settings.setOnClickListener(view -> {
+            if (canActivate(view)) openSystemSettings.run();
+        });
+    }
+
+    private boolean canActivate(View action) {
+        return shown && overview.getAsBoolean() && actionsAvailable.getAsBoolean()
+                && action.isShown() && action.hasWindowFocus()
+                && getAlpha() > 0f && dropPage == null;
+    }
+
     private void openHelp() {
-        if (!classicChrome || !overview.getAsBoolean() || !help.isShown() || !help.hasWindowFocus()
-                || getAlpha() <= 0f || dropPage != null) return;
+        if (!canActivate(help)) return;
         if (!LauncherHelpActivity.open(getContext())) {
             Toast.makeText(getContext(), R.string.tool_unavailable, Toast.LENGTH_SHORT).show();
         }
@@ -121,9 +139,8 @@ final class WorkspaceOverviewHeader extends FrameLayout {
     }
 
     void showTarget(boolean dragging) {
-        normal.setVisibility(classicChrome && !dragging ? VISIBLE : GONE);
+        normal.setVisibility(dragging ? GONE : VISIBLE);
         remove.setVisibility(dragging ? VISIBLE : INVISIBLE);
-        if (!classicChrome) setVisibility(dragging ? VISIBLE : INVISIBLE);
         if (!dragging) {
             dropPage = null;
             approachedFromBelow = false;
@@ -186,16 +203,13 @@ final class WorkspaceOverviewHeader extends FrameLayout {
 
     private boolean update() {
         boolean visible = overview.getAsBoolean();
-        if (!classicChrome) {
-            if (!visible && remove.getVisibility() == VISIBLE) showTarget(false);
-            return true;
-        }
         if (shown == visible) return true;
         shown = visible;
         int ticket = ++motion;
         boolean wasVisible = getVisibility() == VISIBLE;
         int offset = getHeight() > 0 ? getHeight() : dp(56);
         animate().cancel();
+        if (!visible) showTarget(false);
         if (!ValueAnimator.areAnimatorsEnabled()) {
             setAlpha(1f);
             setTranslationY(0f);
@@ -208,7 +222,6 @@ final class WorkspaceOverviewHeader extends FrameLayout {
             setVisibility(VISIBLE);
             animate().alpha(1f).translationY(0f).setDuration(200L).start();
         } else {
-            showTarget(false);
             animate().alpha(0f).translationY(-offset).setDuration(200L).withEndAction(() -> {
                 if (ticket == motion && !shown) setVisibility(GONE);
             }).start();

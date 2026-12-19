@@ -55,6 +55,7 @@ final class ShortcutTileSpec {
         Map<String, Style> tiles = new LinkedHashMap<>();
         put(tiles, "wallpaper", "兽耳壁纸", 0xfff7657c, false);
         put(tiles, "schedule", "兽耳执勤表", 0xff61bafa, false);
+        put(tiles, "bangumi", "兽耳番剧", 0xff61bafa, false);
         put(tiles, "eyeshield", "护眼模式", 0xff3c3b7a, false);
         put(tiles, "qq", "QQ", 0xfffafafa, true);
         put(tiles, "bilibili", "哔哩哔哩", 0xfff08198, false);

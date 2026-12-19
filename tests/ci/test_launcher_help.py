@@ -41,10 +41,19 @@ class LauncherHelp(unittest.TestCase):
         header = (JAVA / "WorkspaceOverviewHeader.java").read_text(encoding="utf-8")
         workspace = (JAVA / "WorkspaceMenu.java").read_text(encoding="utf-8")
         feedback = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
-        self.assertIn("help.setOnClickListener(view -> openHelp())", header)
+        patch = (ROOT / "app/launcher3.patch").read_text(encoding="utf-8")
+        self.assertIn("this::canActivateOverviewHeader, this::chooseOverviewHomePage", patch)
+        self.assertIn("mOverviewHomeButton = mOverviewHeader.homeButton()", patch)
+        self.assertNotIn('android:id="@+id/overview_home_screen"', patch)
+        self.assertIn("android.R.drawable.ic_menu_help", header)
+        self.assertIn("android.R.drawable.ic_menu_preferences", header)
+        self.assertIn("R.drawable.desktop_overview_home_outline", header)
         probe = (ROOT / "tests/analysis/LauncherHelpProbe.java.in").read_text(encoding="utf-8")
         probe = probe.replace("$HELP", activity[activity.index("public final class LauncherHelpActivity"):])
-        probe = probe.replace("$HEADER", method(header, "private void openHelp()"))
+        probe = probe.replace("$HEADER", "\n".join(method(header, signature) for signature in (
+            "private void bindActions(Runnable chooseHome, Runnable openSystemSettings)",
+            "private boolean canActivate(View action)", "private void openHelp()",
+            "void showTarget(boolean dragging)", "private boolean update()")))
         probe = probe.replace("$PANEL", method(workspace,
                               "private boolean openBottomDestination(DesktopBottomPageState.Action action)"))
         probe = probe.replace("$FEEDBACK", method(feedback, "public static void open(Activity owner)"))

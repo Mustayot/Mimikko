@@ -34,6 +34,7 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         self.assertEqual(local, {
             "wallpaper": "WALLPAPER",
             "schedule": "TASKS",
+            "bangumi": "BANGUMI",
             "eyeshield": "EYE_COMFORT",
             "shouer_settings": "DESKTOP_SETTINGS",
             "my_servant": "MY_ASSISTANT",
@@ -43,6 +44,7 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         picker_order = re.findall(r'(?:local|app)\(catalog, "([A-Za-z0-9_]+)"', source)
         self.assertEqual(picker_order, source_order)
         original_local = {row.get(ATTR + "ta"): row.get(ATTR + "td") for row in rows}
+        self.assertEqual(original_local["bangumi"], r"\@Router=/bangumi/main")
         wallpaper = next(row for row in rows if row.get(ATTR + "ta") == "wallpaper")
         self.assertEqual(original_local["wallpaper"], r"\@Router=/wallpaper/main")
         self.assertEqual(wallpaper.get(ATTR + "tf"), "1")
@@ -54,7 +56,7 @@ class ShortcutPresetCatalogTests(unittest.TestCase):
         self.assertTrue(original_local["my_servant"].endswith("=/servant/my"))
         self.assertEqual(assistant.get(ATTR + "tf"), "1")
         self.assertIsNone(assistant.get(ATTR + "te"))
-        self.assertTrue({"today_bangumi", "shouer_broadcast", "bangumi"}.isdisjoint(admitted))
+        self.assertTrue({"today_bangumi", "shouer_broadcast"}.isdisjoint(admitted))
 
     def test_stock_sequence_matches_recovery_source_order(self):
         archive = (SUB / "e.smali").read_text(encoding="utf-8")

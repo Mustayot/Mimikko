@@ -109,8 +109,8 @@ class ShortcutTilePresentationTest(unittest.TestCase):
         self.assertNotIn("android.sourceSets.main", profile)
 
         pinned = re.findall(r"^ +([a-z0-9_]+): \['([^']+)', '([0-9a-f]{64})'\],$", profile, re.M)
-        self.assertEqual(len(pinned), 61)
-        self.assertEqual(len({name for name, _, _ in pinned}), 61)
+        self.assertEqual(len(pinned), 62)
+        self.assertEqual(len({name for name, _, _ in pinned}), 62)
         donor = ET.parse(archive / "xml/y.xml").getroot()
         known = {row.get(APP + "ta"): row.get(APP + "t_").split('/')[-1]
                  for row in donor if row.get(APP + "tf") == "1"}

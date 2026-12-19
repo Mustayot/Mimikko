@@ -67,7 +67,7 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 
 [verified, L3 static] `TopMenuBar.bq(View)` (189–249) writes the current screen ID when the button is not already selected and the ID is nonnegative. `setHomeButtonState` (564–596) and `ko()` (886–924) change the selected label when the visible page changes. `com.android.launcher3.bf.ak(Context)` (1727–1755) reads `sp_key_home_id` with a default of 1000; `bf.c(Context,long)` (2416–2441) stores it. `Workspace.getDefaultPage` (2640–2707) and `az(boolean)` (7983–8030) resolve that ID in the bound pages for Home navigation. The first-set tutorial call (`def.azo.K`, 345–430) uses the original task and guide overlay; it is not part of the candidate.
 
-[inferred, candidate] On a settled overview page, **Set as Home** writes a stable ID to private launcher preferences and changes to **Home screen** without leaving the page. This button uses the maintained overview row rather than copying the original top bar. Service and temporary pages cannot write; the candidate disables the action rather than showing the L3 negative-page toast. Warm saved or rebound page state remains separate; a valid saved service page can still be restored. Each load uses one reveal ID and resolves matching desktop-item priority in the same screen order. An existing warm page wins by ID even after reordering; a vanished warm page uses the chosen Home or companion. The target icons and widgets bind before the first-page reveal, while other pages keep the normal next-draw queue. Warm service restore is separate: that synthetic page has no desktop-item priority. An in-flight snap publishes its target by ID before the next load; changing pages while a scheduled bind waits cannot split the reveal from its queued items. Explicit Home navigation uses the same selected ID under the existing active-touch and return guards. A missing choice falls back to the companion (candidate ID 0); a full bind drops a stale choice before that numerical ID can be reused. This writes no workspace rows and does not change page deletion, layout, or the reserved companion.
+[inferred, candidate] On a settled overview page, **Set as Home** writes a stable ID to private launcher preferences and changes to **Home screen** without leaving the page. This button uses the single centered Home control in the maintained Overview top bar. Service and temporary pages cannot write; the candidate disables the action rather than showing the L3 negative-page toast. Warm saved or rebound page state remains separate; a valid saved service page can still be restored. Each load uses one reveal ID and resolves matching desktop-item priority in the same screen order. An existing warm page wins by ID even after reordering; a vanished warm page uses the chosen Home or companion. The target icons and widgets bind before the first-page reveal, while other pages keep the normal next-draw queue. Warm service restore is separate: that synthetic page has no desktop-item priority. An in-flight snap publishes its target by ID before the next load; changing pages while a scheduled bind waits cannot split the reveal from its queued items. Explicit Home navigation uses the same selected ID under the existing active-touch and return guards. A missing choice falls back to the companion (candidate ID 0); a full bind drops a stale choice before that numerical ID can be reused. This writes no workspace rows and does not change page deletion, layout, or the reserved companion.
 
 [verified, host] API 35/JUnit preference controls and a synthetic host using the actual patched overview, Workspace Home, and `LoaderResults` methods cover cold priority, warm and explicit Home, stale IDs, reduced availability and input guards. The Classic M46 plan does not select a Home page or check this persistence. [unverified] Android overview placement, touch, keyboard, accessibility, system Home and paired L1 behavior NOT_RUN. L1 defaults UNKNOWN; retain P3.remove and P1.restore as separate comparisons.
 
@@ -304,8 +304,23 @@ header requests. The original [manifest](../../archived/decoded/AndroidManifest.
 uses label o5. The action label a80 maps to text_feedback. Its destination
 is /user/feedback, not the default Home guide.
 
-[PROVISIONAL #12/#17/#33] From the Classic Overview header or the sixth
-Bottom panel tile, open Help. With no original service, [the private
+[Verified, L3 static] The [iw top bar](../../archived/decoded/res/layout/iw.xml)
+places Help at logical start, Set as Home in the center, and system
+Settings at logical end. Its listener opens system Settings, not M150.
+The [top bar owner](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java)
+exchanges the three normal controls for the delete target while holding a
+page. It uses a 200 ms slide/fade, and the 56 dp height is separate from the
+lower action strip.
+
+[PROVISIONAL #12/#17/#33] The ordinary and local-comparison Overview use the
+same top action owner. Set as Home stays on the same page and uses the
+existing stable choice; the system action uses the existing exact system
+Settings resolver. No longer show a duplicate lower Home button. The lower
+Remove action and the drag target still use the existing transaction and
+commit fade. A competing floating owner, lost focus, an unrevealed action,
+reordering or a stale exit cannot launch a normal top action. Ordinary icons
+are maintained/native approximations of the left, center and right marks.
+From either Overview header or the sixth Bottom panel tile, open Help. With no original service, [the private
 screen](../../app/src/main/java/com/android/launcher3/LauncherHelpActivity.java)
 explains the unavailable articles instead of inventing content or retrying
 a request. Feedback opens the existing [local draft](local-feedback-draft.md)
@@ -317,7 +332,9 @@ hero, refresh, web details, portrait lock or exact skin is claimed.
 [Host only] DesktopBottomPageStateTest and test_launcher_help.py exercise
 one-shot selection, retirement, label identity, both Help handlers,
 focus loss, replacement, unavailable destinations, recreation and Back
-with synthetic owners. On a disposable Android target compare both entries,
+with synthetic owners. The focused header probe covers all three callbacks,
+the 200 ms transition and rapid re-entry, reduced motion, exclusive delete
+target and the live top-owner guard. On a disposable Android target compare both entries,
 swipe cancellation, drag interruption, large text, task reentry, draft
 retention and the two Back steps. Installed and paired 2.7.6: NOT_RUN.
 

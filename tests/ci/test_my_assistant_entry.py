@@ -164,6 +164,7 @@ DOUBLES = {
             @SuppressWarnings("unchecked")
             public <T extends View> T findViewById(int id) { return (T) children.get(id); }
             public boolean isAttachedToWindow() { return attached; }
+            public boolean isShown() { return visibility == VISIBLE; }
             public void setOnClickListener(OnClickListener listener) { click = listener; }
             public void setEnabled(boolean value) { enabled = value; }
             public boolean isEnabled() { return enabled; }
@@ -554,6 +555,7 @@ class MyAssistantEntryTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_native_flow_against_platform_signatures(self):
         actual = ASSISTANT / "MyAssistantRoute.java"
+        workspace_entry = ASSISTANT / "MyAssistantWorkspaceEntry.java"
         binding = ASSISTANT.parent / "companion/CompanionVoiceControls.java"
         display = ASSISTANT.parent / "companion/CompanionDisplayControls.java"
         wardrobe = ASSISTANT.parent / "companion/ClassicWardrobeEntry.java"
@@ -574,7 +576,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, binding, display, wardrobe, harness] + random + files,
+                            "-d", work, actual, workspace_entry, binding, display, wardrobe, harness] + random + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(
@@ -591,6 +593,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant child callback order controls passed", result.stdout)
             self.assertIn("Assistant M122 toolbar and return controls passed", result.stdout)
             self.assertIn("Assistant M123 and M126 inflation contexts passed", result.stdout)
+            self.assertIn("Assistant M128 read-only profile and settings return passed", result.stdout)
 
 
 if __name__ == "__main__":

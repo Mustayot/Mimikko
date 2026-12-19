@@ -13,6 +13,7 @@ import android.view.View;
 import android.view.MotionEvent;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 
 import java.lang.reflect.Field;
 import java.util.Arrays;
@@ -359,6 +360,98 @@ final class PhotoReviewProbe {
                 "confirm camera review did not select the private capture");
     }
 
+    private static void selectedAlbumPreview() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] prior = snapshot(editor);
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B, C));
+        album.toggle(B); album.toggle(A);
+        PhotoAlbumSelection.Preview<Uri> selection = album.preview(x -> !x.equals(C));
+        require(selection.pages().equals(Arrays.asList(B, A)), "preview must start from the selected order");
+        require(!selection.toggle(C), "preview admitted a photo outside its fixed pages");
+        final int[] accepted = {0};
+        PhotoReviewDialog preview = new PhotoReviewDialog(editor, selection, closed -> {
+            if (closed.accepted()) accepted[0]++;
+        });
+        preview.show();
+        AlertDialog window = AlertDialog.latest;
+        require((window.window.flags & WindowManager.LayoutParams.FLAG_SECURE) != 0,
+                "selection preview window was not secured");
+        editor.drain();
+        CheckBox checkbox = (CheckBox) button(window.root, R.string.photo_album_preview_checked);
+        require(checkbox.checked && checkbox.enabled, "first selected photo not reflected");
+        checkbox.tap();
+        require(!checkbox.checked && album.count() == 1 && album.order(B) == 0,
+                "checkbox did not update the shared album selection");
+        button(window.root, R.string.photo_review_next).tap();
+        editor.drain();
+        require(checkbox.checked, "page change did not refresh its checked state");
+        View decor = window.window.getDecorView();
+        decor.focused = false;
+        decor.tree.focus.accept(false);
+        require(!checkbox.checked && !checkbox.enabled && !window.positive.enabled,
+                "unfocused preview retained a checked, actionable page");
+        checkbox.click.accept(checkbox);
+        window.positive.click.accept(window.positive);
+        require(album.count() == 1 && accepted[0] == 0, "unfocused callback edited or finished");
+        decor.focused = true;
+        decor.tree.focus.accept(true);
+        editor.drain();
+        require(checkbox.checked, "focused preview did not restore the current checkbox");
+        window.dismiss();
+        require(album.finish(x -> true).equals(Arrays.asList(A)) && accepted[0] == 0,
+                "Back did not retain the same album's choices");
+        checkbox.click.accept(checkbox);
+        require(album.count() == 1 && Arrays.equals(prior, snapshot(editor)),
+                "stale callback or preview changed the editor");
+
+        album.toggle(B);
+        java.util.Set<Uri> available = new java.util.HashSet<>(Arrays.asList(A, B));
+        PhotoAlbumSelection.Preview<Uri> next = album.preview(available::contains);
+        PhotoReviewDialog confirmed = new PhotoReviewDialog(editor, next, closed -> {
+            if (closed.accepted()) accepted[0]++;
+        });
+        confirmed.show();
+        window = AlertDialog.latest;
+        editor.drain();
+        available.remove(B);
+        window.positive.tap();
+        require(window.isShowing() && accepted[0] == 0 && album.order(B) == 0,
+                "revoked selection implicitly confirmed the remaining subset");
+        window.positive.tap();
+        require(!window.isShowing() && accepted[0] == 1
+                && album.finish(available::contains).equals(Arrays.asList(A)),
+                "new explicit Finish should confirm the remaining album selection once");
+        require(Arrays.equals(prior, snapshot(editor)) && editor.resolver.writes.isEmpty(),
+                "selection preview used or wrote editor data");
+    }
+
+    private static void emptyAlbumPreviewFinishReturnsToAlbum() throws Exception {
+        PhotoActivity editor = editor();
+        commitSingleAndEdit(editor);
+        Object[] prior = snapshot(editor);
+        PhotoAlbumSelection<Uri> album = new PhotoAlbumSelection<>(Arrays.asList(A, B));
+        album.toggle(A);
+        final int[] returned = {0};
+        PhotoReviewDialog preview = new PhotoReviewDialog(editor, album.preview(x -> true), closed -> {
+            require(closed.emptySelection() && !closed.accepted(),
+                    "empty Finish was treated as success or ordinary Back");
+            returned[0]++;
+        });
+        preview.show();
+        AlertDialog window = AlertDialog.latest;
+        editor.drain();
+        button(window.root, R.string.photo_album_preview_checked).tap();
+        require(window.positive.enabled && album.count() == 0, "Finish disabled after final uncheck");
+        window.positive.tap();
+        require(!window.isShowing() && returned[0] == 1 && Arrays.equals(prior, snapshot(editor)),
+                "empty Finish did not unwind without touching the editor");
+        window.positive.click.accept(window.positive);
+        require(returned[0] == 1 && album.toggle(B)
+                && album.finish(x -> true).equals(Arrays.asList(B)),
+                "empty Finish retired the album or prevented reselection");
+    }
+
     public static void main(String[] args) throws Exception {
         cancelAndFail();
         pagingAndConfirm();
@@ -366,6 +459,8 @@ final class PhotoReviewProbe {
         gatesAndRecreate();
         pendingCopyAndCamera();
         revokedPreviewCannotCommit();
+        selectedAlbumPreview();
+        emptyAlbumPreviewFinishReturnsToAlbum();
         System.out.println(assertions + " photo review controls passed");
     }
 }

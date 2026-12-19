@@ -1,0 +1,66 @@
+package com.android.launcher3;
+
+import android.content.Context;
+import android.graphics.drawable.Drawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.TextView;
+
+final class NewShortcutModalProbe {
+    private static void check(boolean yes, String label) {
+        if (!yes) throw new AssertionError(label);
+    }
+
+    public static void main(String[] args) {
+        Context context = new Context();
+        FrameLayout host = new FrameLayout(context);
+        FrameLayout original = new FrameLayout(context);
+        host.addView(original, -1, -1);
+        GridView grid = new GridView(context);
+        TextView empty = new TextView(context);
+        original.addView(grid, -1, -1);
+        original.addView(empty, -1, -1);
+        Window window = new Window(host);
+        Drawable background = new Drawable();
+        window.setBackgroundDrawable(background);
+        int[] calls = {0,0};
+        NewShortcutModal modal = new NewShortcutModal(original, grid, empty,
+                () -> calls[0]++, () -> calls[1]++);
+        modal.show(null);
+        check(!modal.active() && original.getChildCount() == 2, "null owner moved old children");
+        modal.show(window);
+        modal.show(window);
+        ViewGroup layer = (ViewGroup) host.getChildAt(1);
+        WindowManager.LayoutParams area = window.getAttributes();
+        check(area.width == -1 && area.height == -1 && area.dimAmount == .6f
+                && (area.flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND) != 0,
+                "source mask or full modal window missing");
+        check(host.getChildCount() == 2 && original.getVisibility() == View.INVISIBLE
+                && original.getChildCount() == 0 && grid.requested, "board and initial focus");
+        View edit = layer.getChildAt(1);
+        edit.focus = false;
+        edit.click.accept(edit);
+        check(calls[0] == 0, "unfocused edit accepted");
+        edit.focus = true;
+        edit.click.accept(edit);
+        layer.click.accept(layer);
+        check(calls[0] == 1 && calls[1] == 1, "the live chrome did not route exactly");
+        modal.hide();
+        edit.click.accept(edit);
+        layer.click.accept(layer);
+        check(calls[0] == 1 && calls[1] == 1 && layer.canceled, "stale callback after hide");
+        check(host.getChildCount() == 1 && original.getVisibility() == View.VISIBLE
+                && area.width == 319 && area.height == 371 && area.dimAmount == .30f
+                && area.flags == 0 && host.background == background, "dialog wasn't fully restored");
+        grid.setVisibility(View.INVISIBLE);
+        modal.show(window);
+        check(edit.requested && host.getChildCount() == 2, "empty board lacks Edit focus");
+        modal.hide();
+        modal.hide();
+        check(host.getChildCount() == 1, "duplicate hide altered host");
+    }
+}

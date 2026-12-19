@@ -7,6 +7,7 @@ import java.util.Map;
 
 @interface SuppressLint { String value(); }
 final class R {
+    static final class drawable { static final int roster_delete_glyph = 7; }
     static final class id { static final int roster_content = 1; }
     static final class string {
         static final int plan_delete=3, roster_delete_task=4, roster_show_actions=5, roster_hide_actions=6;
@@ -20,13 +21,15 @@ final class Color { static final int WHITE = 0xffffffff; }
 final class Gravity { static final int RIGHT=5; }
 final class Bundle {}
 final class KeyEvent {
-    static final int KEYCODE_DPAD_LEFT=21, ACTION_DOWN=0;
+    static final int KEYCODE_DPAD_LEFT=21, KEYCODE_DPAD_RIGHT=22, ACTION_DOWN=0;
     int getAction() { return ACTION_DOWN; }
     int getRepeatCount() { return 0; }
 }
 final class ViewConfiguration {
     static ViewConfiguration get(Context context) { return new ViewConfiguration(); }
     int getScaledTouchSlop() { return 8; }
+    int getScaledMinimumFlingVelocity() { return 50; }
+    int getScaledMaximumFlingVelocity() { return 8000; }
 }
 final class ViewParent {
     boolean blocked;
@@ -37,6 +40,7 @@ final class MotionEvent {
     final float x, y;
     final int count;
     int action;
+    float velocity;
     MotionEvent(int action, float x, float y, int count) {
         this.action=action; this.x=x; this.y=y; this.count=count;
     }
@@ -49,6 +53,38 @@ final class MotionEvent {
     int getPointerCount() { return count; }
     float getX() { return x; }
     float getY() { return y; }
+}
+final class VelocityTracker {
+    private float speed;
+    static VelocityTracker obtain() { return new VelocityTracker(); }
+    void addMovement(MotionEvent e) { speed = e.velocity; }
+    void computeCurrentVelocity(int units, float max) { speed = Math.max(-max, Math.min(max, speed)); }
+    float getXVelocity() { return speed; }
+    void recycle() { speed = 0; }
+}
+class Animator {}
+class AnimatorListenerAdapter { public void onAnimationEnd(Animator value) {} }
+final class ValueAnimator extends Animator {
+    static boolean enabled = true;
+    static ValueAnimator last;
+    final float from, to;
+    float sample;
+    java.util.function.Consumer<ValueAnimator> update;
+    AnimatorListenerAdapter listener;
+    interface Interpolator { float getInterpolation(float input); }
+    Interpolator curve;
+    ValueAnimator(float from, float to) { this.from=from; this.to=to; }
+    static boolean areAnimatorsEnabled() { return enabled; }
+    static ValueAnimator ofFloat(float from, float to) { return new ValueAnimator(from,to); }
+    void setDuration(long millis) {}
+    void setInterpolator(Interpolator next) { curve=next; }
+    void addUpdateListener(java.util.function.Consumer<ValueAnimator> listener) { update=listener; }
+    void addListener(AnimatorListenerAdapter next) { listener=next; }
+    void start() { last = this; tick(0); }
+    void tick(float input) { sample=from+(to-from)*curve.getInterpolation(input); update.accept(this); }
+    Object getAnimatedValue() { return sample; }
+    void cancel() { listener.onAnimationEnd(this); }
+    void finish() { tick(1); listener.onAnimationEnd(this); }
 }
 final class AccessibilityNodeInfo {
     static final int ACTION_EXPAND=1, ACTION_COLLAPSE=2;
@@ -74,10 +110,11 @@ class View {
     Key key;
     AccessibilityDelegate accessibility;
     float translation;
+    int importance, laidOutGravity, layoutDirection;
     int visibility=VISIBLE, right=200, width=200;
     boolean enabled=true, attached=true, down, focused;
     void setVisibility(int mode) { visibility=mode; }
-    void setImportantForAccessibility(int mode) {}
+    void setImportantForAccessibility(int mode) { importance=mode; }
     void setTranslationX(float value) { translation=value; }
     float getTranslationX() { return translation; }
     @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) found.get(id); }
@@ -116,18 +153,36 @@ class Button extends View {
     void setMinWidth(int size) {}
     void setBackgroundColor(int color) {}
 }
+class ImageView extends View {
+    enum ScaleType { CENTER }
+}
+class ImageButton extends ImageView {
+    int image, color;
+    ImageButton(Context context) {}
+    void setImageResource(int id) { image=id; }
+    void setImageTintList(Object tint) {}
+    void setScaleType(ScaleType type) {}
+    void setContentDescription(CharSequence label) {}
+    void setPadding(int a, int b, int c, int d) {}
+    void setBackgroundColor(int color) { this.color=color; }
+}
 class FrameLayout extends View {
     static final class LayoutParams {
         static final int WRAP_CONTENT=-2, MATCH_PARENT=-1;
-        LayoutParams(int width, int height) {}
-        LayoutParams(int width, int height, int gravity) {}
+        final int width, gravity;
+        LayoutParams(int width, int height) { this(width,height,0); }
+        LayoutParams(int width, int height, int gravity) { this.width=width; this.gravity=gravity; }
     }
     static final class DisplayMetrics { final float density=1f; }
     static final class Resources { DisplayMetrics getDisplayMetrics() { return new DisplayMetrics(); } }
     final List<View> children = new ArrayList<>();
     View pointerTarget;
     FrameLayout(Context context) {}
-    void addView(View child, LayoutParams layout) { children.add(child); }
+    void addView(View child, LayoutParams layout) {
+        if (layout.width > 0) child.width=layout.width;
+        child.laidOutGravity=layout.gravity;
+        children.add(child);
+    }
     Resources getResources() { return new Resources(); }
     protected void onLayout(boolean changed, int l, int t, int r, int b) {}
     protected void onDetachedFromWindow() { attached=false; }
@@ -173,6 +228,11 @@ final class RosterTaskRowProbe {
         View delete() { return row.children.get(0); }
         boolean hasDelete() { return delete().visibility==View.VISIBLE&&delete().enabled; }
         void at(int action, float x, float y) { row.dispatchTouchEvent(new MotionEvent(action,x,y,1)); }
+        void release(float x, float speed) {
+            MotionEvent event = new MotionEvent(MotionEvent.ACTION_UP,x,30,1);
+            event.velocity=speed;
+            row.dispatchTouchEvent(event);
+        }
         void tap(float x) { at(MotionEvent.ACTION_DOWN,x,30); at(MotionEvent.ACTION_UP,x,30); }
         void reveal() {
             at(MotionEvent.ACTION_DOWN,120,30);
@@ -227,6 +287,56 @@ final class RosterTaskRowProbe {
         b.row.onDetachedFromWindow();
         b.delete().performClick();
         check(!b.hasDelete() && b.confirms==1, "detached task retained an actionable button");
+        Case c=new Case(session), d=new Case(session);
+        c.row.layoutDirection=1; // RTL does not transform a physical RIGHT layout parameter.
+        ImageButton delete=(ImageButton)c.delete();
+        check(delete.laidOutGravity==Gravity.RIGHT && delete.width==48
+                && delete.image==R.drawable.roster_delete_glyph && delete.color==0xfff7657c,
+                "physical-right original rail geometry/style changed in RTL");
+        c.at(MotionEvent.ACTION_DOWN,110,30);
+        c.at(MotionEvent.ACTION_MOVE,95,30);
+        check(c.front.translation==-15 && delete.translation==33 && !c.hasDelete(),
+                "underlay does not pull out alongside front or revealed early");
+        c.release(95,0);
+        ValueAnimator slide=ValueAnimator.last;
+        check(!c.hasDelete() && delete.importance==View.IMPORTANT_FOR_ACCESSIBILITY_NO,
+                "settling tray accepted Delete or accessibility focus");
+        slide.tick(.5f);
+        check(delete.translation > 0 && delete.translation < 2 && !c.hasDelete(),
+                "settling frame did not keep pull-out synchronization");
+        slide.finish();
+        check(c.hasDelete() && c.confirms==0, "slow 25% release did not open or deleted");
+        c.at(MotionEvent.ACTION_DOWN,56,30);
+        c.at(MotionEvent.ACTION_MOVE,65,30);
+        c.release(65,400);
+        ValueAnimator closing=ValueAnimator.last;
+        check(!c.hasDelete() && c.row.hasActions(), "right fling did not settle toward closed");
+        c.tap(190);
+        closing.finish();
+        check(!c.row.hasActions() && c.front.translation==0f
+                        && c.confirms==0 && c.changes==0 && c.edits==0,
+                "touch interrupt retargeted or was allowed to resurrect the closing tray");
+
+        c.at(MotionEvent.ACTION_DOWN,110,30);
+        c.at(MotionEvent.ACTION_MOVE,101,30);
+        c.release(101,-400);
+        ValueAnimator retiring=ValueAnimator.last;
+        d.reveal();
+        retiring.finish();
+        check(!c.hasDelete() && c.front.translation==0f && d.hasDelete(),
+                "stale settle restored a row after another row claimed the tray");
+        d.row.close();
+        d.at(MotionEvent.ACTION_DOWN,110,30);
+        check(d.content.longClick.tap(d.content) && d.hasDelete(), "long press lost native alternative");
+        d.at(MotionEvent.ACTION_UP,110,30);
+        check(d.edits==0 && d.confirms==0 && d.hasDelete(), "long press also triggered tap action");
+        check(d.content.key.key(d.content,KeyEvent.KEYCODE_DPAD_RIGHT,new KeyEvent()) && !d.hasDelete(),
+                "physical right key did not collapse");
+        ValueAnimator.enabled=false;
+        d.at(MotionEvent.ACTION_DOWN,120,30);
+        d.at(MotionEvent.ACTION_MOVE,105,30);
+        d.release(105,0);
+        check(d.hasDelete() && d.confirms==0, "reduced motion lost the end state");
         System.out.println("Roster row dispatch: "+checks+" controls passed");
     }
 }

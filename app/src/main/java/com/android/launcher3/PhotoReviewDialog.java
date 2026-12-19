@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -40,15 +41,29 @@ final class PhotoReviewDialog {
     private final PhotoReviewImage preview;
     private final TextView status;
     private final Button previous, next;
+    private final CheckBox checked;
+    private final PhotoAlbumSelection.Preview<Uri> selection;
     private FutureTask<Void> task;
     private PhotoReviewLoad loading;
     private Bitmap candidate;
     private int position, generation;
-    private boolean closed, accepted;
+    private boolean closed, accepted, emptySelection;
 
     PhotoReviewDialog(Activity owner, List<Uri> sources,
             BiConsumer<Uri, Bitmap> use, Consumer<PhotoReviewDialog> dismissed) {
+        this(owner, sources, use, dismissed, null);
+    }
+
+    PhotoReviewDialog(Activity owner, PhotoAlbumSelection.Preview<Uri> selection,
+            Consumer<PhotoReviewDialog> dismissed) {
+        this(owner, selection.pages(), null, dismissed, selection);
+    }
+
+    private PhotoReviewDialog(Activity owner, List<Uri> sources,
+            BiConsumer<Uri, Bitmap> use, Consumer<PhotoReviewDialog> dismissed,
+            PhotoAlbumSelection.Preview<Uri> selection) {
         this.owner = owner;
+        this.selection = selection;
         this.sources = sources;
         this.use = use;
         this.dismissed = dismissed;
@@ -71,9 +86,22 @@ final class PhotoReviewDialog {
         previous = step(controls, R.string.photo_review_previous, -1);
         next = step(controls, R.string.photo_review_next, 1);
 
+        checked = selection == null ? null : new CheckBox(context);
+        if (checked != null) {
+            checked.setText(R.string.photo_album_preview_checked);
+            checked.setOnClickListener(v -> {
+                Uri source = sources.get(position);
+                if (canReview() && candidate != null && selection.toggle(source)) {
+                    refreshSelectionControls();
+                } else if (canReview()) {
+                    load();
+                }
+            });
+            body.addView(checked);
+        }
         dialog = builder.setTitle(R.string.photo_review_title).setView(scroll)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.photo_review_use, null)
+                .setPositiveButton(selection == null ? R.string.photo_review_use : R.string.photo_album_finish, null)
                 .setOnDismissListener(ignored -> close())
                 .create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -82,12 +110,19 @@ final class PhotoReviewDialog {
     void show() {
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> confirm());
-        load();
+        if (selection != null) {
+            dialog.getWindow().getDecorView().getViewTreeObserver()
+                    .addOnWindowFocusChangeListener(focused -> {
+                        if (!owns()) return;
+                        if (focused) load(); else clearPage();
+                    });
+        }
+        if (canReview()) load(); else clearPage();
     }
 
     private void turn(int delta) {
         int target = position + delta;
-        if (owns() && target >= 0 && target < sources.size()) {
+        if (canReview() && target >= 0 && target < sources.size()) {
             position = target;
             load();
         }
@@ -106,6 +141,33 @@ final class PhotoReviewDialog {
         return !closed && dialog.isShowing() && !owner.isFinishing() && !owner.isDestroyed();
     }
 
+    private boolean canReview() {
+        return owns() && (selection == null || dialog.getWindow().getDecorView().hasWindowFocus());
+    }
+
+    private void clearPage() {
+        ++generation;
+        cancelDecode();
+        candidate = null;
+        preview.display(null);
+        if (checked != null) {
+            checked.setChecked(false);
+            checked.setEnabled(false);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        }
+    }
+
+    private void refreshSelectionControls() {
+        if (selection == null) return;
+        Uri source = sources.get(position);
+        checked.setChecked(selection.checked(source));
+        checked.setEnabled(candidate != null && selection.available(source));
+        Button done = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        done.setText(owner.getString(R.string.photo_album_finish, selection.count()));
+        // Original preview Finish remains actionable at zero; the album owns that feedback.
+        done.setEnabled(true);
+    }
+
     private void load() {
         cancelDecode();
         int token = ++generation;
@@ -116,6 +178,7 @@ final class PhotoReviewDialog {
         previous.setEnabled(position > 0);
         next.setEnabled(position + 1 < sources.size());
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        refreshSelectionControls();
         PhotoReviewLoad load = new PhotoReviewLoad();
         loading = load;
         task = new FutureTask<>(() -> {
@@ -137,7 +200,7 @@ final class PhotoReviewDialog {
     }
 
     private void completed(int token, Bitmap image) {
-        if (!owns() || token != generation) return;
+        if (!canReview() || token != generation) return;
         task = null;
         loading = null;
         candidate = PhotoAlbumInfo.granted(owner, sources.get(position)) ? image : null;
@@ -145,10 +208,28 @@ final class PhotoReviewDialog {
         status.setText(owner.getString(candidate == null ? R.string.photo_review_unavailable
                 : R.string.photo_review_position, position + 1, sources.size()));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(candidate != null);
+        refreshSelectionControls();
     }
 
     private void confirm() {
-        if (!owns() || candidate == null) return;
+        if (!canReview()) return;
+        if (selection != null) {
+            PhotoAlbumSelection.Preview.Finish result = selection.finish();
+            if (result == PhotoAlbumSelection.Preview.Finish.RETIRED) return;
+            if (result == PhotoAlbumSelection.Preview.Finish.GRANT_LOST) {
+                if (!selection.available(sources.get(position))) {
+                    clearPage();
+                }
+                refreshSelectionControls();
+                status.setText(R.string.photo_album_revoked);
+                return;
+            }
+            accepted = result == PhotoAlbumSelection.Preview.Finish.READY;
+            emptySelection = result == PhotoAlbumSelection.Preview.Finish.EMPTY;
+            close();
+            return;
+        }
+        if (candidate == null) return;
         Bitmap image = candidate;
         Uri source = sources.get(position);
         if (!PhotoAlbumInfo.granted(owner, source)) {
@@ -170,10 +251,12 @@ final class PhotoReviewDialog {
     }
 
     boolean accepted() { return accepted; }
+    boolean emptySelection() { return emptySelection; }
 
     void close() {
         if (closed) return;
         closed = true;
+        if (selection != null) selection.close();
         cancelDecode();
         candidate = null;
         preview.display(null);

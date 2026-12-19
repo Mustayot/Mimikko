@@ -46,6 +46,50 @@ final class PhotoAlbumSelection<T> {
         return Collections.unmodifiableList(new ArrayList<>(chosen));
     }
 
+    Preview<T> preview(Predicate<T> stillAvailable) {
+        List<T> pages = finish(stillAvailable);
+        return pages.isEmpty() ? null : new Preview<>(this, pages, stillAvailable);
+    }
+
+    /** Fixed page order; edits go to this visit's live selection, exactly like AlbumPreviewFragment. */
+    static final class Preview<T> {
+        enum Finish { READY, EMPTY, GRANT_LOST, RETIRED }
+
+        private final PhotoAlbumSelection<T> album;
+        private final List<T> pages;
+        private final Predicate<T> granted;
+        private final Set<T> acknowledgedLoss = new LinkedHashSet<>();
+        private boolean active = true;
+
+        private Preview(PhotoAlbumSelection<T> album, List<T> pages, Predicate<T> granted) {
+            this.album = album;
+            this.pages = pages;
+            this.granted = granted;
+        }
+
+        List<T> pages() { return pages; }
+        boolean checked(T item) { return active && album.order(item) != 0; }
+        int count() { return active ? album.count() : 0; }
+        boolean available(T item) {
+            return active && !album.closed && pages.contains(item) && granted.test(item);
+        }
+        boolean toggle(T item) { return available(item) && album.toggle(item); }
+        Finish finish() {
+            if (!active || album.closed) return Finish.RETIRED;
+            boolean lost = false;
+            for (T item : pages) {
+                if (!granted.test(item)) {
+                    album.drop(item);
+                    lost |= acknowledgedLoss.add(item);
+                }
+            }
+            if (lost) return Finish.GRANT_LOST;
+            if (album.count() == 0) return Finish.EMPTY;
+            return album.finish(granted).isEmpty() ? Finish.GRANT_LOST : Finish.READY;
+        }
+        void close() { active = false; }
+    }
+
     void cancel() {
         closed = true;
         chosen.clear();

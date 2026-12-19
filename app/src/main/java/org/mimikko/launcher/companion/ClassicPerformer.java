@@ -88,6 +88,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
     private final Speaker speaker;
     private ClassicSession session;
     private Consumer<BooleanSupplier> onWindowPresented = ignored -> {};
+    private BooleanSupplier idleReady = () -> true;
     private Presentation presentation;
     private Runnable nextIdle;
     private boolean idleDue;
@@ -117,6 +118,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
     void onWindowPresented(Consumer<BooleanSupplier> callback) {
         onWindowPresented = Objects.requireNonNull(callback);
     }
+
+    // The original Home return gets the first action opportunity on its owned texture update.
+    void waitForIdleUntil(BooleanSupplier frameReady) { idleReady = Objects.requireNonNull(frameReady); }
 
     @Override public boolean canDispatch() {
         return presentation != null && presentation.visible() && canPresent.getAsBoolean();
@@ -225,12 +229,12 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     private void scheduleIdle() {
-        if (nextIdle != null) return;
+        if (nextIdle != null || !idleReady.getAsBoolean()) return;
         nextIdle = new Runnable() {
             @Override public void run() {
                 if (nextIdle != this) return;
                 nextIdle = null;
-                if (!canDispatch()) return;
+                if (!canDispatch() || !idleReady.getAsBoolean()) return;
                 idleDue = false;
                 try {
                     LocalTime now = localTime.get();

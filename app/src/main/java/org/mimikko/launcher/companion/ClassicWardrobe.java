@@ -409,6 +409,11 @@ final class ClassicWardrobe {
             return prepared.create(context, failed);
         }
 
+        @Override public ClassicHomePlayback.PreparedSurface createPage(Context context,
+                Consumer<BooleanSupplier> failed) {
+            return prepared.createPage(context, failed);
+        }
+
         @Override public List<ClassicActionTiming.Band> schedule() { return prepared.schedule(); }
     }
 }

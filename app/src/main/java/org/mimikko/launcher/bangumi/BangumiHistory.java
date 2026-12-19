@@ -18,14 +18,14 @@ final class BangumiHistory {
     private final long owner = ++lastOwner;
     private final Store store;
     private final ArrayList<String> terms = new ArrayList<>();
-    private boolean closed, dirty, visible;
+    private boolean closed, dirty, visible, writable;
     private String submitted;
 
     BangumiHistory(Store store) {
         this.store = store;
         Set<String> raw = store.read();
         // Invalid data is not a verified empty shelf. Never overwrite it from this visit.
-        if (raw == null) return;
+        if (raw == null || raw.size() > 10) return;
         for (int i = 0; i < 10; i++) {
             String prefix = i + "_";
             for (String entry : raw) {
@@ -36,10 +36,9 @@ final class BangumiHistory {
                 }
             }
         }
-        writable = true;
+        writable = raw.size() == terms.size();
     }
 
-    private boolean writable;
     boolean active() { return !closed && owner == lastOwner; }
     boolean visible() { return active() && visible; }
     List<String> rows() { return Collections.unmodifiableList(terms); }

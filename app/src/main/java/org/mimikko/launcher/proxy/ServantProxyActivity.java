@@ -10,6 +10,7 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
+import org.mimikko.launcher.bangumi.BangumiCenterActivity;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 /** Native M266 page. Its local routes do not require a renderer, account or network. */
@@ -29,9 +30,10 @@ public final class ServantProxyActivity extends Activity {
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
                 () -> assistant.open(surface));
-        action(R.id.floating_assistant_bangumi, 0xffffb22f, null);
-        View bangumi = findViewById(R.id.floating_assistant_bangumi);
-        bangumi.setContentDescription(getString(R.string.floating_servant_bangumi_unavailable));
+        action(R.id.floating_assistant_bangumi, 0xffffb22f, () -> {
+            startActivity(new Intent(this, BangumiCenterActivity.class));
+            return true;
+        });
         action(R.id.floating_assistant_schedule, 0xffa68cf2, () -> {
             PlannerActivity.openRoster(this);
             return true;

@@ -76,6 +76,14 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
+            android:name="org.mimikko.launcher.bangumi.BangumiCenterActivity"
+            android:exported="false" android:label="@string/floating_servant_bangumi"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
+            android:name="org.mimikko.launcher.bangumi.BangumiSearchActivity"
+            android:exported="false" android:label="@string/bangumi_search"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name="org.mimikko.launcher.proxy.ServantProxyActivity"
             android:exported="false"
             android:launchMode="singleTop"

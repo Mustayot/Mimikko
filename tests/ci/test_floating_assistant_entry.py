@@ -93,6 +93,8 @@ DOUBLES = {
             public boolean open(android.view.View view) { opened++; source = view; return canOpen; }
             public void dispose() { disposed++; }
         }""",
+    "BangumiCenterActivity.java": """package org.mimikko.launcher.bangumi;
+        public final class BangumiCenterActivity { }""",
     "PlannerActivity.java": """package org.mimikko.launcher.planner;
         public final class PlannerActivity {
             public static int opened;

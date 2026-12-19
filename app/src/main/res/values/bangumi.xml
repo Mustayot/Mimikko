@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bangumi_all">All shows</string>
+    <string name="bangumi_follow">Following</string>
+    <string name="bangumi_all_days">All</string>
+    <string name="bangumi_edit">Edit</string>
+    <string name="bangumi_close">Close</string>
+    <string name="bangumi_delete">Delete</string>
+    <string name="bangumi_none_selected">No shows selected</string>
+    <string name="bangumi_search">Search</string>
+    <string name="bangumi_cancel">Cancel</string>
+    <string name="bangumi_clear">Clear search history</string>
+    <string name="bangumi_delete_term">Delete %1$s from search history</string>
+    <string name="bangumi_catalog_offline">The original schedule is unavailable offline.</string>
+    <string name="bangumi_no_follows">No followed shows on this device.</string>
+    <string name="bangumi_follows_unavailable">Followed show details are unavailable offline.</string>
+    <string name="bangumi_hot">Popular searches</string>
+    <string name="bangumi_hot_unavailable">Popular searches are unavailable offline.</string>
+    <string name="bangumi_results_unavailable">Offline: no results were requested from the original service.</string>
+    <string name="bangumi_unavailable_share">Share (original share page unavailable)</string>
+    <string-array name="bangumi_week">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+</resources>

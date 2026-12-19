@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:fitsSystemWindows="true"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@android:color/white" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="?android:attr/actionBarSize"
+        android:gravity="center_vertical">
+        <TextView android:id="@+id/bangumi_search_open"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="32dp"
+            android:layout_marginStart="10dp" android:layout_marginEnd="15dp"
+            android:background="@drawable/bangumi_field" android:focusable="true"
+            android:gravity="center_vertical" android:paddingStart="4dp" android:paddingEnd="4dp"
+            android:text="@string/bangumi_search" android:textSize="13sp" android:textColor="@color/bangumi_ink" />
+        <TextView android:id="@+id/bangumi_edit" style="@style/BangumiAction"
+            android:layout_width="wrap_content" android:minWidth="48dp" android:layout_height="match_parent"
+            android:text="@string/bangumi_edit" />
+        <TextView android:id="@+id/bangumi_follow_title"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+            android:gravity="center" android:textColor="@color/bangumi_ink"
+            android:text="@string/bangumi_follow" android:textSize="18sp" />
+        <ImageButton android:layout_width="48dp" android:layout_height="48dp" android:enabled="false"
+            android:contentDescription="@string/bangumi_unavailable_share" android:background="@android:color/transparent"
+            android:src="@android:drawable/ic_menu_share" android:tint="@color/bangumi_ink" android:alpha=".5" />
+    </LinearLayout>
+    <HorizontalScrollView android:id="@+id/bangumi_day_scroll" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:scrollbars="none" android:fillViewport="true">
+        <LinearLayout android:id="@+id/bangumi_days" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:gravity="center" />
+    </HorizontalScrollView>
+    <TextView android:id="@+id/bangumi_state" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" android:gravity="center"
+        android:padding="16dp" android:textColor="@color/bangumi_ink" />
+    <LinearLayout android:id="@+id/bangumi_bottom" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:minHeight="48dp">
+        <TextView android:id="@+id/bangumi_all" style="@style/BangumiAction"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/bangumi_all" />
+        <TextView android:id="@+id/bangumi_follow" style="@style/BangumiAction"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="@string/bangumi_follow" />
+    </LinearLayout>
+    <TextView android:id="@+id/bangumi_delete" style="@style/BangumiAction"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/bangumi_delete" />
+</LinearLayout>

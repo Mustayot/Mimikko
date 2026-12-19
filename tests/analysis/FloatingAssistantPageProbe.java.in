@@ -7,6 +7,7 @@ import android.widget.Toast;
 
 import com.android.launcher3.R;
 import org.mimikko.launcher.assistant.MyAssistantWorkspaceEntry;
+import org.mimikko.launcher.bangumi.BangumiCenterActivity;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.ArrayList;
@@ -85,9 +86,14 @@ public final class FloatingAssistantPageProbe {
 
         page.onResume();
         bangumi.dispatch();
-        check(!bangumi.enabled && bangumi.description != null && Toast.count == 0
+        check(bangumi.enabled && page.launched.target == BangumiCenterActivity.class && Toast.count == 0
                 && PlannerActivity.opened == 0 && MyAssistantWorkspaceEntry.opened == 0,
-                "unavailable service dispatched a substitute");
+                "Bangumi did not dispatch the local center");
+        Intent firstBangumi = page.launched;
+        bangumi.dispatch();
+        check(page.launched == firstBangumi, "repeat dispatch stacked another center");
+        page.onPause();
+        page.onResume();
 
         mine.attached = false;
         mine.dispatch();
@@ -120,13 +126,13 @@ public final class FloatingAssistantPageProbe {
         check(PlannerActivity.opened == 1, "did not dispatch the exact roster once");
         page.onPause();
         exit.dispatch();
-        check(!page.isFinishing() && MyAssistantWorkspaceEntry.disposed == 1, "pause retained an interactive child");
+        check(!page.isFinishing() && MyAssistantWorkspaceEntry.disposed == 2, "pause retained an interactive child");
         page.onResume();
         exit.dispatch();
         mine.dispatch();
         check(page.isFinishing() && MyAssistantWorkspaceEntry.opened == 2, "exit did not retire all callbacks");
         page.onDestroy();
-        check(MyAssistantWorkspaceEntry.disposed == 2, "destroy did not dispose the Assistant owner");
+        check(MyAssistantWorkspaceEntry.disposed == 3, "destroy did not dispose the Assistant owner");
         repeatEntry(args[0]);
         System.out.println("page, lifecycle, return and offline controls passed");
     }

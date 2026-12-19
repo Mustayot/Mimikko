@@ -1,0 +1,52 @@
+package org.mimikko.launcher.bangumi;
+
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
+
+public final class BangumiHistoryProbe {
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    static class Shelf implements BangumiHistory.Store {
+        Set<String> data = new HashSet<>(Arrays.asList("1_two", "0_one_a"));
+        int writes;
+        public Set<String> read() { return data; }
+        public void write(Set<String> rows) { data = rows; writes++; }
+    }
+    public static void main(String[] args) {
+        Shelf s = new Shelf();
+        BangumiHistory a = new BangumiHistory(s);
+        check(!a.visible() && !a.back() && !a.replay("two"));
+        a.focus(true);
+        check(a.rows().equals(Arrays.asList("one_a","two")) && a.visible());
+        check(a.back() && !a.back());
+        a.focus(true);
+        a.remove("two");
+        a.clear();
+        a.close();
+        check(s.writes == 0 && s.data.size() == 2); // deletion/clear without submission is transient
+        a = new BangumiHistory(s);
+        a.focus(true);
+        check(a.replay("two") && !a.visible() && a.rows().get(0).equals("two"));
+        check(a.submit(" two  ") && a.rows().size() == 2);
+        for (int i = 0; i < 11; i++) a.submit("episode_" + i);
+        check(a.rows().size() == 10 && a.rows().get(9).equals("episode_1"));
+        a.focus(true);
+        check(!a.submit("   ") && !a.visible() && "episode_10".equals(a.submitted()));
+        a.close();
+        check(s.writes == 1 && s.data.contains("0_episode_10"));
+        a = new BangumiHistory(s);
+        check(a.rows().get(9).equals("episode_1"));
+        a.submit("stale-write");
+        BangumiHistory b = new BangumiHistory(s);
+        a.close();
+        check(!a.submit("late") && s.writes == 1);
+        b.focus(true); b.remove("episode_10"); b.focus(false);
+        check(!b.visible() && !b.replay("episode_9"));
+        b.submit("new"); b.focus(true); b.clear(); b.close(); b.close();
+        check(s.writes == 2 && s.data.isEmpty());
+        s.data = null;
+        BangumiHistory bad = new BangumiHistory(s);
+        bad.submit("fresh"); bad.close();
+        check(s.writes == 2 && s.data == null);
+    }
+}

@@ -169,6 +169,33 @@ final class OverviewPageTargetProbe {
             check(classic || side.mOverviewHeader.getVisibility() == INVISIBLE,
                     "ordinary overlay disappears on exit");
 
+            Launch finalCrossing = new Launch(classic);
+            finalCrossing.beginOverviewPageDrop();
+            pager = new Pager(finalCrossing);
+            check(!pager.move(event(40,390)), "first sample is below the delete boundary");
+            check(!finalCrossing.mOverviewHeader.selected, "a below-target MOVE is not a hover");
+            pager.up(event(40,135));
+            finalCrossing.mWorkspace.drain();
+            check(finalCrossing.mWorkspacePageRemoval.requested.equals(List.of(11L)),
+                    "first crossing on UP requests the exact owned page");
+
+            Launch unsolicitedUp = new Launch(classic);
+            unsolicitedUp.beginOverviewPageDrop();
+            new Pager(unsolicitedUp).up(event(40,135));
+            unsolicitedUp.mWorkspace.drain();
+            check(unsolicitedUp.mWorkspacePageRemoval.requested.isEmpty(),
+                    "UP without a prior owned MOVE cannot remove");
+
+            Launch initialOverlap = new Launch(classic);
+            initialOverlap.mWorkspace.current.content.y = -120;
+            initialOverlap.beginOverviewPageDrop();
+            pager = new Pager(initialOverlap);
+            check(!pager.move(event(40,420)), "initial overlap has no from-below crossing");
+            pager.up(event(40,410));
+            initialOverlap.mWorkspace.drain();
+            check(initialOverlap.mWorkspacePageRemoval.requested.isEmpty(),
+                    "UP cannot bypass the from-below fence");
+
             Launch retreat = new Launch(classic);
             retreat.beginOverviewPageDrop();
             pager = new Pager(retreat);

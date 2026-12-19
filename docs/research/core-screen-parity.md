@@ -118,11 +118,36 @@ checks the empty action, occupied confirmation, cancellation, stale selection,
 and post-commit notification with Android doubles. The maintained patch
 applies against the pinned Launcher3 source; these are not Android UI results.
 
-[unverified] The candidate uses a visible Overview button, not the original
-drag target or delete animation. The legacy companion-specific branch is not
-implemented. Android and paired L1 are NOT_RUN. On an isolated install, compare
-an empty page, an occupied page with a folder and widget, cancellation, and
-a cold reopen. Verify that the current Home and its neighbors remain intact.
+[provisional] An ordinary held page can also be raised into the top delete target.
+The [original pager](../../reference/source/com/android/launcher3/PagedView.java#L1200-L1211)
+updates the held preview and target on UP before ending the reorder. The
+maintained target uses the translated shortcuts container and its final UP sample,
+even when that sample first reaches the target. It requires a prior eligible
+single-finger MOVE from the same bound page and a valid approach from below.
+The independent Remove page button, cancel, page/role checks, occupied-page
+confirmation and existing transaction remain unchanged. The ordinary target
+uses a platform delete mark.
+
+[provisional] [L3 TopMenuBar.d/f](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/topmenu/TopMenuBar.java#L322-L361)
+fades the exact page's content and background to zero over 150 ms before
+detaching it. The maintained Overview uses those two properties and duration
+only after the validated transaction commits, before the existing neighbor
+selection and reload. This intentional order prevents a failed write from
+visually removing a page. Cancel or failure does not start a fade. A new page
+binding, lost foreground/Overview, detachment or disabled animations proceeds
+without or ends the visual delay. A pause also retires the submitted visit
+before animation starts: if the worker returns after the same page regains
+focus, it publishes the committed result once without a stale fade.
+Legacy snap interpolation and the companion-specific deletion are not implemented.
+
+[verified, host] The [removal probe](../../tests/ci/test_workspace_page_removal_ui.py)
+checks the exact fading page, both channels and duration, confirm-before-commit,
+failure, Cancel, reduced motion, interchangeable callback order, stale replacement
+and publication after interruption, with animator/Android doubles. Android
+rendering, touch and paired official 2.7.6 remain NOT_RUN. On an isolated install
+compare a crossing on MOVE and on UP, retreat, Cancel, the selected Home, an
+empty page and a page with a folder and widget; verify the fade, neighbor
+selection and cold reopen.
 
 ## Service card grid
 

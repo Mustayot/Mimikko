@@ -1,10 +1,17 @@
 package com.android.launcher3;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
 import android.content.ContentProviderClient;
 import android.content.Context;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
 
@@ -18,10 +25,14 @@ import java.util.Map;
 
 /** Owns the Overview request, while the Launcher model worker owns durable removal. */
 final class WorkspacePageRemoval {
+    private static final long REMOVE_FADE_MS = 150;
     private static volatile boolean pending;
     private final Launcher home;
     private final Handler worker = new Handler(LauncherModel.getWorkerLooper());
+    private final Handler ui = new Handler(Looper.getMainLooper());
     private AlertDialog prompt;
+    private Object presentationVisit = new Object();
+    private ExitFade fading;
 
     WorkspacePageRemoval(Launcher home) {
         this.home = home;
@@ -57,6 +68,9 @@ final class WorkspacePageRemoval {
     }
 
     void cancel() {
+        // A worker can outlive this visit even when no fade has started yet.
+        presentationVisit = new Object();
+        if (fading != null) fading.finish(true);
         if (prompt == null) return;
         AlertDialog old = prompt;
         prompt = null;
@@ -71,6 +85,7 @@ final class WorkspacePageRemoval {
             return;
         }
 
+        Object submittedVisit = presentationVisit;
         // The workspace lock also blocks a competing Set as Home or drag in a recreated activity.
         pending = true;
         home.updateOverviewHomePage();
@@ -78,7 +93,7 @@ final class WorkspacePageRemoval {
         HomePageChoice selected = new HomePageChoice(home.getSharedPrefs());
         if (!worker.post(() -> {
             WorkspacePageRemovalStore.Outcome outcome = remove(context, screen, selected, rows);
-            home.runOnUiThread(() -> complete(screen, outcome));
+            home.runOnUiThread(() -> presentCommittedRemoval(screen, page, outcome, submittedVisit));
         })) complete(screen, null);
     }
 
@@ -95,6 +110,78 @@ final class WorkspacePageRemoval {
                     .remove(screen, selected.preferred(), rows);
         } catch (RuntimeException unavailable) {
             return null;
+        }
+    }
+
+    private void presentCommittedRemoval(long screen, CellLayout page,
+            WorkspacePageRemovalStore.Outcome outcome, Object submittedVisit) {
+        if (outcome == null || submittedVisit != presentationVisit || !canFade(screen, page)
+                || !ValueAnimator.areAnimatorsEnabled()) {
+            complete(screen, outcome);
+            return;
+        }
+        // Donor TopMenuBar fades both properties before detaching the view. Our transaction
+        // must already be durable; a visual callback never decides whether to delete data.
+        ExitFade exit = new ExitFade(screen, page, outcome);
+        fading = exit;
+        exit.start();
+    }
+
+    private boolean canFade(long screen, CellLayout page) {
+        Workspace workspace = home.getWorkspace();
+        return home.getModel().getCallback() == home
+                && !home.isFinishing() && !home.isDestroyed() && !home.isWorkspaceLoading()
+                && home.hasWindowFocus() && workspace.isInOverviewMode() && !workspace.isSwitchingState()
+                && workspace.getScreenIdForPageIndex(workspace.getNextPage()) == screen
+                && workspace.getScreenWithId(screen) == page && page.getParent() == workspace
+                && page.isAttachedToWindow() && page.isShown() && page.getWindowVisibility() == View.VISIBLE;
+    }
+
+    private final class ExitFade extends AnimatorListenerAdapter
+            implements View.OnAttachStateChangeListener {
+        private final long screen;
+        private final CellLayout page;
+        private final WorkspacePageRemovalStore.Outcome outcome;
+        private ObjectAnimator animation;
+
+        ExitFade(long screen, CellLayout page, WorkspacePageRemovalStore.Outcome outcome) {
+            this.screen = screen;
+            this.page = page;
+            this.outcome = outcome;
+        }
+
+        void start() {
+            try {
+                page.addOnAttachStateChangeListener(this);
+                animation = ObjectAnimator.ofPropertyValuesHolder(page,
+                        PropertyValuesHolder.ofFloat("alpha", 0f),
+                        PropertyValuesHolder.ofFloat("backgroundAlpha", 0f));
+                animation.setDuration(REMOVE_FADE_MS);
+                animation.addListener(this);
+                animation.addUpdateListener(frame -> {
+                    if (fading == this && !canFade(screen, page)) finish(true);
+                });
+                animation.start();
+            } catch (RuntimeException unavailable) {
+                finish(true);
+            }
+        }
+
+        @Override public void onAnimationEnd(Animator animator) { finish(false); }
+        @Override public void onViewAttachedToWindow(View view) {}
+        @Override public void onViewDetachedFromWindow(View view) { finish(true); }
+
+        void finish(boolean interrupted) {
+            if (fading != this) return;
+            fading = null;
+            page.removeOnAttachStateChangeListener(this);
+            if (animation != null) {
+                animation.removeAllListeners();
+                animation.removeAllUpdateListeners();
+                if (interrupted) animation.cancel();
+            }
+            // Detach may arrive from inside a Workspace rebind. Publish after that stack exits.
+            if (!ui.post(() -> complete(screen, outcome))) complete(screen, outcome);
         }
     }
 

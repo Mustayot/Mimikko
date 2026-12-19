@@ -1,6 +1,10 @@
 package com.android.launcher3;
 
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.app.AlertDialog;
+import java.util.Arrays;
 import android.os.Handler;
 import java.util.Collections;
 
@@ -10,13 +14,71 @@ public final class WorkspacePageRemovalUiProbe {
     }
     private static void reset(Launcher launcher) {
         AlertDialog.last = null;
+        ObjectAnimator.last = null;
+        ValueAnimator.enabled = false;
+        launcher.focused = true;
+        launcher.loading = false;
+        launcher.holdUiResult = false;
+        launcher.uiResult = null;
+        launcher.workspace.overview = true;
+        launcher.workspace.switching = false;
+        launcher.workspace.current = launcher.workspace.page;
+        launcher.workspace.page.parent = launcher.workspace;
         Handler.queue = null;
         launcher.events.clear();
         launcher.workspace.rows.removeAllViews();
         launcher.screen = 2;
         launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
     }
+    private static void checkRetiredVisit(boolean resumeBeforeOutcome) {
+        Launcher home = new Launcher();
+        WorkspacePageRemoval action = new WorkspacePageRemoval(home);
+        reset(home);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        require(WorkspacePageRemoval.pending() && home.events.isEmpty() && ObjectAnimator.last == null,
+                "no write or fade before worker");
+        if (resumeBeforeOutcome) {
+            home.holdUiResult = true;
+            Handler.drain();
+            require(home.events.equals(Arrays.asList("store")) && home.uiResult != null,
+                    "commit should be queued for UI without fade or release");
+            home.focused = false;
+            action.cancel();
+            home.focused = true; // Same Activity, Workspace, page and current ID after resume.
+            home.deliverUiResult();
+        } else {
+            // Activity pause and loss of window focus need not be delivered together.
+            action.cancel();
+            require(home.focused && home.events.isEmpty(), "pausing before worker must not write");
+            Handler.drain();
+        }
+        require(ObjectAnimator.last == null, resumeBeforeOutcome
+                ? "refocused same page inherited the retired visit's fade"
+                : "pause before worker started a stale fade despite apparent focus");
+        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+                && !WorkspacePageRemoval.pending() && Handler.queue == null && home.uiResult == null,
+                "retired visit must still publish its durable outcome exactly once and unlock");
+
+        reset(home);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        Handler.drain();
+        require(ObjectAnimator.last != null, "a new visit's removal lost its normal fade");
+        ObjectAnimator.last.end();
+        Handler.drain();
+        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+                && !WorkspacePageRemoval.pending(), "new visit did not publish normally");
+    }
+
     public static void main(String[] args) {
+        if (!args[0].equals("ordinary")) {
+            require(args[0].equals("pause-before-worker") || args[0].equals("resume-before-outcome"),
+                    "unrecognized test mode");
+            checkRetiredVisit(args[0].equals("resume-before-outcome"));
+            System.out.println("workspace page UI controls PASS");
+            return;
+        }
         Launcher home = new Launcher();
         WorkspacePageRemoval action = new WorkspacePageRemoval(home);
         reset(home);
@@ -68,6 +130,77 @@ public final class WorkspacePageRemovalUiProbe {
         home.screen = 3;
         AlertDialog.last.confirm();
         require(Handler.queue == null, "moved Overview page never gets deleted");
+        reset(home);
+        ValueAnimator.enabled = true;
+        home.workspace.add(10);
+        action.request(2);
+        require(ObjectAnimator.last == null && Handler.queue == null, "unconfirmed page faded");
+        AlertDialog.last.dismiss();
+        require(ObjectAnimator.last == null && Handler.queue == null, "cancel never fades");
+        action.request(2);
+        AlertDialog.last.confirm();
+        require(ObjectAnimator.last == null, "confirmation does not authorize a pre-commit fade");
+        Handler.drain();
+        ObjectAnimator exit = ObjectAnimator.last;
+        require(exit != null && exit.target == home.workspace.page,
+                "successful removal fades the exact committed page");
+        require(exit.duration == 150 && exit.channels().equals("alpha:0.0/backgroundAlpha:0.0"),
+                "donor duration or property sequence changed");
+        require(home.events.equals(Arrays.asList("store")) && WorkspacePageRemoval.pending(),
+                "no premature neighbor/widget/reload publication during fade");
+        AnimatorListenerAdapter old = exit.listener;
+        old.onAnimationEnd(exit);
+        Runnable publish = Handler.queue;
+        old.onAnimationEnd(exit);
+        action.cancel();
+        require(Handler.queue == publish, "reentrant End/cancel scheduled a second publication");
+        Handler.drain();
+        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+                && home.workspace.page.parent == null && !WorkspacePageRemoval.pending(),
+                "publication after fade did not retire the page and release the existing lock");
+        old.onAnimationEnd(exit);
+        require(Handler.queue == null, "old frame cannot restore or republish a removed page");
+
+        for (String loss : Arrays.asList("pause", "detach", "focus", "transition")) {
+            reset(home);
+            ValueAnimator.enabled = true;
+            action.request(2);
+            Handler.drain();
+            exit = ObjectAnimator.last;
+            old = exit.listener;
+            if (loss.equals("pause")) action.cancel();
+            if (loss.equals("detach")) home.workspace.page.detach();
+            if (loss.equals("focus")) {
+                home.focused = false;
+                exit.update.onAnimationUpdate(exit);
+            }
+            if (loss.equals("transition")) {
+                home.workspace.switching = true;
+                exit.update.onAnimationUpdate(exit);
+            }
+            require(exit.cancelled && Handler.queue != null, loss + " stalled durable publication");
+            old.onAnimationEnd(exit);
+            Handler.drain();
+            require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+                    && !WorkspacePageRemoval.pending(), loss + " did not settle exactly once");
+        }
+
+        reset(home);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        home.workspace.current = new CellLayout(home.workspace.rows);
+        home.workspace.current.parent = home.workspace;
+        Handler.drain();
+        require(ObjectAnimator.last == null && home.events.equals(Arrays.asList("store","reveal","widget701","reload")),
+                "a replacement page must not inherit the submitted page's fade");
+
+        reset(home);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        home.storeResult = null;
+        Handler.drain();
+        require(ObjectAnimator.last == null && home.events.equals(Arrays.asList("store"))
+                && !WorkspacePageRemoval.pending(), "failed atomic removal started fade");
         System.out.println("workspace page UI controls PASS");
     }
 }

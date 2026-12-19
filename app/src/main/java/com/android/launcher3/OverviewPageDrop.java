@@ -7,7 +7,7 @@ final class OverviewPageDrop {
     private long chosen = NONE;
     private int pointer = -1;
     private boolean active;
-    private boolean hovering;
+    private boolean eligibleMove;
 
     void begin() {
         cancel();
@@ -26,15 +26,17 @@ final class OverviewPageDrop {
             cancel();
             return false;
         }
-        hovering = hit && eligible;
-        return hovering;
+        eligibleMove = eligible;
+        return hit && eligible;
     }
 
     void release(long id, int finger, int count, boolean hit, boolean eligible) {
-        chosen = active && hovering && count == 1 && id == screen && finger == pointer
+        // The native pager projects ACTION_UP before evaluating the target. That sample
+        // may be the first inside, but it must belong to the same eligible MOVE stream.
+        chosen = active && eligibleMove && count == 1 && id == screen && finger == pointer
                 && hit && eligible ? screen : NONE;
         active = false;
-        hovering = false;
+        eligibleMove = false;
     }
 
     long finish() {
@@ -48,6 +50,6 @@ final class OverviewPageDrop {
         chosen = NONE;
         pointer = -1;
         active = false;
-        hovering = false;
+        eligibleMove = false;
     }
 }

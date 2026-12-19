@@ -67,6 +67,9 @@ public final class FirstRun {
     private Button next;
     private EditText name;
     private Toast emptyNameToast;
+    private final GuidePageTravel travel = new GuidePageTravel();
+    private final View[] pageLayers = new View[GuidePresenter.Page.values().length];
+    private int pageOwner = -1;
     private ValueAnimator transition;
     private static final String DRAFT = "org.mimikko.launcher.guide";
     private final Preparation.Source source;
@@ -127,7 +130,7 @@ public final class FirstRun {
         GuidePresenter.Entry entry = profile.entry(source::verified);
         if (entry == GuidePresenter.Entry.HOME) return;
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
-            @Override public void onBackPressed() { previous(); }
+            @Override public void onBackPressed() { systemPrevious(); }
         };
         dialog.setCanceledOnTouchOutside(false);
         Context theme = dialog.getContext();
@@ -135,6 +138,11 @@ public final class FirstRun {
         LinearLayout root = column(theme);
         root.setFitsSystemWindows(true);
         pager = new FrameLayout(theme);
+        pager.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+
+            @Override public void onViewDetachedFromWindow(View view) { pagerDetached(view); }
+        });
         root.addView(pager, new LinearLayout.LayoutParams(MATCH_PARENT, 0, 1));
         // A missing agreement or model must never lock a user out of their default launcher.
         Button offline = button(theme, R.string.guide_offline, this::dispose);
@@ -156,7 +164,7 @@ public final class FirstRun {
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
         if (Build.VERSION.SDK_INT >= 33) {
             window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::previous);
+                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::systemPrevious);
         }
         if (entry == GuidePresenter.Entry.GUIDE) {
             if (returning && guide.page() == GuidePresenter.Page.CONFIRM) {
@@ -197,7 +205,7 @@ public final class FirstRun {
             home.getApplication().unregisterActivityLifecycleCallbacks(preparationLifecycle);
         }
         callbacks.removeCallbacksAndMessages(null);
-        if (transition != null) transition.cancel();
+        retireTravel();
         Preparation previous = attempt;
         attempt = null;
         if (previous != null) previous.detach();
@@ -207,7 +215,6 @@ public final class FirstRun {
         preparationPanel = null;
         next = null;
         name = null;
-        transition = null;
     }
 
     private void closeSky() {
@@ -221,6 +228,11 @@ public final class FirstRun {
 
     private void previous() {
         if (!busy() && attempt == null && guide.back()) showPage(-1);
+    }
+
+    private void systemPrevious() {
+        if (dialog != null && dialog.isShowing() && pager != null && pager.isAttachedToWindow()
+                && !revealing && attempt == null && guide.back()) showPage(-1);
     }
 
     private void cancelEmptyNameToast() {
@@ -822,27 +834,93 @@ public final class FirstRun {
     }
 
     private void swap(View incoming, int direction) {
-        if (direction == 0) {
+        int target = guide.page().ordinal();
+        if (direction == 0 || pageOwner < 0) {
+            retireTravel();
             pager.removeAllViews();
             pager.addView(incoming);
+            if (attempt == null) {
+                travel.reset(target);
+                pageOwner = target;
+                pageLayers[target] = incoming;
+            }
             return;
         }
-        View outgoing = pager.getChildAt(0);
+
+        View outgoing = pageLayers[pageOwner];
         outgoing.clearFocus();
         blockTouches(outgoing);
         outgoing.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        GuidePageTravel.Trip trip = travel.retarget(target);
+        cancelTransition();
+
+        removeLayer(target);
+        pageLayers[target] = incoming;
+        pageOwner = target;
         pager.addView(incoming);
-        transform(incoming, direction);
-        transition = ValueAnimator.ofFloat(0f, 1f);
-        transition.setInterpolator(new LinearInterpolator());
-        transition.setDuration(GuidePresenter.TRANSITION_MS);
-        transition.addUpdateListener(animation -> {
+        for (int i = 0; i < pageLayers.length; i++) {
+            if (!trip.traverses(i)) removeLayer(i);
+        }
+        renderTravel();
+        if (!trip.moves()) {
+            settleTravel(target);
+            return;
+        }
+
+        ValueAnimator run = ValueAnimator.ofFloat(0f, 1f);
+        transition = run;
+        run.setInterpolator(new LinearInterpolator());
+        run.setDuration(GuidePresenter.TRANSITION_MS);
+        run.addUpdateListener(animation -> {
             float fraction = animation.getAnimatedFraction();
-            transform(outgoing, -direction * fraction);
-            transform(incoming, direction * (1f - fraction));
-            if (fraction >= 1f) pager.removeView(outgoing);
+            if (transition != run || !travel.move(trip, fraction)) return;
+            if (fraction >= 1f) settleTravel(target);
+            else renderTravel();
         });
-        transition.start();
+        run.start();
+    }
+
+    private void renderTravel() {
+        for (int page = 0; page < pageLayers.length; page++) {
+            View layer = pageLayers[page];
+            if (layer != null) transform(layer, travel.offset(page));
+        }
+    }
+
+    private void settleTravel(int target) {
+        travel.reset(target);
+        transition = null;
+        renderTravel();
+        for (int page = 0; page < pageLayers.length; page++) {
+            if (page != target) removeLayer(page);
+        }
+    }
+
+    private void removeLayer(int page) {
+        View layer = pageLayers[page];
+        if (layer == null) return;
+        pageLayers[page] = null;
+        pager.removeView(layer);
+    }
+
+    private void cancelTransition() {
+        ValueAnimator outgoing = transition;
+        transition = null;
+        if (outgoing != null) outgoing.cancel();
+    }
+
+    private void pagerDetached(View owner) {
+        if (pager != owner || transition == null || pageOwner < 0) return;
+        travel.stop();
+        cancelTransition();
+        settleTravel(pageOwner);
+    }
+
+    private void retireTravel() {
+        travel.stop();
+        cancelTransition();
+        pageOwner = -1;
+        java.util.Arrays.fill(pageLayers, null);
     }
 
     private static void blockTouches(View view) {

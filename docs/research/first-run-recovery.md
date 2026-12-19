@@ -185,6 +185,14 @@ Android and paired official 2.7.6: NOT_RUN. The host boundaries do not establish
 
 [verified] API 35 stub compile and 40 JUnit host checks passed. Removing the window in a scratch copy failed both [targeted controls](../../app/src/test/java/org/mimikko/launcher/GuideClickGateTest.java); 11 Classic replay host checks passed. [unverified] Actual touch/keyboard activation and L1/candidate Android comparison NOT_RUN. The existing M46 Back checkpoint does not press an on-screen guide button.
 
+## Adjacent first-run reading position
+
+**PROVISIONAL M143, #40.** The checked-in [GuideActivity](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/activity/GuideActivity.smali#L352) mounts the swipe-less pager with [a FragmentPagerAdapter](../../archived/decoded/smali_classes3/def/awg.smali) and the support pager's default one-neighbor view retention. The [agreement fragment](../../archived/decoded/smali_classes3/def/awh.smali) loads the reader on view creation, not on every adjacent click. The former native port recreated visible scroll views on every Back or Next.
+
+[FirstRun](../../app/src/main/java/org/mimikko/launcher/FirstRun.java) now retains the ordinary page scroller, and the existing Classic agreement reader when present, for the mounted guide and immediate neighbors only. It restores into the exact new attached viewport after layout and clamps to measured content; it cannot apply an old view's callback, capture an unlaid initial zero, or carry a position across a wider jump, terminal page, preparation, disposal or recreation. No terms, consent, Home role, profile or saved draft behavior changes.
+
+Host: exact native binding with synthetic long, short, detached and retired views; 2 viewport and 5 existing preparation checks passed. Full FirstRun Java SDK 35 slice passed with temporary resource, preparation factory and unchanged carousel seams. Actual Android scrolling, focus/TalkBack, and paired official 2.7.6: NOT_RUN.
+
 ## Method recovery
 
 - [verified] `reference/source-index.tsv` identifies `def/WelcomeFragment.java` as `Ldef/awq;`. The Java delay multiplies by an unresolved `r0.getNumberOfFrames()`. [Smali lines 283–336](../../archived/decoded/smali_classes3/def/awq.smali#L283) retain the drawable in v0 after start. The [welcome layout](../../archived/decoded/res/layout/ez.xml) references [qk](../../archived/decoded/res/drawable/qk.xml), 18 entries; `awf$j.guide_logo_duration` → 0x7f0b0027 → `ac` → 40 ms. [Fade](../../archived/decoded/res/anim/a2.xml) uses `ab` (700 ms). Recovered the multiplication in [GuidePresenter](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java), not a new arbitrary timeout. The normal build retains its text fallback. See [local Welcome resources](#local-welcome-resources) for the debug comparison.

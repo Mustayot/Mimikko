@@ -11,6 +11,7 @@ import android.os.HandlerThread;
 import android.os.SystemClock;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.ObjIntConsumer;
 
 /** Local speech only. All player and focus state belongs to one media looper. */
 final class ClassicVoice implements ClassicPerformer.Speaker,
@@ -182,6 +183,24 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             // Denial, media loss and a rejected start are silent playback outcomes.
         }
         finish(ready);
+    }
+
+    /** Opt-in, read-only trial sample on the owning looper. Never exposes the player or output audio. */
+    void observeTouchPosition(ObjIntConsumer<Object> sample) {
+        Request requested = current;
+        if (requested == null || requested.source != ClassicPerformer.VoiceSource.TOUCH) return;
+        worker.post(() -> {
+            MediaPlayer active = player;
+            if (active == null || !allowed(requested)) return;
+            int position;
+            try {
+                if (!active.isPlaying()) return;
+                position = active.getCurrentPosition();
+            } catch (IllegalStateException unavailable) {
+                return;
+            }
+            if (position >= 0 && player == active && allowed(requested)) sample.accept(requested, position);
+        });
     }
 
     @Override public void stop() {

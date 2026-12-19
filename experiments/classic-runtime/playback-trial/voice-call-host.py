@@ -88,6 +88,8 @@ public class MediaPlayer {
     public void setOnErrorListener(Error callback) {}
     public void setDataSource(MediaDataSource source) {}
     public void prepareAsync() {}
+    public boolean isPlaying() { return starts > 0 && !released; }
+    public int getCurrentPosition() { return (int) position; }
     public int getDuration() { return 70; }
     public void seekTo(long position, int mode) { this.position = position; }
     public void start() {
@@ -228,9 +230,18 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         MediaPlayer normal = tap(0);
         normal.prepared.accept(normal);
         check(normal.starts == 1 && audio.held != null, "normal speech missing");
+        Object[] request = new Object[1];
+        int[] position = {-1};
+        normal.position = 8;
+        voice.observeTouchPosition((token, ms) -> { request[0] = token; position[0] = ms; });
+        check(request[0] != null && position[0] == 8, "only current playing touch position");
+        visible = false;
+        voice.observeTouchPosition((token, ms) -> { throw new AssertionError("revoked sample"); });
+        visible = true;
         AudioFocusRequest previous = audio.held;
         MediaPlayer replacement = tap(0);
         replacement.prepared.accept(replacement);
+        voice.observeTouchPosition((token, ms) -> check(token != request[0], "replacement has another clock"));
         previous.listener.onAudioFocusChange(-1);
         normal.finished.accept(normal);
         check(normal.released && !replacement.released && replacement.starts == 1, "stale loss");

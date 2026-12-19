@@ -1,0 +1,146 @@
+package org.mimikko.launcher.companion;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.SurfaceTexture;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.TextureView;
+import android.widget.FrameLayout;
+
+import java.io.IOException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** One private run per Activity, no retained bitmaps, media files or persisted results. */
+public final class PlaybackActivity extends Activity {
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final PlaybackEvidence evidence = new PlaybackEvidence();
+    private FrameLayout host;
+    private ClassicPlaybackTrial.Playback playback;
+    private TextureView view;
+    private PlaybackSpec spec;
+    private BooleanSupplier lease;
+    private Consumer<String> done;
+    private boolean resumed, used, closed;
+    private int tapCount;
+    private boolean idle, tapped, returned;
+
+    @Override protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        host = new FrameLayout(this);
+        setContentView(host);
+    }
+
+    void begin(PlaybackSpec spec, ClassicPlaybackTrial trial, SharedPreferences prefs, Consumer<String> done) {
+        if (used || !resumed || closed) { done.accept("OWNER_UNAVAILABLE"); return; }
+        used = true;
+        this.spec = spec;
+        this.done = done;
+        try {
+            playback = trial.bind(this, prefs, spec.timing, () -> spec.localTime,
+                    () -> resumed && !closed, current -> {
+                        if (!current.getAsBoolean()) return;
+                        if (lease != null) { end("WINDOW_REPLACED"); return; }
+                        lease = current;
+                    }, current -> { if (current.getAsBoolean()) end("RENDER_FAILED"); },
+                    () -> end("SESSION_RELEASED"));
+            view = (TextureView) playback.view();
+            host.addView(view, new FrameLayout.LayoutParams(spec.width, spec.height, Gravity.CENTER));
+            playback.resume();
+            ui.post(poll);
+        } catch (RuntimeException | LinkageError unavailable) { end("BIND_FAILED"); }
+    }
+
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            if (closed) return;
+            try {
+                if (lease != null && !lease.getAsBoolean()) { end("WINDOW_LOST"); return; }
+                if (lease != null && playback.bodyCommands() != 0) {
+                    if (!tapped) {
+                        if (view.getWidth() != spec.width || view.getHeight() != spec.height
+                                || host.getWidth() < spec.width || host.getHeight() < spec.height) {
+                            end("VIEWPORT_MISMATCH"); return;
+                        }
+                        idle = true;
+                        capture(true);
+                        int before = playback.bodyCommands();
+                        if (!playback.tap(spec.x, spec.y) || playback.bodyCommands() != before + 1) {
+                            end("COORDINATE_DENIED"); return;
+                        }
+                        tapped = true;
+                        tapCount = before + 1;
+                    } else if (playback.bodyCommands() > tapCount) {
+                        returned = true;
+                        end("SEQUENCE_OBSERVED");
+                        return;
+                    } else {
+                        capture(false);
+                    }
+                    playback.observeTouchPosition((token, ms) -> ui.post(() -> {
+                        if (!closed && tapped && lease.getAsBoolean() && playback.bodyCommands() == tapCount) {
+                            evidence.position(token, ms);
+                        }
+                    }));
+                }
+                ui.postDelayed(this, 24);
+            } catch (RuntimeException | LinkageError unavailable) { end("SAMPLE_UNAVAILABLE"); }
+        }
+    };
+
+    // Sample only this TextureView. Two differently initialized destinations reject unwritten copies.
+    private void capture(boolean baseline) {
+        SurfaceTexture texture = view.getSurfaceTexture();
+        if (texture == null || !view.isAvailable() || !view.isAttachedToWindow()) return;
+        long stamp = texture.getTimestamp();
+        if (stamp <= 0) return;
+        Bitmap bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        try {
+            int[] a = copy(bitmap, VisualSurfaceLease.COPY_START_A);
+            int[] b = copy(bitmap, VisualSurfaceLease.COPY_START_B);
+            if (a == null || b == null || texture != view.getSurfaceTexture()
+                    || stamp != texture.getTimestamp() || !lease.getAsBoolean()) return;
+            int visible = VisualSurfaceLease.copiedVisible(a, b);
+            if (visible == 0 || visible == a.length) return;
+            if (baseline) evidence.before(stamp, a); else evidence.during(stamp, a);
+        } catch (IOException | IllegalStateException notComparable) {
+            // Keep command, visual and player outcomes independent.
+        } finally { bitmap.recycle(); }
+    }
+
+    private int[] copy(Bitmap bitmap, int sentinel) {
+        bitmap.eraseColor(sentinel);
+        if (view.getBitmap(bitmap) != bitmap) return null;
+        int[] pixels = new int[64 * 64];
+        bitmap.getPixels(pixels, 0, 64, 0, 0, 64, 64);
+        return pixels;
+    }
+
+    void end(String reason) {
+        if (closed) return;
+        closed = true;
+        ui.removeCallbacks(poll);
+        try {
+            if (playback != null) playback.close();
+        } finally {
+            host.removeAllViews();
+            playback = null;
+            if (done != null) done.accept(reason + "\nidle_body=" + idle + "\ncoordinate_tap_body=" + tapped
+                    + "\nreturn_idle_body=" + returned + "\nsampled_pixels_changed_during_tap=" + evidence.changed
+                    + "\ntouch_player_position_advanced=" + evidence.advanced
+                    + "\naudible_output=NOT_MEASURED\nlip_sync_fidelity=NOT_MEASURED");
+        }
+    }
+
+    @Override protected void onResume() { super.onResume(); resumed = true; }
+    @Override protected void onPause() {
+        resumed = false;
+        if (used) end("ACTIVITY_PAUSED");
+        super.onPause();
+    }
+    @Override protected void onDestroy() { end("ACTIVITY_DESTROYED"); super.onDestroy(); }
+}

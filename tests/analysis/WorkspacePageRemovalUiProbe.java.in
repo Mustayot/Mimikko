@@ -18,6 +18,8 @@ public final class WorkspacePageRemovalUiProbe {
         ValueAnimator.enabled = false;
         launcher.focused = true;
         launcher.loading = false;
+        launcher.holdUiResult = false;
+        launcher.uiResult = null;
         launcher.workspace.overview = true;
         launcher.workspace.switching = false;
         launcher.workspace.current = launcher.workspace.page;
@@ -28,7 +30,55 @@ public final class WorkspacePageRemovalUiProbe {
         launcher.screen = 2;
         launcher.storeResult = new WorkspacePageRemovalStore.Outcome(3, Collections.singletonList(701));
     }
+    private static void checkRetiredVisit(boolean resumeBeforeOutcome) {
+        Launcher home = new Launcher();
+        WorkspacePageRemoval action = new WorkspacePageRemoval(home);
+        reset(home);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        require(WorkspacePageRemoval.pending() && home.events.isEmpty() && ObjectAnimator.last == null,
+                "no write or fade before worker");
+        if (resumeBeforeOutcome) {
+            home.holdUiResult = true;
+            Handler.drain();
+            require(home.events.equals(Arrays.asList("store")) && home.uiResult != null,
+                    "commit should be queued for UI without fade or release");
+            home.focused = false;
+            action.cancel();
+            home.focused = true; // Same Activity, Workspace, page and current ID after resume.
+            home.deliverUiResult();
+        } else {
+            // Activity pause and loss of window focus need not be delivered together.
+            action.cancel();
+            require(home.focused && home.events.isEmpty(), "pausing before worker must not write");
+            Handler.drain();
+        }
+        require(ObjectAnimator.last == null, resumeBeforeOutcome
+                ? "refocused same page inherited the retired visit's fade"
+                : "pause before worker started a stale fade despite apparent focus");
+        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+                && !WorkspacePageRemoval.pending() && Handler.queue == null && home.uiResult == null,
+                "retired visit must still publish its durable outcome exactly once and unlock");
+
+        reset(home);
+        ValueAnimator.enabled = true;
+        action.request(2);
+        Handler.drain();
+        require(ObjectAnimator.last != null, "a new visit's removal lost its normal fade");
+        ObjectAnimator.last.end();
+        Handler.drain();
+        require(home.events.equals(Arrays.asList("store","reveal","widget701","reload"))
+                && !WorkspacePageRemoval.pending(), "new visit did not publish normally");
+    }
+
     public static void main(String[] args) {
+        if (!args[0].equals("ordinary")) {
+            require(args[0].equals("pause-before-worker") || args[0].equals("resume-before-outcome"),
+                    "unrecognized test mode");
+            checkRetiredVisit(args[0].equals("resume-before-outcome"));
+            System.out.println("workspace page UI controls PASS");
+            return;
+        }
         Launcher home = new Launcher();
         WorkspacePageRemoval action = new WorkspacePageRemoval(home);
         reset(home);

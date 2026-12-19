@@ -196,7 +196,8 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     final LauncherModel model=new LauncherModel(this);
     WorkspacePageRemovalStore.Outcome storeResult;
     long screen=2;
-    boolean focused=true, loading;
+    boolean focused=true, loading, holdUiResult;
+    Runnable uiResult;
     public boolean hasWindowFocus() { return focused; }
     public long removableOverviewPage() { return screen > 1 && !WorkspacePageRemoval.pending() ? screen : -1; }
     public Workspace getWorkspace() { return workspace; }
@@ -204,7 +205,17 @@ public final class Launcher extends Context implements LauncherModel.Callbacks {
     public Object getSharedPrefs() { return null; }
     public Context getApplicationContext() { return this; }
     public ContentResolver getContentResolver() { return name->new ContentProviderClient(new LauncherProvider(this)); }
-    public void runOnUiThread(Runnable r) { r.run(); }
+    public void runOnUiThread(Runnable r) {
+        if (!holdUiResult) { r.run(); return; }
+        if (uiResult != null) throw new AssertionError("duplicate outcome");
+        uiResult = r;
+    }
+    void deliverUiResult() {
+        Runnable next = uiResult;
+        uiResult = null;
+        if (next == null) throw new AssertionError("missing result");
+        next.run();
+    }
     public LauncherAppWidgetHost getAppWidgetHost() { return new LauncherAppWidgetHost(this); }
     public boolean isDestroyed() { return false; }
     public boolean isFinishing() { return false; }
@@ -326,8 +337,10 @@ class WorkspaceRemovalUiControls(unittest.TestCase):
                  *(str(p) for p in sorted(work.rglob("*.java")))],
                 cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(compile_result.returncode, 0, compile_result.stderr)
-            completed = subprocess.run(
-                [java, "-cp", "classes", "com.android.launcher3.WorkspacePageRemovalUiProbe"],
-                cwd=work, capture_output=True, text=True, timeout=30)
-            self.assertEqual(completed.returncode, 0, completed.stderr)
-            self.assertEqual(completed.stdout.strip(), "workspace page UI controls PASS")
+            for scenario in ("ordinary", "pause-before-worker", "resume-before-outcome"):
+                with self.subTest(scenario=scenario):
+                    completed = subprocess.run(
+                        [java, "-cp", "classes", "com.android.launcher3.WorkspacePageRemovalUiProbe",
+                         scenario], cwd=work, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(completed.returncode, 0, completed.stderr)
+                    self.assertEqual(completed.stdout.strip(), "workspace page UI controls PASS")

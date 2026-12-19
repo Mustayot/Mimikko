@@ -31,6 +31,7 @@ final class WorkspacePageRemoval {
     private final Handler worker = new Handler(LauncherModel.getWorkerLooper());
     private final Handler ui = new Handler(Looper.getMainLooper());
     private AlertDialog prompt;
+    private Object presentationVisit = new Object();
     private ExitFade fading;
 
     WorkspacePageRemoval(Launcher home) {
@@ -67,6 +68,8 @@ final class WorkspacePageRemoval {
     }
 
     void cancel() {
+        // A worker can outlive this visit even when no fade has started yet.
+        presentationVisit = new Object();
         if (fading != null) fading.finish(true);
         if (prompt == null) return;
         AlertDialog old = prompt;
@@ -82,6 +85,7 @@ final class WorkspacePageRemoval {
             return;
         }
 
+        Object submittedVisit = presentationVisit;
         // The workspace lock also blocks a competing Set as Home or drag in a recreated activity.
         pending = true;
         home.updateOverviewHomePage();
@@ -89,7 +93,7 @@ final class WorkspacePageRemoval {
         HomePageChoice selected = new HomePageChoice(home.getSharedPrefs());
         if (!worker.post(() -> {
             WorkspacePageRemovalStore.Outcome outcome = remove(context, screen, selected, rows);
-            home.runOnUiThread(() -> presentCommittedRemoval(screen, page, outcome));
+            home.runOnUiThread(() -> presentCommittedRemoval(screen, page, outcome, submittedVisit));
         })) complete(screen, null);
     }
 
@@ -110,8 +114,9 @@ final class WorkspacePageRemoval {
     }
 
     private void presentCommittedRemoval(long screen, CellLayout page,
-            WorkspacePageRemovalStore.Outcome outcome) {
-        if (outcome == null || !canFade(screen, page) || !ValueAnimator.areAnimatorsEnabled()) {
+            WorkspacePageRemovalStore.Outcome outcome, Object submittedVisit) {
+        if (outcome == null || submittedVisit != presentationVisit || !canFade(screen, page)
+                || !ValueAnimator.areAnimatorsEnabled()) {
             complete(screen, outcome);
             return;
         }

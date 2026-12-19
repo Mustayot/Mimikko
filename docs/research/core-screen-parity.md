@@ -135,9 +135,10 @@ only after the validated transaction commits, before the existing neighbor
 selection and reload. This intentional order prevents a failed write from
 visually removing a page. Cancel or failure does not start a fade. A new page
 binding, lost foreground/Overview, detachment or disabled animations proceeds
-without or ends the visual delay; the already committed result still publishes
-once. Legacy snap interpolation and the companion-specific deletion are not
-implemented.
+without or ends the visual delay. A pause also retires the submitted visit
+before animation starts: if the worker returns after the same page regains
+focus, it publishes the committed result once without a stale fade.
+Legacy snap interpolation and the companion-specific deletion are not implemented.
 
 [verified, host] The [removal probe](../../tests/ci/test_workspace_page_removal_ui.py)
 checks the exact fading page, both channels and duration, confirm-before-commit,

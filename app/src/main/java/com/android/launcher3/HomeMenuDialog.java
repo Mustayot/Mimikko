@@ -46,6 +46,7 @@ final class HomeMenuDialog extends AlertDialog {
     private AlertDialog settings;
     private final FrameLayout content;
     private final FrameLayout normal;
+    private final NewShortcutModal newModal;
     private HomeShortcutEditor editor;
     private AlertDialog exchange;
     private OldQuickMenuSlotView revealedOldRow;
@@ -81,9 +82,9 @@ final class HomeMenuDialog extends AlertDialog {
             }
         });
         grid.setOnItemClickListener((parent, view, index, id) -> {
-            if (editor == null) openItem(view, index);
+            if (acceptsNewEntry(view)) openItem(view, index);
         });
-        grid.setOnItemLongClickListener((parent, view, index, id) -> openEditor());
+        grid.setOnItemLongClickListener((parent, view, index, id) -> acceptsNewEntry(view) && openEditor());
         content = new FrameLayout(getContext());
         normal = new FrameLayout(getContext());
         content.addView(normal, new FrameLayout.LayoutParams(-1, -1));
@@ -101,6 +102,8 @@ final class HomeMenuDialog extends AlertDialog {
         oldScroll.addView(oldRows, new ScrollView.LayoutParams(-1, -2));
         normal.addView(oldScroll, new FrameLayout.LayoutParams(-1, -1));
         grid.setEmptyView(empty);
+        newModal = new NewShortcutModal(normal, grid, empty, this::openEditor,
+                () -> closeFromSwipe(openedUp ? Decision.UP : Decision.DOWN));
         setView(content);
         bind();
         setButton(BUTTON_POSITIVE, home.getString(R.string.shortcut_pool_edit), (OnClickListener) null);
@@ -144,6 +147,7 @@ final class HomeMenuDialog extends AlertDialog {
             oldScroll.setVisibility(View.VISIBLE);
             bindOldRows();
         }
+        if (isShowing()) syncNewModal();
         if (getButton(BUTTON_POSITIVE) != null) {
             getButton(BUTTON_POSITIVE).setVisibility(
                     version == HomeMenuVersion.SHORTCUT ? View.VISIBLE : View.GONE);
@@ -157,6 +161,16 @@ final class HomeMenuDialog extends AlertDialog {
                     || !a.get(i).target().equals(b.get(i).target())) return false;
         }
         return true;
+    }
+
+    private boolean acceptsNewEntry(View view) {
+        return version == HomeMenuVersion.SHORTCUT && !closing && editor == null && isShowing()
+                && view.isAttachedToWindow() && view.isShown() && view.hasWindowFocus();
+    }
+
+    private void syncNewModal() {
+        if (version == HomeMenuVersion.SHORTCUT && !closing && editor == null) newModal.show(getWindow());
+        else newModal.hide();
     }
 
     private void openItem(View view, int index) {
@@ -285,6 +299,7 @@ final class HomeMenuDialog extends AlertDialog {
         stopWaitingForLayout();
         tiles.cancel();
         motion.cancel();
+        newModal.hide();
         normal.setVisibility(View.GONE);
         editor = new HomeShortcutEditor(this, content, shortcuts, this::leaveEditor, this::openEditorSettings);
         editor.show();
@@ -300,7 +315,8 @@ final class HomeMenuDialog extends AlertDialog {
         bind();
         setTitle(home.getString(R.string.home_menu_title, home.getString(version.label)));
         normalButtons();
-        if (version == HomeMenuVersion.SHORTCUT && !pinned.isEmpty()) grid.requestFocus();
+        if (newModal.active()) newModal.focus();
+        else if (version == HomeMenuVersion.SHORTCUT && !pinned.isEmpty()) grid.requestFocus();
     }
 
     private AlertDialog openEditorSettings(Runnable returned) {
@@ -342,6 +358,7 @@ final class HomeMenuDialog extends AlertDialog {
 
     @Override protected void onStart() {
         super.onStart();
+        syncNewModal();
         if (version == HomeMenuVersion.SHORTCUT && !pinned.isEmpty()) {
             awaitingLayout = grid.getViewTreeObserver();
             awaitingLayout.addOnPreDrawListener(firstLayout);
@@ -363,6 +380,7 @@ final class HomeMenuDialog extends AlertDialog {
     }
 
     @Override protected void onStop() {
+        newModal.hide();
         stopWaitingForLayout();
         tiles.cancel();
         if (settings != null) settings.dismiss();

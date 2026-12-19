@@ -104,5 +104,12 @@ the existing offline `-PlocalClassic=true :app:assembleDebug` profile,
 without copying image bytes into maintained source. Ordinary builds retain the
 same geometry, colors and actions but use the installed or framework icons.
 Other profile rows retain Android's profile-aware icons and labels in both modes.
-The 308 dp original container, live backdrop and unavailable two-span services
-remain unmatched; Android event, rendering and reference comparisons are NOT_RUN.
+## New shortcut normal window
+
+[Verified, L3 static] [ShortcutMenuContainer](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/shortcut/ShortcutMenuContainer.java)
+inflates [i9](../../archived/decoded/res/layout/i9.xml): a 308 × 308 dp centered four-column grid and mask color `ah` (#99000000). Its 5 dp item decoration assigns half the rounded pixel distance to each side. The center settings glyph is invisible in normal mode (`akM/akW`) and only opens M167 from edit mode (`akS`); it is not a normal-mode shortcut. A blank touch runs `akQ`, which dismisses normal mode.
+
+[PROVISIONAL] The existing New Quick Menu owner now displays that board at ordinary window sizes over the local modal dim. Narrow or short windows reduce the square within the available area; exceptionally narrow widths use fewer columns and scroll instead of claiming four usable touch targets. A separate accessible Edit button below the board is an adaptation for keyboard users and empty boards; long press, tile launch, outside dismissal and Back keep their existing routes. Entering Edit removes this layer and restores the previous window sizing and mask, keeping the existing editor and owned Settings return. Switching to Old restores its previous layout rather than adding this chrome. No wallpaper read, screenshot or blur; original pool backdrop, pixel-glyph parity and unavailable multi-span remote tiles remain NOT_IMPLEMENTED. Android event/rendering and paired 2.7.6 comparison are NOT_RUN.
+
+
+[Verified, host] Three focused groups checked static donor linkage, the actual modal against synthetic window and view owners, normal square and narrow/short-window fitting, Edit and backdrop delivery, loss of focus, retiring the overlay, and restoring the prior native window. Both existing Old Quick Menu groups passed unchanged. The two production modal/layout classes compile against Android SDK 35. This does not establish installed window/input behavior or paired rendering.

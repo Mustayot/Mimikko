@@ -24,7 +24,7 @@
     </LinearLayout>
     <HorizontalScrollView android:id="@+id/bangumi_day_scroll" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:scrollbars="none" android:fillViewport="true">
-        <LinearLayout android:id="@+id/bangumi_days" android:layout_width="wrap_content"
+        <LinearLayout android:id="@+id/bangumi_days" android:orientation="horizontal" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:gravity="center" />
     </HorizontalScrollView>
     <TextView android:id="@+id/bangumi_state" android:layout_width="match_parent"

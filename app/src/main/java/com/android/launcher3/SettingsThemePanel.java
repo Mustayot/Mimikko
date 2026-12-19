@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Handler;
@@ -12,7 +11,6 @@ import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -20,7 +18,6 @@ import android.widget.Toast;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Locale;
 import java.util.concurrent.ForkJoinPool;
 
 /** Source M203 mode selector and M202 editor, sharing one private Settings panel. */
@@ -43,15 +40,16 @@ final class SettingsThemePanel {
     private int action, previewVersion, previewedRadius;
     private FrameLayout preview;
     private View accent;
-    private Button apply;
+    private final Button apply;
+    private SettingsThemePalette palette;
     private AlertDialog frame;
-    private final Button[] colors = new Button[SettingsTheme.paletteSize()];
     private final Runnable drawBlur = this::requestBlur;
 
     SettingsThemePanel(Activity owner, LinearLayout content, Runnable repaintShell) {
         this.owner = owner;
         this.content = content;
         this.repaintShell = repaintShell;
+        apply = owner.findViewById(R.id.settings_theme_toolbar_apply);
         store = new SettingsTheme(owner.getFilesDir());
         load();
     }
@@ -107,6 +105,12 @@ final class SettingsThemePanel {
     private void render() {
         content.removeAllViews();
         preview = null;
+        palette = null;
+        apply.setVisibility(editing ? View.VISIBLE : View.GONE);
+        apply.setOnClickListener(null);
+        apply.setEnabled(false);
+        TextView heading = owner.findViewById(R.id.launcher_settings_heading);
+        heading.setText(editing ? R.string.settings_theme_custom : R.string.settings_theme_title);
         if (!editing) {
             if (saved == null) {
                 text(phase == Phase.UNAVAILABLE ? R.string.settings_theme_load_failed
@@ -135,33 +139,23 @@ final class SettingsThemePanel {
 
         labelButton(R.string.settings_theme_image, this::pick, phase == Phase.READY);
         text(R.string.settings_theme_color);
-        final HorizontalScrollView palette = new HorizontalScrollView(owner);
-        LinearLayout swatches = new LinearLayout(owner);
-        palette.addView(swatches);
+        int ticket = action;
+        palette = new SettingsThemePalette(owner, color, phase == Phase.READY, selected -> {
+            if (!editing || phase != Phase.READY || !owns(ticket)) return;
+            color = selected;
+            palette.select(color);
+            drawPreview();
+            updateApply();
+        });
         content.addView(palette);
-        for (int i = 0; i < colors.length; i++) {
-            int selected = i, hue = SettingsTheme.color(i);
-            Button chip = new Button(owner);
-            chip.setBackgroundTintList(ColorStateList.valueOf(hue));
-            chip.setContentDescription(owner.getString(R.string.settings_theme_color_name,
-                    String.format(Locale.ROOT, "#%06X", hue & 0xffffff)));
-            chip.setTextColor(hue == 0xff313737 || hue == 0xffd33931 ? 0xffffffff : 0xff141414);
-            chip.setEnabled(phase == Phase.READY);
-            chip.setOnClickListener(v -> {
-                if (phase != Phase.READY) return;
-                color = selected;
-                showColor();
-                drawPreview();
-            });
-            swatches.addView(chip, new LinearLayout.LayoutParams(dp(48), dp(48)));
-            colors[i] = chip;
-        }
         slider(R.string.settings_theme_opacity, SettingsTheme.MAX_OPACITY, opacity, false);
         slider(R.string.settings_theme_blur, SettingsTheme.MAX_BLUR, blur, true);
-        apply = labelButton(R.string.settings_theme_apply, this::applyCustom, false);
+        apply.setOnClickListener(view -> {
+            if (view.isAttachedToWindow() && view.hasWindowFocus() && owns(ticket)) applyCustom();
+        });
         if (phase == Phase.IMPORTING) text(R.string.settings_theme_loading);
         if (phase == Phase.APPLYING) text(R.string.settings_theme_saving);
-        showColor();
+        updateApply();
         drawPreview();
     }
 
@@ -199,10 +193,12 @@ final class SettingsThemePanel {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true).setType("image/*");
         phase = request;
+        updateApply();
         try {
             owner.startActivityForResult(intent, PHOTO);
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             phase = Phase.READY;
+            updateApply();
             toast(R.string.settings_theme_image_failed);
         }
     }
@@ -211,6 +207,7 @@ final class SettingsThemePanel {
         boolean initial = phase == Phase.FIRST_PICK;
         if (!editing || (!initial && phase != Phase.PICKING) || !owns(action)) return;
         phase = Phase.READY;
+        updateApply();
         if (result != Activity.RESULT_OK) {
             if (initial) back(); // L3: leave a newly opened editor with no background.
             else requestBlur();
@@ -355,14 +352,6 @@ final class SettingsThemePanel {
                 });
             }
         });
-    }
-
-    private void showColor() {
-        for (int i = 0; i < colors.length; i++) {
-            colors[i].setSelected(i == color);
-            colors[i].setText(i == color ? "✓" : "");
-        }
-        updateApply();
     }
 
     private boolean canApply() {

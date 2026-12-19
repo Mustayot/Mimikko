@@ -129,3 +129,24 @@ image crop gesture/preview, alpha and blur appearance, palette selection
 accessibility, Back, failure/rotation, active settings scope and cold reopen on
 an explicitly authorized disposable target with synthetic pictures. The app-owned
 shell is only part of the original skin scope. No account or live service contact.
+
+### M202 palette, focus return and toolbar Apply
+
+[CustomSkinActivity.ahA/v/onWindowFocusChanged](../../reference/source/com/mimikko/user/function/skin/CustomSkinActivity.java)
+creates the palette from the ordered colors, outlines only the selected color,
+and scrolls to its x coordinate on focus return, not on an ordinary tap.
+[ThemeCircleView](../../reference/source/com/mimikko/mimikkoui/ui_toolkit_library/view/ThemeCircleView.java)
+draws a 10 dp filled disc and a selected 12 dp ring with a 0.5 dp stroke.
+The local editor retains 48 dp accessible targets instead of the donor's
+30 dp cells; Android clamps the scroll at either end. No source art is copied.
+The same activity binds its top action to aBO; M202 now keeps Apply in the
+fixed toolbar, separate from either slider and from Back, and removes it on
+return to the M203 selector. A photo, a chosen color and the current blur
+preview are still required. Neither selection, focus return nor leaving the
+editor applies an unconfirmed draft. No system, account or permission changes.
+
+The focused host probe exercises paint geometry, selection, tap versus
+window return, layout readiness, absent selection and stale/disabled input.
+The fixed-toolbar placement and dispatch are checked against XML/source,
+not measured on Android. Original screen composition, font scaling, RTL,
+TalkBack and paired official 2.7.6 appearance/interaction remain NOT_RUN.

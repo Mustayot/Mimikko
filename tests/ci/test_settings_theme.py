@@ -61,6 +61,28 @@ class SettingsThemeTest(unittest.TestCase):
                     self.assertEqual(exercised.returncode, 0, exercised.stderr)
                     self.assertIn("Settings theme:", exercised.stdout)
 
+    def test_editor_palette_focus_and_toolbar_apply(self):
+        palette = (JAVA / "SettingsThemePalette.java").read_text(encoding="utf-8")
+        template = (ROOT / "tests/analysis/ThemePaletteProbe.java.in").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            probe = Path(directory) / "ThemePaletteProbe.java"
+            probe.write_text(template.replace("$PALETTE", "static " + palette[palette.index("final class "):]),
+                             encoding="utf-8")
+            run = subprocess.run(["java", str(probe)], capture_output=True, text=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("M202 palette: pass", run.stdout)
+
+        root = ET.parse(RES / "layout/launcher_settings_shell.xml").getroot()
+        android = "{http://schemas.android.com/apk/res/android}"
+        apply = root.find(f"./FrameLayout/Button[@{android}id='@+id/settings_theme_toolbar_apply']")
+        self.assertIsNotNone(apply)
+        self.assertEqual(apply.get(android + "visibility"), "gone")
+        self.assertEqual(apply.get(android + "layout_gravity"), "end|center_vertical")
+        panel = (JAVA / "SettingsThemePanel.java").read_text(encoding="utf-8")
+        self.assertIn("apply.setVisibility(editing ? View.VISIBLE : View.GONE)", panel)
+        self.assertIn("view.hasWindowFocus() && owns(ticket)) applyCustom()", panel)
+        self.assertNotIn("labelButton(R.string.settings_theme_apply", panel)
+
     def test_reference_palette_and_bilingual_resources(self):
         source = (JAVA / "SettingsTheme.java").read_text(encoding="utf-8")
         colors = re.search(r"COLORS = \{([^}]+)}", source)

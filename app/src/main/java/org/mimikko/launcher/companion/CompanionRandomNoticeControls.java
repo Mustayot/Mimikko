@@ -5,7 +5,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.CompoundButton;
+import android.widget.TextView;
 
 import com.android.launcher3.R;
 
@@ -78,19 +81,25 @@ public final class CompanionRandomNoticeControls implements SharedPreferences.On
     private void open(View source) {
         if (!current() || visit != null || source != entry || !source.hasWindowFocus()
                 || !mayOpen.getAsBoolean()) return;
-        View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_random_notices, null);
-        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(R.string.my_assistant_random_notice_title)
-                .setView(content).setNegativeButton(R.string.my_assistant_back, null).create();
+        View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_reminder_screen, null);
+        AlertDialog dialog = new AlertDialog.Builder(context, R.style.ClassicAssistantPage)
+                .setView(content).create();
+        content.<TextView>findViewById(R.id.assistant_page_title).setText(R.string.my_assistant_random_notice_title);
         Visit next = new Visit(dialog, content);
         for (int i = 0; i < FLAGS.length; i++) {
             final int flag = FLAGS[i];
             next.switches[i].setOnCheckedChangeListener((button, checked) -> change(next, button, flag, checked));
         }
+        content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
+            if (owns(next) && v.isAttachedToWindow() && v.hasWindowFocus()) dialog.dismiss();
+        });
         visit = next;
         dialog.setOnDismissListener(ignored -> {
             if (visit == next) visit = null;
         });
         dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         refresh();
     }
 

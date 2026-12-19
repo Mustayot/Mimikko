@@ -211,7 +211,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
 
     private void openSettings(AlertDialog parent) {
         if (!interactiveParent(parent)) return;
-        View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_voice, null);
+        View content = LayoutInflater.from(context).inflate(R.layout.my_assistant_settings_screen, null);
         CompoundButton master = content.findViewById(R.id.my_assistant_voice_master);
         CompoundButton dressUp = content.findViewById(R.id.my_assistant_dressup_voice);
         CompoundButton shake = content.findViewById(R.id.my_assistant_shake_voice);
@@ -220,9 +220,13 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         CompoundButton show = content.findViewById(R.id.my_assistant_show_character);
         CompoundButton interactive = content.findViewById(R.id.my_assistant_character_touch);
         CompoundButton positionLock = content.findViewById(R.id.my_assistant_position_lock);
-        AlertDialog prompt = new AlertDialog.Builder(context)
-                .setTitle(R.string.my_assistant_settings).setView(content)
-                .setNegativeButton(R.string.my_assistant_back, null).create();
+        AlertDialog prompt = new AlertDialog.Builder(context, R.style.ClassicAssistantPage)
+                .setView(content).create();
+        content.<TextView>findViewById(R.id.assistant_page_title).setText(R.string.my_assistant_settings);
+        content.findViewById(R.id.my_assistant_screen_back).setOnClickListener(v -> {
+            if (isCurrent(parent, prompt) && v.isAttachedToWindow() && v.hasWindowFocus()
+                    && resetNotice == null && !randomNoticeControls.hasOpenDialog()) prompt.dismiss();
+        });
         settings = prompt;
         closeAppearance();
         if (!ownsParent(parent) || settings != prompt) return;
@@ -244,6 +248,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
             refreshAfterChild(parent);
         });
         prompt.show();
+        Window window = prompt.getWindow();
+        if (window != null) window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         voiceControls.attach();
         displayControls.attach();
         randomNoticeControls.attach();

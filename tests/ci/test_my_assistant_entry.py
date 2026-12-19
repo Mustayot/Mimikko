@@ -88,11 +88,12 @@ DOUBLES = {
                         my_assistant_random_notice_title=37, classic_wardrobe_outfit=53, classic_wardrobe_color=54,
                         classic_voice_level=55, classic_voice_language=56, classic_voice_salutation=57;
             }
+            public static final class style { public static final int ClassicAssistantPage=65; }
             public static final class layout {
-                public static final int my_assistant=5, my_assistant_voice=6, my_assistant_random_notices=50;
+                public static final int my_assistant_settings_screen=62, my_assistant_reminder_screen=63, my_assistant=5, my_assistant_voice=6, my_assistant_random_notices=50;
             }
             public static final class id {
-                public static final int my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
+                public static final int assistant_page_title=64, my_assistant_settings=7, bird_mute=8, bird_touch_voice=9,
                         my_assistant_voice_master=10, my_assistant_touch_voice=11, my_assistant_role=12,
                         my_assistant_outfit=13, my_assistant_color=14, my_assistant_language=15,
                         my_assistant_level=16, my_assistant_salutation=17,
@@ -289,7 +290,9 @@ DOUBLES = {
                         view.add(row, entry);
                     }
                 }
-                if (id == R.layout.my_assistant_voice) {
+                if (id == R.layout.my_assistant_voice || id == R.layout.my_assistant_settings_screen) {
+                    view.add(R.id.my_assistant_screen_back, new View());
+                    view.add(R.id.assistant_page_title, new TextView());
                     view.add(R.id.my_assistant_voice_master, new Switch());
                     view.add(R.id.my_assistant_touch_voice, new Switch());
                     view.add(R.id.my_assistant_dressup_voice, new Switch());
@@ -301,7 +304,9 @@ DOUBLES = {
                     view.add(R.id.my_assistant_position_reset, new View());
                     view.add(R.id.my_assistant_random_notice, new View());
                 }
-                if (id == R.layout.my_assistant_random_notices) {
+                if (id == R.layout.my_assistant_random_notices || id == R.layout.my_assistant_reminder_screen) {
+                    view.add(R.id.my_assistant_screen_back, new View());
+                    view.add(R.id.assistant_page_title, new TextView());
                     view.add(R.id.random_notice_unreadable, new View());
                     for (int row : new int[] {R.id.random_notice_enabled, R.id.random_notice_identity,
                             R.id.random_notice_official, R.id.random_notice_cute,
@@ -348,6 +353,7 @@ DOUBLES = {
                 private View content;
                 private int title, message;
                 public Builder(Context context) { }
+                public Builder(Context context, int theme) { }
                 public Builder setTitle(int value) { title=value; return this; }
                 public Builder setMessage(int value) { message=value; return this; }
                 public Builder setView(View value) { content=value; return this; }
@@ -451,6 +457,24 @@ class MyAssistantEntryTest(unittest.TestCase):
         rows = [row.get(android_id) for row in sections[0]]
         self.assertGreater(rows.index("@+id/my_assistant_random_notice"),
                            rows.index("@+id/my_assistant_battery_voice"))
+
+    def test_setting_activities_keep_toolbar_outside_the_scrollable_fragment(self):
+        res = ROOT / "app/src/main/res/layout"
+        a = "{http://schemas.android.com/apk/res/android}"
+        for screen, donor, content in (
+                ("my_assistant_settings_screen", "bm", "my_assistant_voice"),
+                ("my_assistant_reminder_screen", "bk", "my_assistant_random_notices")):
+            original = ElementTree.parse(ROOT / "archived/decoded/res/layout" / (donor + ".xml")).getroot()
+            self.assertEqual(original[0].get("layout"), "@layout/db")
+            shell = ElementTree.parse(res / (screen + ".xml")).getroot()
+            self.assertEqual(shell.get(a + "orientation"), "vertical")
+            self.assertEqual(shell.get(a + "layout_height"), "match_parent")
+            self.assertEqual([v.get("layout") for v in shell], [
+                "@layout/my_assistant_child_toolbar", "@layout/" + content])
+            self.assertEqual(shell[1].get(a + "layout_weight"), "1")
+        toolbar = ElementTree.parse(res / "my_assistant_child_toolbar.xml").getroot()
+        self.assertEqual(toolbar[0].get(a + "contentDescription"), "@string/my_assistant_back")
+        self.assertEqual(toolbar[1].get(a + "id"), "@+id/assistant_page_title")
 
     def test_random_notice_layout_preserves_master_and_original_categories(self):
         resources = ROOT / "app/src/main/res"

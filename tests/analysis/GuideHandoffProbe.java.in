@@ -1,0 +1,152 @@
+package org.mimikko.launcher;
+
+import java.util.GregorianCalendar;
+import java.util.function.BooleanSupplier;
+
+final class GuideHandoffProbe {
+    private final GuidePresenter guide = new GuidePresenter(new GregorianCalendar(2024, 1, 29), "Mimikko");
+    private final Activity home = new Activity();
+    private final GuideClickGate.Pager navigationTiming = new GuideClickGate.Pager();
+    private final Profile profile = new Profile();
+    private final Source source = new Source();
+    private final Callbacks callbacks = new Callbacks();
+    private final Object ownerLifecycle = new Object();
+    private Dialog dialog;
+    private Object pager, preparationPanel, next, name;
+    private Preparation attempt;
+    private boolean observingLifecycle, resumed, started, guideHandoffPending;
+    private int starts, preparations;
+
+    private void open() { dialog = new Dialog(); starts++; }
+    private void prepare() {
+        preparations++;
+        attempt = new Preparation(source, () -> {
+            profile.version = Preparation.VERSION;
+            profile.packageWrites++;
+        }, () -> {});
+    }
+    private void clearViewport() {}
+    private void cancelEmptyNameToast() {}
+    private void closeSky() {}
+    private void retireTravel() {}
+
+    static class Source implements Preparation.Source {
+        boolean valid;
+        @Override public boolean verified() { return valid; }
+        @Override public void prepare(Preparation owner) {}
+        @Override public void load(Preparation owner) { owner.loaded(); }
+    }
+    static class Profile implements GuidePresenter.Profile {
+        int writes, checks, version, packageWrites;
+        @Override public void save(String name, GuidePresenter.Career career, String birthday) {
+            check(name.equals("Mimikko") && birthday.equals("2024年02月29日"), "wrong saved profile");
+            writes++;
+        }
+        GuidePresenter.Entry entry(BooleanSupplier verify) {
+            checks++;
+            return GuidePresenter.entry(writes > 0, version, verify);
+        }
+    }
+    static class Activity {
+        boolean closing, destroyed;
+        boolean isFinishing() { return closing; }
+        boolean isDestroyed() { return destroyed; }
+        Activity getApplication() { return this; }
+        void unregisterActivityLifecycleCallbacks(Object callback) {}
+    }
+    static class Callbacks { void removeCallbacksAndMessages(Object ignored) {} }
+    static class Dialog { void dismiss() {} }
+    static class SystemClock {
+        static long now;
+        static long uptimeMillis() { return now; }
+    }
+
+    // FIRST_RUN_METHODS
+
+    private static void check(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+    private static GuideHandoffProbe atLast() {
+        GuideHandoffProbe owner = new GuideHandoffProbe();
+        owner.resume();
+        for (int i = 0; i < 5; i++) {
+            check(owner.guide.next("Mimikko", false, 0) == GuidePresenter.Action.SHOW, "guide route");
+        }
+        owner.guide.select(false);
+        owner.guide.next("", false, 0);
+        owner.guide.next("", false, 0);
+        check(owner.guide.page() == GuidePresenter.Page.LAST, "expected terminal guide");
+        return owner;
+    }
+    public static void main(String[] ignored) {
+        GuideHandoffProbe delayed = atLast();
+        delayed.pause();
+        SystemClock.now = 4999;
+        delayed.finish();
+        check(delayed.profile.writes == 0 && delayed.profile.checks == 0, "early commit");
+        SystemClock.now = 5000;
+        delayed.finish();
+        delayed.finish();
+        check(delayed.profile.writes == 1, "background timer did not save exactly once");
+        check(delayed.profile.checks == 0 && delayed.preparations == 0,
+                "paused Home checked the gate or entered M144");
+        check(delayed.profile.packageWrites == 0 && delayed.dialog != null, "unearned Home completion");
+        delayed.resume();
+        delayed.resume();
+        check(delayed.preparations == 1 && delayed.starts == 1 && delayed.profile.checks == 1,
+                "same-owner resume missed, duplicated, or remounted the handoff");
+        check(delayed.attempt.state() == Preparation.State.PREPARING, "resume cancelled its new attempt");
+        delayed.pause();
+        check(delayed.attempt.state() == Preparation.State.CANCELLED, "active pause no longer cancels attempt");
+        delayed.resume();
+        check(delayed.preparations == 1, "resume silently retried preparation");
+
+        GuideHandoffProbe foreground = atLast();
+        foreground.finish();
+        check(foreground.profile.writes == 1 && foreground.preparations == 1,
+                "foreground terminal no longer advances immediately");
+
+        GuideHandoffProbe readyOnReturn = atLast();
+        readyOnReturn.pause();
+        readyOnReturn.finish();
+        readyOnReturn.profile.version = Preparation.VERSION;
+        readyOnReturn.source.valid = true;
+        readyOnReturn.resume();
+        check(readyOnReturn.dialog == null && readyOnReturn.preparations == 0,
+                "resume ignored admissible current Home");
+
+        GuideHandoffProbe stale = atLast();
+        stale.pause();
+        stale.profile.version = Preparation.VERSION;
+        stale.source.valid = true;
+        stale.finish();
+        stale.source.valid = false;
+        stale.resume();
+        check(stale.dialog != null && stale.preparations == 1 && stale.profile.packageWrites == 0,
+                "stale saved version bypassed preparation on resume");
+
+        GuideHandoffProbe retired = atLast();
+        retired.pause();
+        retired.finish();
+        retired.dispose();
+        retired.resume();
+        retired.finish();
+        check(retired.profile.writes == 1 && retired.profile.checks == 0 && retired.preparations == 0,
+                "disposed guide handed off late");
+
+        GuideHandoffProbe finishing = atLast();
+        finishing.pause();
+        finishing.finish();
+        finishing.home.closing = true;
+        finishing.resume();
+        check(finishing.profile.checks == 0 && finishing.preparations == 0, "finishing Home started preparation");
+
+        GuideHandoffProbe offline = atLast();
+        offline.pause();
+        offline.dispose();
+        offline.finish();
+        check(offline.profile.writes == 0 && offline.profile.checks == 0,
+                "cancelled terminal timer initialized the guide");
+        System.out.println("first-run foreground handoff controls passed");
+    }
+}

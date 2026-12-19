@@ -73,14 +73,14 @@ public final class FirstRun {
     private ValueAnimator transition;
     private static final String DRAFT = "org.mimikko.launcher.guide";
     private final Preparation.Source source;
-    private boolean observingPreparation;
-    private final Application.ActivityLifecycleCallbacks preparationLifecycle =
+    private boolean observingLifecycle;
+    private final Application.ActivityLifecycleCallbacks ownerLifecycle =
             new Application.ActivityLifecycleCallbacks() {
                 @Override public void onActivityCreated(Activity a, Bundle saved) {}
                 @Override public void onActivityStarted(Activity a) {}
                 @Override public void onActivityResumed(Activity a) {}
                 @Override public void onActivityPaused(Activity a) {
-                    if (a == home && attempt != null) attempt.cancel();
+                    if (a == home) pause();
                 }
                 @Override public void onActivityStopped(Activity a) {}
                 @Override public void onActivitySaveInstanceState(Activity a, Bundle out) {}
@@ -94,6 +94,8 @@ public final class FirstRun {
     private Preparation attempt;
     private PreparationPanel preparationPanel;
     private boolean started;
+    private boolean resumed;
+    private boolean guideHandoffPending;
     private boolean revealing;
 
     public FirstRun(Activity home) {
@@ -124,9 +126,22 @@ public final class FirstRun {
     }
 
     public void resume() {
-        if (started) return;
         if (home.isFinishing() || home.isDestroyed()) return;
+        resumed = true;
+        if (started) {
+            handoffGuide();
+            return;
+        }
         started = true;
+        open();
+    }
+
+    private void pause() {
+        resumed = false;
+        if (attempt != null) attempt.cancel();
+    }
+
+    private void open() {
         GuidePresenter.Entry entry = profile.entry(source::verified);
         if (entry == GuidePresenter.Entry.HOME) return;
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
@@ -157,10 +172,8 @@ public final class FirstRun {
         Window window = dialog.getWindow();
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         dialog.show();
-        if (source != Preparation.MISSING) {
-            home.getApplication().registerActivityLifecycleCallbacks(preparationLifecycle);
-            observingPreparation = true;
-        }
+        home.getApplication().registerActivityLifecycleCallbacks(ownerLifecycle);
+        observingLifecycle = true;
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
         if (Build.VERSION.SDK_INT >= 33) {
             window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
@@ -197,12 +210,14 @@ public final class FirstRun {
     public void dispose() {
         navigationTiming.clear();
         clearViewport();
+        resumed = false;
+        guideHandoffPending = false;
         guide.dispose();
         cancelEmptyNameToast();
         closeSky();
-        if (observingPreparation) {
-            observingPreparation = false;
-            home.getApplication().unregisterActivityLifecycleCallbacks(preparationLifecycle);
+        if (observingLifecycle) {
+            observingLifecycle = false;
+            home.getApplication().unregisterActivityLifecycleCallbacks(ownerLifecycle);
         }
         callbacks.removeCallbacksAndMessages(null);
         retireTravel();
@@ -444,7 +459,15 @@ public final class FirstRun {
 
     private void finish() {
         if (!guide.finish(SystemClock.uptimeMillis(), profile)) return;
-        // L3 finishes the guide and checks the Home gate again on return.
+        guideHandoffPending = true;
+        handoffGuide();
+    }
+
+    private void handoffGuide() {
+        if (!guideHandoffPending || !resumed || home.isFinishing() || home.isDestroyed()) return;
+        guideHandoffPending = false;
+        // The terminal timer can save in the background. M56 checks the next gate only
+        // when Launcher resumes after the guide closes, not from the timer's callback alone.
         if (profile.entry(source::verified) == GuidePresenter.Entry.HOME) dispose();
         else prepare();
     }

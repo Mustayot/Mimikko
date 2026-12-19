@@ -30,15 +30,21 @@ class SettingsThemeTest(unittest.TestCase):
         code = (ROOT / "tests/analysis/SettingsThemeProbe.java.in").read_text(encoding="utf-8")
         code = code.replace("$PANEL", "\n\n".join(method(panel, n) for n in (
             "owns", "back", "close", "edit", "pick", "choosePhoto", "onPhotoResult", "framePhoto", "acceptFrame",
-            "applyCustom", "commit", "requestBlur", "canApply", "work")))
+            "resumeAfterPicker", "applyCustom", "commit", "requestBlur", "canApply", "work")))
         code = code.replace("$SURFACE", "\n\n".join(method(surface, n) for n in ("display", "refresh", "owns", "showRetainedTheme")))
         for key, declaration in (("$PHASE", "enum Phase"), ("$OPERATION", "interface Operation")):
             found = re.search(r"    private " + declaration + r" \{[^}]+}", panel)
             self.assertIsNotNone(found, declaration)
             code = code.replace(key, found.group())
+        palette = (JAVA / "SettingsThemePalette.java").read_text(encoding="utf-8")
+        code = code.replace("$ACTUAL_PANEL", "static " + panel[panel.index("final class "):])
+        code = code.replace("$ACTUAL_PALETTE", "static " + palette[palette.index("final class "):])
         names = sorted(set(re.findall(r"(?<!android\.)R\.string\.(\w+)", code)))
         values = " ".join(f"static final int {name} = {i};" for i, name in enumerate(names, 1))
-        code = code.replace("$RESOURCES", "static class R { static class string {" + values + "} }")
+        ids = sorted(set(re.findall(r"(?<!android\.)R\.id\.(\w+)", code)))
+        id_values = " ".join(f"static final int {name} = {i};" for i, name in enumerate(ids, 1))
+        code = code.replace("$RESOURCES", "static class R { static class string {" + values
+                            + "} static class id {" + id_values + "} }")
         tools = (JAVA / "DesktopTools.java").read_text(encoding="utf-8")
         routed = method(tools, "onActivityResult")
         self.assertIn("if (code == SettingsThemePanel.PHOTO && themePanel != null)", routed)
@@ -53,7 +59,7 @@ class SettingsThemeTest(unittest.TestCase):
                                    "-d", root, probe, JAVA / "SettingsTheme.java", JAVA / "SquareCrop.java"],
                                    capture_output=True, text=True, timeout=30)
             self.assertEqual(build.returncode, 0, build.stderr)
-            for mode in ("ordinary", "frame", "import", "blur", "shell"):
+            for mode in ("ordinary", "frame", "import", "blur", "shell", "cancel_blur", "cancel_ordinary", "cancel_stale"):
                 with self.subTest(mode=mode):
                     exercised = subprocess.run(
                         ["java", "-cp", root, "com.android.launcher3.SettingsThemeProbe", mode],

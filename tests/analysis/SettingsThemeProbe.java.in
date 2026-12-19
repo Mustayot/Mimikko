@@ -6,6 +6,9 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.function.IntConsumer;
 
 final class SettingsThemeProbe {
     $RESOURCES
@@ -32,9 +35,12 @@ final class SettingsThemeProbe {
         final int pixel;
         Bitmap(int pixel) { this.pixel = pixel; }
     }
-    static final class Activity {
+    static final class Activity extends Context {
         static final int RESULT_OK = 1;
-        int picker, reads, notices;
+        int picker, picks, reads, notices;
+        boolean pickerUnavailable;
+        final Button apply = new Button(this);
+        final TextView heading = new TextView(this);
         java.io.File files;
         final Handler main = new Handler();
         java.io.File getFilesDir() { return files; }
@@ -46,7 +52,16 @@ final class SettingsThemeProbe {
         boolean isFinishing() { return finished; }
         boolean isDestroyed() { return destroyed; }
         Window getWindow() { return window; }
-        void startActivityForResult(Intent intent, int code) { picker = code; launched = intent; }
+        void startActivityForResult(Intent intent, int code) {
+            if (pickerUnavailable) throw new ActivityNotFoundException();
+            picker = code;
+            launched = intent;
+            picks++;
+        }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
+            return (T) (id == R.id.settings_theme_toolbar_apply ? apply : heading);
+        }
+        String getText(int id) { return Integer.toString(id); }
         Activity getContentResolver() { return this; }
         InputStream openInputStream(Uri source) {
             reads++;
@@ -64,6 +79,13 @@ final class SettingsThemeProbe {
         }
     }
     static final class AlertDialog {
+        static final class Builder {
+            Builder(Activity owner) {}
+            Builder setMessage(int id) { return this; }
+            Builder setNegativeButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) { return this; }
+            Builder setPositiveButton(int id, java.util.function.BiConsumer<AlertDialog, Integer> click) { return this; }
+            void show() {}
+        }
         final java.util.function.Consumer<SquareCrop> accept;
         final java.util.function.Consumer<AlertDialog> dismissed;
         boolean visible = true;
@@ -105,7 +127,7 @@ final class SettingsThemeProbe {
             if (refuseBlur) throw new OutOfMemoryError("synthetic effect allocation failure");
             return input;
         }
-        static Object paper(Bitmap bitmap, int opacity, boolean readable) { return bitmap.pixel + ":" + opacity + ":" + readable; }
+        static Object paper(Bitmap bitmap, int opacity, boolean readable) { return (bitmap == null ? -1 : bitmap.pixel) + ":" + opacity + ":" + readable; }
         static int headingColor(int accent) { return accent; }
     }
     static final class Toast {
@@ -120,8 +142,16 @@ final class SettingsThemeProbe {
         static ForkJoinPool commonPool() { return new ForkJoinPool(); }
         void execute(Runnable job) { work.add(job); }
     }
+    static final class Looper {
+        final ArrayDeque<Runnable> queue = new ArrayDeque<>();
+        static final Looper MAIN = new Looper();
+        static Looper getMainLooper() { return MAIN; }
+    }
     static final class Handler {
-        final ArrayDeque<Runnable> ready = new ArrayDeque<>();
+        final ArrayDeque<Runnable> ready;
+        Handler() { ready = new ArrayDeque<>(); }
+        Handler(Looper looper) { ready = looper.queue; }
+        void postDelayed(Runnable reply, long delay) { post(reply); }
         void post(Runnable reply) { ready.add(reply); }
         void removeCallbacks(Runnable job) { ready.remove(job); }
     }
@@ -134,14 +164,138 @@ final class SettingsThemeProbe {
         void addFlags(int bits) { flags.flags |= bits; }
         void clearFlags(int bits) { flags.flags &= ~bits; }
     }
-    static final class View {
+    static class Context {
+        float density = 1f;
+        Context getTheme() { return this; }
+        Context getResources() { return this; }
+        String getString(int id, Object... args) { return Integer.toString(id); }
+        Context getDisplayMetrics() { return this; }
+        boolean resolveAttribute(int id, TypedValue value, boolean resolve) { return false; }
+    }
+    static class TypedValue { int resourceId; }
+    static class Paint {
+        static final int ANTI_ALIAS_FLAG = 1;
+        enum Style { FILL, STROKE }
+        Paint(int flags) {}
+        void setStyle(Style s) {}
+        void setColor(int c) {}
+        void setStrokeWidth(float width) {}
+    }
+    static class Canvas { void drawCircle(float x, float y, float radius, Paint paint) {} }
+    // Platform stand-ins used to instantiate the actual panel (including its render()).
+    static final class android {
+        static final class R {
+            static final class attr { static final int selectableItemBackgroundBorderless = 0; }
+            static final class string { static final int cancel = 0; }
+        }
+        static final class view { static final class Gravity { static final int CENTER = 0; } }
+    }
+    static class View {
+        static final int GONE = 8, VISIBLE = 0;
         Object drawable;
+        int visibility;
+        boolean enabled = true, selected;
+        String description;
+        java.util.function.Consumer<View> click;
+        View(Context owner) {}
+        void setVisibility(int value) { visibility = value; }
+        void setOnClickListener(java.util.function.Consumer<View> listener) { click = listener; }
+        void setEnabled(boolean value) { enabled = value; }
+        boolean isEnabled() { return enabled; }
+        boolean hasWindowFocus() { return attached; }
+        void setContentDescription(CharSequence s) { description = s.toString(); }
+        void setSelected(boolean value) { selected = value; }
+        boolean isSelected() { return selected; }
+        void invalidate() {}
+        int getWidth() { return 48; }
+        int getHeight() { return 48; }
+        float getX() { return 0; }
+        Context getResources() { return new Context(); }
+        void tap() {
+            check(isEnabled() && isAttachedToWindow() && click != null, "disabled or stale control");
+            click.accept(this);
+        }
         boolean attached = true;
         View(Object baseline) { drawable = baseline; }
         boolean isAttachedToWindow() { return attached; }
         void setBackground(Object value) { drawable = value; }
         void setBackgroundColor(int color) { drawable = color; }
     }
+
+    static class TextView extends View {
+        int textId;
+        TextView(Context owner) { super(owner); }
+        void setText(int id) { textId = id; }
+        void setText(CharSequence text) {}
+        void setPadding(int left, int top, int right, int bottom) {}
+        void setGravity(int gravity) {}
+    }
+    static class Button extends TextView {
+        Button(Context owner) { super(owner); }
+        void setBackgroundResource(int id) {}
+        void setMinWidth(int width) {}
+        void setMinHeight(int height) {}
+        protected void onDraw(Canvas canvas) {}
+    }
+    static final class SeekBar extends View {
+        int progress;
+        OnSeekBarChangeListener listener;
+        SeekBar(Activity owner) { super(owner); }
+        void setMax(int max) {}
+        void setMinimumHeight(int height) {}
+        void setProgress(int value) { progress = value; }
+        void setOnSeekBarChangeListener(OnSeekBarChangeListener value) { listener = value; }
+        void adjust(int value) {
+            check(enabled && attached, "disabled slider");
+            progress = value;
+            listener.onProgressChanged(this, value, true);
+        }
+        interface OnSeekBarChangeListener {
+            void onProgressChanged(SeekBar bar, int value, boolean fromUser);
+            void onStartTrackingTouch(SeekBar bar);
+            void onStopTrackingTouch(SeekBar bar);
+        }
+    }
+    static class FrameLayout extends View {
+        final ArrayList<View> children = new ArrayList<>();
+        FrameLayout(Context owner) { super(owner); }
+        void addView(View child) { children.add(child); }
+        void addView(View child, LayoutParams params) { addView(child); }
+        static final class LayoutParams { LayoutParams(int width, int height) {} }
+    }
+    static final class LinearLayout extends FrameLayout {
+        static final int HORIZONTAL = 0;
+        LinearLayout(Context owner) { super(owner); }
+        void setOrientation(int orientation) {}
+        void removeAllViews() {
+            for (View child : children) child.attached = false;
+            children.clear();
+        }
+        int getChildCount() { return children.size(); }
+        View getChildAt(int index) { return children.get(index); }
+        static final class LayoutParams { LayoutParams(int width, int height) {} }
+        void addView(View child, LayoutParams params) { addView(child); }
+    }
+    static class HorizontalScrollView extends FrameLayout {
+        HorizontalScrollView(Context owner) { super(owner); }
+        void setHorizontalScrollBarEnabled(boolean enabled) {}
+        void scrollTo(int x, int y) {}
+        public void onWindowFocusChanged(boolean focused) {}
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {}
+    }
+    static final class SettingsThemeChoices {
+        static void bind(LinearLayout body, boolean custom, boolean enabled, Runnable reset, Runnable edit) {
+            Button open = new Button(null);
+            open.setText(R.string.settings_theme_custom);
+            open.setEnabled(enabled);
+            open.setOnClickListener(view -> edit.run());
+            body.addView(open);
+        }
+    }
+
+$ACTUAL_PANEL
+
+$ACTUAL_PALETTE
 
     static final class Panel {
         static final int PHOTO = 12;
@@ -153,7 +307,7 @@ final class SettingsThemeProbe {
         final SettingsTheme store;
         final Runnable drawBlur = () -> {};
         final Runnable repaintShell = () -> this.shellRepaints++;
-        Phase phase = Phase.READY;
+        Phase phase = Phase.READY, renderedPhase = Phase.READY;
         SettingsTheme.Snapshot saved;
         byte[] photo;
         Bitmap savedPhoto, original, rendered;
@@ -163,7 +317,7 @@ final class SettingsThemeProbe {
         AlertDialog frame;
 
         Panel(SettingsTheme store) throws IOException { this.store = store; saved = store.read(); }
-        void render() {}
+        void render() { renderedPhase = phase; }
         void drawPreview() {}
         void updateApply() {}
         void toast(int id) { notices++; }
@@ -453,6 +607,118 @@ $SURFACE
         check(shell.paper.drawable.equals("4:60:true"), "new theme did not apply on later refresh");
     }
 
+    static final class RenderedEditor {
+        final Activity owner = new Activity();
+        final LinearLayout content = new LinearLayout(owner);
+        final SettingsTheme store;
+        final SettingsTheme.Snapshot before;
+        final SettingsThemePanel panel;
+        int repaintCount;
+        RenderedEditor(Path folder, int blur) throws Exception {
+            owner.files = folder.toFile();
+            store = new SettingsTheme(owner.files);
+            before = SettingsTheme.Snapshot.custom(3, 65, blur, new byte[]{4});
+            store.apply(store.read(), before);
+            panel = new SettingsThemePanel(owner, content, () -> repaintCount++);
+            runWorker();
+            runUi();
+            button(R.string.settings_theme_custom).tap();
+        }
+        Button button(int label) {
+            for (View v : content.children) if (v instanceof Button && ((Button) v).textId == label) return (Button) v;
+            throw new AssertionError("missing button " + label);
+        }
+        SeekBar slider(int label) {
+            for (View v : content.children) if (v instanceof SeekBar && owner.getText(label).equals(v.description)) return (SeekBar) v;
+            throw new AssertionError("missing slider " + label);
+        }
+        View chip(int index) {
+            for (View v : content.children) if (v instanceof SettingsThemePalette) {
+                return ((LinearLayout) ((SettingsThemePalette) v).children.get(0)).getChildAt(index);
+            }
+            throw new AssertionError("missing palette");
+        }
+        void editable(boolean value) {
+            check(button(R.string.settings_theme_image).enabled == value, "image chooser enablement after picker return");
+            check(slider(R.string.settings_theme_blur).enabled == value && slider(R.string.settings_theme_opacity).enabled == value,
+                    "blur/opacity slider enablement after picker return");
+            for (int i = 0; i < SettingsTheme.paletteSize(); i++) {
+                check(chip(i).enabled == value, "palette enablement after picker return");
+            }
+        }
+        void unchanged() throws Exception {
+            check(store.read().same(before) && repaintCount == 0
+                    && ForkJoinPool.work.isEmpty() && Looper.MAIN.queue.isEmpty(), "return from chooser wrote or repainted a theme");
+        }
+    }
+
+    static void runWorker() { ForkJoinPool.work.remove().run(); }
+    static void runUi() { Looper.MAIN.queue.remove().run(); }
+
+    static void cancelDuringBlurFailure(Path root) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 20);
+        check(!e.owner.apply.enabled, "Apply must await the saved effect's preview");
+        e.button(R.string.settings_theme_image).tap();
+        check(e.owner.picks == 1 && !e.owner.apply.enabled, "replacement chooser was not pending");
+        SettingsThemeImage.refuseBlur = true;
+        runWorker();
+        runUi();
+        SettingsThemeImage.refuseBlur = false;
+        e.editable(false);
+        check(e.owner.notices == 1 && !e.owner.apply.enabled, "failed preview was not reported while picking");
+        e.panel.onPhotoResult(0, result("content", "mock.images"));
+        e.editable(true);
+        check(e.owner.apply.enabled && e.slider(R.string.settings_theme_blur).progress == 0,
+                "Apply did not recover the displayed last preview");
+        e.slider(R.string.settings_theme_blur).adjust(30);
+        check(!e.owner.apply.enabled, "unseen blur must still block Apply");
+        runUi();
+        runWorker();
+        runUi();
+        check(e.owner.apply.enabled, "displayed current blur should allow Apply");
+        check(e.owner.reads == 0, "cancel read from a provider");
+        e.unchanged();
+    }
+
+    static void ordinaryAndUnavailableChooser(Path root) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 0);
+        Button picker = e.button(R.string.settings_theme_image);
+        e.chip(11).tap();
+        picker.tap();
+        check(!e.owner.apply.enabled, "pending ordinary chooser did not gate Apply");
+        e.panel.onPhotoResult(0, null);
+        e.editable(true);
+        check(e.owner.apply.enabled && e.chip(11).selected && picker == e.button(R.string.settings_theme_image),
+                "ordinary cancellation lost draft or replaced mounted controls");
+        e.owner.pickerUnavailable = true;
+        picker.tap();
+        e.editable(true);
+        check(e.owner.picks == 1 && e.owner.notices == 1 && e.owner.apply.enabled,
+                "unavailable handler did not leave the existing draft editable");
+        e.panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        check(e.owner.reads == 0 && ForkJoinPool.work.isEmpty(), "nonexistent picker accepted a late result");
+        e.unchanged();
+    }
+
+    static void staleReplacement(Path root) throws Exception {
+        RenderedEditor e = new RenderedEditor(root, 0);
+        e.button(R.string.settings_theme_image).tap();
+        e.panel.onPhotoResult(Activity.RESULT_OK, result("content", "mock.images"));
+        runWorker(); // Actual replacement decoder completed; its main-thread delivery is still pending.
+        check(e.owner.reads == 1 && !e.owner.apply.enabled, "replacement decoder not queued");
+        check(e.panel.back(), "Back did not retire the decoded result");
+        e.button(R.string.settings_theme_custom).tap();
+        e.button(R.string.settings_theme_image).tap();
+        runUi(); // Stale result arrives while the new editor owns a different picker.
+        check(e.owner.picks == 2 && !e.owner.apply.enabled, "stale result replaced the current chooser");
+        e.panel.onPhotoResult(0, null);
+        e.editable(true);
+        check(e.owner.apply.enabled && e.owner.notices == 0 && ForkJoinPool.work.isEmpty(),
+                "cancellation followed an obsolete crop or queued a write");
+        check(e.content.children.get(0).drawable.equals("4:65:false"), "retired replacement changed the preview");
+        e.unchanged();
+    }
+
     public static void main(String[] ignored) throws Exception {
         Path root = Files.createTempDirectory(java.nio.file.Paths.get("."), "theme");
         switch (ignored[0]) {
@@ -462,6 +728,9 @@ $SURFACE
             case "import": allocationInPicker(root); break;
             case "blur": allocationInPreview(root); break;
             case "shell": allocationInShell(root); break;
+            case "cancel_blur": cancelDuringBlurFailure(root); break;
+            case "cancel_ordinary": ordinaryAndUnavailableChooser(root); break;
+            case "cancel_stale": staleReplacement(root); break;
             default: throw new AssertionError("unknown check");
         }
         System.out.println("Settings theme: " + assertions + " controls passed");

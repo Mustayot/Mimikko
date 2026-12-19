@@ -2,6 +2,7 @@ package com.android.launcher3;
 
 import java.io.IOException;
 import java.util.function.Consumer;
+import java.util.Arrays;
 
 final class WallpaperOwnerRouteProbe {
     static int controls;
@@ -32,13 +33,37 @@ final class WallpaperOwnerRouteProbe {
         check(activity.io == 1 && activity.previews == 1 && activity.files.saved == 0
                 && activity.resolver.received == selected && activity.resolver.fd.closed
                 && activity.renders == 1); // Clear busy / re-enable the underlying screen before its preview.
+        check(activity.shown == PhotoActivity.last && PhotoActivity.decodes == 2
+                && activity.shown.width == 3 && activity.shown.height == 3
+                && Arrays.equals(activity.shown.pixels, new byte[]{2,3,4,2,3,4,2,3,4}));
+        check(PhotoActivity.first.recycled && Canvas.lastOutput.recycled && !activity.shown.recycled);
         activity.confirmation.run();
         check(activity.files.saved == 1 && activity.files.revision == 3 && activity.files.slot == 6
-                && activity.files.deck == WallpaperSlots.Mode.WEEKLY);
+                && activity.files.deck == WallpaperSlots.Mode.WEEKLY
+                && Arrays.equals(activity.files.image, activity.shown.decoded) && activity.shown.recycled);
+        activity.displayWidth = 0;
         activity.pending = new Owner.Pick(25, 3, WallpaperSlots.Mode.ROTATING, 1);
-        activity.alive = false;
         activity.onActivityResult(25, -1, result);
         check(activity.io == 2 && activity.previews == 1 && activity.files.saved == 1);
+
+        activity.displayWidth = 3;
+        activity.resolver.deny = true;
+        activity.pending = new Owner.Pick(26, 3, WallpaperSlots.Mode.ROTATING, 1);
+        activity.onActivityResult(26, -1, result);
+        check(activity.io == 3 && activity.previews == 1 && activity.files.saved == 1
+                && activity.message == R.string.local_wallpaper_picker_error);
+
+        activity.resolver.deny = false;
+        activity.dropNextResult = true;
+        activity.pending = new Owner.Pick(27, 3, WallpaperSlots.Mode.ROTATING, 1);
+        activity.onActivityResult(27, -1, result);
+        check(activity.io == 4 && activity.previews == 1 && activity.files.saved == 1
+                && PhotoActivity.last.recycled);
+
+        activity.pending = new Owner.Pick(28, 3, WallpaperSlots.Mode.ROTATING, 1);
+        activity.alive = false;
+        activity.onActivityResult(28, -1, result);
+        check(activity.io == 4 && activity.previews == 1 && activity.files.saved == 1);
         System.out.println("Wallpaper picker activity ownership: " + controls + " host controls passed");
     }
 
@@ -46,12 +71,14 @@ final class WallpaperOwnerRouteProbe {
         long revision;
         int slot, saved;
         WallpaperSlots.Mode deck;
+        byte[] image;
         WallpaperSlots save(long generation, WallpaperSlots.Mode deck, int slot, byte[] image,
                 WallpaperSlotStore.MutationFence fence) throws IOException {
             fence.check();
             this.revision = generation;
             this.deck = deck;
             this.slot = slot;
+            this.image = image;
             saved++;
             return WallpaperSlots.empty();
         }
@@ -64,12 +91,15 @@ final class WallpaperOwnerRouteProbe {
         final ContentResolver resolver = new ContentResolver();
         final Store files = new Store();
         int message, io, previews, renders;
-        boolean alive = true;
+        boolean alive = true, dropNextResult;
+        int displayWidth = 3;
         Runnable confirmation;
+        Bitmap shown;
         Pick pending;
         ContentResolver getContentResolver() { return resolver; }
         String getPackageName() { return "org.fixture"; }
         boolean owns() { return alive; }
+        WindowManager getWindowManager() { return new WindowManager(displayWidth); }
         void render() { renders++; }
         void updated(WallpaperSlots state, int message) { }
         boolean ready() { return alive; }
@@ -83,7 +113,7 @@ final class WallpaperOwnerRouteProbe {
         }
         static final class Ticket {
             final CancellationSignal cancel = new CancellationSignal();
-            void check() { }
+            void check() throws IOException { }
             void checkMutation() { }
         }
         interface Action<T> { T run(Ticket ticket) throws IOException; }
@@ -91,9 +121,18 @@ final class WallpaperOwnerRouteProbe {
             perform(job, accepted, failure);
         }
         <T> void perform(Action<T> job, Consumer<T> accepted, int failure) {
+            runWork(null, null, job, accepted, failure, null);
+        }
+        <T> void runWork(Object writeWindow, Object confirmation, Action<T> job, Consumer<T> accepted,
+                int failure, Consumer<T> discarded) {
             io++;
-            try { accepted.accept(job.run(new Ticket())); }
-            catch (IOException invalid) { message=failure; }
+            try {
+                T result = job.run(new Ticket());
+                if (dropNextResult) {
+                    dropNextResult = false;
+                    discarded.accept(result);
+                } else accepted.accept(result);
+            } catch (IOException | RuntimeException invalid) { message=failure; }
         }
 $ACTIVITY
     }
@@ -101,18 +140,26 @@ $ACTIVITY
         static final class string {
             static final int local_wallpaper_picker_error=1, local_wallpaper_save=2,
                     local_wallpaper_saved=3, local_wallpaper_state_error=4, local_wallpaper_preview=5,
-                    local_wallpaper_apply=6, local_wallpaper_apply_prompt=7;
+                    local_wallpaper_apply=6, local_wallpaper_apply_prompt=7, local_wallpaper_import_frame=8;
         }
     }
     static final class android {
         static final class R { static final class string { static final int cancel=1; } }
     }
+    static final class Point { int x, y; }
+    static final class WindowManager {
+        final int width;
+        WindowManager(int width) { this.width = width; }
+        WindowManager getDefaultDisplay() { return this; }
+        void getRealSize(Point display) { display.x = width; display.y = 3; }
+    }
     static final class LinearLayout { void addView(ImageView image, int w, int h) { } }
     static final class ImageView {
         enum ScaleType { FIT_CENTER }
-        ImageView(Owner activity) { }
+        final Owner activity;
+        ImageView(Owner activity) { this.activity = activity; }
         void setScaleType(ScaleType scale) { }
-        void setImageBitmap(Bitmap image) { }
+        void setImageBitmap(Bitmap image) { activity.shown = image; }
         void setImageDrawable(Object drawable) { }
     }
     static final class AlertDialog {

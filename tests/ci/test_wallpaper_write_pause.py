@@ -33,4 +33,4 @@ class WallpaperWritePause(unittest.TestCase):
             run = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperQueuedPauseProbe"],
                                  capture_output=True, text=True, timeout=30)
             self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertIn("Wallpaper write owner: 16 controls passed", run.stdout)
+            self.assertIn("Wallpaper write owner: 18 controls passed", run.stdout)

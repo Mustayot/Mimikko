@@ -46,6 +46,22 @@
             android:src="@drawable/tint_help_icon"
             android:tint="#333333"
             android:visibility="gone" />
+
+        <!-- M202 alone binds Apply here; other settings keep their toolbar unchanged. -->
+        <Button
+            android:id="@+id/settings_theme_toolbar_apply"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="?android:attr/actionBarSize"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end|center_vertical"
+            android:minHeight="48dp"
+            android:minWidth="0dp"
+            android:paddingHorizontal="0dp"
+            android:text="@string/settings_theme_apply_short"
+            android:contentDescription="@string/settings_theme_apply"
+            android:textAllCaps="false"
+            android:textSize="14sp"
+            android:visibility="gone" />
     </FrameLayout>
 
     <ViewStub

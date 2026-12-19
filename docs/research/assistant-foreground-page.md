@@ -18,3 +18,23 @@ The isolated qualified adapter derives the foreground matrix as `pageView × inv
 The synthetic foreground probe exercises present/missing/revoked/mismatched bindings, noncommuting affine composition and nonfinite inverse refusal, Start/Resume/actual focus gating, first-frame proof, separate window lifetimes, background/re-entry, timeout, stale frame/failure callbacks, preference changes and release in hide/pause/release/remove order. Existing ordinary navigation tests still exercise tabs, return, repeat entry and Exit; transition-resource checks verify both Android API paths. A scoped real SDK 35 check links the layout, four animations and English/Chinese resources with AAPT2 and compiles the six actual activity/owner/playback and transform classes against Android APIs with companion-side seams. The isolated GLES adapter’s new composition wiring is checked in source; its device output is not tested. None of these checks execute a model or read an owner file.
 
 Actual device EGL/first frame, motion, voice, window scheduling and paired 2.7.6 comparison are **NOT_RUN**. A qualified runtime binding is **unavailable by default**, not a tested failure or an original-rendering pass.
+
+## One-finger input on the dedicated page
+
+[L3 Live2dView.A, Zw and tap listener](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+and [TouchManager.Zb–Ze](../../reference/source/def/TouchManager.java) separate pointer tracking from
+a one-shot flick. The first sampled MOVE strictly over 100 physical pixels tests the original
+DOWN position against the current drawn hit regions. A miss consumes the crossing too.
+The [manager](../../reference/source/com/mimikko/live2d/view/a.java) gates the hit order on the
+touch setting, not the look target. The page has no launcher long-press edit action.
+
+On an admitted M128 page, a matching flick now reaches the existing qualified action policy on
+that MOVE, not on finger lift. Subsequent MOVE/UP cannot submit it again. A hold leaves the
+look target active; the normal Android detector suppresses a long-held tap. A touch-disabled
+DOWN can look without arming an action. Losing the window still retires the stream. Home
+continues to wait for an uncancelled UP so a Workspace swipe cannot trigger a reaction.
+
+The [foreground input probe](../../tests/ci/test_classic_foreground_input.py) drives these
+production sample and dispatch methods with synthetic Android events, drawn hit results and a
+recording action sink. It checks the detector configuration, not Android's recognition timing.
+No actual character, emitted sound, EGL frame or official 2.7.6 result was measured.

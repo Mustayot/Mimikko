@@ -767,9 +767,21 @@ public final class FirstRun {
 
     // Only a vertical content scroller. Horizontal swipes cannot change the current page.
     private void enterViewport() {
-        viewportVisit = viewport.enter(guide.page(), pageScroll == null ? 0 : pageScroll.getScrollY(),
-                agreementScroll == null ? 0 : agreementScroll.getScrollY());
+        if (guide.page() == GuidePresenter.Page.LAST) {
+            clearViewport();
+            return;
+        }
+        viewportVisit = viewport.enter(guide.page(),
+                visibleOffset(pageScroll, viewportVisit == null ? 0 : viewportVisit.outer),
+                visibleOffset(agreementScroll, viewportVisit == null ? 0 : viewportVisit.reader));
         pageScroll = agreementScroll = null;
+    }
+
+    private static int visibleOffset(ScrollView scroll, int pendingOffset) {
+        // Fast navigation before a layout, or a detached outgoing root, does not make
+        // that root's initial zero a new reading position.
+        return scroll != null && scroll.isAttachedToWindow() && scroll.isLaidOut()
+                ? scroll.getScrollY() : pendingOffset;
     }
 
     private void clearViewport() {

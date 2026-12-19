@@ -19,8 +19,12 @@ final class GuideViewport {
     Visit enter(GuidePresenter.Page page, int outgoingOuter, int outgoingReader) {
         int target = page.ordinal();
         if (current != null) {
-            outer[current.page] = Math.max(0, outgoingOuter);
-            reader[current.page] = Math.max(0, outgoingReader);
+            if (Math.abs(current.page - target) > 1) {
+                clear();
+            } else {
+                outer[current.page] = Math.max(0, outgoingOuter);
+                reader[current.page] = Math.max(0, outgoingReader);
+            }
         }
         for (int i = 0; i < outer.length; i++) {
             if (Math.abs(i - target) > 1) {

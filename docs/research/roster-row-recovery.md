@@ -12,17 +12,28 @@ binds the main row, Delete and the alarm switch separately. Its schedule row
 opens the edit route when closed and closes the action tray without editing when
 already open. An explicit Delete click removes the alarm and refreshes the list.
 [Layout g9](../../archived/decoded/res/layout/g9.xml) places the Delete affordance
-behind the row. The preserved [SwipeLayout constructor](../../archived/decoded/smali/com/daimajia/swipe/SwipeLayout.smali#L148)
-defaults this widget to physical Right; g9 does not override the edge. A date
-projection disables the swipe, switch and edit click. This is source evidence,
-not a paired observation of 2.7.6.
+behind the row. Its width resource `od` is 48 dp; `e8` is a white bin and
+the `q3` backdrop resolves to `c_` (#F7657C). The preserved
+[SwipeLayout constructor and release](../../reference/source/com/daimajia/swipe/SwipeLayout.java)
+default to physical Right and PullOut; g9 does not override either. The tray
+moves by the same horizontal delta as the foreground. The release opens from
+closed only above 25%, and retains an already open tray only above 75%;
+horizontal velocity strictly past the minimum can override either decision.
+The open/close call smooth-slides with no initial velocity:
+[ViewDragHelper](../../reference/source/android/support/v4/widget/ViewDragHelper.java)
+uses pixel integer division for the distance duration and a quintic curve.
+A date projection disables the swipe, switch and edit click. This is L3
+source evidence, not a paired observation of 2.7.6.
 
 [provisional] P9 All Tasks and the Planner's Duty Roster share these behaviors.
 Tap a closed live row to open its existing M221 editor; Back or picker OK alone
-does not save. A deliberate horizontal drag reveals one right-side action.
-A tap on the revealed front closes it without editing. Long press, keyboard
-Left and the accessibility expansion action can reveal the same Delete button
-without a gesture. The switch, weekly Skip Once/Disable and the due alert
+does not save. A deliberate horizontal drag pulls one 48 dp action tray from the physical
+right in both layout directions, using the asymmetric distance and directional
+fling rules above. The button is inactive while dragging or settling. A touch
+that interrupts settling snaps to the chosen endpoint but cannot be retargeted
+to a different control by that motion. With animations disabled the tray settles
+immediately. A tap on the revealed front closes without editing. Long press,
+physical Left/Right and accessibility expand/collapse remain alternatives. The switch, weekly Skip Once/Disable and the due alert
 remain separate from Edit/Delete. Calendar rows keep the read-only projection.
 The generic Planner's options, including Done, remain available there.
 
@@ -33,9 +44,11 @@ pending alarm and notice is retained. Stale actions fail closed rather than
 deleting a new occurrence. The confirmation refuses to open or submit once its
 owner finishes, is destroyed, or releases its notebook actions. Moving to
 another row or surface, Back, pause or a list refresh closes a revealed tray;
-it is never restored or replayed. The
-provisional action is a labeled button, not the original animated glyph. No
-new permission, alarm behavior, storage format or companion integration.
+it is never restored or replayed. The maintained white outline glyph follows
+the donor geometry and preserves the row-specific accessible Delete label,
+without importing a donor drawable. Row typography, original task art and
+the precise Android touch/animation behavior remain provisional. No new
+permission, alarm behavior, storage format or companion integration.
 
 ## Checks and limits
 
@@ -45,13 +58,20 @@ and Android API doubles. The previous task-list dispatch failed its direct-edit
 and dedicated-delete route check. Included are within-slop tap vs large UP,
 physical direction, short/canceled and multiple-pointer drag, one revealed
 row, an explicit Delete handoff only, native switch separation, keyboard and
-accessibility actions, and stale or detached refusal. A separate
+accessibility actions, and stale or detached refusal. The expanded checks run
+17 gesture/duration controls and 28 dispatch/lifecycle controls: both strict
+travel thresholds, positive/negative velocity including exact minimum,
+physical-right layout parameters under RTL, synchronized drag and settle
+poses, disabled action until settled, interruption, reduced motion, long press,
+stale frames after a second row claims the tray, and confirmation isolation. A separate
 [confirmation probe](../../tests/ci/test_roster_confirmation.py) compiles the
 whole maintained `NotebookActions` class, then checks secure explicit Delete
 with the selected ID/version, cancel/Back, retiring owners, and ordinary Edit
-using synthetic reminders. Its scheduler is a stand-in; no real row is changed.
-The existing schedule form and alert host journeys still pass. This is not
-proof of Android touch dispatch or platform alarm cancellation.
+using synthetic reminders. Its scheduler is a stand-in; no real row is changed. The current targeted run
+passed all four roster-row and confirmation suites. The new drawable and
+existing English/Chinese roster labels linked with official SDK 35 AAPT2;
+both unmodified candidate Java classes compiled against the real SDK 35 JAR.
+This is not proof of Android touch dispatch or platform alarm cancellation.
 
 [NOT_RUN] Actual installed P9/Planner, Android interception, TalkBack/IME,
 animation, right-to-left and large-text layout, reboot, or paired official

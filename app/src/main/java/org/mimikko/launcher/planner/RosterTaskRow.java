@@ -1,18 +1,23 @@
 package org.mimikko.launcher.planner;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewParent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 
 import com.android.launcher3.R;
 
@@ -22,8 +27,10 @@ import java.util.function.Consumer;
 /** Retains the live row and switch; the gesture exposes Delete but never performs it. */
 final class RosterTaskRow extends FrameLayout {
     private final View front, content;
-    private final Button remove;
-    private final int slop;
+    private final ImageButton remove;
+    private final int slop, minimumFling, maximumFling;
+    private VelocityTracker velocity;
+    private ValueAnimator settling;
     private final RosterRowGesture gesture = new RosterRowGesture();
     private final BooleanSupplier owned;
     private final Consumer<RosterTaskRow> claim;
@@ -37,40 +44,45 @@ final class RosterTaskRow extends FrameLayout {
         this.owned = owned;
         this.claim = claim;
         content = front.findViewById(R.id.roster_content);
-        slop = ViewConfiguration.get(context).getScaledTouchSlop();
+        ViewConfiguration input = ViewConfiguration.get(context);
+        slop = input.getScaledTouchSlop();
+        minimumFling = input.getScaledMinimumFlingVelocity();
+        maximumFling = input.getScaledMaximumFlingVelocity();
 
-        remove = new Button(context);
-        remove.setText(R.string.plan_delete);
+        remove = new ImageButton(context);
+        remove.setImageResource(R.drawable.roster_delete_glyph);
+        remove.setImageTintList(null);
+        remove.setScaleType(ImageView.ScaleType.CENTER);
         remove.setContentDescription(context.getString(R.string.roster_delete_task, label));
-        remove.setTextColor(Color.WHITE);
-        remove.setAllCaps(false);
-        int inset = Math.round(8 * getResources().getDisplayMetrics().density);
-        remove.setPadding(inset, 0, inset, 0);
-        remove.setMinWidth(Math.round(48 * getResources().getDisplayMetrics().density));
-        remove.setBackgroundColor(0xffb52b36);
+        remove.setPadding(0, 0, 0, 0);
+        remove.setBackgroundColor(0xfff7657c); // g9 → q3 → c_
+        int rail = Math.round(48 * getResources().getDisplayMetrics().density);
         remove.setOnClickListener(v -> {
-            if (!current() || !open || captured) return;
+            if (!current() || !open || captured || settling != null) return;
             close();
             confirmRemove.run();
         });
-        addView(remove, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, Gravity.RIGHT));
+        addView(remove, new LayoutParams(rail, LayoutParams.MATCH_PARENT, Gravity.RIGHT));
         addView(front, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         content.setOnClickListener(v -> {
             if (!current()) return;
-            if (open) close();
+            if (open || settling != null) close();
             else edit.run();
         });
         content.setOnLongClickListener(v -> {
             if (!current()) return false;
             swallowed |= tracking;
             tracking = false;
+            clearVelocity();
             setOpen(!open);
             return true;
         });
         content.setOnKeyListener((view, code, event) -> {
-            if (code != KeyEvent.KEYCODE_DPAD_LEFT || open || !current()) return false;
-            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) setOpen(true);
+            if (!current() || code != (open ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT)) {
+                return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) setOpen(!open);
             return true;
         });
         content.setAccessibilityDelegate(new AccessibilityDelegate() {
@@ -99,7 +111,7 @@ final class RosterTaskRow extends FrameLayout {
     }
 
     boolean hasActions() {
-        return open || captured;
+        return open || captured || settling != null;
     }
 
     void close() {
@@ -107,34 +119,88 @@ final class RosterTaskRow extends FrameLayout {
         if (captured) allowParentScroll(true);
         captured = tracking = false;
         gesture.cancel();
+        clearVelocity();
         setOpen(false);
     }
 
     private void setOpen(boolean show) {
+        settle(show, false);
+    }
+
+    private void settle(boolean show, boolean animate) {
+        stopSettling();
         open = show;
         if (open) claim.accept(this);
         else if (remove.hasFocus() && current()) content.requestFocus();
-        render(open ? remove.getWidth() : 0f);
+        float target = open ? remove.getWidth() : 0f;
+        float start = -front.getTranslationX();
+        int duration = RosterRowGesture.settleMillis(target - start, remove.getWidth());
+        if (!animate || !ValueAnimator.areAnimatorsEnabled() || duration == 0) {
+            render(target);
+            return;
+        }
+        ValueAnimator slide = ValueAnimator.ofFloat(start, target);
+        settling = slide;
+        render(start);
+        slide.setDuration(duration);
+        slide.setInterpolator(RosterRowGesture::settleProgress);
+        slide.addUpdateListener(animation -> {
+            if (settling == animation && current()) render((float) animation.getAnimatedValue());
+        });
+        slide.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (settling != animation) return;
+                settling = null;
+                if (current()) render(target);
+            }
+        });
+        slide.start();
+    }
+
+    private void stopSettling() {
+        ValueAnimator old = settling;
+        settling = null;
+        if (old != null) old.cancel();
+    }
+
+    private void clearVelocity() {
+        if (velocity != null) velocity.recycle();
+        velocity = null;
     }
 
     private void render(float offset) {
         front.setTranslationX(-offset);
+        // PullOut, not LayDown: the 48dp tray travels alongside the foreground.
+        remove.setTranslationX(remove.getWidth() - offset);
         remove.setVisibility(open || offset > 0 ? VISIBLE : INVISIBLE);
-        remove.setEnabled(open && !captured);
-        remove.setImportantForAccessibility(open && !captured
+        boolean actionable = open && !captured && settling == null;
+        remove.setEnabled(actionable);
+        remove.setImportantForAccessibility(actionable
                 ? IMPORTANT_FOR_ACCESSIBILITY_YES : IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            clearVelocity();
+            if (settling != null) {
+                // Do not retarget a tap when the tray changes position under this DOWN.
+                stopSettling();
+                render(open ? remove.getWidth() : 0f);
+                swallowed = true;
+                return true;
+            }
             captured = swallowed = false;
             float x = event.getX() - front.getTranslationX();
             float y = event.getY();
             // Neither the expanded action nor the live switch belongs to the row's swipe.
             tracking = current() && x >= content.getLeft() && x < content.getRight()
                     && y >= content.getTop() && y < content.getBottom();
-            if (tracking) gesture.start(event.getX(), y, open);
+            if (tracking) {
+                gesture.start(event.getX(), y, open);
+                velocity = VelocityTracker.obtain();
+                velocity.addMovement(event);
+            }
             return super.dispatchTouchEvent(event);
         }
         if (swallowed) {
@@ -147,17 +213,20 @@ final class RosterTaskRow extends FrameLayout {
             if (!captured) cancelChild(event);
             captured = tracking = false;
             gesture.cancel();
+            clearVelocity();
             swallowed = action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL;
             render(open ? remove.getWidth() : 0f);
             allowParentScroll(true);
             return true;
         }
+        if (velocity != null) velocity.addMovement(event);
         if (action == MotionEvent.ACTION_MOVE) {
             RosterRowGesture.Axis axis = gesture.move(event.getX(), event.getY(), slop);
             if (axis == RosterRowGesture.Axis.WAIT) return super.dispatchTouchEvent(event);
             if (!captured) cancelChild(event);
             if (axis == RosterRowGesture.Axis.OTHER) {
                 tracking = false;
+                clearVelocity();
                 swallowed = true;
                 allowParentScroll(true);
                 return true;
@@ -170,9 +239,16 @@ final class RosterTaskRow extends FrameLayout {
         }
         if (action == MotionEvent.ACTION_UP) {
             tracking = false;
+            float release = 0f;
+            if (captured && velocity != null) {
+                velocity.computeCurrentVelocity(1000, maximumFling);
+                release = velocity.getXVelocity();
+            }
+            clearVelocity();
             if (captured) {
                 captured = false;
-                setOpen(gesture.settle(event.getX(), remove.getWidth()));
+                render(gesture.offset(event.getX(), remove.getWidth()));
+                settle(gesture.settle(event.getX(), remove.getWidth(), release, minimumFling), true);
                 allowParentScroll(true);
                 return true;
             }
@@ -201,7 +277,7 @@ final class RosterTaskRow extends FrameLayout {
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        if (!captured) render(open ? remove.getWidth() : 0f);
+        if (!captured && settling == null) render(open ? remove.getWidth() : 0f);
     }
 
     @Override protected void onDetachedFromWindow() {

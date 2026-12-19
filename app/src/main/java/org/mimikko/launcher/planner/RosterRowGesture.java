@@ -30,8 +30,24 @@ final class RosterRowGesture {
         return Math.max(0, Math.min(width, (beganOpen ? width : 0) + downX - x));
     }
 
-    boolean settle(float x, int width) {
-        return axis == Axis.SWIPE && width > 0 ? offset(x, width) >= width / 2f : beganOpen;
+    boolean settle(float x, int width, float velocityX, int minimumFling) {
+        if (axis != Axis.SWIPE || width <= 0) return beganOpen;
+        // SwipeLayout.b: Right edge is physical; a qualifying fling wins over travel.
+        if (velocityX > minimumFling) return false;
+        if (velocityX < -minimumFling) return true;
+        return offset(x, width) > width * (beganOpen ? .75f : .25f);
+    }
+
+    static int settleMillis(float distance, int width) {
+        // SwipeLayout's open/close uses ViewDragHelper.smoothSlideViewTo, without a fling velocity.
+        // Preserve its Java integer division after converting the translation to pixel positions.
+        int pixels = Math.round(Math.abs(distance));
+        return width > 0 && pixels > 0 ? (pixels / width + 1) * 256 : 0;
+    }
+
+    static float settleProgress(float fraction) {
+        float t = fraction - 1f;
+        return t * t * t * t * t + 1f;
     }
 
     void cancel() {

@@ -85,6 +85,8 @@ DOUBLES = {
             public static String captured;
             public static final Object PROFILE = new Object();
             public Object profileEntry() { return PROFILE; }
+            public static final Runnable RESET = () -> {};
+            public Runnable positionResetAction() { return RESET; }
             public static String offer(android.app.Activity owner) { return SAMPLE; }
             public static void revoke(String value) {}
             public ClassicForeground(android.app.Activity activity, android.widget.FrameLayout view,
@@ -134,9 +136,10 @@ DOUBLES = {
             public static boolean canOpen = true;
             public static android.view.View source;
             public static Object profile;
+            public static Runnable reset;
             public MyAssistantWorkspaceEntry(android.app.Activity owner) {}
-            public boolean open(android.view.View view, Object entry) {
-                opened++; source = view; profile = entry; return canOpen;
+            public boolean open(android.view.View view, Object entry, Runnable action) {
+                opened++; source = view; profile = entry; reset = action; return canOpen;
             }
             public void dispose() { disposed++; }
         }""",
@@ -190,7 +193,12 @@ class FloatingAssistantEntryTest(unittest.TestCase):
     def test_my_assistant_button_forwards_the_admitted_profile_without_a_selector(self):
         donor = ROOT / "reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java"
         self.assertIn('eA("/servant/my").cn(this)', donor.read_text())
-        self.assertIn("assistant.open(surface, foreground.profileEntry())", PAGE_JAVA.read_text())
+        self.assertIn("assistant.open(surface, foreground.profileEntry(), foreground.positionResetAction())", PAGE_JAVA.read_text())
+
+    def test_m128_my_assistant_carries_its_exact_position_reset(self):
+        manager = ROOT / "reference/source/def/ServantManager.java"
+        self.assertIn("bkx.this.ayo()", manager.read_text())
+        self.assertIn("foreground.positionResetAction()", PAGE_JAVA.read_text())
 
     def test_enabled_bangumi_label_contrast_over_both_donor_fills(self):
         scene = ElementTree.parse(APP / "res/layout/floating_assistant_page.xml")

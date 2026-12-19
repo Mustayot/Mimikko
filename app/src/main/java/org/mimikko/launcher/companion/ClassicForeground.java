@@ -88,6 +88,21 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         };
     }
 
+    /** Capture a reset only from the live admitted surface before opening the profile. */
+    public Runnable positionResetAction() {
+        Slot current = slot;
+        if (current == null || current.frame == null || !owns(current) || !current.frame.getAsBoolean()) {
+            return null;
+        }
+        Runnable reset = current.playback.foregroundPositionReset();
+        if (reset == null) return null;
+        return () -> {
+            // The original covered view stayed registered. A retired or replaced role cannot
+            // receive this action, even though the previous surface no longer draws.
+            if (!failed && currentSource()) reset.run();
+        };
+    }
+
     private ClassicWardrobe.Binding profileBinding() {
         // The child dialog covers this Activity; focus loss retires the GL window, not
         // the admitted role. Stop/detach/destroy and an obsolete snapshot still retire it.

@@ -64,6 +64,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
     private final Factory factory;
     private final Consumer<BooleanSupplier> failed;
     private final ClassicPositionInput position;
+    private final Runnable foregroundPositionReset;
     private final int slop;
     private final GestureDetector taps;
     private ClassicHomePlayback playback;
@@ -113,6 +114,8 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
         } else {
             position = null;
         }
+        foregroundPositionReset = position != null && placement == Placement.FOREGROUND
+                ? position.resetAction(pack.foregroundResetView) : null;
         this.pack = pack;
         this.factory = factory;
         this.failed = failed;
@@ -146,6 +149,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
 
     @Override public View view() { return this; }
     @Override public ClassicPack pack() { return pack; }
+    @Override public Runnable foregroundPositionReset() { return foregroundPositionReset; }
     @Override public void holdPresentation() { holdPresentation = true; }
 
     @Override public void acceptPresentation(BooleanSupplier presented) {

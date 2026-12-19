@@ -19,6 +19,7 @@ final class ClassicPack {
     final ClassicVisualPack visual;
     final ClassicActions actions;
     final ClassicVoiceProfile profile;
+    final ClassicGaze.View foregroundResetView;
     private final ClassicVerifiedFiles files;
 
     // Verified immutable inputs only. Budget every JSON document before native or GL decoding.
@@ -30,6 +31,7 @@ final class ClassicPack {
                 || key.equals("meta.json") || key.equals("action_categories.json")
                 || key.equals("actions.json"));
         variant = new ClassicVariant(index, skin, color);
+        foregroundResetView = ClassicPagePlacement.originalResetView(index.get("meta.json"));
         visual = new ClassicVisualPack(files, variant.geometry);
         profile = new ClassicVoiceProfile(language, level, nickname);
         actions = variant.actions(profile.language, profile.level, profile.salutation, random);

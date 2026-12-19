@@ -110,6 +110,24 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         cancel();
     }
 
+    Runnable resetAction(ClassicGaze.View resetView) {
+        if (!ClassicPosition.movable(resetView)) return null;
+        SharedPreferences settings = prefs;
+        String marker = placedKey, scale = scaleKey, x = xKey, y = yKey;
+        // Capture only the exact role's preferences, not a retired gesture or GL surface.
+        return () -> {
+            try {
+                if (settings.getBoolean(marker, false) && settings.getFloat(scale, Float.NaN) == resetView.scaleX
+                        && settings.getFloat(x, Float.NaN) == resetView.offsetX
+                        && settings.getFloat(y, Float.NaN) == resetView.offsetY) return;
+            } catch (ClassCastException invalid) {
+                // An explicit reset can replace a broken record in this exact role slot.
+            }
+            settings.edit().putFloat(scale, resetView.scaleX).putFloat(x, resetView.offsetX)
+                    .putFloat(y, resetView.offsetY).putBoolean(marker, true).apply();
+        };
+    }
+
     boolean begin(MotionEvent event, int first, int width, int height, BooleanSupplier lease,
             LookPoint previous) {
         cancel();

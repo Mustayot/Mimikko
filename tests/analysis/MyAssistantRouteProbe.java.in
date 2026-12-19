@@ -692,7 +692,8 @@ public final class MyAssistantRouteProbe {
             }
         };
         MyAssistantWorkspaceEntry entry = new MyAssistantWorkspaceEntry(context);
-        check(entry.open(source, projection), "ordinary M128 launcher did not open M122");
+        int[] resets = {0};
+        check(entry.open(source, projection, () -> resets[0]++), "ordinary M128 launcher did not open M122");
         AlertDialog parent = AlertDialog.latest;
         TextView title = parent.content.findViewById(R.id.my_assistant_profile_name);
         check("Committed Role".contentEquals(title.getText())
@@ -710,6 +711,17 @@ public final class MyAssistantRouteProbe {
         settingsRow(parent).performClick();
         AlertDialog settings = AlertDialog.latest;
         check(settings != parent && settings.isShowing(), "read-only profile lost settings");
+        View reset = settings.content.findViewById(R.id.my_assistant_position_reset);
+        reset.focused = false;
+        reset.performClick();
+        check(resets[0] == 0 && AlertDialog.latest == settings, "unfocused M123 reset took ownership");
+        reset.focused = true;
+        reset.performClick();
+        AlertDialog result = AlertDialog.latest;
+        reset.performClick();
+        check(resets[0] == 1 && result != settings && result.isShowing(),
+                "explicit M123 reset did not call the exact M128 action once");
+        result.dismiss();
         admitted[0] = false;
         settings.dismiss();
         check(parent.isShowing() && !"Committed Role".contentEquals(title.getText())

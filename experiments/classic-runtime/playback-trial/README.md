@@ -10,7 +10,7 @@ selection record, readiness, settings or app manifest.
 ## Source check and synthetic controls
 
 The call host runs the actual action, session, performer and speaker code
-against synchronous Android doubles and a synthetic pack. On the host, 99
+against synchronous Android doubles and a synthetic pack. On the host, 101
 checks across 18 lip/body orders passed, including muted and call-time taps,
 late focus and seek callbacks, stale focus loss and normal replacement. No
 audio is decoded, and this does not qualify Android or any actual asset.
@@ -88,7 +88,75 @@ inputs: in an awake, non-timecoded run, the normal selector must choose
 the exact declared base rows. A time code, sleep redirect, stock
 priority rule, or alternate random row can deny the sample as it would
 in normal playback. It never changes order, eligibility, fade or duration.
-The next instrumentation must collect actual pixel, motion and independently
-audible playback evidence with lease invalidation and cold reentry before
-any separately reviewed readiness decision. **APK, installed Android
-playback and official paired acceptance were NOT_RUN here.**
+The isolated runner below can now exercise that boundary. It does not qualify
+an input or issue a playback receipt. **APK build/install, Android playback,
+independently audible output and official paired acceptance: NOT_RUN.**
+
+### Private runner: fixed handoff, no automatic staging
+
+The separately named debug instrumentation package has one non-exported
+activity and no launcher, HOME filter, permissions, network or microphone.
+The activity marks its window secure before showing content. Its manifest
+opts out of Android's playback capture by other apps, and on Android 10+
+the isolated process also sets the platform audio policy to disallow system
+playback capture before binding the player. These are platform safeguards,
+not a guarantee against device-specific, privileged or physical recording.
+Their runtime behavior and the secure-window pixel probe are NOT_RUN.
+Its runner reads its own files directory on its instrumentation thread,
+opens the exact trial once and binds the resulting immutable snapshot on
+the activity UI thread. One interruption, replacement window, renderer
+failure, denied face coordinate, or 75-second observation timeout ends that
+run; it does not search for another coordinate, reroll, or force idle.
+Run a fresh process separately for a cold-return comparison. Nothing here
+changes the product provider, catalog, Home or selection.
+
+Only for an already-established matching original loose pair, the private
+files directory must already contain the no-follow selector (exact
+`release:servant:skin:color`, no newline), the pinned files under the
+existing verified work layout, and a no-follow `classic-playback-spec.tsv`.
+Do not add these inputs to source control. The runner does not write any
+of them. Its separate private preferences named `classic-private-trial-voice`
+must already explicitly contain the booleans `muted=false`, `touch_voice=true`.
+This does not override Android audio policy.
+
+The UTF-8 spec (LF lines, optional last LF, maximum 256 KiB) is fixed order.
+Separate fields by a tab. No command-line path or selector overrides exist.
+
+| Row | Following fields |
+| --- | --- |
+| classic-playback-2.7.6-v1 | none; format identifier, not proof of provenance |
+| release | approved release ID |
+| appearance | servant, skin, color IDs |
+| profile | language, level, salutation (last cell may be empty) |
+| placement | 16 ordered matrix floats |
+| gaze | scale X, scale Y, offset X, offset Y |
+| surface | measured viewport width and height, pixels (each 1–4096) |
+| face | measured X and Y in that viewport, pixels |
+| local-time | reference sample local HH:mm, awake and outside the supplied bands |
+| band | start HH:mm, end HH:mm, code; 1–64 ordered reference schedule rows |
+| idle, then tap_face | priority, duration ms (1–60000), voice, lip, body, effective fade-in and fade-out ms; use `-` for an absent optional track |
+| expected-fingerprint | independently supplied canonical V2 input fingerprint |
+| pin | relative input key, byte length, lowercase SHA-256; one row per file |
+
+Source checks: use the compile / host commands above. For a later explicitly
+authorized disposable build, `sh "$trial/build.sh" "$new_build_output"` uses
+the existing local API 35 SDK/build-tools profile. It packages only selected
+class files, no media, smoke fixture or launcher entry point. The runner is
+`org.mimikko.classicplaybackprobe/org.mimikko.launcher.companion.PlaybackRunner`.
+It takes no input arguments; building does not stage, install or run anything.
+
+**How to read an observation:** the sequence result counts real body
+commands, one synchronous coordinate admission and the next ordinary idle
+body on one uninterrupted presented window. Elapsed millisecond offsets are
+UI observation times, not frame-exact source timings; −1 means unobserved. Pixel change is a separate
+two-copy 64×64 TextureView comparison across distinct latched timestamps
+during that action; it cannot attribute a change to a specific motion or
+prove lip sync. A player observation requires two increasing positions from
+the *same* currently playing touch request on the media looper. Neither an
+event nor pixel change implies audio played. Advancing player position does
+not establish physical audibility. False means not observed, including
+short clips that elude sampling. The harness uses temporary in-memory view
+samples and reports only observations and status. It does not save or export
+frame images, recorded audio, private paths or identifiers. Independent
+audible/official-side observation,
+whole-variant comparison and cold-process reentry remain outstanding.

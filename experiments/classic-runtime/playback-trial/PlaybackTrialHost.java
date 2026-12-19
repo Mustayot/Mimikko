@@ -213,10 +213,17 @@ public final class PlaybackTrialHost {
         Map<String, Object> index = fixture();
         Map<String, ClassicVerifiedFiles.Pin> pins = stage(release, index);
         String stamp = ClassicPlaybackProof.fingerprint(RELEASE, LOOK, PROFILE, pins, PLACEMENT, VIEW, IDLE, TAP, EXACT);
+        new PlaybackInputHost().run(appFiles, pins, stamp);
         // A synthetic expected input control, never a reviewed receipt.
         ClassicPlaybackTrial.Expected proof = expected(pins, EXACT, stamp);
         ClassicSelectionStore store = new ClassicSelectionStore(appFiles.resolve("classic-playback-trial-selection"));
         reject(() -> proof.snapshot(appFiles), "missing selection must not guess a default");
+        Path outside = appFiles.resolve("unrelated-selection");
+        Files.write(outside, RECORD.getBytes(StandardCharsets.US_ASCII));
+        Path linkedSelector = appFiles.resolve("classic-playback-trial-selection");
+        Files.createSymbolicLink(linkedSelector, outside.getFileName());
+        reject(() -> proof.snapshot(appFiles), "a linked selector is not a private record");
+        Files.delete(linkedSelector);
         yes(store.replace(null, RECORD), "explicit synthetic saved selection");
         ClassicVerifiedFiles snap = proof.snapshot(appFiles);
         yes(snap.keys().equals(pins.keySet()) && !Files.exists(appFiles.resolve("classic-selection")),

@@ -183,7 +183,10 @@ final class HostedWidgets {
             item.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED;
             item.pendingItemInfo = null;
             home.getModelWriter().updateItemInDatabase(item);
-            home.getWorkspace().reinflateWidgetsIfNecessary();
+            // Use the same remove-without-delete/rebind operations as Workspace reinflation,
+            // but only for the one placeholder identified by this explicit result.
+            if (home.removeItem(view, item, false)) home.bindAppWidget(item);
+            else home.getModel().forceReload();
         } catch (RuntimeException unavailable) {
             Log.w("Widgets", "Could not finish pending widget configuration");
         }

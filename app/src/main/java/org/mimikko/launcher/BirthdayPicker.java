@@ -135,6 +135,18 @@ final class BirthdayPicker extends HorizontalScrollView {
         return drum;
     }
 
+    boolean ownsEditor(DatePicker candidate) {
+        return isEnabled() && isAttachedToWindow() && getChildAt(0) == candidate;
+    }
+
+    void commitEditorInput() {
+        View current = getChildAt(0);
+        if (current instanceof DatePicker && ownsEditor((DatePicker) current)) {
+            // NumberPicker validates typed input on focus loss, not when Next is tapped.
+            current.clearFocus();
+        }
+    }
+
     private void edit() {
         if (!isEnabled() || !isAttachedToWindow() || row.getParent() != this) return;
         stopWatching();

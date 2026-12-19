@@ -12,7 +12,7 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog;
-    private Object pager, preparationPanel, next, name;
+    private Object pager, preparationPanel, next, name, birthdayPicker;
     private Preparation attempt;
     private boolean observingLifecycle, resumed, started, guideHandoffPending;
     private int starts, preparations;
@@ -143,7 +143,9 @@ final class GuideHandoffProbe {
 
         GuideHandoffProbe offline = atLast();
         offline.pause();
+        offline.birthdayPicker = new Object();
         offline.dispose();
+        check(offline.birthdayPicker == null, "disposed guide kept ownership of birthday input");
         offline.finish();
         check(offline.profile.writes == 0 && offline.profile.checks == 0,
                 "cancelled terminal timer initialized the guide");

@@ -27,7 +27,8 @@ class BirthdayHandoffTest(unittest.TestCase):
             "$FIELDS": section("LauncherInfoEditor", "private GuidePresenter.Career role;", "public static void attach"),
             "$RESTORE": section("LauncherInfoEditor", "public static LauncherInfoEditor open(", "private LauncherInfoEditor("),
             "$MODAL": section("LauncherInfoEditor", "private void chooseRole()", "private void save()"),
-            "$INLINE": section("FirstRun", "private View datePicker(", "private void styleField("),
+            "$ADVANCE": section("FirstRun", "private void advance()", "private void showPage("),
+            "$INLINE": section("FirstRun", "private BirthdayPicker datePicker(", "private void styleField("),
         }
         for token, source in parts.items():
             probe = probe.replace(token, source)

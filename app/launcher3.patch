@@ -5141,6 +5141,30 @@ diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorDots.java b/s
      @Override
      public void setActiveMarker(int activePage) {
          if (mActivePage != activePage) {
+diff --git a/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java b/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java
+--- a/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java
++++ b/src/com/android/launcher3/pageindicators/PageIndicatorLineCaret.java
+@@ -113,0 +114,2 @@
++
++    private final ClassicWorkspaceMarkers mClassicPageMarkers = new ClassicWorkspaceMarkers();
+@@ -155,0 +158,13 @@ protected void onDraw(Canvas canvas) {
++        com.android.launcher3.Workspace workspace = mLauncher.getWorkspace();
++        if (workspace != null && workspace.getPageIndicator() == this
++                && workspace.getState() == com.android.launcher3.Workspace.State.NORMAL
++                && !workspace.isSwitchingState() && !mLauncher.isWorkspaceLoading()
++                && !mLauncher.isAllAppsVisible() && !mLauncher.getDragController().isDragging()
++                && mClassicPageMarkers.draw(canvas, getWidth(), getHeight(),
++                        getResources().getDisplayMetrics().density,
++                        getLayoutDirection() == LAYOUT_DIRECTION_RTL,
++                        mLinePaint.getColor(), workspace.getChildCount(), workspace.getCurrentPage(),
++                        workspace::getScreenIdForPageIndex)) {
++            return;
++        }
++
+@@ -202,0 +218 @@ public void setActiveMarker(int activePage) {
++        invalidate();
+@@ -206,0 +223 @@ protected void onPageCountChanged() {
++        invalidate();
 diff --git a/src/com/android/launcher3/popup/PopupContainerWithArrow.java b/src/com/android/launcher3/popup/PopupContainerWithArrow.java
 index 8441598..b3f23d5 100644
 --- a/src/com/android/launcher3/popup/PopupContainerWithArrow.java

@@ -71,6 +71,34 @@ Priority 2: test after each gate as well as on a warm desktop. [verified] These 
 
 [verified, host] API 35/JUnit preference controls and a synthetic host using the actual patched overview, Workspace Home, and `LoaderResults` methods cover cold priority, warm and explicit Home, stale IDs, reduced availability and input guards. The Classic M46 plan does not select a Home page or check this persistence. [unverified] Android overview placement, touch, keyboard, accessibility, system Home and paired L1 behavior NOT_RUN. L1 defaults UNKNOWN; retain P3.remove and P1.restore as separate comparisons.
 
+### P3.return first Home closes the open surface
+
+[Verified, L3 static] [Launcher.onNewIntent](../../reference/source/com/android/launcher3/Launcher.java#L1241-L1322)
+captures the current Overview and active/pending Drawer predicates before it
+returns to Workspace. The later default-page branch excludes those original
+owners. A focused ordinary Workspace with no floating view and no active
+touch can instead move to the existing selected Home page. An external Home
+return keeps the original deferred Workspace and catalog/picker reset path.
+
+[Provisional] The native Home intent now preserves the currently viewed
+workspace page when its first job is closing Overview, Drawer or a floating
+folder. Another Home from an idle desktop may go to the saved default.
+The posted move requires the same focused, ordinary workspace and no
+new drawer/folder, touch or transition. Live or pending picker ownership and
+the existing native callback veto are retained. No settings write, raw
+legacy intent extra, new navigation route or change to Overview actions.
+
+[Verified, host] The [actual callback probe](../../tests/analysis/run-home-intent-return-probe.py)
+uses the applied pinned Launcher with surface, intent and pager doubles.
+Previously first Home from Overview moved page 7 to saved-default page 4.
+The candidate keeps page 7, then moves to page 4 on a subsequent settled Home.
+Controls cover active/pending Drawer, folder, external and non-MAIN returns,
+touch, state transition and late owner replacement. **Installed Android and
+paired 2.7.6 NOT_RUN**. On a disposable device, set a different default Home,
+visit an ordinary page and repeat the Home action from Overview, a populated
+Drawer and an open folder, then after returning from a test activity.
+Compare page/selection and view closure separately.
+
 ### P3.remove automatic empty-page pruning
 
 [verified, L3 static] [Workspace.mU](../../reference/source/com/android/launcher3/Workspace.java#L765-L807)

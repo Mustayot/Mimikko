@@ -5,11 +5,9 @@ import android.view.MotionEvent;
 
 import java.util.function.BooleanSupplier;
 
-/** The qualified Home viewport only. No model, media or apparel selection is changed. */
+/** Qualified viewport placement only. No model, media or apparel selection is changed. */
 final class ClassicPositionInput implements SharedPreferences.OnSharedPreferenceChangeListener {
-    private static final String SCALE = "classic_home_scale";
-    private static final String X = "classic_home_x";
-    private static final String Y = "classic_home_y";
+    private final String scaleKey, xKey, yKey, placedKey;
     private final SharedPreferences prefs;
     private final ClassicGaze.View original;
     private ClassicGaze.View saved;
@@ -38,8 +36,24 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
     private boolean active;
 
     ClassicPositionInput(SharedPreferences prefs, ClassicGaze.View original) {
+        this(prefs, original, "classic_home_", CompanionDisplayControls.PLACED);
+    }
+
+    static ClassicPositionInput foreground(SharedPreferences prefs, ClassicGaze.View original, String role) {
+        // ServantProvider stores ViewMatrix1 on the selected ServantEntity, not on a skin
+        // or on the Home view. This separate local prefix preserves that ownership.
+        String prefix = "classic_foreground:" + ClassicAppearance.checkedId(role) + ":";
+        return new ClassicPositionInput(prefs, original, prefix, prefix + "placed");
+    }
+
+    private ClassicPositionInput(SharedPreferences prefs, ClassicGaze.View original,
+            String prefix, String placedKey) {
         this.prefs = prefs;
         this.original = original;
+        this.placedKey = placedKey;
+        scaleKey = prefix + "scale";
+        xKey = prefix + "x";
+        yKey = prefix + "y";
         saved = original;
         pose = new Pose(saved, null);
     }
@@ -71,18 +85,18 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
 
     @Override public void onSharedPreferenceChanged(SharedPreferences source, String key) {
         if (!active || prefs != source) return;
-        if (key == null || CompanionDisplayControls.PLACED.equals(key)
-                || SCALE.equals(key) || X.equals(key) || Y.equals(key)) restore();
+        if (key == null || placedKey.equals(key)
+                || scaleKey.equals(key) || xKey.equals(key) || yKey.equals(key)) restore();
         else if (CompanionDisplayControls.LOCK.equals(key)) cancel();
     }
 
     private void restore() {
         ClassicGaze.View restored = original;
         try {
-            if (prefs.getBoolean(CompanionDisplayControls.PLACED, false)) {
-                float scale = prefs.getFloat(SCALE, Float.NaN);
+            if (prefs.getBoolean(placedKey, false)) {
+                float scale = prefs.getFloat(scaleKey, Float.NaN);
                 ClassicGaze.View candidate = new ClassicGaze.View(scale, scale,
-                        prefs.getFloat(X, Float.NaN), prefs.getFloat(Y, Float.NaN));
+                        prefs.getFloat(xKey, Float.NaN), prefs.getFloat(yKey, Float.NaN));
                 if (ClassicPosition.movable(candidate)) restored = candidate;
             }
         } catch (ClassCastException | IllegalArgumentException invalid) {
@@ -177,8 +191,8 @@ final class ClassicPositionInput implements SharedPreferences.OnSharedPreference
         a = event.getPointerId(1 - lifted);
         if (pose.view != saved) {
             saved = pose.view;
-            prefs.edit().putFloat(SCALE, saved.scaleX).putFloat(X, saved.offsetX)
-                    .putFloat(Y, saved.offsetY).putBoolean(CompanionDisplayControls.PLACED, true).apply();
+            prefs.edit().putFloat(scaleKey, saved.scaleX).putFloat(xKey, saved.offsetX)
+                    .putFloat(yKey, saved.offsetY).putBoolean(placedKey, true).apply();
         }
     }
 }

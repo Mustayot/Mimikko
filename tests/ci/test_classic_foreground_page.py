@@ -24,6 +24,21 @@ class ClassicForegroundPageTest(unittest.TestCase):
         compile_script = ROOT / "experiments/classic-runtime/android-visual/compile.sh"
         self.assertIn('"$prod/ClassicPagePlacement.java"', compile_script.read_text(encoding="utf-8"))
 
+    def test_qualified_adapter_wires_type_one_placement(self):
+        source = ROOT / "reference/source/com/mimikko/servant/provider/ServantProvider.java"
+        self.assertIn("azo2.setViewMatrix1(viewMatrix)", source.read_text())
+        adapter = ROOT / "experiments/classic-runtime/android/org/mimikko/launcher/companion/ClassicGles.java"
+        self.assertIn("new ClassicGles(foreground, witnessedTap, page), failed, page,\n"
+                      "                        ClassicSurface.Placement.FOREGROUND", adapter.read_text())
+
+    @unittest.skipUnless(shutil.which("java"), "JDK required")
+    def test_foreground_placement_survives_cold_reopen_without_touching_home(self):
+        script = ROOT / "experiments/classic-runtime/display-controls-host.sh"
+        run = subprocess.run(["sh", str(script)], capture_output=True, text=True, timeout=45)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for phase in ("toggle-leave", "cold-reopen", "cold-readback"):
+            self.assertIn("M128 per-role placement " + phase + " passed", run.stdout)
+
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_exact_synthetic_foreground_owner_and_matrix(self):
         probe = (ROOT / "tests/analysis/ClassicForegroundPageProbe.java.in").read_text(encoding="utf-8")

@@ -23,16 +23,29 @@ public interface SharedPreferences {
     }
 }
 JAVA
+cat > "$out/CompoundButton.java" <<'JAVA'
+package android.widget;
+public class CompoundButton {
+    public interface Listener { void changed(CompoundButton button, boolean checked); }
+    private boolean checked, broadcasting;
+    private Listener listener;
+    public boolean isChecked() { return checked; }
+    public boolean isEnabled() { return true; }
+    public void setChecked(boolean value) {
+        if (checked == value) return;
+        checked = value;
+        if (broadcasting || listener == null) return;
+        broadcasting = true;
+        try { listener.changed(this, checked); }
+        finally { broadcasting = false; }
+    }
+    public void setOnCheckedChangeListener(Listener handler) { listener = handler; }
+}
+JAVA
 cat > "$out/CheckBox.java" <<'JAVA'
 package android.widget;
-import java.util.function.Consumer;
-public final class CheckBox {
-    private boolean checked;
-    private Consumer<CheckBox> listener;
-    public boolean isChecked() { return checked; }
-    public void setChecked(boolean value) { checked = value; }
-    public void setOnClickListener(Consumer<CheckBox> handler) { listener = handler; }
-    public void click() { checked = !checked; listener.accept(this); }
+public final class CheckBox extends CompoundButton {
+    public void click() { setChecked(!isChecked()); }
 }
 JAVA
 cat > "$out/MotionEvent.java" <<'JAVA'
@@ -51,11 +64,13 @@ public final class MotionEvent {
     public int getActionMasked() { return action; }
     public int getActionIndex() { return index; }
     private boolean solo;
+    private float span = 20;
+    public MotionEvent span(float px) { span = px; return this; }
     public MotionEvent solo() { solo = true; return this; }
     public int getPointerCount() { return solo || action == ACTION_UP ? 1 : 2; }
     public int getPointerId(int i) { return (i == 0) != reverse ? 8 : 12; }
     public int getToolType(int i) { return TOOL_TYPE_FINGER; }
-    public float getX(int i) { return getPointerId(i) == 8 ? x : x + 20; }
+    public float getX(int i) { return getPointerId(i) == 8 ? x : x + span; }
     public float getY(int i) { return 35; }
 }
 JAVA
@@ -279,6 +294,74 @@ public final class Probe {
         check(store.listeners.isEmpty(), "retired position listener");
     }
 
+    private static void zoom(ClassicPositionInput input) {
+        check(input.begin(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 1, 0, false, 40),
+                8, 100, 100, () -> true, null), "expected an eligible foreground pair");
+        input.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, false, 40));
+        input.sample(new MotionEvent(MotionEvent.ACTION_MOVE, 0, 0, true, 45).span(30f));
+        // L3 common-delta pan 5 px + width-normalized scale 1.5×(30/20)^.75.
+        check(Math.abs(input.frame().scaleX - 2.0331045f) < .001f
+                && Math.abs(input.frame().offsetX - .10f) < .001f,
+                "expected independent two-finger translation and resize");
+    }
+
+    private static void savedForeground(String phase, Store store) {
+        ClassicGaze.View fallback = ClassicPagePlacement.firstView();
+        ClassicPositionInput a = ClassicPositionInput.foreground(store, fallback, "role_A");
+        ClassicPositionInput b = ClassicPositionInput.foreground(store, fallback, "role_B");
+        a.start();
+        b.start();
+        MotionEvent lift = new MotionEvent(MotionEvent.ACTION_POINTER_UP, 1, 0, false, 45).span(30f);
+        if ("toggle-leave".equals(phase)) {
+            check(a.frame() == fallback && b.frame() == fallback && store.writes == 0, "unowned default");
+            store.edit().putBoolean(CompanionDisplayControls.PLACED, true)
+                    .putFloat("classic_home_scale", 1.1f).putFloat("classic_home_x", .25f)
+                    .putFloat("classic_home_y", .15f).apply();
+            zoom(a);
+            check(store.writes == 1 && b.frame() == fallback, "preview wrote or moved the other role");
+            a.sample(lift);
+            a.sample(new MotionEvent(MotionEvent.ACTION_UP, 0, 0, false, 45));
+            check(store.writes == 2 && b.frame() == fallback, "expected only one role-A placement write");
+        } else if ("cold-reopen".equals(phase)) {
+            check(Math.abs(a.frame().scaleX - 2.0331045f) < .001f && b.frame() == fallback,
+                    "copying into another role or losing committed type-1 pose after cold reopen");
+            zoom(b);
+            store.edit().putBoolean(CompanionDisplayControls.LOCK, true).apply();
+            check(b.frame() == fallback && !b.ownsStream(), "lock did not retire and roll back preview");
+            b.sample(lift);
+            check(!b.begin(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 1, 0, false, 40),
+                    8, 100, 100, () -> true, null) && store.writes == 1,
+                    "locked gesture incorrectly wrote a placement");
+            store.edit().putBoolean(CompanionDisplayControls.LOCK, false).apply();
+            zoom(b);
+            b.sample(lift);
+            check(store.writes == 3 && Math.abs(a.frame().offsetX - .10f) < .001f,
+                    "unlocked B write corrupted admitted A");
+        } else if ("cold-readback".equals(phase)) {
+            check(Math.abs(a.frame().offsetX - .10f) < .001f && Math.abs(b.frame().scaleX - 2.0331045f) < .001f
+                    && store.writes == 0, "expected both committed role-specific positions without eager writes");
+            ClassicPositionInput c = ClassicPositionInput.foreground(store, fallback, "role_C");
+            c.start();
+            zoom(c);
+            c.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 1, MotionEvent.FLAG_CANCELED, false, 45));
+            check(!c.ownsStream() && c.frame() == fallback && store.writes == 0,
+                    "Android canceled lift committed a foreground placement");
+            zoom(c);
+            c.stop();
+            c.sample(lift);
+            check(c.frame() == fallback && store.writes == 0, "closed visit committed on stale lift");
+        }
+        ClassicPositionInput home = new ClassicPositionInput(store, new ClassicGaze.View(1, 1, 0, 0));
+        home.start();
+        check(home.frame().scaleX == 1.1f && home.frame().offsetX == .25f && home.frame().offsetY == .15f,
+                "foreground read or modified the existing Home matrix");
+        home.stop();
+        a.stop();
+        b.stop();
+        check(store.listeners.isEmpty(), "released type-1 panes retained a preference observer");
+        System.out.println("M128 per-role placement " + phase + " passed");
+    }
+
     private static void coldJourney(String phase, Path record) throws IOException {
         Store store = new Store(record);
         CheckBox homeShow = new CheckBox(), homeTouch = new CheckBox();
@@ -322,6 +405,7 @@ public final class Probe {
         }
         home.detach();
         placement(phase, new Store(record.resolveSibling("position.properties")));
+        savedForeground(phase, new Store(record.resolveSibling("foreground.properties")));
         check(store.listeners.isEmpty(), "No callback ownership survives the process path");
         System.out.println("M123 persisted-host " + phase + " passed");
     }
@@ -329,9 +413,10 @@ public final class Probe {
 JAVA
 prod="$root/app/src/main/java/org/mimikko/launcher/companion"
 java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -d "$out" \
-    "$out/SharedPreferences.java" "$out/CheckBox.java" "$out/Probe.java" \
+    "$out/SharedPreferences.java" "$out/CompoundButton.java" "$out/CheckBox.java" "$out/Probe.java" \
     "$prod/CompanionDisplayControls.java" "$out/MotionEvent.java" \
-    "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java"
+    "$prod/ClassicGaze.java" "$prod/ClassicPosition.java" "$prod/ClassicPositionInput.java" \
+    "$prod/ClassicPagePlacement.java" "$prod/ClassicAppearance.java"
 java -cp "$out" org.mimikko.launcher.companion.Probe
 for phase in toggle-leave cold-reopen cold-readback; do
     java -cp "$out" org.mimikko.launcher.companion.Probe "$phase" "$out/display.properties"

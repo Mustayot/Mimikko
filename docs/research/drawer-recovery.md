@@ -118,6 +118,38 @@ clear and hardware-key probes cover search interruption boundaries. Android
 IME, focus traversal, actual mark drawing, visual parity and paired official
 2.7.6 remain NOT_RUN.
 
+### P4 placement on the bound companion desktop
+
+[Verified, L3 static] The [Add and Create callers](../../archived/decoded/smali_classes3/def/ayr.smali)
+check `CellLayout.hx()` for the current page before visiting vacancy and
+placement. [hx and hz](../../reference/source/com/android/launcher3/CellLayout.java#L542-L556)
+accept ordinary workspace cells and a type-3 layout bound to the exact
+[ServantUIService action](../../reference/source/def/FullScreenConstant.java).
+The separate Services layout is not an eligible full-screen widget.
+The maintained candidate previously excluded its companion desktop (ID 0)
+before checking a single free cell.
+
+[Provisional] P4 Add apps and Create folder can use a free cell on the
+same live companion Home page. A nonnegative ID must resolve to the same
+attached native pager child; companion placement also requires its actual
+attached Home underlay to belong to that child. Negative special/temporary
+pages, detached/foreign bindings, a full page and stale exact app/profile
+entries do not write. The existing writer owns the current screen and
+chosen cells: Add queues one row per selected app; Create queues one named
+parent plus the selected children in their selected order. No companion
+rendering, first-run, default-role or Overview removal policy changes.
+
+[Verified, host] The [entry probe](../../tests/analysis/run-drawer-batch-modes-probe.py)
+runs the real Launcher guard and both mode callbacks. The baseline failed
+admission on the bound companion page. The [placement probe](../../tests/analysis/run-drawer-batch-placement-probe.py)
+runs the maintained submission, pinned ModelWriter/ItemInfo and actual
+PlacementBatch against a synthetic ContentResolver. It checks the exact
+single Add and three-row Folder batches for screen 0 with ordered
+personal/work selections, plus full, foreign, changed owner and already
+pinned negatives. This verifies queued insert values, not installed Android
+events, database persistence on-device or official 2.7.6 pairing; those
+remain **NOT_RUN**.
+
 ### P4 rail size and press feedback
 
 [verified, L1 static] In the [pinned 2.7.6](classic-reference.md#reference-pins) resource table, layout 0x7f0d016d resolves to `r/s/j6.xml`. The SlideBar uses vertically centered wrap content, 13 sp, an 8 dp letter interval and style 1. Ordinary and visible-section foregrounds resolve to #FFC1C1C1 and #FFFFFFFF. In `classes2.dex`, under `Lcom/mimikko/mimikkoui/launcher3/customization/allapps/SlideBar;`, inspect `onMeasure(II)V` (code item 0x172cdc), `dispatchTouchEvent(Landroid/view/MotionEvent;)Z` (0x172638) and `onDraw(Landroid/graphics/Canvas;)V` (0x172a50). Visible-list membership selects the color. The press flag independently controls fake bold for all letters.

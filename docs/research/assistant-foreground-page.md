@@ -9,9 +9,9 @@
 
 ## Maintained ownership
 
-Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes placement or selection, reopens saved content, touches system overlays, or substitutes a fixture. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
+Only a currently presented, already qualified original Home binding can offer an opaque process-local token through the existing explicit floating-button path. The page never prepares a source, looks up an asset by path, borrows the Home view, writes Home placement or selection, reopens saved content, touches system overlays, or substitutes a fixture. A current token grants a separate view under the four tabs; only its own held window proof retires the unavailable message. The renderer requires attached, started, resumed, focused and still-current ownership. Pause, background, finish or detach retires action and frame authority, hides the view, pauses/releases playback, then removes it. Returning from a child on the same current visit creates a fresh surface. A stale readiness snapshot, unsupported provider, missing frame or backend failure never promotes or invalidates the Home attachment.
 
-The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a new type-1 visit. This is not recovery of the stored historical `viewMatrix1` or persistence of its pinch edits. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Home-only power, shake and return events do not register here.
+The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a type-1 role without a saved local placement. It does not import stored historical `viewMatrix1` data. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Home-only power, shake and return events do not register here.
 
 ## My Assistant profile and Settings return
 
@@ -57,3 +57,30 @@ The [foreground input probe](../../tests/ci/test_classic_foreground_input.py) dr
 production sample and dispatch methods with synthetic Android events, drawn hit results and a
 recording action sink. It checks the detector configuration, not Android's recognition timing.
 No actual character, emitted sound, EGL frame or official 2.7.6 result was measured.
+
+## Separate type-1 position and size
+
+**PROVISIONAL M128/#11.** The original
+[Live2dView](../../reference/source/com/mimikko/live2d/view/Live2dView.java)
+moves and resizes the model on an eligible two-finger stream, then
+[ServantManager.Zq](../../reference/source/def/ServantManager.java) saves the
+view on the two-to-one lift. The [view index](../../reference/source/com/mimikko/live2d/view/a.java)
+and [ServantProvider](../../reference/source/com/mimikko/servant/provider/ServantProvider.java)
+select `ViewMatrix1` on the active role rather than its Home matrix. The
+position-lock setting is shared; disabling touch reactions alone does not lock placement.
+
+The qualified legacy foreground adapter now uses the existing bounded placement
+controller with a separate per-role slot. Preview and hit/gaze use the same
+transform; only an eligible lift saves all fields. The slot follows the same
+role across views, not outfit or voice, and a new role starts from the original
+type-1 default (scale 1.5, offset 0/−0.75). Canceled or retired streams cannot
+persist a preview. Ordinary Home placement and the M123 reset route are
+unchanged. The original cross-renderer reset target in a covered M128 visit is
+not reproduced by this change.
+
+Host verification drives the actual input/placement methods with pointer,
+preferences and renderer seams. It checks direct focus-owned input, the lock,
+coincident ownership of touch and placement, one committed save, a canceled
+lift, role isolation, Home isolation and three separate cold fixture processes.
+Installed Android gesture/GL behavior, original media and the paired official
+2.7.6 comparison are **NOT_RUN**. No provider or asset was added.

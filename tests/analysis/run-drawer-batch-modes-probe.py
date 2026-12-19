@@ -15,6 +15,9 @@ def main():
     batch = (launcher / "DrawerBatchAdd.java").read_text()
     selection = (launcher / "DrawerBatchSelection.java").read_text()
     entry = (launcher / "allapps/DrawerBatchEntry.java").read_text()
+    native = "\n".join(line[1:] for line in Path("app/launcher3.patch").read_text().splitlines()
+                       if line.startswith("+") and not line.startswith("+++"))
+    ownership = method(native, "long drawerBatchScreen()")
     with tempfile.TemporaryDirectory(prefix="mimikko-drawer-modes-") as directory:
         compiled = Path(directory)
         probe = (Path(__file__).with_name("DrawerBatchModesProbe.java.in")).read_text()
@@ -33,6 +36,7 @@ def main():
                   if "    public void cancelFromUser() {" in entry else "")
         (compiled / "DrawerBatchModesProbe.java").write_text(
             probe.replace("$BATCH", methods).replace("$CANCEL", cancel).replace("$LAYOUT", layout)
+                 .replace("$NATIVE", ownership)
         )
         (compiled / "DrawerBatchSelection.java").write_text(
             selection.removeprefix("package com.android.launcher3;\n")

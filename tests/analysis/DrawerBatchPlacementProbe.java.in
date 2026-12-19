@@ -1,0 +1,224 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
+
+final class DrawerBatchPlacementProbe {
+    static void check(boolean pass, String label) { if (!pass) throw new AssertionError(label); }
+
+    static class Favorites {
+        static final long CONTAINER_DESKTOP = -100, CONTAINER_HOTSEAT = -101;
+        static final String CONTENT_URI = "favorites", _ID = "_id", PROFILE_ID = "profileId",
+                CONTAINER = "container", SCREEN = "screen", CELLX = "cellX", CELLY = "cellY",
+                SPANX = "spanX", SPANY = "spanY", RANK = "rank", ITEM_TYPE = "itemType";
+    }
+    static final class LauncherSettings {
+        static final class Favorites extends DrawerBatchPlacementProbe.Favorites { }
+    }
+    static final class LauncherProvider { static final String AUTHORITY = "launcher"; }
+    static final class ContentWriter {
+        final Map<String, Object> values = new HashMap<>();
+        ContentWriter(Context context) { }
+        ContentWriter put(String key, Object value) { values.put(key, value); return this; }
+        Map<String, Object> getValues(Context context) { return Map.copyOf(values); }
+    }
+    record ContentProviderOperation(String uri, Map<String, Object> values) {
+        static Insert newInsert(String uri) { return new Insert(uri); }
+    }
+    static final class Insert {
+        final String uri;
+        Map<String, Object> values;
+        Insert(String uri) { this.uri = uri; }
+        Insert withValues(Map<String, Object> input) { values = input; return this; }
+        ContentProviderOperation build() { return new ContentProviderOperation(uri, values); }
+    }
+    static final class OperationApplicationException extends RuntimeException { }
+    static final class RemoteException extends RuntimeException { }
+    static final class SQLiteException extends RuntimeException { }
+    static final class Log { static void w(String tag, String reason) { throw new AssertionError(reason); } }
+    static final class MainThreadExecutor { void execute(Runnable task) { task.run(); } }
+    static final class Settings {
+        static final String METHOD_NEW_ITEM_ID = "id", EXTRA_VALUE = "value";
+        static IdValue call(ContentResolver resolver, String method) { return new IdValue(++resolver.lastId); }
+    }
+    record IdValue(long id) { long getLong(String key) { return id; } }
+    static final class ContentResolver {
+        final List<List<ContentProviderOperation>> transactions = new ArrayList<>();
+        long lastId = 40;
+        void insert(String uri, Map<String, Object> row) { throw new AssertionError("unbatched insert"); }
+        void applyBatch(String authority, ArrayList<ContentProviderOperation> operations) {
+            check(authority.equals(LauncherProvider.AUTHORITY), "native provider authority");
+            transactions.add(List.copyOf(operations));
+        }
+    }
+    static class Context {
+        final ContentResolver resolver = new ContentResolver();
+        ContentResolver getContentResolver() { return resolver; }
+    }
+    static final class BgDataModel {
+        final List<ItemInfo> items = new ArrayList<>();
+        void addItem(Context ignored, ItemInfo item, boolean caller) { items.add(item); }
+    }
+    static final class ModelWriter {
+        final Context mContext;
+        final BgDataModel mBgDataModel = new BgDataModel();
+        final List<Runnable> tasks = new ArrayList<>();
+        final Executor mWorkerExecutor = tasks::add;
+        final PlacementBatch mPlacement;
+        boolean mHasVerticalHotseat;
+        ModelWriter(Context context) {
+            mContext = context;
+            mPlacement = new PlacementBatch(context, mWorkerExecutor);
+        }
+        void checkItemInfoLocked(long id, ItemInfo item, StackTraceElement[] stack) { }
+        void drain() {
+            for (Runnable task : List.copyOf(tasks)) { tasks.remove(task); task.run(); }
+        }
+$WRITER
+    }
+$BATCH
+
+    static class ItemInfo {
+        long id, screenId, container;
+        int cellX, cellY, itemType, spanX = 1, spanY = 1, rank;
+        String user = "personal";
+$ITEM
+    }
+    static final class ShortcutInfo extends ItemInfo {
+        final String key;
+        ShortcutInfo(AppInfo app) { key = app.key(); user = app.profile(); }
+    }
+    record AppInfo(String key, String profile) {
+        ShortcutInfo makeShortcut() { return new ShortcutInfo(this); }
+    }
+    static final class FolderInfo extends ItemInfo {
+        final List<ShortcutInfo> contents = new ArrayList<>();
+        String title;
+        FolderInfo() { itemType = 2; }
+        void setTitle(String name) { title = name; }
+        void add(ShortcutInfo child, boolean ignored) { contents.add(child); }
+        @Override public void onAddToDatabase(ContentWriter writer) {
+            super.onAddToDatabase(writer);
+            writer.put("title", title); // The title was set by the actual placement method.
+        }
+    }
+    static class View { }
+    static final class FolderIcon extends View {
+        static FolderIcon fromXml(int id, Launcher home, CellLayout page, FolderInfo folder) {
+            check(folder.id != 0 && folder.contents.stream().allMatch(child -> child.container == folder.id),
+                    "folder binds only after parent and children have IDs");
+            return new FolderIcon();
+        }
+    }
+    static final class R { static final class layout { static final int folder_icon = 1; } }
+    static final class CellLayout {
+        final View occupied = new View();
+        boolean full;
+        int getCountX() { return 2; }
+        int getCountY() { return 2; }
+        View getChildAt(int x, int y) { return full || x == 0 && y == 0 ? occupied : null; }
+    }
+    static final class InvariantDeviceProfile {
+        int numFolderColumns = 4, numFolderRows = 4, numHotseatIcons = 5;
+    }
+    static final class LauncherAppState {
+        static LauncherAppState getInstance(Context context) { return new LauncherAppState(); }
+        LauncherAppState getModel() { return this; }
+        void forceReload() { throw new AssertionError("unexpected provider failure"); }
+        static InvariantDeviceProfile getIDP(Context context) { return new InvariantDeviceProfile(); }
+    }
+    static final class FolderPagedView {
+        static void calculateGridSize(int count, int x, int y, int maxX, int maxY, int max, int[] shape) {
+            shape[0] = 2; shape[1] = 2; // Folder rendering and adaptive layout are out of scope.
+        }
+    }
+    static final class Workspace {
+        static final long EXTRA_EMPTY_SCREEN_ID = -201;
+        CellLayout page = new CellLayout();
+        final List<ItemInfo> bound = new ArrayList<>();
+        Set<String> pinned = Set.of();
+        CellLayout getScreenWithId(long id) { return id == 0 ? page : null; }
+        boolean alreadyPinned(AppInfo app) { return pinned.contains(app.key()); }
+        void addInScreen(View child, ItemInfo item) {
+            check(item.screenId == 0 && item.container == Favorites.CONTAINER_DESKTOP,
+                    "bound view belongs to the selected desktop");
+            bound.add(item);
+        }
+    }
+    static final class Launcher extends Context {
+        final Workspace workspace = new Workspace();
+        final ModelWriter writer = new ModelWriter(this);
+        long eligible = 0;
+        long drawerBatchScreen() { return eligible; }
+        Workspace getWorkspace() { return workspace; }
+        ModelWriter getModelWriter() { return writer; }
+        View createDrawerBatchShortcut(CellLayout page, ShortcutInfo item) {
+            check(page == workspace.page, "exact shortcut layout");
+            return new View();
+        }
+    }
+    final Launcher home = new Launcher();
+    final Map<String, AppInfo> catalog = new HashMap<>(Map.of(
+            "a", new AppInfo("a", "personal"), "a/work", new AppInfo("a/work", "work")));
+    final Supplier<Map<String, AppInfo>> liveApps = () -> catalog;
+    boolean launchable = true;
+    final Predicate<AppInfo> exactLaunchable = ignored -> launchable;
+    int closed;
+    final Runnable closeDrawer = () -> closed++;
+
+$DRAWER
+
+    static void row(ContentProviderOperation op, long container, long screen, int x, int y,
+                    int rank, String profile) {
+        Map<String,Object> v = op.values();
+        check(op.uri().equals(Favorites.CONTENT_URI) && v.get(Favorites.CONTAINER).equals(container)
+                && v.get(Favorites.SCREEN).equals(screen) && v.get(Favorites.CELLX).equals(x)
+                && v.get(Favorites.CELLY).equals(y) && v.get(Favorites.RANK).equals(rank)
+                && v.get(Favorites.PROFILE_ID).equals(profile), "wrong native insert: " + v);
+    }
+
+    public static void main(String[] args) {
+        var f = new DrawerBatchPlacementProbe();
+        var page = f.home.workspace.page;
+        var writer = f.home.writer;
+        var rows = f.home.resolver.transactions;
+
+        check(!f.submit(0, new CellLayout(), List.of("a"), null), "foreign page must not write");
+        f.home.eligible = -1; // Launcher rejects Services/transient/paused admission.
+        check(!f.submit(0, page, List.of("a"), null), "lost admission must not write");
+        f.home.eligible = 0;
+        page.full = true;
+        check(!f.submit(0, page, List.of("a"), null)
+                && !f.submit(0, page, List.of("a", "a/work"), "Folder"), "full page must not write");
+        page.full = false;
+        f.launchable = false;
+        check(!f.submit(0, page, List.of("a"), null), "removed activity must not write");
+        f.launchable = true;
+        f.home.workspace.pinned = Set.of("a");
+        check(!f.submit(0, page, List.of("a"), null), "new existing pin must not write");
+        check(writer.tasks.isEmpty() && rows.isEmpty() && f.closed == 0, "negative effects");
+        f.home.workspace.pinned = Set.of();
+
+        check(f.submit(0, page, List.of("a/work"), null), "Add commits into companion desktop");
+        check(f.closed == 1 && writer.tasks.size() == 1 && rows.isEmpty(), "one queued Add transaction");
+        writer.drain();
+        check(rows.size() == 1 && rows.getFirst().size() == 1, "one native Add insert");
+        row(rows.getFirst().getFirst(), Favorites.CONTAINER_DESKTOP, 0, 1, 0, 0, "work");
+
+        check(f.submit(0, page, List.of("a/work", "a"), "Companion folder"), "Folder commits");
+        check(f.closed == 2 && writer.tasks.size() == 1 && rows.size() == 1, "one queued Folder transaction");
+        writer.drain();
+        List<ContentProviderOperation> folder = rows.get(1);
+        check(folder.size() == 3 && writer.mBgDataModel.items.size() == 4, "one native three-row Folder write");
+        row(folder.get(0), Favorites.CONTAINER_DESKTOP, 0, 1, 0, 0, "personal");
+        long id = (long) folder.get(0).values().get(Favorites._ID);
+        check(folder.get(0).values().get("title").equals("Companion folder"), "exact folder title retained");
+        row(folder.get(1), id, 0, 0, 0, 0, "work");
+        row(folder.get(2), id, 0, 1, 0, 1, "personal");
+        System.out.println("Drawer companion placement: native queued inserts and owner/capacity negatives PASS");
+    }
+}

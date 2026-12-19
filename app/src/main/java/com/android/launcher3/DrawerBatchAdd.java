@@ -57,7 +57,7 @@ final class DrawerBatchAdd {
     private void open(boolean folder) {
         if (header == null || selection != null) return;
         long target = home.drawerBatchScreen();
-        CellLayout current = target > 0 ? home.getWorkspace().getScreenWithId(target) : null;
+        CellLayout current = target >= 0 ? home.getWorkspace().getScreenWithId(target) : null;
         int capacity = current == null ? 0 : cells(current).size();
         Map<String, AppInfo> visible = liveApps.get();
         if (capacity == 0 || visible.isEmpty()) {

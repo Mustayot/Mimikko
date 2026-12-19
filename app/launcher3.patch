@@ -1731,7 +1731,7 @@ index 32af059..30adf54 100644
 -            final String packageName = info.providerName.getPackageName();
 -            onClickPendingAppItem(v, packageName, info.installProgress >= 0);
 -        }
-+        Toast.makeText(this, R.string.widget_unavailable, Toast.LENGTH_LONG).show();
++        mHostedWidgets.configurePending(v, mIsSafeModeEnabled);
 @@ -2521 +2655 @@ public class Launcher extends BaseActivity
 -        } catch (ActivityNotFoundException e) {
 +        } catch (ActivityNotFoundException | SecurityException e) {

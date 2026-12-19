@@ -32,6 +32,8 @@ import java.util.Set;
 final class HostedWidgets {
     private static final int BIND = 11;
     private static final int CONFIGURE = 5;
+    private static final int CONFIGURE_EXISTING = 13;
+    private static final String SLOT_ID = "org.mimikko.launcher.pendingWidgetSlotId";
     private final Launcher home;
     private final LauncherAppWidgetHost host;
     private final AppWidgetManager manager;
@@ -43,7 +45,7 @@ final class HostedWidgets {
     }
 
     static boolean handles(int code) {
-        return code == BIND || code == CONFIGURE;
+        return code == BIND || code == CONFIGURE || code == CONFIGURE_EXISTING;
     }
 
     private boolean vacant(ItemInfo item) {
@@ -103,7 +105,11 @@ final class HostedWidgets {
     void result(PendingRequestArgs args, int code, int result, Intent data) {
         if (args == null || args.getRequestCode() != code
                 || args.getPendingIntent() == null) return;
-        advance(args, result == Activity.RESULT_OK, data);
+        if (code == CONFIGURE_EXISTING) {
+            finishExisting(args, result == Activity.RESULT_OK, data);
+        } else {
+            advance(args, result == Activity.RESULT_OK, data);
+        }
     }
 
     /** For both warm and deferred returns, only an absent ID may reuse our allocation. */
@@ -117,6 +123,70 @@ final class HostedWidgets {
             returned = INVALID_APPWIDGET_ID;
         }
         return new Intent().putExtra(EXTRA_APPWIDGET_ID, returned);
+    }
+
+    void configurePending(PendingAppWidgetHostView view, boolean safeMode) {
+        if (home.isWorkspaceLocked() || home.getDragController().isDragging()
+                || !view.isAttachedToWindow()) return;
+        try {
+            if (!safeMode && view.getTag() instanceof LauncherAppWidgetInfo) {
+                LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) view.getTag();
+                if (configurableProvider(item) != null
+                        && home.getWorkspace().getWidgetForAppWidgetId(item.appWidgetId) == view) {
+                    Intent identity = new Intent().setComponent(item.providerName)
+                            .putExtra(EXTRA_APPWIDGET_ID, item.appWidgetId)
+                            .putExtra(SLOT_ID, item.id);
+                    home.setWaitingForResult(
+                            PendingRequestArgs.forIntent(CONFIGURE_EXISTING, identity, item));
+                    try {
+                        host.startAppWidgetConfigureActivityForResult(
+                                home, item.appWidgetId, 0, CONFIGURE_EXISTING, null);
+                        return;
+                    } catch (RuntimeException unavailable) {
+                        home.setWaitingForResult(null);
+                    }
+                }
+            }
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not validate pending widget configuration");
+        }
+        Toast.makeText(home, R.string.widget_unavailable, Toast.LENGTH_LONG).show();
+    }
+
+    private LauncherAppWidgetProviderInfo configurableProvider(LauncherAppWidgetInfo item) {
+        if (item.id < 0 || item.itemType != Favorites.ITEM_TYPE_APPWIDGET
+                || item.container != Favorites.CONTAINER_DESKTOP || item.screenId < 0
+                || item.restoreStatus != LauncherAppWidgetInfo.FLAG_UI_NOT_READY) return null;
+        LauncherAppWidgetProviderInfo provider = resolve(item.appWidgetId, item.providerName, item.user);
+        return provider == null || provider.configure == null ? null : provider;
+    }
+
+    private void finishExisting(PendingRequestArgs args, boolean accepted, Intent data) {
+        home.setWaitingForResult(null);
+        if (!accepted) return;
+        Intent identity = args.getPendingIntent();
+        try {
+            int id = identity.getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
+            int returned = data == null ? id : data.getIntExtra(EXTRA_APPWIDGET_ID, id);
+            if (id <= 0 || id != returned || home.getPackageManager().isSafeMode()) return;
+            LauncherAppWidgetHostView view = home.getWorkspace().getWidgetForAppWidgetId(id);
+            if (!(view instanceof PendingAppWidgetHostView)
+                    || !(view.getTag() instanceof LauncherAppWidgetInfo)) return;
+            LauncherAppWidgetInfo item = (LauncherAppWidgetInfo) view.getTag();
+            if (item.id != identity.getLongExtra(SLOT_ID, -1) || item.appWidgetId != id
+                    || !item.providerName.equals(identity.getComponent()) || !item.user.equals(args.user)
+                    || item.container != args.container || item.screenId != args.screenId
+                    || item.cellX != args.cellX || item.cellY != args.cellY
+                    || item.spanX != args.spanX || item.spanY != args.spanY
+                    || configurableProvider(item) == null) return;
+            // Canonical Launcher3 restore completion: keep ID and placement and clear only pending state.
+            item.restoreStatus = LauncherAppWidgetInfo.RESTORE_COMPLETED;
+            item.pendingItemInfo = null;
+            home.getModelWriter().updateItemInDatabase(item);
+            home.getWorkspace().reinflateWidgetsIfNecessary();
+        } catch (RuntimeException unavailable) {
+            Log.w("Widgets", "Could not finish pending widget configuration");
+        }
     }
 
     private void advance(PendingRequestArgs args, boolean accepted, Intent data) {
@@ -161,6 +231,7 @@ final class HostedWidgets {
     }
 
     void abandon(PendingRequestArgs args) {
+        if (args.getRequestCode() == CONFIGURE_EXISTING) return;
         int id = args.getPendingIntent().getIntExtra(EXTRA_APPWIDGET_ID, INVALID_APPWIDGET_ID);
         if (id > 0) host.deleteAppWidgetId(id);
     }
@@ -249,9 +320,17 @@ final class HostedWidgets {
             Log.w("Widgets", "Unable to display this provider");
         }
         // Preserve the favorite and its entire rectangle. No automatic rebind or market link.
+        boolean canConfigure = false;
+        if (!safeMode) {
+            try {
+                canConfigure = configurableProvider(item) != null;
+            } catch (RuntimeException unavailable) {
+                Log.w("Widgets", "Could not inspect pending widget configuration");
+            }
+        }
         PendingAppWidgetHostView view = new PendingAppWidgetHostView(home, item,
-                LauncherAppState.getInstance(home).getIconCache(), true);
-        view.setContentDescription(home.getText(R.string.widget_unavailable));
+                LauncherAppState.getInstance(home).getIconCache(), !canConfigure);
+        if (!canConfigure) view.setContentDescription(home.getText(R.string.widget_unavailable));
         home.prepareAppWidget(view, item);
         return view;
     }

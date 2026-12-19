@@ -95,12 +95,15 @@ final class OriginalCheckInBoard {
 
     private void bind(String receipt) {
         date.setText(journal.today.toString());
-        Journal.Entry entry = journal.stamp(0);
+        Journal snapshot = journal;
+        Journal.Entry entry = snapshot.stamp(0);
         boolean available = journal.eligible(entry);
         today.setText(available ? R.string.checkin_today : R.string.checkin_stamped);
         today.setEnabled(available);
         today.setOnClickListener(v -> {
-            if (available) enter(v, ticket -> stamp(ticket, entry, false));
+            if (available && journal == snapshot && journal.eligible(entry)) {
+                enter(v, ticket -> stamp(ticket, entry, false));
+            }
         });
         status.setText(receipt == null ? context.getString(R.string.checkin_offline) :
                 receipt + "\n" + context.getString(R.string.checkin_offline));

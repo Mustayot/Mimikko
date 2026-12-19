@@ -184,8 +184,11 @@ final class RosterTaskRow extends FrameLayout {
         if (action == MotionEvent.ACTION_DOWN) {
             clearVelocity();
             if (settling != null) {
+                // Do not retarget a tap when the tray changes position under this DOWN.
                 stopSettling();
                 render(open ? remove.getWidth() : 0f);
+                swallowed = true;
+                return true;
             }
             captured = swallowed = false;
             float x = event.getX() - front.getTranslationX();

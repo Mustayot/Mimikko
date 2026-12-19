@@ -44,6 +44,9 @@ public final class ClassicReadiness {
     // Implementations hold only immutable, qualified bindings, never an Activity or GL context.
     interface Prepared {
         ClassicHomePlayback.PreparedSurface create(Context context, Consumer<BooleanSupplier> failed);
+        // Separate M128 mode 1. A provider without this route must not reuse a Home surface.
+        default ClassicHomePlayback.PreparedSurface createPage(Context context,
+                Consumer<BooleanSupplier> failed) { return null; }
         List<ClassicActionTiming.Band> schedule();
         default ClassicAppearance appearance() { return null; }
         default ClassicVoiceProfile voiceProfile() { return null; }

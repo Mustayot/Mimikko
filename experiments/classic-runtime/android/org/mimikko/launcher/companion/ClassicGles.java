@@ -97,6 +97,16 @@ final class ClassicGles implements ClassicSurface.Model {
                 return new ClassicSurface(context, pack, () -> new ClassicGles(matrix, witnessedTap, view),
                         failed, l3Activities ? view : null);
             }
+            @Override public ClassicHomePlayback.PreparedSurface createPage(Context context,
+                    Consumer<BooleanSupplier> failed) {
+                if (!l3Activities) return null;
+                ClassicGaze.View page = ClassicPagePlacement.firstView();
+                float[] foreground = ClassicPagePlacement.replaceView(matrix, view, page);
+                // No Home pinch preference: M128 matrix is a different source slot.
+                return new ClassicSurface(context, pack,
+                        () -> new ClassicGles(foreground, witnessedTap, page), failed);
+            }
+
             @Override public List<ClassicActionTiming.Band> schedule() { return timing; }
         };
     }

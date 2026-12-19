@@ -1,0 +1,166 @@
+import java.util.ArrayList;
+import java.util.List;
+
+public final class FolderNameOwnerProbe {
+    static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        Folder f = new Folder();
+        FolderInfo first = f.mInfo;
+        f.mFolderName.gain();
+        f.drain();
+        require(f.getActiveTextView() == f.mFolderName, "native active editor");
+        f.mFolderName.text = "阅读 · Reading";
+        require(f.onEditorAction(f.mFolderName, EditorInfo.IME_ACTION_DONE, null), "Done handled");
+        require(f.mLauncher.writer.writes.size() == 1 && f.announcements.size() == 1,
+                "Done must write once and announce once; observed "
+                        + f.mLauncher.writer.writes.size() + "/" + f.announcements.size());
+        require("阅读 · Reading".equals(first.title) && !f.mFolderName.hasFocus()
+                && f.getActiveTextView() == null && f.selection == 0,
+                "exact stored title and native focus/selection release");
+        require(f.mLauncher.writer.writes.get(0) == first, "same persisted folder identity");
+        require(!f.onEditorAction(f.mFolderName, 5, null), "other IME action stays unhandled");
+        require(!f.onBackKey() && f.mLauncher.writer.writes.size() == 1,
+                "retired editor must not consume Back or write");
+
+        // First Back finishes this edit, second Back belongs to the still-open folder.
+        f.mFolderName.gain();
+        f.drain();
+        f.mFolderName.text = " Tools ";
+        require(f.getActiveTextView().dispatchBackKey() && f.mIsOpen, "first Back stays in folder");
+        require(f.getActiveTextView() == null && " Tools ".equals(first.title)
+                && f.mLauncher.writer.writes.size() == 2, "Back writes exact spaces once");
+        f.mFolderName.gain();
+        f.drain();
+        f.mFolderName.text = "";
+        f.mFolderName.clearFocus();
+        require("".equals(first.title) && f.mLauncher.writer.writes.size() == 3,
+                "empty name via ordinary blur retains donor behavior");
+
+        // A focus/close sequence before posted tasks may not leave a stale editor at reopen.
+        f.mFolderName.gain();
+        f.mFolderName.text = "Home after close";
+        f.handleClose(false);
+        f.drain();
+        require("Home after close".equals(first.title) && f.mLauncher.writer.writes.size() == 4,
+                "real close commits even if there has not been a posted frame");
+        require(f.getActiveTextView() == null, "closed visit has no active editor");
+
+        f.mIsOpen = true;
+        f.mFolderName.gain();
+        f.drain();
+        f.mFolderName.text = "not new folder title";
+        FolderInfo other = new FolderInfo("Existing other name");
+        f.rebind(other);
+        require(!f.onBackKey() && "Existing other name".equals(other.title)
+                && "Home after close".equals(first.title) && f.mLauncher.writer.writes.size() == 4,
+                "model replacement retires the prior draft, no writes to either row");
+
+        f.mFolderName.gain();
+        f.mFolderName.text = "not detached title";
+        f.onDetachedFromWindow();
+        f.attached = false;
+        f.drain();
+        require(f.getActiveTextView() == null && !f.onBackKey() && f.mLauncher.writer.writes.size() == 4
+                && "Existing other name".equals(f.mFolderName.text),
+                "detached visit does not keep or write its draft");
+        System.out.println("PASS native name ownership: Done/Back/blur, rapid close, rebind and detach");
+    }
+
+    interface BackKey { boolean onBackKey(); }
+    static class View {}
+    static class TextView extends View {}
+    static class KeyEvent {}
+    static class EditorInfo { static final int IME_ACTION_DONE = 6; }
+    static class AccessibilityEvent { static final int TYPE_WINDOW_STATE_CHANGED = 32; }
+    static class R { static class string { static final int folder_renamed = 1; } }
+    static class Context { String getString(int id, String data) { return data; } }
+    static class Selection {
+        static void setSelection(ExtendedEditText field, int start, int end) {
+            field.folder.selection = start;
+        }
+    }
+    static class ExtendedEditText extends TextView {
+        final Folder folder;
+        String text = "", hint;
+        boolean focused;
+        ExtendedEditText(Folder folder) { this.folder = folder; }
+        ExtendedEditText getText() { return this; }
+        public String toString() { return text; }
+        void setText(CharSequence chars) { text = chars.toString(); }
+        void setHint(CharSequence chars) { hint = chars == null ? null : chars.toString(); }
+        boolean hasFocus() { return focused; }
+        void gain() {
+            focused = true;
+            folder.onFocusChange(this, true);
+        }
+        void clearFocus() {
+            if (!focused) return;
+            focused = false;
+            folder.onFocusChange(this, false);
+        }
+        boolean dispatchBackKey() { return folder.onBackKey(); }
+    }
+    static class FolderInfo {
+        CharSequence title;
+        FolderInfo(String title) { this.title = title; }
+        void setTitle(CharSequence next) { title = next; }
+    }
+    static class Launcher {
+        final Writer writer = new Writer();
+        Writer getModelWriter() { return writer; }
+    }
+    static class Writer {
+        final List<FolderInfo> writes = new ArrayList<>();
+        void updateItemInDatabase(FolderInfo info) { writes.add(info); }
+    }
+    static class Utilities {
+        static void sendCustomAccessibilityEvent(Folder folder, int event, String title) {
+            folder.announcements.add(title);
+        }
+    }
+    static class FeatureFlags { static final boolean LAUNCHER3_NEW_FOLDER_ANIMATION = true; }
+    static class FolderIcon {
+        void clearLeaveBehindIfExists() {}
+        void shrinkAndFadeIn(boolean animate) {}
+    }
+    static class ClassicFolderUnderlay { void stop() {} }
+    static class DragLayer { void sendAccessibilityEvent(int type) {} }
+    static class BaseFolder {
+        protected void onDetachedFromWindow() {}
+        public ExtendedEditText getActiveTextView() { return null; }
+    }
+
+    static class Folder extends BaseFolder implements BackKey {
+        /* NATIVE FIELD */
+        final Launcher mLauncher = new Launcher();
+        FolderInfo mInfo = new FolderInfo("Previous title");
+        final ExtendedEditText mFolderName = new ExtendedEditText(this);
+        final FolderIcon mFolderIcon = new FolderIcon();
+        final ClassicFolderUnderlay mClassicUnderlay = new ClassicFolderUnderlay();
+        final List<Runnable> posted = new ArrayList<>();
+        final List<String> announcements = new ArrayList<>();
+        final DragLayer dragLayer = new DragLayer();
+        final String sDefaultFolderName = "Folder", sHintText = "Unnamed folder";
+        boolean mIsOpen = true;
+        boolean attached = true;
+        int selection = -1;
+        void post(Runnable job) { posted.add(job); }
+        void drain() {
+            for (Runnable job : new ArrayList<>(posted)) job.run();
+            posted.clear();
+        }
+        Context getContext() { return new Context(); }
+        Object getParent() { return dragLayer; }
+        boolean isAttachedToWindow() { return attached; }
+        void animateClosed() {}
+        void closeComplete(boolean animated) {}
+        void rebind(FolderInfo info) {
+            /* NATIVE BIND OWNER */
+            mFolderName.setText(info.title);
+        }
+        /* NATIVE METHODS */
+    }
+}

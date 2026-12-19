@@ -513,7 +513,9 @@ public final class MyAssistantRouteProbe {
         entry.focused = true;
         entry.performClick();
         AlertDialog notice = AlertDialog.latest;
-        check(notice != settings && notice.title == R.string.my_assistant_random_notice_title,
+        check(notice != settings && notice.title == 0 && notice.getWindow().width == -1
+                && notice.getWindow().height == -1 && ("Text " + R.string.my_assistant_random_notice_title)
+                        .contentEquals(notice.content.<TextView>findViewById(R.id.assistant_page_title).getText()),
                 "M123 does not open the original random-notice settings");
         check(context.prefs.writes == 0 && parent.isShowing() && settings.isShowing(),
                 "opening M126 wrote preferences or discarded an ancestor");
@@ -567,11 +569,22 @@ public final class MyAssistantRouteProbe {
                 && !context.prefs.getBoolean(switchKey, true), "silent master edit changed the mask");
         context.prefs.deferNotification = false;
         context.prefs.dispatch("muted");
-        notice.dismiss();
+        View noticeBack = notice.content.findViewById(R.id.my_assistant_screen_back);
+        View settingsBack = settings.content.findViewById(R.id.my_assistant_screen_back);
+        settingsBack.performClick();
+        check(settings.isShowing() && notice.isShowing(), "covered M123 toolbar closed a child");
+        noticeBack.focused = false;
+        noticeBack.performClick();
+        check(notice.isShowing(), "unfocused M126 toolbar closed");
+        noticeBack.focused = true;
+        noticeBack.performClick();
+        check(!notice.isShowing(), "focused M126 Back did not retire its own page");
         check(parent.isShowing() && settings.isShowing() && entry.isEnabled(),
                 "Back did not return to the same editable muted M123 settings owner");
         entry.performClick();
         AlertDialog reopened = AlertDialog.latest;
+        noticeBack.performClick();
+        check(reopened.isShowing(), "retired M126 toolbar closed a new visit");
         CompoundButton nextMaster = reopened.content.findViewById(R.id.random_notice_enabled);
         CompoundButton nextIdentity = reopened.content.findViewById(ids[0]);
         check(reopened != notice && !nextMaster.isChecked() && nextMaster.isEnabled()
@@ -617,7 +630,8 @@ public final class MyAssistantRouteProbe {
         back.performClick();
         check(child != parent && child.isShowing() && parent.isShowing(),
                 "the parent toolbar interrupted the existing M123 child");
-        child.dismiss();
+        child.content.<View>findViewById(R.id.my_assistant_screen_back).performClick();
+        check(!child.isShowing(), "focused M123 Back did not return to M122");
         check(parent.isShowing() && context.prefs.writes == 0, "Settings Back retired the parent or wrote");
         back.performClick();
         check(!parent.isShowing() && !parent.content.getViewTreeObserver().observing()
@@ -628,6 +642,32 @@ public final class MyAssistantRouteProbe {
         check(reopened != parent && reopened.isShowing(), "old toolbar closed a new M122 owner");
         route.dispose();
         System.out.println("Assistant M122 toolbar and return controls passed");
+    }
+
+    private static void childInflationThemes() {
+        // A dark Launcher context must remain distinct from both light child-window contexts.
+        Context launcher = new Context(900);
+        View service = new View();
+        MyAssistantRoute route = new MyAssistantRoute(launcher, service);
+        route.open();
+        AlertDialog parent = AlertDialog.latest;
+        settingsRow(parent).performClick();
+        AlertDialog settings = AlertDialog.latest;
+        settings.content.<View>findViewById(R.id.my_assistant_random_notice).performClick();
+        AlertDialog notices = AlertDialog.latest;
+
+        boolean settingsUsesOwner = settings.content.inflationContext == settings.pageContext
+                && settings.pageContext.theme == R.style.ClassicAssistantPage;
+        boolean noticesUsesOwner = notices.content.inflationContext == notices.pageContext
+                && notices.pageContext.theme == R.style.ClassicAssistantPage;
+        check(settingsUsesOwner && noticesUsesOwner,
+                "Inflation must use its light window context: M123=" + settingsUsesOwner
+                + ", M126=" + noticesUsesOwner);
+        check(launcher.theme == 900 && parent.content.inflationContext == launcher
+                && notices.pageContext != settings.pageContext,
+                "Launcher/profile or the other child owned the page theme");
+        route.dispose();
+        System.out.println("Assistant M123 and M126 inflation contexts passed");
     }
 
     public static void main(String[] args) {
@@ -654,7 +694,9 @@ public final class MyAssistantRouteProbe {
         check(context.prefs.observers() == 1 && context.prefs.writes == 0, "unopened settings subscribed or wrote");
         settingsRow(parent).performClick();
         AlertDialog child = AlertDialog.latest;
-        check(child != parent && child.title == R.string.my_assistant_settings, "M123 route");
+        check(child != parent && child.title == 0 && child.getWindow().width == -1
+                && child.getWindow().height == -1 && ("Text " + R.string.my_assistant_settings)
+                        .contentEquals(child.content.<TextView>findViewById(R.id.assistant_page_title).getText()), "M123 route");
         check(childMaster(child).isChecked() && childTouch(child).isChecked(), "initial defaults");
         check(context.prefs.observers() == 4 && context.prefs.writes == 0, "opening did not subscribe without writes");
 
@@ -732,5 +774,6 @@ public final class MyAssistantRouteProbe {
         checkedChangeCases();
         randomReminders();
         nativeToolbar();
+        childInflationThemes();
     }
 }

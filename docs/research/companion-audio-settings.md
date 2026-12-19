@@ -99,6 +99,25 @@ toolbar Back, failed compare, explicit private commit and reopen. Android UI
 and accessibility, the actual Home first-frame transition and paired official
 2.7.6 verification are **NOT_RUN** for this change.
 
+## Ordinary settings screen navigation
+
+P9 → My Assistant → Assistant Settings → Unscheduled Reminders keeps the
+same M122 profile, M123 preferences and M126 child owners on a return trip.
+The checked-in M123 [bm](../../archived/decoded/res/layout/bm.xml) and M126
+[bk](../../archived/decoded/res/layout/bk.xml) place a shared
+[db toolbar](../../archived/decoded/res/layout/db.xml) above their fragment.
+Both settings activities enable Up. The maintained pages use a nonfloating
+light window, a fixed Back/title toolbar and a scrolling preferences body.
+Both bodies inflate with their own window theme, independent of the Launcher
+theme. Toolbar Back dismisses only its live, focused settings page. Reset remains
+a modal acknowledgement, not a new full page. No provider, notification or
+stored preference changes on navigation.
+
+**PROVISIONAL:** native-signature route checks cover the two requested window
+sizes, corrected toolbar/back owner and unaffected preference writes. Actual
+Android touch/system Back, insets, large text, RTL, skin and paired official
+2.7.6 replay are NOT_RUN. These checks do not exercise original audio.
+
 ## Unscheduled reminder settings
 
 **PROVISIONAL M126 / #11 / #33.** The M123 reminder group opens the original

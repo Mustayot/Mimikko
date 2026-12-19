@@ -377,6 +377,18 @@ Installed focus/rotation, RTL presentation and paired official 2.7.6 are NOT_RUN
 
 Android NOT_RUN. Compare five visible rows at rest, top/bottom clipping, fling interruption, tapping Next mid-fling, changing January 31 to February, 2000→1900, Back, focus and IME on tap, TalkBack and keyboard navigation, 320 dp and split-screen widths, enlarged text and the final saved day. Do not infer touch, rendered or timing parity from host arithmetic.
 
+The native fallback confirms typed spinner input on the currently mounted Birthday
+page before forwarding explicit Next to the presenter. Android's
+[NumberPicker focus-loss validation](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/java/android/widget/NumberPicker.java#L706-L717)
+sends its date callback through the same civil-day path as other spinner edits.
+Next does not read unvalidated platform fields; a replaced or detached spinner
+cannot write. Back does not force a commit, while the settled original-style
+wheel retains its existing release behavior. Host controls run the ordinary
+advance callback through Confirmation and delayed save with a typed leap day,
+and cover busy Next, detached/replaced editors, no new callback and the ordinary
+wheel. This is part of the maintained native fallback, not an observed original
+keyboard path; installed keyboard behavior remains NOT_RUN.
+
 ### Agreement positioning and touch targets
 
 [verified] The agreement heading explicitly uses START gravity. With a full-width child measured minus its 20 dp start margin, the Android 15 vertical [LinearLayout placement](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-15.0.0_r1/core/java/android/widget/LinearLayout.java#L1656) gives 20 dp from the left in LTR or from the right in RTL. Inheriting CENTER_HORIZONTAL would place it at 30 dp in LTR and clip 10 dp. RTL mirroring is a modern platform adaptation, not an L3 observation. The original layout specifies a left margin.

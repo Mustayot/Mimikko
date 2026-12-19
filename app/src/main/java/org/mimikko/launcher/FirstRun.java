@@ -143,7 +143,14 @@ public final class FirstRun {
         resumed = false;
         // L3 M144 stays bound while covered. The already-owned local request can finish,
         // but queued actions from the now covered window cannot apply on return.
-        if (preparationPanel != null) preparationPanel.cancelPendingActions();
+        coverPreparation();
+    }
+
+    private void coverPreparation() {
+        if (preparationPanel == null) return;
+        preparationPanel.cancelPendingActions();
+        // A Ready footer can become stale while covered without another result callback.
+        if (attempt != null && attempt.state() == Preparation.State.READY) preparationDeferred = true;
     }
 
     private void open() {
@@ -156,7 +163,7 @@ public final class FirstRun {
                 super.onWindowFocusChanged(focused);
                 if (dialog != this) return;
                 if (focused) refreshPreparation();
-                else if (preparationPanel != null) preparationPanel.cancelPendingActions();
+                else coverPreparation();
             }
         };
         dialog.setCanceledOnTouchOutside(false);

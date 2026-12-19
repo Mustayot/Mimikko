@@ -166,8 +166,9 @@ owner while Launcher is covered. Progress and completion update only the
 same resumed, focused preparation footer. A covered completion can record
 the existing version only after the current original binding passes the
 unchanged check; it never enters Home. A replacement before foreground
-presentation shows Retry rather than stale Enter. Neither pause nor resume
-retries automatically. Pending input is retired on focus loss, and leaving
+presentation shows Retry rather than stale Enter. A previously visible Ready
+footer is also checked once on focused return, even if the loader has no more
+callbacks. Neither pause nor resume retries automatically. Pending input is retired on focus loss, and leaving
 through the explicit offline action or destroying the owner still detaches the
 request and prevents any late completion from writing or navigating.
 

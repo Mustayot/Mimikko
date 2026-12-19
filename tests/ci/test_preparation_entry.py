@@ -132,11 +132,11 @@ package org.mimikko.launcher;
 final class PreparationPanelProbe {
     static class View {
         static final int VISIBLE = 0, GONE = 8;
-        int visibility = GONE;
+        int visibility = GONE, visibilityWrites;
         boolean focused, attached = true, windowFocused = true;
         boolean isAttachedToWindow() { return attached; }
         boolean hasWindowFocus() { return windowFocused; }
-        void setVisibility(int value) { visibility = value; if (value == GONE) focused = false; }
+        void setVisibility(int value) { visibility = value; visibilityWrites++; if (value == GONE) focused = false; }
         int getVisibility() { return visibility; }
         boolean visible() { return visibility == VISIBLE; }
     }
@@ -203,6 +203,7 @@ $BINDING
         } else if (!recheck) preparationPanel.checking();
     }
 $SHOW
+$PAUSE
     static void check(boolean ok) { if (!ok) throw new AssertionError(); }
     void run() {
         start(false);
@@ -293,7 +294,54 @@ $SHOW
         check(attempt.state() == Preparation.State.UNAVAILABLE && panel.retry.visible()
                 && !panel.enter.visible() && displays == 1 && packageWrites[0] == 2);
     }
-    public static void main(String[] args) { new PreparationPanelProbe().run(); }
+    void alreadyRenderedReady(boolean focusFirst, boolean stillValid, boolean focusOnly) {
+        boolean[] valid = {true};
+        int[] calls = {0, 0};
+        Preparation.Source source = new Preparation.Source() {
+            public boolean verified() { return valid[0]; }
+            public void load(Preparation owner) { calls[0]++; owner.loaded(); }
+            public void prepare(Preparation owner) { throw new AssertionError("unrequested retry"); }
+        };
+        start(false);
+        attempt.detach();
+        attempt = new Preparation(source, () -> calls[1]++, () -> showPreparation(false));
+        attempt.begin();
+        attempt.filesComplete();
+        Preparation ready = attempt;
+        PreparationPanel panel = preparationPanel;
+        check(panel.enter.visible() && !panel.retry.visible());
+        int paints = panel.notice.visibilityWrites;
+        panel.page.windowFocused = false;
+        if (focusOnly) coverPreparation();
+        else pause();
+        valid[0] = stillValid;
+        if (!focusOnly) {
+            if (focusFirst) panel.page.windowFocused = true;
+            else resumed = true;
+        }
+        refreshPreparation();
+        check(panel.notice.visibilityWrites == paints && panel.enter.visible());
+        resumed = true;
+        panel.page.windowFocused = true;
+        refreshPreparation();
+        refreshPreparation();
+        if (!stillValid && (panel.enter.visible() || !panel.retry.visible())) {
+            throw new AssertionError("STALE_ENTER_AFTER_WARM_RETURN");
+        }
+        check(ready.state() == (stillValid ? Preparation.State.READY : Preparation.State.UNAVAILABLE)
+                && panel.enter.visible() == stillValid && panel.retry.visible() != stillValid
+                && attempt == ready && preparationPanel == panel && panel.notice.visibilityWrites == paints + 1
+                && calls[0] == 1 && calls[1] == 1 && clicked == null && displays == 1);
+    }
+    public static void main(String[] args) {
+        new PreparationPanelProbe().run();
+        for (boolean focusFirst : new boolean[]{false, true}) {
+            new PreparationPanelProbe().alreadyRenderedReady(focusFirst, false, false);
+            new PreparationPanelProbe().alreadyRenderedReady(focusFirst, true, false);
+        }
+        new PreparationPanelProbe().alreadyRenderedReady(false, false, true);
+        new PreparationPanelProbe().alreadyRenderedReady(false, true, true);
+    }
 }
 """
 
@@ -423,11 +471,11 @@ class PreparationEntryTest(unittest.TestCase):
         self.assertIn("if (a == home) pause();", first_run)
         self.assertIn("registerActivityLifecycleCallbacks(ownerLifecycle);", first_run)
         self.assertIn("if (focused) refreshPreparation();", first_run)
-        self.assertIn("else if (preparationPanel != null) preparationPanel.cancelPendingActions();", first_run)
+        self.assertIn("else coverPreparation();", first_run)
         root = Path(__file__).resolve().parents[2]
         probe = (root / "tests/analysis/GuideHandoffProbe.java.in").read_text(encoding="utf-8")
         methods = []
-        for method in ("public void resume()", "private void pause()", "public void dispose()",
+        for method in ("public void resume()", "private void pause()", "private void coverPreparation()", "public void dispose()",
                        "private void finish()", "private void handoffGuide()"):
             start = first_run.index("    " + method)
             end = first_run.index("\n    }", start) + len("\n    }")
@@ -463,7 +511,10 @@ class PreparationEntryTest(unittest.TestCase):
         end = first_run.index("    // M144 Qz/ZQ", start)
         bind = first_run.index("        void checking()")
         stop = first_run.index("        private Button action(", bind)
-        source = PANEL_PROBE.replace("$SHOW", first_run[start:end]).replace("$BINDING", first_run[bind:stop])
+        pause = first_run.index("    private void pause()")
+        opening = first_run.index("    private void open()", pause)
+        source = (PANEL_PROBE.replace("$SHOW", first_run[start:end])
+                  .replace("$PAUSE", first_run[pause:opening]).replace("$BINDING", first_run[bind:stop]))
         with tempfile.TemporaryDirectory() as temp:
             probe = Path(temp) / "PreparationPanelProbe.java"
             probe.write_text(source, encoding="utf-8")

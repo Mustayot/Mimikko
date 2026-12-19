@@ -4,12 +4,16 @@ import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.SurfaceTexture;
+import android.media.AudioAttributes;
+import android.media.AudioManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.TextureView;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 import java.io.IOException;
@@ -33,6 +37,7 @@ public final class PlaybackActivity extends Activity {
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         host = new FrameLayout(this);
         setContentView(host);
     }
@@ -44,6 +49,13 @@ public final class PlaybackActivity extends Activity {
         this.spec = spec;
         this.done = done;
         try {
+            // Manifest opt-out covers other apps. On Q+ also decline system playback capture.
+            // This setting is local to the isolated rehearsal process, never the ordinary app.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                AudioManager audio = getSystemService(AudioManager.class);
+                if (audio == null) throw new IllegalStateException("Playback capture policy unavailable");
+                audio.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_NONE);
+            }
             playback = trial.bind(this, prefs, spec.timing, () -> spec.localTime,
                     () -> resumed && !closed, current -> {
                         if (!current.getAsBoolean()) return;

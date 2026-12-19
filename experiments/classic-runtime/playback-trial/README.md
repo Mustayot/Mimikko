@@ -96,6 +96,12 @@ independently audible output and official paired acceptance: NOT_RUN.**
 
 The separately named debug instrumentation package has one non-exported
 activity and no launcher, HOME filter, permissions, network or microphone.
+The activity marks its window secure before showing content. Its manifest
+opts out of Android's playback capture by other apps, and on Android 10+
+the isolated process also sets the platform audio policy to disallow system
+playback capture before binding the player. These are platform safeguards,
+not a guarantee against device-specific, privileged or physical recording.
+Their runtime behavior and the secure-window pixel probe are NOT_RUN.
 Its runner reads its own files directory on its instrumentation thread,
 opens the exact trial once and binds the resulting immutable snapshot on
 the activity UI thread. One interruption, replacement window, renderer
@@ -149,6 +155,8 @@ prove lip sync. A player observation requires two increasing positions from
 the *same* currently playing touch request on the media looper. Neither an
 event nor pixel change implies audio played. Advancing player position does
 not establish physical audibility. False means not observed, including
-short clips that elude sampling. No frames, sounds, paths or private
-identifiers leave the process. Independent audible/official-side observation,
+short clips that elude sampling. The harness uses temporary in-memory view
+samples and reports only observations and status. It does not save or export
+frame images, recorded audio, private paths or identifiers. Independent
+audible/official-side observation,
 whole-variant comparison and cold-process reentry remain outstanding.

@@ -6,6 +6,7 @@
         android:process=":playback"
         android:debuggable="true"
         android:allowBackup="false"
+        android:allowAudioPlaybackCapture="false"
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="org.mimikko.launcher.companion.PlaybackActivity"

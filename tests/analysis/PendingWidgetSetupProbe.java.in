@@ -1,0 +1,230 @@
+package com.android.launcher3;
+
+import java.util.HashMap;
+import java.util.Map;
+
+/** Real HostedWidgets setup methods against a synthetic existing slot and Android seam. */
+public final class PendingWidgetSetupProbe {
+    static final int BIND = 11, CONFIGURE = 5, CONFIGURE_EXISTING = 13, INVALID_APPWIDGET_ID = -1;
+    static final String SLOT_ID = "slot", EXTRA_APPWIDGET_ID = "widget";
+    static final UserHandle OWNER = new UserHandle(), OTHER = new UserHandle();
+    static class UserHandle {}
+    static final ComponentName PROVIDER = new ComponentName("sample.provider");
+    final PendingWidgetSetupProbe home = this, host = this;
+    final LauncherAppWidgetInfo slot = new LauncherAppWidgetInfo();
+    PendingAppWidgetHostView current = new PendingAppWidgetHostView(slot);
+    PendingRequestArgs waiting;
+    LauncherAppWidgetProviderInfo source = new LauncherAppWidgetProviderInfo();
+    boolean locked, dragging, safeMode, brokenLaunch;
+    int starts, writes, reinflates, deletes, rejected, fallbackDrops;
+    int[] owned = {9};
+    static int checks;
+
+    record ComponentName(String name) {}
+    static class Intent {
+        final Map<String, Number> numbers = new HashMap<>();
+        ComponentName component;
+        boolean bad;
+        Intent setComponent(ComponentName name) { component = name; return this; }
+        Intent putExtra(String key, int value) { numbers.put(key, value); return this; }
+        Intent putExtra(String key, long value) { numbers.put(key, value); return this; }
+        boolean hasExtra(String key) { return numbers.containsKey(key); }
+        int getIntExtra(String key, int fallback) {
+            if (bad) throw new IllegalArgumentException("malformed");
+            Number number = numbers.get(key);
+            return number instanceof Integer ? number.intValue() : fallback;
+        }
+        long getLongExtra(String key, long fallback) {
+            Number number = numbers.get(key);
+            return number instanceof Long ? number.longValue() : fallback;
+        }
+        ComponentName getComponent() { return component; }
+    }
+    static class Favorites {
+        static final int ITEM_TYPE_APPWIDGET = 4;
+        static final long CONTAINER_DESKTOP = -100;
+    }
+    static class LauncherAppWidgetInfo {
+        static final int FLAG_UI_NOT_READY = 4, RESTORE_COMPLETED = 0;
+        long id = 81, screenId = 17, container = Favorites.CONTAINER_DESKTOP;
+        int appWidgetId = 9, itemType = Favorites.ITEM_TYPE_APPWIDGET;
+        int cellX = 2, cellY = 1, spanX = 2, spanY = 2, restoreStatus = FLAG_UI_NOT_READY;
+        UserHandle user = OWNER;
+        Object pendingItemInfo = new Object();
+        ComponentName providerName = PROVIDER;
+    }
+    static class PendingRequestArgs {
+        int code, cellX, cellY, spanX, spanY;
+        long container, screenId;
+        UserHandle user;
+        Intent identity;
+        static PendingRequestArgs forIntent(int code, Intent identity, LauncherAppWidgetInfo item) {
+            PendingRequestArgs args = new PendingRequestArgs();
+            args.code = code; args.identity = identity; args.user = item.user;
+            args.container = item.container; args.screenId = item.screenId;
+            args.cellX = item.cellX; args.cellY = item.cellY;
+            args.spanX = item.spanX; args.spanY = item.spanY;
+            return args;
+        }
+        int getRequestCode() { return code; }
+        Intent getPendingIntent() { return identity; }
+    }
+    static class Activity { static final int RESULT_OK = -1; }
+    static class AppWidgetProviderInfo {
+        ComponentName provider = PROVIDER;
+        Object configure = new Object();
+        UserHandle user = OWNER;
+        UserHandle getProfile() { return user; }
+    }
+    static class LauncherAppWidgetProviderInfo extends AppWidgetProviderInfo {
+        static LauncherAppWidgetProviderInfo fromProviderInfo(Object home, AppWidgetProviderInfo info) {
+            return (LauncherAppWidgetProviderInfo) info;
+        }
+    }
+    static class Process { static UserHandle myUserHandle() { return OWNER; } }
+    static class LauncherAppWidgetHostView {
+        final LauncherAppWidgetInfo item;
+        LauncherAppWidgetHostView(LauncherAppWidgetInfo item) { this.item = item; }
+        LauncherAppWidgetInfo getTag() { return item; }
+    }
+    static class PendingAppWidgetHostView extends LauncherAppWidgetHostView {
+        boolean attached = true;
+        PendingAppWidgetHostView(LauncherAppWidgetInfo item) { super(item); }
+        boolean isAttachedToWindow() { return attached; }
+    }
+    static class R { static class string { static final int widget_unavailable = 0; } }
+    static class Toast {
+        static final int LENGTH_LONG = 1;
+        static Toast makeText(PendingWidgetSetupProbe home, int string, int duration) {
+            home.rejected++;
+            return new Toast();
+        }
+        void show() {}
+    }
+    static class Log { static void w(String a, String b) {} }
+
+    final PendingWidgetSetupProbe manager = this;
+    PendingWidgetSetupProbe getDragController() { return this; }
+    PendingWidgetSetupProbe getWorkspace() { return this; }
+    PendingWidgetSetupProbe getModelWriter() { return this; }
+    PendingWidgetSetupProbe getPackageManager() { return this; }
+    boolean isDragging() { return dragging; }
+    boolean isSafeMode() { return safeMode; }
+    boolean isWorkspaceLocked() { return locked || waiting != null; }
+    void setWaitingForResult(PendingRequestArgs next) { waiting = next; }
+    LauncherAppWidgetHostView getWidgetForAppWidgetId(int id) { return id == 9 ? current : null; }
+    AppWidgetProviderInfo getAppWidgetInfo(int id) { return id == 9 ? source : null; }
+    int[] getAppWidgetIds() { return owned; }
+    void startAppWidgetConfigureActivityForResult(Object home, int id, int flags, int code, Object bundle) {
+        check(id == 9 && code == CONFIGURE_EXISTING && waiting != null, "lost explicit stage");
+        starts++;
+        if (brokenLaunch) throw new IllegalStateException("no provider editor");
+    }
+    void updateItemInDatabase(LauncherAppWidgetInfo item) {
+        check(item == current.item && item.restoreStatus == 0 && item.pendingItemInfo == null, "wrong save");
+        writes++;
+    }
+    PendingWidgetSetupProbe getModel() { return this; }
+    boolean removeItem(LauncherAppWidgetHostView view, LauncherAppWidgetInfo item, boolean delete) {
+        check(view == current && item == current.item && !delete, "removal would affect another slot");
+        current = null;
+        return true;
+    }
+    void bindAppWidget(LauncherAppWidgetInfo item) {
+        check(current == null, "old placeholder still occupies the slot");
+        current = new PendingAppWidgetHostView(item);
+        reinflates++;
+    }
+    void forceReload() { throw new AssertionError("unexpected reload"); }
+    void deleteAppWidgetId(int id) { deletes++; }
+    void advance(PendingRequestArgs args, boolean ok, Intent data) { fallbackDrops++; }
+
+$METHODS
+
+    private static void check(boolean ok, String details) {
+        if (!ok) throw new AssertionError(details);
+        checks++;
+    }
+
+    // This is the body of Launcher.onClickPendingWidget in the candidate patch.
+    void tap(PendingAppWidgetHostView v, boolean mIsSafeModeEnabled) {
+        PendingWidgetSetupProbe mHostedWidgets = this;
+        $CLICK
+    }
+
+    private void assertUntouched(String details) {
+        check(slot.restoreStatus == LauncherAppWidgetInfo.FLAG_UI_NOT_READY
+                && slot.pendingItemInfo != null && writes == 0 && reinflates == 0 && deletes == 0
+                && fallbackDrops == 0, details);
+    }
+
+    private void returnFromEditor(String mode) {
+        tap(current, false);
+        check(starts == 1 && waiting != null, "ordinary click missing");
+        tap(current, false);
+        check(starts == 1, "repeat click could launch");
+        PendingRequestArgs staged = waiting;
+        result(staged, CONFIGURE, Activity.RESULT_OK, null);
+        check(waiting == staged, "foreign stage consumed existing widget setup");
+        Intent data = new Intent().putExtra(EXTRA_APPWIDGET_ID, 9);
+        int outcome = Activity.RESULT_OK;
+        switch (mode) {
+            case "cancel": outcome = 0; break;
+            case "wrong-id": data = new Intent().putExtra(EXTRA_APPWIDGET_ID, 10); break;
+            case "malformed": data.bad = true; break;
+            case "provider-removed": source = null; break;
+            case "provider-changed": source.provider = new ComponentName("different"); break;
+            case "other-profile": source.user = OTHER; break;
+            case "revoked-id": owned = new int[]{10}; break;
+            case "other-row": current = new PendingAppWidgetHostView(new LauncherAppWidgetInfo()); current.item.id++; break;
+            case "other-cell": slot.cellY++; break;
+            case "other-span": slot.spanX++; break;
+            case "removed": current = null; break;
+            case "safe-mode": safeMode = true; break;
+            case "close-owner": abandon(staged); check(waiting == staged, "abandon mutated slot"); assertUntouched(mode); return;
+            case "recreated":
+                // PendingRequestArgs parcel keeps geometry/profile and identity, not ItemInfo.id.
+                current = new PendingAppWidgetHostView(new LauncherAppWidgetInfo());
+                data = null;
+                break;
+        }
+        result(staged, CONFIGURE_EXISTING, outcome, snapshotResult(data));
+        check(waiting == null, "stage not released");
+        if (mode.equals("ready") || mode.equals("recreated")) {
+            check(writes == 1 && reinflates == 1 && current.item.id == 81
+                    && current.item.appWidgetId == 9 && current.item.screenId == 17
+                    && deletes == 0 && fallbackDrops == 0, "success did not keep exact slot");
+        } else {
+            assertUntouched(mode);
+        }
+    }
+
+    public static void main(String[] args) {
+        check(handles(5) && handles(11) && handles(13) && !handles(12), "request routing");
+        for (String kind : new String[]{"ready", "recreated", "cancel", "wrong-id", "malformed",
+                "provider-removed", "provider-changed", "other-profile", "revoked-id", "other-row",
+                "other-cell", "other-span", "removed", "safe-mode", "close-owner"}) {
+            new PendingWidgetSetupProbe().returnFromEditor(kind);
+        }
+        PendingWidgetSetupProbe p = new PendingWidgetSetupProbe();
+        p.tap(new PendingAppWidgetHostView(p.slot), false);
+        check(p.starts == 0, "detached or replaced view acquired settings");
+        p.slot.restoreStatus |= 1;
+        p.tap(p.current, false);
+        check(p.starts == 0, "invalid restore ID entered setup");
+        p.slot.restoreStatus = LauncherAppWidgetInfo.FLAG_UI_NOT_READY;
+        p.source.configure = null;
+        p.tap(p.current, false);
+        check(p.starts == 0, "provider has no config");
+        p.source.configure = new Object();
+        p.tap(p.current, true);
+        check(p.starts == 0, "safe mode entered setup");
+        p.brokenLaunch = true;
+        p.tap(p.current, false);
+        check(p.starts == 1 && p.waiting == null, "launch failure stranded waiting state");
+        p.assertUntouched("launch failure");
+        p.result(PendingRequestArgs.forIntent(5, new Intent(), p.slot), 5, 0, null);
+        check(p.fallbackDrops == 1, "fresh widget flow displaced");
+        System.out.println("Existing widget setup: " + checks + " controls");
+    }
+}

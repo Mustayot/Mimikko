@@ -74,9 +74,7 @@ controller with a separate per-role slot. Preview and hit/gaze use the same
 transform; only an eligible lift saves all fields. The slot follows the same
 role across views, not outfit or voice, and a new role starts from the original
 type-1 default (scale 1.5, offset 0/−0.75). Canceled or retired streams cannot
-persist a preview. Ordinary Home placement and the M123 reset route are
-unchanged. The original cross-renderer reset target in a covered M128 visit is
-not reproduced by this change.
+persist a preview. Ordinary Home placement remains separate.
 
 Host verification drives the actual input/placement methods with pointer,
 preferences and renderer seams. It checks direct focus-owned input, the lock,
@@ -84,3 +82,28 @@ coincident ownership of touch and placement, one committed save, a canceled
 lift, role isolation, Home isolation and three separate cold fixture processes.
 Installed Android gesture/GL behavior, original media and the paired official
 2.7.6 comparison are **NOT_RUN**. No provider or asset was added.
+
+## Reset from the foreground's My Assistant
+
+The [M123 control](../../reference/source/com/mimikko/servant/function/setting/MyServantSettingActivity.java)
+sends the original reset command. The
+[controller service](../../reference/source/com/mimikko/servant/service/ServantControllerService.java)
+broadcasts it to registered renderers. The
+[covered M128 manager](../../reference/source/def/ServantManager.java)
+notifies the service of pause without unregistering; it unregisters on
+release. On reset, `ayo` reads the selected role's original
+[meta.json view matrix](../../reference/source/com/mimikko/servant/utils/g.java),
+then saves it into the current view's own slot. That original metadata
+matrix can differ from the first-open type-1 fallback or the user's adjusted
+Home matrix.
+
+The existing M128 → My Assistant → Settings → Reset control now retains the
+exact admitted original foreground role's reset action while the child covers
+the surface. A reset saves its supported original metadata view in that role's
+separate type-1 slot, even when position is locked; only a missing metadata matrix
+uses the original fallback. Unsupported matrices, unproved views and replaced
+or retired roles do not receive a foreground write. The Home-origin reset
+keeps its existing scope, and the foreground never transfers an appearance
+chooser or renderer. Host controls verify the actual callback path, covered and
+stale owners, authored numeric-matrix controls and cold readback. Installed
+Android windows, frame output and official 2.7.6 parity remain **NOT_RUN**.

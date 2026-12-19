@@ -53,7 +53,7 @@ public final class ServantProxyActivity extends Activity {
         assistant = new MyAssistantWorkspaceEntry(this);
         View surface = findViewById(R.id.floating_assistant_surface);
         action(R.id.floating_assistant_mine, 0xffff8194,
-                () -> assistant.open(surface, foreground.profileEntry()));
+                () -> assistant.open(surface, foreground.profileEntry(), foreground.positionResetAction()));
         action(R.id.floating_assistant_bangumi, 0xffffb22f, () -> {
             startActivity(new Intent(this, BangumiCenterActivity.class));
             return true;

@@ -25,6 +25,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     private final Context context;
     private final View servicePage;
     private final ClassicWardrobeEntry wardrobe;
+    private final Runnable foregroundReset;
     private ClassicWardrobeEntry.Owner appearance;
     private ViewTreeObserver menuTree;
     private ViewTreeObserver.OnWindowFocusChangeListener refreshRows;
@@ -43,7 +44,12 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
     }
 
     MyAssistantRoute(Context context, View servicePage, ClassicWardrobeEntry wardrobe) {
+        this(context, servicePage, wardrobe, null);
+    }
+
+    MyAssistantRoute(Context context, View servicePage, ClassicWardrobeEntry wardrobe, Runnable foregroundReset) {
         this.context = context;
+        this.foregroundReset = foregroundReset;
         this.wardrobe = wardrobe;
         this.servicePage = servicePage;
         servicePage.addOnAttachStateChangeListener(this);
@@ -243,7 +249,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
                 content.findViewById(R.id.my_assistant_random_notice), () -> isCurrent(parent, prompt),
                 () -> resetNotice == null);
         content.findViewById(R.id.my_assistant_position_reset)
-                .setOnClickListener(v -> resetPosition(parent, prompt));
+                .setOnClickListener(v -> {
+                    if (v.isAttachedToWindow() && v.hasWindowFocus()) resetPosition(parent, prompt);
+                });
         prompt.setOnDismissListener(v -> {
             if (settings != prompt) return;
             clearSettings();
@@ -261,6 +269,8 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         if (!isCurrent(parent, prompt) || resetNotice != null
                 || (randomNoticeControls != null && randomNoticeControls.hasOpenDialog())) return;
         displayControls.resetPosition();
+        if (!isCurrent(parent, prompt)) return;
+        if (foregroundReset != null) foregroundReset.run();
         if (!isCurrent(parent, prompt)) return;
         AlertDialog result = new AlertDialog.Builder(context)
                 .setMessage(R.string.my_assistant_position_reset_done)

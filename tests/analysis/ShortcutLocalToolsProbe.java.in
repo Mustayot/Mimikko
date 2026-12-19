@@ -76,8 +76,8 @@ final class ShortcutLocalToolsProbe {
     static final class MyAssistantRoute {
         final Launcher home;
         final View owner;
-        MyAssistantRoute(Context context, View page, ClassicWardrobeEntry profile) {
-            expect(profile == null, "ordinary shortcut borrowed a foreground profile");
+        MyAssistantRoute(Context context, View page, ClassicWardrobeEntry profile, Runnable reset) {
+            expect(profile == null && reset == null, "ordinary shortcut borrowed a foreground owner");
             home = (Launcher) context;
             owner = page;
         }

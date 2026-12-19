@@ -20,6 +20,7 @@ final class ClassicHomePlayback {
         void bind(ClassicHomePlayback playback);
         View view();
         ClassicPack pack();
+        default Runnable foregroundPositionReset() { return null; }
         void holdPresentation();
         void acceptPresentation(BooleanSupplier presented);
         void setWorkspaceWindowListener(Consumer<BooleanSupplier> listener);
@@ -103,6 +104,10 @@ final class ClassicHomePlayback {
         this.settings = settings;
         shake = l3Activities ? new ClassicShakeInput(home.getContext(), view) : null;
         power = l3Activities ? new ClassicPowerInput(home.getContext()) : null;
+    }
+
+    Runnable foregroundPositionReset() {
+        return isForegroundPage() ? surface.foregroundPositionReset() : null;
     }
 
     void holdPresentation() { surface.holdPresentation(); }

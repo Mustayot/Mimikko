@@ -10,4 +10,5 @@
     <string name="schedule_form_zone_changed">The time zone changed before saving. Check the time and tap Save again.</string>
     <string name="schedule_form_stale">This task changed elsewhere. Return to the list and reopen it.</string>
     <string name="schedule_form_unconfirmed">Couldn’t verify the save. Review your list before trying again.</string>
+    <string name="schedule_form_clear_title">Clear reminder text</string>
 </resources>

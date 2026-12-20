@@ -200,6 +200,47 @@ final class PhotoReviewProbe {
                 150 + dx, 80, 1));
     }
 
+    // Lift either pointer after a pinch: the survivor can inspect the SAME photo
+    // without a jump, choosing another item, or a fresh DOWN.
+    private static void continuousPinchPan() throws Exception {
+        for (int lifted = 0; lifted < 2; lifted++) {
+            PhotoActivity editor = editor();
+            commitSingleAndEdit(editor);
+            Object[] before = snapshot(editor);
+            AlertDialog dialog = select(editor, many(B, C));
+            editor.drain();
+            PhotoReviewImage image = (PhotoReviewImage) field(field(editor, "pickerReview"), "preview");
+            PhotoReviewViewport viewport = (PhotoReviewViewport) field(image, "viewport");
+            int starts = android.widget.OverScroller.starts;
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_DOWN, 150, 80, 2, 1, 200, 120));
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 40, 20, 2, 0, 200, 120));
+            float x = viewport.left(), y = viewport.top();
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 40, 20, 2, lifted, 200, 120));
+            int sx = lifted == 0 ? 200 : 40, sy = lifted == 0 ? 120 : 20;
+            require(viewport.zoom() == 2 && viewport.left() == x && viewport.top() == y,
+                    "lifting a finger jumped the viewport");
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, sx + 12, sy - 9, 1));
+            require(viewport.left() == x + 12 && viewport.top() == y - 9,
+                    "remaining pointer did not pan from its own coordinates: lifted " + lifted);
+            image.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, sx - 500, sy, 1));
+            require(viewport.left() == -viewport.horizontalRange(), "pinch tail escaped photo");
+            android.view.GestureDetector.nextVX = -900;
+            image.onTouchEvent(new MotionEvent(lifted == 0 ? MotionEvent.ACTION_UP :
+                    MotionEvent.ACTION_CANCEL, sx - 500, sy, 1));
+            android.view.GestureDetector.nextVX = 0;
+            require(android.widget.OverScroller.starts == starts && dialog.positive.enabled
+                    && editor.resolver.reads.equals(Arrays.asList(A,B))
+                    && Arrays.equals(before,snapshot(editor)),
+                    "pinch tail turned page, flung or changed selection");
+            swipe(image, -100, false);
+            editor.drain();
+            require(editor.resolver.reads.equals(Arrays.asList(A,B,C)),
+                    "a later independent edge swipe could not turn the page");
+            dialog.dismiss();
+        }
+    }
+
     private static void pageHandoff() throws Exception {
         PhotoActivity editor = editor();
         commitSingleAndEdit(editor);
@@ -505,6 +546,7 @@ final class PhotoReviewProbe {
         cancelAndFail();
         pagingAndConfirm();
         pageHandoff();
+        continuousPinchPan();
         gatesAndRecreate();
         pendingCopyAndCamera();
         revokedPreviewCannotCommit();

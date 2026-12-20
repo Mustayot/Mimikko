@@ -75,6 +75,7 @@ def manifest_audit(path):
     require(all(node.tag == "uses-permission" and set(node.attrib) == {ANDROID + "name"}
                 and not len(node) for node in permissions), "Unexpected permissions")
     require(sorted(node.get(ANDROID + "name") for node in permissions) == [
+        "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.SET_WALLPAPER",

@@ -1,0 +1,58 @@
+"""Source-backed M188 shell, actual header/Back owner and its property boundaries on the JVM."""
+from pathlib import Path
+from xml.etree import ElementTree as ET
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = ROOT / "app/src/main"
+SRC = APP / "java/org/mimikko/launcher/LauncherInfoEditor.java"
+A = "{http://schemas.android.com/apk/res/android}"
+
+
+def member(src, signature):
+    begin = src.index(signature)
+    opening = src.index("{", begin)
+    depth = 0
+    for i in range(opening, len(src)):
+        depth += (src[i] == "{") - (src[i] == "}")
+        if not depth:
+            return src[begin:i + 1]
+    raise AssertionError(signature)
+
+
+class ProfileEditorPageTest(unittest.TestCase):
+    def test_fixed_actions_are_outside_the_scrolling_fields(self):
+        screen = ET.parse(APP / "res/layout/launcher_info.xml").getroot()
+        self.assertEqual("LinearLayout", screen.tag, "M188 still opens as a scrolling alert form")
+        bar, scroll = list(screen)
+        self.assertEqual("ScrollView", scroll.tag)
+        self.assertEqual("1", scroll.get(A + "layout_weight"))
+        for target in ("launcher_info_back", "launcher_info_save"):
+            self.assertIsNotNone(bar.find(f".//*[@{A}id='@+id/{target}']"))
+        for name in ("launcher_info_name_row", "launcher_info_career", "launcher_info_birthday"):
+            self.assertIsNotNone(scroll.find(f".//*[@{A}id='@+id/{name}']"))
+        source = SRC.read_text()
+        self.assertIn("super(context, R.style.ClassicAssistantPage);", source)
+        self.assertIn("setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)", source)
+        self.assertNotIn("getButton(BUTTON_", source)
+        donor = ET.parse(ROOT / "archived/decoded/res/layout/db.xml").getroot()
+        for name, location in (("mi", "Start"), ("wu", "End")):
+            item = donor.find(f".//*[@{A}id='@id/{name}']")
+            self.assertEqual("true", item.get(A + "layout_alignParent" + location))
+        donor_java = (ROOT / "reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java").read_text()
+        self.assertIn("eP(true);", donor_java)
+        self.assertIn("b(b.q.text_save,", donor_java)
+
+    def test_real_header_and_return_do_not_write_behind_a_child(self):
+        src = SRC.read_text()
+        probe = (ROOT / "tests/analysis/ProfileEditorPageProbe.java.in").read_text()
+        methods = ("private void bindPageActions()", "private boolean acceptsPageAction(View control)",
+                   "private void back()", "private void setSaving(boolean value)",
+                   "private boolean ownsChoice(DialogInterface dialog)")
+        probe = probe.replace("/* PRODUCTION_METHODS */", "\n".join(member(src, s) for s in methods))
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "ProfileEditorPageProbe.java"
+            path.write_text(probe)
+            subprocess.run(["java", str(path)], check=True, timeout=30)

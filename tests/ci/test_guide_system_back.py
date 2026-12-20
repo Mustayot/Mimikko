@@ -33,7 +33,8 @@ class GuideSystemBackTest(unittest.TestCase):
                 self.assertNotIn("registerOnBackInvokedCallback(", source,
                                  "An extra dialog callback can supersede the focused IME")
         editor = (JAVA / "LauncherInfoEditor.java").read_text(encoding="utf-8")
-        self.assertIn("getButton(BUTTON_NEGATIVE).setOnClickListener(v -> back());", editor)
+        self.assertRegex(editor, r"backAction\.setOnClickListener\(v -> \{\s*"
+                         r"if \(acceptsPageAction\(v\)\) back\(\);")
 
     def test_exact_native_retarget_and_adjacent_viewport(self):
         source = (JAVA / "FirstRun.java").read_text(encoding="utf-8")

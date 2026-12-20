@@ -94,3 +94,29 @@ Desktop tools and [companion local controls](../../app/src/main/java/org/mimikko
 | Destroy during save, interrupt disk, simultaneous update | Check memory and disk independently on restart. Verify unrelated profile, readiness, account and character state. No success report on stale or failed commit. |
 
 Retest L1, v19 and candidate separately, including original logged-out behavior, unavailable network, focus, IME, date bounds, narrow screens, accessibility and failed/cancelled requests. No original service calls or private inputs are required for the candidate.
+
+## Ordinary profile page and return
+
+[L3 UserInfoActivity.abY and onBackPressed](../../reference/source/com/mimikko/user/function/userinfo/UserInfoActivity.java)
+enable the navigation affordance, bind Save as a toolbar action and ask about
+unsaved changes on exit. [db](../../archived/decoded/res/layout/db.xml) places
+navigation at the start, the title in the center and the action at the end;
+[c0](../../archived/decoded/res/layout/c0.xml) scrolls the fields separately.
+The local profile now uses this page structure from Mine and its existing
+tools entries, without inventing remote account fields. Back and Save remain
+reachable while the form scrolls. Text scaling, an accessible target size and
+the local-only title are deliberate native adaptations.
+
+System Back remains the dialog fallback after the IME. A clean Back exits
+without saving; dirty Back presents one choice. A pending save locks both
+toolbar actions and the form. Birthday and occupation changes still wait for
+OK; delayed callbacks from a retired chooser or save/discard prompt cannot
+mutate the current draft or close its replacement. The existing three-field
+private writer, revision check and explicit failure reporting are unchanged.
+
+The [toolbar and callback checks](../../tests/ci/test_profile_editor_page.py)
+and [chooser recreation probe](../../tests/ci/test_birthday_handoff.py) use
+view/dialog doubles and the production handlers, not a device. Install-time
+window insets, focused field with real IME, scroll during large-text editing,
+role/date return, persisted cold reopen, and paired official 2.7.6 are
+**NOT_RUN**. M46 first-run replay does not cover this journey.

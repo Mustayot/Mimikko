@@ -618,23 +618,34 @@ $HOME
             tile.itemView.tap();
             check(service.launcher.wallpaper == 1 && service.launcher.roster == 1
                     && service.unavailable.size() == 6, "Wallpaper must enter only its private offline section");
+            View.OnClickListener previousWallpaper = tile.itemView.click;
+            service.onBindViewHolder(tile, 0);
+            previousWallpaper.onClick(tile.itemView);
+            check(service.launcher.wallpaper == 1, "superseded Wallpaper binding still opened");
             tile.adapterPosition = RecyclerView.NO_POSITION;
             tile.itemView.tap();
             tile.adapterPosition = 0;
             service.card = Card.NEWS;
             tile.itemView.tap();
             service.card = Card.WALLPAPER;
+            check(service.launcher.wallpaper == 1, "unbound or reassigned tile opened Wallpaper");
+
             service.launcher.workspaceLocked = true;
             tile.itemView.tap();
             service.launcher.workspaceLocked = false;
+            check(service.launcher.wallpaper == 1, "locked Services opened Wallpaper");
             service.controls.focus = false;
             tile.itemView.tap();
+            check(service.launcher.wallpaper == 1, "unfocused Services opened Wallpaper");
             service.controls.focus = true;
-            check(service.launcher.wallpaper == 1, "stale, locked or unfocused tile cannot open Wallpaper");
+            tile.itemView.tap();
+            check(service.launcher.wallpaper == 2 && service.unavailable.size() == 6,
+                    "restored focus did not permit exactly one private Wallpaper launch");
+
             service.dispose();
             checkHeadingTap(title, false, "disposed service accepted stale heading callback");
             tile.itemView.tap();
-            check(service.launcher.wallpaper == 1, "disposed P9 cannot open Wallpaper");
+            check(service.launcher.wallpaper == 2, "disposed P9 cannot open Wallpaper");
             service.card = Card.USER;
             SystemClock.now += 500;
             skin.tap();

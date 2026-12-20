@@ -70,9 +70,8 @@ class WallpaperSlotsTest(unittest.TestCase):
         source = (APP / "WallpaperSlotsActivity.java").read_text(encoding="utf-8")
         self.assertNotIn("takePersistableUriPermission", source)
         self.assertEqual(source.count("WallpaperSlotsPlatform.applyHome("), 1)
-        service = (ROOT / "app/src/main/java/org/mimikko/launcher/assistant/ServicePage.java")
-        self.assertRegex(service.read_text(encoding="utf-8"),
-                         r"else if \(card == Card\.WALLPAPER\)[\s\S]+hasWindowFocus\(\)[\s\S]+WallpaperSlotsActivity\.open")
+        # P9OwnershipProbe exercises the production Services click listener,
+        # including loss/restoration of focus before Wallpaper dispatch.
 
         def extract(signature):
             first = source.index(signature)

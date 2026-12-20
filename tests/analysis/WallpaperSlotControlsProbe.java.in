@@ -1,0 +1,47 @@
+package com.android.launcher3;
+
+final class WallpaperSlotControlsProbe {
+    interface Click { void click(View v); }
+    static final class View {
+        boolean enabled, attached = true, shown = true, focused = true;
+        String description;
+        Click listener;
+        void setEnabled(boolean enabled) { this.enabled = enabled; }
+        void setContentDescription(String description) { this.description = description; }
+        void setOnClickListener(Click listener) { this.listener = listener; }
+        boolean isEnabled() { return enabled; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean isShown() { return shown; }
+        boolean hasWindowFocus() { return focused; }
+        void act() { listener.click(this); }
+    }
+
+    private WallpaperSlots state = WallpaperSlots.empty();
+    private boolean settings = true, live = true;
+    private int choices, clears;
+    private boolean ready() { return live; }
+    private String getString(int id) { return id == 1 ? "Choose" : "Clear"; }
+$ACTIVITY
+
+    private static void expect(boolean condition) { if (!condition) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        WallpaperSlotControlsProbe owner = new WallpaperSlotControlsProbe();
+        View image = new View(), clear = new View();
+        owner.bindSlotControl(image, owner.state, "Monday", 1, () -> owner.choices++);
+        owner.bindSlotControl(clear, owner.state, "Monday", 2, () -> owner.clears++);
+        expect(image.description.equals("Monday: Choose"));
+        expect(clear.description.equals("Monday: Clear"));
+        image.act(); expect(owner.choices == 1 && owner.clears == 0);
+        clear.act(); expect(owner.choices == 1 && owner.clears == 1);
+        clear.enabled = false; clear.act(); clear.enabled = true;
+        clear.shown = false; clear.act(); clear.shown = true;
+        image.attached = false; image.act(); image.attached = true;
+        image.focused = false; image.act(); image.focused = true;
+        owner.live = false; image.act(); clear.act(); owner.live = true;
+        owner.settings = false; image.act(); clear.act(); owner.settings = true;
+        owner.state = owner.state.mode(WallpaperSlots.Mode.ROTATING);
+        image.act(); clear.act();
+        expect(owner.choices == 1 && owner.clears == 1);
+    }
+}

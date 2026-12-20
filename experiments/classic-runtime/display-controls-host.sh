@@ -232,7 +232,7 @@ public final class Probe {
     private static void followThrough(int test) {
         Store store = new Store();
         ClassicGaze.View base = new ClassicGaze.View(1, 1, 0, 0);
-        ClassicPositionInput position = new ClassicPositionInput(store, base);
+        ClassicPositionInput position = ClassicPositionInput.home(store, base, "role_A");
         position.start();
         boolean[] live = {true};
         pair(position, 45, 0, live);
@@ -271,7 +271,7 @@ public final class Probe {
 
     private static void placement(String phase, Store store) {
         ClassicGaze.View start = new ClassicGaze.View(1, 1, 0, 0);
-        ClassicPositionInput position = new ClassicPositionInput(store, start);
+        ClassicPositionInput position = ClassicPositionInput.home(store, start, "role_A");
         position.start();
         boolean[] live = {true};
         if ("toggle-leave".equals(phase)) {
@@ -295,6 +295,30 @@ public final class Probe {
             }
         }
         check(Math.abs(position.frame().offsetX - .10f) < .0001f, "last intentional position survives");
+        // Old builds recorded no role. Preserve the pixels' numbers, never attribute them to B.
+        if ("toggle-leave".equals(phase)) store.edit().putBoolean(CompanionDisplayControls.PLACED, true)
+                .putFloat("classic_home_scale", 2f).putFloat("classic_home_x", 4f)
+                .putFloat("classic_home_y", 1f).apply();
+        ClassicPositionInput other = ClassicPositionInput.home(store, start, "role_B");
+        other.start();
+        if ("toggle-leave".equals(phase)) {
+            check(other.frame() == start, "moving role A leaked its Home matrix to role B");
+            pair(other, 50, 0, live);
+            other.sample(new MotionEvent(MotionEvent.ACTION_POINTER_UP, 1, 0, false, 50));
+        }
+        check(Math.abs(other.frame().offsetX - .20f) < .0001f, "role B did not restore its own Home pose");
+        if ("cold-readback".equals(phase)) {
+            CompanionDisplayControls controls = new CompanionDisplayControls(store, new CheckBox(), new CheckBox(), () -> true);
+            controls.attach();
+            controls.resetPosition("role_A");
+            check(position.frame() == start && Math.abs(other.frame().offsetX - .20f) < .0001f,
+                    "reset crossed Home role ownership");
+            int writes = store.writes;
+            controls.resetPosition("role_A");
+            check(store.writes == writes, "reset at default persisted twice");
+            controls.detach();
+        }
+        other.stop();
         position.stop();
         check(store.listeners.isEmpty(), "retired position listener");
     }
@@ -319,9 +343,9 @@ public final class Probe {
         MotionEvent lift = new MotionEvent(MotionEvent.ACTION_POINTER_UP, 1, 0, false, 45).span(30f);
         if ("toggle-leave".equals(phase)) {
             check(a.frame() == fallback && b.frame() == fallback && store.writes == 0, "unowned default");
-            store.edit().putBoolean(CompanionDisplayControls.PLACED, true)
-                    .putFloat("classic_home_scale", 1.1f).putFloat("classic_home_x", .25f)
-                    .putFloat("classic_home_y", .15f).apply();
+            store.edit().putBoolean("classic_home:role_A:placed", true)
+                    .putFloat("classic_home:role_A:scale", 1.1f).putFloat("classic_home:role_A:x", .25f)
+                    .putFloat("classic_home:role_A:y", .15f).apply();
             zoom(a);
             check(store.writes == 1 && b.frame() == fallback, "preview wrote or moved the other role");
             a.sample(lift);
@@ -386,7 +410,7 @@ public final class Probe {
             c.sample(lift);
             check(c.frame() == fallback && store.writes == 3, "closed visit committed on stale lift");
         }
-        ClassicPositionInput home = new ClassicPositionInput(store, new ClassicGaze.View(1, 1, 0, 0));
+        ClassicPositionInput home = ClassicPositionInput.home(store, new ClassicGaze.View(1, 1, 0, 0), "role_A");
         home.start();
         check(home.frame().scaleX == 1.1f && home.frame().offsetX == .25f && home.frame().offsetY == .15f,
                 "foreground read or modified the existing Home matrix");

@@ -232,6 +232,8 @@ DOUBLES = {
     "ClassicReadiness.java": """package org.mimikko.launcher.companion;
         public final class ClassicReadiness {
             public static boolean configured;
+            public static String role;
+            public static String selectedHomeRole() { return role; }
             public static boolean hasOriginalSource() { return configured; }
         }
     """,
@@ -581,7 +583,8 @@ class MyAssistantEntryTest(unittest.TestCase):
             ]
             compiled = subprocess.run(
                 compiler + ["-source", "8", "-target", "8", "-Xlint:-options",
-                            "-d", work, actual, workspace_entry, binding, display, wardrobe, harness] + random + files,
+                            "-d", work, actual, workspace_entry, binding, display, wardrobe,
+                            binding.parent / "ClassicAppearance.java", harness] + random + files,
                 capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run(

@@ -340,6 +340,7 @@ public final class MyAssistantRouteProbe {
         home.bindPositionLock(homeLock);
         home.attach();
         MyAssistantRoute route = new MyAssistantRoute(context, service);
+        ClassicReadiness.role = "role_A";
         route.open();
         AlertDialog parent = AlertDialog.latest;
         settingsRow(parent).performClick();
@@ -357,29 +358,36 @@ public final class MyAssistantRouteProbe {
         lock.performClick();
         check(!homeShow.isChecked() && !homeTouch.isChecked() && homeLock.isChecked()
                 && context.prefs.writes == 4, "Home settings were coupled to mute or not shared");
-        context.prefs.edit().putBoolean("classic_home_position_set", true).apply();
+        context.prefs.edit().putBoolean("classic_home:role_A:placed", true).apply();
+        context.prefs.edit().putBoolean("classic_home:role_B:placed", true).apply();
+        ClassicReadiness.role = "role_B";
+        reset.performClick();
+        check(AlertDialog.latest == settings && context.prefs.writes == 6,
+                "settings opened for a different role cleared placement");
+        ClassicReadiness.role = "role_A";
         // Reset is allowed when position lock is set; it must not unlock or modify other choices.
         reset.performClick();
         AlertDialog notice = AlertDialog.latest;
         check(notice != settings && settings.isShowing() && notice.isShowing()
                 && notice.message == R.string.my_assistant_position_reset_done,
                 "reset did not acknowledge within its settings owner");
-        check(!context.prefs.getBoolean("classic_home_position_set", true)
+        check(!context.prefs.getBoolean("classic_home:role_A:placed", true)
+                && context.prefs.getBoolean("classic_home:role_B:placed", false)
                 && homeLock.isChecked() && !homeShow.isChecked() && !homeTouch.isChecked()
-                && context.prefs.writes == 6, "reset touched more than saved placement");
+                && context.prefs.writes == 7, "reset touched more than saved placement");
         reset.performClick();
-        check(AlertDialog.latest == notice && context.prefs.writes == 6, "duplicate reset opened another notice");
+        check(AlertDialog.latest == notice && context.prefs.writes == 7, "duplicate reset opened another notice");
         notice.dismiss(); // Back from acknowledgement returns to settings, not to the service page.
         check(settings.isShowing() && parent.isShowing(), "acknowledgement dismissed its owners");
         reset.performClick(); // A repeat at default opens a result without a bogus write.
         AlertDialog outstanding = AlertDialog.latest;
-        check(outstanding != notice && outstanding.isShowing() && context.prefs.writes == 6,
+        check(outstanding != notice && outstanding.isShowing() && context.prefs.writes == 7,
                 "reset at the default position wrote or restored a stale notice");
         settings.dismiss();
         check(!outstanding.isShowing() && parent.isShowing(), "Back left an orphan reset notice");
         reset.performClick();
         show.performClick();
-        check(context.prefs.writes == 6, "stale settings callback wrote after Back");
+        check(context.prefs.writes == 7, "stale settings callback wrote after Back");
 
         settingsRow(parent).performClick();
         AlertDialog reopened = AlertDialog.latest;
@@ -398,8 +406,9 @@ public final class MyAssistantRouteProbe {
                 && context.prefs.observers() == 1, "detach leaked active modals or observers");
         home.detach();
         route.dispose();
-        check(context.prefs.observers() == 0 && context.prefs.writes == 7,
+        check(context.prefs.observers() == 0 && context.prefs.writes == 8,
                 "terminal settings ownership or saved writes drifted");
+        ClassicReadiness.role = null;
         System.out.println("Assistant Home settings ownership and position reset passed");
     }
 

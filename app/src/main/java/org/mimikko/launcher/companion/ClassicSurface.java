@@ -110,7 +110,7 @@ final class ClassicSurface extends TextureView implements ClassicHomePlayback.Pr
             SharedPreferences preferences = CompanionVoiceControls.preferences(context);
             position = placement == Placement.FOREGROUND
                     ? ClassicPositionInput.foreground(preferences, viewport, pack.variant.appearance.servant)
-                    : new ClassicPositionInput(preferences, viewport);
+                    : ClassicPositionInput.home(preferences, viewport, pack.variant.appearance.servant);
         } else {
             position = null;
         }

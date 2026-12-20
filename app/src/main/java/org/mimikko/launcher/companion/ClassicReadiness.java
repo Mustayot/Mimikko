@@ -79,6 +79,13 @@ public final class ClassicReadiness {
     /** UI thread. No disk access. */
     public static Snapshot current() { return Process.STATE.current; }
 
+    /** Stable local identity from committed selection, never a staged renderer or a display name. */
+    public static String selectedHomeRole() {
+        if (!hasOriginalSource()) return null;
+        ClassicWardrobe.Binding selected = current().wardrobe();
+        return selected == null ? null : selected.appearance().servant;
+    }
+
     /** UI thread. Completion is posted even for cached results. Cancel from the UI thread. */
     public static Request prepare(Context context, Callback callback) {
         Context app = context.getApplicationContext();

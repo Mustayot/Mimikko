@@ -240,3 +240,27 @@ The normal Android `ACCESS_NETWORK_STATE` permission reads only coarse active tr
 The L3 [battery receiver](../../reference/source/com/mimikko/servant/receivers/BatteryReceiver.java) offers a charging action from a power connection, and the [controller](../../reference/source/com/mimikko/servant/service/ServantControllerService.java) uses the active order's priority and elapsed deadline. The reconstruction has an additional local handoff: the renderer's first successful swap may be intentionally transparent. It proves a live window, not a visible character. Previously the held Home could already subscribe to motion and power. A charge event in that interval could win the order slot before the ordinary return cue.
 
 Home now starts motion, battery and network observation only on an unmasked current frame, after giving the eligible return its first opportunity. Covering or retiring the owner drops input; reopening observations does not replay missed notifications. A disabled or invalid system-notices preference disables only the system-event inputs, not the independent motion input. No new Android permission, provider, action category, or background service was introduced. In the [host route probe](../../tests/ci/test_classic_home_return_order.py), the baseline plays charging on the transparent Home. The candidate remains silent there; the first visible frame offers the greeting, a subsequent connection selects charging, and an eligible motion after cover and return selects shake. Actual Android event/focus ordering, audio, body/lip output and paired official 2.7.6 remain **NOT_RUN**.
+
+
+## Home placement belongs to the selected character
+
+[ServantProvider's matrix read/write](../../reference/source/com/mimikko/servant/provider/ServantProvider.java)
+selects the current ServantEntity before addressing Home (matrix 0) or the separate
+Assistant page (matrix 1). On a qualified original Home, a two-finger adjustment
+now follows the role across skin/colour changes, instead of moving every role
+to that position. Returning to a role restores its own saved adjustment. A role
+without one uses its existing admitted viewport. The old unowned coordinates
+are not migrated: an old installation cannot tell which character last moved.
+The Settings reset uses the role selected when its page opened and rechecks it
+at the click; it cannot reset a newly selected role from a stale page. An
+unchanged role can reset while locked or hidden. The separate foreground matrix
+and its existing reset are unchanged.
+
+The [Java host journey](../../experiments/classic-runtime/display-controls-host.sh)
+uses real movement/placement code, two synthetic role IDs, separate JVM opens
+and saved preference doubles. Baseline: moving A also moved B. Candidate:
+A and B reload their own offsets; resetting A leaves B and the foreground
+slot untouched. The [Settings callback probe](../../tests/ci/test_my_assistant_entry.py)
+checks a stale owner, a current owner and reset idempotence. Installed Android
+role switching, rendered movement, actual persistence and paired official 2.7.6
+remain **NOT_RUN**. No new renderer, role asset or playback capability is implied.

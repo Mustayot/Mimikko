@@ -17,6 +17,18 @@ class ScheduleFormTest(unittest.TestCase):
     def test_picker_actions_never_commit_and_explicit_save_is_single(self):
         source = (JAVA / "ScheduleEditor.java").read_text(encoding="utf-8")
 
+        self.assertIn("title.addTextChangedListener", source)
+        self.assertRegex(source, r"afterTextChanged\(Editable text\)\s*\{\s*renderTitle\(\)")
+        self.assertIn("if (draft.flexible())", source)
+        self.assertIn("v -> clearReminderTitle()", source)
+
+        binder = source.index("placeReopenedTitleCaret(reopening);")
+        self.assertLess(source.index("title.setFilters("), binder)
+        self.assertLess(binder, source.index("renderTitle();", binder))
+        owner = (JAVA / "PlannerActivity.java").read_text(encoding="utf-8")
+        self.assertRegex(owner, r"new ScheduleEditor\(this, TYPES\[kind\.ordinal\(\)\], "
+                         r"draft, initialTone,\s*item != null,")
+
         def method(name):
             match = re.search(rf"^    private (?:void|boolean) {name}\(", source, re.M)
             self.assertIsNotNone(match, name)
@@ -24,7 +36,7 @@ class ScheduleFormTest(unittest.TestCase):
             return source[match.start():end]
 
         methods = "\n\n".join(method(name) for name in
-            ("refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "setControls", "completed", "fail"))
+            ("placeReopenedTitleCaret", "renderTitle", "clearReminderTitle", "ownsPicker", "showOwnedPicker", "refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "setControls", "completed", "fail"))
         live = source[source.index("    private boolean liveForm()"):].split("\n    }", 1)[0] + "\n    }"
         methods += "\n\n" + live
         template = HARNESS.read_text(encoding="utf-8")

@@ -54,9 +54,14 @@ $RESOURCES
     }
     static class EditText extends TextView {
         String label = "";
+        int selection = -1, selectionCalls, focusCalls;
         String getText() { return label; }
         void setError(String value) { text = value; }
-        void requestFocus() { }
+        void requestFocus() { focusCalls++; }
+        void setText(String value) { label = value; }
+        int length() { return label.length(); }
+        void setSelection(int cursor) { selection = cursor; selectionCalls++; }
+        boolean hasWindowFocus() { return true; }
     }
     static class WeekStrip extends View {
         final View day = new View();
@@ -127,13 +132,15 @@ $RESOURCES
     static class Form extends AlertDialog {
         enum Result { SAVED, STALE, ZONE_CHANGED, TONE_UNAVAILABLE, UNCONFIRMED }
         final Activity owner = new Activity();
-        final ScheduleDraft draft = new ScheduleDraft(Roster.Template.CUSTOM, "", ZonedDateTime.now(), Recurrence.EVERY_DAY);
+        final ScheduleDraft draft;
         final EditText title = new EditText();
         final Button time = new Button(), date = new Button(), tone = new Button();
         final AlarmToneEditor toneEditor = new AlarmToneEditor();
         final RadioButton vibration = new RadioButton(), once = new RadioButton(), recurring = new RadioButton();
         final WeekStrip week = new WeekStrip();
-        final TextView error = new TextView();
+        final TextView error = new TextView(), previewTime = new TextView(), previewTitle = new TextView();
+        final Button clearTitle = new Button();
+        Object pickerTicket;
         final ArrayDeque<Runnable> queue = new ArrayDeque<>();
         final java.util.concurrent.Executor STORAGE = queue::add;
         AlertDialog picker;
@@ -152,7 +159,13 @@ $RESOURCES
             storedGrant = grant;
             stored = selected;
         };
-        Form() { showing = true; }
+        Form() { this(Roster.Template.CUSTOM); }
+        Form(Roster.Template template) { this(template, ""); }
+        Form(Roster.Template template, String initial) {
+            draft = new ScheduleDraft(template, initial, ZonedDateTime.now(), template == null ? 0 : template.week);
+            title.setText(initial);
+            showing = true;
+        }
         void drain() {
             while (!queue.isEmpty()) queue.remove().run();
             while (!Handler.MAIN.isEmpty()) Handler.MAIN.remove().run();
@@ -163,6 +176,62 @@ $HANDLERS
 
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        String saved = "修订后的提醒标题很长🚲明天取快递";
+        Form reopened = new Form(Roster.Template.CUSTOM, saved);
+        reopened.placeReopenedTitleCaret(true);
+        check(saved.length() > 10 && saved.equals(reopened.title.getText())
+                && reopened.title.selection == saved.length() && reopened.title.selectionCalls == 1
+                && reopened.title.focusCalls == 0 && reopened.writes == 0,
+                "existing changed custom title did not reopen with a UTF-16 end caret and no focus");
+        Form newCustom = new Form(Roster.Template.CUSTOM, "新提醒");
+        newCustom.placeReopenedTitleCaret(false);
+        Form oldFixed = new Form(Roster.Template.BREAKFAST, "早餐");
+        oldFixed.placeReopenedTitleCaret(true);
+        Form oldGeneric = new Form(null, "Generic");
+        oldGeneric.placeReopenedTitleCaret(true);
+        for (Form negative : new Form[] {newCustom, oldFixed, oldGeneric}) {
+            check(negative.title.selectionCalls == 0 && negative.title.focusCalls == 0 && negative.writes == 0,
+                    "unrelated editor gained cursor placement or focus");
+        }
+        Form fixed = new Form(Roster.Template.BREAKFAST);
+        fixed.title.setText("早餐");
+        fixed.renderTitle();
+        fixed.clearReminderTitle();
+        check("早餐".equals(fixed.title.getText()) && "早餐".equals(fixed.previewTitle.text)
+                && fixed.writes == 0, "fixed template editable");
+        Form generic = new Form(null);
+        generic.title.setText("Local reminder");
+        generic.renderTitle();
+        generic.clearReminderTitle();
+        check("Local reminder".equals(generic.title.getText()) && generic.previewTitle.text == null,
+                "unclassified local reminder acquired an original template");
+        Form preview = new Form();
+        preview.title.setText("取快递");
+        preview.renderTitle();
+        check("取快递".equals(preview.previewTitle.text) && preview.clearTitle.enabled, "typed title not shown");
+        preview.clearReminderTitle();
+        preview.renderTitle(); // Android dispatches the text watcher after EditText.setText.
+        check("".equals(preview.previewTitle.text) && !preview.clearTitle.enabled && preview.writes == 0,
+                "clear should change the draft/preview, not write or reset any other field");
+        preview.title.setText("下课");
+        preview.timePicker();
+        TimePickerDialog retired = (TimePickerDialog) preview.picker;
+        preview.clearReminderTitle();
+        check("下课".equals(preview.title.getText()), "a covered editor cleared the draft");
+        retired.dismiss();
+        preview.datePicker();
+        LocalTime before = preview.draft.time();
+        retired.approve(14, 27);
+        check(before.equals(preview.draft.time()) && preview.picker instanceof DatePickerDialog,
+                "retired time callback overwrote the active picker");
+        preview.picker.dismiss();
+        preview.timePicker();
+        ((TimePickerDialog) preview.picker).approve(14, 27);
+        check("14:27".equals(preview.previewTime.text), "confirmed time not shown in preview");
+        preview.dismiss();
+        preview.clearReminderTitle();
+        check("下课".equals(preview.title.getText()) && !preview.saveConfirmed && preview.writes == 0,
+                "canceled edit changed persisted state");
         Form signal = new Form();
         signal.toneEditor.motor = false;
         signal.refresh();

@@ -134,6 +134,33 @@ Services. Repeat with the keyboard open, touch exploration and rotation.
 Android input, typography, display geometry, recreation and paired L1
 remain NOT_RUN. No forecast or location request is part of this route.
 
+## P8 city-picker continuity across a configuration change
+
+[Verified, L3 static] The original full-screen `CityPickerActivity` and
+`ag.xml` retain separate browse and search list instances behind the
+editable query. A tap returns a city; Back returns no result. Its archived
+manifest requests portrait. Preserving an in-progress selection journey
+through a modern host resize, rotation or configuration recreation is a
+compatibility adaptation, **not** an observed original rotation behavior.
+
+[Provisional] While configuring a pending drop or editing an installed
+clock, a recreated activity with the same live widget ID and revision
+continues the typed search and caret selection. Native list state is kept
+separately for the search results and the covered browse list, so Clear
+can take the user back to the previous browse position. The immutable
+city index is reused when already loaded; if it was still loading the new
+activity resolves its current query. No activity, view or listener is retained, and no device location is read. It is not written to
+widget preferences, files or saved-instance state. A fresh launch, process
+death or a different widget/generation starts a fresh search. Only an
+explicit current city tap can persist a choice; Back still cancels.
+
+[Verified, host] The baseline failed when the picker was recreated during
+a search. The focused widget lifecycle and pending-drop tests pass, as does
+the synthetic index/browser probe, including independent scroll anchors,
+cursor recovery and Cancel without writes. Actual Android list layout and
+IME, rotation/resizing, process death and paired official comparison:
+**NOT_RUN**.
+
 ## Qualified input and local result
 
 The explicit local Classic debug profile can include the single frozen

@@ -7,7 +7,11 @@ import android.app.TimePickerDialog;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputFilter;
+import android.text.TextWatcher;
+import android.content.Context;
+import android.view.inputmethod.InputMethodManager;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -43,6 +47,8 @@ final class ScheduleEditor extends AlertDialog {
     private final ScheduleDraft draft;
     private final Commit commit;
     private final EditText title;
+    private final TextView previewTime, previewTitle;
+    private final Button clearTitle;
     private final Button date, time, tone;
     private final AlarmToneEditor toneEditor;
     private final RadioButton once, recurring;
@@ -50,9 +56,11 @@ final class ScheduleEditor extends AlertDialog {
     private final Switch vibration;
     private final TextView error;
     private AlertDialog picker;
+    private Object pickerTicket;
     private boolean saving, terminal, saveConfirmed;
 
-    ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone, Commit commit) {
+    ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone,
+            boolean reopening, Commit commit) {
         super(owner);
         this.owner = owner;
         this.draft = draft;
@@ -66,22 +74,42 @@ final class ScheduleEditor extends AlertDialog {
         body.setPadding(inset, 0, inset, inset);
         TextView label = new TextView(owner);
         label.setText(R.string.schedule_form_label);
-        body.addView(label);
+        previewTime = new TextView(owner);
+        previewTitle = new TextView(owner);
+        clearTitle = new Button(owner);
+        if (draft.template != null) {
+            TextView type = new TextView(owner);
+            type.setText(owner.getResources().getStringArray(R.array.roster_templates)[draft.template.ordinal()]);
+            previewTime.setTextSize(30);
+            previewTitle.setTextSize(16);
+            body.addView(type);
+            body.addView(previewTime);
+            body.addView(previewTitle);
+        }
         title = new EditText(owner);
         title.setId(View.generateViewId());
         label.setLabelFor(title.getId());
         title.setSingleLine(true);
         title.setText(draft.initialLabel);
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(draft.titleLimit())});
+        placeReopenedTitleCaret(reopening);
         if (draft.editableTitle()) {
+            body.addView(label);
             body.addView(title);
-        } else {
-            TextView fixed = new TextView(owner);
-            fixed.setId(View.generateViewId());
-            label.setLabelFor(fixed.getId());
-            fixed.setText(draft.initialLabel);
-            body.addView(fixed);
+            if (draft.flexible()) {
+                // M221 title row returns the caret to the end; the separate clear action never saves.
+                label.setOnClickListener(v -> focusReminderTitle());
+                clearTitle.setText(R.string.schedule_form_clear_title);
+                clearTitle.setOnClickListener(v -> clearReminderTitle());
+                body.addView(clearTitle);
+                title.addTextChangedListener(new TextWatcher() {
+                    public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                    public void onTextChanged(CharSequence s, int start, int before, int count) { }
+                    public void afterTextChanged(Editable text) { renderTitle(); }
+                });
+            }
         }
+        renderTitle();
 
         RadioGroup modes = new RadioGroup(owner);
         once = mode(R.string.roster_once);
@@ -129,6 +157,31 @@ final class ScheduleEditor extends AlertDialog {
         refresh();
     }
 
+    private void placeReopenedTitleCaret(boolean reopening) {
+        // M221 awQ positions the saved editable text without requesting focus or opening the IME.
+        if (reopening && draft.flexible()) title.setSelection(title.length());
+    }
+
+    private void focusReminderTitle() {
+        if (!liveForm() || picker != null || toneEditor.waiting() || !title.hasWindowFocus()) return;
+        if (!title.requestFocus()) return;
+        title.setSelection(title.length());
+        InputMethodManager ime = (InputMethodManager) owner.getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (ime != null) ime.showSoftInput(title, InputMethodManager.SHOW_IMPLICIT);
+    }
+
+    private void renderTitle() {
+        if (draft.template == null) return;
+        String text = title.getText().toString();
+        previewTitle.setText(text);
+        clearTitle.setEnabled(!text.isEmpty() && !saving && !terminal);
+    }
+
+    private void clearReminderTitle() {
+        if (draft.flexible() && liveForm() && picker == null && !toneEditor.waiting()
+                && title.hasWindowFocus() && title.getText().length() > 0) title.setText("");
+    }
+
     private RadioButton mode(int text) {
         RadioButton control = new RadioButton(owner);
         control.setId(View.generateViewId());
@@ -158,8 +211,9 @@ final class ScheduleEditor extends AlertDialog {
         date.setVisibility(draft.weekly() ? View.GONE : View.VISIBLE);
         week.setVisibility(draft.weekly() ? View.VISIBLE : View.GONE);
         date.setText(owner.getString(R.string.schedule_form_date, draft.date().toString()));
-        time.setText(owner.getString(R.string.schedule_form_time,
-                draft.time().format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))));
+        String clock = draft.time().format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()));
+        time.setText(owner.getString(R.string.schedule_form_time, clock));
+        if (draft.template != null) previewTime.setText(clock);
         tone.setText(owner.getString(R.string.schedule_tone_row,
                 owner.getString(toneEditor.label(toneEditor.current().mode))));
         AlarmTone signal = toneEditor.current();
@@ -183,35 +237,47 @@ final class ScheduleEditor extends AlertDialog {
     }
 
     private void timePicker() {
+        Object ticket = new Object();
         TimePickerDialog dialog = new TimePickerDialog(owner, (view, hour, minute) -> {
-            if (owner.isFinishing() || owner.isDestroyed() || !isShowing() || saving) return;
+            if (!ownsPicker(ticket)) return;
             draft.setTime(LocalTime.of(hour, minute));
             refresh();
         }, draft.time().getHour(), draft.time().getMinute(),
                 android.text.format.DateFormat.is24HourFormat(owner));
-        showPicker(dialog);
+        showOwnedPicker(dialog, ticket);
     }
 
     private void datePicker() {
         LocalDate day = draft.date();
+        Object ticket = new Object();
         DatePickerDialog dialog = new DatePickerDialog(owner, (v, year, month, date) -> {
-            if (owner.isFinishing() || owner.isDestroyed() || !isShowing() || saving) return;
+            if (!ownsPicker(ticket)) return;
             draft.setDate(LocalDate.of(year, month + 1, date));
             refresh();
         }, day.getYear(), day.getMonthValue() - 1, day.getDayOfMonth());
-        showPicker(dialog);
+        showOwnedPicker(dialog, ticket);
+    }
+
+    private boolean ownsPicker(Object ticket) {
+        return pickerTicket == ticket && picker != null && picker.isShowing() && liveForm();
     }
 
     private void showPicker(AlertDialog dialog) {
+        showOwnedPicker(dialog, new Object());
+    }
+
+    private void showOwnedPicker(AlertDialog dialog, Object ticket) {
         picker = dialog;
+        pickerTicket = ticket;
         try {
             dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
             dialog.setOnDismissListener(closed -> {
-                if (picker == closed) picker = null;
+                if (picker == closed) { picker = null; pickerTicket = null; }
             });
             dialog.show();
         } catch (RuntimeException unavailable) {
             picker = null;
+            pickerTicket = null;
             fail(R.string.tool_unavailable);
         }
     }
@@ -276,6 +342,7 @@ final class ScheduleEditor extends AlertDialog {
 
     private void setControls(boolean enabled) {
         title.setEnabled(enabled);
+        clearTitle.setEnabled(enabled && title.getText().length() > 0);
         once.setEnabled(enabled);
         recurring.setEnabled(enabled);
         date.setEnabled(enabled);

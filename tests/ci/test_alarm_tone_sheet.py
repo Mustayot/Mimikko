@@ -53,5 +53,9 @@ class AlarmToneSheetTest(unittest.TestCase):
         source = (JAVA / "ScheduleEditor.java").read_text(encoding="utf-8")
         self.assertIn("toneEditor.open(this::showPicker)", source)
         self.assertIn("getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE)", source)
-        self.assertIn("if (picker == closed) picker = null;", source)
+        self.assertRegex(source,
+                         r"dialog\.setOnDismissListener\(closed -> \{\s*"
+                         r"if \(picker == closed\) \{\s*picker = null;\s*pickerTicket = null;\s*\}\s*\}\);")
+        self.assertIn("return pickerTicket == ticket && picker != null && picker.isShowing() && liveForm();",
+                      source)
         self.assertIn("toneEditor.retire();", source)

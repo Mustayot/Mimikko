@@ -26,7 +26,7 @@ final class RosterEntryBindingProbe {
         ZonedDateTime now = ZonedDateTime.now();
         app.newTask(Roster.Template.CUSTOM, "", 2233, receiver);
         ScheduleEditor first = app.scheduleEditor;
-        require(first != null && first.open && "".equals(first.draft.initialLabel)
+        require(first != null && first.open && !first.reopening && "".equals(first.draft.initialLabel)
                 && first.draft.date().equals(Roster.Template.CUSTOM.suggestion(now).toLocalDate()));
         require(app.planner.writes == 0 && results.isEmpty());
 
@@ -36,12 +36,23 @@ final class RosterEntryBindingProbe {
         ScheduleEditor second = app.scheduleEditor;
         first.saved = true;
         first.deliverClose();
-        require(app.scheduleEditor == second && results.size() == 1);
+        require(app.scheduleEditor == second && !second.reopening && results.size() == 1);
         second.saved = true;
         second.dismiss();
         second.deliverClose();
         require(app.scheduleEditor == null && results.equals(Arrays.asList(0, -1))
                 && requests.equals(Arrays.asList(2233, 2233)));
+
+        long due = now.plusHours(2).toInstant().toEpochMilli();
+        Reminder existing = new Reminder(7, 4, Reminder.Kind.EVENT, "Edited reminder", due,
+                Reminder.State.REQUESTED, Roster.Template.CUSTOM, Recurrence.WORK_DAYS);
+        app.edit(existing.kind, existing, existing.text, existing.due, existing.template, 0, null);
+        ScheduleEditor reopened = app.scheduleEditor;
+        require(reopened != null && reopened.open && reopened.reopening
+                && existing.text.equals(reopened.draft.initialLabel)
+                && reopened.draft.defaultWeek == existing.week);
+        reopened.dismiss();
+        require(app.scheduleEditor == null && app.planner.writes == 0 && results.equals(Arrays.asList(0, -1)));
 
         app.planner.unavailable = true;
         app.newTask(Roster.Template.CUSTOM, "", 2233, receiver);
@@ -61,10 +72,14 @@ $OWNER
 final class ScheduleEditor {
     interface Commit { void write(ScheduleDraft.Submit selected, AlarmTone tone, String uri); }
     final ScheduleDraft draft;
+    final boolean reopening;
     boolean open, saved;
     Consumer<ScheduleEditor> dismissed;
     ScheduleEditor(RosterEntryBindingProbe.Owner owner, int label, ScheduleDraft draft,
-            AlarmTone tone, Commit commit) { this.draft = draft; }
+            AlarmTone tone, boolean reopening, Commit commit) {
+        this.draft = draft;
+        this.reopening = reopening;
+    }
     void open() { open = true; }
     void setOnDismissListener(Consumer<ScheduleEditor> owner) { dismissed = owner; }
     boolean saveConfirmed() { return saved; }

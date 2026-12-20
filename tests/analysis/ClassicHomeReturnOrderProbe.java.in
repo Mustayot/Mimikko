@@ -45,7 +45,7 @@ final class ClassicHomeReturnOrderProbe {
 
     ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities) {
         ClassicActions actions = new ClassicActions(Arrays.asList(
-                row("idle"), row("morning_resume"), row("shake")), "role", "zh", 1, "", new Random(1));
+                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes")), "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
                 () -> presentable, source -> true, new ClassicPerformer.Surface() {
@@ -71,7 +71,7 @@ final class ClassicHomeReturnOrderProbe {
 
     static ClassicActions.Row row(String name) {
         return new ClassicActions.Row(name, "role", "zh", 1, "",
-                new ClassicSession.Order(name.equals("shake") ? 2 : 1, 100, name, null, null, 0, 0));
+                new ClassicSession.Order((name.equals("shake") || name.equals("wifi_yes")) ? 2 : 1, 100, name, null, null, 0, 0));
     }
 
     void show() {
@@ -157,11 +157,22 @@ final class ClassicHomeReturnOrderProbe {
         page.playback.stopActivities();
         require(page.playback.shake.owned == null, "stopped page retained sensors");
 
+        ClassicHomeReturnOrderProbe connected = new ClassicHomeReturnOrderProbe(true, null);
+        connected.show();
+        connected.playback.activityFrame(() -> true, false);
+        require(connected.playback.network.order == null, "masked Home registered network cues");
+        connected.frame();
+        connected.playback.network.order.accept(ClassicConnectivity.Action.WIFI_ON);
+        require(connected.voices.contains("wifi_yes"), "qualified network change did not reach real scheduler");
+        require(page.playback.network == null, "M128 observed connectivity");
+        connected.playback.stopActivities();
+        require(connected.playback.network.order == null, "retired Home kept network source");
+
         for (boolean home : new boolean[]{true, false}) {
             ClassicHomeReturnOrderProbe unsupported = new ClassicHomeReturnOrderProbe(home, null, false);
             unsupported.show();
             unsupported.frame();
-            require(unsupported.playback.shake == null && unsupported.playback.power == null,
+            require(unsupported.playback.shake == null && unsupported.playback.power == null && unsupported.playback.network == null,
                     "unqualified binding acquired inputs");
         }
     }
@@ -175,6 +186,7 @@ final class ClassicHomePlayback {
     final Home view = new Home();
     final ClassicShakeInput shake;
     final ClassicPowerInput power;
+    final ClassicNetworkInput network;
     final Object settings = new Object();
     // PLAYBACK_FIELD
 
@@ -210,6 +222,14 @@ final class ClassicHomePlayback {
             owned = null;
         }
     }
+    static final class ClassicNetworkInput {
+        ClassicNetworkInput(Object context) {}
+        java.util.function.Consumer<ClassicConnectivity.Action> order;
+        void frame(BooleanSupplier live, java.util.function.Consumer<ClassicConnectivity.Action> next) {
+            order = live.getAsBoolean() ? next : null;
+        }
+        void stop() { order = null; }
+    }
     static final class ClassicPowerInput {
         ClassicPowerInput(Object context) {}
         void frame(BooleanSupplier live, java.util.function.Consumer<ClassicPower.Action> order) {}
@@ -230,5 +250,5 @@ final class ClassicHomePlayback {
     }
 }
 final class CompanionVoiceControls {
-    static boolean systemNoticesEnabled(Object ignored) { throw new AssertionError("unexpected power callback"); }
+    static boolean systemNoticesEnabled(Object ignored) { return true; }
 }

@@ -288,38 +288,42 @@ public final class MyAssistantRouteProbe {
         CompoundButton dressUp = child.content.findViewById(R.id.my_assistant_dressup_voice);
         CompoundButton shake = child.content.findViewById(R.id.my_assistant_shake_voice);
         CompoundButton battery = child.content.findViewById(R.id.my_assistant_battery_voice);
-        check(!dressUp.isChecked() && shake.isChecked() && battery.isChecked()
+        CompoundButton network = child.content.findViewById(R.id.my_assistant_network_voice);
+        check(network.isChecked() && !dressUp.isChecked() && shake.isChecked() && battery.isChecked()
                 && context.prefs.writes == 0, "reminder defaults or eager write");
         dressUp.performClick();
         shake.performClick();
         battery.performClick();
-        check(context.prefs.getBoolean("key_servant_dressup_notice", false)
+        network.performClick();
+        check(!context.prefs.getBoolean("key_servant_network_notice", true)
+                && context.prefs.getBoolean("key_servant_dressup_notice", false)
                 && !context.prefs.getBoolean("key_servant_gravity_notice", true)
                 && !context.prefs.getBoolean("key_servant_battery_notice", true)
-                && context.prefs.writes == 3, "supported reminder preferences did not save independently");
+                && context.prefs.writes == 4, "supported reminder preferences did not save independently");
 
         // An external mute may arrive before the dialog is notified. No stale enabled row may write.
         context.prefs.deferNotification = true;
         context.prefs.edit().putBoolean("muted", true).apply();
         battery.performClick();
-        check(context.prefs.writes == 4 && !battery.isChecked() && !battery.isEnabled()
-                && !shake.isEnabled() && !dressUp.isEnabled(), "stale reminder changed state under mute");
+        check(context.prefs.writes == 5 && !battery.isChecked() && !battery.isEnabled()
+                && !network.isEnabled() && !shake.isEnabled() && !dressUp.isEnabled(), "stale reminder changed state under mute");
         context.prefs.deferNotification = false;
         child.dismiss();
         check(parent.isShowing(), "Back lost the Assistant parent");
         dressUp.setEnabled(true); // A queued old click still needs the binding owner guard.
         dressUp.performClick();
-        check(context.prefs.writes == 4, "stale reminder wrote after dismissal");
+        check(context.prefs.writes == 5, "stale reminder wrote after dismissal");
         settingsRow(parent).performClick();
         AlertDialog reopened = AlertDialog.latest;
         CompoundButton currentDress = reopened.content.findViewById(R.id.my_assistant_dressup_voice);
         CompoundButton currentShake = reopened.content.findViewById(R.id.my_assistant_shake_voice);
         CompoundButton currentBattery = reopened.content.findViewById(R.id.my_assistant_battery_voice);
-        check(currentDress.isChecked() && !currentShake.isChecked() && !currentBattery.isChecked()
+        CompoundButton currentNetwork = reopened.content.findViewById(R.id.my_assistant_network_voice);
+        check(!currentNetwork.isChecked() && currentDress.isChecked() && !currentShake.isChecked() && !currentBattery.isChecked()
                 && !currentDress.isEnabled(), "reopen lost the muted reminder selections");
         childMaster(reopened).performClick();
         check(currentDress.isChecked() && currentDress.isEnabled()
-                && currentShake.isEnabled() && currentBattery.isEnabled() && context.prefs.writes == 5,
+                && currentShake.isEnabled() && currentBattery.isEnabled() && context.prefs.writes == 6,
                 "unmute did not preserve the reminder selections");
         route.dispose();
         check(context.prefs.observers() == 0, "reminder owner leaked observation after disposal");

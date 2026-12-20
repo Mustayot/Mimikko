@@ -3,6 +3,7 @@ package org.mimikko.launcher.assistant;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.os.Build;
+import android.os.Parcelable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -130,6 +131,41 @@ final class WeatherCityBrowser {
         fullScreen = true;
         viewport.setLayoutParams(new LinearLayout.LayoutParams(-1, 0, 1f));
         view.setFitsSystemWindows(true);
+    }
+
+    // Kept only across configuration recreation. The two native lists save independently:
+    // searching obscures the browse list, it does not replace its scroll anchor.
+    static final class Visit {
+        final WeatherCityIndex index;
+        final boolean loading;
+        final String text;
+        final int start, end;
+        final Parcelable browseState, resultState;
+
+        Visit(WeatherCityBrowser owner) {
+            index = owner.index;
+            loading = owner.loading;
+            text = owner.query.getText().toString();
+            start = owner.query.getSelectionStart();
+            end = owner.query.getSelectionEnd();
+            browseState = owner.list.onSaveInstanceState();
+            resultState = owner.searchList.onSaveInstanceState();
+        }
+    }
+
+    Visit retainVisit() {
+        return active && fullScreen ? new Visit(this) : null;
+    }
+
+    void restoreVisit(Visit visit) {
+        if (!active || !fullScreen || visit.index != index) return;
+        query.setText(visit.text); // bind the new result adapter before restoring its anchor
+        if (visit.start >= 0 && visit.end >= 0) {
+            query.setSelection(Math.min(visit.start, visit.text.length()),
+                    Math.min(visit.end, visit.text.length()));
+        }
+        if (visit.browseState != null) list.onRestoreInstanceState(visit.browseState);
+        if (visit.resultState != null) searchList.onRestoreInstanceState(visit.resultState);
     }
 
     void updateIndex(WeatherCityIndex resolved) {

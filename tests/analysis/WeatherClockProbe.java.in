@@ -35,6 +35,51 @@ final class WeatherClockProbe {
         check(owner.result == null && before.equals(Context.stored.map));
     }
 
+    static WeatherClockPicker recreate(WeatherClockPicker old, Intent intent) {
+        old.onPause();
+        var next = new WeatherClockPicker();
+        next.retained = old.onRetainNonConfigurationInstance();
+        old.onDestroy();
+        next.intent = intent;
+        next.onCreate(null);
+        next.onResume();
+        return next;
+    }
+
+    static void configurationControls() {
+        var before = new HashMap<>(Context.stored.map);
+        var a = tap(12);
+        a.view.text = "wuhan";
+        var b = recreate(a, a.intent);
+        check(b.view != a.view && a.view.closed && b.view.text.equals("wuhan"));
+        Executors.run();
+        check(!a.view.loaded && b.view.loaded && before.equals(Context.stored.map));
+        b.view.text = "xian";
+        var c = recreate(b, b.intent);
+        check(c.view.index == b.view.index && c.view.loaded && c.view.text.equals("xian")
+                && Executors.queue.isEmpty() && c.result == null);
+        var other = recreate(c, AppWidgetManager.views.get(49).tap.intent);
+        check(other.view.text.isEmpty() && !other.view.loaded && other.result == null);
+        cancelCity(other);
+        check(before.equals(Context.stored.map));
+        var stale = tap(12);
+        var oldRevision = Context.stored.map.get("revision:12");
+        stale.view.text = "beijing";
+        stale.onPause();
+        var saved = stale.onRetainNonConfigurationInstance();
+        stale.onDestroy();
+        Context.stored.map.put("revision:12", "new-widget-generation");
+        var reused = new WeatherClockPicker();
+        reused.retained = saved;
+        reused.intent = new Intent().putExtra("id", 12)
+                .putExtra(WeatherClock.REVISION, "new-widget-generation");
+        reused.onCreate(null);
+        reused.onResume();
+        check(reused.view.text.isEmpty() && !reused.view.loaded);
+        cancelCity(reused);
+        Context.stored.map.put("revision:12", oldRevision);
+    }
+
     static void appearanceControls(Context context, AppWidgetManager manager) {
         TimeZone previous = TimeZone.getDefault();
         try {
@@ -135,6 +180,7 @@ final class WeatherClockProbe {
         }
         provider.onUpdate(context, manager, new int[] {12, 49, 22});
         appearanceControls(context, manager);
+        configurationControls();
         var views = AppWidgetManager.views;
         check(views.size() == 2 && !views.containsKey(22));
         check(views.get(12).city.equals("Choose city"));
@@ -380,6 +426,9 @@ class Activity extends Context {
     }
     WeatherCityBrowser view;
     boolean finished;
+    Object retained;
+    Object getLastNonConfigurationInstance() { return retained; }
+    public Object onRetainNonConfigurationInstance() { return null; }
     Intent getIntent() { return intent; }
     void finish() { finished = true; }
     boolean isFinishing() { return finished; }
@@ -432,9 +481,22 @@ class WeatherCityBrowser {
     WeatherCityIndex index;
     final LinearLayout view = new LinearLayout();
     boolean loaded, closed;
+    String text = "";
+    static final class Visit {
+        WeatherCityIndex index;
+        boolean loading;
+        String query;
+    }
+    Visit retainVisit() {
+        Visit visit = new Visit();
+        visit.index = index; visit.loading = !loaded; visit.query = text;
+        return visit;
+    }
+    void restoreVisit(Visit visit) { text = visit.query; }
     WeatherCityBrowser(Activity owner, WeatherCityIndex source, boolean loading,
             Consumer<WeatherCityIndex.City> callback) {
         owner.view = this;
+        loaded = !loading;
         pick = callback;
         index = source;
     }

@@ -30,11 +30,23 @@ final class WeatherBrowserProbe {
     static final class Text extends View {
         String value = "";
         int resource;
-        void setText(String label) {value = label;}
+        int start, end;
+        Runnable edited;
+        int getSelectionStart() {return start;}
+        int getSelectionEnd() {return end;}
+        void setSelection(int s, int e) {start = s; end = e;}
+        void setText(String label) {value = label; if (edited != null) edited.run();}
         String getText() {return value;}
         void setText(int resource) {this.resource = resource;}
     }
+    static final class Parcelable {
+        final int row, offset;
+        Parcelable(int row, int offset) {this.row = row; this.offset = offset;}
+    }
     static final class ListView extends View {
+        int offset;
+        Parcelable onSaveInstanceState() {return new Parcelable(top, offset);}
+        void onRestoreInstanceState(Parcelable state) {top = state.row; offset = state.offset;}
         int selection = -1;
         int top = -1;
         void setSelection(int position) {selection = position; top = -1;}
@@ -207,6 +219,29 @@ $ASSET
         expect(picker.picked.size() == 1, "stale row cannot select a different search result");
         picker.scrub(0);
         expect(!rail.touch(2, 0) && picker.list.top == anchor, "late scrub cannot steal browse");
+        // Recreate while search covers the independently scrolled browse list.
+        picker.list.offset = -8;
+        picker.searchList.top = 0;
+        picker.searchList.offset = -3;
+        picker.query.setSelection(1, 5);
+        var visit = picker.retainVisit();
+        WeatherBrowserProbe replacement = new WeatherBrowserProbe();
+        replacement.query.edited = replacement::renderQuery;
+        replacement.fullScreen = true;
+        replacement.updateIndex(complete);
+        replacement.restoreVisit(visit);
+        expect(replacement.query.value.equals("beijing") && replacement.query.start == 1
+                && replacement.query.end == 5 && replacement.results.getCount() == 1
+                && replacement.searchList.top == 0 && replacement.searchList.offset == -3
+                && replacement.picked.isEmpty(), "restored query, selection and result anchor without choosing");
+        replacement.query.setText("");
+        expect(replacement.list.top == anchor && replacement.list.offset == -8
+                && replacement.list.isShown(), "Clear returns to the same hidden browse anchor");
+        replacement.fullScreen = false;
+        expect(replacement.retainVisit() == null, "Services does not retain a widget visit");
+        replacement.close();
+        replacement.restoreVisit(visit);
+        expect(replacement.query.value.isEmpty(), "retired owner cannot restore input");
         picker.query.value = "no-match";
         picker.renderQuery();
         picker.query.value = "";

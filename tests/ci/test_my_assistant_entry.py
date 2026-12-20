@@ -105,7 +105,7 @@ DOUBLES = {
                         my_assistant_voice_master=10, my_assistant_touch_voice=11, my_assistant_role=12,
                         my_assistant_outfit=13, my_assistant_color=14, my_assistant_language=15,
                         my_assistant_level=16, my_assistant_salutation=17,
-                        my_assistant_dressup_voice=18, my_assistant_shake_voice=19, my_assistant_battery_voice=20,
+                        my_assistant_dressup_voice=18, my_assistant_shake_voice=19, my_assistant_battery_voice=20, my_assistant_app_voice=66,
                         my_assistant_show_character=23, my_assistant_character_touch=24,
                         my_assistant_position_lock=25, my_assistant_position_reset=26,
                         my_assistant_exchange_rules=40, my_assistant_exchange=41, my_assistant_profile_name=42,
@@ -311,6 +311,7 @@ DOUBLES = {
                     view.add(R.id.my_assistant_dressup_voice, new Switch());
                     view.add(R.id.my_assistant_shake_voice, new Switch());
                     view.add(R.id.my_assistant_battery_voice, new Switch());
+                    view.add(R.id.my_assistant_app_voice, new Switch());
                     view.add(R.id.my_assistant_show_character, new Switch());
                     view.add(R.id.my_assistant_character_touch, new Switch());
                     view.add(R.id.my_assistant_position_lock, new Switch());
@@ -463,6 +464,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             "@+id/my_assistant_shake_voice",
             "@+id/my_assistant_touch_voice",
             "@+id/my_assistant_battery_voice",
+            "@+id/my_assistant_app_voice",
         ])
         self.assertEqual([view.get(android_id) for view in sections[1].iter("Switch")], [
             "@+id/my_assistant_show_character",
@@ -588,7 +590,7 @@ class MyAssistantEntryTest(unittest.TestCase):
             self.assertIn("Assistant supported reminder controls passed", result.stdout)
             self.assertIn("Assistant M126 random-reminder controls passed", result.stdout)
             self.assertIn("Assistant Home settings ownership and position reset passed", result.stdout)
-            self.assertIn("Assistant Switch checked transitions: 8/8", result.stdout)
+            self.assertIn("Assistant Switch checked transitions: 9/9", result.stdout)
             self.assertIn("Assistant profile and offline exchange lifecycle passed", result.stdout)
             self.assertIn("Assistant child callback order controls passed", result.stdout)
             self.assertIn("Assistant M122 toolbar and return controls passed", result.stdout)

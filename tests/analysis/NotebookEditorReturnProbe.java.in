@@ -54,7 +54,7 @@ class NotebookEditorReturnProbe {
         AlertDialog(Activity host) { this.host = host; }
         Activity getContext() { return host; }
         void setTitle(int label) { fallback = label; }
-        void setCustomTitle(TextView title) { heading = title; }
+        void setCustomTitle(View title) { heading = (TextView) title; }
         void setView(View body) {}
         void setCanceledOnTouchOutside(boolean allow) { outside = allow; }
         void setButton(int which, String label, DialogInterface.OnClickListener listener) {}
@@ -67,20 +67,28 @@ class NotebookEditorReturnProbe {
     }
 
     public static void main(String[] args) {
-        for (boolean back : new boolean[]{true, false}) {
+        for (int action = 0; action < 3; action++) {
             Activity host = new Activity();
             int[] saves = {0}, exits = {0};
             NotebookEditorDialog dialog = new NotebookEditorDialog(host, new View(), 23,
                     new Reminder(), () -> ++saves[0] > 1);
+            View back = new View();
+            if (action == 2) {
+                TextView ownedHeader = new TextView(host);
+                ownedHeader.setText("Checklist title");
+                dialog.bindToolbar(ownedHeader, back);
+            }
             dialog.showEditor(() -> exits[0]++);
-            check(dialog.fallback == 0 && "saved".equals(dialog.heading.text));
-            Runnable finish = back ? dialog::onBackPressed : dialog.positive.click;
+            check(dialog.fallback == 0 && (action == 2 ? "Checklist title" : "saved").equals(dialog.heading.text));
+            Runnable finish = action == 0 ? dialog::onBackPressed
+                    : action == 1 ? dialog.positive.click : back.click;
             finish.run();
             check(dialog.visible && saves[0] == 1 && exits[0] == 0);
             finish.run();
             check(!dialog.visible && saves[0] == 2 && exits[0] == 1);
             dialog.onBackPressed();
             dialog.positive.click.run();
+            if (action == 2) back.click.run();
             check(saves[0] == 2 && exits[0] == 1);
         }
         for (int i = 0; i < 3; i++) {

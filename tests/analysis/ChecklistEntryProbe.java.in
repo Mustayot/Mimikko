@@ -26,7 +26,25 @@ class ChecklistEntryProbe {
         Activity getDisplayMetrics() { return this; }
         String[] getStringArray(int id) { return rules; }
         AccessibilityManager getSystemService(Class<?> type) { return () -> accessible; }
+        LayoutInflater getLayoutInflater() { return new LayoutInflater(this); }
         float density = 1;
+    }
+
+    static class LayoutInflater {
+        final Activity activity;
+        LayoutInflater(Activity activity) { this.activity = activity; }
+        View inflate(int resource, LinearLayout root) {
+            check(resource == R.layout.todo_editor_toolbar && root == null);
+            LinearLayout toolbar = new LinearLayout(activity);
+            View back = new View(activity);
+            back.id = R.id.todo_editor_back;
+            TextView heading = new TextView(activity);
+            heading.id = R.id.todo_editor_heading;
+            toolbar.addView(back);
+            toolbar.addView(heading);
+            toolbar.addView(new View(activity));
+            return toolbar;
+        }
     }
 
     static class NotebookActions {
@@ -85,15 +103,18 @@ class ChecklistEntryProbe {
     }
     static class NotebookPaper {
         static Activity preferences(Activity owner) { return owner; }
-        static void paint(Activity owner, ScrollView scroll) {}
+        static void paint(Activity owner, View surface) {}
     }
     static class R {
         static class string {
             static int todo_title, todo_autosave, todo_insert, todo_empty, todo_stale, todo_failed,
                     todo_check, todo_row, todo_remove, todo_remove_row, plan_todo;
+            static final int todo_editor_new_heading = 3;
             static int todo_reply_limit = 1, todo_limit = 2;
         }
         static class array { static int todo_enter_rules; }
+        static class layout { static final int todo_editor_toolbar = 10; }
+        static class id { static final int todo_editor_back = 11, todo_editor_heading = 12; }
     }
     static class android { static class R {
         static class attr { static int state_checked; }
@@ -127,10 +148,14 @@ class ChecklistEntryProbe {
         static View focused;
         Runnable click;
         BiConsumer<View, Boolean> focus;
-        int visibility;
+        int visibility, id;
+        boolean focusableInTouchMode;
         View(Activity context) {}
         void post(Runnable action) { action.run(); }
         void setVisibility(int mode) { visibility = mode; }
+        void setFocusableInTouchMode(boolean enabled) { focusableInTouchMode = enabled; }
+        @SuppressWarnings("unchecked")
+        <T extends View> T findViewById(int target) { return id == target ? (T) this : null; }
         void setOnClickListener(Consumer<View> c) { click = () -> c.accept(this); }
         void setOnFocusChangeListener(BiConsumer<View, Boolean> c) { focus = c; }
         boolean isInTouchMode() { return true; }
@@ -156,6 +181,15 @@ class ChecklistEntryProbe {
         void setGravity(int gravity) {}
         void addView(View child, Object... params) { children.add(child); }
         void removeAllViews() { children.clear(); }
+        @Override <T extends View> T findViewById(int target) {
+            T result = super.findViewById(target);
+            if (result != null) return result;
+            for (View child : children) {
+                result = child.findViewById(target);
+                if (result != null) return result;
+            }
+            return null;
+        }
         static class LayoutParams {
             LayoutParams(int... values) {}
             void setMarginStart(int dp) {}
@@ -214,7 +248,7 @@ class ChecklistEntryProbe {
         boolean visible, secure, outside = true;
         View positive, negative;
         Activity host;
-        ScrollView scroll;
+        View body, customTitle;
         Consumer<AlertDialog> closed;
         AlertDialog(Activity host) {
             this.host = host;
@@ -223,8 +257,8 @@ class ChecklistEntryProbe {
         }
         Activity getContext() { return host; }
         void setTitle(int label) {}
-        void setCustomTitle(TextView title) {}
-        void setView(View body) { scroll = (ScrollView) body; }
+        void setCustomTitle(View title) { customTitle = title; }
+        void setView(View body) { this.body = body; }
         void setCanceledOnTouchOutside(boolean allow) { outside = allow; }
         void setButton(int which, String label, DialogInterface.OnClickListener listener) {}
         View getButton(int which) { return which == BUTTON_POSITIVE ? positive : negative; }
@@ -247,6 +281,8 @@ class ChecklistEntryProbe {
         owner.edit(Reminder.Kind.TODO, null, journal.parent);
         TodoEditor e = owner.todo;
         check(e.showing());
+        TextView heading = e.dialog.customTitle.findViewById(R.id.todo_editor_heading);
+        check(heading.text.equals(Integer.toString(R.string.todo_editor_new_heading)));
         owner.edit(Reminder.Kind.TODO, null, journal.parent);
         check(owner.todo == e);
         check(e.title.editor.action(e.title, 5, null));
@@ -258,8 +294,12 @@ class ChecklistEntryProbe {
         CheckBox checkBox = (CheckBox) control(e, 0, 0);
         checkBox.setChecked(true);
         check(first.flags == 16);
-        LinearLayout form = (LinearLayout) e.dialog.scroll.children.get(0);
-        form.children.get(3).click.run(); // Manual Add is never a trigger.
+        LinearLayout panel = (LinearLayout) e.dialog.body;
+        check(panel.children.get(0) == e.title);
+        ScrollView scroll = (ScrollView) panel.children.get(2);
+        LinearLayout form = (LinearLayout) scroll.children.get(0);
+        check(form.children.get(0) == e.entries);
+        form.children.get(1).click.run(); // Manual Add is never a trigger.
         check(e.fields.size() == 2 && e.fields.get(1).hasFocus());
         e.fields.get(1).setText("tail");
         check(control(e, 0, 2).visibility == View.INVISIBLE);
@@ -293,6 +333,9 @@ class ChecklistEntryProbe {
         journal.expectedVisit = admitted;
         owner.edit(Reminder.Kind.TODO, e.item, journal.parent, admitted, null);
         e = owner.todo;
+        check(e.dialog.body.focusableInTouchMode);
+        heading = e.dialog.customTitle.findViewById(R.id.todo_editor_heading);
+        check(journal.stored.title.equals(heading.text));
         check(e.fields.size() == selected + 2 && e.fields.get(0).flags == 16);
         EditText last = e.fields.get(selected + 1);
         last.requestFocus();
@@ -305,7 +348,8 @@ class ChecklistEntryProbe {
         check(e.fields.size() == selected + 3);
         check(e.fields.get(selected + 2).text.equals(classic ? "well" : ""));
         journal.stale = true;
-        e.dialog.onBackPressed();
+        View back = e.dialog.customTitle.findViewById(R.id.todo_editor_back);
+        back.click.run();
         check(e.showing() && journal.writes == 1);
         journal.stale = false;
         e.dialog.onBackPressed();

@@ -12,6 +12,8 @@
     <string name="my_assistant_touch_voice_summary">开启或者关闭助手触碰语音</string>
     <string name="my_assistant_battery_voice_title">电量提醒</string>
     <string name="my_assistant_battery_voice_summary">开启或者关闭助手电量提醒语音</string>
+    <string name="my_assistant_app_voice_title">吐槽语音</string>
+    <string name="my_assistant_app_voice_summary">开启或者关闭助手吐槽语音</string>
     <string name="my_assistant_show_character_title">是否展示角色</string>
     <string name="my_assistant_show_character_summary">开启或者关闭助手在桌面的显示</string>
     <string name="my_assistant_character_touch_title">触碰开关</string>

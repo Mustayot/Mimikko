@@ -70,7 +70,7 @@ final class ClassicPerformer implements ClassicSession.Backend {
         void body(String key, int fadeIn, int fadeOut, long start, int duration);
     }
 
-    enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK }
+    enum VoiceSource { REGULAR, TOUCH, SHAKE, BATTERY, NETWORK, APP_LAUNCH }
 
     interface Speaker {
         void play(String key, long start, int duration, VoiceSource source, BooleanSupplier currentWindow);
@@ -162,6 +162,12 @@ final class ClassicPerformer implements ClassicSession.Backend {
         if (!canDispatch()) return false;
         LocalTime now = localTime.get();
         return submit(action.machineName, now, ClassicActionTiming.sleeping(now), VoiceSource.BATTERY);
+    }
+
+    boolean appLaunch(String packageName) {
+        if (!canDispatch() || packageName == null || packageName.isEmpty()) return false;
+        LocalTime now = localTime.get();
+        return submit(packageName, now, ClassicActionTiming.sleeping(now), VoiceSource.APP_LAUNCH);
     }
 
     boolean connectivity(ClassicConnectivity.Action action) {

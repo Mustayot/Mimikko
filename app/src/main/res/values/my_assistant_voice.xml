@@ -12,6 +12,8 @@
     <string name="my_assistant_touch_voice_summary">Turn the Assistant’s touch voice on or off</string>
     <string name="my_assistant_battery_voice_title">Battery voice</string>
     <string name="my_assistant_battery_voice_summary">Turn the Assistant’s battery voice on or off</string>
+    <string name="my_assistant_app_voice_title">App launch voice</string>
+    <string name="my_assistant_app_voice_summary">Allow an original Assistant remark when opening a supported app from Home</string>
     <string name="my_assistant_show_character_title">Show the character</string>
     <string name="my_assistant_show_character_summary">Show or hide the Assistant on Home</string>
     <string name="my_assistant_character_touch_title">Touch interaction</string>

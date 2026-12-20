@@ -1052,6 +1052,16 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
                 && AbstractFloatingView.getTopOpenView(launcher) == null;
     }
 
+    /** Called after an accepted native app-start request for the Launcher process's profile. */
+    public void onLauncherAppStarted(String packageName) {
+        ClassicAttachment owner = classic;
+        try {
+            if (owner != null && canDispatchClassic(owner.view())) owner.playback.appLaunched(packageName);
+        } catch (RuntimeException | LinkageError unavailable) {
+            // Optional feedback must not change an already accepted launch request.
+        }
+    }
+
     public boolean openCheckIn() {
         if (!resumed || disposed || !panel.idle()) return false;
         panel.openCheckIn();

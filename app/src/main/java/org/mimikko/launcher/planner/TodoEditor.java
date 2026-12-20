@@ -48,9 +48,11 @@ final class TodoEditor {
         this.item = item;
         draft = item == null ? TodoDocument.empty() : planner.readTodo(item, visit);
         saved = draft.copy();
+        LinearLayout panel = column();
+        if (item != null) panel.setFocusableInTouchMode(true);
         ScrollView scroll = new ScrollView(activity);
         LinearLayout body = column();
-        NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);
+        NotebookPaper.paint(NotebookPaper.preferences(activity), panel);
         scroll.addView(body);
         enterRules = activity.getResources().getStringArray(R.array.todo_enter_rules);
         title = new EditText(activity);
@@ -67,13 +69,13 @@ final class TodoEditor {
             return true;
         });
         title.setText(draft.title);
-        body.addView(title);
+        panel.addView(title);
         View divider = new View(activity);
         divider.setBackgroundColor(0xffe7e7e7);
         LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(-1, dp(1));
         rule.setMarginStart(dp(13));
         rule.setMargins(0, dp(7), 0, dp(7));
-        body.addView(divider, rule);
+        panel.addView(divider, rule);
         entries = column();
         body.addView(entries);
         Button add = new Button(activity);
@@ -85,7 +87,17 @@ final class TodoEditor {
         TextView note = new TextView(activity);
         note.setText(R.string.todo_autosave);
         body.addView(note);
-        dialog = new NotebookEditorDialog(activity, scroll, R.string.plan_todo, item, this::save);
+        // f3 keeps the editable name above the scrolling checklist rows.
+        panel.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        dialog = new NotebookEditorDialog(activity, panel, R.string.plan_todo, item, this::save);
+        View toolbar = activity.getLayoutInflater().inflate(R.layout.todo_editor_toolbar, null);
+        TextView heading = toolbar.findViewById(R.id.todo_editor_heading);
+        if (item == null || item.text.isEmpty()) {
+            heading.setText(R.string.todo_editor_new_heading);
+        } else {
+            heading.setText(item.text);
+        }
+        dialog.bindToolbar(toolbar, toolbar.findViewById(R.id.todo_editor_back));
         bind();
     }
 

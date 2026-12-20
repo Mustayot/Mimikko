@@ -69,9 +69,10 @@ class NotebookStationeryTest(unittest.TestCase):
         self.assertIn("return !released && move == null && !book.searching() && page.isAttachedToWindow();", view)
         self.assertIn("page.setBackground(originalBackground);", view)
         self.assertIn("NotebookPaper.paint(settings, page);", view)
-        for editor in ("NoteEditor", "TodoEditor"):
-            self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);",
-                          self.text(editor))
+        self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);",
+                      self.text("NoteEditor"))
+        self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), panel);",
+                      self.text("TodoEditor"))
         picker = self.text("NotebookPaperPicker")
         self.assertIn("actions.privateDialog(dialog);", picker)
         self.assertIn("choice.setOnClickListener(v -> draft.choose(paper));", picker)

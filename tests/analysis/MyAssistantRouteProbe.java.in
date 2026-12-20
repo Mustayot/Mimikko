@@ -402,10 +402,10 @@ public final class MyAssistantRouteProbe {
     private static void checkedChangeCases() {
         int[] ids = {R.id.my_assistant_voice_master, R.id.my_assistant_dressup_voice,
                 R.id.my_assistant_shake_voice, R.id.my_assistant_touch_voice,
-                R.id.my_assistant_battery_voice, R.id.my_assistant_show_character,
+                R.id.my_assistant_battery_voice, R.id.my_assistant_app_voice, R.id.my_assistant_show_character,
                 R.id.my_assistant_character_touch, R.id.my_assistant_position_lock};
         String[] keys = {"muted", "key_servant_dressup_notice", "key_servant_gravity_notice",
-                "touch_voice", "key_servant_battery_notice", "key_servant_enable",
+                "touch_voice", "key_servant_battery_notice", "key_servant_app_notice", "key_servant_enable",
                 "key_servant_touchable", "key_servant_locked"};
         int persisted = 0;
         for (int i = 0; i < ids.length; i++) {
@@ -461,7 +461,7 @@ public final class MyAssistantRouteProbe {
                     "external preference render wrote back or lost its state");
             route.dispose();
         }
-        check(persisted == ids.length, "non-click checked changes persisted " + persisted + "/8");
+        check(persisted == ids.length, "non-click checked changes persisted " + persisted + "/" + ids.length);
 
         Context context = new Context();
         View service = new View();
@@ -494,7 +494,7 @@ public final class MyAssistantRouteProbe {
         check(newLock.isChecked() && context.prefs.getBoolean("key_servant_locked", false)
                 && context.prefs.writes == 2, "replacement position control did not persist");
         display.detach();
-        System.out.println("Assistant Switch checked transitions: " + persisted + "/8");
+        System.out.println("Assistant Switch checked transitions: " + persisted + "/" + ids.length);
     }
 
     private static void randomReminders() {

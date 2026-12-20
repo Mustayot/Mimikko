@@ -45,7 +45,7 @@ final class ClassicHomeReturnOrderProbe {
 
     ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities) {
         ClassicActions actions = new ClassicActions(Arrays.asList(
-                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes")), "role", "zh", 1, "", new Random(1));
+                row("idle"), row("morning_resume"), row("shake"), row("wifi_yes"), row("charging")), "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
                 () -> presentable, source -> true, new ClassicPerformer.Surface() {
@@ -71,7 +71,7 @@ final class ClassicHomeReturnOrderProbe {
 
     static ClassicActions.Row row(String name) {
         return new ClassicActions.Row(name, "role", "zh", 1, "",
-                new ClassicSession.Order((name.equals("shake") || name.equals("wifi_yes")) ? 2 : 1, 100, name, null, null, 0, 0));
+                new ClassicSession.Order((name.equals("shake") || name.equals("wifi_yes") || name.equals("charging")) ? 2 : 1, 100, name, null, null, 0, 0));
     }
 
     void show() {
@@ -98,6 +98,34 @@ final class ClassicHomeReturnOrderProbe {
         returning.clock.advance();
         returning.clock.advance();
         require(returning.voices.equals(Arrays.asList("morning_resume", "idle")), "idle did not follow greeting");
+
+        // A held surface can have a current presentation before its first visible pose.
+        // Use real action selection and unequal priorities: early charging suppresses the greeting.
+        ClassicHomeReturnOrderProbe sensorHome = new ClassicHomeReturnOrderProbe(true, "morning_resume");
+        sensorHome.show();
+        sensorHome.playback.activityFrame(() -> true, false);
+        sensorHome.playback.power.connect();
+        if (sensorHome.playback.shake.owned != null) sensorHome.playback.shake.sample();
+        sensorHome.playback.activityFrame(() -> true, false);
+        require(sensorHome.voices.isEmpty() && sensorHome.playback.shake.owned == null,
+                "HIDDEN_HOME_ACTION " + sensorHome.voices);
+        sensorHome.frame();
+        require(sensorHome.voices.equals(Collections.singletonList("morning_resume")), "lost real first return");
+        sensorHome.playback.power.connect();
+        require(sensorHome.voices.equals(Arrays.asList("morning_resume", "charging")), "visible power missing");
+        sensorHome.playback.activityFrame(() -> true, false);
+        require(!sensorHome.playback.power.subscribed() && sensorHome.playback.shake.owned == null,
+                "covered Home still observed sensors or power");
+        sensorHome.playback.power.connect();
+        sensorHome.frame();
+        sensorHome.playback.shake.sample();
+        sensorHome.clock.advance();
+        sensorHome.frame();
+        require(sensorHome.voices.equals(Arrays.asList("morning_resume", "charging", "shake")),
+                "visible shake missing or power replayed: " + sensorHome.voices);
+        sensorHome.playback.stopActivities();
+        require(!sensorHome.playback.power.subscribed() && sensorHome.playback.shake.owned == null,
+                "stopped Home retained inputs");
 
         ClassicHomeReturnOrderProbe noCue = new ClassicHomeReturnOrderProbe(true, null);
         noCue.show();
@@ -168,6 +196,25 @@ final class ClassicHomeReturnOrderProbe {
         connected.playback.stopActivities();
         require(connected.playback.network.order == null, "retired Home kept network source");
 
+        // A disabled or malformed system notice choice cannot own power/network or kill motion.
+        ClassicHomeReturnOrderProbe settings = new ClassicHomeReturnOrderProbe(true, null);
+        settings.show();
+        settings.frame();
+        settings.playback.settings.notices = false;
+        require(!settings.playback.power.subscribed(), "disabled settings kept old battery callback");
+        settings.frame();
+        require(settings.playback.network.order == null && settings.playback.shake.owned != null,
+                "notices switch affected motion or kept a network listener");
+        settings.playback.settings.notices = null;
+        settings.frame();
+        require(!settings.playback.power.subscribed() && settings.playback.network.order == null,
+                "malformed notices enabled system orders");
+        settings.playback.settings.notices = true;
+        settings.frame();
+        require(settings.voices.isEmpty(), "restoring notices invented an action");
+        settings.playback.power.connect();
+        require(settings.voices.equals(Collections.singletonList("charging")), "fresh notice lost");
+
         for (boolean home : new boolean[]{true, false}) {
             ClassicHomeReturnOrderProbe unsupported = new ClassicHomeReturnOrderProbe(home, null, false);
             unsupported.show();
@@ -187,7 +234,7 @@ final class ClassicHomePlayback {
     final ClassicShakeInput shake;
     final ClassicPowerInput power;
     final ClassicNetworkInput network;
-    final Object settings = new Object();
+    final CompanionVoiceControls.Settings settings = new CompanionVoiceControls.Settings();
     // PLAYBACK_FIELD
 
     ClassicHomePlayback(ClassicPerformer performer, boolean ordinaryHome, String cue, boolean l3Activities) {
@@ -232,8 +279,20 @@ final class ClassicHomePlayback {
     }
     static final class ClassicPowerInput {
         ClassicPowerInput(Object context) {}
-        void frame(BooleanSupplier live, java.util.function.Consumer<ClassicPower.Action> order) {}
-        void stop() {}
+        BooleanSupplier lease;
+        java.util.function.Consumer<ClassicPower.Action> order;
+        ClassicPower state;
+        void frame(BooleanSupplier live, java.util.function.Consumer<ClassicPower.Action> next) {
+            if (!live.getAsBoolean()) { stop(); return; }
+            if (lease == null) { lease = live; order = next; state = new ClassicPower(); }
+        }
+        boolean subscribed() { return lease != null && lease.getAsBoolean(); }
+        void connect() {
+            if (!subscribed()) return;
+            ClassicPower.Action action = state.connected();
+            if (action != null) order.accept(action);
+        }
+        void stop() { lease = null; order = null; state = null; }
     }
     static final class Home {
         ReturnInput returnInput;
@@ -250,5 +309,9 @@ final class ClassicHomePlayback {
     }
 }
 final class CompanionVoiceControls {
-    static boolean systemNoticesEnabled(Object ignored) { return true; }
+    static final class Settings { Boolean notices = true; }
+    static boolean systemNoticesEnabled(Settings settings) {
+        if (settings.notices == null) throw new ClassCastException("invalid saved type");
+        return settings.notices;
+    }
 }

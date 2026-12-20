@@ -144,3 +144,22 @@ Calendar, browse a separate week, tap another day, tap the date header
 and explicit list return. Check original visibility, visual state,
 rotation, focus and off-screen Save separately from alarm delivery.
 Device and paired L1: **NOT_RUN**.
+
+## M221 live edit preview
+
+Roster → New task → template, or edit an existing roster row. The native
+form shows its template name, draft time and reminder text together. Fixed
+templates show the reminder without an editable title row. Custom reminder
+text updates while typing; tapping the label focuses the end, and Clear
+only empties the draft. Accepted picker changes refresh the time, not the
+journal. An already dismissed picker cannot replace the current edit.
+Cancel discards the draft; only the existing explicit Save writes it.
+Unclassified local reminders retain their prior generic form.
+
+The [L3 editor](../../reference/source/com/mimikko/schedule/activity/ScheduleEditActivity.java)
+provides the template label/document, confirmed time, title watcher,
+separate title-row focus and clear paths (awT, awP, axb, awX). This is a
+platform-control restoration, not the original skin, illustration or animation.
+The [host probe](../../tests/ci/test_schedule_form.py) exercises draft preview,
+retired picker results, cancel and single-write Save. Android IME, rendering,
+rotation and comparison against official 2.7.6 remain **NOT_RUN**.

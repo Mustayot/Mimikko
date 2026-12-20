@@ -10,4 +10,5 @@
     <string name="schedule_form_zone_changed">保存前时区发生变化。请核对时间后再保存。</string>
     <string name="schedule_form_stale">任务已在别处更改，请返回列表后重新打开。</string>
     <string name="schedule_form_unconfirmed">无法确认是否保存成功。请先检查任务列表再试。</string>
+    <string name="schedule_form_clear_title">清除提醒内容</string>
 </resources>

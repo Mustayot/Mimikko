@@ -226,6 +226,7 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         CompoundButton shake = content.findViewById(R.id.my_assistant_shake_voice);
         CompoundButton touch = content.findViewById(R.id.my_assistant_touch_voice);
         CompoundButton battery = content.findViewById(R.id.my_assistant_battery_voice);
+        CompoundButton network = content.findViewById(R.id.my_assistant_network_voice);
         CompoundButton appVoice = content.findViewById(R.id.my_assistant_app_voice);
         CompoundButton show = content.findViewById(R.id.my_assistant_show_character);
         CompoundButton interactive = content.findViewById(R.id.my_assistant_character_touch);
@@ -239,10 +240,9 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         settings = prompt;
         closeAppearance();
         if (!ownsParent(parent) || settings != prompt) return;
-        // Network cues still have no supported input on Home; do not expose an inert switch.
         SharedPreferences preferences = CompanionVoiceControls.preferences(context);
         voiceControls = CompanionVoiceControls.forAssistant(preferences,
-                master, dressUp, shake, touch, battery, null, appVoice, () -> isCurrent(parent, prompt));
+                master, dressUp, shake, touch, battery, network, appVoice, () -> isCurrent(parent, prompt));
         displayControls = new CompanionDisplayControls(preferences,
                 show, interactive, () -> isCurrent(parent, prompt));
         displayControls.bindPositionLock(positionLock);

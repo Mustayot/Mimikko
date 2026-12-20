@@ -117,7 +117,8 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
         requestFrame(w);
     }
 
-    // The UI keeps a single worker request in flight. Only the existing renderer changes the pose.
+    // The verified Home window owns one render at a time. Gaze is optional: the original
+    // timed breath, posture and hair are evaluated by draw() even when the user is not touching.
     private void requestFrame(Window w) {
         if (!presented || !active(w) || w.framePending) return;
         w.framePending = true;
@@ -127,13 +128,13 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
                 if (w.retired) return;
                 HistoricalGeometryInput.Point point = w.input.point();
                 try {
-                    boolean centered = w.scene.look(point != null,
+                    w.scene.drawPose(point != null,
                             point == null ? 0 : point.x, point == null ? 0 : point.y,
                             () -> !w.retired && w.input.point() == point);
                     ui.post(() -> {
                         if (!active(w)) return;
                         w.framePending = false;
-                        if (w.input.point() != null || !centered) requestFrame(w);
+                        requestFrame(w);
                     });
                 } catch (RuntimeException | LinkageError rejected) {
                     ui.post(() -> {
@@ -221,6 +222,7 @@ final class LocalHomeGeometryPreview extends FrameLayout implements HomeCompanio
                 return;
             }
             presented = true;
+            requestFrame(w);
             label.setVisibility(VISIBLE);
             if (getParent() instanceof View) ((View) getParent()).invalidate();
         } catch (IOException | RuntimeException unavailable) {

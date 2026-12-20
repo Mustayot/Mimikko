@@ -373,7 +373,7 @@ public final class PlannerActivity extends Activity {
             return;
         }
         ScheduleEditor editor = new ScheduleEditor(this, TYPES[kind.ordinal()], draft, initialTone,
-                (selected, tone, incomingGrant) -> planner.saveWithTone(item, kind, type, selected.label,
+                item != null, (selected, tone, incomingGrant) -> planner.saveWithTone(item, kind, type, selected.label,
                         selected.time, selected.weekdays, tone, incomingGrant));
         scheduleEditor = editor;
         editor.setOnDismissListener(closed -> {

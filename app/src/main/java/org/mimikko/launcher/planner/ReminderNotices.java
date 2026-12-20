@@ -56,7 +56,7 @@ final class ReminderNotices {
     static Notification due(Application app, String channel, Reminder item) {
         PendingIntent clear = action(app, item, AlarmAction.CLEAR);
         PendingIntent snooze = action(app, item, AlarmAction.SNOOZE);
-        Intent open = PlannerActivity.alertIntent(app, item);
+        Intent open = PlannerActivity.alertIntent(app, item).putExtra(AlarmTarget.DELIVERED, true);
         return builder(app, channel)
                 .setContentText(app.getString(R.string.plan_due))
                 .setContentIntent(PendingIntent.getActivity(app, 0, open, PendingIntent.FLAG_IMMUTABLE))

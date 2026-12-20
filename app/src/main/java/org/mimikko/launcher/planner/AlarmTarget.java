@@ -5,6 +5,7 @@ import java.util.List;
 /** An immutable alert target carries identity only, never the private reminder text. */
 final class AlarmTarget {
     static final String ACTION = "org.mimikko.launcher.OPEN_ALARM_ALERT";
+    static final String DELIVERED = "org.mimikko.launcher.FROM_DUE_NOTIFICATION";
     private static final String PREFIX = "mimikko-reminder://local/alert/";
 
     final long id;

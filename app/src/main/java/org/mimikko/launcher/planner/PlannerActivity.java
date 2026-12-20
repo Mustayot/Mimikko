@@ -71,6 +71,10 @@ public final class PlannerActivity extends Activity {
         context.startActivity(new Intent(context, PlannerActivity.class).putExtra(DUTY_ROSTER, true));
     }
 
+    static boolean fromDelivery(Intent intent) {
+        return AlarmTarget.ACTION.equals(intent.getAction()) && intent.getBooleanExtra(AlarmTarget.DELIVERED, false);
+    }
+
     static Intent alertIntent(Context context, Reminder item) {
         AlarmTarget target = new AlarmTarget(item.id, item.version);
         return new Intent(context, PlannerActivity.class).setAction(AlarmTarget.ACTION)
@@ -102,7 +106,7 @@ public final class PlannerActivity extends Activity {
             scroll.setBackgroundColor(0xff181619);
             scroll.setFillViewport(true);
             alarmScreen = new AlarmScreen(this, list, planner,
-                    AlarmTarget.parse(getIntent().getDataString()));
+                    AlarmTarget.parse(getIntent().getDataString()), fromDelivery(getIntent()));
         } else if (roster) {
             setContentView(R.layout.roster_home);
             list = findViewById(R.id.roster_entries);

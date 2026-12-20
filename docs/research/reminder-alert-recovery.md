@@ -33,14 +33,25 @@ Read the exact
 current row off the UI thread. A stale row shows unavailable and cannot bind a
 later occurrence. Back closes only the screen, retaining the alert; opening
 the detail never reconciles or schedules. Clear commits only dismissal of that
-generation. Snooze requests ten minutes from the user's tap through the existing
+generation. Snooze requests ten minutes from the accepted action through the existing
 transaction. A pending command cannot be submitted twice. A denied request shows
 that the snooze was saved but not scheduled. No background launch, unlock,
-privileged alarm, auto-snooze, provider or manifest route. The [foreground signal](schedule-alert-tone.md)
+privileged alarm, screen-off action, provider or manifest route. Only an unanswered due notification explicitly opened by its user enters the 120-second foreground delay described below. The [foreground signal](schedule-alert-tone.md)
 uses the normal VIBRATE permission, not a scheduling privilege.
 The delayed notification's deliberate Cancel action keeps its existing meaning.
 
+[provisional, L3] For a due notification opened in the ordinary Planner, a
+continuously visible, focused, current occurrence now follows the existing
+ten-minute Snooze transaction after 120 seconds without input, as in the
+donor's timeout. Time starts once the row can be acted on; background and focus
+loss cancel the timeout. A fresh foreground visit gets a fresh interval.
+Back remains neutral. Roster/list inspection never arms a timeout. Rotation,
+system-dialog dismissal, lock-screen behavior and offscreen timing do not claim
+reference parity. No new receiver, network access or alarm permission.
+
 ## Checks and limits
+
+[verified, focused host] The notification/roster alert journey passed 84 controls using the real notification builder, origin predicate, alert screen and journal command with synthetic Android/time/storage. Disabling only the timeout fails the unanswered-notification assertion. Actual Android timing/delivery and paired official 2.7.6 remain NOT_RUN.
 
 [verified, host] See [the deterministic probe](../../tests/ci/test_planner_alarm_journey.py):
 31 controls using the actual AlarmScreen, notification builder and selected
@@ -82,5 +93,5 @@ deny notification permission, revoke it after a request, verify one actual
 delivery, open from notification and roster, then exercise Back, Clear, Snooze,
 delay cancellation, rotation and cold return with edited and deleted rows.
 Record the Android timing and audio separately. M218 audio library, original
-playback/vibration, full-screen wake, automatic delay and ring appearance
+playback/vibration, full-screen wake, screen-off/dismissal delay and ring appearance
 remain unmatched.

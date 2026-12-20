@@ -8,7 +8,7 @@
     <string name="note_medium">Medium</string>
     <string name="note_large">Large</string>
     <string name="note_swatch">Text color %1$s</string>
-    <string name="note_help">Select text to format it, or choose a style before typing. Tap the alignment to cycle it. The first nonblank line is the title. Back, OK and leaving the app save nonempty changes. Cancel discards only unsaved edits.</string>
+    <string name="note_editor_new_heading">Memo</string>
     <string name="note_empty">An empty note cannot erase a saved note.</string>
     <string name="note_stale">This note changed elsewhere. Reopen it before editing again.</string>
     <string name="note_failed">Note not saved. Check the first line, text length and available space.</string>

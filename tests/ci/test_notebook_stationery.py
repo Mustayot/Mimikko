@@ -69,7 +69,7 @@ class NotebookStationeryTest(unittest.TestCase):
         self.assertIn("return !released && move == null && !book.searching() && page.isAttachedToWindow();", view)
         self.assertIn("page.setBackground(originalBackground);", view)
         self.assertIn("NotebookPaper.paint(settings, page);", view)
-        self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);",
+        self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), surface);",
                       self.text("NoteEditor"))
         self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), panel);",
                       self.text("TodoEditor"))

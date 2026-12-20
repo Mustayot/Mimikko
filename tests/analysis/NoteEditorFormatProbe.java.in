@@ -113,6 +113,32 @@ class NoteEditorFormatProbe {
         require(dock.visibility == View.GONE && root.observer.listener == null && planner.saves == 1,
                 "dismiss leaked its dock or changed save ownership");
 
+        require(dialog.toolbar != null && ((TextView) dialog.toolbar.findViewById(R.id.todo_editor_heading)).text
+                == R.string.note_editor_new_heading, "new-note fallback heading missing");
+        require(dialog.window.width == -1 && dialog.window.height == -1, "editor did not fill its window");
+
+        Reminder existing = new Reminder();
+        existing.text = "First";
+        planner.stored = NoteDocument.plain("First\n" + "extra line\n".repeat(40));
+        NoteEditor reader = new NoteEditor(activity, planner, existing, null, planner.expectedVisit);
+        NotebookEditorDialog reading = NotebookEditorDialog.last;
+        NoteField reopened = NoteField.last;
+        reader.show(() -> {});
+        View rdock = reading.view.findViewById(R.id.note_format_dock);
+        require(reading.view.findFocus() == reading.view && !reopened.focusRequested
+                && (reading.window.mode & WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN) != 0
+                && rdock.visibility == View.GONE, "opening saved note incorrectly starts editing");
+        require("First".equals(((TextView) reading.toolbar.findViewById(R.id.todo_editor_heading)).title)
+                && reopened.document().text.equals(planner.stored.text), "saved title or document lost");
+        require(reader.onPause() && planner.saves == 1, "read visit wrote its unchanged note");
+        reopened.requestFocus();
+        require(rdock.visibility == View.VISIBLE, "existing note cannot enter editing");
+        reopened.type();
+        reading.toolbar.findViewById(R.id.todo_editor_back).tap();
+        require(!reading.open && planner.saves == 2, "visible Back did not finish the edit");
+        reading.toolbar.findViewById(R.id.todo_editor_back).tap();
+        require(planner.saves == 2, "retired Back wrote again");
+
         Canvas canvas = new Canvas();
         ((Button) colorRow.children.get(0)).setSelected(true);
         ((Button) colorRow.children.get(0)).onDraw(canvas);
@@ -207,9 +233,16 @@ class LinearLayout extends View {
         addView(child);
     }
 }
-class ScrollView extends View {}
+class FrameLayout extends View {
+    void addView(View child, int w, int h) {
+        if (w != -1 || h != -1) throw new AssertionError("document viewport dimensions");
+        child.parent = this;
+    }
+}
+class ViewGroup { static class LayoutParams { static final int MATCH_PARENT = -1; } }
 class TextView extends View {
-    int text;
+    int text; String title;
+    void setText(String value) { title = value; }
     TextView(Activity activity) {}
     void setText(int text) { this.text = text; }
 }
@@ -228,11 +261,17 @@ class LayoutInflater {
         return new Button(context, null, 0);
     }
     View inflate(int layout, View parent) {
+        if (layout == R.layout.todo_editor_toolbar) {
+            View toolbar = new View();
+            toolbar.ids.put(R.id.todo_editor_heading, new TextView(context));
+            toolbar.ids.put(R.id.todo_editor_back, new View());
+            return toolbar;
+        }
         if (layout != R.layout.note_editor_layout) throw new AssertionError("wrong editor layout");
         View view = new View();
-        view.ids.put(R.id.note_document_scroll, new ScrollView());
-        view.ids.put(R.id.note_document_body, new LinearLayout());
-        view.ids.get(R.id.note_document_body).parent = view;
+        View surface = new FrameLayout();
+        view.ids.put(R.id.note_document_surface, surface);
+        surface.parent = view;
         View dock = new View();
         dock.parent = view;
         dock.visibility = View.GONE;
@@ -294,10 +333,14 @@ class NotebookEditorDialog {
     static NotebookEditorDialog last;
     final View view;
     final Window window = new Window();
+    View toolbar; java.util.function.BooleanSupplier saver;
+    void bindToolbar(View bar, View back) {
+        toolbar = bar; back.setOnClickListener(v -> { if (open && saver.getAsBoolean()) dismiss(); });
+    }
     boolean open;
     Runnable onClosed;
     NotebookEditorDialog(Activity host, View content, int title, Reminder item, java.util.function.BooleanSupplier save) {
-        last = this; view = content;
+        last = this; view = content; saver = save;
     }
     Window getWindow() { return window; }
     void showEditor(Runnable closed) { open = true; onClosed=closed; view.attach(); }
@@ -326,18 +369,22 @@ class ValueAnimator extends Animator {
     void finish() { frame(1f); listener.onAnimationEnd(this); }
     void cancel() { listener.onAnimationEnd(this); }
 }
-class Window { int mode; void setSoftInputMode(int value) { mode = value; } }
-class WindowManager { static class LayoutParams { static int SOFT_INPUT_ADJUST_RESIZE = 16; } }
+class Window { int mode, width, height; void setLayout(int w, int h) { width=w; height=h; } void setSoftInputMode(int value) { mode = value; } }
+class WindowManager { static class LayoutParams { static final int SOFT_INPUT_STATE_UNSPECIFIED=0, SOFT_INPUT_STATE_HIDDEN=2, SOFT_INPUT_ADJUST_RESIZE=16; } }
 class FolderIndex {
     static class Folder { int parent; }
     Folder get(int id) { throw new AssertionError(); }
 }
-class Reminder {}
+class Reminder { String text = ""; }
 class Planner {
     static class StaleEdit extends RuntimeException {}
     int saves;
     final NotebookLockIndex.Visit expectedVisit = new NotebookLockIndex.Visit();
-    NoteDocument readNote(Reminder item, NotebookLockIndex.Visit visit) { throw new AssertionError("new draft"); }
+    NoteDocument stored;
+    NoteDocument readNote(Reminder item, NotebookLockIndex.Visit visit) {
+        if (item == null || visit != expectedVisit || stored == null) throw new AssertionError("wrong read");
+        return stored;
+    }
     Reminder saveNote(Reminder old, NoteDocument draft, FolderIndex.Folder folder) {
         return saveNote(old, draft, folder, null);
     }

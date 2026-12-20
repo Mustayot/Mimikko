@@ -3,7 +3,6 @@ package org.mimikko.launcher;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,7 +14,6 @@ import android.widget.DatePicker;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
-import android.window.OnBackInvokedDispatcher;
 
 import com.android.launcher3.R;
 
@@ -184,12 +182,9 @@ public final class LauncherInfoEditor extends AlertDialog {
         // AlertDialog's default listeners dismiss even when validation or a commit fails.
         getButton(BUTTON_POSITIVE).setOnClickListener(v -> save());
         getButton(BUTTON_NEGATIVE).setOnClickListener(v -> back());
-        if (Build.VERSION.SDK_INT >= 33) {
-            getWindow().getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::back);
-        }
     }
 
+    // Let Android dismiss the IME before the dialog handles an unconsumed Back.
     @Override public void onBackPressed() {
         back();
     }

@@ -35,6 +35,8 @@ def main():
         modelled = [method(view, signature) for signature in ("void updateIndex(", "void close(",
                     "private void choose(", "private void scrub(", "private void updateNavigation(",
                     "private void jump(", "private boolean browsing()", "private void renderQuery()")]
+        visit = view[view.index("    static final class Visit {"):view.index("    void updateIndex(")]
+        modelled.append(visit.replace("Visit(WeatherCityBrowser owner)", "Visit(WeatherBrowserProbe owner)"))
         pinned = re.findall(r"^    private static final .* (?:SHA256|SIZE) = .*;$", asset, re.M)
         assert len(pinned) == 2 and DIGEST in "\n".join(pinned)
         browser = folder / "WeatherBrowserProbe.java"

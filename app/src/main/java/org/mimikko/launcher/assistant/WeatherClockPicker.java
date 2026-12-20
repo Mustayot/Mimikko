@@ -21,6 +21,23 @@ public final class WeatherClockPicker extends Activity {
     private String revision;
     private boolean resumed;
 
+    private static final class Retained {
+        final int id;
+        final String revision;
+        final WeatherCityBrowser.Visit visit;
+
+        Retained(int id, String revision, WeatherCityBrowser.Visit visit) {
+            this.id = id;
+            this.revision = revision;
+            this.visit = visit;
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        WeatherCityBrowser.Visit visit = browser != null && current() ? browser.retainVisit() : null;
+        return visit == null ? null : new Retained(id, revision, visit);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
@@ -29,7 +46,13 @@ public final class WeatherClockPicker extends Activity {
             finish();
             return;
         }
-        browser = new WeatherCityBrowser(this, index, true, this::select);
+        Object previous = getLastNonConfigurationInstance();
+        Retained retained = previous instanceof Retained ? (Retained) previous : null;
+        WeatherCityBrowser.Visit visit = retained != null && retained.id == id
+                && revision.equals(retained.revision) ? retained.visit : null;
+        if (visit != null) index = visit.index;
+        boolean loading = visit == null || visit.loading;
+        browser = new WeatherCityBrowser(this, index, loading, this::select);
         browser.fillWindow();
         View toolbar = getLayoutInflater().inflate(R.layout.weather_clock_toolbar, browser.view, false);
         toolbar.findViewById(R.id.weather_clock_back).setOnClickListener(v -> {
@@ -38,6 +61,8 @@ public final class WeatherClockPicker extends Activity {
         });
         browser.view.addView(toolbar, 0);
         setContentView(browser.view);
+        if (visit != null) browser.restoreVisit(visit);
+        if (!loading) return;
         Context app = getApplicationContext();
         LOADER.execute(() -> {
             WeatherCityIndex loaded = WeatherCityAsset.load(app);

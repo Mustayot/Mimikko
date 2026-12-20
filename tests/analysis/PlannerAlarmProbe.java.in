@@ -125,10 +125,12 @@ public final class PlannerAlarmProbe {
         final ArrayDeque<Runnable> work = new ArrayDeque<>();
         final AlarmScreen screen;
 
-        Stage(Reminder item) {
+        Stage(Reminder item) { this(item, false); }
+
+        Stage(Reminder item, boolean delivered) {
             planner.rows.add(item);
             Executor worker = task -> work.add(task);
-            screen = new AlarmScreen(activity, host, planner, new AlarmTarget(item.id, item.version), worker);
+            screen = new AlarmScreen(activity, host, planner, new AlarmTarget(item.id, item.version), delivered, worker);
         }
 
         void drain() {
@@ -141,6 +143,40 @@ public final class PlannerAlarmProbe {
         void tap(int id) { host.findViewById(id).tap(); }
         TextView label(int id) { return host.findViewById(id); }
         String text(int id) { return label(id).text; }
+    }
+
+    private static void unansweredDelivery() {
+        Reminder row = alert(15, 1, false);
+        Intent notice = ReminderNotices.due(new Application(), "planner", row).activity.intent;
+        Intent roster = PlannerActivity.alertIntent(new Application(), row);
+        for (Intent origin : new Intent[]{roster, notice}) {
+            Stage stage = new Stage(row, PlannerActivity.fromDelivery(origin));
+            stage.screen.resume(); stage.screen.focusChanged(true); stage.drain();
+            Handler.advance(119999);
+            check(stage.work.isEmpty(), "early delay");
+            stage.screen.refresh(); stage.drain(); // same visible row, must not postpone the deadline
+            Handler.advance(1); stage.drain();
+            check((stage.planner.rows.get(0).snoozeUntil != 0) == (origin == notice),
+                    "unanswered notification must delay, roster inspection must not");
+        }
+        Stage s = new Stage(row, true);
+        s.screen.resume(); s.screen.focusChanged(true); s.drain();
+        Handler.advance(90000); s.screen.focusChanged(false); Handler.advance(50000);
+        check(s.work.isEmpty(), "unfocused view scheduled a snooze");
+        s.screen.focusChanged(true); Handler.advance(119999);
+        check(s.work.isEmpty(), "resumed timer included background time");
+        s.tap(R.id.alarm_alert_clear); Handler.advance(1); s.drain();
+        check(s.planner.rows.get(0).snoozeUntil == 0, "manual clear raced unanswered delay");
+        Stage stale = new Stage(row, true);
+        stale.screen.resume(); stale.screen.focusChanged(true); stale.drain();
+        Reminder replaced = alert(15, 2, false);
+        stale.planner.rows.set(0, replaced);
+        Handler.advance(120000); stale.drain();
+        check(stale.planner.rows.get(0) == replaced, "stale timeout changed replacement occurrence");
+        Stage back = new Stage(row, true);
+        back.screen.resume(); back.screen.focusChanged(true); back.drain();
+        back.tap(R.id.alarm_alert_back); Handler.advance(120000);
+        check(back.work.isEmpty(), "Back scheduled snooze");
     }
 
     private static void notices() {
@@ -423,6 +459,7 @@ public final class PlannerAlarmProbe {
 
     public static void main(String[] args) {
         notices();
+        unansweredDelivery();
         clearAndBack();
         snooze();
         signalOwner();

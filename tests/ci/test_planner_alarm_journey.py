@@ -37,6 +37,10 @@ DOUBLES = {
     "android/content/Intent.java": """package android.content;
         public class Intent {
             public final Class<?> owner;
+            private final java.util.Map<String,Boolean> flags = new java.util.HashMap<>();
+            public String getAction() { return action; }
+            public Intent putExtra(String key, boolean value) { flags.put(key,value); return this; }
+            public boolean getBooleanExtra(String key, boolean fallback) { return flags.getOrDefault(key, fallback); }
             public String action;
             public android.net.Uri data;
             public Intent(Context context, Class<?> owner) { this.owner = owner; }
@@ -122,7 +126,18 @@ DOUBLES = {
         public class Handler {
             private static final java.util.ArrayDeque<Runnable> QUEUE = new java.util.ArrayDeque<>();
             public Handler(Looper looper) {}
+            private static long now;
+            private static final java.util.LinkedHashMap<Runnable,Long> delayed = new java.util.LinkedHashMap<>();
             public void post(Runnable task) { QUEUE.add(task); }
+            public void postDelayed(Runnable task, long ms) { delayed.put(task, now + ms); }
+            public void removeCallbacks(Runnable task) { delayed.remove(task); }
+            public static void advance(long ms) {
+                now += ms;
+                for (Runnable task : new java.util.ArrayList<>(delayed.keySet())) {
+                    if (delayed.get(task) <= now) { delayed.remove(task); QUEUE.add(task); }
+                }
+                drain();
+            }
             public static void drain() { while (!QUEUE.isEmpty()) QUEUE.remove().run(); }
         }""",
     "android/app/Activity.java": """package android.app;
@@ -232,7 +247,7 @@ class PlannerAlarmJourneyTest(unittest.TestCase):
         # Freeze only the clock read in the production saveTask method; no device alarm or DB.
         probe = probe.replace("$SAVE_TASK", method(planner, "saveTask").replace(
             "System.currentTimeMillis()", "scheduleClock"))
-        probe = probe.replace("$INTENT", method(activity, "alertIntent"))
+        probe = probe.replace("$INTENT", method(activity, "alertIntent") + "\n" + method(activity, "fromDelivery"))
         actual = [JAVA / f"{name}.java" for name in
                   ("AlarmScreen", "AlarmVibration", "AlarmTone", "AlarmTarget", "AlarmAction", "Reminder", "ReminderNotices", "Roster",
                    "Recurrence", "ScheduleDraft")]

@@ -187,6 +187,51 @@ final class ClassicForegroundPageProbe {
         failed.done();
     }
 
+    private static void replacementFrames() {
+        Fixture f = new Fixture();
+        f.open(true); f.present();
+        ClassicHomePlayback player = ClassicHomePlayback.last;
+        boolean[] firstLive = {true}, secondLive = {true};
+        Runnable initialTimeout = f.mount.deadlines.get(0);
+        player.presented.accept(() -> firstLive[0]);
+        firstLive[0] = false;
+        f.visit.onPreDraw();
+        check(f.mount.deadlines.size() == 1, "replacement got no deadline");
+        Runnable replacementTimeout = f.mount.deadlines.get(0);
+        check(!player.view.accessible() && f.fallback.visibility == View.VISIBLE
+                && f.visit.positionResetAction() == null, "retired frame advertised interactive character");
+        initialTimeout.run(); f.visit.onPreDraw(); f.visit.onPreDraw();
+        check(f.mount.deadlines.size() == 1 && f.mount.deadlines.get(0) == replacementTimeout
+                && player.surface.released == 0, "old timeout ended or extended the replacement wait");
+        player.presented.accept(() -> firstLive[0]);
+        check(f.mount.deadlines.size() == 1, "retired frame cancelled the new wait");
+        player.presented.accept(() -> secondLive[0]);
+        replacementTimeout.run();
+        check(f.mount.deadlines.isEmpty() && f.fallback.visibility == View.GONE && player.view.accessible()
+                && f.visit.positionResetAction() != null && f.binding.calls == 1,
+                "fresh frame should reuse the same page renderer");
+        secondLive[0] = false;
+        f.visit.onPreDraw();
+        f.mount.expire(); f.visit.onPreDraw();
+        check(player.surface.released == 1 && f.mount.children.isEmpty()
+                && f.fallback.visibility == View.VISIBLE && f.binding.calls == 1
+                && ClassicReadiness.current == f.ready.snapshot, "replacement timeout leaked, spun, or invalidated Home");
+        player.presented.accept(() -> true);
+        check(f.fallback.visibility == View.VISIBLE && f.mount.deadlines.isEmpty(), "late frame revived failed visit");
+        f.done();
+
+        Fixture back = new Fixture();
+        back.open(true); back.present();
+        ClassicHomePlayback previous = ClassicHomePlayback.last;
+        boolean[] live = {true};
+        previous.presented.accept(() -> live[0]); live[0] = false; back.visit.onPreDraw();
+        Runnable old = back.mount.deadlines.get(0);
+        back.cover(); back.present(); old.run();
+        check(back.binding.calls == 2 && back.mount.children.size() == 1
+                && ClassicHomePlayback.last.surface.released == 0, "covered visit killed new renderer");
+        back.done();
+    }
+
     private static void profileProjection() {
         Fixture active = new Fixture();
         active.open(true);
@@ -263,6 +308,7 @@ final class ClassicForegroundPageProbe {
         placement();
         lifecycle();
         invalidAndDeadline();
+        replacementFrames();
         profileProjection();
         originalResetOwnership();
         System.out.println("M128 foreground: " + checks + " scoped controls passed");

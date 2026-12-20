@@ -146,7 +146,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         update();
         if (slot != null && slot.frame != null && !slot.frame.getAsBoolean()) {
             // A new native surface must prove its own frame before suppressing the fallback.
+            Slot lost = slot;
+            lost.frame = null;
+            lost.playback.view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             unavailable.setVisibility(View.VISIBLE);
+            awaitFrame(lost);
         }
         return true;
     }
@@ -203,11 +207,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             candidate.playback.holdPresentation();
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             mount.addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-            candidate.deadline = () -> fail(candidate);
-            if (!mount.postDelayed(candidate.deadline, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) {
-                fail(candidate);
-                return;
-            }
+            if (!awaitFrame(candidate)) return;
             candidate.playback.session.resume();
         } catch (RuntimeException | LinkageError unavailableSurface) {
             if (ownedSurface && candidate.playback == null) {
@@ -234,6 +234,22 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (slot != candidate) return;
         failed = true;
         stopSlot(); // Page failure cannot invalidate the admitted Home binding.
+    }
+
+    // Every native window must produce its own frame. Draws while it is missing do not
+    // extend the wait, and a callback retained from an older wait cannot fail a new one.
+    private boolean awaitFrame(Slot candidate) {
+        Runnable expiry = new Runnable() {
+            @Override public void run() {
+                if (slot != candidate || candidate.deadline != this) return;
+                if (owns(candidate)) fail(candidate);
+                else stopSlot();
+            }
+        };
+        candidate.deadline = expiry;
+        if (mount.postDelayed(expiry, ClassicWardrobeStatus.PREPARATION_TIMEOUT_MS)) return true;
+        fail(candidate);
+        return false;
     }
 
     private void clearDeadline(Slot candidate) {

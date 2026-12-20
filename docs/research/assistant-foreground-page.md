@@ -13,6 +13,12 @@ Only a currently presented, already qualified original Home binding can offer an
 
 The isolated qualified adapter derives the foreground matrix as `pageView × inverse(homeView) × admittedViewTimesModel`, preserving the admitted model factor and keeping rendering/hit/gaze coordinates on the same view basis. It uses the source fallback for a type-1 role without a saved local placement. It does not import stored historical `viewMatrix1` data. The ordinary provider still has no qualified original binding by default, so normal builds continue to show the existing unavailable notice and offer the same four functional routes. Voice follows the existing exact original action policy when a binding is present; Power and return events belong to Home; [view-owned motion input](#motion-on-the-dedicated-page) follows the qualified foreground view.
 
+### Replacing the foreground surface during one visit
+
+A previously drawn surface can be lost without leaving M128. When its proof expires, the page shows the fallback again, removes the old character accessibility target, and gives the new native window the same bounded first-frame wait as the initial window. Repeated draws do not extend that wait. A fresh proof restores the character in the existing page; timeout releases only this page's renderer, leaving Home and the page navigation alone. A timeout from a recovered or covered window cannot retire a later window. This is local presentation recovery, not a timing claim about the original.
+
+The [foreground owner probe](../../tests/analysis/ClassicForegroundPageProbe.java.in) exercises loss after acceptance, a valid replacement, a second loss with no frame, and leaving/returning during the wait. These are synthetic lifecycle callbacks; installed Android surface loss, accessibility and paired 2.7.6 remain **NOT_RUN**.
+
 ## My Assistant profile and Settings return
 
 The original [ServantPageActivity.aE](../../reference/source/com/mimikko/servant/function/servant/ServantPageActivity.java)

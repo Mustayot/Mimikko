@@ -46,6 +46,23 @@ a page take precedence. A new touch,
 image, size or detached viewer cancels the movement. No frame reads another photo,
 changes selection, or saves the visible crop.
 
+### Continue inspecting after a pinch
+
+[Verified, L3 static] The [active-pointer detector](../../archived/decoded/smali_classes3/def/bdc.smali)
+adopts the surviving pointer and its coordinates when the active one leaves.
+The [attacher's drag callback](../../reference/source/com/mimikko/mimikkoui/photo_process/album/widget/photoview/d.java#L329-L346)
+translates the image when the scale detector is no longer scaling.
+
+[Provisional] In the maintained editor, pinch a granted photo, lift either finger,
+and drag the remaining finger without touching down again. Its own last position
+anchors bounded pan; neither that lift nor the eventual release can select, fling
+or page to another photo. A fresh single-finger edge swipe can still change pages.
+The host picker regression drives the actual view and dialog with synthetic
+pointer samples for both lift indices, UP and CANCEL, and checks movement,
+bounds, the unchanged editor and provider read order. The previous view froze
+on the first remaining-finger move. Android detector delivery and paired 2.7.6
+gesture/visual parity remain **NOT_RUN**.
+
 ## Verification
 
 [verified, isolated] Linux and JDK 21. The [host probe](../../tests/ci/test_photo_review.py) compiles and drives PhotoActivity, the review dialog and result parsing with synthetic content and doubles. It covers both pickers, single and multiple results, invalid/duplicate/revoked sources, stale results and camera confirmation without replacing the prior edit on Back. It also checks the pending copy snapshot, duplicate and out-of-order returns, the equal-source guard and recreation without write authorization. Synthetic providers stop a blocked open from the cancellation signal and a blocked read from stream closure. The next valid selected page loads without a manual release. These controls establish the app's abort and ownership requests, not real provider interruption. Focused AAPT2 link and API 35 source compilation pass for the gallery, crop and camera slice with stand-ins for Launcher3/support plumbing. No new dependency, manifest entry or permission.

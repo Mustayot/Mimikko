@@ -17,12 +17,20 @@ DOUBLES = {
     "MotionEvent": """package android.view;
         public class MotionEvent {
             public static final int ACTION_DOWN=0, ACTION_UP=1, ACTION_MOVE=2, ACTION_CANCEL=3;
-            private final int action, x, y, fingers;
+            public static final int ACTION_POINTER_DOWN=5, ACTION_POINTER_UP=6;
+            private final int action, x, y, fingers, secondX, secondY, index;
             public MotionEvent(int action, int x, int y, int fingers) {
+                this(action,x,y,fingers,0,x,y);
+            }
+            public MotionEvent(int action,int x,int y,int fingers,int index,int secondX,int secondY) {
                 this.action=action; this.x=x; this.y=y; this.fingers=fingers;
+                this.index=index; this.secondX=secondX; this.secondY=secondY;
             }
             public int getActionMasked(){ return action; }
             public int getPointerCount(){ return fingers; }
+            public int getActionIndex(){ return index; }
+            public float getX(int i){ return i==0 ? x : secondX; }
+            public float getY(int i){ return i==0 ? y : secondY; }
             public float getX(){ return x; }
             public float getY(){ return y; }
         }""",
@@ -79,7 +87,7 @@ DOUBLES = {
             public float getScaleFactor(){ return 2; }
             public float getFocusX(){ return 150; }
             public float getFocusY(){ return 100; }
-            public boolean onTouchEvent(MotionEvent e){ return e.getPointerCount()>1 && listener.onScale(this); }
+            public boolean onTouchEvent(MotionEvent e){ return e.getActionMasked()==MotionEvent.ACTION_MOVE && e.getPointerCount()>1 && listener.onScale(this); }
         }""",
     "ValueAnimator": """package android.animation;
         public class ValueAnimator {

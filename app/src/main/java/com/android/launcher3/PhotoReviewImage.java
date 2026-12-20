@@ -180,7 +180,14 @@ final class PhotoReviewImage extends ImageView {
         }
         pinch.onTouchEvent(event);
         taps.onTouchEvent(event);
-        if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+        if (action == MotionEvent.ACTION_POINTER_UP && event.getPointerCount() == 2) {
+            // The UP sample still contains both pointers. Rebase at the one that
+            // stays down, not the departing finger or the previous pinch focus.
+            int remaining = event.getActionIndex() == 0 ? 1 : 0;
+            lastX = event.getX(remaining);
+            lastY = event.getY(remaining);
+            if (viewport.zoom() > 1) viewport.begin();
+        } else if (action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
             viewport.drag(event.getX() - lastX, event.getY() - lastY);
             lastX = event.getX();
             lastY = event.getY();
@@ -188,7 +195,8 @@ final class PhotoReviewImage extends ImageView {
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             tracking = false;
             getParent().requestDisallowInterceptTouchEvent(false);
-            if (action == MotionEvent.ACTION_CANCEL) viewport.cancel();
+            // A continued pinch may pan but never hands its accumulated overscroll to the pager.
+            if (action == MotionEvent.ACTION_CANCEL || !singleDrag) viewport.cancel();
             int delta = viewport.release(Math.max(threshold, getWidth() / 6f));
             if (delta != 0) turn.accept(delta);
             else if (action == MotionEvent.ACTION_UP && singleDrag) glideAfterRelease();

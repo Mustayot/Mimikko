@@ -348,36 +348,30 @@ public final class WallpaperSlotsActivity extends Activity {
         ImageView[] images = visibleThumbnails = new ImageView[WallpaperSlots.COUNT];
         for (int i = 0; i < WallpaperSlots.COUNT; i++) {
             int slot = i;
-            LinearLayout card = column();
-            card.setPadding(dp(6), dp(4), dp(6), dp(8));
-            TextView slotLabel = new TextView(this);
-            String label = mode == WallpaperSlots.Mode.WEEKLY ? days[i]
-                    : getString(R.string.local_wallpaper_position, i + 1);
-            slotLabel.setText(label);
-            card.addView(slotLabel);
-            boolean filled = snapshot.get(mode, i) != null;
-            ImageView image = new ImageView(this);
+            LinearLayout column = column();
+            boolean weekly = mode == WallpaperSlots.Mode.WEEKLY;
+            String label = weekly ? days[i] : getString(R.string.local_wallpaper_position, i + 1);
+            boolean filled = snapshot.get(mode, slot) != null;
+            View tile = getLayoutInflater().inflate(R.layout.wallpaper_slot_tile, column, false);
+            ImageView image = tile.findViewById(R.id.wallpaper_tile_picture);
             images[i] = image;
             image.setScaleType(filled ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER);
             if (!filled) image.setImageResource(android.R.drawable.ic_input_add);
-            image.setContentDescription(label + ": " + getString(filled
-                    ? R.string.local_wallpaper_change : R.string.local_wallpaper_choose));
-            // hq: a portrait picture tile, distinct from the explicit preview/apply action.
-            image.setFocusable(true);
-            image.setEnabled(ready());
-            image.setOnClickListener(v -> {
-                if (state == snapshot && settings && ready() && v.isShown()
-                        && v.isAttachedToWindow() && v.hasWindowFocus()) choose(snapshot, mode, slot);
-            });
-            card.addView(image, new LinearLayout.LayoutParams(-1, dp(228)));
-            if (filled) {
-                action(card, R.string.local_wallpaper_preview, () -> showSaved(snapshot, mode, slot));
-                action(card, R.string.local_wallpaper_change, () -> choose(snapshot, mode, slot));
-                action(card, R.string.local_wallpaper_clear, () -> confirmClear(snapshot, mode, slot, label));
-            } else {
-                action(card, R.string.local_wallpaper_choose, () -> choose(snapshot, mode, slot));
-            }
-            row.addView(card, new LinearLayout.LayoutParams(dp(140), -2));
+            TextView day = tile.findViewById(R.id.wallpaper_tile_day);
+            day.setText(label);
+            day.setVisibility(weekly ? View.VISIBLE : View.GONE);
+            View clear = tile.findViewById(R.id.wallpaper_tile_clear);
+            clear.setVisibility(filled ? View.VISIBLE : View.GONE);
+            bindSlotControl(image, snapshot, label, filled ? R.string.local_wallpaper_change
+                    : R.string.local_wallpaper_choose, () -> choose(snapshot, mode, slot));
+            if (filled) bindSlotControl(clear, snapshot, label, R.string.local_wallpaper_clear,
+                    () -> confirmClear(snapshot, mode, slot, label));
+            column.addView(tile);
+            if (filled) action(column, R.string.local_wallpaper_preview,
+                    () -> showSaved(snapshot, mode, slot));
+            LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(dp(140), -2);
+            position.setMarginStart(dp(4));
+            row.addView(column, position);
         }
         list.addView(scroll);
         if (ready()) {
@@ -390,6 +384,16 @@ public final class WallpaperSlotsActivity extends Activity {
                         }
                     });
         }
+    }
+
+    private void bindSlotControl(View control, WallpaperSlots snapshot, String label,
+            int verb, Runnable action) {
+        control.setContentDescription(label + ": " + getString(verb));
+        control.setEnabled(ready());
+        control.setOnClickListener(v -> {
+            if (state == snapshot && settings && ready() && v.isEnabled()
+                    && v.isAttachedToWindow() && v.isShown() && v.hasWindowFocus()) action.run();
+        });
     }
 
     private void automation(WallpaperSlots snapshot, WallpaperSlots.Mode mode) {

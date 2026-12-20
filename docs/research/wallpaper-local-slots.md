@@ -81,9 +81,13 @@ their existing confirmations and scope. Selecting another deck, rerendering,
 pausing or retiring the Activity discards obsolete image deliveries. Thumbnail
 reads do not start a picker, apply wallpaper, change the rotation cursor, or
 touch the original import URI. A missing or invalid picture never borrows
-another slot's image. The explicit labels/actions, simple empty-slot artwork,
-picture fitting and reduced preview resolution are maintained adaptations;
-they do not claim original tile geometry or pixel parity.
+another slot's image. The portrait panel uses the original outer dimensions, six-dp corners,
+a 47-dp weekly caption over the image and separate top-end clear artwork.
+Numbered cards keep their ordinal in the accessible labels, not in an
+added visual caption. Clear retains the private confirmation and uses
+a stock glyph in a 48-dp hit target; explicit Preview remains a separate
+button below the tile. Placeholder art, bitmap sizing/fitting, page chrome,
+accessibility behavior and actual screen pixels are not paired evidence.
 
 [Host only] The checked-in thumbnail probe exercises sparse positions, both
 decks with different art at the same position, one unreadable picture,

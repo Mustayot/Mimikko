@@ -32,7 +32,7 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", field)
                  .replace("// PLAYBACK_INPUT_INIT", input_init)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
-                          ("boolean usesL3Activities(", "void activityFrame(", "private boolean observesNetwork(", "void stopActivities("))))
+                          ("boolean usesL3Activities(", "void activityFrame(", "private boolean observesSystemNotices(", "void stopActivities("))))
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "ClassicHomeReturnOrderProbe.java"
             source.write_text(probe, encoding="utf-8")

@@ -79,6 +79,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
         if (CompanionVoiceControls.muted(settings)) return false;
         switch (source) {
             case TOUCH: return CompanionVoiceControls.touchEnabled(settings);
+            case APP_LAUNCH: return CompanionVoiceControls.appVoiceEnabled(settings);
             case SHAKE: return CompanionVoiceControls.shakeEnabled(settings);
             case NETWORK: return CompanionVoiceControls.systemNoticesEnabled(settings)
                     && CompanionVoiceControls.networkEnabled(settings);

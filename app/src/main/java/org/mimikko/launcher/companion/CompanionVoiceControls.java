@@ -15,6 +15,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private static final String SHAKE_VOICE = "key_servant_gravity_notice";
     private static final String BATTERY_VOICE = "key_servant_battery_notice";
     private static final String NETWORK_VOICE = "key_servant_network_notice";
+    private static final String APP_VOICE = "key_servant_app_notice";
     private static final String NOTICES = "key_servant_notice";
     private static final String SYSTEM_NOTICES = "key_servant_system_notice";
 
@@ -25,6 +26,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     private final CompoundButton shake;
     private final CompoundButton battery;
     private final CompoundButton network;
+    private final CompoundButton appVoice;
     private final BooleanSupplier showActivities;
     private final BooleanSupplier visibleOwner;
     private final Runnable onRefresh;
@@ -63,6 +65,14 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         return settings.getBoolean(BATTERY_VOICE, true);
     }
 
+    static boolean appVoiceEnabled(SharedPreferences settings) {
+        try {
+            return settings.getBoolean(APP_VOICE, true);
+        } catch (ClassCastException malformed) {
+            return false;
+        }
+    }
+
     public CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
         this(settings, master, touch, null, null, () -> false, visibleOwner, onRefresh);
@@ -71,19 +81,20 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
             CompoundButton shake, CompoundButton battery, BooleanSupplier showActivities,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
-        this(settings, master, touch, null, shake, battery, null, showActivities, visibleOwner, onRefresh);
+        this(settings, master, touch, null, shake, battery, null, null, showActivities, visibleOwner, onRefresh);
     }
 
     public static CompanionVoiceControls forAssistant(SharedPreferences settings, CompoundButton master,
-            CompoundButton dressUp, CompoundButton shake, CompoundButton touch, CompoundButton battery, CompoundButton network,
-            BooleanSupplier owner) {
+            CompoundButton dressUp, CompoundButton shake, CompoundButton touch, CompoundButton battery,
+            CompoundButton network, CompoundButton appVoice, BooleanSupplier owner) {
         // M123 can save these choices before an original is active. Home only exposes live rows.
         return new CompanionVoiceControls(settings, master, touch, dressUp, shake, battery, network,
-                () -> true, owner, () -> { });
+                appVoice, () -> true, owner, () -> { });
     }
 
     private CompanionVoiceControls(SharedPreferences settings, CompoundButton master, CompoundButton touch,
             CompoundButton dressUp, CompoundButton shake, CompoundButton battery, CompoundButton network,
+            CompoundButton appVoice,
             BooleanSupplier showActivities,
             BooleanSupplier visibleOwner, Runnable onRefresh) {
         this.dressUp = dressUp;
@@ -93,6 +104,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         this.shake = shake;
         this.battery = battery;
         this.network = network;
+        this.appVoice = appVoice;
         this.showActivities = showActivities;
         this.visibleOwner = visibleOwner;
         this.onRefresh = onRefresh;
@@ -102,6 +114,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         bindVoice(shake, SHAKE_VOICE, true);
         bindVoice(battery, BATTERY_VOICE, true);
         bindVoice(network, NETWORK_VOICE, true);
+        bindVoice(appVoice, APP_VOICE, true);
         render();
     }
 
@@ -127,7 +140,9 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     }
 
     private boolean activityEnabled(String key) {
-        return DRESS_UP.equals(key) ? dressUpEnabled(settings) : settings.getBoolean(key, true);
+        if (DRESS_UP.equals(key)) return dressUpEnabled(settings);
+        if (APP_VOICE.equals(key)) return appVoiceEnabled(settings);
+        return settings.getBoolean(key, true);
     }
 
     public void attach() {
@@ -150,7 +165,8 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
     @Override public void onSharedPreferenceChanged(SharedPreferences preferences, String key) {
         if (preferences == settings && (key == null || MUTED.equals(key) || TOUCH_VOICE.equals(key)
                 || DRESS_UP.equals(key) || SHAKE_VOICE.equals(key) || BATTERY_VOICE.equals(key)
-                || NETWORK_VOICE.equals(key) || NOTICES.equals(key) || SYSTEM_NOTICES.equals(key))) {
+                || NETWORK_VOICE.equals(key) || APP_VOICE.equals(key) || NOTICES.equals(key)
+                || SYSTEM_NOTICES.equals(key))) {
             refresh();
         }
     }
@@ -171,6 +187,7 @@ public final class CompanionVoiceControls implements SharedPreferences.OnSharedP
         renderActivityVoice(shake, SHAKE_VOICE, shown, muted);
         renderActivityVoice(battery, BATTERY_VOICE, shown, muted);
         renderActivityVoice(network, NETWORK_VOICE, shown, muted);
+        renderActivityVoice(appVoice, APP_VOICE, shown, muted);
     }
 
     private void renderActivityVoice(CompoundButton control, String key, boolean shown, boolean muted) {

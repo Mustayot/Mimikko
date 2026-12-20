@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,7 +15,7 @@ class NotebookEditorReturnTest(unittest.TestCase):
     def test_both_journeys_use_the_guarded_exit(self):
         for kind in ("Note", "Todo"):
             editor = (PLANNER / f"{kind}Editor.java").read_text(encoding="utf-8")
-            body = "layout" if kind == "Note" else "scroll"
+            body = "layout" if kind == "Note" else "panel"
             self.assertIn(f"new NotebookEditorDialog(activity, {body}, R.string.plan_{kind.lower()}, "
                           "item, this::save)", editor)
             # Both routes must use the guarded dialog once, not AlertDialog.show() directly.
@@ -30,6 +31,33 @@ class NotebookEditorReturnTest(unittest.TestCase):
                 self.assertRegex(editor, show + r"dialog\.showEditor\(\s*closed\s*\);\s*\}")
             self.assertIn("return !dialog.isShowing() || save();", editor)
             self.assertIn(f"planner.save{kind}(item, draft, folder)", editor)
+
+    def test_checklist_original_fixed_heading_and_field_above_scrolling_rows(self):
+        todo = (PLANNER / "TodoEditor.java").read_text(encoding="utf-8")
+        self.assertIn("dialog.bindToolbar(toolbar, toolbar.findViewById(R.id.todo_editor_back));", todo)
+        self.assertLess(todo.index("panel.addView(title)"), todo.index("panel.addView(scroll,"))
+        self.assertLess(todo.index("panel.addView(divider, rule)"), todo.index("panel.addView(scroll,"))
+        self.assertIn("scroll.addView(body);", todo)
+        self.assertIn("body.addView(entries);", todo)
+        self.assertNotIn("body.addView(title);", todo)
+        self.assertIn("NotebookPaper.paint(NotebookPaper.preferences(activity), panel);", todo)
+        self.assertIn("heading.setText(R.string.todo_editor_new_heading);", todo)
+        self.assertIn("heading.setText(item.text);", todo)
+        # Pin the donor containment and localized native heading affordance independently.
+        donor = ET.parse(ROOT / "archived/decoded/res/layout/f3.xml").getroot()[0]
+        self.assertEqual([child.tag for child in donor][1:], ["EditText", "View", "WebView"])
+        donor_strings = ET.parse(ROOT / "archived/decoded/res/values/strings.xml")
+        native_strings = ET.parse(ROOT / "app/src/main/res/values/todo_editor.xml")
+        self.assertEqual(native_strings.find(".//string[@name='todo_editor_new_heading']").text,
+                         donor_strings.find(".//string[@name='a8w']").text)
+        self.assertEqual(native_strings.find(".//string[@name='todo_editor_new_heading']").text, "TODO")
+        native = ET.parse(ROOT / "app/src/main/res/layout/todo_editor_toolbar.xml").getroot()
+        android = "{http://schemas.android.com/apk/res/android}"
+        self.assertEqual([child.tag for child in native], ["ImageButton", "TextView", "Space"])
+        self.assertEqual(native[0].get(android + "layout_width"), native[2].get(android + "layout_width"))
+        self.assertEqual(native[0].get(android + "contentDescription"), "@string/book_back")
+        self.assertEqual(native[1].get(android + "gravity"), "center")
+        self.assertEqual(native[1].get(android + "ellipsize"), "end")
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_real_dialog_callbacks(self):

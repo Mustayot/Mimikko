@@ -1,5 +1,6 @@
 <resources>
     <!-- No editor payload in ordinary builds. Local Classic extracts plain text only. -->
+    <string name="todo_editor_new_heading" translatable="false">TODO</string>
     <string-array name="todo_enter_rules" />
     <string name="todo_title">Title (defaults to the first item)</string>
     <string name="todo_insert">Add item</string>

@@ -55,6 +55,40 @@ Check the parent folder, displayed title and saved contents. Repeat with
 Cancel, a pause before Back and a stale write. Android Back gestures, IME,
 secure rendering, lifecycle timing and paired 2.7.6 behavior remain NOT_RUN.
 
+### Ordinary M258 fixed checklist title and return
+
+[Verified, L3 static] [f3](../../archived/decoded/res/layout/f3.xml)
+keeps the [ji](../../archived/decoded/res/layout/ji.xml) toolbar, editable
+one-line title and divider above the scrollable checklist. The toolbar has
+a start Back action and a centered 16 sp title. [NoteTodoFragment](../../reference/source/com/mimikko/mimikkoui/note/ui/todo/NoteTodoFragment.java#L59-L134)
+uses the existing entry title or the [new `TODO` label](../../archived/decoded/res/values/strings.xml),
+resolved from `0x7f120522` to `a8w`. Its toolbar Back
+finishes the owned editor. It asks for initial focus when making a new entry,
+but the checked-in script does not establish automatic IME presentation.
+
+[Provisional] The ordinary P5 drawer and Planner mount the same native
+checklist editor with a fixed Back/title toolbar and an editable title
+above the scrolling rows. The centered saved title stays in the protected
+content, not the Window title. Visible Back uses the same guarded save
+and dismiss as Android Back and the existing OK button. A failed save
+keeps the editor open, and Cancel remains the explicit native compatibility
+action for discarding unsaved edits. Paper covers the fixed title and rows
+without a second selection or write. M252, checklist rows, folder identity,
+protected visits and the existing pause/save semantics are unchanged.
+The platform arrow and 48 dp target adapt the donor's 40 dp header.
+
+[Verified, host] The [focused checks](../../tests/ci/test_notebook_editor_return.py)
+first rejected the predecessor's missing fixed header. They now verify
+donor and candidate layout containment and load the actual dialog callback
+against window/view doubles: a failed visible Back keeps the same editor,
+an accepted Back saves and dismisses once, and a retired toolbar is inert.
+System Back, OK, Cancel, drawer and paper controls remain tested. Native
+IME/show timing, Android-window measurement, scrolling, TalkBack and
+official 2.7.6 comparison are **NOT_RUN**. Compare opening a saved and
+new checklist from a nested folder in each host, scrolling a long list,
+editing its title, and returning and reopening without losing folder
+position or row changes.
+
 ## Notebook operations and return
 
 [verified, L3 static] [NoteListFragment](../../reference/source/com/mimikko/mimikkoui/note/ui/list/NoteListFragment.java)

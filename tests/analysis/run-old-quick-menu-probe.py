@@ -29,8 +29,8 @@ bridge = (SOURCE / "HomeOldQuickMenu.java").read_text()
 workspace = (SOURCE / "WorkspaceMenu.java").read_text()
 exchange = dialog.split("private void openOldExchange", 1)[1].split("\n    }", 1)[0]
 assert ".setNegativeButton(android.R.string.cancel, null)" in exchange
-assert "if (dialog != exchange || !oldMenuOwns(anchor)) return;" in exchange
-assert "oldMenu.exchange(offer, offer.options.get(index))" in exchange
+assert "exchange == picker && picker.isShowing()" in exchange
+assert "oldMenu.exchange(previous, offer.options.get(index))" in exchange
 stop = dialog.split("protected void onStop()", 1)[1].split("\n    }", 1)[0]
 assert stop.index("exchange = null;") < stop.index("oldExchange.dismiss();")
 assert "return oldMenu.previewRows();" in dialog
@@ -38,7 +38,7 @@ assert "owner.oldMenu, owner.shortcuts" in workspace
 assert "new HomeMenuDialog(home, oldMenu, shortcuts, direction)" in workspace
 preview = bridge.split("BaseAdapter previewRows()", 1)[1].split("\n    }", 1)[0]
 assert "return rowAdapter(rows(), true)" in preview
-adapter = bridge.split("BaseAdapter rowAdapter(", 1)[1].split("\n    }", 1)[0]
+adapter = bridge.split("boolean readOnly, OldQuickMenuWheel wheel)", 1)[1].split("\n    }", 1)[0]
 assert "setClickable(false)" in adapter and "setLongClickable(false)" in adapter
 assert "setOnClickListener" not in adapter
 assert "isEnabled(int position) { return !readOnly; }" in adapter

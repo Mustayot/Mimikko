@@ -151,7 +151,10 @@ Roster → New task → template, or edit an existing roster row. The native
 form shows its template name, draft time and reminder text together. Fixed
 templates show the reminder without an editable title row. Custom reminder
 text updates while typing; tapping the label focuses the end, and Clear
-only empties the draft. Accepted picker changes refresh the time, not the
+only empties the draft. Reopening an existing custom roster alarm positions
+the caret at the end of the exact saved text without a focus request or
+keyboard launch (L3 `awQ`). New, fixed-template and generic-local editors
+do not acquire that selection behavior. Accepted picker changes refresh the time, not the
 journal. An already dismissed picker cannot replace the current edit.
 Cancel discards the draft; only the existing explicit Save writes it.
 Unclassified local reminders retain their prior generic form.

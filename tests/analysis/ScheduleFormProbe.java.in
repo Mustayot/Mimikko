@@ -54,10 +54,13 @@ $RESOURCES
     }
     static class EditText extends TextView {
         String label = "";
+        int selection = -1, selectionCalls, focusCalls;
         String getText() { return label; }
         void setError(String value) { text = value; }
-        void requestFocus() { }
+        void requestFocus() { focusCalls++; }
         void setText(String value) { label = value; }
+        int length() { return label.length(); }
+        void setSelection(int cursor) { selection = cursor; selectionCalls++; }
         boolean hasWindowFocus() { return true; }
     }
     static class WeekStrip extends View {
@@ -157,8 +160,10 @@ $RESOURCES
             stored = selected;
         };
         Form() { this(Roster.Template.CUSTOM); }
-        Form(Roster.Template template) {
-            draft = new ScheduleDraft(template, "", ZonedDateTime.now(), template == null ? 0 : template.week);
+        Form(Roster.Template template) { this(template, ""); }
+        Form(Roster.Template template, String initial) {
+            draft = new ScheduleDraft(template, initial, ZonedDateTime.now(), template == null ? 0 : template.week);
+            title.setText(initial);
             showing = true;
         }
         void drain() {
@@ -171,6 +176,23 @@ $HANDLERS
 
     public static void main(String[] args) {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        String saved = "修订后的提醒标题很长🚲明天取快递";
+        Form reopened = new Form(Roster.Template.CUSTOM, saved);
+        reopened.placeReopenedTitleCaret(true);
+        check(saved.length() > 10 && saved.equals(reopened.title.getText())
+                && reopened.title.selection == saved.length() && reopened.title.selectionCalls == 1
+                && reopened.title.focusCalls == 0 && reopened.writes == 0,
+                "existing changed custom title did not reopen with a UTF-16 end caret and no focus");
+        Form newCustom = new Form(Roster.Template.CUSTOM, "新提醒");
+        newCustom.placeReopenedTitleCaret(false);
+        Form oldFixed = new Form(Roster.Template.BREAKFAST, "早餐");
+        oldFixed.placeReopenedTitleCaret(true);
+        Form oldGeneric = new Form(null, "Generic");
+        oldGeneric.placeReopenedTitleCaret(true);
+        for (Form negative : new Form[] {newCustom, oldFixed, oldGeneric}) {
+            check(negative.title.selectionCalls == 0 && negative.title.focusCalls == 0 && negative.writes == 0,
+                    "unrelated editor gained cursor placement or focus");
+        }
         Form fixed = new Form(Roster.Template.BREAKFAST);
         fixed.title.setText("早餐");
         fixed.renderTitle();

@@ -59,7 +59,8 @@ final class ScheduleEditor extends AlertDialog {
     private Object pickerTicket;
     private boolean saving, terminal, saveConfirmed;
 
-    ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone, Commit commit) {
+    ScheduleEditor(Activity owner, int heading, ScheduleDraft draft, AlarmTone initialTone,
+            boolean reopening, Commit commit) {
         super(owner);
         this.owner = owner;
         this.draft = draft;
@@ -91,6 +92,7 @@ final class ScheduleEditor extends AlertDialog {
         title.setSingleLine(true);
         title.setText(draft.initialLabel);
         title.setFilters(new InputFilter[]{new InputFilter.LengthFilter(draft.titleLimit())});
+        placeReopenedTitleCaret(reopening);
         if (draft.editableTitle()) {
             body.addView(label);
             body.addView(title);
@@ -153,6 +155,11 @@ final class ScheduleEditor extends AlertDialog {
         setButton(BUTTON_POSITIVE, owner.getString(R.string.schedule_form_save), (d, which) -> { });
         setButton(BUTTON_NEGATIVE, owner.getString(android.R.string.cancel), (d, which) -> { });
         refresh();
+    }
+
+    private void placeReopenedTitleCaret(boolean reopening) {
+        // M221 awQ positions the saved editable text without requesting focus or opening the IME.
+        if (reopening && draft.flexible()) title.setSelection(title.length());
     }
 
     private void focusReminderTitle() {

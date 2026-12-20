@@ -431,10 +431,11 @@ class MyAssistantEntryTest(unittest.TestCase):
                            service)
         self.assertIsNotNone(holder)
         binding_fields = re.findall(
-            r"(?m)^        private Object (?:userBinding(?:, customBinding)?|customBinding);$",
+            r"(?m)^        private Object [a-zA-Z, ]+;$",
             holder.group())
         self.assertTrue(any("userBinding" in field for field in binding_fields))
         self.assertTrue(any("customBinding" in field for field in binding_fields))
+        self.assertTrue(any("quickBinding" in field for field in binding_fields))
         code = code.replace("$HOLDER_BINDINGS", "\n".join(binding_fields))
         code = code.replace("$THEME_ROUTE", theme_route)
         code = code.replace("$EDITOR_OWNER", editor_owner.group())

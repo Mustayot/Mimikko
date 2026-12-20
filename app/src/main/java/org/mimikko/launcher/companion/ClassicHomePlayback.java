@@ -51,10 +51,10 @@ final class ClassicHomePlayback {
     }
 
     static ClassicHomePlayback createPage(Context context, PreparedSurface surface,
-            List<ClassicActionTiming.Band> schedule, BooleanSupplier canPresent,
+            List<ClassicActionTiming.Band> schedule, boolean l3Activities, BooleanSupplier canPresent,
             BooleanSupplier canTouch, Consumer<BooleanSupplier> presented, Runnable released) {
-        // Foreground has its own idle/touch owner, not Home battery, auto-wake or settings.
-        return create(null, context, surface, schedule, false, canPresent, canTouch,
+        // The original foreground view owns motion input, but not Home lifecycle or battery cues.
+        return create(null, context, surface, schedule, l3Activities, canPresent, canTouch,
                 presented, released);
     }
 
@@ -103,9 +103,9 @@ final class ClassicHomePlayback {
         this.view = view;
         this.session = session;
         this.settings = settings;
-        shake = l3Activities ? new ClassicShakeInput(home.getContext(), view) : null;
-        power = l3Activities ? new ClassicPowerInput(home.getContext()) : null;
-        if (l3Activities) performer.waitForIdleUntil(() -> idleFrameReady);
+        shake = l3Activities ? new ClassicShakeInput(view.getContext(), view) : null;
+        power = l3Activities && home != null ? new ClassicPowerInput(home.getContext()) : null;
+        if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
     }
 
     Runnable foregroundPositionReset() {
@@ -159,12 +159,15 @@ final class ClassicHomePlayback {
         performer.appLaunch(packageName);
     }
 
-    boolean usesL3Activities() { return shake != null; }
+    // Home-only activity cues. The Assistant page may own motion input separately.
+    boolean usesL3Activities() { return power != null; }
 
     void activityFrame(BooleanSupplier window, boolean unmasked) {
-        if (!usesL3Activities()) return;
-        BooleanSupplier live = () -> window.getAsBoolean() && performer.canDispatch();
-        if (unmasked && !idleFrameReady && live.getAsBoolean()) {
+        if (shake == null) return;
+        boolean ordinaryHome = usesL3Activities();
+        BooleanSupplier live = () -> (ordinaryHome || unmasked)
+                && window.getAsBoolean() && performer.canDispatch();
+        if (ordinaryHome && unmasked && !idleFrameReady && live.getAsBoolean()) {
             // Keep the original resume-before-idle order; the held initial swap is not eligible.
             home.returnInput.frame(home.getContext(), performer);
             if (live.getAsBoolean()) {
@@ -173,9 +176,11 @@ final class ClassicHomePlayback {
             }
         }
         shake.frame(live, performer::shake);
-        power.frame(live, action -> {
-            if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);
-        });
+        if (power != null) {
+            power.frame(live, action -> {
+                if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);
+            });
+        }
     }
 
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }

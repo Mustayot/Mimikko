@@ -2,11 +2,14 @@ package org.mimikko.launcher;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -28,6 +31,8 @@ public final class LauncherInfoEditor extends AlertDialog {
     private final SharedPreferences preferences;
     private final Executor worker;
     private final LauncherInfo initial;
+    private final View backAction;
+    private final View saveAction;
     private final EditText name;
     private final View nameRow;
     private final View clearName;
@@ -121,7 +126,7 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     private LauncherInfoEditor(Context context, SharedPreferences preferences, Executor worker,
             LauncherInfo initial) {
-        super(context);
+        super(context, R.style.ClassicAssistantPage);
         this.preferences = preferences;
         this.worker = worker;
         this.initial = initial;
@@ -130,9 +135,11 @@ public final class LauncherInfoEditor extends AlertDialog {
         selectedDay = new LauncherInfo.Birthday(date, context.getString(R.string.guide_chosen_date,
                 date.getYear(), date.getMonthValue(), date.getDayOfMonth()));
         setCanceledOnTouchOutside(false);
-        setTitle(R.string.launcher_info);
         View content = View.inflate(getContext(), R.layout.launcher_info, null);
         setView(content);
+        backAction = content.findViewById(R.id.launcher_info_back);
+        saveAction = content.findViewById(R.id.launcher_info_save);
+        bindPageActions();
         name = content.findViewById(R.id.launcher_info_name);
         nameRow = content.findViewById(R.id.launcher_info_name_row);
         clearName = content.findViewById(R.id.launcher_info_clear);
@@ -141,7 +148,7 @@ public final class LauncherInfoEditor extends AlertDialog {
         name.setText(initial.name);
         name.setSelection(name.length());
         nameRow.setOnClickListener(v -> {
-            if (saving || !isShowing()) return;
+            if (!acceptsPageAction(v)) return;
             name.requestFocus();
             try {
                 InputMethodManager ime = name.getContext().getSystemService(InputMethodManager.class);
@@ -159,14 +166,30 @@ public final class LauncherInfoEditor extends AlertDialog {
         name.setOnFocusChangeListener((v, focused) -> {
             if (!focused) clearName.setVisibility(View.GONE);
         });
-        clearName.setOnClickListener(v -> name.setText(""));
-        career.setOnClickListener(v -> chooseRole());
-        birthday.setOnClickListener(v -> chooseDay());
+        clearName.setOnClickListener(v -> {
+            if (acceptsPageAction(v)) name.setText("");
+        });
+        career.setOnClickListener(v -> {
+            if (acceptsPageAction(v)) chooseRole();
+        });
+        birthday.setOnClickListener(v -> {
+            if (acceptsPageAction(v)) chooseDay();
+        });
         render();
-        setButton(BUTTON_POSITIVE, context.getString(R.string.launcher_info_save),
-                (dialog, which) -> { });
-        setButton(BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
-                (dialog, which) -> { });
+    }
+
+    private void bindPageActions() {
+        backAction.setOnClickListener(v -> {
+            if (acceptsPageAction(v)) back();
+        });
+        saveAction.setOnClickListener(v -> {
+            if (acceptsPageAction(v)) save();
+        });
+    }
+
+    private boolean acceptsPageAction(View control) {
+        return isShowing() && !saving && (prompt == null || !prompt.isShowing())
+                && control.isEnabled() && control.isAttachedToWindow() && control.hasWindowFocus();
     }
 
     @Override protected void onStop() {
@@ -179,9 +202,11 @@ public final class LauncherInfoEditor extends AlertDialog {
 
     private void open() {
         show();
-        // AlertDialog's default listeners dismiss even when validation or a commit fails.
-        getButton(BUTTON_POSITIVE).setOnClickListener(v -> save());
-        getButton(BUTTON_NEGATIVE).setOnClickListener(v -> back());
+        Window window = getWindow();
+        if (window != null) {
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
     }
 
     // Let Android dismiss the IME before the dialog handles an unconsumed Back.
@@ -190,15 +215,19 @@ public final class LauncherInfoEditor extends AlertDialog {
     }
 
     private void back() {
-        if (saving) return;
+        if (saving || !isShowing() || (prompt != null && prompt.isShowing())) return;
         if (!initial.changed(name.getText().toString(), role, selectedDay.date)) {
             dismiss();
             return;
         }
         pendingDay = null;
         prompt = new Builder(getContext()).setMessage(R.string.launcher_info_dirty)
-                .setPositiveButton(R.string.launcher_info_save, (dialog, which) -> save())
-                .setNegativeButton(R.string.launcher_info_discard, (dialog, which) -> dismiss())
+                .setPositiveButton(R.string.launcher_info_save, (dialog, which) -> {
+                    if (ownsChoice(dialog)) save();
+                })
+                .setNegativeButton(R.string.launcher_info_discard, (dialog, which) -> {
+                    if (ownsChoice(dialog)) dismiss();
+                })
                 .show();
     }
 
@@ -223,8 +252,11 @@ public final class LauncherInfoEditor extends AlertDialog {
                 .setSingleChoiceItems(roles(), checked, null)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    if (!ownsChoice(dialog)) return;
                     int index = ((AlertDialog) dialog).getListView().getCheckedItemPosition();
-                    if (index >= 0) role = GuidePresenter.Career.values()[index];
+                    if (index >= 0 && index < GuidePresenter.Career.values().length) {
+                        role = GuidePresenter.Career.values()[index];
+                    }
                     render();
                 }).show();
     }
@@ -241,6 +273,7 @@ public final class LauncherInfoEditor extends AlertDialog {
                 .setView(picker)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                    if (!ownsChoice(dialog)) return;
                     picker.clearFocus();
                     selectedDay = selectedDay.confirm(draft.date(),
                             getContext().getResources().getConfiguration().getLocales().get(0));
@@ -248,6 +281,10 @@ public final class LauncherInfoEditor extends AlertDialog {
                 }).show();
         // The wheel has no editable child at show time. A tap can install one later.
         prompt.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+    }
+
+    private boolean ownsChoice(DialogInterface dialog) {
+        return !saving && isShowing() && prompt != null && prompt == dialog && prompt.isShowing();
     }
 
     private DatePicker nativeEditor(BirthdayWheel draft) {
@@ -288,8 +325,8 @@ public final class LauncherInfoEditor extends AlertDialog {
         clearName.setEnabled(!value);
         career.setEnabled(!value);
         birthday.setEnabled(!value);
-        getButton(BUTTON_POSITIVE).setEnabled(!value);
-        getButton(BUTTON_NEGATIVE).setEnabled(!value);
+        saveAction.setEnabled(!value);
+        backAction.setEnabled(!value);
     }
 
     private void completed(LauncherInfo.Result result) {

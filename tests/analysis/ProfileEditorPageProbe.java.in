@@ -1,0 +1,94 @@
+import java.util.function.Consumer;
+import java.util.function.BiConsumer;
+
+// Android doubles only; the binding, admission, dirty Back and saving state are production methods.
+class ProfileEditorPageProbe {
+    static class View {
+        boolean attached = true, focused = true, enabled = true;
+        Consumer<View> listener;
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+        boolean isEnabled() { return enabled; }
+        void setEnabled(boolean on) { enabled = on; }
+        void setOnClickListener(Consumer<View> callback) { listener = callback; }
+        void click() { listener.accept(this); } // even stale callbacks can arrive
+        String getText() { return "sample"; }
+    }
+    static class R { static class string { static int launcher_info_save, launcher_info_dirty, launcher_info_discard; } }
+    interface DialogInterface {}
+    static class AlertDialog implements DialogInterface {
+        BiConsumer<AlertDialog,Integer> saveChoice, discardChoice;
+        boolean showing = true;
+        boolean isShowing() { return showing; }
+    }
+    static class Builder {
+        final AlertDialog child = new AlertDialog();
+        Builder(Object context) {}
+        Builder setMessage(int id) { return this; }
+        Builder setPositiveButton(int id, BiConsumer<AlertDialog,Integer> cb) { child.saveChoice = cb; return this; }
+        Builder setNegativeButton(int id, BiConsumer<AlertDialog,Integer> cb) { child.discardChoice = cb; return this; }
+        AlertDialog show() { return child; }
+    }
+    static class Snapshot {
+        boolean dirty;
+        boolean changed(String text, Object role, Object day) { return dirty; }
+    }
+    static class Day { Object date; }
+    final View backAction = new View(), saveAction = new View(), name = new View(),
+            nameRow = new View(), clearName = new View(), career = new View(), birthday = new View();
+    final Snapshot initial = new Snapshot();
+    final Day selectedDay = new Day();
+    Object pendingDay, role;
+    boolean showing = true, saving;
+    int saved, dismissed;
+    AlertDialog prompt;
+    Object getContext() { return this; }
+    boolean isShowing() { return showing; }
+    void save() { saved++; }
+    void dismiss() { showing = false; dismissed++; }
+    /* PRODUCTION_METHODS */
+    static void check(boolean pass, String what) { if (!pass) throw new AssertionError(what); }
+    public static void main(String[] args) {
+        ProfileEditorPageProbe edit = new ProfileEditorPageProbe();
+        edit.bindPageActions();
+        edit.saveAction.click();
+        check(edit.saved == 1 && edit.dismissed == 0, "Save uses existing writer, not Back");
+        edit.backAction.focused = false;
+        edit.backAction.click();
+        edit.saveAction.attached = false;
+        edit.saveAction.click();
+        check(edit.saved == 1 && edit.dismissed == 0, "detached or unfocused header");
+        edit.backAction.focused = edit.saveAction.attached = true;
+        edit.initial.dirty = true;
+        edit.backAction.click();
+        AlertDialog first = edit.prompt;
+        check(first != null && edit.dismissed == 0, "dirty Back offers choice");
+        edit.back();
+        edit.saveAction.click();
+        edit.backAction.click();
+        check(first == edit.prompt && edit.saved == 1, "one child; no input behind it");
+        first.saveChoice.accept(first, 1);
+        check(edit.saved == 2, "confirmed dirty choice uses writer");
+        first.showing = false;
+        edit.back();
+        check(edit.prompt != first && edit.prompt.isShowing(), "fresh confirmation after close");
+        first.saveChoice.accept(first, 1);
+        first.discardChoice.accept(first, 1);
+        check(edit.saved == 2 && edit.dismissed == 0, "superseded confirmation cannot commit or dismiss");
+        first = edit.prompt;
+        first.showing = false;
+        edit.setSaving(true);
+        for (View v : new View[]{edit.name,edit.nameRow,edit.clearName,edit.career,edit.birthday,
+                edit.backAction,edit.saveAction}) check(!v.enabled,"pending edit locked");
+        edit.saveAction.click();
+        edit.back();
+        check(edit.saved == 2 && edit.prompt == first, "saving cannot duplicate or exit");
+        edit.setSaving(false);
+        edit.initial.dirty = false;
+        edit.backAction.click();
+        check(edit.dismissed == 1 && edit.saved == 2, "clean return without write");
+        edit.saveAction.click();
+        edit.backAction.click();
+        check(edit.saved == 2 && edit.dismissed == 1, "retired editor rejected");
+    }
+}

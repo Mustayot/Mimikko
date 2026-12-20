@@ -150,7 +150,8 @@ final class BirthdayHandoffProbe {
             listener = callback;
         }
     }
-    static class AlertDialog {
+    interface DialogInterface {}
+    static class AlertDialog implements DialogInterface {
         boolean showing;
         int selected = -1;
         BirthdayPicker view;
@@ -405,6 +406,12 @@ final class BirthdayHandoffProbe {
         check(p.child instanceof DatePicker, "modal width alone did not switch");
         dialog.prompt.ok.accept(dialog.prompt, 1);
         check(dialog.selectedDay.label.equals("old"), "unchanged modal OK changed the label");
+        AlertDialog retiredDay = dialog.prompt;
+        retiredDay.view.wheel.select(LocalDate.of(2002, 1, 2));
+        retiredDay.dismiss();
+        dialog.chooseRole();
+        retiredDay.ok.accept(retiredDay, 1);
+        check(dialog.selectedDay.label.equals("old"), "retired birthday callback changed live draft");
 
         LauncherInfoEditor nativeFirst = owner();
         nativeFirst.context.services.set(true);
@@ -486,6 +493,12 @@ final class BirthdayHandoffProbe {
         again.prompt.dismiss();
         check(again.selectedDay.label.equals("2001-03-05"), "restored OK lost date");
         again.chooseRole();
+        again.prompt.selected = 2;
+        AlertDialog oldRole = again.prompt;
+        oldRole.dismiss();
+        again.chooseRole();
+        oldRole.ok.accept(oldRole, 1);
+        check(again.role.ordinal() == 1, "retired occupation callback changed live draft");
         again.prompt.selected = 2;
         again = LauncherInfoEditor.open(context, Runnable::run, again.saveDraft());
         check(again.prompt.selected == 2 && again.role.ordinal() == 1, "pending occupation promoted");

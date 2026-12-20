@@ -189,6 +189,24 @@ pause and disposal methods with an Activity double. It checks 4,999/5,000 ms, ex
 handoff, current rather than cached readiness and cancellation of an already-running attempt.
 Installed Android lifecycle ordering, background timer scheduling and paired official 2.7.6 are **NOT_RUN**.
 
+## Keyboard Back in the name and profile editors
+
+M143.4's [name field](../../archived/decoded/smali_classes3/def/awo.smali) advances on
+explicit Next; [M188](launcher-user-info.md#evidence-and-limits) prompts on leaving a
+changed profile. These are *application* Back actions, not keyboard dismissal actions.
+Registering both dialog callbacks at overlay priority could pop the guide or prompt to
+discard a profile while dismissing the input method. Both now use the platform dialog's
+existing `onBackPressed` fallback. [Android 13 Dialog](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-13.0.0_r1/core/java/android/app/Dialog.java)
+registers it before the IME at default priority; [Android 14 Dialog](https://github.com/aosp-mirror/platform_frameworks_base/blob/android-14.0.0_r1/core/java/android/app/Dialog.java)
+uses the system fallback. The explicit navigation and Save/Cancel buttons have not changed.
+
+The [first-run replay](../../tools/verification/first_run_fixture.py) checks that Back
+with the keyboard visible keeps the same name field and its edited text before proceeding.
+Host controls reject a simulated jump to Birthday there; the native guide travel tests
+exercise Back after it reaches the dialog. On device, also retest M188 with a dirty name:
+one Back should hide the keyboard and preserve the draft, and a subsequent Back should
+offer Save/Discard. Installed IME interaction and paired official 2.7.6 remain **NOT_RUN**.
+
 ## Guide navigation click timing
 
 **PROVISIONAL M143, #40.** [Code](https://github.com/Mustayot/Mimikko/commit/42646a2953b241bfb8a735455c8924b79f8f4eb3) on [01429b0](https://github.com/Mustayot/Mimikko/commit/01429b0543dd433afabdc61332947924f07dfc10). [verified] L3 [awi.kg(I)](../../archived/decoded/smali_classes3/def/awi.smali#L329) dispatches into [l(Integer)](../../archived/decoded/smali_classes3/def/awi.smali#L105) and [awi.aX(View)](../../archived/decoded/smali_classes3/def/awi.smali#L222) into [aY(View)](../../archived/decoded/smali_classes3/def/awi.smali#L59). Each wraps one view's click source with throttleFirst(1000 ms). The [name](../../archived/decoded/smali_classes3/def/awo.smali#L168), [agreement](../../archived/decoded/smali_classes3/def/awh.smali#L34) and [role](../../archived/decoded/smali_classes3/def/awp.smali#L52) bindings use these routes. This does not impose one window across the page or on hardware/system Back.

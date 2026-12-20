@@ -1,6 +1,8 @@
 package com.android.launcher3;
 
 import android.app.AlertDialog;
+import android.content.Context;
+import android.view.accessibility.AccessibilityManager;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -242,10 +244,17 @@ final class HomeMenuDialog extends AlertDialog {
         AlertDialog.Builder options = new AlertDialog.Builder(getContext())
                 .setTitle(home.getString(R.string.desktop_old_menu_exchange_title, oldMenu.title(slot)))
                 .setNegativeButton(android.R.string.cancel, null);
+        AccessibilityManager accessibility = (AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        // A finite, once-through list remains available to keyboard and accessibility users.
+        OldQuickMenuWheel wheel = new OldQuickMenuWheel(offer.options.size(),
+                anchor.isInTouchMode() && accessibility != null && !accessibility.isEnabled());
         if (offer.options.isEmpty()) {
             options.setMessage(R.string.desktop_old_menu_no_choices);
         } else {
-            options.setAdapter(oldMenu.poolRows(offer.options), (dialog, index) -> {
+            options.setAdapter(oldMenu.poolRows(offer.options, wheel), (dialog, position) -> {
+                int index = wheel.index(position);
+                if (index < 0) return;
                 if (dialog != exchange || !oldMenuOwns(anchor)) return;
                 if (oldMenu.exchange(offer, offer.options.get(index))) bindOldRows();
                 else showOldUnavailable();
@@ -279,6 +288,7 @@ final class HomeMenuDialog extends AlertDialog {
         }
         ListView optionsView = picker.getListView();
         if (optionsView != null) {
+            wheel.attach(optionsView, anchor, () -> exchange == picker && oldMenuOwns(anchor));
             optionsView.setAlpha(0);
             optionsView.post(() -> {
                 if (exchange != picker || !optionsView.isAttachedToWindow()) return;

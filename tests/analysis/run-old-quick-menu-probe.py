@@ -38,7 +38,7 @@ assert "owner.oldMenu, owner.shortcuts" in workspace
 assert "new HomeMenuDialog(home, oldMenu, shortcuts, direction)" in workspace
 preview = bridge.split("BaseAdapter previewRows()", 1)[1].split("\n    }", 1)[0]
 assert "return rowAdapter(rows(), true)" in preview
-adapter = bridge.split("BaseAdapter rowAdapter(", 1)[1].split("\n    }", 1)[0]
+adapter = bridge.split("boolean readOnly, OldQuickMenuWheel wheel)", 1)[1].split("\n    }", 1)[0]
 assert "setClickable(false)" in adapter and "setLongClickable(false)" in adapter
 assert "setOnClickListener" not in adapter
 assert "isEnabled(int position) { return !readOnly; }" in adapter

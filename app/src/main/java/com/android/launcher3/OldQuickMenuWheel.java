@@ -1,10 +1,12 @@
 package com.android.launcher3;
 
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.AbsListView;
 import android.widget.ListView;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 
 /** Old pool visits the same exact candidates in both directions, without copying the catalog. */
 final class OldQuickMenuWheel {
@@ -26,13 +28,14 @@ final class OldQuickMenuWheel {
 
     private int middle(int index) { return 16 * choices + index; }
 
-    void attach(ListView list, View anchor, BooleanSupplier owns) {
+    @SuppressWarnings("ClickableViewAccessibility") // Observe cancellation without consuming touch.
+    void attach(ListView list, View anchor, BooleanSupplier owns, IntConsumer settled) {
         if (!loops) return;
         list.setVerticalScrollBarEnabled(false);
-        list.setOnScrollListener(new AbsListView.OnScrollListener() {
+        final class Scroll implements AbsListView.OnScrollListener {
             int line, height;
             boolean initialized, moved;
-            boolean snapping;
+            boolean snapping, userScroll;
 
             boolean live() { return owns.getAsBoolean() && list.isAttachedToWindow(); }
 
@@ -70,6 +73,7 @@ final class OldQuickMenuWheel {
             @Override public void onScroll(AbsListView view, int first, int visible, int total) {
                 if (!live()) return;
                 if (!initialized || height != list.getHeight()) {
+                    userScroll = false;
                     list.post(() -> {
                         if (!initialized || height != list.getHeight()) position();
                     });
@@ -84,11 +88,17 @@ final class OldQuickMenuWheel {
 
             @Override public void onScrollStateChanged(AbsListView view, int next) {
                 if (next != SCROLL_STATE_IDLE) {
-                    if (next == SCROLL_STATE_TOUCH_SCROLL) snapping = false;
+                    if (next == SCROLL_STATE_TOUCH_SCROLL) {
+                        snapping = false;
+                        userScroll = initialized && height == list.getHeight() && live()
+                                && list.hasWindowFocus();
+                    }
                     moved = true;
                     return;
                 }
-                if (!moved || !live() || !initialized) return;
+                boolean pick = userScroll;
+                userScroll = false;
+                if (!moved || !live() || !initialized || height != list.getHeight()) return;
                 moved = false;
                 int at = nearest();
                 if (index(at) < 0) return;
@@ -104,7 +114,17 @@ final class OldQuickMenuWheel {
                         list.setSelectionFromTop(middle(index(at)), line - list.getPaddingTop());
                     }
                 }
+                // The donor applies only an off-line settled choice, after requesting
+                // its snap, without waiting for the animation or closing the editor.
+                if (pick && delta != 0 && live() && height == list.getHeight()
+                        && list.hasWindowFocus()) settled.accept(index(at));
             }
+        }
+        Scroll scroll = new Scroll();
+        list.setOnScrollListener(scroll);
+        list.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) scroll.userScroll = false;
+            return false;
         });
     }
 }

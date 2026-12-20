@@ -11,8 +11,8 @@ recovery does not infer a new Home gesture or qualify 2.7.6 behavior.
 - L3 QuickMenuContainer opens a replacement pool for one row, saves to that
   position and closes the pool before the menu. The maintained Old row supports
   a left swipe to expose the physical-right Replace action; its explicit focusable
-  button remains available without swiping. Back from the full picker writes
-  nothing and leaves the same underlying menu intact. Explicit replacements
+  button remains available without swiping. Back closes the replacement pool without another write and keeps any choice
+  already settled on touch. The underlying Old menu stays open. Explicit replacements
   save the current-profile exact component; replacements are revalidated.
 - The supported non-app paths are the maintained duty roster, Android
   System settings, My Assistant and the first-slot [Wallpaper library](wallpaper-local-slots.md#home-shortcuts).
@@ -96,16 +96,21 @@ slot's vertical position, clamped to the available panel, fades off-line
 rows and settles on the nearest row. A bounded virtual list recenters at
 the same candidate after a fling rather than exposing billions of entries.
 Empty and single-choice pools do not loop. Keyboard and enabled accessibility
-services retain their single-pass choices. In contrast to the donor's
-scroll-triggered write, browsing alone cannot commit: tap a row to apply
-through the existing, revalidated slot transaction. Cancel/Back writes
-nothing. No change to catalog eligibility, launch behavior or the static
+services retain their single-pass tap-to-apply choices. In the touch wheel,
+an off-line row at the end of a user scroll applies to the edited slot when
+its snap is requested, without closing the pool or waiting for the animation.
+Further distinct scrolls can change that same slot; the pool retains its displayed
+choices while revalidating each target and the current saved record at apply.
+Initial layout, resize, aligned idle, programmatic snapping and gestures
+canceled before settling do not write. Back closes the pool without undoing an
+already settled choice. No change to catalog eligibility, launch behavior or the static
 M167 preview. Original pointer artwork and pixel-identical dialog placement
 are not implemented here.
 
 [Verified, host] `tests/ci/test_old_quick_menu_wheel.py` exercises the real
 wheel against list/row doubles, including both wrap directions, focus fade,
-snap, resize, edge recovery and revoked ownership. The existing Old menu
+snap, resize, edge recovery, settled replacement preserved across Back and cold read,
+canceled or already aligned input, repeated selection and revoked ownership. The existing Old menu
 probe covers exact replacement, stale candidates and reopen. On Android,
 open Replace for the first and last slots, fling across the boundary,
 cancel, replace, cold reopen and compare keyboard/TalkBack separately.

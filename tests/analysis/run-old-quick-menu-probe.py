@@ -29,8 +29,8 @@ bridge = (SOURCE / "HomeOldQuickMenu.java").read_text()
 workspace = (SOURCE / "WorkspaceMenu.java").read_text()
 exchange = dialog.split("private void openOldExchange", 1)[1].split("\n    }", 1)[0]
 assert ".setNegativeButton(android.R.string.cancel, null)" in exchange
-assert "if (dialog != exchange || !oldMenuOwns(anchor)) return;" in exchange
-assert "oldMenu.exchange(offer, offer.options.get(index))" in exchange
+assert "exchange == picker && picker.isShowing()" in exchange
+assert "oldMenu.exchange(previous, offer.options.get(index))" in exchange
 stop = dialog.split("protected void onStop()", 1)[1].split("\n    }", 1)[0]
 assert stop.index("exchange = null;") < stop.index("oldExchange.dismiss();")
 assert "return oldMenu.previewRows();" in dialog

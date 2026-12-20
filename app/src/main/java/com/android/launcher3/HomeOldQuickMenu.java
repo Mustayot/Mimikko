@@ -64,12 +64,13 @@ final class HomeOldQuickMenu {
         return projection().offer(state(), expected);
     }
 
-    boolean exchange(Picker<AppInfo> picker, Row<AppInfo> option) {
-        if (option.activity != null && !launchable.test(option.activity.value)) return false;
-        Slots changed = projection().exchange(state(), picker, option);
-        if (changed == null) return false;
+    Picker<AppInfo> exchange(Picker<AppInfo> picker, Row<AppInfo> option) {
+        if (option.activity != null && !launchable.test(option.activity.value)) return null;
+        OldQuickMenu<AppInfo> current = projection();
+        Slots changed = current.exchange(state(), picker, option);
+        if (changed == null) return null;
         prefs.edit().putString(KEY, changed.encoded()).apply();
-        return true;
+        return current.afterExchange(changed, picker);
     }
 
     boolean launch(View source, Row<AppInfo> expected) {

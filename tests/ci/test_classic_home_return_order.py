@@ -26,13 +26,13 @@ class ClassicHomeReturnOrderTest(unittest.TestCase):
         self.assertIn("void activityFrame(BooleanSupplier window, boolean unmasked)",
                       smoke.read_text(encoding="utf-8"))
         field = "private boolean idleFrameReady;"
-        hook = "if (l3Activities) performer.waitForIdleUntil(() -> idleFrameReady);"
-        self.assertIn(field, playback)
-        self.assertIn(hook, playback)
+        ctor = method(playback, "private ClassicHomePlayback(")
+        input_init = ctor[ctor.index("shake ="):ctor.rindex("}")]
+        self.assertIn("create(null, context, surface, schedule, l3Activities,", playback)
         probe = (PROBE.read_text(encoding="utf-8").replace("// PLAYBACK_FIELD", field)
-                 .replace("// PLAYBACK_HOOK", hook.replace("l3Activities", "ordinaryHome"))
+                 .replace("// PLAYBACK_INPUT_INIT", input_init)
                  .replace("// PLAYBACK_METHODS", "\n".join(method(playback, name) for name in
-                          ("void activityFrame(", "void stopActivities("))))
+                          ("boolean usesL3Activities(", "void activityFrame(", "void stopActivities("))))
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "ClassicHomeReturnOrderProbe.java"
             source.write_text(probe, encoding="utf-8")

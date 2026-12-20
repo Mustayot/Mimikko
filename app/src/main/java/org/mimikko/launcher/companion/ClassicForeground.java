@@ -198,7 +198,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 throw new IllegalArgumentException("Foreground pack does not match the original binding");
             }
             candidate.playback = ClassicHomePlayback.createPage(activity, surface, binding.schedule(),
-                    () -> owns(candidate), () -> owns(candidate) && CompanionDisplayControls.allowsTouch(settings),
+                    binding.l3Activities(), () -> owns(candidate), () -> owns(candidate) && CompanionDisplayControls.allowsTouch(settings),
                     proof -> visible(candidate, proof), () -> mount.post(() -> fail(candidate)));
             candidate.playback.holdPresentation();
             view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);

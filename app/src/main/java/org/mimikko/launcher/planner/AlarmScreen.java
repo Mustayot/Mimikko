@@ -28,6 +28,10 @@ final class AlarmScreen {
     private final View clock;
     private final Button snooze;
     private final Button clear;
+    private static final long UNANSWERED_MS = 120_000L;
+    private final boolean delivered;
+    private Runnable unanswered;
+    private boolean attemptedDelay;
     private boolean visible;
     private boolean busy;
     private boolean resolved;
@@ -39,11 +43,12 @@ final class AlarmScreen {
     private final AlarmVibration vibration;
     private Runnable pendingCompletion;
 
-    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target) {
-        this(owner, host, journal, target, WORK);
+    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target, boolean delivered) {
+        this(owner, host, journal, target, delivered, WORK);
     }
 
-    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target, Executor worker) {
+    AlarmScreen(Activity owner, LinearLayout host, Planner journal, AlarmTarget target, boolean delivered, Executor worker) {
+        this.delivered = delivered;
         this.owner = owner;
         this.journal = journal;
         this.target = target;
@@ -78,6 +83,7 @@ final class AlarmScreen {
     }
 
     void pause() {
+        cancelUnanswered();
         visible = false;
         entry = null;
         tone = null;
@@ -121,8 +127,35 @@ final class AlarmScreen {
 
     void focusChanged(boolean focused) {
         windowFocused = focused;
-        if (!focused) stopSignals();
-        else offerSignal();
+        if (!focused) {
+            cancelUnanswered();
+            stopSignals();
+        } else {
+            offerSignal();
+            armUnanswered();
+        }
+    }
+
+    private void cancelUnanswered() {
+        if (unanswered != null) main.removeCallbacks(unanswered);
+        unanswered = null;
+    }
+
+    private void armUnanswered() {
+        if (!delivered || unanswered != null || attemptedDelay || !windowFocused || !visible
+                || busy || resolved || entry == null || owner.isFinishing() || owner.isDestroyed()) return;
+        unanswered = new Runnable() {
+            @Override public void run() {
+                if (this != unanswered) return;
+                unanswered = null;
+                if (!visible || !windowFocused || busy || resolved || entry == null
+                        || owner.isFinishing() || owner.isDestroyed()) return;
+                attemptedDelay = true;
+                // act() compares the immutable occurrence inside the journal, even if it changed meanwhile.
+                submit(AlarmAction.SNOOZE);
+            }
+        };
+        main.postDelayed(unanswered, UNANSWERED_MS);
     }
 
     private void offerSignal() {
@@ -173,6 +206,7 @@ final class AlarmScreen {
         clear.setVisibility(View.VISIBLE);
         snooze.setEnabled(true);
         clear.setEnabled(true);
+        armUnanswered();
     }
 
     private void hideDetails() {
@@ -184,6 +218,7 @@ final class AlarmScreen {
     }
 
     private void showStatus(int text) {
+        cancelUnanswered();
         entry = null;
         tone = null;
         stopSignals();
@@ -195,6 +230,7 @@ final class AlarmScreen {
 
     private void submit(AlarmAction action) {
         if (!visible || entry == null || busy || resolved) return;
+        cancelUnanswered();
         busy = true;
         stopSignals();
         snooze.setEnabled(false);

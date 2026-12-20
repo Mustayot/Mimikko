@@ -42,6 +42,8 @@ class Fixture:
         if step == ["back"]:
             assert self.keyboard
             self.keyboard = False
+            if self.wrong == "ime-leaves-name":
+                self.page = f.DATE
             return
         assert step in (["icon"], ["cold"])
         if step == ["icon"] and self.page == "workspace":
@@ -188,7 +190,8 @@ class FirstRunFixtureTest(unittest.TestCase):
         self.assertTrue(device.saved)
 
     def test_reject_wrong_transitions(self):
-        for wrong, stage in (("accept-empty", "blank-name"),
+        for wrong, stage in (("ime-leaves-name", "blank-name"),
+                             ("accept-empty", "blank-name"),
                              ("persist-draft", "discard-unconfirmed-name"),
                              ("granted-role", "confirm-without-home-role"),
                              ("invalid-home", "home-before-decline"),

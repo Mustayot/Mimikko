@@ -1,5 +1,6 @@
 """Ordinary system Back on the actual FirstRun guide and synthetic frame clock."""
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,9 +17,23 @@ class GuideSystemBackTest(unittest.TestCase):
         source = (JAVA / "FirstRun.java").read_text(encoding="utf-8")
         self.assertIn("public void onBackPressed() { systemPrevious(); }", source,
                       "ordinary system Back still drops navigation during visual travel")
-        self.assertIn("OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::systemPrevious", source)
         self.assertIn("onViewDetachedFromWindow(View view) { pagerDetached(view); }", source)
         self.assertIn("if (!busy() && attempt == null && guide.back()) showPage(-1);", source)
+
+    def test_both_name_editors_leave_back_dispatch_to_the_dialog_and_ime(self):
+        # Android 13+ Dialog.onStart supplies the application fallback itself. AOSP's
+        # input method registers when shown; an application overlay outranks that IME.
+        # Check the actual window owners, not a second implementation of the OS.
+        for owner, fallback in (("FirstRun", "systemPrevious();"),
+                                ("LauncherInfoEditor", "back();")):
+            with self.subTest(owner=owner):
+                source = (JAVA / (owner + ".java")).read_text(encoding="utf-8")
+                self.assertRegex(source, r"public void onBackPressed\(\) \{\s*"
+                                 + re.escape(fallback) + r"\s*\}")
+                self.assertNotIn("registerOnBackInvokedCallback(", source,
+                                 "An extra dialog callback can supersede the focused IME")
+        editor = (JAVA / "LauncherInfoEditor.java").read_text(encoding="utf-8")
+        self.assertIn("getButton(BUTTON_NEGATIVE).setOnClickListener(v -> back());", editor)
 
     def test_exact_native_retarget_and_adjacent_viewport(self):
         source = (JAVA / "FirstRun.java").read_text(encoding="utf-8")

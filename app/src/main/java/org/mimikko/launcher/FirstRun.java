@@ -38,7 +38,6 @@ import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import android.window.OnBackInvokedDispatcher;
 
 import com.android.launcher3.R;
 
@@ -146,6 +145,7 @@ public final class FirstRun {
         GuidePresenter.Entry entry = profile.entry(source::verified);
         if (entry == GuidePresenter.Entry.HOME) return;
         dialog = new Dialog(home, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
+            // Let Android dismiss the IME before the dialog handles an unconsumed Back.
             @Override public void onBackPressed() { systemPrevious(); }
         };
         dialog.setCanceledOnTouchOutside(false);
@@ -176,10 +176,6 @@ public final class FirstRun {
         home.getApplication().registerActivityLifecycleCallbacks(ownerLifecycle);
         observingLifecycle = true;
         window.setLayout(MATCH_PARENT, MATCH_PARENT);
-        if (Build.VERSION.SDK_INT >= 33) {
-            window.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_OVERLAY, this::systemPrevious);
-        }
         if (entry == GuidePresenter.Entry.GUIDE) {
             if (returning && guide.page() == GuidePresenter.Page.CONFIRM) {
                 guide.select(HomeChoice.held(home));

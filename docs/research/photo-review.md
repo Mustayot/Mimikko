@@ -36,6 +36,16 @@ inertia. It resets on a new image or size. Zoom is display-only: Use still
 chooses the full bounded preview, not its visible rectangle. Previous and
 Next also work when an image cannot be read. No adjacent photo is prefetched.
 
+[verified, L3 static] The same attacher’s inner fling runnable sets horizontal and vertical
+scroll bounds from the cropped display rectangle and translates by each scroller update. It
+skips the fling if both starting coordinates are already at their maxima; a fitting
+axis uses a fixed coordinate and already counts as being at its limit.
+[provisional] After a one-finger fling on a zoomed photo, M301 continues to pan only
+inside that photo, retaining that same limit check. Edge drags that already turned
+a page take precedence. A new touch,
+image, size or detached viewer cancels the movement. No frame reads another photo,
+changes selection, or saves the visible crop.
+
 ## Verification
 
 [verified, isolated] Linux and JDK 21. The [host probe](../../tests/ci/test_photo_review.py) compiles and drives PhotoActivity, the review dialog and result parsing with synthetic content and doubles. It covers both pickers, single and multiple results, invalid/duplicate/revoked sources, stale results and camera confirmation without replacing the prior edit on Back. It also checks the pending copy snapshot, duplicate and out-of-order returns, the equal-source guard and recreation without write authorization. Synthetic providers stop a blocked open from the cancellation signal and a blocked read from stream closure. The next valid selected page loads without a manual release. These controls establish the app's abort and ownership requests, not real provider interruption. Focused AAPT2 link and API 35 source compilation pass for the gallery, crop and camera slice with stand-ins for Launcher3/support plumbing. No new dependency, manifest entry or permission.
@@ -44,6 +54,11 @@ Next also work when an image cannot be read. No adjacent photo is prefetched.
 dialog using motion, animation and detector doubles. The
 [geometry probe](../../tests/analysis/PhotoReviewViewportProbe.java.in) checks
 fit, tap stops, focal point, edge handoff, reversal, cancel, and 6,000 seeded
-zoom/drag pairs. Neither probe measures real touch recognition or frame timing.
+zoom/drag pairs. The review probe also injects a recognized fling and drives a deterministic two-frame
+scroller through the actual picker and image callbacks. It checks both axes, clamped bounds,
+new-touch cancellation, no momentum after pinch or page handoff, and the original
+maximum-coordinate guard against an injected inward velocity, with an off-corner
+positive control. Neither probe
+measures Android touch recognition, device friction, or frame timing.
 
 [unverified] Android install, actual system picker/provider, image decoding, original L1 behavior, visual comparison and TalkBack NOT_RUN. On a disposable device choose multiple synthetic photos, move to the later page, return without confirming, confirm a different image and run the existing crop/copy path. Verify preserved prior state, source pixels, rapid navigation, permission loss, enlarged text and rotate or recreate. Classic replay does not cover this route.

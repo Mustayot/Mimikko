@@ -31,7 +31,12 @@ class BangumiJourneyTest(unittest.TestCase):
             self.assertEqual(len(defs), 1)
             self.assertEqual(defs[0].get(A+"exported"), "false")
             self.assertIsNone(defs[0].find("intent-filter"))
-            self.assertFalse({A+"taskAffinity", A+"process", A+"launchMode"} & defs[0].attrib.keys())
+            self.assertFalse({A+"process", A+"launchMode", A+"allowTaskReparenting"} & defs[0].attrib.keys())
+            if name == "BangumiCenterActivity":
+                affinity = "${applicationId}.bangumi"
+                self.assertEqual([node for node in activities if node.get(A+"taskAffinity") == affinity], defs)
+            else:
+                self.assertNotIn(A+"taskAffinity", defs[0].attrib)
             code = (SRC / (name+".java")).read_text()
             self.assertIn(f"setContentView(R.layout.bangumi_{layout})", code)
             self.assertTrue(set(re.findall(r"R\.id\.(\w+)", code)) <= ids)

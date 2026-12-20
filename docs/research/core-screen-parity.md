@@ -187,7 +187,7 @@ Priority 2: P9 and M147, #13. [verified] The L3 service page binds a vertical re
 | P9.1-0 | Daily share, span count 1 | #17 compare content, failure and return without sharing |
 | P9.2-0 | News center, span count 2 | #17 check news entry and offline state |
 | P9.2-1 | Wallpaper main, span count 2 | #17 compare gallery and return without applying |
-| P9.2-2 | Bangumi main, span count 2 | #17 compare schedule destination and Back |
+| P9.2-2 | Bangumi main, span count 2 | [Ordinary fresh-task native center](bangumi-center-search.md#from-the-home-services-card); #17 compare destination and Back |
 | P9.2-3 | All schedule tasks, span count 2 | #14 duty roster list and calendar; compare edit and return |
 | P9.2-4 | Games, conditional on `ath.bJu`, absent from fallback | #17 verify visibility in available catalog, not assumed on Home |
 

@@ -114,9 +114,17 @@ $RESOURCES
     static class Launcher {
         boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
         final Workspace workspace = new Workspace();
-        int mine, settings, sign, roster, guest, wallpaper, themes;
+        int mine, settings, sign, roster, guest, wallpaper, themes, bangumi;
         int refusal;
         void startActivity(Intent intent) {
+            if (intent.target == BangumiCenterActivity.class) {
+                check(intent.owner == this && intent.flags == 0x10008000 && !intent.theme,
+                        "Bangumi must start the exact isolated task without tab or theme extras");
+                if (refusal == 1) throw new ActivityNotFoundException();
+                if (refusal == 2) throw new SecurityException();
+                bangumi++;
+                return;
+            }
             check(intent.owner == this && intent.target == DesktopTools.class
                     && intent.theme, "must open only the private Settings theme pane");
             if (refusal == 1) throw new ActivityNotFoundException();
@@ -137,6 +145,9 @@ $RESOURCES
     static class Intent {
         final Launcher owner;
         final Class<?> target;
+        static final int FLAG_ACTIVITY_NEW_TASK = 0x10000000, FLAG_ACTIVITY_CLEAR_TASK = 0x00008000;
+        int flags;
+        Intent addFlags(int value) { flags |= value; return this; }
         boolean theme;
         Intent(Launcher owner, Class<?> target) { this.owner = owner; this.target = target; }
         Intent putExtra(String key, boolean value) {
@@ -149,6 +160,7 @@ $RESOURCES
         static void open(Launcher host) { host.settings++; }
 $THEME_ROUTE
     }
+    static class BangumiCenterActivity {}
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
     static class WallpaperSlotsActivity { static void open(Launcher host) { host.wallpaper++; } }
     static class LocalMineActivity {
@@ -577,13 +589,35 @@ $HOME
             service.card = Card.BANGUMI;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
-            check(service.launcher.roster == 1 && service.unavailable.size() == 5,
-                    "recycled unavailable tile retained a live schedule callback");
+            check(service.launcher.bangumi == 1 && service.launcher.roster == 1
+                    && service.unavailable.size() == 4, "default Bangumi tile must open the native center");
+            check(((TextView) tile.itemView).getText().equals(String.valueOf(service.label(Card.BANGUMI))),
+                    "an actionable Bangumi tile must not say unavailable");
+            View.OnClickListener firstBangumi = tile.itemView.click;
+            service.onBindViewHolder(tile, 0);
+            firstBangumi.onClick(tile.itemView);
+            service.launcher.onServices = false; tile.itemView.tap(); service.launcher.onServices = true;
+            service.launcher.workspace.nextPage = 2; tile.itemView.tap(); service.launcher.workspace.nextPage = 1;
+            tile.itemView.shown = false; tile.itemView.tap(); tile.itemView.shown = true;
+            service.controls.focus = false; tile.itemView.tap(); service.controls.focus = true;
+            check(service.launcher.bangumi == 1, "stale, moving or hidden card opened the center");
+            service.launcher.refusal = 1; tile.itemView.tap(); service.launcher.refusal = 0;
+            check(service.launcher.bangumi == 1 && service.unavailable.size() == 5,
+                    "a refused native entry must remain on the card");
+            tile.itemView.tap();
+            check(service.launcher.bangumi == 2, "refused launch prevented a later valid opening");
+            View.OnClickListener recycled = tile.itemView.click;
+            service.onViewRecycled(tile); recycled.onClick(tile.itemView);
+            check(service.launcher.bangumi == 2, "recycled binding still opened the center");
+            service.card = Card.NEWS;
+            service.onBindViewHolder(tile, 0); tile.itemView.tap();
+            check(service.launcher.bangumi == 2 && service.unavailable.size() == 6,
+                    "a real unavailable catalog must not retain the Bangumi destination");
             service.card = Card.WALLPAPER;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();
             check(service.launcher.wallpaper == 1 && service.launcher.roster == 1
-                    && service.unavailable.size() == 5, "Wallpaper must enter only its private offline section");
+                    && service.unavailable.size() == 6, "Wallpaper must enter only its private offline section");
             tile.adapterPosition = RecyclerView.NO_POSITION;
             tile.itemView.tap();
             tile.adapterPosition = 0;

@@ -78,6 +78,7 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name="org.mimikko.launcher.bangumi.BangumiCenterActivity"
+            android:taskAffinity="${applicationId}.bangumi"
             android:exported="false" android:label="@string/floating_servant_bangumi"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity

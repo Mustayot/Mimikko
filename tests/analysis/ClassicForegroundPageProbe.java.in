@@ -103,6 +103,7 @@ final class ClassicForegroundPageProbe {
         f.page.focus = true;
         f.visit.onPreDraw();
         ClassicHomePlayback first = ClassicHomePlayback.last;
+        check(ClassicHomePlayback.receivedMotionCapability, "original page lost its motion capability");
         check(f.binding.calls == 1 && f.mount.children.size() == 1 && first.session.active
                 && f.fallback.visibility == View.VISIBLE && !first.view.accessible(), "proof-free placeholder replacement");
         check(first.active.getAsBoolean() && first.touch.getAsBoolean(), "owned window lost touch");
@@ -116,7 +117,9 @@ final class ClassicForegroundPageProbe {
                 "cover failed to retire view/audio promptly or repeated release");
         check(first.surface.events.equals(Arrays.asList("hold","resume","accept","invisible","pause","release","remove")),
                 "surface stop order changed: " + first.surface.events);
+        f.binding.l3 = false; // Non-L3 surface can exist but cannot opt itself into sensor activity.
         f.present();
+        check(!ClassicHomePlayback.receivedMotionCapability, "non-L3 page acquired motion capability");
         ClassicHomePlayback current = ClassicHomePlayback.last;
         check(current != first && f.binding.calls == 2 && f.mount.children.size() == 1, "return reused a stopped renderer");
         first.presented.accept(() -> true);
@@ -346,7 +349,7 @@ class ClassicReadiness {
     }
     interface Prepared {
         ClassicHomePlayback.PreparedSurface createPage(Activity owner,Consumer<BooleanSupplier> failure);
-        String appearance(); VoiceProfile voiceProfile(); List<Object> schedule();
+        boolean l3Activities(); String appearance(); VoiceProfile voiceProfile(); List<Object> schedule();
     }
 }
 class VoiceProfile { final int level = 4; }
@@ -359,7 +362,8 @@ class ClassicWardrobe {
 }
 class Binding extends ClassicWardrobe.Binding {
     static final VoiceProfile VOICE = new VoiceProfile();
-    boolean available=true, match=true, borrow;
+    boolean available=true, match=true, borrow, l3=true;
+    public boolean l3Activities(){return l3;}
     int calls;
     FakeSurface last;
     public ClassicHomePlayback.PreparedSurface createPage(Activity owner, Consumer<BooleanSupplier> failure){
@@ -404,8 +408,10 @@ class ClassicHomePlayback {
         surface=s;view=s.view;active=a;touch=t;presented=proof;
         session=new ClassicSession(s,dropped);
     }
-    static ClassicHomePlayback createPage(Activity a, PreparedSurface s,List<Object> list,
+    static boolean receivedMotionCapability;
+    static ClassicHomePlayback createPage(Activity a, PreparedSurface s,List<Object> list, boolean l3,
             BooleanSupplier active, BooleanSupplier touch, Consumer<BooleanSupplier> proof,Runnable dropped) {
+        receivedMotionCapability = l3;
         return last=new ClassicHomePlayback((FakeSurface)s,active,touch,proof,dropped);
     }
     void holdPresentation(){surface.events.add("hold");}

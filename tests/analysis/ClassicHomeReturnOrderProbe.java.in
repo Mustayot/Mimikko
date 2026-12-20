@@ -40,8 +40,12 @@ final class ClassicHomeReturnOrderProbe {
     boolean presentable = true;
 
     ClassicHomeReturnOrderProbe(boolean home, String cue) {
+        this(home, cue, true);
+    }
+
+    ClassicHomeReturnOrderProbe(boolean home, String cue, boolean l3Activities) {
         ClassicActions actions = new ClassicActions(Arrays.asList(
-                row("idle"), row("morning_resume")), "role", "zh", 1, "", new Random(1));
+                row("idle"), row("morning_resume"), row("shake")), "role", "zh", 1, "", new Random(1));
         ClassicPerformer performer = new ClassicPerformer(actions,
                 new ClassicActionTiming(Collections.emptyList()), clock, () -> LocalTime.NOON,
                 () -> presentable, source -> true, new ClassicPerformer.Surface() {
@@ -62,12 +66,12 @@ final class ClassicHomeReturnOrderProbe {
                 });
         session = new ClassicSession(performer, clock, () -> { throw new AssertionError("released unexpectedly"); });
         performer.bind(session);
-        playback = new ClassicHomePlayback(performer, home, cue);
+        playback = new ClassicHomePlayback(performer, home, cue, l3Activities);
     }
 
     static ClassicActions.Row row(String name) {
         return new ClassicActions.Row(name, "role", "zh", 1, "",
-                new ClassicSession.Order(1, 100, name, null, null, 0, 0));
+                new ClassicSession.Order(name.equals("shake") ? 2 : 1, 100, name, null, null, 0, 0));
     }
 
     void show() {
@@ -129,6 +133,37 @@ final class ClassicHomeReturnOrderProbe {
         page.clock.advance();
         page.frame();
         require(page.voices.equals(Collections.singletonList("idle")), "M128 idle or cue changed");
+        require(page.playback.shake.owned != null && page.playback.power == null,
+                "M128 missing its own motion subscription or acquired a Home battery stream");
+        page.playback.shake.sample();
+        page.frame();
+        require(page.voices.equals(Arrays.asList("idle", "shake")),
+                "qualified foreground shake did not reach the actual action scheduler");
+        require(page.playback.shake.motion.tilt.degrees(20) != 0f, "page tilt did not follow sample");
+        page.frame();
+        require(page.voices.size() == 2, "one threshold crossing was reused");
+        BooleanSupplier oldWindow = page.playback.shake.owned;
+        ClassicShake.Tilt oldTilt = page.playback.shake.motion.tilt;
+        page.presentable = false;
+        require(!oldWindow.getAsBoolean(), "covered page retained input");
+        page.frame();
+        require(page.playback.shake.owned == null && oldTilt.degrees(40) == 0f, "old pose survived cover");
+        page.presentable = true;
+        page.playback.activityFrame(() -> true, false);
+        require(page.playback.shake.owned == null, "held first swap acquired input");
+        page.frame();
+        require(page.playback.shake.owned != null && page.playback.shake.motion.tilt != oldTilt,
+                "resumed page did not get its own input");
+        page.playback.stopActivities();
+        require(page.playback.shake.owned == null, "stopped page retained sensors");
+
+        for (boolean home : new boolean[]{true, false}) {
+            ClassicHomeReturnOrderProbe unsupported = new ClassicHomeReturnOrderProbe(home, null, false);
+            unsupported.show();
+            unsupported.frame();
+            require(unsupported.playback.shake == null && unsupported.playback.power == null,
+                    "unqualified binding acquired inputs");
+        }
     }
 
     void frame() { playback.activityFrame(() -> true, true); }
@@ -136,25 +171,47 @@ final class ClassicHomeReturnOrderProbe {
 
 final class ClassicHomePlayback {
     final ClassicPerformer performer;
-    final Home home = new Home();
-    final FakeInput shake;
-    final FakeInput power;
+    final Home home;
+    final Home view = new Home();
+    final ClassicShakeInput shake;
+    final ClassicPowerInput power;
     final Object settings = new Object();
     // PLAYBACK_FIELD
 
-    ClassicHomePlayback(ClassicPerformer performer, boolean ordinaryHome, String cue) {
+    ClassicHomePlayback(ClassicPerformer performer, boolean ordinaryHome, String cue, boolean l3Activities) {
         this.performer = performer;
-        shake = ordinaryHome ? new FakeInput() : null;
-        power = shake;
-        home.returnInput = new ReturnInput(cue);
-        // PLAYBACK_HOOK
+        home = ordinaryHome ? new Home() : null;
+        if (home != null) home.returnInput = new ReturnInput(cue);
+        // PLAYBACK_INPUT_INIT
     }
 
-    boolean usesL3Activities() { return shake != null; }
     // PLAYBACK_METHODS
 
-    static final class FakeInput {
-        void frame(BooleanSupplier live, BooleanSupplier order) {}
+    static final class ClassicShakeInput {
+        ClassicShakeInput(Object context, Object view) {}
+        BooleanSupplier owned;
+        ClassicShake motion;
+        void sample() {
+            requireActive();
+            motion.acceleration(98.0665f, 0, 0, 0);
+            motion.magnetic(0, 1, 0, 0);
+        }
+        private void requireActive() {
+            if (owned == null || !owned.getAsBoolean()) throw new AssertionError("no live sensor owner");
+        }
+        void frame(BooleanSupplier live, BooleanSupplier order) {
+            if (!live.getAsBoolean()) { stop(); return; }
+            if (owned == null) { owned = live; motion = new ClassicShake(); }
+            if (motion.consume()) order.getAsBoolean();
+        }
+        void stop() {
+            if (motion != null) motion.tilt.retire();
+            motion = null;
+            owned = null;
+        }
+    }
+    static final class ClassicPowerInput {
+        ClassicPowerInput(Object context) {}
         void frame(BooleanSupplier live, java.util.function.Consumer<ClassicPower.Action> order) {}
         void stop() {}
     }

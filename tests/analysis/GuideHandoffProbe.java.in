@@ -12,7 +12,15 @@ final class GuideHandoffProbe {
     private final Callbacks callbacks = new Callbacks();
     private final Object ownerLifecycle = new Object();
     private Dialog dialog;
-    private Object pager, preparationPanel, next, name, birthdayPicker;
+    private Object pager, preparationPanel, next, birthdayPicker;
+    private Field name;
+    static final String DRAFT = "guide";
+    static class Field { String getText() { return ""; } }
+    static class Bundle extends java.util.HashMap<String, Object> {
+        void putBundle(String key, Bundle value) { put(key, value); }
+        void putString(String key, String value) { put(key, value); }
+        void putIntArray(String key, int[] value) { put(key, value); }
+    }
     private Preparation attempt;
     private boolean observingLifecycle, resumed, started, guideHandoffPending;
     private int starts, preparations;
@@ -78,7 +86,45 @@ final class GuideHandoffProbe {
         check(owner.guide.page() == GuidePresenter.Page.LAST, "expected terminal guide");
         return owner;
     }
+    private static void recreateBeforeOrAfterWrite() {
+        GuideHandoffProbe old = atLast();
+        Bundle out = new Bundle();
+        old.saveState(out);
+        Bundle saved = (Bundle) out.get(DRAFT);
+        check(saved != null, "terminal owner discarded the uncommitted guide");
+        old.dispose();
+        SystemClock.now = 12000;
+        old.finish();
+        check(old.profile.writes == 0, "retired timer committed");
+
+        GuideHandoffProbe replacement = new GuideHandoffProbe();
+        check(replacement.guide.restore((int[]) saved.get("state"), (String) saved.get("name"))
+                && replacement.guide.page() == GuidePresenter.Page.CONFIRM, "lost summary or restored timer");
+        replacement.resume();
+        replacement.finish();
+        check(replacement.profile.writes == 0 && replacement.preparations == 0, "restored timer ran");
+        replacement.guide.next("", false, SystemClock.now);
+        SystemClock.now += 4999;
+        replacement.finish();
+        check(replacement.profile.writes == 0, "inherited time from old owner");
+        SystemClock.now++;
+        replacement.finish();
+        replacement.finish();
+        check(replacement.profile.writes == 1 && replacement.preparations == 1, "did not finish once");
+
+        GuideHandoffProbe committed = atLast();
+        Bundle stale = new Bundle();
+        committed.saveState(stale);
+        committed.finish();
+        check(stale.containsKey(DRAFT) && committed.profile.entry(committed.source::verified)
+                == GuidePresenter.Entry.PREPARE, "old summary should not override persisted initialization");
+        Bundle late = new Bundle();
+        committed.saveState(late);
+        check(late.isEmpty(), "post-commit draft escaped");
+    }
+
     public static void main(String[] ignored) {
+        recreateBeforeOrAfterWrite();
         GuideHandoffProbe delayed = atLast();
         delayed.pause();
         SystemClock.now = 4999;

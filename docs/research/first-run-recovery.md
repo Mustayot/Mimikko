@@ -177,6 +177,16 @@ The same owner's next resume rechecks the current package and starts M144 once i
 When Launcher is already resumed, the ordinary handoff remains immediate. Destroying the owner
 retires the pending handoff; a new owner independently checks the persisted profile.
 
+**Maintained saved-state compatibility, not an observed original rotation result:** If Android
+recreates the owner on the terminal page *before* that write, the saved instance state retains
+the name, career and birthday at the confirmation summary. Home ownership is resampled. The
+user must confirm again for a fresh five-second timer. A raw terminal page cannot be restored;
+an already initialized profile takes precedence over an older summary. With no saved instance
+state and no initialized profile, first run still starts at Welcome. This does not persist
+a new checkpoint to disk or grant role/content readiness. Host coverage:
+[terminal handoff probe](../../tests/analysis/GuideHandoffProbe.java.in); Android recreation
+and paired 2.7.6 comparison NOT_RUN.
+
 | Replay | Maintained effect |
 | --- | --- |
 | Background on the terminal page before 5 s, then let the timer fire | Save the profile once. Do not start preparation or write package readiness while paused. |

@@ -127,6 +127,21 @@ public final class WallpaperSlotsActivity extends Activity {
     private Ticket work;
     private Pick pending;
     private WallpaperSearchPane search;
+    private final ThreadPoolExecutor thumbnailWorker = worker();
+    private ImageView[] visibleThumbnails;
+    private final WallpaperDeckThumbnails thumbnails = new WallpaperDeckThumbnails();
+
+    private void retireThumbnails() {
+        thumbnails.retire();
+        thumbnailWorker.getQueue().clear();
+        if (visibleThumbnails != null) {
+            for (ImageView image : visibleThumbnails) {
+                if (image != null) image.setImageDrawable(null);
+            }
+            visibleThumbnails = null;
+        }
+    }
+
     private boolean settings;
     private volatile boolean resumed, closed;
     private int message;
@@ -160,6 +175,7 @@ public final class WallpaperSlotsActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        retireThumbnails();
         Ticket current = work;
         if (current != null && current.writing()) current.revoke();
         super.onPause();
@@ -200,6 +216,8 @@ public final class WallpaperSlotsActivity extends Activity {
 
     private void retire() {
         closed = true;
+        retireThumbnails();
+        thumbnailWorker.shutdownNow();
         closeSearch();
         pending = null;
         if (dialog != null) dialog.dismiss();
@@ -243,6 +261,7 @@ public final class WallpaperSlotsActivity extends Activity {
 
     private void render() {
         if (!owns()) return;
+        retireThumbnails();
         list.removeAllViews();
         if (search != null) {
             setTitle(search.title());
@@ -326,26 +345,55 @@ public final class WallpaperSlotsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         scroll.addView(row);
         String[] days = getResources().getStringArray(R.array.local_wallpaper_days);
+        ImageView[] images = visibleThumbnails = new ImageView[WallpaperSlots.COUNT];
         for (int i = 0; i < WallpaperSlots.COUNT; i++) {
             int slot = i;
-            LinearLayout card = column();
-            card.setPadding(dp(6), dp(4), dp(6), dp(8));
-            TextView slotLabel = new TextView(this);
-            String label = mode == WallpaperSlots.Mode.WEEKLY ? days[i]
-                    : getString(R.string.local_wallpaper_position, i + 1);
-            slotLabel.setText(label);
-            card.addView(slotLabel);
-            boolean filled = snapshot.get(mode, i) != null;
-            if (filled) {
-                action(card, R.string.local_wallpaper_preview, () -> showSaved(snapshot, mode, slot));
-                action(card, R.string.local_wallpaper_change, () -> choose(snapshot, mode, slot));
-                action(card, R.string.local_wallpaper_clear, () -> confirmClear(snapshot, mode, slot, label));
-            } else {
-                action(card, R.string.local_wallpaper_choose, () -> choose(snapshot, mode, slot));
-            }
-            row.addView(card, new LinearLayout.LayoutParams(dp(140), -2));
+            LinearLayout column = column();
+            boolean weekly = mode == WallpaperSlots.Mode.WEEKLY;
+            String label = weekly ? days[i] : getString(R.string.local_wallpaper_position, i + 1);
+            boolean filled = snapshot.get(mode, slot) != null;
+            View tile = getLayoutInflater().inflate(R.layout.wallpaper_slot_tile, column, false);
+            ImageView image = tile.findViewById(R.id.wallpaper_tile_picture);
+            images[i] = image;
+            image.setScaleType(filled ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER);
+            if (!filled) image.setImageResource(android.R.drawable.ic_input_add);
+            TextView day = tile.findViewById(R.id.wallpaper_tile_day);
+            day.setText(label);
+            day.setVisibility(weekly ? View.VISIBLE : View.GONE);
+            View clear = tile.findViewById(R.id.wallpaper_tile_clear);
+            clear.setVisibility(filled ? View.VISIBLE : View.GONE);
+            bindSlotControl(image, snapshot, label, filled ? R.string.local_wallpaper_change
+                    : R.string.local_wallpaper_choose, () -> choose(snapshot, mode, slot));
+            if (filled) bindSlotControl(clear, snapshot, label, R.string.local_wallpaper_clear,
+                    () -> confirmClear(snapshot, mode, slot, label));
+            column.addView(tile);
+            if (filled) action(column, R.string.local_wallpaper_preview,
+                    () -> showSaved(snapshot, mode, slot));
+            LinearLayout.LayoutParams position = new LinearLayout.LayoutParams(dp(140), -2);
+            position.setMarginStart(dp(4));
+            row.addView(column, position);
         }
         list.addView(scroll);
+        if (ready()) {
+            thumbnails.load(snapshot, mode, thumbnailWorker, this::runOnUiThread,
+                    slot -> WallpaperSlotThumbnail.decode(files.preview(
+                            files.offer(snapshot.generation, mode, slot))),
+                    (slot, bitmap) -> {
+                        if (state == snapshot && settings && resumed && owns()) {
+                            images[slot].setImageBitmap(bitmap);
+                        }
+                    });
+        }
+    }
+
+    private void bindSlotControl(View control, WallpaperSlots snapshot, String label,
+            int verb, Runnable action) {
+        control.setContentDescription(label + ": " + getString(verb));
+        control.setEnabled(ready());
+        control.setOnClickListener(v -> {
+            if (state == snapshot && settings && ready() && v.isEnabled()
+                    && v.isAttachedToWindow() && v.isShown() && v.hasWindowFocus()) action.run();
+        });
     }
 
     private void automation(WallpaperSlots snapshot, WallpaperSlots.Mode mode) {

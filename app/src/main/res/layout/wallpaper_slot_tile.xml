@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- M234 hq: full portrait picture, weekly caption over the bottom, clear at top end. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="140dp"
+    android:layout_height="249dp"
+    android:background="@drawable/wallpaper_slot_tile_surface"
+    android:clipToOutline="true">
+
+    <ImageView
+        android:id="@+id/wallpaper_tile_picture"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="true"
+        android:foreground="?android:attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/wallpaper_tile_day"
+        android:layout_width="match_parent"
+        android:layout_height="47dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/wallpaper_slot_tile_caption"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:singleLine="true"
+        android:textColor="#ffffffff"
+        android:textSize="13sp" />
+
+    <ImageButton
+        android:id="@+id/wallpaper_tile_clear"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="top|end"
+        android:background="@android:color/transparent"
+        android:foreground="?android:attr/selectableItemBackground"
+        android:paddingStart="26dp"
+        android:paddingBottom="26dp"
+        android:scaleType="fitCenter"
+        android:src="@android:drawable/ic_menu_close_clear_cancel" />
+</FrameLayout>

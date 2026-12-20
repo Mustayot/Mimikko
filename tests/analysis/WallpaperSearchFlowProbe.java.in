@@ -138,6 +138,7 @@ $R
         void reload(int status) { settingsReads++; render(); }
         void gallery() { wallpaperTouches++; }
         void deck(WallpaperSlots state, WallpaperSlots.Mode mode, int name) { wallpaperTouches++; }
+        void retireThumbnails() { } // Display-only seam; covered by the thumbnail probe.
         void retire() { closed = true; closeSearch(); }
         void finish() {}
         private LinearLayout column() { return new LinearLayout(this); }

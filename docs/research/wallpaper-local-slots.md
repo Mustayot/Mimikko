@@ -66,6 +66,38 @@ try canceled picking and Back, then compare default labels, artwork,
 gesture and focus transitions separately with L1 and L3. The platform
 gallery glyph is provisional. Android and paired 2.7.6 remain NOT_RUN.
 
+## Recognizing a saved slot before replacing it
+
+The L3 [weekly](../../reference/source/com/mimikko/wallpaper/adapters/WallpaperSettingWeeklyAdapter.java)
+and [numbered](../../reference/source/com/mimikko/wallpaper/adapters/WallpaperSettingRandomAdapter.java)
+adapters bind each position's saved picture to its own day image. The picture
+opens selection for that position; the separate clear action is not a picture tap.
+The [original portrait tile](../../archived/decoded/res/layout/hq.xml) is 140 × 249 dp.
+
+[Provisional] Both active decks now show reduced images of their own saved
+private JPEGs. Tap the image to choose a replacement for precisely that slot;
+cancel keeps the saved picture. The separate Preview and Clear controls retain
+their existing confirmations and scope. Selecting another deck, rerendering,
+pausing or retiring the Activity discards obsolete image deliveries. Thumbnail
+reads do not start a picker, apply wallpaper, change the rotation cursor, or
+touch the original import URI. A missing or invalid picture never borrows
+another slot's image. The portrait panel uses the original outer dimensions, six-dp corners,
+a 47-dp weekly caption over the image and separate top-end clear artwork.
+Numbered cards keep their ordinal in the accessible labels, not in an
+added visual caption. Clear retains the private confirmation and uses
+a stock glyph in a 48-dp hit target; explicit Preview remains a separate
+button below the tile. Placeholder art, bitmap sizing/fitting, page chrome,
+accessibility behavior and actual screen pixels are not paired evidence.
+
+[Host only] The checked-in thumbnail probe exercises sparse positions, both
+decks with different art at the same position, one unreadable picture,
+decode bounds, superseded deliveries and pause before/during/after decode.
+Its Android decoder is a synthetic double. For the grouped device comparison:
+save two distinct pictures across both decks at the same position, identify
+each without opening Preview, cancel a replacement, switch away during load,
+then reopen. Test actual decode, focus, scrolling and comparison to official
+2.7.6 separately; all are **NOT_RUN**.
+
 ## Connected path
 
 Open P9 **Wallpaper → Wallpaper Settings**. Pick one still image for a

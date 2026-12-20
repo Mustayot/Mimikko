@@ -10,7 +10,12 @@ blank-workspace input inside the historical texture feeds the recovered smooth
 gaze transform. It is a passive observer of desktop dispatch, never a gesture
 target. Touch off, pager or drag ownership, and cancellation clear the gaze
 target; lifting the finger eases it back to center. A restored window starts
-neutral. No authored motion, lip, speech or action routing is connected.
+neutral. A verified visible window keeps drawing, including when no finger is down: the existing
+[L3 renderer](../android/org/mimikko/launcher/companion/ClassicGles.java) applies its
+clock-based breath, posture and hair physics. The 33 ms minimum delay per completed draw
+bounds the preview cadence; it does not claim the original frame rate. The first
+footprint remains a single sealed frame until its normal readback succeeds. This does not
+load an authored idle motion or connect lips, speech or an action catalog.
 The label never claims official 2.7.6 or an admitted original role.
 
 Use only the existing isolated local Classic runtime profile:
@@ -66,3 +71,9 @@ The host controls exercise the actual private admission/retirement methods,
 asymmetric input-to-gaze transforms, neutral return, stale observers and
 TextureView release ordering. Android gesture and rendering proof for the
 interactive revision, and paired official 2.7.6 comparison, remain NOT_RUN.
+
+[Focused host controls](../../../tests/ci/test_historical_home_idle.py) drive the actual latch,
+queued redraw and retirement methods with a synthetic surface. They distinguish a verified
+stationary preview, changing and released gaze, a failed footprint and an in-flight render
+retired before it runs. Android display of breathing/hair on this revision and paired
+official comparison are **NOT_RUN**; the earlier installed result is still geometry-only.

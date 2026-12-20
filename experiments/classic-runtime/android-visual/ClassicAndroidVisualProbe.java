@@ -43,7 +43,6 @@ final class ClassicAndroidVisualProbe {
         private final GL10 gl;
         private final ClassicGles model;
         private final int width, height;
-        private boolean parked = true;
 
         private Scene(ClassicGlWindow window, GL10 gl, ClassicGles model, int width, int height) {
             this.window = window;
@@ -94,15 +93,10 @@ final class ClassicAndroidVisualProbe {
             return new Result(width, height, visible, renderer);
         }
 
-        boolean look(boolean tracking, float x, float y, BooleanSupplier beforeSwap) {
-            if (parked) model.restartLookClock();
-            parked = false;
+        void drawPose(boolean tracking, float x, float y, BooleanSupplier beforeSwap) {
             model.look(tracking, x, y, width, height);
             model.draw(width, height);
-            if (!beforeSwap.getAsBoolean()) return false;
-            window.swap();
-            parked = !tracking && model.lookCentered();
-            return parked;
+            if (beforeSwap.getAsBoolean()) window.swap();
         }
 
         @Override public void close() {

@@ -116,6 +116,11 @@ final class OldQuickMenu<T> {
             this.current = current;
             this.options = Collections.unmodifiableList(options);
         }
+
+        boolean isCurrent(Row<T> row) {
+            return current.slot.id.equals(row.slot.id)
+                    && Objects.equals(current.target(), row.target());
+        }
     }
 
     private final List<Activity<T>> visible;
@@ -162,6 +167,11 @@ final class OldQuickMenu<T> {
             return new Slots(order);
         }
         return null;
+    }
+
+    Picker<T> afterExchange(Slots changed, Picker<T> offer) {
+        int slot = offer.current.index;
+        return new Picker<>(changed, row(slot, changed.order.get(slot)), offer.options);
     }
 
     Row<T> resolve(Slots saved, Row<T> expected) {

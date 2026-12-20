@@ -1,6 +1,7 @@
 package com.android.launcher3;
 
 import android.app.AlertDialog;
+import android.content.Context;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -8,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
+import android.view.accessibility.AccessibilityManager;
 import android.widget.ListView;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
@@ -26,6 +28,8 @@ import com.android.launcher3.ShortcutProjection.Item;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 /** Provisional P6 app surfaces. Use the visible, profile-qualified drawer projection only. */
@@ -51,6 +55,8 @@ final class HomeMenuDialog extends AlertDialog {
     private AlertDialog exchange;
     private OldQuickMenuSlotView revealedOldRow;
     private final Button[] exchangeButtons = new Button[OldQuickMenuCatalog.DEFAULTS.size()];
+    private final TextView[] oldLabels = new TextView[OldQuickMenuCatalog.DEFAULTS.size()];
+    private List<Row<AppInfo>> oldSlots = Collections.emptyList();
     private HomeMenuVersion version;
     private List<Item<AppInfo>> pinned = Collections.emptyList();
     private Entries entries;
@@ -186,10 +192,11 @@ final class HomeMenuDialog extends AlertDialog {
     private void bindOldRows() {
         clearOldReveal();
         oldRows.removeAllViews();
-        for (Row<AppInfo> slot : oldMenu.rows()) {
+        oldSlots = oldMenu.rows();
+        for (Row<AppInfo> slot : oldSlots) {
             TextView content = new TextView(getContext());
-            oldMenu.bindLabel(content, slot, false);
-            content.setFocusable(slot.available());
+            oldLabels[slot.index] = content;
+            bindOldLabel(slot);
             // Keep the surface touchable for a swipe even when the saved app is unavailable.
             content.setOnClickListener(view -> {
                 if (!oldMenuOwns(view) || exchange != null) return;
@@ -197,15 +204,16 @@ final class HomeMenuDialog extends AlertDialog {
                     clearOldReveal();
                     return;
                 }
-                if (!slot.available()) return;
-                if (oldMenu.launch(view, slot)) dismiss();
+                Row<AppInfo> current = oldSlots.get(slot.index);
+                if (!current.available()) return;
+                if (oldMenu.launch(view, current)) dismiss();
                 else showOldUnavailable();
             });
             Button replace = new Button(getContext(), null, android.R.attr.borderlessButtonStyle);
             replace.setText(R.string.desktop_old_menu_exchange);
             replace.setContentDescription(home.getString(R.string.desktop_old_menu_exchange_slot,
                     slot.index + 1));
-            replace.setOnClickListener(view -> openOldExchange(slot, view));
+            replace.setOnClickListener(view -> openOldExchange(oldSlots.get(slot.index), view));
             OldQuickMenuSlotView row = new OldQuickMenuSlotView(getContext(), content, replace, shown -> {
                 if (!oldMenuOwns(shown) || exchange != null) {
                     shown.resetReveal();
@@ -217,6 +225,12 @@ final class HomeMenuDialog extends AlertDialog {
             exchangeButtons[slot.index] = replace;
             oldRows.addView(row, -1, -2);
         }
+    }
+
+    private void bindOldLabel(Row<AppInfo> slot) {
+        TextView label = oldLabels[slot.index];
+        oldMenu.bindLabel(label, slot, false);
+        label.setFocusable(slot.available());
     }
 
     private void clearOldReveal() {
@@ -242,14 +256,15 @@ final class HomeMenuDialog extends AlertDialog {
         AlertDialog.Builder options = new AlertDialog.Builder(getContext())
                 .setTitle(home.getString(R.string.desktop_old_menu_exchange_title, oldMenu.title(slot)))
                 .setNegativeButton(android.R.string.cancel, null);
+        AccessibilityManager accessibility = (AccessibilityManager)
+                getContext().getSystemService(Context.ACCESSIBILITY_SERVICE);
+        // A finite, once-through list remains available to keyboard and accessibility users.
+        OldQuickMenuWheel wheel = new OldQuickMenuWheel(offer.options.size(),
+                anchor.isInTouchMode() && accessibility != null && !accessibility.isEnabled());
         if (offer.options.isEmpty()) {
             options.setMessage(R.string.desktop_old_menu_no_choices);
         } else {
-            options.setAdapter(oldMenu.poolRows(offer.options), (dialog, index) -> {
-                if (dialog != exchange || !oldMenuOwns(anchor)) return;
-                if (oldMenu.exchange(offer, offer.options.get(index))) bindOldRows();
-                else showOldUnavailable();
-            });
+            options.setAdapter(oldMenu.poolRows(offer.options, wheel), null);
         }
         AlertDialog picker = options.create();
         exchange = picker;
@@ -279,6 +294,31 @@ final class HomeMenuDialog extends AlertDialog {
         }
         ListView optionsView = picker.getListView();
         if (optionsView != null) {
+            BooleanSupplier owns = () -> exchange == picker && picker.isShowing()
+                    && exchangeButtons[slot.index] == anchor && oldMenuOwns(anchor);
+            IntConsumer select = new IntConsumer() {
+                private Picker<AppInfo> previous = offer;
+                @Override public void accept(int index) {
+                    if (!owns.getAsBoolean() || !optionsView.hasWindowFocus()
+                            || index < 0 || index >= offer.options.size()
+                            || previous.isCurrent(offer.options.get(index))) return;
+                    Picker<AppInfo> next = oldMenu.exchange(previous, offer.options.get(index));
+                    if (next == null) {
+                        showOldUnavailable();
+                        return;
+                    }
+                    previous = next;
+                    // Keep the edited row and wheel owner attached during repeated settles.
+                    oldSlots = oldMenu.rows();
+                    bindOldLabel(oldSlots.get(slot.index));
+                }
+            };
+            optionsView.setOnItemClickListener((list, row, position, id) -> {
+                if (!owns.getAsBoolean() || !optionsView.hasWindowFocus()) return;
+                select.accept(wheel.index(position));
+                picker.dismiss();
+            });
+            wheel.attach(optionsView, anchor, owns, select);
             optionsView.setAlpha(0);
             optionsView.post(() -> {
                 if (exchange != picker || !optionsView.isAttachedToWindow()) return;

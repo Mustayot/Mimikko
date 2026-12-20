@@ -62,6 +62,12 @@ public final class GuideDraftTest {
         old.pickerReturned();
         old.next("", false, 0);
         old.next("", false, 0);
+        assertTrue(restored.restore(old.draft(), old.name()));
+        assertEquals(GuidePresenter.Page.CONFIRM, restored.page());
+        assertEquals("fox", restored.name());
+        assertEquals(GuidePresenter.Career.OFFICE, restored.career());
+        assertEquals(2000, restored.birthday().get(Calendar.YEAR));
+        old.dispose();
         assertNull(old.draft());
         assertFalse(restored.finish(9999, (n, c, d) -> fail("restored a stale write")));
     }

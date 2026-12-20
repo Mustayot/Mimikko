@@ -1,5 +1,7 @@
 package org.mimikko.launcher.assistant;
 
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Rect;
 import android.os.SystemClock;
@@ -25,6 +27,7 @@ import com.android.launcher3.WallpaperSlotsActivity;
 import org.mimikko.launcher.GuestAvatarDisplay;
 import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
+import org.mimikko.launcher.bangumi.BangumiCenterActivity;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.EnumSet;
@@ -235,26 +238,34 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             // Same row type is reused across subtypes; always replace the previous mark.
             tile.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
         }
-        // Offline native routes retain their own owners; the other catalog tiles are unavailable.
-        if ("/schedule/alltasks".equals(card.route)) {
-            tile.setText(launcher.getString(R.string.service_grid_local, title));
-            tile.setOnClickListener(v -> PlannerActivity.openRoster(launcher));
-        } else if (card == Card.WALLPAPER) {
-            tile.setText(title);
-            tile.setOnClickListener(v -> {
-                int current = holder.getAdapterPosition();
-                if (current != RecyclerView.NO_POSITION && cardAt(current) == Card.WALLPAPER
-                        && editorOwnerReady() && controls.hasWindowFocus() && !launcher.isWorkspaceLocked()) {
-                    WallpaperSlotsActivity.open(launcher);
+        boolean schedule = card == Card.SCHEDULE;
+        boolean nativeEntry = schedule || card == Card.BANGUMI || card == Card.WALLPAPER;
+        tile.setText(schedule ? launcher.getString(R.string.service_grid_local, title)
+                : nativeEntry ? title : launcher.getString(R.string.service_grid_blocked, title));
+        Object binding = new Object();
+        holder.quickBinding = binding;
+        tile.setOnClickListener(v -> {
+            int current = holder.getAdapterPosition();
+            if (holder.quickBinding != binding || current == RecyclerView.NO_POSITION
+                    || cardAt(current) != card || !editorOwnerReady() || editor != null
+                    || !controls.hasWindowFocus() || launcher.isWorkspaceLocked()
+                    || !v.isAttachedToWindow() || !v.isShown()) return;
+            if (schedule) PlannerActivity.openRoster(launcher);
+            else if (card == Card.WALLPAPER) WallpaperSlotsActivity.open(launcher);
+            else if (card == Card.BANGUMI) {
+                // L3 P9.2-2: fresh Bangumi task; never clear the Home or settings task.
+                try {
+                    launcher.startActivity(new Intent(launcher, BangumiCenterActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                } catch (ActivityNotFoundException | SecurityException missing) {
+                    unavailable(title);
                 }
-            });
-        } else {
-            tile.setText(launcher.getString(R.string.service_grid_blocked, title));
-            tile.setOnClickListener(v -> unavailable(title));
-        }
+            } else unavailable(title);
+        });
     }
 
     @Override public void onViewRecycled(Holder holder) {
+        holder.quickBinding = null;
         holder.userBinding = null;
         holder.customBinding = null;
         super.onViewRecycled(holder);
@@ -375,7 +386,7 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
-        private Object userBinding, customBinding;
+        private Object userBinding, customBinding, quickBinding;
 
         Holder(View itemView) {
             super(itemView);

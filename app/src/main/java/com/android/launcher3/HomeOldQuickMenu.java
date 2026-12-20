@@ -64,12 +64,13 @@ final class HomeOldQuickMenu {
         return projection().offer(state(), expected);
     }
 
-    boolean exchange(Picker<AppInfo> picker, Row<AppInfo> option) {
-        if (option.activity != null && !launchable.test(option.activity.value)) return false;
-        Slots changed = projection().exchange(state(), picker, option);
-        if (changed == null) return false;
+    Picker<AppInfo> exchange(Picker<AppInfo> picker, Row<AppInfo> option) {
+        if (option.activity != null && !launchable.test(option.activity.value)) return null;
+        OldQuickMenu<AppInfo> current = projection();
+        Slots changed = current.exchange(state(), picker, option);
+        if (changed == null) return null;
         prefs.edit().putString(KEY, changed.encoded()).apply();
-        return true;
+        return current.afterExchange(changed, picker);
     }
 
     boolean launch(View source, Row<AppInfo> expected) {
@@ -122,14 +123,18 @@ final class HomeOldQuickMenu {
         return rowAdapter(rows(), true);
     }
 
-    BaseAdapter poolRows(List<Row<AppInfo>> options) {
-        return rowAdapter(options, false);
+    BaseAdapter poolRows(List<Row<AppInfo>> options, OldQuickMenuWheel wheel) {
+        return rowAdapter(options, false, wheel);
     }
 
     private BaseAdapter rowAdapter(List<Row<AppInfo>> preview, boolean readOnly) {
+        return rowAdapter(preview, readOnly, new OldQuickMenuWheel(preview.size(), false));
+    }
+
+    private BaseAdapter rowAdapter(List<Row<AppInfo>> preview, boolean readOnly, OldQuickMenuWheel wheel) {
         return new BaseAdapter() {
-            @Override public int getCount() { return preview.size(); }
-            @Override public Object getItem(int position) { return preview.get(position); }
+            @Override public int getCount() { return wheel.count(); }
+            @Override public Row<AppInfo> getItem(int position) { return preview.get(wheel.index(position)); }
             @Override public long getItemId(int position) { return position; }
             @Override public boolean areAllItemsEnabled() { return !readOnly; }
             @Override public boolean isEnabled(int position) { return !readOnly; }
@@ -137,7 +142,7 @@ final class HomeOldQuickMenu {
             @Override public View getView(int position, View convert, ViewGroup parent) {
                 TextView view = convert instanceof TextView ? (TextView) convert
                         : new TextView(parent.getContext());
-                bindLabel(view, preview.get(position), readOnly);
+                bindLabel(view, getItem(position), readOnly);
                 view.setClickable(false);
                 view.setLongClickable(false);
                 view.setFocusable(false);

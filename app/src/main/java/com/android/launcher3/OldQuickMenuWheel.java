@@ -44,7 +44,9 @@ final class OldQuickMenuWheel {
                 int row = Math.max(1, list.getChildAt(0).getHeight());
                 int next = Math.max(list.getPaddingTop(), Math.min(a[1] - b[1],
                         list.getHeight() - list.getPaddingBottom() - row));
-                int keep = initialized ? index(nearest()) : 0;
+                // The saved slot is excluded from the pool. The donor starts at its
+                // middle cycle plus indexOf(saved), i.e. the previous (last) choice.
+                int keep = initialized ? index(nearest()) : choices - 1;
                 initialized = true;
                 height = list.getHeight();
                 line = next;

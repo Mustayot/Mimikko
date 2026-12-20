@@ -25,7 +25,7 @@ recovery does not infer a new Home gesture or qualify 2.7.6 behavior.
 The host probe checks the original defaults, stable replacement and cold reopen,
 alias deduplication, ambiguity, stale choices and hidden app guards. Its wiring
 checks are source-level. Native Android focus, Back and visual comparison with
-official 2.7.6 were not run. The focusable Replace fallback, finite picker and local icons are provisional.
+official 2.7.6 were not run. The focusable Replace fallback, current candidate pool and local icons are provisional.
 
 ## Old live, replacement and preview chrome
 
@@ -52,14 +52,13 @@ before Android can split a second pointer across rows. Clean next taps and
 the ordinary keyboard/accessibility action remain separate. Users can activate the existing
 explicit action without swiping. Back clears a revealed row; canceling the
 actual picker preserves the saved position, and selecting a visible allowed
-replacement changes exactly that slot. The finite maintained picker opens
+replacement changes exactly that slot. The maintained picker opens
 toward the logical end and preserves inherited focus and dialog ownership.
 The live/picker plates use already visible installed icons or the existing
 native fallbacks, and the static preview shares the independently sized row
 geometry without interactive content. Old is a solid dark surface, not a
-snapshot of the desktop. The original looping donor pool, artwork, live
-backdrop and swipe motion on Android remain unimplemented or untested,
-respectively. Native timing, keyboard/TalkBack and paired 2.7.6 are NOT_RUN.
+snapshot of the desktop. Touch browsing now follows the [replacement wheel](#old-replacement-wheel); original artwork, live
+backdrop and swipe motion on Android remain unimplemented or untested, respectively. Native timing, keyboard/TalkBack and paired 2.7.6 are NOT_RUN.
 
 ## My Assistant in Old
 
@@ -79,3 +78,35 @@ Roster with My Assistant and reopen. Check the settings preview, launch,
 Back from settings to My Assistant to Home, then restore the Duty Roster.
 Check the other five slots and New after restart. Android and paired 2.7.6
 remain NOT_RUN. No change to original content loading or media capabilities.
+
+## Old replacement wheel
+
+[Verified, L3 static] [QuickMenuContainer](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/QuickMenuContainer.java)
+aligns the side pool to the chosen slot, using the midpoint of the repeating
+[adapter](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/e.java)
+and the current item's position. The [catalog](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/f.java)
+excludes all six current entries, so that initial position wraps to the last
+remaining choice. [QuickMenuPoolView](../../reference/source/com/mimikko/mimikkoui/launcher3/customization/gesture/drawer/quickmenu/QuickMenuPoolView.java)
+fades rows with distance from the slot and snaps the nearest row when scrolling
+stops. Its callback can persist a new choice during settling.
+
+[Provisional] In Old → Replace, the [ordinary touch pool](../../app/src/main/java/com/android/launcher3/OldQuickMenuWheel.java)
+repeats existing eligible choices in both directions. It tracks the chosen
+slot's vertical position, clamped to the available panel, fades off-line
+rows and settles on the nearest row. A bounded virtual list recenters at
+the same candidate after a fling rather than exposing billions of entries.
+Empty and single-choice pools do not loop. Keyboard and enabled accessibility
+services retain their single-pass choices. In contrast to the donor's
+scroll-triggered write, browsing alone cannot commit: tap a row to apply
+through the existing, revalidated slot transaction. Cancel/Back writes
+nothing. No change to catalog eligibility, launch behavior or the static
+M167 preview. Original pointer artwork and pixel-identical dialog placement
+are not implemented here.
+
+[Verified, host] `tests/ci/test_old_quick_menu_wheel.py` exercises the real
+wheel against list/row doubles, including both wrap directions, focus fade,
+snap, resize, edge recovery and revoked ownership. The existing Old menu
+probe covers exact replacement, stale candidates and reopen. On Android,
+open Replace for the first and last slots, fling across the boundary,
+cancel, replace, cold reopen and compare keyboard/TalkBack separately.
+Installed Android, native scroll physics and paired 2.7.6: **NOT_RUN**.

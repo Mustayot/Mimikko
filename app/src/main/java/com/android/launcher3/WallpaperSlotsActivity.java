@@ -127,6 +127,21 @@ public final class WallpaperSlotsActivity extends Activity {
     private Ticket work;
     private Pick pending;
     private WallpaperSearchPane search;
+    private final ThreadPoolExecutor thumbnailWorker = worker();
+    private ImageView[] visibleThumbnails;
+    private final WallpaperDeckThumbnails thumbnails = new WallpaperDeckThumbnails();
+
+    private void retireThumbnails() {
+        thumbnails.retire();
+        thumbnailWorker.getQueue().clear();
+        if (visibleThumbnails != null) {
+            for (ImageView image : visibleThumbnails) {
+                if (image != null) image.setImageDrawable(null);
+            }
+            visibleThumbnails = null;
+        }
+    }
+
     private boolean settings;
     private volatile boolean resumed, closed;
     private int message;
@@ -160,6 +175,7 @@ public final class WallpaperSlotsActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        retireThumbnails();
         Ticket current = work;
         if (current != null && current.writing()) current.revoke();
         super.onPause();
@@ -200,6 +216,8 @@ public final class WallpaperSlotsActivity extends Activity {
 
     private void retire() {
         closed = true;
+        retireThumbnails();
+        thumbnailWorker.shutdownNow();
         closeSearch();
         pending = null;
         if (dialog != null) dialog.dismiss();
@@ -243,6 +261,7 @@ public final class WallpaperSlotsActivity extends Activity {
 
     private void render() {
         if (!owns()) return;
+        retireThumbnails();
         list.removeAllViews();
         if (search != null) {
             setTitle(search.title());
@@ -326,6 +345,7 @@ public final class WallpaperSlotsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         scroll.addView(row);
         String[] days = getResources().getStringArray(R.array.local_wallpaper_days);
+        ImageView[] images = visibleThumbnails = new ImageView[WallpaperSlots.COUNT];
         for (int i = 0; i < WallpaperSlots.COUNT; i++) {
             int slot = i;
             LinearLayout card = column();
@@ -336,6 +356,20 @@ public final class WallpaperSlotsActivity extends Activity {
             slotLabel.setText(label);
             card.addView(slotLabel);
             boolean filled = snapshot.get(mode, i) != null;
+            ImageView image = new ImageView(this);
+            images[i] = image;
+            image.setScaleType(filled ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER);
+            if (!filled) image.setImageResource(android.R.drawable.ic_input_add);
+            image.setContentDescription(label + ": " + getString(filled
+                    ? R.string.local_wallpaper_change : R.string.local_wallpaper_choose));
+            // hq: a portrait picture tile, distinct from the explicit preview/apply action.
+            image.setFocusable(true);
+            image.setEnabled(ready());
+            image.setOnClickListener(v -> {
+                if (state == snapshot && settings && ready() && v.isShown()
+                        && v.isAttachedToWindow() && v.hasWindowFocus()) choose(snapshot, mode, slot);
+            });
+            card.addView(image, new LinearLayout.LayoutParams(-1, dp(228)));
             if (filled) {
                 action(card, R.string.local_wallpaper_preview, () -> showSaved(snapshot, mode, slot));
                 action(card, R.string.local_wallpaper_change, () -> choose(snapshot, mode, slot));
@@ -346,6 +380,16 @@ public final class WallpaperSlotsActivity extends Activity {
             row.addView(card, new LinearLayout.LayoutParams(dp(140), -2));
         }
         list.addView(scroll);
+        if (ready()) {
+            thumbnails.load(snapshot, mode, thumbnailWorker, this::runOnUiThread,
+                    slot -> WallpaperSlotThumbnail.decode(files.preview(
+                            files.offer(snapshot.generation, mode, slot))),
+                    (slot, bitmap) -> {
+                        if (state == snapshot && settings && resumed && owns()) {
+                            images[slot].setImageBitmap(bitmap);
+                        }
+                    });
+        }
     }
 
     private void automation(WallpaperSlots snapshot, WallpaperSlots.Mode mode) {

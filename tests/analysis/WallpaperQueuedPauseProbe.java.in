@@ -199,6 +199,7 @@ final class WallpaperQueuedPauseProbe {
         boolean owns() { return !closed; }
         Window getWindow() { return window; }
         KeyguardManager getSystemService(Class<KeyguardManager> kind) { return keyguard; }
+        void retireThumbnails() { } // Display-only seam; covered by the thumbnail probe.
         void render() { }
         void reload(int message) { }
         void runOnUiThread(Runnable task) { UI.add(task); }

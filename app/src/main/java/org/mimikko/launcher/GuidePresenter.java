@@ -146,11 +146,12 @@ final class GuidePresenter {
         return true;
     }
 
-    // Android may recreate the owner while the Home picker is in front. This is an
-    // in-flight draft, not an initialized profile. Never restore a timer or a role grant.
+    // Only this owner may finish its timer. If Android recreates it before the profile
+    // write, preserve the user's fields but require a fresh confirmation and countdown.
     int[] draft() {
-        if (disposed || page == Page.LAST) return null;
-        return new int[]{page.ordinal(), career.ordinal(), birthday.get(Calendar.YEAR),
+        if (disposed) return null;
+        Page checkpoint = page == Page.LAST ? Page.CONFIRM : page;
+        return new int[]{checkpoint.ordinal(), career.ordinal(), birthday.get(Calendar.YEAR),
                 birthday.get(Calendar.MONTH), birthday.get(Calendar.DAY_OF_MONTH),
                 wantsHome ? 1 : 0, choiceAtEntry ? 1 : 0, visitedConfirmation ? 1 : 0,
                 pickerPending || pickerReturned ? 1 : 0};

@@ -1,0 +1,63 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.Executor;
+
+public final class WallpaperThumbnailProbe {
+    static final class Loop implements Executor {
+        final Queue<Runnable> tasks = new ArrayDeque<>();
+        public void execute(Runnable task) { tasks.add(task); }
+        void drain() { while (!tasks.isEmpty()) tasks.remove().run(); }
+    }
+    static final String A = "11111111111111111111111111111111";
+    static final String B = "22222222222222222222222222222222";
+    static void check(boolean test) { if (!test) throw new AssertionError(); }
+
+    public static void main(String[] args) {
+        WallpaperSlots.Mode weekly = WallpaperSlots.Mode.WEEKLY, rotate = WallpaperSlots.Mode.ROTATING;
+        WallpaperSlots s = WallpaperSlots.empty().replace(weekly, 1, A).replace(weekly, 5, B)
+                .replace(rotate, 1, B);
+        Loop io = new Loop(), ui = new Loop();
+        WallpaperDeckThumbnails session = new WallpaperDeckThumbnails();
+        List<String> shown = new ArrayList<>();
+        List<Integer> reads = new ArrayList<>();
+        session.load(s, weekly, io, ui, slot -> {
+            reads.add(slot); if (slot == 1) throw new IOException(); return s.get(weekly, slot);
+        }, (slot, value) -> shown.add(slot + value));
+        check(reads.isEmpty());
+        io.drain(); check(reads.equals(List.of(1, 5))); check(shown.isEmpty());
+        ui.drain(); check(shown.equals(List.of("5" + B))); shown.clear();
+
+        // A completed decode delivered after switching decks must not repaint.
+        session.load(s, weekly, io, ui, slot -> s.get(weekly, slot), (slot, v) -> shown.add("old"));
+        io.drain();
+        session.load(s, rotate, io, ui, slot -> s.get(rotate, slot), (slot, v) -> shown.add(slot + v));
+        io.drain(); ui.drain(); check(shown.equals(List.of("1" + B))); shown.clear();
+        // Pause before IO, during decode, and after posting the bitmap.
+        reads.clear();
+        session.load(s, weekly, io, ui, slot -> reads.add(slot), (slot, v) -> shown.add("retired"));
+        session.retire(); io.drain(); ui.drain(); check(reads.isEmpty() && shown.isEmpty());
+        session.load(s, weekly, io, ui, slot -> {
+            reads.add(slot); session.retire(); return A;
+        }, (slot, v) -> shown.add(v));
+        io.drain(); ui.drain(); check(reads.equals(List.of(1)) && shown.isEmpty());
+        session.load(s, weekly, io, ui, slot -> A, (slot, v) -> shown.add(v));
+        io.drain(); session.retire(); ui.drain(); check(shown.isEmpty());
+
+        // Synthetic decoder double: bounds always precede allocation.
+        android.graphics.BitmapFactory.width = 1024; android.graphics.BitmapFactory.height = 580;
+        check(WallpaperSlotThumbnail.decode(new byte[]{1}) != null);
+        check(android.graphics.BitmapFactory.sample == 4);
+        android.graphics.BitmapFactory.width = 4097; android.graphics.BitmapFactory.sample = 0;
+        check(WallpaperSlotThumbnail.decode(new byte[]{1}) == null);
+        check(android.graphics.BitmapFactory.sample == 0);
+        check(WallpaperSlotThumbnail.sample(-1, 100) == 0);
+        check(WallpaperSlotThumbnail.sample(200, 384) == 1);
+        check(WallpaperSlotThumbnail.sample(7, 385) == 2);
+        check(WallpaperSlotThumbnail.sample(4096, 10) == 16);
+    }
+}

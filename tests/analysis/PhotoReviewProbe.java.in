@@ -213,16 +213,42 @@ final class PhotoReviewProbe {
         view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
         view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150, 80, 2));
         view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 25, 80, 1));
+        int startsBeforePinch = android.widget.OverScroller.starts;
+        android.view.GestureDetector.nextVX = -600;
         view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 25, 80, 1));
+        require(android.widget.OverScroller.starts == startsBeforePinch, "pinch tail launched inertia");
         PhotoReviewViewport zoomed = (PhotoReviewViewport) field(view, "viewport");
         require(zoomed.zoom() == 2 && dialog.positive.enabled, "pinch handed off a page");
+        android.view.GestureDetector.nextVX = -600;
+        android.view.GestureDetector.nextVY = 600;
+        swipe(view, -6, false);
+        float releasedX=zoomed.left(), releasedY=zoomed.top();
+        view.computeScroll();
+        require(zoomed.left()<releasedX && zoomed.top()>releasedY,
+                "M301 zoomed photo stops moving at finger release");
+        view.computeScroll(); view.computeScroll();
+        require(zoomed.left()==-100 && zoomed.top()==0 && editor.resolver.reads.size()==2
+                && Arrays.equals(before,snapshot(editor)), "inertia crossed photo bounds or changed editor");
+        // Reverse and interrupt; no queued frame may move under a new DOWN.
+        android.view.GestureDetector.nextVX=600;
+        swipe(view, 5, false);
+        view.computeScroll();
+        float stopped=zoomed.left();
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+        view.computeScroll();
+        require(zoomed.left()==stopped,"old fling survived next DOWN");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 150, 80, 1));
         swipe(view, -54, false);
         require(dialog.positive.enabled && zoomed.left() == -100, "zoomed drag changed page");
         view.tap();
         require(zoomed.zoom() == 3, "accessible zoom");
         view.tap();
         require(zoomed.zoom() == 1, "return to fit");
+        int priorStarts=android.widget.OverScroller.starts;
+        android.view.GestureDetector.nextVX=-900;
         swipe(view, -90, false);
+        view.computeScroll();
+        require(priorStarts==android.widget.OverScroller.starts, "page turn launched a fling");
         require(!dialog.positive.enabled && view.image == null, "old preview remained selectable");
         editor.drain();
         swipe(view, -90, false);

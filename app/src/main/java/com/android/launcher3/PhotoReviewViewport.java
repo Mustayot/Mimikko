@@ -58,6 +58,16 @@ final class PhotoReviewViewport {
         return overflow < 0 ? 1 : -1;
     }
 
+    int horizontalRange() { return Math.max(0, Math.round(imageWidth * scale() - width)); }
+    int verticalRange() { return Math.max(0, Math.round(imageHeight * scale() - height)); }
+
+    // Scroller uses positive content coordinates. A fitting axis stays centered.
+    void setPan(int x, int y) {
+        left = -x;
+        top = -y;
+        clamp();
+    }
+
     private void clamp() {
         left = bound(left, width - imageWidth * scale());
         top = bound(top, height - imageHeight * scale());

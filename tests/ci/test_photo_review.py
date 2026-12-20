@@ -26,6 +26,26 @@ DOUBLES = {
             public float getX(){ return x; }
             public float getY(){ return y; }
         }""",
+    "OverScroller": """package android.widget;
+        // Two deterministic frames, not an Android physics model.
+        public final class OverScroller {
+            public static int starts;
+            private int x, y, targetX, targetY, frame=2;
+            public OverScroller(android.content.Context c) {}
+            public void fling(int startX,int startY,int vx,int vy,int minX,int maxX,int minY,int maxY) {
+                starts++; x=startX; y=startY; frame=0;
+                targetX=Math.max(minX,Math.min(maxX,x+vx));
+                targetY=Math.max(minY,Math.min(maxY,y+vy));
+            }
+            public boolean computeScrollOffset() {
+                if(frame>=2) return false;
+                if(frame++==0){ x=(x+targetX)/2; y=(y+targetY)/2; }
+                else { x=targetX; y=targetY; }
+                return true;
+            }
+            public int getCurrX(){return x;} public int getCurrY(){return y;}
+            public void forceFinished(boolean b){if(b) frame=2;}
+        }""",
     "ViewConfiguration": """package android.view;
         public class ViewConfiguration {
             public static ViewConfiguration get(android.content.Context c){ return new ViewConfiguration(); }
@@ -36,10 +56,17 @@ DOUBLES = {
             public static class SimpleOnGestureListener {
                 public boolean onDown(MotionEvent e){ return false; }
                 public boolean onDoubleTap(MotionEvent e){ return false; }
+                public boolean onFling(MotionEvent down, MotionEvent up, float vx, float vy){return false;}
             }
-            public GestureDetector(android.content.Context c, SimpleOnGestureListener l) {}
+            public static int nextVX, nextVY;
+            private final SimpleOnGestureListener listener;
+            public GestureDetector(android.content.Context c, SimpleOnGestureListener l) {listener=l;}
             public void setIsLongpressEnabled(boolean b) {}
-            public boolean onTouchEvent(MotionEvent e){ return false; }
+            public boolean onTouchEvent(MotionEvent e){
+                if(e.getActionMasked()!=MotionEvent.ACTION_UP) return false;
+                int x=nextVX, y=nextVY; nextVX=nextVY=0;
+                return (x!=0 || y!=0) && listener.onFling(null,e,x,y);
+            }
         }""",
     "ScaleGestureDetector": """package android.view;
         public class ScaleGestureDetector {
@@ -328,6 +355,9 @@ DOUBLES = {
             public void requestDisallowInterceptTouchEvent(boolean b) {}
             public boolean onTouchEvent(android.view.MotionEvent event){ return false; }
             public void setImageMatrix(android.graphics.Matrix m) {}
+            public void computeScroll() {}
+            public void postInvalidateOnAnimation() {}
+            protected void onDetachedFromWindow() {}
             protected void onSizeChanged(int w,int h,int oldw,int oldh) {}
             public android.graphics.drawable.Drawable getDrawable(){
                 return image == null ? null : new android.graphics.drawable.Drawable();

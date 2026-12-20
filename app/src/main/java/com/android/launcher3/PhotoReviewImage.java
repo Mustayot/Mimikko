@@ -10,6 +10,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.ViewConfiguration;
 import android.widget.ImageView;
+import android.widget.OverScroller;
 
 import java.util.function.IntConsumer;
 
@@ -22,7 +23,9 @@ final class PhotoReviewImage extends ImageView {
     private ScaleGestureDetector pinch;
     private PhotoReviewViewport viewport;
     private ValueAnimator animator;
-    private boolean tracking;
+    private OverScroller glide;
+    private boolean tracking, singleDrag;
+    private int velocityX, velocityY;
     private float lastX, lastY;
 
     PhotoReviewImage(Context context, IntConsumer turn) {
@@ -37,6 +40,13 @@ final class PhotoReviewImage extends ImageView {
     private void bindGestures(Context context) {
         taps = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent event) { return true; }
+            @Override public boolean onFling(MotionEvent down, MotionEvent up, float vx, float vy) {
+                // First let the same UP decide whether the user dragged beyond a page edge.
+                if (!tracking || !singleDrag) return false;
+                velocityX = Math.round(-vx);
+                velocityY = Math.round(-vy);
+                return true;
+            }
             @Override public boolean onDoubleTap(MotionEvent event) {
                 cycle(event.getX(), event.getY());
                 return true;
@@ -66,6 +76,7 @@ final class PhotoReviewImage extends ImageView {
 
     private void resetView() {
         tracking = false;
+        stopGlide();
         stopZoom();
         viewport = null;
         taps = null;
@@ -90,8 +101,52 @@ final class PhotoReviewImage extends ImageView {
         animator = null;
     }
 
+    private void stopGlide() {
+        if (glide != null) glide.forceFinished(true);
+        glide = null;
+        velocityX = velocityY = 0;
+    }
+
+    private static boolean canGlide(int position, int extent, int velocity) {
+        return (velocity < 0 && position > 0) || (velocity > 0 && position < extent);
+    }
+
+    private void glideAfterRelease() {
+        if (viewport.zoom() <= 1 || (velocityX == 0 && velocityY == 0)) return;
+        int x = Math.max(0, Math.round(-viewport.left()));
+        int y = Math.max(0, Math.round(-viewport.top()));
+        int right = viewport.horizontalRange(), bottom = viewport.verticalRange();
+        // The original attacher skips a fling when both scroll positions are at their maxima.
+        if (x == right && y == bottom) return;
+        // Motion into a clamped edge cannot turn the page after the finger was lifted.
+        if (!canGlide(x, right, velocityX) && !canGlide(y, bottom, velocityY)) return;
+        glide = new OverScroller(getContext());
+        glide.fling(x, y, velocityX, velocityY, 0, right, 0, bottom);
+        postInvalidateOnAnimation();
+    }
+
+    @Override public void computeScroll() {
+        if (glide == null || viewport == null) return;
+        if (glide.computeScrollOffset()) {
+            viewport.setPan(glide.getCurrX(), glide.getCurrY());
+            render();
+            postInvalidateOnAnimation();
+        } else {
+            glide = null;
+        }
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        tracking = false;
+        stopGlide();
+        stopZoom();
+        super.onDetachedFromWindow();
+    }
+
     private void cycle(float x, float y) {
         if (viewport == null) return;
+        singleDrag = false;
+        stopGlide();
         stopZoom();
         viewport.cancel();
         animator = ValueAnimator.ofFloat(viewport.zoom(), viewport.nextZoom()).setDuration(200);
@@ -107,7 +162,9 @@ final class PhotoReviewImage extends ImageView {
         if (viewport == null) return false;
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            stopGlide();
             stopZoom();
+            singleDrag = true;
             tracking = true;
             viewport.begin();
             lastX = event.getX();
@@ -116,6 +173,7 @@ final class PhotoReviewImage extends ImageView {
         }
         if (!tracking) return false;
         if (event.getPointerCount() > 1) {
+            singleDrag = false;
             getParent().requestDisallowInterceptTouchEvent(true);
             stopZoom();
             viewport.cancel();
@@ -133,6 +191,7 @@ final class PhotoReviewImage extends ImageView {
             if (action == MotionEvent.ACTION_CANCEL) viewport.cancel();
             int delta = viewport.release(Math.max(threshold, getWidth() / 6f));
             if (delta != 0) turn.accept(delta);
+            else if (action == MotionEvent.ACTION_UP && singleDrag) glideAfterRelease();
         }
         return true;
     }

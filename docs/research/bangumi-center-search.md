@@ -12,6 +12,31 @@
 
 **Verification:** `python3 -m unittest discover -s tests/ci -p test_bangumi_journey.py` (two groups: actual Java visit cases; source/XML linkage and offline contracts) and `test_floating_assistant_entry.py` (five groups including the enabled-label contrast and dispatch of the actual M128 class against host Activity doubles). Android SDK 35 AAPT2 linked the Bangumi resources and generated R; its android.jar compiled the five production Bangumi classes. These are scoped host checks, not an APK build or installed run.
 
-**NOT_IMPLEMENTED:** historical schedule, feed, artwork, popular terms, remote results/details, provider playback, share output, imported original/indexed BAN schedules, nonempty-follow management and original animations/icons/inner pager swipe. Text styling, accessible controls, fallback art and simple local unavailable states are not pixel-parity claims. The M147 service-grid tile and other independent historical entries are not changed in this checkpoint. **NOT_RUN:** full merged build, installed search IME/touch, process-kill/relaunch and matched official 2.7.6 device comparison.
+**NOT_IMPLEMENTED:** historical schedule, feed, artwork, popular terms, remote results/details, provider playback, share output, imported original/indexed BAN schedules, nonempty-follow management and original animations/icons. Text styling, accessible controls, fallback art and simple local unavailable states are not pixel-parity claims. The M147 service-grid tile and other independent historical entries are not changed in this checkpoint. **NOT_RUN:** full merged build, installed search IME/touch, process-kill/relaunch and matched official 2.7.6 device comparison.
 
 **M128 label adaptation:** the newly active Bangumi control alone uses #333333 instead of white for its existing 11sp label. The original-shaped tab, size and pressed/normal tint selection are unchanged. Against #FFB22F normal (also the focused unpressed fill), its contrast is 7.02:1; against #EB942F pressed it is 5.30:1. There is no separate disabled foreground or disabled-only tint; the ordinary route enables this action. These are computed solid-color contrasts, not measured device pixels or proof of the official label color. The three neighboring tabs retain their shared styling.
+
+
+## Weekday paging in the ordinary center
+
+The [All fragment](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/bangumi/ui/b.java)
+binds its day strip to an inner pager and selects today initially. The
+[Following fragment](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/bangumi/ui/d.java)
+binds its own strip to another inner pager, prepending All before Monday.
+The outer [center layout](../../archived/decoded/res/layout/a8.xml)
+uses a non-scrollable pager. These are L3 static sources, not paired
+official runtime observations.
+
+From the foreground Assistant or pinned Bangumi shortcut, tap a weekday or
+page horizontally in the center's content. The seven All pages and eight
+Following pages are separate; neither paging nor reaching an edge switches
+outer tabs. The highlighted label follows the content. Following edit and
+Back retain the selected day; switching outer tabs and recreating the activity
+retain each tab's own day. Each page reports the same existing offline state:
+no remote listings, inferred follows, playback or new service access.
+
+[Focused host checks](../../tests/ci/test_bangumi_week_pager.py) drive the
+actual activity's adapter, page selection callbacks, tab controls, retired
+listeners, editing and recreation over view/pager doubles. Swapping the two
+day-state writes failed the executable journey. Native touch physics,
+accessibility focus and the paired official comparison are **NOT_RUN**.

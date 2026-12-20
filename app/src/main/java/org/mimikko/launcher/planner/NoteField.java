@@ -34,9 +34,7 @@ final class NoteField extends EditText {
         setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         setGravity(Gravity.TOP | Gravity.START);
-        setMinLines(4);
-        setMaxLines(12);
-        setBackgroundColor(0xffffffff);
+        setBackgroundColor(0x00000000);
         setTextColor(NoteDocument.swatch(0));
         setTextSize(18);
         setLineSpacing(0, 1.25f);
@@ -61,7 +59,7 @@ final class NoteField extends EditText {
                 }});
         draft = doc;
         setText(doc.text);
-        setSelection(doc.text.length());
+        setSelection(0);
         addTextChangedListener(new Changes());
         drawStyles();
     }

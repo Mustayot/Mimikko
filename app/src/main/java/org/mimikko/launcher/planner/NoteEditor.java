@@ -10,7 +10,8 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.FrameLayout;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import com.android.launcher3.R;
@@ -28,6 +29,7 @@ final class NoteEditor {
     private final Activity activity;
     private final Planner planner;
     private final NoteField field;
+    private final View initialFocus;
     private final NotebookEditorDialog dialog;
     private final NoteFormattingDock dock;
     private final View colorPanel;
@@ -53,13 +55,13 @@ final class NoteEditor {
         saved = item == null ? NoteDocument.plain("") : planner.readNote(item, visit);
         field = new NoteField(activity, saved);
         View layout = LayoutInflater.from(activity).inflate(R.layout.note_editor_layout, null);
-        ScrollView scroll = layout.findViewById(R.id.note_document_scroll);
-        LinearLayout body = layout.findViewById(R.id.note_document_body);
-        NotebookPaper.paint(NotebookPaper.preferences(activity), scroll);
-        body.addView(field);
-        TextView hint = new TextView(activity);
-        hint.setText(R.string.note_help);
-        body.addView(hint);
+        // f0 gives the document one transparent, weighted scrolling surface.
+        // EditText already scrolls the caret and selection when constrained to this viewport.
+        FrameLayout surface = layout.findViewById(R.id.note_document_surface);
+        NotebookPaper.paint(NotebookPaper.preferences(activity), surface);
+        surface.addView(field, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        // Reopening a populated note is a reading visit. A tap or keyboard traversal may edit it.
+        initialFocus = saved.text.isEmpty() ? field : layout;
 
         colorPanel = layout.findViewById(R.id.note_color_panel);
         sizePanel = layout.findViewById(R.id.note_size_panel);
@@ -80,7 +82,13 @@ final class NoteEditor {
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable text) { showPanel(Panel.NONE); }
         });
-        dialog = new NotebookEditorDialog(activity, layout, R.string.plan_note, item, this::save);
+        dialog = new NotebookEditorDialog(activity, layout, R.string.note_editor_new_heading, item, this::save);
+        // f0 and f3 use the same SimpleToolbar. Reuse its secure native equivalent.
+        View toolbar = LayoutInflater.from(activity).inflate(R.layout.todo_editor_toolbar, null);
+        TextView heading = toolbar.findViewById(R.id.todo_editor_heading);
+        if (item == null || item.text.isEmpty()) heading.setText(R.string.note_editor_new_heading);
+        else heading.setText(item.text);
+        dialog.bindToolbar(toolbar, toolbar.findViewById(R.id.todo_editor_back));
     }
 
     private void fillColors(LinearLayout row) {
@@ -175,15 +183,24 @@ final class NoteEditor {
     }
 
     void show(Runnable closed) {
+        configureOpeningKeyboard();
         dock.start();
         dialog.showEditor(() -> {
             dock.stop();
             closed.run();
         });
         if (dialog.getWindow() != null) {
-            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
-        field.requestFocus();
+        initialFocus.requestFocus();
+    }
+
+    private void configureOpeningKeyboard() {
+        if (dialog.getWindow() != null) {
+            int opening = initialFocus == field ? WindowManager.LayoutParams.SOFT_INPUT_STATE_UNSPECIFIED
+                    : WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN;
+            dialog.getWindow().setSoftInputMode(opening | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
     }
 
     boolean onPause() {

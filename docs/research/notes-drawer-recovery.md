@@ -137,6 +137,29 @@ Check Cancel, Back, keyboard search, stale selections, repeated taps,
 rotation, restart and TalkBack. Compare the exact skin, insets, button
 placement, motion and visible options against official 2.7.6. Android
 and paired L1 comparison NOT_RUN.
+## Read, edit and return to an ordinary note (M252)
+
+[L3 static] In [f0](../../archived/decoded/res/layout/f0.xml) the toolbar
+remains above one transparent, weighted editor and the formatting controls
+remain below it. The [edit fragment](../../reference/source/com/mimikko/mimikkoui/note/ui/edit/NoteEditFragment.java)
+initializes empty content differently from populated content, which makes the
+parent focusable in touch mode. It binds the stored heading or the new-note
+caption (0x7f120520 / a8u, 备忘录) and finishes on toolbar Back.
+
+[Provisional] Ordinary notes from both Home and Planner now reopen at the
+start of their document for reading. Tapping the document enters editing;
+a blank note opens for input. The same native text field owns long-document
+scrolling, selection and editing, over the selected paper rather than an
+opaque white box. The fixed heading stays in protected dialog content;
+visible Back uses the existing save-or-keep-open path. The native field
+is not the original WebView. No persistence format or permission changes.
+
+[Host only] The [editor probe](../../tests/ci/test_note_editor_format.py)
+distinguishes blank creation from a 41-line saved note, edit-focus takeover,
+toolbar return, and no write on an unchanged read. This does not measure
+Android cursor scrolling, IME, displayed stationery, TalkBack, physical
+navigation or official 2.7.6 visual parity; those remain NOT_RUN.
+
 ## Note formatting dock (M252)
 
 **PROVISIONAL #14/#33.** [L3 f0](../../archived/decoded/res/layout/f0.xml)

@@ -15,10 +15,10 @@ A = "{http://schemas.android.com/apk/res/android}"
 class NoteEditorFormatTest(unittest.TestCase):
     def test_selector_placement_and_original_labels(self):
         native = ET.parse(MAIN / "res/layout/note_editor_layout.xml").getroot()
-        self.assertEqual([v.tag for v in native], ["ScrollView", "LinearLayout"])
+        self.assertEqual([v.tag for v in native], ["FrameLayout", "LinearLayout"])
         self.assertEqual(native[0].get(A + "layout_weight"), "1")
-        self.assertEqual(native[0][0].get(A + "id"), "@+id/note_document_body")
-        self.assertEqual(len(native[0][0]), 0, "formatting must remain outside the document scroller")
+        self.assertEqual(native[0].get(A + "id"), "@+id/note_document_surface")
+        self.assertEqual(len(native[0]), 0, "formatting must remain outside the document scroller")
         dock = native[1]
         self.assertEqual(dock.get(A + "id"), "@+id/note_format_dock")
         self.assertEqual(dock.get(A + "visibility"), "gone")
@@ -32,6 +32,23 @@ class NoteEditorFormatTest(unittest.TestCase):
         for key, label in (("color_heading", "字体颜色"), ("size_heading", "字体大小"),
                            ("small", "小号"), ("medium", "中号"), ("large", "大号")):
             self.assertEqual(zh.findtext(f"string[@name='note_format_{key}']"), label)
+
+    def test_one_transparent_edit_surface_and_reading_anchor(self):
+        field = (MAIN / "java/org/mimikko/launcher/planner/NoteField.java").read_text()
+        self.assertNotIn("setMaxLines(", field)
+        self.assertIn("setBackgroundColor(0x00000000)", field)
+        self.assertIn("setSelection(0)", field)
+        layout = ET.parse(MAIN / "res/layout/note_editor_layout.xml").getroot()
+        self.assertEqual(layout.get(A + "focusableInTouchMode"), "true")
+        self.assertEqual(layout[0].get(A + "layout_height"), "0dp")
+        strings = ET.parse(MAIN / "res/values-zh-rCN/note_editor.xml")
+        donor = ET.parse(ROOT / "archived/decoded/res/layout/f0.xml").getroot()[0]
+        self.assertTrue(donor[0].tag.endswith("SimpleToolbar"))
+        self.assertEqual((donor[1].tag, donor[1].get(A + "background"), donor[1].get(A + "layout_weight")),
+                         ("WebView", "@android:color/transparent", "1.0"))
+        old_strings = ET.parse(ROOT / "archived/decoded/res/values/strings.xml")
+        self.assertEqual(strings.findtext("string[@name='note_editor_new_heading']"),
+                         old_strings.findtext("string[@name='a8u']"))
 
     def test_home_pane_and_planner_use_same_native_editor(self):
         package = MAIN / "java/org/mimikko/launcher/planner"

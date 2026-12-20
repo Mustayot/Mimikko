@@ -116,6 +116,8 @@ final class PhotoReviewImage extends ImageView {
         int x = Math.max(0, Math.round(-viewport.left()));
         int y = Math.max(0, Math.round(-viewport.top()));
         int right = viewport.horizontalRange(), bottom = viewport.verticalRange();
+        // The original attacher skips a fling when both scroll positions are at their maxima.
+        if (x == right && y == bottom) return;
         // Motion into a clamped edge cannot turn the page after the finger was lifted.
         if (!canGlide(x, right, velocityX) && !canGlide(y, bottom, velocityY)) return;
         glide = new OverScroller(getContext());

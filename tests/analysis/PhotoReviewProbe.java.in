@@ -240,6 +240,29 @@ final class PhotoReviewProbe {
         view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_CANCEL, 150, 80, 1));
         swipe(view, -54, false);
         require(dialog.positive.enabled && zoomed.left() == -100, "zoomed drag changed page");
+        // At both far limits the donor suppresses the fling, even if Android reports
+        // inward motion over its final velocity window; away from that corner it pans.
+        int startsAtCorner = android.widget.OverScroller.starts;
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 180, 1));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150, -80, 1));
+        android.view.GestureDetector.nextVX = 600;
+        android.view.GestureDetector.nextVY = 600;
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 150, -78, 1));
+        view.computeScroll();
+        require(android.widget.OverScroller.starts == startsAtCorner
+                && zoomed.left() == -zoomed.horizontalRange()
+                && zoomed.top() == -zoomed.verticalRange(),
+                "fling detached from the donor's far corner");
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_DOWN, 150, 80, 1));
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_MOVE, 150, 110, 1));
+        float awayFromCorner = zoomed.top();
+        android.view.GestureDetector.nextVX = 600;
+        android.view.GestureDetector.nextVY = 600;
+        view.onTouchEvent(new MotionEvent(MotionEvent.ACTION_UP, 150, 110, 1));
+        view.computeScroll();
+        require(android.widget.OverScroller.starts == startsAtCorner + 1
+                && zoomed.top() > awayFromCorner && editor.resolver.reads.size() == 2,
+                "far-corner guard suppressed ordinary inertia or changed the photo");
         view.tap();
         require(zoomed.zoom() == 3, "accessible zoom");
         view.tap();

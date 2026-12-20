@@ -163,9 +163,9 @@ class OldQuickMenuRevealTest(unittest.TestCase):
         pool = ET.parse(layout / "gn.xml").getroot()
         self.assertEqual(pool[0].get(ns + "layout_width"), "56.0dip")
         dialog = (SRC / "HomeMenuDialog.java").read_text(encoding="utf-8")
-        self.assertIn("replace.setOnClickListener(view -> openOldExchange(slot, view))", dialog)
-        self.assertIn("if (dialog != exchange || !oldMenuOwns(anchor)) return", dialog)
-        self.assertIn("if (oldMenu.exchange(offer, offer.options.get(index))) bindOldRows()", dialog)
+        self.assertIn("replace.setOnClickListener(view -> openOldExchange(oldSlots.get(slot.index), view))", dialog)
+        self.assertIn("exchange == picker && picker.isShowing()", dialog)
+        self.assertIn("oldMenu.exchange(previous, offer.options.get(index))", dialog)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_native_row_against_touch_peer(self):

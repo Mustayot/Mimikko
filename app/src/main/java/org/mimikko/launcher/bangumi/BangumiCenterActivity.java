@@ -2,7 +2,12 @@ package org.mimikko.launcher.bangumi;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.support.v4.view.PagerAdapter;
+import android.support.v4.view.ViewPager;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -61,32 +66,68 @@ public final class BangumiCenterActivity extends BangumiPage {
         show(R.id.bangumi_delete, editing);
         TextView edit = findViewById(R.id.bangumi_edit);
         edit.setText(editing ? R.string.bangumi_close : R.string.bangumi_edit);
-        TextView status = findViewById(R.id.bangumi_state);
-        status.setText(!follows ? R.string.bangumi_catalog_offline : shelf.noLocalFollows()
-                ? R.string.bangumi_no_follows : R.string.bangumi_follows_unavailable);
+        int status = !follows ? R.string.bangumi_catalog_offline : shelf.noLocalFollows()
+                ? R.string.bangumi_no_follows : R.string.bangumi_follows_unavailable;
         selectLabel(findViewById(R.id.bangumi_all), !follows);
         selectLabel(findViewById(R.id.bangumi_follow), follows);
         LinearLayout strip = findViewById(R.id.bangumi_days);
         strip.removeAllViews();
         String[] days = getResources().getStringArray(R.array.bangumi_week);
         int selected = follows ? followDay : allDay;
-        for (int i = 0; i < days.length + (follows ? 1 : 0); i++) {
+        FrameLayout frame = findViewById(R.id.bangumi_pages);
+        frame.removeAllViews();
+        // Separate inner pager per visit. The outer All/Following tabs never swipe.
+        ViewPager pages = new ViewPager(this);
+        frame.addView(pages);
+        int count = days.length + (follows ? 1 : 0);
+        for (int i = 0; i < count; i++) {
             final int day = i;
             TextView label = action(follows && i == 0 ? getString(R.string.bangumi_all_days)
                     : days[follows ? i - 1 : i]);
-            selectLabel(label, selected == i);
             strip.addView(label, dp(follows ? 48 : 46), dp(48));
-            if (selected == i) label.post(() -> {
-                if (label.getParent() != strip) return;
-                HorizontalScrollView scroll = findViewById(R.id.bangumi_day_scroll);
-                scroll.scrollTo(label.getLeft() - (scroll.getWidth() - label.getWidth()) / 2, 0);
-            });
             tap(label, () -> {
-                if (label.getParent() != strip) return;
-                if (follows) followDay = day; else allDay = day;
-                render();
+                if (pages.getParent() == frame) pages.setCurrentItem(day, true);
             });
         }
+        pages.setAdapter(new PagerAdapter() {
+            @Override public int getCount() { return count; }
+            @Override public boolean isViewFromObject(View view, Object item) {
+                return view == item;
+            }
+            @Override public Object instantiateItem(ViewGroup container, int position) {
+                TextView message = new TextView(BangumiCenterActivity.this);
+                message.setText(status);
+                message.setGravity(Gravity.CENTER);
+                int pad = dp(16);
+                message.setPadding(pad, pad, pad, pad);
+                message.setTextColor(getColor(R.color.bangumi_ink));
+                container.addView(message);
+                return message;
+            }
+            @Override public void destroyItem(ViewGroup container, int position, Object item) {
+                container.removeView((View) item);
+            }
+        });
+        pages.setCurrentItem(selected, false);
+        highlight(strip, selected);
+        pages.addOnPageChangeListener(new ViewPager.SimpleOnPageChangeListener() {
+            @Override public void onPageSelected(int day) {
+                if (pages.getParent() != frame || day < 0 || day >= count) return;
+                if (follows) followDay = day; else allDay = day;
+                highlight(strip, day);
+            }
+        });
+    }
+    private void highlight(LinearLayout strip, int day) {
+        for (int i = 0; i < strip.getChildCount(); i++) {
+            selectLabel((TextView) strip.getChildAt(i), i == day);
+        }
+        View label = strip.getChildAt(day);
+        label.post(() -> {
+            if (label.getParent() != strip || !label.isSelected()) return;
+            HorizontalScrollView scroll = findViewById(R.id.bangumi_day_scroll);
+            scroll.scrollTo(label.getLeft() - (scroll.getWidth() - label.getWidth()) / 2, 0);
+        });
     }
     private void selectLabel(TextView label, boolean active) {
         label.setSelected(active);

@@ -27,9 +27,8 @@
         <LinearLayout android:id="@+id/bangumi_days" android:orientation="horizontal" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:gravity="center" />
     </HorizontalScrollView>
-    <TextView android:id="@+id/bangumi_state" android:layout_width="match_parent"
-        android:layout_height="0dp" android:layout_weight="1" android:gravity="center"
-        android:padding="16dp" android:textColor="@color/bangumi_ink" />
+    <FrameLayout android:id="@+id/bangumi_pages" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="1" />
     <LinearLayout android:id="@+id/bangumi_bottom" android:layout_width="match_parent"
         android:layout_height="wrap_content" android:minHeight="48dp">
         <TextView android:id="@+id/bangumi_all" style="@style/BangumiAction"

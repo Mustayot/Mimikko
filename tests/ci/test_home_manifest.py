@@ -36,7 +36,7 @@ class HomeManifestTest(unittest.TestCase):
 
     def test_exact_permissions(self):
         self.check_manifest()
-        for name in ("SET_WALLPAPER", "VIBRATE"):
+        for name in ("ACCESS_NETWORK_STATE", "SET_WALLPAPER", "VIBRATE"):
             permission = self.root.find("uses-permission[@" + A + "name='android.permission." + name + "']")
             self.assertIsNotNone(permission)
             with self.subTest(permission=name):

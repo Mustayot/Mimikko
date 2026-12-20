@@ -35,6 +35,7 @@ final class ClassicHomePlayback {
     private final PreparedSurface surface;
     private final ClassicShakeInput shake;
     private final ClassicPowerInput power;
+    private final ClassicNetworkInput network;
     private final SharedPreferences settings;
     private boolean idleFrameReady;
     final View view;
@@ -105,6 +106,7 @@ final class ClassicHomePlayback {
         this.settings = settings;
         shake = l3Activities ? new ClassicShakeInput(view.getContext(), view) : null;
         power = l3Activities && home != null ? new ClassicPowerInput(home.getContext()) : null;
+        network = power == null ? null : new ClassicNetworkInput(home.getContext());
         if (usesL3Activities()) performer.waitForIdleUntil(() -> idleFrameReady);
     }
 
@@ -176,11 +178,20 @@ final class ClassicHomePlayback {
             }
         }
         shake.frame(live, performer::shake);
+        if (network != null) {
+            network.frame(() -> unmasked && live.getAsBoolean() && observesNetwork(),
+                    performer::connectivity);
+        }
         if (power != null) {
             power.frame(live, action -> {
                 if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);
             });
         }
+    }
+
+    private boolean observesNetwork() {
+        try { return CompanionVoiceControls.systemNoticesEnabled(settings); }
+        catch (ClassCastException malformed) { return false; }
     }
 
     ClassicShake.Tilt tilt() { return shake == null ? null : shake.tilt(); }
@@ -189,6 +200,7 @@ final class ClassicHomePlayback {
         idleFrameReady = false;
         if (shake != null) shake.stop();
         if (power != null) power.stop();
+        if (network != null) network.stop();
     }
 
     void hold() { if (home != null && touchable()) home.editPage(); }

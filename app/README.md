@@ -13,7 +13,7 @@ python3 -B tools/verification/home.py
 python3 -B experiments/launcher3/check_legacy_ids.py
 ```
 
-The first build downloads public source and tools. Once populated, rerun the wrapper with `--offline` to use Gradle's cached dependencies. The bootstrap separately needs its verified files under `.gradle/home-inputs` and `gradle/wrapper`; a missing file there triggers a download. No credentials or network permission are needed by the installed Home. Do not commit the debug keystore, APK, reports or device logs. If the debug key changes, start on a new isolated emulator, not by removing a personal app.
+The first build downloads public source and tools. Once populated, rerun the wrapper with `--offline` to use Gradle's cached dependencies. The bootstrap separately needs its verified files under `.gradle/home-inputs` and `gradle/wrapper`; a missing file there triggers a download. The installed Home's core launcher works offline without sign-in or a remote service. The APK requests Android's normal `ACCESS_NETWORK_STATE` permission so an eligible original character can react to coarse local Wi-Fi or mobile transport changes while Home is in the foreground. It requests no `INTERNET` permission and does not read Wi-Fi names (SSIDs) or other network identifiers. See [foreground network cue](../docs/research/companion-audio-settings.md#foreground-network-cue). Do not commit the debug keystore, APK, reports or device logs. If the debug key changes, start on a new isolated emulator, not by removing a personal app.
 
 ## Inputs and maintenance
 

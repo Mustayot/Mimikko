@@ -167,9 +167,11 @@ final class ClassicHomePlayback {
     void activityFrame(BooleanSupplier window, boolean unmasked) {
         if (shake == null) return;
         boolean ordinaryHome = usesL3Activities();
-        BooleanSupplier live = () -> (ordinaryHome || unmasked)
+        // Presentation can be current while its held first swap is still transparent.
+        // A battery or shake order there can preempt the first visible Home greeting.
+        BooleanSupplier live = () -> unmasked
                 && window.getAsBoolean() && performer.canDispatch();
-        if (ordinaryHome && unmasked && !idleFrameReady && live.getAsBoolean()) {
+        if (ordinaryHome && !idleFrameReady && live.getAsBoolean()) {
             // Keep the original resume-before-idle order; the held initial swap is not eligible.
             home.returnInput.frame(home.getContext(), performer);
             if (live.getAsBoolean()) {
@@ -179,17 +181,15 @@ final class ClassicHomePlayback {
         }
         shake.frame(live, performer::shake);
         if (network != null) {
-            network.frame(() -> unmasked && live.getAsBoolean() && observesNetwork(),
+            network.frame(() -> live.getAsBoolean() && observesSystemNotices(),
                     performer::connectivity);
         }
         if (power != null) {
-            power.frame(live, action -> {
-                if (CompanionVoiceControls.systemNoticesEnabled(settings)) performer.power(action);
-            });
+            power.frame(() -> live.getAsBoolean() && observesSystemNotices(), performer::power);
         }
     }
 
-    private boolean observesNetwork() {
+    private boolean observesSystemNotices() {
         try { return CompanionVoiceControls.systemNoticesEnabled(settings); }
         catch (ClassCastException malformed) { return false; }
     }

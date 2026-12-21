@@ -3716,13 +3716,35 @@ index 743b16e..90f9060 100644
 @@ -185,0 +189 @@ public class AllAppsTransitionController implements TouchController, SwipeDetect
 +        mLauncher.revokeWeeklyWallpaperVisit();
 diff --git a/src/com/android/launcher3/allapps/AlphabeticalAppsList.java b/src/com/android/launcher3/allapps/AlphabeticalAppsList.java
-index 6bbe3ea..96a767d 100644
+index 6bbe3ea..5655fdb 100644
 --- a/src/com/android/launcher3/allapps/AlphabeticalAppsList.java
 +++ b/src/com/android/launcher3/allapps/AlphabeticalAppsList.java
 @@ -15,0 +16 @@
 +// Modified for the independent Mimikko Home port.
-@@ -443,0 +445 @@ public class AlphabeticalAppsList {
+@@ -25,0 +27,2 @@ import com.android.launcher3.Launcher;
++import com.android.launcher3.Utilities;
++import com.android.launcher3.allapps.search.DrawerSectionHeadings;
+@@ -186,0 +190,2 @@ public class AlphabeticalAppsList {
++    private Locale mSectionLocale;
++    private final DrawerSectionHeadings mDrawerHeadings = new DrawerSectionHeadings();
+@@ -410,2 +414,0 @@ public class AlphabeticalAppsList {
+-        // As a special case for some languages (currently only Simplified Chinese), we may need to
+-        // coalesce sections
+@@ -413 +416,7 @@ public class AlphabeticalAppsList {
+-        boolean localeRequiresSectionSorting = curLocale.equals(Locale.SIMPLIFIED_CHINESE);
++        if (!curLocale.equals(mSectionLocale)) {
++            mSectionLocale = curLocale;
++            mIndexer = new AlphabeticIndexCompat(mLauncher);
++        }
++        // Do not keep labels belonging to a previous locale, binding or hidden title.
++        mCachedSectionNames.clear();
++        boolean localeRequiresSectionSorting = DrawerSectionHeadings.usesPinyin(curLocale);
+@@ -443,0 +453 @@ public class AlphabeticalAppsList {
 +        if (com.android.launcher3.WorkspaceMenu.reverse(mLauncher)) Collections.reverse(mApps);
+@@ -659 +669,2 @@ public class AlphabeticalAppsList {
+-            sectionName = mIndexer.computeSectionName(title);
++            sectionName = mDrawerHeadings.heading(Utilities.trim(title), mSectionLocale,
++                    () -> mIndexer.computeSectionName(title));
 diff --git a/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java b/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java
 index 26f6ec3..100bf51 100644
 --- a/src/com/android/launcher3/allapps/search/DefaultAppSearchAlgorithm.java

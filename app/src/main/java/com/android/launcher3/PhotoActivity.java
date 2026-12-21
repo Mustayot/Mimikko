@@ -342,10 +342,18 @@ public final class PhotoActivity extends Activity {
         options.inSampleSize = PhotoFilter.sample(options.outWidth, options.outHeight);
         options.inJustDecodeBounds = false;
         Bitmap image = BitmapFactory.decodeByteArray(data, 0, size, options);
-        if (image == null || PhotoFilter.sample(image.getWidth(), image.getHeight()) != 1) {
-            throw new IOException();
+        Bitmap result = null;
+        try {
+            if (image == null || PhotoFilter.sample(image.getWidth(), image.getHeight()) != 1) {
+                throw new IOException();
+            }
+            result = oriented(image, data, size);
+            return result;
+        } finally {
+            // The freshly decoded bitmap belongs to this call until returned.
+            // A distinct oriented result, or a rejection, leaves it unowned.
+            if (image != null && image != result) image.recycle();
         }
-        return oriented(image, data, size);
     }
 
     private static Bitmap oriented(Bitmap image, byte[] data, int size) {

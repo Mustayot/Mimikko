@@ -64,18 +64,25 @@ group; the last slot still opens the single-document path. Android owns the
 picker, so the app validates the returned count against the budget from the
 moment Add was tapped. An oversized, contradictory, non-content, same-app,
 cross-user, or malformed receipt opens no files. A single ordinary result
-or a ClipData list with a matching leading data URI is accepted. Existing
-and repeated attachments are not decoded or appended again. The distinct
-new photos are staged in the chooser's returned order, not a claim about
-its tap order.
+or a ClipData list with a matching leading data URI is accepted. That
+redundant data field does not count as a second selection. If a URI actually
+occurs twice in the selected items, or already belongs to the current
+attachment grid, reject the whole receipt without opening any photo. The
+donor passed existing items separately via `KEY_INPUT_FILTER_LIST`, not as
+checked items to append again. Valid new photos are staged in the chooser's
+returned order, not a claim about its tap order.
 
 The actual read runs only for the exact resumed draft using the
 [bounded still decoder](../../app/src/main/java/com/android/launcher3/PhotoActivity.java),
 read-only descriptors, cancellation, and a 768 px preview cap. The selected
 group appends together or not at all; an unreadable still leaves the prior
-grid intact. Leaving the foreground cancels an outstanding read. An old
-picker result cannot enter a new visit or a recreated screen. Thumbnail and
-photo preview exist only in memory. The three-column grid reserves the
+grid intact. Leaving the foreground cancels an outstanding read and retires
+an unpublished offer even if its delivery callback is queued. Rejected or
+replaced raw decode buffers and unadmitted previews are explicitly recycled.
+An admitted bitmap, shared thumbnail or visible preview is not recycled by
+the decoder, even on late callback or removal. An old picker result cannot
+enter a new visit or a recreated screen. Thumbnail and photo preview exist
+only in memory. The three-column grid reserves the
 last used cell for Add photos, disabled while choosing, decoding, or at
 capacity. Cells can shrink to fit. Hold a photo or choose Manage photos
 to show removal controls, then confirm a single removal. Back leaves this

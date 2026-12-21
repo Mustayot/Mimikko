@@ -69,7 +69,34 @@ public final class FeedbackDraftActivity extends Activity {
     private boolean resumed, managing;
     private int pickRequest, pickCapacity;
     private List<Uri> pendingPhotos;
-    private CancellationSignal read;
+    private PhotoRead read;
+
+    /** Moves an unpublished batch exactly once between decoder, cancel and UI. */
+    private static final class PhotoRead {
+        final CancellationSignal signal = new CancellationSignal();
+        private Map<Uri, Bitmap> offered;
+
+        synchronized boolean stage(Map<Uri, Bitmap> decoded) {
+            if (signal.isCanceled()) return false;
+            offered = decoded;
+            return true;
+        }
+
+        synchronized Map<Uri, Bitmap> take() {
+            Map<Uri, Bitmap> decoded = offered;
+            offered = null;
+            return decoded;
+        }
+
+        void cancel() {
+            try {
+                signal.cancel();
+            } finally {
+                Map<Uri, Bitmap> decoded = take();
+                if (decoded != null) discardPhotos(decoded);
+            }
+        }
+    }
 
     public static void open(Activity owner) {
         owner.startActivity(new Intent(owner, FeedbackDraftActivity.class)
@@ -321,7 +348,6 @@ public final class FeedbackDraftActivity extends Activity {
         if (result == RESULT_OK) {
             try {
                 List<Uri> selected = selectedPhotos(data, limit);
-                selected.removeAll(photos.keySet());
                 if (!selected.isEmpty()) pendingPhotos = selected;
             } catch (TooManyPhotos invalid) {
                 message(R.string.feedback_pick_limit);
@@ -341,7 +367,7 @@ public final class FeedbackDraftActivity extends Activity {
         Uri direct = data.getData();
         LinkedHashSet<Uri> selected = new LinkedHashSet<>();
         if (clip == null) {
-            selected.add(requirePhotoSource(direct));
+            addPhotoSource(selected, requirePhotoSource(direct));
         } else {
             int count = clip.getItemCount();
             if (count > limit) throw new TooManyPhotos();
@@ -350,10 +376,14 @@ public final class FeedbackDraftActivity extends Activity {
                 Uri uri = requirePhotoSource(clip.getItemAt(i).getUri());
                 // Some pickers duplicate the first item in the direct data field.
                 if (i == 0 && direct != null && !direct.equals(uri)) throw new IllegalArgumentException();
-                selected.add(uri);
+                addPhotoSource(selected, uri);
             }
         }
         return new ArrayList<>(selected);
+    }
+
+    private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source) {
+        if (photos.containsKey(source) || !batch.add(source)) throw new IllegalArgumentException();
     }
 
     private Uri requirePhotoSource(Uri source) {
@@ -370,49 +400,90 @@ public final class FeedbackDraftActivity extends Activity {
         List<Uri> sources = pendingPhotos;
         pendingPhotos = null;
         if (sources.size() > PHOTO_LIMIT - photos.size()) return;
-        CancellationSignal signal = new CancellationSignal();
-        read = signal;
+        PhotoRead job = new PhotoRead();
+        read = job;
         READS.execute(() -> {
             Map<Uri, Bitmap> decoded = new LinkedHashMap<>();
+            Bitmap pending = null;
             try {
-                for (Uri source : sources) decoded.put(source, readPhoto(source, signal));
+                for (Uri source : sources) {
+                    pending = readPhoto(source, job.signal);
+                    decoded.put(source, pending);
+                    pending = null;
+                }
             } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
                 // Add all selected stills together or leave the prior grid unchanged.
                 // Do not disclose content URIs or provider errors in logs or diagnostics.
-                decoded.clear();
+                recycleUnowned(pending);
+                discardPhotos(decoded);
             }
-            runOnUiThread(() -> acceptPhotos(signal, decoded));
+            if (job.stage(decoded)) runOnUiThread(() -> acceptPhotos(job));
+            else discardPhotos(decoded);
         });
         displayPhotos();
     }
 
     private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException {
         signal.throwIfCanceled();
-        try (AssetFileDescriptor descriptor = getContentResolver().openAssetFileDescriptor(uri, "r", signal)) {
-            if (descriptor == null) throw new IOException();
-            try (InputStream input = new FilterInputStream(descriptor.createInputStream()) {
-                @Override public int read(byte[] bytes, int offset, int count) throws IOException {
-                    signal.throwIfCanceled();
-                    return super.read(bytes, offset, count);
-                }
-            }) {
-                Bitmap decoded = PhotoActivity.decode(input);
+        Bitmap decoded = null;
+        Bitmap preview = null;
+        try {
+            try (AssetFileDescriptor descriptor = getContentResolver().openAssetFileDescriptor(uri, "r", signal)) {
+                if (descriptor == null) throw new IOException();
                 signal.throwIfCanceled();
-                return previewSize(decoded);
+                try (InputStream input = new FilterInputStream(descriptor.createInputStream()) {
+                    @Override public int read(byte[] bytes, int offset, int count) throws IOException {
+                        signal.throwIfCanceled();
+                        return super.read(bytes, offset, count);
+                    }
+                }) {
+                    decoded = PhotoActivity.decode(input);
+                    signal.throwIfCanceled();
+                    preview = previewSize(decoded);
+                }
             }
+            signal.throwIfCanceled();
+            Bitmap ready = preview;
+            if (preview == decoded) decoded = null;
+            preview = null;
+            return ready;
+        } finally {
+            if (preview != decoded) recycleUnowned(preview);
+            recycleUnowned(decoded);
         }
     }
 
-    private void acceptPhotos(CancellationSignal signal, Map<Uri, Bitmap> decoded) {
-        if (read != signal || !alive() || signal.isCanceled()) return;
+    private void acceptPhotos(PhotoRead job) {
+        Map<Uri, Bitmap> decoded = job.take();
+        if (decoded == null) return;
+        if (read != job || !alive() || job.signal.isCanceled()) {
+            discardPhotos(decoded);
+            return;
+        }
         read = null;
-        if (decoded.isEmpty()) message(R.string.feedback_pick_failed);
-        else if (decoded.size() <= PHOTO_LIMIT - photos.size()) photos.putAll(decoded);
+        if (decoded.isEmpty()) {
+            message(R.string.feedback_pick_failed);
+        } else if (decoded.size() <= PHOTO_LIMIT - photos.size()) {
+            photos.putAll(decoded);
+            // Ownership transferred: a stale callback cannot recycle displayed images.
+            decoded.clear();
+        } else {
+            discardPhotos(decoded);
+        }
         displayPhotos();
     }
 
+    private static void discardPhotos(Map<Uri, Bitmap> unowned) {
+        for (Bitmap bitmap : unowned.values()) recycleUnowned(bitmap);
+        unowned.clear();
+    }
+
+    private static void recycleUnowned(Bitmap bitmap) {
+        if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+    }
+
     private void stopRead() {
-        CancellationSignal previous = read;
+        PhotoRead previous = read;
         read = null;
         if (previous != null) previous.cancel();
     }

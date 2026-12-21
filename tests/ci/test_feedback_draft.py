@@ -53,13 +53,16 @@ class FeedbackDraftRoute(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_actual_selected_source_and_lifecycle_boundaries(self):
         source = (JAVA / "FeedbackDraftActivity.java").read_text(encoding="utf-8")
-        names = ("private boolean alive()",
+        names = ("private static final class PhotoRead", "private boolean alive()",
                  "@Override protected void onActivityResult(int request, int result, Intent data)",
                  "private List<Uri> selectedPhotos(Intent data, int limit)",
+                 "private void addPhotoSource(LinkedHashSet<Uri> batch, Uri source)",
                  "private Uri requirePhotoSource(Uri source)",
                  "private void preparePhotos()",
                  "private Bitmap readPhoto(Uri uri, CancellationSignal signal) throws IOException",
-                 "private void acceptPhotos(CancellationSignal signal, Map<Uri, Bitmap> decoded)",
+                 "private void acceptPhotos(PhotoRead job)",
+                 "private static void discardPhotos(Map<Uri, Bitmap> unowned)",
+                 "private static void recycleUnowned(Bitmap bitmap)",
                  "private void stopRead()",
                  "private static Bitmap previewSize(Bitmap decoded)")
         code = (ROOT / "tests/analysis/FeedbackPhotoOwnerProbe.java.in").read_text(encoding="utf-8")
@@ -67,7 +70,10 @@ class FeedbackDraftRoute(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "FeedbackPhotoOwnerProbe.java"
             path.write_text(code, encoding="utf-8")
-            subprocess.run(["java", str(path)], check=True, timeout=30)
+            for fixture in ("duplicate", "dispose", "journey"):
+                with self.subTest(fixture=fixture):
+                    args = [] if fixture == "journey" else [fixture]
+                    subprocess.run(["java", str(path), *args], check=True, timeout=30)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
     def test_attachment_grid_and_inspection(self):

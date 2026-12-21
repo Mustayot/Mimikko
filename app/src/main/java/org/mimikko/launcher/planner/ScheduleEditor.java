@@ -238,6 +238,16 @@ final class ScheduleEditor extends AlertDialog {
 
     private void timePicker() {
         Object ticket = new Object();
+        if (draft.template != null) {
+            ScheduleDateTimeSheet sheet = ScheduleDateTimeSheet.time(owner, draft.time(), selected -> {
+                if (!ownsPicker(ticket)) return;
+                draft.setTime(selected);
+                refresh();
+            });
+            showOwnedPicker(sheet.dialog, ticket);
+            if (sheet.dialog.isShowing()) sheet.position();
+            return;
+        }
         TimePickerDialog dialog = new TimePickerDialog(owner, (view, hour, minute) -> {
             if (!ownsPicker(ticket)) return;
             draft.setTime(LocalTime.of(hour, minute));
@@ -250,6 +260,16 @@ final class ScheduleEditor extends AlertDialog {
     private void datePicker() {
         LocalDate day = draft.date();
         Object ticket = new Object();
+        if (draft.template != null) {
+            ScheduleDateTimeSheet sheet = ScheduleDateTimeSheet.date(owner, day, selected -> {
+                if (!ownsPicker(ticket)) return;
+                draft.setDate(selected);
+                refresh();
+            });
+            showOwnedPicker(sheet.dialog, ticket);
+            if (sheet.dialog.isShowing()) sheet.position();
+            return;
+        }
         DatePickerDialog dialog = new DatePickerDialog(owner, (v, year, month, date) -> {
             if (!ownsPicker(ticket)) return;
             draft.setDate(LocalDate.of(year, month + 1, date));

@@ -14,10 +14,18 @@ import com.android.launcher3.R;
 /** M220 grid: declaration-order marks in the private Classic build only. */
 final class RosterTemplates {
     private final Activity activity;
-    private final int[] marks = new int[Roster.Template.values().length];
+    private final int[] marks;
 
     RosterTemplates(Activity activity, LinearLayout choices, TextView notice) {
         this.activity = activity;
+        marks = readMarks(activity);
+        choices.setBackgroundColor(RosterView.ACCENT);
+        notice.setTextColor(0xffffffff);
+        notice.setPadding(dp(12), dp(8), dp(12), dp(8));
+    }
+
+    static int[] readMarks(Activity activity) {
+        int[] marks = new int[Roster.Template.values().length];
         TypedArray art = activity.getResources().obtainTypedArray(R.array.roster_art);
         try {
             if (art.length() == marks.length) {
@@ -26,9 +34,7 @@ final class RosterTemplates {
         } finally {
             art.recycle();
         }
-        choices.setBackgroundColor(RosterView.ACCENT);
-        notice.setTextColor(0xffffffff);
-        notice.setPadding(dp(12), dp(8), dp(12), dp(8));
+        return marks;
     }
 
     LinearLayout row() {

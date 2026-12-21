@@ -166,3 +166,82 @@ platform-control restoration, not the original skin, illustration or animation.
 The [host probe](../../tests/ci/test_schedule_form.py) exercises draft preview,
 retired picker results, cancel and single-write Save. Android IME, rendering,
 rotation and comparison against official 2.7.6 remain **NOT_RUN**.
+
+
+## Task identity from roster to Calendar (M217 / M219)
+
+[Verified, L3 static] [ScheduleListAdapter](../../reference/source/com/mimikko/schedule/adapters/ScheduleListAdapter.java)
+uses the same row for the task list and the Calendar day page. It binds a
+separate time, template label, repeat description and template icon.
+[`item_list_schedule` 0x7f0d0101](../../archived/decoded/smali_classes2/com/mimikko/schedule/c$l.smali)
+is [g9](../../archived/decoded/res/layout/g9.xml): 47 dp mark, 23 sp clock,
+13 sp label and 12 sp repeat description. [bkr.b](../../archived/decoded/smali_classes3/def/bkr.smali)
+distinguishes Once, Every day, Workdays and the selected weekdays. The Calendar
+binds the same read-only row without the toggle or management actions.
+
+[Provisional] Open Duty roster from Services, a Home schedule shortcut or
+Planner. Source-named template rows now show their identity and recurrence
+in both views: for example, a weekly Custom task keeps the visible reminder
+separate from its type, and an Appointment shows Once. Switching from the
+task list to next week's day page retains the same recurring task identity.
+Old untyped journal entries keep their literal labels and do not acquire a
+template; duplicate reminder text is not shown twice. The source does not
+show custom reminder text in this row; keeping distinct local text and
+the truthful scheduler status is an intentional native adaptation.
+The original 47 dp mark uses the existing private, digest-checked M220
+art path. The ordinary package omits it, with no blank placeholder. Rows can
+expand for text and keep the existing switch, edit and swipe hit areas. No
+recurrence, alarm, transaction, permission, or activity ownership changes.
+
+[Verified, host] [Production binding probe](../../tests/ci/test_roster_row_identity.py)
+checks a custom recurring task in both views, a fixed once task and untyped
+legacy reminder, exact private-art mapping, ordinary no-art fallback, and no
+toggle in the Calendar. The original maintained row failed the Custom identity
+and art-containment negatives. Installed layout/accessibility, actual touch and
+paired official 2.7.6 are **NOT_RUN**.
+
+
+## M221 date and time picker return
+
+[Verified, L3 static] [ScheduleEditActivity.awY / awZ](../../reference/source/com/mimikko/schedule/activity/ScheduleEditActivity.java)
+opens separate bottom sheets seeded from the current draft. Time uses
+the [lr](../../archived/decoded/res/layout/lr.xml) pair with a colon between
+two noncyclic 150 dp wheels: 00–23 and 00–59. Date uses the
+[lp](../../archived/decoded/res/layout/lp.xml) year/month/day wheel and the
+current year through current year + 20. The
+[bkr factory](../../archived/decoded/smali_classes3/def/bkr.smali) fills their
+values; the date widget updates the day values when the year or month
+changes. The bottom [dialog](../../archived/decoded/smali_classes2/com/mimikko/schedule/view/a.smali)
+sets 300 dp height and the [lq container](../../archived/decoded/res/layout/lq.xml)
+places OK in the fixed order above the wheel. A sheet dismissal is not a
+form Save.
+
+[Provisional] Duty roster → New task → template, or tap an existing roster
+task. Time opens two native 24-hour number wheels regardless of the device's
+12-hour preference. Date for a one-time task uses three wheels, adjusts for
+short months and leap years, and keeps an existing out-of-frame year
+visible instead of changing an already saved date when opened. OK returns
+only that selection to the same draft and refreshes the form. Back or an
+outside tap leaves the draft unchanged; OK is blocked while a wheel
+reports touch-scroll or fling, or when its window is no longer current and
+focused. Returning still requires the existing explicit Save to update the
+journal. Generic untyped Planner reminders keep their usual Android clock
+and calendar. This adds no change to scheduling, date validation, time-zone
+handling, alarm modes, permissions, or the read-only Calendar.
+
+The maintained shell gives the 150 dp wheel area, bottom anchor and
+approximately 300 dp surface with short-window scrolling. Android's
+public NumberPicker wheel rows, fonts, drawing and adjustment animation
+are not the donor's five-curved-row renderer, exact snap timing or skin.
+English/Chinese headings and accessibility labels describe the actual
+controls. Installed rendering, multiwheel gesture timing, narrow screens,
+RTL, TalkBack and comparison against official 2.7.6 are **NOT_RUN**.
+
+[Verified, host] The [editor probe](../../tests/ci/test_schedule_form.py)
+uses the actual time/date callbacks invoked from the opened form. The old
+editor failed the template route while keeping the generic route. The
+[sheet probe](../../tests/ci/test_schedule_date_time_sheet.py) compiles and
+runs the full maintained class with UI doubles: hour/minute bounds, date
+range, leap and shorter-month clamping, multiwheel movement, lost focus,
+stale and dismissed callbacks, and one confirmed result. The existing
+form probe also checks preview, Cancel, and explicit one-time Save.

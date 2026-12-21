@@ -19,15 +19,26 @@ PEERS = {
         public final class R { public static final class string { public static final int ok=1, cancel=2; } }""",
     "android/view/View": """package android.view;
         public class View {
-            public boolean attached=true, focus=true;
+            public static final int ACCESSIBILITY_LIVE_REGION_NONE=0, ACCESSIBILITY_LIVE_REGION_POLITE=1;
+            public boolean attached=true, focus=true, shown=true, enabled=true;
+            public int liveRegion;
             public interface OnClickListener { void onClick(View view); }
             public OnClickListener click;
             public boolean isAttachedToWindow(){return attached;}
             public boolean hasWindowFocus(){return focus;}
+            public boolean isShown(){return shown;}
+            public void setEnabled(boolean enabled){this.enabled=enabled;}
+            public void setAccessibilityLiveRegion(int region){liveRegion=region;}
             public void setOnClickListener(OnClickListener callback){click=callback;}
             public void performClick(){if(click!=null)click.onClick(this);}
         }""",
-    "android/widget/Button": "package android.widget; public class Button extends android.view.View {}",
+    "android/widget/Button": """package android.widget;
+        public class Button extends android.view.View {
+            public CharSequence label="OK";
+            public CharSequence getText(){return label;}
+            public void setText(int resource){label=""+resource;}
+            public void setText(CharSequence text){label=text;}
+        }""",
     "android/widget/ListView": """package android.widget;
         public class ListView extends android.view.View {
             public int checked;
@@ -71,7 +82,7 @@ PEERS = {
         }""",
     "com/android/launcher3/R": """package com.android.launcher3;
         public class R { public static class string {
-            public static final int classic_voice_language=8, classic_voice_level=9, classic_voice_salutation=10;
+            public static final int classic_voice_language=8, classic_voice_level=9, classic_voice_salutation=10, classic_role_preparing=11;
         } }""",
 }
 
@@ -190,8 +201,55 @@ public class ClassicVoiceChooserProbe {
         check(!home.openVoices(old,bind,row),"single-profile choice created a modal");
     }
 
+    static void preparing(){
+        ClassicWardrobe.Binding binding=new ClassicWardrobe.Binding(Row.LANGUAGE);
+        AlertDialog[] exact={null};
+        List<ClassicVoiceChooser.Preparation> attempts=new ArrayList<>();
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,Row.LANGUAGE,
+                dialog->{exact[0]=dialog;dialog.show();}, dialog->dialog==exact[0], (pending,voice)->{
+                    check(voice==binding.next,"pending chooser changed exact package");
+                    attempts.add(pending);return true;
+                }),"no native pending chooser");
+        AlertDialog dialog=exact[0];
+        dialog.click(0);
+        dialog.positive.performClick();
+        check(dialog.isShowing() && attempts.size()==1 && !dialog.positive.enabled && !dialog.list.enabled
+                && dialog.negative.enabled && "11".contentEquals(dialog.positive.label)
+                && dialog.positive.liveRegion==1 && attempts.get(0).canLeaveForApply(),
+                "preparation hid the native chooser or failed to expose cancelable status");
+        dialog.click(1);
+        dialog.positive.performClick();
+        check(dialog.list.checked==0 && attempts.size()==1,"late native click displaced the pending row");
+        dialog.positive.shown=false;
+        check(!attempts.get(0).canLeaveForApply(),"hidden exact positive control allowed handoff");
+        dialog.positive.shown=true;
+        dialog.positive.focus=false;
+        check(!attempts.get(0).canLeaveForApply(),"covered exact positive control allowed handoff");
+        attempts.get(0).retry();
+        check(dialog.isShowing() && dialog.list.checked==0 && dialog.list.enabled && dialog.positive.enabled
+                && dialog.positive.liveRegion==0 && "OK".contentEquals(dialog.positive.label),
+                "retry did not restore the exact selected row and normal positive button");
+        dialog.positive.focus=true;
+        dialog.positive.performClick();
+        check(attempts.size()==2 && !attempts.get(0).canLeaveForApply() && attempts.get(1).canLeaveForApply(),
+                "retired native preparation displaced the retry");
+        attempts.get(0).retry();
+        check(!dialog.list.enabled,"retired callback enabled an unrelated retry");
+        dialog.negative.performClick();
+        check(dialog.dismissals==1 && !attempts.get(1).canLeaveForApply(),"Cancel left the exact control active");
+
+        check(ClassicVoiceChooser.openPreparing(new Context(),binding,Row.LANGUAGE,
+                next->{exact[0]=next;next.show();}, shown->shown==exact[0],
+                (pending,voice)->false),"no synchronous refusal control");
+        AlertDialog refused=exact[0];
+        refused.click(0);
+        refused.positive.performClick();
+        check(refused.isShowing() && refused.list.enabled && refused.positive.enabled
+                && refused.list.checked==0,"inline local refusal discarded the draft");
+    }
+
     public static void main(String[] args){
-        run(Row.LANGUAGE,8);run(Row.LEVEL,9);run(Row.SALUTATION,10);
+        run(Row.LANGUAGE,8);run(Row.LEVEL,9);run(Row.SALUTATION,10);preparing();
         System.out.println("M122 native voice chooser: "+controls+" controls");
     }
 }

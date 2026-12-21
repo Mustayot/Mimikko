@@ -91,15 +91,14 @@ final class LocalBackupShelf {
         }
     }
 
-    boolean isRestorable(Entry record) throws IOException {
+    int availableSections(Entry record) throws IOException {
         synchronized (LOCK) {
             Path path = requireMatching(record);
             try (InputStream input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
                 try {
-                    DesktopSnapshot.read(input);
-                    return true;
+                    return DesktopSnapshot.read(input).sections;
                 } catch (IOException malformed) {
-                    return false;
+                    return 0;
                 }
             }
         }

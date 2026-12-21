@@ -113,7 +113,12 @@ a local proxy without Home ownership, and unnamed single-profile catalogs
 do not offer a switch.
 
 The [L3 activity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java#L472)
-stages a single choice until OK.
+stages a single choice until OK. In the local M122 voice picker the exact
+focused list may preview a choice, but only the attached, focused OK
+button of that same dialog may start a qualified trial. A covered or
+obsolete dialog cannot apply or dismiss that choice. A refused Apply
+keeps its draft; Cancel or native Back discards it. A fresh dialog reads
+the committed profile, not the last preview.
 [The presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java#L284)
 and [its bytecode](../../archived/decoded/smali/com/mimikko/servant/function/myservant/b.smali#L3571)
 keep level fixed for a language change, language fixed for numerically

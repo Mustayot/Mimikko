@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
@@ -26,10 +27,11 @@ import static java.nio.file.StandardOpenOption.WRITE;
 final class WallpaperSlotStore {
     static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final Object LOCK = new Object();
-    // Under LOCK. A newer OS acknowledgement outranks the older durable receipt
-    // even when replacing that receipt failed and a fresh Home opens a new store.
+    private static final String NO_ACCEPTED_SLOT = "";
+    // Under LOCK. A newer OS acknowledgement (or a confirmed restore with no slot)
+    // outranks the older durable receipt if changing that receipt fails.
     private static final Map<Path, String> UNPERSISTED_ACK = new HashMap<>();
-    private final Path root, record, accepted;
+    private final Path root, record, accepted, backupCurrent;
 
     interface MutationFence {
         void check() throws IOException;
@@ -75,6 +77,7 @@ final class WallpaperSlotStore {
         root = noBackupFiles.toAbsolutePath().normalize().resolve("wallpaper-slots");
         record = root.resolve("slots");
         accepted = root.resolve("accepted");
+        backupCurrent = root.resolve("backup-current");
     }
 
     WallpaperSlots load() throws IOException {
@@ -182,8 +185,10 @@ final class WallpaperSlotStore {
             byte[] jpeg = image(offer.id);
             // An OS ID > 0 is its acceptance receipt; never guess success or retry.
             fence.check();
-            if (ownedAndroid.apply(jpeg) <= 0) throw new IOException("Android did not confirm wallpaper");
+            int receipt = ownedAndroid.apply(jpeg);
+            if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(offer.id);
+            rememberBackupSource(receipt, jpeg);
             if (offer.fromNext && offer.deck == WallpaperSlots.Mode.ROTATING) {
                 try {
                     return new Applied(true, publish(state, state.rotated(offer.slot), fence));
@@ -212,8 +217,10 @@ final class WallpaperSlotStore {
                 if (WallpaperSlots.weekday(now.get()) != slot) throw new Stale();
             };
             currentDay.check();
-            if (effect.apply(jpeg, currentDay) <= 0) throw new IOException("Android did not confirm wallpaper");
+            int receipt = effect.apply(jpeg, currentDay);
+            if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(id);
+            rememberBackupSource(receipt, jpeg);
             return true;
         }
     }
@@ -235,8 +242,10 @@ final class WallpaperSlotStore {
             }
             byte[] jpeg = image(id);
             live.check();
-            if (effect.apply(jpeg, live) <= 0) throw new IOException("Android did not confirm wallpaper");
+            int receipt = effect.apply(jpeg, live);
+            if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
             rememberApplied(id);
+            rememberBackupSource(receipt, jpeg);
             try {
                 publish(state, state.rotated(slot), live);
             } catch (IOException | RuntimeException notRecorded) {
@@ -247,9 +256,76 @@ final class WallpaperSlotStore {
         }
     }
 
+    /** Only the bytes previously accepted from this app, for the still-current system ID. */
+    byte[] backupCurrent(IntSupplier systemId) throws IOException {
+        synchronized (LOCK) {
+            if (!Files.isDirectory(root, NOFOLLOW_LINKS)) throw new IOException("No app-owned wallpaper");
+            int current = systemId.getAsInt();
+            if (current <= 0) throw new IOException("No app-owned wallpaper");
+            byte[] receipt = read(backupCurrent, Integer.BYTES + MAX_IMAGE);
+            if (receipt.length < Integer.BYTES + 4) throw new IOException("Invalid wallpaper receipt");
+            ByteBuffer data = ByteBuffer.wrap(receipt);
+            if (current != data.getInt() || current != systemId.getAsInt()) throw new Stale();
+            byte[] jpeg = new byte[data.remaining()];
+            data.get(jpeg);
+            checkJpeg(jpeg);
+            return jpeg;
+        }
+    }
+
+    /** Applies only the reviewed still image. No slot, cursor or schedule preference is restored. */
+    void applyBackup(byte[] jpeg, int reviewedId, IntSupplier systemId, MutationFence owner,
+            ScheduledHomeEffect effect) throws IOException {
+        checkJpeg(jpeg);
+        synchronized (LOCK) {
+            MutationFence edge = () -> {
+                if (systemId.getAsInt() != reviewedId) throw new Stale();
+                owner.check();
+            };
+            edge.check();
+            int receipt = effect.apply(jpeg, edge);
+            if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
+            // The restored image is not a scheduler slot, even if its bytes match one.
+            retireAcceptedSlot();
+            rememberBackupSource(receipt, jpeg);
+        }
+    }
+
+    private void retireAcceptedSlot() {
+        // Explicit restore supersedes any earlier in-process and durable acknowledgement.
+        UNPERSISTED_ACK.put(root, NO_ACCEPTED_SLOT);
+        try {
+            if (Files.exists(root, NOFOLLOW_LINKS) && !Files.isDirectory(root, NOFOLLOW_LINKS)) return;
+            Files.deleteIfExists(accepted);
+            UNPERSISTED_ACK.remove(root);
+        } catch (IOException | RuntimeException unavailable) {
+            // A failed deletion is not permission to reuse that receipt in this process.
+        }
+    }
+
+    private void rememberBackupSource(int receipt, byte[] jpeg) {
+        try {
+            directory();
+            Path pending = Files.createTempFile(root, "state-", ".pending");
+            try {
+                byte[] record = ByteBuffer.allocate(Integer.BYTES + jpeg.length)
+                        .putInt(receipt).put(jpeg).array();
+                try (FileChannel output = FileChannel.open(pending, WRITE, NOFOLLOW_LINKS)) {
+                    write(output, record);
+                }
+                Files.move(pending, backupCurrent, ATOMIC_MOVE, REPLACE_EXISTING);
+            } finally {
+                removePrivate(pending);
+            }
+        } catch (IOException | RuntimeException unavailable) {
+            // Capture is optional. A positively acknowledged system write remains successful.
+            if (Files.isDirectory(root, NOFOLLOW_LINKS)) removePrivate(backupCurrent);
+        }
+    }
+
     private String acceptedId() throws IOException {
         String newer = UNPERSISTED_ACK.get(root);
-        if (newer != null) return newer;
+        if (newer != null) return NO_ACCEPTED_SLOT.equals(newer) ? null : newer;
         try {
             String key = new String(read(accepted, 32), StandardCharsets.US_ASCII);
             if (!WallpaperSlots.validId(key)) throw new IOException("Invalid wallpaper receipt");
@@ -335,7 +411,7 @@ final class WallpaperSlotStore {
         return bytes;
     }
 
-    private static void checkJpeg(byte[] bytes) throws IOException {
+    static void checkJpeg(byte[] bytes) throws IOException {
         if (bytes == null || bytes.length < 4 || bytes.length > MAX_IMAGE
                 || bytes[0] != (byte) 0xff || bytes[1] != (byte) 0xd8
                 || bytes[bytes.length - 2] != (byte) 0xff || bytes[bytes.length - 1] != (byte) 0xd9) {

@@ -11,9 +11,14 @@ final class DesktopRestoreSession {
         final DesktopSnapshot desired;
         private DesktopStore.Preview prior;
         private int restorable;
+        private Integer wallpaperId;
 
         private Plan(DesktopSnapshot desired) { this.desired = desired; }
         DesktopStore.Preview prior() { return prior; }
+        int wallpaperId() {
+            if (wallpaperId == null) throw new IllegalStateException("Wallpaper was not reviewed");
+            return wallpaperId;
+        }
         int sections() { return restorable; }
         boolean needsWidgets() {
             return (restorable & DesktopSnapshot.HOME) != 0 && desired.needsWidgets;
@@ -48,7 +53,8 @@ final class DesktopRestoreSession {
 
     boolean select(int section, boolean checked) {
         if (step != Step.OPTIONS || (section != DesktopSnapshot.HOME
-                && section != DesktopSnapshot.SETTINGS) || (available() & section) == 0) return false;
+                && section != DesktopSnapshot.SETTINGS && section != DesktopSnapshot.WALLPAPER)
+                || (available() & section) == 0) return false;
         selected = checked ? selected | section : selected & ~section;
         return true;
     }
@@ -66,9 +72,19 @@ final class DesktopRestoreSession {
     }
 
     boolean reviewed(Plan plan, DesktopStore.Preview prior) {
-        if (step != Step.CHECKING || plan == null || plan != current || prior == null) return false;
+        if (step != Step.CHECKING || plan == null || plan != current || prior == null
+                || plan.desired.includes(DesktopSnapshot.WALLPAPER)) return false;
         plan.prior = prior;
         plan.restorable = plan.desired.restorableSections(prior.matches.keySet());
+        step = Step.REVIEW;
+        return true;
+    }
+
+    boolean reviewedWallpaper(Plan plan, int systemId) {
+        if (step != Step.CHECKING || plan == null || plan != current
+                || !plan.desired.includes(DesktopSnapshot.WALLPAPER)) return false;
+        plan.wallpaperId = systemId;
+        plan.restorable = DesktopSnapshot.WALLPAPER;
         step = Step.REVIEW;
         return true;
     }

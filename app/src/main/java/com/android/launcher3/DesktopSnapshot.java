@@ -6,6 +6,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -30,6 +31,9 @@ final class DesktopSnapshot {
     static final int HOME = 1;
     static final int SETTINGS = 2;
     static final int BOTH = HOME | SETTINGS;
+    static final int WALLPAPER = 4;
+    private static final int IMAGE_FILE = 0x4d4d4403;
+    private static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final int FULL = 0x4d4d4401;
     private static final int PARTIAL = 0x4d4d4402;
     private static final int DIGEST = 32;
@@ -54,6 +58,7 @@ final class DesktopSnapshot {
     final int sections;
     final int flags;
     final boolean needsWidgets;
+    private byte[] wallpaper;
     final Map<String, Spot> spots = new LinkedHashMap<>();
 
     DesktopSnapshot(int flags, boolean needsWidgets) {
@@ -64,6 +69,22 @@ final class DesktopSnapshot {
         this.sections = sections;
         this.flags = flags;
         this.needsWidgets = needsWidgets;
+    }
+
+    static DesktopSnapshot wallpaper(byte[] jpeg) throws IOException {
+        if (jpeg == null || jpeg.length < 4 || jpeg.length > MAX_IMAGE
+                || jpeg[0] != (byte) 0xff || jpeg[1] != (byte) 0xd8
+                || jpeg[jpeg.length - 2] != (byte) 0xff || jpeg[jpeg.length - 1] != (byte) 0xd9) {
+            throw new IOException("Invalid wallpaper copy");
+        }
+        DesktopSnapshot file = new DesktopSnapshot(WALLPAPER, 0, false);
+        file.wallpaper = jpeg.clone();
+        return file;
+    }
+
+    byte[] wallpaperBytes() throws IOException {
+        if (wallpaper == null) throw new IOException("No wallpaper in this copy");
+        return wallpaper.clone();
     }
 
     boolean includes(int section) {
@@ -99,6 +120,10 @@ final class DesktopSnapshot {
     }
 
     byte[] encode() throws IOException {
+        if (sections == WALLPAPER) {
+            byte[] body = imageBody(wallpaper);
+            return ByteBuffer.allocate(body.length + DIGEST).put(body).put(hash(body)).array();
+        }
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
         if (flags < 0 || flags > 255 || spots.size() > LIMIT || (!includes(HOME) && !spots.isEmpty())) {
@@ -120,8 +145,12 @@ final class DesktopSnapshot {
     }
 
     static DesktopSnapshot read(InputStream source) throws IOException {
+        DataInputStream wire = new DataInputStream(source);
+        int signature = wire.readInt();
+        if (signature == IMAGE_FILE) return readImage(wire);
         byte[] data = new byte[MAX_BYTES + 1];
-        int size = 0;
+        ByteBuffer.wrap(data).putInt(signature);
+        int size = Integer.BYTES;
         while (size < data.length) {
             int count = source.read(data, size, data.length - size);
             if (count < 0) break;
@@ -158,6 +187,32 @@ final class DesktopSnapshot {
             result.add(new Spot(digest, in.readByte(), in.readUnsignedByte(), in.readUnsignedByte()));
         }
         return result;
+    }
+
+    private static byte[] imageBody(byte[] jpeg) {
+        return ByteBuffer.allocate(2 * Integer.BYTES + jpeg.length)
+                .putInt(IMAGE_FILE).putInt(jpeg.length).put(jpeg).array();
+    }
+
+    private static DesktopSnapshot readImage(DataInputStream source) throws IOException {
+        int length = source.readInt();
+        if (length < 4 || length > MAX_IMAGE) throw new IOException("Invalid wallpaper size");
+        byte[] jpeg = new byte[length];
+        byte[] digest = new byte[DIGEST];
+        readExact(source, jpeg);
+        readExact(source, digest);
+        if (source.read() != -1 || !Arrays.equals(hash(imageBody(jpeg)), digest)) {
+            throw new IOException("Damaged wallpaper copy");
+        }
+        return wallpaper(jpeg);
+    }
+
+    private static void readExact(InputStream source, byte[] bytes) throws IOException {
+        for (int read = 0; read < bytes.length;) {
+            int count = source.read(bytes, read, bytes.length - read);
+            if (count <= 0) throw new IOException("Incomplete wallpaper copy");
+            read += count;
+        }
     }
 
     private static byte[] hash(byte[] body) {

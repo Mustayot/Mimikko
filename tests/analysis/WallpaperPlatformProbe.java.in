@@ -103,7 +103,17 @@ final class WallpaperPlatformProbe {
     }
 }
 
-final class Context { final WallpaperManager wallpaper = new WallpaperManager(); }
+final class Context {
+    final WallpaperManager wallpaper = new WallpaperManager();
+    final KeyguardManager keyguard = new KeyguardManager();
+    java.io.File noBackup;
+    <T> T getSystemService(Class<T> type) { return type.cast(keyguard); }
+    java.io.File getNoBackupFilesDir() { return noBackup; }
+}
+final class KeyguardManager {
+    boolean locked;
+    boolean isDeviceLocked() { return locked; }
+}
 final class Uri {
     final URI uri;
     Uri(String value) { uri = URI.create(value); }
@@ -234,8 +244,13 @@ final class PhotoActivity {
     }
 }
 final class WallpaperManager {
+    int getWallpaperId(int flags) {
+        if (flags != FLAG_SYSTEM) throw new AssertionError();
+        return currentId;
+    }
+
     static final int FLAG_SYSTEM=1;
-    int calls, which, result=82;
+    int calls, which, result=82, currentId=8;
     Object crop;
     boolean backup, allowed=true, supported=true;
     Runnable policyHook = () -> { };
@@ -250,6 +265,7 @@ final class WallpaperManager {
         this.backup=backup;
         received=new byte[Bitmap.FIXTURE.length];
         new java.io.DataInputStream(input).readFully(received);
+        if (result > 0) currentId = result;
         return result;
     }
 }

@@ -115,10 +115,16 @@ public final class DesktopRestoreReadProbe {
                         ByteArrayInputStream delegate = new ByteArrayInputStream(bytes);
                         AtomicBoolean closed = new AtomicBoolean();
                         return new InputStream() {
-                            @Override public int read() { throw new AssertionError("unexpected scalar read"); }
-                            @Override public int read(byte[] out, int off, int length) {
+                            private void awaitClose() {
                                 blocked.countDown();
                                 reached(closeReceived, "cancel did not close the blocked stream");
+                            }
+                            @Override public int read() {
+                                awaitClose();
+                                return delegate.read();
+                            }
+                            @Override public int read(byte[] out, int off, int length) {
+                                awaitClose();
                                 return delegate.read(out, off, length);
                             }
                             @Override public void close() {

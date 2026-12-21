@@ -616,31 +616,11 @@ public final class HomeCompanion extends FrameLayout implements ViewTreeObserver
     }
 
     private boolean openVoices(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding, Row row) {
-        List<ClassicWardrobe.Voice> packages = binding.voices(row);
-        if (packages.size() < 2) return false;
-        String[] labels = new String[packages.size()];
-        int selected = -1;
-        for (int i = 0; i < packages.size(); i++) {
-            ClassicWardrobe.Voice voice = packages.get(i);
-            labels[i] = voice.label(row);
-            if (voice.profile.equals(binding.voiceProfile())) selected = i;
-        }
-        if (selected < 0) return false;
-        int[] pending = {selected};
-        int title = row == Row.LANGUAGE ? R.string.classic_voice_language
-                : row == Row.LEVEL ? R.string.classic_voice_level : R.string.classic_voice_salutation;
-        showWardrobeDialog(new AlertDialog.Builder(getContext()).setTitle(title)
-                .setSingleChoiceItems(labels, selected, (shown, index) -> {
-                    if (ownsWardrobeDialog(shown) && index >= 0 && index < packages.size()) pending[0] = index;
-                })
-                .setPositiveButton(android.R.string.ok, (shown, which) -> {
-                    if (!ownsWardrobeDialog(shown) || !hasClassicWardrobe() || base != classic.snapshot
-                            || wardrobeOrigin == null || workspace.getCurrentPage() != wardrobeOriginPage) return;
-                    ClassicWardrobe.Voice voice = packages.get(pending[0]);
-                    if (binding.canUseVoice(voice)) startSelection(base, null, null, voice);
-                })
-                .setNegativeButton(android.R.string.cancel, null).create());
-        return true;
+        return ClassicVoiceChooser.open(getContext(), binding, row, this::showWardrobeDialog,
+                shown -> ownsWardrobeDialog(shown) && hasClassicWardrobe()
+                        && base == classic.snapshot && base.wardrobe() == binding
+                        && wardrobeOrigin != null && workspace.getCurrentPage() == wardrobeOriginPage,
+                (shown, voice) -> startSelection(base, null, null, voice));
     }
 
     private void openAssistants(ClassicReadiness.Snapshot base, ClassicWardrobe.Binding binding) {

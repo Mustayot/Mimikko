@@ -29,6 +29,7 @@ import org.mimikko.launcher.planner.PlannerActivity;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Private launcher settings and maintained local tools. */
 public final class DesktopTools extends Activity {
@@ -65,6 +66,7 @@ public final class DesktopTools extends Activity {
     private ScrollView settingsScroll;
     private int backupScroll;
     private boolean foreground;
+    private AtomicBoolean wallpaperRestoreLease;
     private SettingsThemeSurface themeSurface;
     private DefaultHomeNotice homeNotice;
     private HomeTintSettings tintPanel;
@@ -196,11 +198,21 @@ public final class DesktopTools extends Activity {
 
     @Override protected void onPause() {
         foreground = false;
+        revokeWallpaperRestore();
         iconPacks.pause();
         if (themeSurface != null) themeSurface.invalidate();
         if (backupShelf != null) backupShelf.pause();
         if (desktopSizing != null) desktopSizing.saveChanges();
         super.onPause();
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) revokeWallpaperRestore();
+    }
+
+    private void revokeWallpaperRestore() {
+        if (wallpaperRestoreLease != null) wallpaperRestoreLease.set(false);
     }
 
     private void applyBackground() {
@@ -556,7 +568,8 @@ public final class DesktopTools extends Activity {
             DesktopSnapshot result = checked;
             runOnUiThread(() -> {
                 if (!ownsRestore(panel) || panel.read.isCancelled()) return;
-                boolean changed = result == null ? panel.state.unreadable() : panel.state.loaded(result);
+                boolean unavailable = result == null || (name == null && result.includes(WALLPAPER));
+                boolean changed = unavailable ? panel.state.unreadable() : panel.state.loaded(result);
                 if (changed) panel.render();
             });
         });
@@ -565,6 +578,25 @@ public final class DesktopTools extends Activity {
     private void reviewRestore(DesktopRestoreSession.Plan plan) {
         DesktopRestorePanel panel = restorePanel;
         if (!ownsRestore(panel)) return;
+        if (plan.desired.includes(WALLPAPER)) {
+            Context app = getApplicationContext();
+            ForkJoinPool.commonPool().execute(() -> {
+                Integer id;
+                try {
+                    id = DesktopWallpaperBackup.review(app, plan.desired);
+                } catch (IOException | RuntimeException unavailable) {
+                    id = null;
+                }
+                Integer result = id;
+                runOnUiThread(() -> {
+                    if (!ownsRestore(panel)) return;
+                    boolean changed = result == null ? panel.state.checkFailed(plan)
+                            : panel.state.reviewedWallpaper(plan, result);
+                    if (changed) panel.render();
+                });
+            });
+            return;
+        }
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             DesktopStore.Preview preview;
             try {
@@ -585,6 +617,10 @@ public final class DesktopTools extends Activity {
     private void applyRestore(DesktopRestoreSession.Plan plan) {
         DesktopRestorePanel panel = restorePanel;
         if (!ownsRestore(panel)) return;
+        if (plan.desired.includes(WALLPAPER)) {
+            applyWallpaperRestore(panel, plan);
+            return;
+        }
         new Handler(LauncherModel.getWorkerLooper()).post(() -> {
             boolean applied;
             try {
@@ -603,11 +639,49 @@ public final class DesktopTools extends Activity {
         });
     }
 
+    private void applyWallpaperRestore(DesktopRestorePanel panel, DesktopRestoreSession.Plan plan) {
+        if (!foreground || !hasWindowFocus() || !panel.content.isAttachedToWindow()
+                || !panel.content.isShown()) {
+            if (panel.state.applied(plan, false)) panel.render();
+            return;
+        }
+        revokeWallpaperRestore();
+        AtomicBoolean lease = new AtomicBoolean(true);
+        wallpaperRestoreLease = lease;
+        View.OnAttachStateChangeListener attachment = new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) {}
+            @Override public void onViewDetachedFromWindow(View view) {
+                lease.set(false);
+                view.removeOnAttachStateChangeListener(this);
+            }
+        };
+        panel.content.addOnAttachStateChangeListener(attachment);
+        Context app = getApplicationContext();
+        ForkJoinPool.commonPool().execute(() -> {
+            boolean applied;
+            try {
+                DesktopWallpaperBackup.apply(app, plan.desired, plan.wallpaperId(), () -> {
+                    if (!lease.get()) throw new WallpaperSlotStore.Interrupted();
+                });
+                applied = true;
+            } catch (IOException | RuntimeException unavailable) {
+                applied = false;
+            }
+            boolean result = applied;
+            runOnUiThread(() -> {
+                panel.content.removeOnAttachStateChangeListener(attachment);
+                if (wallpaperRestoreLease == lease) wallpaperRestoreLease = null;
+                if (ownsRestore(panel) && panel.state.applied(plan, result)) panel.render();
+            });
+        });
+    }
+
     private boolean ownsRestore(DesktopRestorePanel panel) {
         return panel != null && restorePanel == panel && !isFinishing() && !isDestroyed();
     }
 
     private void retireRestore() {
+        revokeWallpaperRestore();
         DesktopRestorePanel panel = restorePanel;
         restorePanel = null;
         if (panel != null) panel.read.cancel();

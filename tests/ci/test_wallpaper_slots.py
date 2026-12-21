@@ -53,7 +53,43 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperSlotStoreProbe", tmp],
                                     check=True, text=True, capture_output=True, timeout=30)
-            self.assertIn("32 controls passed", result.stdout)
+            self.assertIn("44 controls passed", result.stdout)
+
+    def test_restored_wallpaper_retires_only_the_prior_scheduler_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            probe = root / "WallpaperBackupSchedulerProbe.java"
+            probe.write_bytes((ROOT / "tests/analysis/WallpaperBackupSchedulerProbe.java.in").read_bytes())
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
+                            APP / "WallpaperSlotStore.java", APP / "WallpaperSlots.java", probe],
+                           check=True, timeout=30)
+            run = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperBackupSchedulerProbe",
+                                  tmp], text=True, capture_output=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("weekly and rotating, durable and process fallback passed", run.stdout)
+
+    def test_named_wallpaper_backup_and_native_system_restore(self):
+        names = ("DesktopWallpaperBackup.java", "WallpaperSlotsPlatform.java", "WallpaperImportFrame.java")
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            for name in names:
+                (work / name).write_text(re.sub(r"(?m)^import android\.[^;]+;\n", "",
+                    (APP / name).read_text(encoding="utf-8")), encoding="utf-8")
+            probe = work / "WallpaperBackupJourneyProbe.java"
+            probe.write_bytes((ROOT / "tests/analysis/WallpaperBackupJourneyProbe.java.in").read_bytes())
+            platform = work / "WallpaperPlatformProbe.java"
+            platform.write_bytes((ROOT / "tests/analysis/WallpaperPlatformProbe.java.in").read_bytes())
+            sources = [APP / (name + ".java") for name in ("DesktopSnapshot", "LocalBackupRequest",
+                       "LocalBackupShelf", "WallpaperSlotStore", "WallpaperSlots", "WallpaperCenterCrop")]
+            javac = [shutil.which("javac")] if shutil.which("javac") else [
+                "java", "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+            subprocess.run(javac + ["-d", tmp, *sources, *[work / n for n in names],
+                                    probe, platform], check=True, timeout=30)
+            result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperBackupJourneyProbe",
+                                    tmp], text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("private shelf, stale and locked review, and SYSTEM-only restore passed",
+                          result.stdout)
 
     def test_activity_receipt_and_explicit_android_transport(self):
         manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")

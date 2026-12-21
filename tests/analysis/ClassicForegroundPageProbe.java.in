@@ -673,7 +673,17 @@ final class ClassicForegroundPageProbe {
 
     private static void coldDedicatedRole() {
         Fixture cold = cold(true);
+        ServantProxyActivity.open(cold.home);
+        String firstTap = cold.home.launched.offer;
         launchCold(cold);
+        check(cold.token != null && cold.token.equals(firstTap), "repeated cold tap revoked the pending native visit");
+        cold.home.focus = true; // Simulate one more dispatched click before window focus is transferred.
+        cold.ready.resumed = true;
+        ServantProxyActivity.open(cold.home);
+        check(cold.token.equals(cold.home.launched.offer),
+                "an already constructed but not focused cold visit lost its native token");
+        cold.home.focus = false;
+        cold.ready.resumed = false;
         check(cold.token != null && ClassicReadiness.coldLoad == null && cold.binding.calls == 0,
                 "configured cold hidden Home could not offer the dedicated visit without mounting");
         cold.visit.start();

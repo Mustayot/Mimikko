@@ -37,6 +37,12 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
 
         boolean cold() { return coldHome != null; }
 
+        boolean pendingFor(HomeCompanion home) {
+            return cold() && coldHome.get() == home && snapshot == null
+                    && (visit == null || (!visit.closed && !visit.coldChecked
+                    && !visit.activity.isFinishing() && !visit.activity.isDestroyed()));
+        }
+
         boolean coldAllowed() {
             HomeCompanion home = coldHome == null ? null : coldHome.get();
             return home != null && home.permitsHiddenForegroundPreparation();
@@ -53,7 +59,11 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         if (snapshot == null) {
             if (!(bound instanceof HomeCompanion) || !home.hasWindowFocus()
                     || !((HomeCompanion) bound).mayOfferHiddenForegroundPreparation()) return null;
-            last = new Offer((HomeCompanion) bound);
+            HomeCompanion owner = (HomeCompanion) bound;
+            // Two native taps can be enqueued before singleTop's new window gets focus.
+            // The same not-yet-used offer remains valid for the first actual Activity.
+            if (last != null && last.pendingFor(owner)) return last.token;
+            last = new Offer(owner);
             return last.token;
         }
         if (last != null && !last.cold() && last.snapshot == snapshot) return last.token;

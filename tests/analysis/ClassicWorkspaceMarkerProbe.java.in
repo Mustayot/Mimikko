@@ -16,10 +16,16 @@ final class ClassicWorkspaceMarkerProbe {
 
     private static Canvas draw(int selected, long... pages) {
         Canvas canvas = new Canvas();
-        if (!MARKERS.draw(canvas, 100, 32, 1f, false, WHITE, pages.length, selected, i -> pages[i])) {
+        if (!direct(canvas, 100, 32, false, WHITE, selected, pages)) {
             throw new AssertionError("unexpected stock fallback");
         }
         return canvas;
+    }
+
+    private static boolean direct(Canvas canvas, int width, int height, boolean rtl, int color,
+            int selected, long... pages) {
+        return MARKERS.draw(canvas, width, height, 1f, rtl, color, pages.length, selected,
+                i -> pages[i], false, 0, i -> 0, false, 0, () -> {});
     }
 
     private static boolean colors(Canvas canvas, int... colors) {
@@ -28,6 +34,13 @@ final class ClassicWorkspaceMarkerProbe {
             if (canvas.dots.get(i).color != colors[i]) return false;
         }
         return true;
+    }
+
+    private static Canvas frame(Caret caret, long now) {
+        caret.time = now;
+        Canvas canvas = new Canvas();
+        caret.onDraw(canvas);
+        return canvas;
     }
 
     public static void main(String[] args) {
@@ -44,16 +57,16 @@ final class ClassicWorkspaceMarkerProbe {
         check(row.dots.get(0).x == 42.5f && row.dots.get(1).x == 57.5f
                 && row.dots.get(0).radius == 5f && row.dots.get(0).y == 26f);
         Canvas rtl = new Canvas();
-        check(MARKERS.draw(rtl, 100, 32, 1, true, 0x00000000, 3, 1, i -> i - 1)
+        check(direct(rtl, 100, 32, true, 0x00000000, 1, -1, 0, 1)
                 && colors(rtl, 0xff000000, 0x34000000)
                 && rtl.dots.get(0).x == 57.5f && rtl.dots.get(1).x == 42.5f);
         Canvas cramped = new Canvas();
-        check(MARKERS.draw(cramped, 40, 32, 1, false, WHITE, 8, 1, i -> i)
+        check(direct(cramped, 40, 32, false, WHITE, 1, 0, 1, 2, 3, 4, 5, 6, 7)
                 && cramped.dots.get(0).x - cramped.dots.get(0).radius >= 0
                 && cramped.dots.get(7).x + cramped.dots.get(7).radius <= 40);
         Canvas fallback = new Canvas();
-        check(!MARKERS.draw(fallback, 100, 20, 1, false, WHITE, 2, 1, i -> i)
-                && !MARKERS.draw(fallback, 2, 32, 1, false, WHITE, 2, 1, i -> i)
+        check(!direct(fallback, 100, 20, false, WHITE, 1, 0, 1)
+                && !direct(fallback, 2, 32, false, WHITE, 1, 0, 1)
                 && colors(fallback));
         // sw720dp uses the same 48dp LineCaret in portrait and landscape.
         Caret caret = new Caret();
@@ -72,6 +85,73 @@ final class ClassicWorkspaceMarkerProbe {
         Canvas restoredPortrait = new Canvas();
         caret.onDraw(restoredPortrait);
         check(colors(restoredPortrait, DIM_WHITE, WHITE) && caret.stock == 2);
+
+        caret = new Caret();
+        Workspace pager = caret.mLauncher.workspace;
+        pager.current = 1;
+        pager.scroll = 300;
+        check(colors(frame(caret, 0), WHITE, DIM_WHITE));
+        pager.scroll = 500;
+        check(colors(frame(caret, 10), WHITE, DIM_WHITE) && caret.invalidations == 1);
+        Canvas stretch = frame(caret, 85);
+        check(colors(stretch, DIM_WHITE, DIM_WHITE) && stretch.pillWidth() == 17.5f);
+        Canvas midpoint = frame(caret, 160);
+        check(midpoint.pillWidth() == 25f);
+        pager.scroll = 700;
+        pager.current = 2;
+        check(frame(caret, 161).pillWidth() == 25f);
+        Canvas shrink = frame(caret, 236);
+        check(shrink.pillWidth() == 17.5f && shrink.pillLeft > stretch.pillLeft);
+        check(colors(frame(caret, 311), DIM_WHITE, WHITE));
+
+        pager.scroll = 500;
+        frame(caret, 320); // Reverse while retaining the same bound pager.
+        check(frame(caret, 395).pillWidth() == 17.5f);
+        pager.scroll = 300; // Cancel back to the other anchor before the half-step completes.
+        pager.current = 1;
+        check(frame(caret, 470).pillWidth() == 25f);
+        check(colors(frame(caret, 620), WHITE, DIM_WHITE));
+        pager.scroll = 0;
+        pager.current = 0;
+        Canvas services = frame(caret, 625);
+        check(colors(services, DIM_WHITE, DIM_WHITE) && services.pillWidth() == 0f);
+
+        pager.scroll = 300;
+        pager.current = 1;
+        frame(caret, 630);
+        pager.scroll = 500;
+        frame(caret, 640);
+        caret.mLauncher.drawer = true;
+        check(colors(frame(caret, 650)) && caret.stock == 1);
+        caret.mLauncher.drawer = false;
+        pager.scroll = 700;
+        pager.current = 2;
+        check(colors(frame(caret, 651), DIM_WHITE, WHITE)); // No stale Drawer animation.
+
+        pager.scroll = 500;
+        pager.ids[2] = 89; // Count-neutral layout replacement retires the previous shape.
+        check(frame(caret, 652).pillWidth() == 25f);
+        pager.requested = true;
+        check(colors(frame(caret, 653), DIM_WHITE, WHITE));
+        pager.requested = false;
+        pager.positions[2] = 300; // Collapsed offsets are not a real drag.
+        check(colors(frame(caret, 654), DIM_WHITE, WHITE));
+        pager.positions[2] = 700;
+        caret.animations = false;
+        check(frame(caret, 655).pillWidth() == 25f);
+        pager.scroll = 300;
+        check(colors(frame(caret, 656), WHITE, DIM_WHITE)); // Reduced motion is current, not queued.
+
+        caret.rtl = true;
+        pager.positions = new int[] {700, 400, 0};
+        pager.scroll = 200;
+        Canvas mirror = frame(caret, 657);
+        check(mirror.pillWidth() == 25f && mirror.dots.get(0).x > mirror.dots.get(1).x);
+        pager.scroll = 0;
+        check(colors(frame(caret, 658), DIM_WHITE, WHITE));
+
+        pager.switching = true;
+        check(colors(frame(caret, 659)) && caret.stock == 2);
 
         System.out.println(controls + " workspace marker controls passed");
     }
@@ -99,6 +179,15 @@ final class Canvas {
     }
 
     final List<Dot> dots = new ArrayList<>();
+    float pillLeft, pillRight;
+    float pillWidth() { return pillRight - pillLeft; }
+    void drawRoundRect(float l, float t, float r, float b, float rx, float ry, Paint paint) {
+        if (paint.color != 0xffffffff || rx != 5f || ry != 5f || b - t != 10f) {
+            throw new AssertionError("invalid pill");
+        }
+        pillLeft = l;
+        pillRight = r;
+    }
 
     void drawCircle(float x, float y, float radius, Paint paint) {
         dots.add(new Dot(x, y, radius, paint.color));
@@ -111,13 +200,19 @@ final class Caret {
     final Launcher mLauncher = new Launcher(this);
     final ClassicWorkspaceMarkers mClassicPageMarkers = new ClassicWorkspaceMarkers();
     final Paint mLinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    int stock;
+    int stock, invalidations;
+    long time;
+    boolean animations = true, rtl;
+    boolean hasWindowFocus() { return true; }
+    void postInvalidateOnAnimation() { invalidations++; }
 
     Caret() { mLinePaint.setColor(0xffffffff); }
     int getWidth() { return 880; }
     int getHeight() { return 48; }
-    int getLayoutDirection() { return 0; }
+    int getLayoutDirection() { return rtl ? LAYOUT_DIRECTION_RTL : 0; }
     Resources getResources() { return resources; }
+
+$HELPERS
 
     void onDraw(Canvas canvas) {
 $DRAW_ROUTE
@@ -130,7 +225,8 @@ final class Launcher {
     Launcher(Caret caret) { workspace = new Workspace(caret); }
     Workspace getWorkspace() { return workspace; }
     boolean isWorkspaceLoading() { return false; }
-    boolean isAllAppsVisible() { return false; }
+    boolean drawer;
+    boolean isAllAppsVisible() { return drawer; }
     Launcher getDragController() { return this; }
     boolean isDragging() { return false; }
 }
@@ -139,12 +235,21 @@ final class Workspace {
     enum State { NORMAL }
     final Caret caret;
     final long[] ids = {-301, 0, 71};
+    int[] positions = {0, 300, 700};
+    int scroll = 700;
+    int current = 2;
+    boolean requested;
+    boolean isLaidOut() { return true; }
+    boolean isLayoutRequested() { return requested; }
+    int getScrollX() { return scroll; }
+    int getScrollForPage(int i) { return positions[i]; }
     Workspace(Caret caret) { this.caret = caret; }
     Caret getPageIndicator() { return caret; }
     State getState() { return State.NORMAL; }
-    boolean isSwitchingState() { return false; }
+    boolean switching;
+    boolean isSwitchingState() { return switching; }
     int getChildCount() { return ids.length; }
-    int getCurrentPage() { return 2; }
+    int getCurrentPage() { return current; }
     long getScreenIdForPageIndex(int i) { return ids[i]; }
 }
 

@@ -1,7 +1,8 @@
 # Portrait workspace page markers (P3 → Services)
 
 **PROVISIONAL #12/#33.** The ordinary portrait Home pager uses settled
-desktop dots instead of the pinned Launcher3 transient line. The real
+desktop dots instead of the pinned Launcher3 transient line. The
+[active marker now follows the native scroll](workspace-marker-travel.md). The real
 Drawer caret, focus, content description, click target and navigation
 stay on the existing view. Landscape, folders, Overview and Drawer
 presentation have not changed.
@@ -36,8 +37,9 @@ strip cannot fit readable dots, the stock path remains. The hook runs
 only in the normal Workspace state, not during layout loading, state
 changes, a drag or the open Drawer. RTL mirrors the order. The stock
 already-resolved text polarity supplies marker ink; there is no wallpaper
-read, capture or sample. The original transient stretching and exact 12 dp
-full-strip composition are not restored in this batch.
+read, capture or sample. The original transient stretch is recovered in the
+[scroll-bound follow-up](workspace-marker-travel.md); exact full-strip
+composition and installed timing remain unqualified.
 
 Run `python3 -B -m unittest discover -s tests/ci -p test_classic_workspace_markers.py`
 for the route and 13 synthetic controls: zero, one and multiple eligible

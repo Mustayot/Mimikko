@@ -45,5 +45,54 @@ final class WorkspaceMarkerTravel {
         return start >= 0 && end >= 0 ? start + 0.5f : NONE;
     }
 
+    /** The donor finishes its in-flight half-step, then takes the latest target. */
+    static final class Motion {
+        private static final long DURATION_MS = 150;
+        private float current = NONE;
+        private float from;
+        private float to = NONE;
+        private long started;
+        private boolean running;
+
+        float update(float target, long now, boolean animate) {
+            if (!animate || target == NONE || current == NONE) {
+                reset();
+                current = target;
+                return current;
+            }
+
+            if (running) {
+                long elapsed = Math.max(0, now - started);
+                if (elapsed < DURATION_MS) {
+                    // ObjectAnimator's default accelerate-decelerate curve.
+                    float linear = (float) elapsed / DURATION_MS;
+                    float eased = (1f - (float) Math.cos(Math.PI * linear)) / 2f;
+                    current = from + (to - from) * eased;
+                    return current;
+                }
+                current = to;
+                running = false;
+            }
+
+            if (current != target) {
+                from = current;
+                to = current + Math.copySign(Math.min(0.5f, Math.abs(target - current)),
+                        target - current);
+                started = now;
+                running = true;
+            }
+            return current;
+        }
+
+        boolean running() {
+            return running;
+        }
+
+        void reset() {
+            current = NONE;
+            running = false;
+        }
+    }
+
     private WorkspaceMarkerTravel() {}
 }

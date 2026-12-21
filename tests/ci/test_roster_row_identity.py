@@ -29,7 +29,10 @@ class R {
 class View {
     static final int GONE=8, VISIBLE=0;
     int visibility=VISIBLE;
-    boolean focusable=true;
+    boolean focusable=true, attached=true, focused=true;
+    boolean isAttachedToWindow() { return attached; }
+    boolean isShown() { return visibility == VISIBLE; }
+    boolean hasWindowFocus() { return focused; }
     final Map<Integer,View> children=new HashMap<>();
     @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) { return (T) children.get(id); }
     void setFocusable(boolean value) { focusable=value; }
@@ -58,6 +61,8 @@ class Resources {
 }
 class Activity {
     final Resources resources=new Resources();
+    boolean isFinishing() { return false; }
+    boolean isDestroyed() { return false; }
     Resources getResources() { return resources; }
     Activity getLayoutInflater() { return this; }
     String getString(int id,Object... values) {
@@ -98,6 +103,8 @@ public final class RosterRowIdentityProbe {
     List<Reminder> items;
     int[] marks=new int[Roster.Template.values().length];
     Reminder live;
+    int rowsVersion;
+    boolean active = true;
     Consumer<Reminder> toggle=item -> { throw new AssertionError("Unexpected toggle"); };
     Consumer<Reminder> alert=toggle;
     void closeOpenRow() {}
@@ -161,6 +168,34 @@ public final class RosterRowIdentityProbe {
                 && readOnly.<Switch>findViewById(R.id.roster_switch).listener==null
                 && !readOnly.findViewById(R.id.roster_content).focusable,
                 "ordinary no-art Calendar must keep the same recurring identity but remain read-only");
+
+        Reminder birthday = new Reminder(22,1,Reminder.Kind.EVENT,"Birthday reminder",due,
+                Reminder.State.LOCAL,Roster.Template.BIRTHDAY,0);
+        probe.items = Collections.singletonList(birthday);
+        int[] switches = {0};
+        probe.toggle = item -> {
+            check(item == birthday, "Birthday switch changed the requested exact row");
+            switches[0]++;
+        };
+        LinearLayout birthdays = new LinearLayout();
+        probe.rows(birthdays, null);
+        Switch target = birthdays.rows.get(0).findViewById(R.id.roster_switch);
+        target.focused = false;
+        target.listener.onCheckedChanged(target, true);
+        target.focused = true;
+        target.attached = false;
+        target.listener.onCheckedChanged(target, true);
+        target.attached = true;
+        check(switches[0] == 0, "covered and detached Birthday controls dispatched");
+        target.listener.onCheckedChanged(target, true);
+        check(switches[0] == 1, "current Birthday switch did not dispatch");
+        probe.rowsVersion++;
+        target.listener.onCheckedChanged(target, true);
+        check(switches[0] == 1, "older row dispatch survived list refresh");
+        LinearLayout calendarBirthday = new LinearLayout();
+        probe.rows(calendarBirthday, day);
+        check(calendarBirthday.rows.get(0).<Switch>findViewById(R.id.roster_switch).listener == null,
+                "Birthday rearm was exposed in the read-only calendar");
     }
 }
 """

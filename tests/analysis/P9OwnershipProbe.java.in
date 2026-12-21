@@ -111,12 +111,15 @@ $RESOURCES
         int getCurrentPage() { return currentPage; }
         int getNextPage() { return nextPage; }
     }
-    static class Launcher {
+    static abstract class Activity {
+        abstract void startActivity(Intent intent);
+    }
+    static class Launcher extends Activity {
         boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
         final Workspace workspace = new Workspace();
         int mine, settings, sign, roster, guest, wallpaper, themes, bangumi;
         int refusal;
-        void startActivity(Intent intent) {
+        @Override void startActivity(Intent intent) {
             if (intent.target == BangumiCenterActivity.class) {
                 check(intent.owner == this && intent.flags == 0x10008000 && !intent.theme,
                         "Bangumi must start the exact isolated task without tab or theme extras");
@@ -143,13 +146,13 @@ $RESOURCES
     }
     static class ActivityNotFoundException extends RuntimeException {}
     static class Intent {
-        final Launcher owner;
+        final Activity owner;
         final Class<?> target;
         static final int FLAG_ACTIVITY_NEW_TASK = 0x10000000, FLAG_ACTIVITY_CLEAR_TASK = 0x00008000;
         int flags;
         Intent addFlags(int value) { flags |= value; return this; }
         boolean theme;
-        Intent(Launcher owner, Class<?> target) { this.owner = owner; this.target = target; }
+        Intent(Activity owner, Class<?> target) { this.owner = owner; this.target = target; }
         Intent putExtra(String key, boolean value) {
             check("settings_theme".equals(key) && value && !theme, "unexpected Settings extra");
             theme = true;

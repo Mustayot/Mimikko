@@ -124,6 +124,7 @@ final class RosterView {
                 if (!delay.isEmpty()) status += "\n" + activity.getString(R.string.roster_due, delay);
                 enabled.setChecked(item.pending());
                 enabled.setContentDescription(activity.getString(R.string.roster_toggle, item.text));
+                int binding = rowsVersion;
                 // A thumb drag commits checked state without a click. Listen only after binding.
                 enabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton button, boolean checked) {
@@ -133,6 +134,9 @@ final class RosterView {
                         button.setOnCheckedChangeListener(null);
                         button.setChecked(item.pending());
                         button.setOnCheckedChangeListener(this);
+                        if (item.template == Roster.Template.BIRTHDAY && (binding != rowsVersion || !active
+                                || !button.isAttachedToWindow() || !button.isShown() || !button.hasWindowFocus()
+                                || activity.isFinishing() || activity.isDestroyed())) return;
                         closeOpenRow();
                         toggle.accept(item);
                     }

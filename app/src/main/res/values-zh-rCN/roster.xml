@@ -58,4 +58,7 @@
     <string name="roster_delete_task">删除任务 %1$s</string>
     <string name="roster_show_actions">显示任务操作</string>
     <string name="roster_hide_actions">隐藏任务操作</string>
+    <string name="roster_birthday_rearm_title">重新安排生日提醒</string>
+    <string name="roster_birthday_rearm_review">将“%1$s”安排在 %2$s？仅提醒一次。</string>
+    <string name="roster_birthday_rearm_apply">安排</string>
 </resources>

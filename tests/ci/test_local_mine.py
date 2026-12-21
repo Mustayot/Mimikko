@@ -50,6 +50,24 @@ class LocalMineTest(unittest.TestCase):
         self.assertIn("apply from: 'local-mine-art.gradle'",
                       (ROOT / "app/local-settings-art.gradle").read_text(encoding="utf-8"))
 
+    def test_theme_card_follows_original_mine_route_order(self):
+        donor = (ROOT / "reference/source/com/mimikko/user/function/main/a.java").read_text(encoding="utf-8")
+        self.assertLess(donor.index('"/user/skin/seleted"'), donor.index('"/user/feedback"'))
+        self.assertIn("atr.XL().eA(item.path).o(this.mContext, 300);", donor)
+        mine = ET.parse(MAIN / "res/layout/local_mine.xml")
+        children = [node.get(ANDROID + "id") for node in mine.iter()]
+        self.assertLess(children.index("@+id/local_mine_theme"), children.index("@+id/local_mine_feedback"))
+        card = mine.find(f".//Button[@{ANDROID}id='@+id/local_mine_theme']")
+        self.assertIsNotNone(card)
+        self.assertEqual(card.get(ANDROID + "text"), "@string/service_grid_skin")
+        for locale in ("values", "values-zh-rCN"):
+            strings = ET.parse(MAIN / f"res/{locale}/service_strings.xml")
+            self.assertTrue(strings.findtext("string[@name='service_grid_skin']"))
+        manifest = ET.parse(MAIN / "AndroidManifest.xml")
+        selector = manifest.find(f".//activity[@{ANDROID}name='com.android.launcher3.DesktopTools']")
+        self.assertIsNotNone(selector)
+        self.assertEqual(selector.get(ANDROID + "exported"), "false")
+
     @unittest.skipUnless(shutil.which("java"), "Java development runtime required")
     def test_activity_owner_uses_real_profile_model(self):
         probe = (ROOT / "tests/analysis/LocalMineProbe.java.in").read_text(encoding="utf-8")
@@ -57,6 +75,12 @@ class LocalMineTest(unittest.TestCase):
                                            ("LocalMineActivity", "public final class ", "$ACTIVITY")):
             source = (JAVA / (name + ".java")).read_text(encoding="utf-8")
             probe = probe.replace(marker, source[source.index(declaration + name):])
+        desktop = (MAIN / "java/com/android/launcher3/DesktopTools.java").read_text(encoding="utf-8")
+        start = desktop.index("    public static boolean openSettingsTheme(")
+        opener = desktop[start:desktop.index("\n    }", start) + len("\n    }")]
+        extra = re.search(r"private static final String SETTINGS_THEME = [^;]+;", desktop)
+        self.assertIsNotNone(extra)
+        probe = probe.replace("$THEME", extra.group(0) + "\n" + opener)
         classes = []
         for kind in ("id", "layout", "string", "drawable"):
             names = sorted(set(re.findall(rf"R\.{kind}\.(\w+)", probe)))
@@ -66,4 +90,6 @@ class LocalMineTest(unittest.TestCase):
             source = Path(work) / "LocalMineProbe.java"
             source.write_text(probe.replace("$RESOURCES", "static class R {" + "".join(classes) + "}"),
                               encoding="utf-8")
-            subprocess.run(["java", str(source)], check=True, timeout=30)
+            for route in ((), ("theme",)):
+                with self.subTest(route=route):
+                    subprocess.run(["java", str(source), *route], check=True, timeout=30)

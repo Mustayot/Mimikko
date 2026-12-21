@@ -55,6 +55,19 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     check=True, text=True, capture_output=True, timeout=30)
             self.assertIn("44 controls passed", result.stdout)
 
+    def test_restored_wallpaper_retires_only_the_prior_scheduler_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            probe = root / "WallpaperBackupSchedulerProbe.java"
+            probe.write_bytes((ROOT / "tests/analysis/WallpaperBackupSchedulerProbe.java.in").read_bytes())
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-d", tmp,
+                            APP / "WallpaperSlotStore.java", APP / "WallpaperSlots.java", probe],
+                           check=True, timeout=30)
+            run = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperBackupSchedulerProbe",
+                                  tmp], text=True, capture_output=True, timeout=30)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertIn("weekly and rotating, durable and process fallback passed", run.stdout)
+
     def test_named_wallpaper_backup_and_native_system_restore(self):
         names = ("DesktopWallpaperBackup.java", "WallpaperSlotsPlatform.java", "WallpaperImportFrame.java")
         with tempfile.TemporaryDirectory() as tmp:

@@ -138,9 +138,16 @@ most one private source; the backup itself is created only on direct Save.
 Open the named shelf row for M160 review. A separate Restore confirmation applies
 the captured image via SYSTEM only, with no LOCK request and no desktop database,
 wallpaper slots, cursor or schedule changes. Platform policy, reviewed SYSTEM ID,
-foreground window and device lock are checked at handoff; an acknowledgement
-already accepted by Android cannot be recalled. Back and Done return to the same
-list. File v3 is Wallpaper-only and bounded; Home/settings v1/v2 are unchanged.
+foreground window and device lock are checked before the platform call.
+Reading the public ID and setting the image are separate Android calls, not
+an atomic compare-and-set. A positive SYSTEM acknowledgement retires the
+previous scheduled-slot receipt, without changing its deck, cursor or any
+slot's identity. The next eligible Weekly or Rotating visit can actually set
+the selected image instead of suppressing it. A refused or unknown restore
+preserves the previous receipt. Failed durable retirement is fenced across
+reopened stores in the same process; only a successful disk retirement is
+restart evidence. Back and Done return to the same list. File v3 is
+Wallpaper-only and bounded; Home/settings v1/v2 are unchanged.
 External document import, export and managed sharing do not admit this scope;
 explicit private deletion still works. No legacy format, remote or media access
 was added.
@@ -151,6 +158,9 @@ run the actual capture, shelf, reopen, codec, stale review, lock and SYSTEM-only
 setter with temporary files and recording Android doubles, alongside the
 [M160 panel](../../tests/ci/test_desktop_restore_panel.py) and
 [M159 no-share shelf](../../tests/ci/test_backup_shelf_actions.py) controls.
+The scheduler regression reproduces A → B → restore A → eligible B for
+both modes, including a rotating cursor retired after B was acknowledged,
+a reopened store, a blocked receipt write/removal and refused restores.
 Installed Android effects, process lifecycle, accessibility and paired official
 2.7.6 are **NOT_RUN**.
 

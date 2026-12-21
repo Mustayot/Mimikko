@@ -27,8 +27,9 @@ import static java.nio.file.StandardOpenOption.WRITE;
 final class WallpaperSlotStore {
     static final int MAX_IMAGE = 2 * 1024 * 1024;
     private static final Object LOCK = new Object();
-    // Under LOCK. A newer OS acknowledgement outranks the older durable receipt
-    // even when replacing that receipt failed and a fresh Home opens a new store.
+    private static final String NO_ACCEPTED_SLOT = "";
+    // Under LOCK. A newer OS acknowledgement (or a confirmed restore with no slot)
+    // outranks the older durable receipt if changing that receipt fails.
     private static final Map<Path, String> UNPERSISTED_ACK = new HashMap<>();
     private final Path root, record, accepted, backupCurrent;
 
@@ -284,7 +285,21 @@ final class WallpaperSlotStore {
             edge.check();
             int receipt = effect.apply(jpeg, edge);
             if (receipt <= 0) throw new IOException("Android did not confirm wallpaper");
+            // The restored image is not a scheduler slot, even if its bytes match one.
+            retireAcceptedSlot();
             rememberBackupSource(receipt, jpeg);
+        }
+    }
+
+    private void retireAcceptedSlot() {
+        // Explicit restore supersedes any earlier in-process and durable acknowledgement.
+        UNPERSISTED_ACK.put(root, NO_ACCEPTED_SLOT);
+        try {
+            if (Files.exists(root, NOFOLLOW_LINKS) && !Files.isDirectory(root, NOFOLLOW_LINKS)) return;
+            Files.deleteIfExists(accepted);
+            UNPERSISTED_ACK.remove(root);
+        } catch (IOException | RuntimeException unavailable) {
+            // A failed deletion is not permission to reuse that receipt in this process.
         }
     }
 
@@ -310,7 +325,7 @@ final class WallpaperSlotStore {
 
     private String acceptedId() throws IOException {
         String newer = UNPERSISTED_ACK.get(root);
-        if (newer != null) return newer;
+        if (newer != null) return NO_ACCEPTED_SLOT.equals(newer) ? null : newer;
         try {
             String key = new String(read(accepted, 32), StandardCharsets.US_ASCII);
             if (!WallpaperSlots.validId(key)) throw new IOException("Invalid wallpaper receipt");

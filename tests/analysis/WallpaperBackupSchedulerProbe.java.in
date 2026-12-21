@@ -1,0 +1,121 @@
+package com.android.launcher3;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.time.Instant;
+import java.util.Arrays;
+
+final class WallpaperBackupSchedulerProbe {
+    private static final Instant MONDAY = Instant.parse("2026-12-14T00:00:00Z");
+    private static final Instant TUESDAY = MONDAY.plusSeconds(86400);
+    private static final byte[] A = {(byte) 255, (byte) 216, 41, (byte) 255, (byte) 217};
+    private static final byte[] B = {(byte) 255, (byte) 216, 84, (byte) 255, (byte) 217};
+    private static final WallpaperSlotStore.MutationFence LIVE = () -> {};
+    interface Attempt { void run() throws Exception; }
+
+    static void check(boolean ok, String why) {
+        if (!ok) throw new AssertionError(why);
+    }
+
+    static void reject(Attempt work) throws Exception {
+        try { work.run(); } catch (IOException expected) { return; }
+        throw new AssertionError("an unacknowledged restore must fail");
+    }
+
+    static final class SystemHome {
+        int id = 100, sends;
+        byte[] visible;
+        int set(byte[] image) {
+            visible = image;
+            sends++;
+            return ++id;
+        }
+        int set(byte[] image, WallpaperSlotStore.MutationFence edge) throws IOException {
+            edge.check();
+            return set(image);
+        }
+    }
+
+    static boolean next(WallpaperSlotStore store, boolean rotating,
+            WallpaperSlotStore.MutationFence owner, WallpaperSlotStore.ScheduledHomeEffect set)
+            throws IOException {
+        return rotating ? store.applyRotating(owner, set)
+                : store.applyWeekly(() -> TUESDAY, owner, set);
+    }
+
+    static void verify(Path dir, boolean rotating, boolean blocked) throws Exception {
+        String lane = (rotating ? "rotating" : "weekly") + (blocked ? " process fallback" : " durable");
+        WallpaperSlotStore store = new WallpaperSlotStore(dir);
+        SystemHome system = new SystemHome();
+        WallpaperSlots first = store.save(0, WallpaperSlots.Mode.WEEKLY, 0, A, LIVE);
+        Path receipt = dir.resolve("wallpaper-slots/accepted");
+        if (blocked) {
+            Files.createDirectory(receipt);
+            Files.write(receipt.resolve("unrelated"), new byte[]{7});
+        }
+        store.apply(store.offer(first.generation, WallpaperSlots.Mode.WEEKLY, 0), MONDAY,
+                LIVE, system::set);
+        byte[] backup = store.backupCurrent(() -> system.id);
+        check(Arrays.equals(backup, A), "the backup must own acknowledged picture A");
+        WallpaperSlots.Mode mode = rotating ? WallpaperSlots.Mode.ROTATING : WallpaperSlots.Mode.WEEKLY;
+        WallpaperSlots b = store.save(first.generation, mode, 1, B, LIVE);
+        WallpaperSlots chosen = store.mode(b.generation, mode, LIVE);
+        if (rotating) store.automaticRotating(chosen.generation, true, LIVE);
+        else store.automaticWeekly(chosen.generation, true, LIVE);
+        Path slots = dir.resolve("wallpaper-slots/slots");
+
+        // Android accepts B, but a retired page-turn cannot advance its rotation cursor.
+        boolean[] retired = {false};
+        WallpaperSlotStore.MutationFence page = () -> {
+            if (retired[0]) throw new WallpaperSlotStore.Interrupted();
+        };
+        check(next(store, rotating, page, (image, edge) -> {
+            int output = system.set(image, edge);
+            if (rotating) retired[0] = true;
+            return output;
+        }), "B was never acknowledged: " + lane);
+        check(Arrays.equals(system.visible, B) && store.load().cursor == -1, "wrong B source/cursor");
+        byte[] deck = Files.readAllBytes(slots);
+        byte[] bReceipt = blocked ? null : Files.readAllBytes(receipt);
+
+        reject(() -> store.applyBackup(backup, system.id, () -> system.id, LIVE,
+                (image, edge) -> { edge.check(); return 0; }));
+        reject(() -> store.applyBackup(backup, system.id, () -> system.id, LIVE,
+                (image, edge) -> { edge.check(); throw new IOException("unknown system result"); }));
+        check(system.sends == 2 && Arrays.equals(store.backupCurrent(() -> system.id), B)
+                && Arrays.equals(deck, Files.readAllBytes(slots))
+                && (blocked || Arrays.equals(bReceipt, Files.readAllBytes(receipt))),
+                "unacknowledged restore altered confirmed state: " + lane);
+        if (!rotating) check(!next(store, false, LIVE, system::set),
+                "failed restore retired the existing real weekly B receipt: " + lane);
+
+        store.applyBackup(backup, system.id, () -> system.id, LIVE, system::set);
+        check(Arrays.equals(system.visible, A) && Arrays.equals(store.backupCurrent(() -> system.id), A)
+                && Arrays.equals(deck, Files.readAllBytes(slots)),
+                "explicit restore did not replace only visible wallpaper: " + lane);
+        boolean retiredOnDisk = blocked || !Files.exists(receipt);
+        WallpaperSlotStore reopened = new WallpaperSlotStore(dir.resolve("."));
+        check(next(reopened, rotating, LIVE, system::set),
+                "eligible B was skipped after restoring A: " + lane);
+        check(retiredOnDisk, "successful restore left the old durable accepted-slot receipt");
+        check(Arrays.equals(system.visible, B) && system.sends == 4,
+                "a cursor reconciliation pretended to apply B: " + lane);
+        check(reopened.load().cursor == (rotating ? 1 : -1),
+                "only a subsequent accepted rotation should advance the cursor: " + lane);
+        if (blocked) check(Files.readAllBytes(receipt.resolve("unrelated"))[0] == 7,
+                "receipt retirement removed an unexpected file");
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path root = Paths.get(args[0]);
+        for (boolean rotating : new boolean[]{false, true}) {
+            if (args.length > 1 && (rotating != args[1].equals("rotating"))) continue;
+            for (boolean blocked : new boolean[]{false, true}) {
+                verify(Files.createTempDirectory(root, "wall-schedule-"), rotating, blocked);
+            }
+        }
+        System.out.println("Wallpaper restore A→B→A→B: weekly and rotating, durable and process fallback passed");
+    }
+}

@@ -29,6 +29,7 @@ import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.bangumi.BangumiCenterActivity;
 import org.mimikko.launcher.discover.DailyPostcardCard;
+import org.mimikko.launcher.discover.LocalNewsActivity;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.EnumSet;
@@ -238,7 +239,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
             tile.setCompoundDrawablesRelativeWithIntrinsicBounds(quickIcon(card), 0, 0, 0);
         }
         boolean schedule = card == Card.SCHEDULE;
-        boolean nativeEntry = schedule || card == Card.BANGUMI || card == Card.WALLPAPER;
+        boolean nativeEntry = schedule || card == Card.BANGUMI || card == Card.WALLPAPER
+                || card == Card.NEWS;
         DailyPostcardCard daily = card == Card.DAILY ? (DailyPostcardCard) tile : null;
         if (daily != null) daily.reset();
         else tile.setText(schedule ? launcher.getString(R.string.service_grid_local, title)
@@ -258,6 +260,15 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                 }
             } else if (schedule) PlannerActivity.openRoster(launcher);
             else if (card == Card.WALLPAPER) WallpaperSlotsActivity.open(launcher);
+            else if (card == Card.NEWS) {
+                // L3 P9.2-0: clear only the News task, never Home or another service.
+                try {
+                    launcher.startActivity(new Intent(launcher, LocalNewsActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+                } catch (ActivityNotFoundException | SecurityException missing) {
+                    unavailable(title);
+                }
+            }
             else if (card == Card.BANGUMI) {
                 // L3 P9.2-2: fresh Bangumi task; never clear the Home or settings task.
                 try {

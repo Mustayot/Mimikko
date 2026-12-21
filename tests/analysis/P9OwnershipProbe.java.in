@@ -190,7 +190,7 @@ $DAILY_SOURCES
         boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
         final Workspace workspace = new Workspace();
         int mine, settings, sign, roster, guest, wallpaper, themes, bangumi;
-        int refusal, postcards;
+        int refusal, postcards, news;
         Intent reader;
         @Override void startActivity(Intent intent) {
             if (intent.target == DailyPostcardActivity.class) {
@@ -201,6 +201,14 @@ $DAILY_SOURCES
                 if (refusal == 2) throw new SecurityException();
                 postcards++;
                 reader = intent;
+                return;
+            }
+            if (intent.target == LocalNewsActivity.class) {
+                check(intent.owner == this && intent.flags == 0x10008000 && intent.extras.isEmpty(),
+                        "News must open only a fresh isolated News task");
+                if (refusal == 1) throw new ActivityNotFoundException();
+                if (refusal == 2) throw new SecurityException();
+                news++;
                 return;
             }
             if (intent.target == BangumiCenterActivity.class) {
@@ -261,6 +269,7 @@ $DAILY_SOURCES
 $THEME_ROUTE
     }
     static class BangumiCenterActivity {}
+    static class LocalNewsActivity {}
     static class PlannerActivity { static void openRoster(Launcher host) { host.roster++; } }
     static class WallpaperSlotsActivity { static void open(Launcher host) { host.wallpaper++; } }
     static class LocalMineActivity {
@@ -831,9 +840,24 @@ $HOME
             service.onViewRecycled(tile); recycled.onClick(tile.itemView);
             check(service.launcher.bangumi == 2, "recycled binding still opened the center");
             service.card = Card.NEWS;
-            service.onBindViewHolder(tile, 0); tile.itemView.tap();
-            check(service.launcher.bangumi == 2 && service.unavailable.size() == 6,
-                    "a real unavailable catalog must not retain the Bangumi destination");
+            service.onBindViewHolder(tile, 0);
+            tile.itemView.tap();
+            check(service.launcher.news == 1 && service.launcher.bangumi == 2
+                            && service.unavailable.size() == 5,
+                    "default Services News row did not enter its own native center");
+            check(((TextView) tile.itemView).getText().equals(String.valueOf(service.label(Card.NEWS))),
+                    "reachable News Center must not have an unavailable label");
+            View.OnClickListener previousNews = tile.itemView.click;
+            service.onBindViewHolder(tile, 0);
+            previousNews.onClick(tile.itemView);
+            service.launcher.onServices = false;
+            tile.itemView.tap();
+            service.launcher.onServices = true;
+            service.launcher.refusal = 2;
+            tile.itemView.tap();
+            service.launcher.refusal = 0;
+            check(service.launcher.news == 1 && service.unavailable.size() == 6,
+                    "stale/denied News launch did not stay on Services");
             service.card = Card.WALLPAPER;
             service.onBindViewHolder(tile, 0);
             tile.itemView.tap();

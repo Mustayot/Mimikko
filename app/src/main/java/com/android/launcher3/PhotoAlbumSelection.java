@@ -12,6 +12,7 @@ final class PhotoAlbumSelection<T> {
     private final List<T> sources;
     private final Set<T> chosen = new LinkedHashSet<>();
     private boolean closed;
+    private long grantLossGeneration;
 
     PhotoAlbumSelection(List<T> granted) {
         sources = Collections.unmodifiableList(new ArrayList<>(new LinkedHashSet<>(granted)));
@@ -36,19 +37,37 @@ final class PhotoAlbumSelection<T> {
 
     int count() { return chosen.size(); }
 
-    void drop(T item) { chosen.remove(item); }
+    // Only involuntary removal of a checked item advances this generation.
+    void drop(T item) {
+        if (chosen.remove(item)) grantLossGeneration++;
+    }
 
     List<T> finish(Predicate<T> stillAvailable) {
         if (closed || chosen.isEmpty()) return Collections.emptyList();
         // A revoked item must not cause an implicit commit of the remaining subset.
         // Remove it from the selection and require the user to confirm again.
-        if (chosen.removeIf(item -> !stillAvailable.test(item))) return Collections.emptyList();
+        if (chosen.removeIf(item -> !stillAvailable.test(item))) {
+            grantLossGeneration++;
+            return Collections.emptyList();
+        }
         return Collections.unmodifiableList(new ArrayList<>(chosen));
     }
 
     Preview<T> preview(Predicate<T> stillAvailable) {
         List<T> pages = finish(stillAvailable);
-        return pages.isEmpty() ? null : new Preview<>(this, pages, stillAvailable);
+        return pages.isEmpty() ? null : new Preview<>(this, pages, 0, stillAvailable);
+    }
+
+    /** Snapshot only the known, explicitly granted rows of the currently rendered folder. */
+    Preview<T> previewFolder(List<T> visible, T tapped, Predicate<T> stillAvailable) {
+        if (closed) return null;
+        List<T> pages = new ArrayList<>();
+        for (T item : sources) {
+            if (visible.contains(item) && stillAvailable.test(item)) pages.add(item);
+        }
+        int start = pages.indexOf(tapped);
+        return start < 0 ? null
+                : new Preview<>(this, Collections.unmodifiableList(pages), start, stillAvailable);
     }
 
     /** Fixed page order; edits go to this visit's live selection, exactly like AlbumPreviewFragment. */
@@ -57,17 +76,22 @@ final class PhotoAlbumSelection<T> {
 
         private final PhotoAlbumSelection<T> album;
         private final List<T> pages;
+        private final int start;
         private final Predicate<T> granted;
         private final Set<T> acknowledgedLoss = new LinkedHashSet<>();
         private boolean active = true;
+        private long acknowledgedSelectionLoss;
 
-        private Preview(PhotoAlbumSelection<T> album, List<T> pages, Predicate<T> granted) {
+        private Preview(PhotoAlbumSelection<T> album, List<T> pages, int start, Predicate<T> granted) {
             this.album = album;
             this.pages = pages;
+            this.start = start;
             this.granted = granted;
+            this.acknowledgedSelectionLoss = album.grantLossGeneration;
         }
 
         List<T> pages() { return pages; }
+        int start() { return start; }
         boolean checked(T item) { return active && album.order(item) != 0; }
         int count() { return active ? album.count() : 0; }
         boolean available(T item) {
@@ -83,9 +107,15 @@ final class PhotoAlbumSelection<T> {
                     lost |= acknowledgedLoss.add(item);
                 }
             }
-            if (lost) return Finish.GRANT_LOST;
-            if (album.count() == 0) return Finish.EMPTY;
-            return album.finish(granted).isEmpty() ? Finish.GRANT_LOST : Finish.READY;
+            List<T> remaining = album.finish(granted);
+            // A queued parent refresh can drop a checked item outside our fixed pages.
+            // Acknowledge all losses visible to this Finish, but never use the subset yet.
+            long currentLoss = album.grantLossGeneration;
+            if (lost || acknowledgedSelectionLoss != currentLoss) {
+                acknowledgedSelectionLoss = currentLoss;
+                return Finish.GRANT_LOST;
+            }
+            return remaining.isEmpty() ? Finish.EMPTY : Finish.READY;
         }
         void close() { active = false; }
     }

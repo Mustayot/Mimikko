@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.CancellationSignal;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -105,16 +106,7 @@ final class PhotoAlbumDialog {
             for (Uri item : selection.sources()) {
                 if (closed) return null;
                 Card card = read(item);
-                owner.runOnUiThread(() -> {
-                    if (!owns()) return;
-                    // Permission may change after the worker queues successful pixels/metadata.
-                    if (!cards.publish(item, card, this::granted)) {
-                        lost |= card.thumb != null || selection.order(item) != 0;
-                        selection.drop(item);
-                    }
-                    refreshGrants();
-                    if (canPresent()) render();
-                });
+                owner.runOnUiThread(() -> publishLoadedCard(item, card));
             }
             owner.runOnUiThread(() -> {
                 if (!owns()) return;
@@ -129,6 +121,17 @@ final class PhotoAlbumDialog {
             loaded = true;
             render();
         }
+    }
+
+    private void publishLoadedCard(Uri item, Card card) {
+        if (!owns()) return;
+        // A settled decode can lose permission while its result waits on the UI queue.
+        if (!cards.publish(item, card, this::granted)) {
+            lost |= card.thumb != null || selection.order(item) != 0;
+            selection.drop(item);
+        }
+        refreshGrants();
+        if (canPresent()) render();
     }
 
     private Card read(Uri item) {
@@ -238,7 +241,7 @@ final class PhotoAlbumDialog {
         for (Uri item : selection.sources()) {
             index++;
             Card card = cards.get(item);
-            if (filter != null && (card == null || !filter.equals(card.bucket()))) continue;
+            if (!inFolder(card)) continue;
             if (columns == 0) {
                 row = new LinearLayout(grid.getContext());
                 grid.addView(row);
@@ -271,14 +274,6 @@ final class PhotoAlbumDialog {
         preview.addView(thumb, new FrameLayout.LayoutParams(-1, -1));
         boolean readable = card != null && card.thumb != null;
         if (readable) thumb.setImageBitmap(card.thumb);
-        if (order != 0) {
-            TextView number = new TextView(preview.getContext());
-            number.setText(Integer.toString(order));
-            number.setGravity(Gravity.CENTER);
-            number.setTextColor(0xffffffff);
-            number.setBackgroundColor(0xff424451);
-            preview.addView(number, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP | Gravity.END));
-        }
         TextView name = new TextView(cell.getContext());
         String title = readable && card.info != null && card.info.name != null ? card.info.name
                 : owner.getString(R.string.photo_album_item, index);
@@ -286,28 +281,66 @@ final class PhotoAlbumDialog {
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         cell.addView(name);
-        preview.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        name.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        cell.setContentDescription(!readable ? owner.getString(R.string.photo_album_unavailable, title)
-                : order == 0 ? title : owner.getString(R.string.photo_album_checked, title, order));
-        cell.setSelected(order > 0);
+        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        cell.setContentDescription(owner.getString(readable ? R.string.photo_album_open_photo
+                : R.string.photo_album_unavailable, title));
         cell.setEnabled(readable);
         if (readable) {
             cell.setFocusable(true);
-            cell.setOnClickListener(view -> {
-                if (!canPresent() || cards.get(item) != card
-                        || (filter != null && !filter.equals(card.bucket()))) return;
-                if (PhotoAlbumInfo.granted(owner, item)) {
-                    lost = false;
-                    selection.toggle(item);
-                } else {
-                    lost = true;
-                    cards.remove(item);
-                    selection.drop(item);
-                }
-                render();
-            });
+            cell.setOnClickListener(view -> openFolderPreview(view, item, card));
+            Button mark = new Button(preview.getContext());
+            mark.setText(order == 0 ? "+" : Integer.toString(order));
+            mark.setTextSize(13);
+            mark.setTextColor(0xffffffff);
+            mark.setBackgroundResource(R.drawable.photo_album_selection_feedback);
+            mark.setPadding(0, 0, 0, 0);
+            mark.setSelected(order > 0);
+            mark.setContentDescription(order == 0
+                    ? owner.getString(R.string.photo_album_select_photo, title)
+                    : owner.getString(R.string.photo_album_deselect_photo, title, order));
+            preview.addView(mark, new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END));
+            mark.setOnClickListener(view -> toggleCard(view, item, card));
         }
+    }
+
+    private boolean presentedCard(View view, Uri item, Card card) {
+        return canPresent() && selectionPreview == null && view.isAttachedToWindow()
+                && cards.get(item) == card && inFolder(card);
+    }
+
+    private boolean inFolder(Card card) {
+        return filter == null || (card != null && filter.equals(card.bucket()));
+    }
+
+    private void toggleCard(View view, Uri item, Card card) {
+        if (!presentedCard(view, item, card)) return;
+        if (granted(item)) {
+            lost = false;
+            selection.toggle(item);
+        } else {
+            lost = true;
+            cards.remove(item);
+            selection.drop(item);
+        }
+        render();
+    }
+
+    private void openFolderPreview(View view, Uri item, Card card) {
+        if (!presentedCard(view, item, card)) return;
+        int priorCount = selection.count();
+        refreshGrants();
+        if (priorCount != selection.count() || !presentedCard(view, item, card)) {
+            render();
+            return;
+        }
+        List<Uri> visible = new ArrayList<>();
+        for (Uri source : selection.sources()) {
+            Card available = cards.get(source);
+            if (available != null && available.thumb != null && inFolder(available)) visible.add(source);
+        }
+        showAlbumPreview(selection.previewFolder(visible, item, this::granted));
     }
 
     private void openSelectionPreview() {
@@ -318,7 +351,10 @@ final class PhotoAlbumDialog {
             render();
             return;
         }
-        PhotoAlbumSelection.Preview<Uri> edit = selection.preview(this::granted);
+        showAlbumPreview(selection.preview(this::granted));
+    }
+
+    private void showAlbumPreview(PhotoAlbumSelection.Preview<Uri> edit) {
         if (edit == null) {
             refreshGrants();
             render();

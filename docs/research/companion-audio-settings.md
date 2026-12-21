@@ -99,6 +99,31 @@ toolbar Back, failed compare, explicit private commit and reopen. Android UI
 and accessibility, the actual Home first-frame transition and paired official
 2.7.6 verification are **NOT_RUN** for this change.
 
+### Native outfit color prompt (M122)
+
+**PROVISIONAL #11/#33.** [MyServantActivity](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+passes the current outfit's ordered color labels, swatches and checked index to
+[PromptDialogController](../../reference/source/def/PromptDialogController.java).
+The [ks checked row](../../archived/decoded/res/layout/ks.xml) has a leading
+indicator and a tinted 14sp label. A pick requests the exact indexed color and
+closes the original prompt; Cancel never requests a change.
+
+The maintained [color prompt](../../app/src/main/java/org/mimikko/launcher/companion/ClassicWardrobeColorSheet.java)
+now retains that single-choice structure, with native accessible checked rows,
+source ordering and the committed appearance as the initial mark. Pale or
+translucent colors instead use readable text plus an outlined color sample;
+rows wrap and have 48dp minimum targets. A declined request restores the
+committed mark rather than leaving a provisional check. Stale, unfocused or
+detached prompts cannot request a choice. The existing Home receiver remains
+the owner of trial, first-frame acceptance and persistence. No palette
+inference, new artwork, download, account, or readiness state is added.
+
+[Host controls](../../tests/ci/test_classic_wardrobe_color.py) exercise the
+actual picker and Home callback with Android doubles, including duplicate
+labels, recycled rows, denied and stale actions, and contrast fallbacks.
+Installed touch, layout, accessibility, first-frame appearance and official
+2.7.6 are NOT_RUN.
+
 ## Native Home app-launch voice
 
 **PROVISIONAL M123 → P1, #11.** The original

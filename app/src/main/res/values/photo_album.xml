@@ -13,4 +13,7 @@
     <string name="photo_album_revoked">One or more photos are no longer accessible. Confirm the remaining selection again.</string>
     <string name="photo_album_checked">%1$s, selection %2$d</string>
     <string name="photo_album_unavailable">%1$s, unavailable</string>
+    <string name="photo_album_open_photo">Open %1$s</string>
+    <string name="photo_album_select_photo">Select %1$s</string>
+    <string name="photo_album_deselect_photo">Remove %1$s from selection, number %2$d</string>
 </resources>

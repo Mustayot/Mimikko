@@ -29,10 +29,14 @@ class ClassicForegroundInputTest(unittest.TestCase):
         probe = (ROOT / "tests/analysis/ClassicForegroundInputProbe.java.in").read_text(encoding="utf-8")
         probe = probe.replace("// SURFACE_METHODS", "\n".join(method(surface, start) for start in (
             "public void bind(", "public boolean onTouchEvent(", "private boolean sampleTouch(",
-            "private boolean dispatch(")))
+            "private boolean dispatch(", "void bindRehearsalInput(", "private boolean rehearsalCanTrack(",
+            "private boolean canSampleInput(", "private boolean acceptsInputReaction(", "private boolean confirmTap(")))
         probe = probe.replace("// PLAYBACK_METHODS", "\n".join(method(playback, start) for start in (
             "boolean isForegroundPage(", "boolean canTrackPose(", "boolean touchable(")))
         probe += "\n" + gesture[gesture.index("final class ClassicGesture"):]
+        for actor in ("ClassicFrame", "ClassicHitAreas"):
+            source = (COM / (actor + ".java")).read_text(encoding="utf-8")
+            probe += "\n" + source[source.index("final class "):]
         with tempfile.TemporaryDirectory(prefix="m128-input-") as folder:
             path = Path(folder) / "ClassicForegroundInputProbe.java"
             path.write_text(probe, encoding="utf-8")

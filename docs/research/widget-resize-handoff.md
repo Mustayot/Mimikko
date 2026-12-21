@@ -20,17 +20,25 @@ The maintained callback now holds the exact moved host view, bound item,
 widget ID and provider object, plus the destination page and screen ID.
 Only the same attached current page and native widget container can open the
 frame, once. A later drag, lost focus/visibility or a page rebind/detach
-retires the handoff. A temporary page transition may finish and deliver the
-same current drop; there is no independent timeout or retry. New installation,
+retires the handoff. If the native drag callback arrives while Home is still returning, a separate
+slot holds that delivered drop until Workspace state, pager or drag settles.
+This does not rely on a second drop callback; the ordinary native slot has
+already been cleared on the same-cell path. Canceled returns and transitions
+to another surface retire it. There is no timer, retry loop, or authorization
+without a native delivery. New installation,
 configure/cancel, accessible drag and the native grips, occupancy and
 commit methods are unchanged.
 
 The [native callback probe](../../tests/analysis/run-widget-resize-handoff-probe.py)
 runs the actual patched successful-drop branch and callback with synthetic
 view/provider owners. The predecessor opened a frame for a removed widget;
-the candidate passes 34 controls including continuous and adjacent-page
-movement, interrupted/rebound widgets, no auto frame for dock or accessible
-drag, duplicate completion, and still-eligible replacement. The pinned
+the candidate checks continuous and adjacent-page movement, interrupted or
+rebound widgets, no auto frame for dock or accessible drag, duplicate
+completion, and still-eligible replacement. The predecessor also failed when
+the native drag animation delivered only once before Home state settled:
+Resize never appeared. The combined probe runs the pinned same-cell return,
+drop completion, drag callback and state/page completion methods in that
+order, including cancellation and owner loss. The pinned
 production source fingerprint and whole patch apply/reverse checks passed.
 Installed Android dragging, handle/occupancy and provider runtime and paired
 official 2.7.6 comparison were not run.

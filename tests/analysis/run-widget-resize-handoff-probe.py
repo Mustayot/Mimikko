@@ -6,12 +6,13 @@ import sys
 import tempfile
 
 
-def method(source, signature, optional=False):
-    start = source.find("    " + signature)
-    if optional and start < 0:
+def method(source, signature, optional=False, indent="    "):
+    start = source.find("\n" + indent + signature) + 1
+    if optional and not start:
         return ""
-    assert start >= 0, signature
-    return source[start:source.index("\n    }", start) + len("\n    }")]
+    assert start, signature
+    closing = "\n" + indent + "}"
+    return source[start:source.index(closing, start) + len(closing)]
 
 
 def run(workspace):
@@ -26,8 +27,29 @@ def run(workspace):
     if not helpers.strip():
         helpers = "    private void retireWidgetResizeHandoff() {}"
     cases = Path(__file__).with_name("WidgetResizeHandoffProbe.java.in").read_text()
-    probe = cases.replace("@DROP@", source[start:end]).replace("@HELPERS@", helpers).replace(
-        "@FOCUS@", method(source, "public void onWindowFocusChanged(boolean hasWindowFocus)"))
+    launcher = (workspace.parent / "Launcher.java").read_text()
+    drag_controller = (workspace.parent / "dragndrop/DragController.java").read_text()
+    same = source.index("                if (droppedOnOriginalCellDuringTransition) {", end)
+    complete = source.index("        if (!isFlingToDelete) {", source.index("    public void onDropCompleted("))
+    listener = source[source.index("private class StateTransitionListener"):]
+    callbacks = {
+        "DROP": source[start:end],
+        "HELPERS": helpers + "\n" + method(source, "private void drainWidgetResizeHandoff()", optional=True),
+        "FOCUS": method(source, "public void onWindowFocusChanged(boolean hasWindowFocus)"),
+        "SAME_CELL": source[same:source.index("\n                }", same) + len("\n                }")],
+        "DROP_COMPLETED": source[complete:source.index("\n        }", complete) + len("\n        }")],
+        "STATE_END": method(source, "public void onEndStateTransition()"),
+        "CANCEL_RETURN": method(listener, "public void onAnimationCancel(Animator animation)",
+                                optional=True, indent="        ") or "void onAnimationCancel(Animator event) {}",
+        "PAGE_END": method(source, "protected void onPageEndTransition()"),
+        "NATIVE_DRAG": method(drag_controller, "public void animateDragViewToOriginalPosition("),
+        "NATIVE_EXIT": "\n".join(method(launcher, key) for key in (
+            "public void exitSpringLoadedDragModeDelayed(",
+            "boolean isStateSpringLoaded()", "public void exitSpringLoadedDragMode()")),
+    }
+    probe = cases
+    for token, code in callbacks.items():
+        probe = probe.replace("@" + token + "@", code)
     with tempfile.TemporaryDirectory(prefix="mimikko-widget-resize-handoff-") as work:
         path = Path(work, "WidgetResizeHandoffProbe.java")
         path.write_text(probe)
@@ -35,7 +57,11 @@ def run(workspace):
     for entry in ("public void onDragStart(", "public void removeAllWorkspaceScreens()",
                   "protected void onDetachedFromWindow()", "protected void onWindowVisibilityChanged ("):
         assert "retireWidgetResizeHandoff();" in method(source, entry), entry
-    print("native drag-start, rebind, detach and visibility retirement wiring PASS")
+    for entry in ("public void onEndStateTransition()", "protected void onPageEndTransition()",
+                  "public void onDragEnd()"):
+        assert "drainWidgetResizeHandoff();" in method(source, entry), entry
+    assert "retireWidgetResizeHandoff();" in method(source, "public Animator setStateWithAnimation(")
+    print("native state/page/drag settlement, mode-change and lifecycle retirement wiring PASS")
 
 
 if __name__ == "__main__":

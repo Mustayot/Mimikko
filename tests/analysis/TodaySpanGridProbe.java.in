@@ -1,0 +1,141 @@
+package com.android.launcher3;
+
+import java.util.*;
+import java.util.function.IntUnaryOperator;
+import com.android.launcher3.ShortcutProjection.Item;
+
+final class TodaySpanGridProbe {
+    private static int checks;
+    static void check(boolean ok, String meaning) {
+        if (!ok) throw new AssertionError(meaning);
+        checks++;
+    }
+
+    @SuppressWarnings("unchecked")
+    public static void main(String[] args) {
+        Context context = new Context();
+        ShortcutSpanGrid grid = new ShortcutSpanGrid(context);
+        var wide = new Item<Object>(ShortcutPresets.get("today_bangumi"), null);
+        var narrow = new Item<Object>(ShortcutPresets.get("bangumi"), null);
+        BaseAdapter rows = new BaseAdapter(narrow, narrow, narrow, wide, narrow);
+        int[] taps = {0, 0};
+        grid.bindRows(rows, (view, index) -> { taps[0] += index + 1; return true; },
+                (view, index) -> { taps[1] += index + 1; return true; });
+        var adapter = (RecyclerView.Adapter<RecyclerView.ViewHolder>) grid.adapter;
+        var layout = grid.layout;
+        check(layout.columns == 4 && layout.spans.getSpanSize(3) == 2
+                && layout.spans.getSpanSize(2) == 1 && layout.spans.getSpanSize(4) == 1,
+                "the real RecyclerView SpanSizeLookup did not allocate both cells");
+        var holder = adapter.onCreateViewHolder(new FrameLayout(context), 0);
+        holder.position = 3;
+        adapter.onBindViewHolder(holder, 3);
+        FrameLayout board = (FrameLayout) holder.itemView;
+        check(board.children.size() == 1 && board.children.get(0).focused,
+                "wide tile used multiple focus targets");
+        View tile = board.children.get(0);
+        tile.click.onClick(tile);
+        check(tile.longclick.onLongClick(tile) && taps[0] == 4 && taps[1] == 4,
+                "both gesture routes must reach the same one Today tile");
+        View.OnClickListener queued = tile.click;
+        tile.attached = false;
+        queued.onClick(tile);
+        tile.attached = true;
+        tile.focus = false;
+        queued.onClick(tile);
+        tile.focus = true;
+        rows.items.set(3, narrow);
+        queued.onClick(tile);
+        check(taps[0] == 4, "detached, unfocused or replaced tile could launch");
+        rows.items.set(3, wide);
+        adapter.onBindViewHolder(holder, 3);
+        queued.onClick(tile);
+        check(taps[0] == 4, "retired callback could launch the same row in a new binding");
+
+        BaseAdapter readOnly = new BaseAdapter(wide);
+        grid.bindRows(readOnly, null, null);
+        holder.position = 0;
+        adapter.onBindViewHolder(holder, 0);
+        check(!tile.clickable && !tile.focused && tile.click == null && tile.longclick == null
+                && layout.spans.getSpanSize(0) == 2, "preview is both wide and inert");
+        queued.onClick(tile);
+        check(taps[0] == 4, "old normal window callback crossed into preview");
+        adapter.onViewRecycled(holder);
+        check(tile.cancels > 0, "old press was not retired before reuse");
+        System.out.println("Actual P6 native span/grid callback controls: " + checks);
+    }
+}
+
+class Context {}
+class Rect { void set(int a, int b, int c, int d) {} }
+class View {
+    interface OnClickListener { void onClick(View v); }
+    interface OnLongClickListener { boolean onLongClick(View v); }
+    OnClickListener click;
+    OnLongClickListener longclick;
+    boolean clickable, focused, attached = true, focus = true;
+    int cancels;
+    void cancelPendingInputEvents() { cancels++; }
+    void setPressed(boolean value) {}
+    void setOnClickListener(OnClickListener listener) { click = listener; }
+    void setOnLongClickListener(OnLongClickListener listener) { longclick = listener; }
+    void setClickable(boolean value) { clickable = value; }
+    void setLongClickable(boolean value) {}
+    void setFocusable(boolean value) { focused = value; }
+    boolean isAttachedToWindow() { return attached; }
+    boolean isShown() { return true; }
+    boolean hasWindowFocus() { return focus; }
+    void setLayoutParams(Object params) {}
+}
+class ViewGroup extends View {
+    final Context owner;
+    ViewGroup(Context owner) { this.owner = owner; }
+    Context getContext() { return owner; }
+}
+class FrameLayout extends ViewGroup {
+    static class LayoutParams { LayoutParams(int x, int y) {} }
+    final List<View> children = new ArrayList<>();
+    FrameLayout(Context c) { super(c); }
+    void removeAllViews() { children.clear(); }
+    void addView(View v, LayoutParams lp) { children.add(v); }
+}
+class BaseAdapter {
+    final List<Object> items;
+    BaseAdapter(Object... rows) { items = new ArrayList<>(Arrays.asList(rows)); }
+    int getCount() { return items.size(); }
+    Object getItem(int n) { return items.get(n); }
+    View getView(int p, View old, ViewGroup holder) { return old == null ? new View() : old; }
+}
+class GridLayoutManager {
+    abstract static class SpanSizeLookup { public abstract int getSpanSize(int position); }
+    final int columns;
+    SpanSizeLookup spans;
+    GridLayoutManager(Context c, int n) { columns = n; }
+    void setSpanSizeLookup(SpanSizeLookup lookup) { spans = lookup; }
+    int findFirstVisibleItemPosition() { return 0; }
+}
+class RecyclerView extends ViewGroup {
+    static class State {}
+    static class LayoutParams { LayoutParams(int x, int y) {} }
+    static class ItemDecoration { public void getItemOffsets(Rect r, View v, RecyclerView parent, State s) {} }
+    static class ViewHolder {
+        final View itemView;
+        int position;
+        ViewHolder(View v) { itemView = v; }
+        int getAdapterPosition() { return position; }
+    }
+    abstract static class Adapter<T extends ViewHolder> {
+        public abstract int getItemCount();
+        public abstract T onCreateViewHolder(ViewGroup parent, int type);
+        public abstract void onBindViewHolder(T holder, int position);
+        public void onViewRecycled(T holder) {}
+        void notifyDataSetChanged() {}
+    }
+    Adapter<?> adapter;
+    GridLayoutManager layout;
+    RecyclerView(Context c) { super(c); }
+    void setLayoutManager(GridLayoutManager layout) { this.layout = layout; }
+    void setItemAnimator(Object animator) {}
+    void setAdapter(Adapter<?> adapter) { this.adapter = adapter; }
+    void setPadding(int a, int b, int c, int d) {}
+    void addItemDecoration(ItemDecoration decoration) {}
+}

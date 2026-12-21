@@ -2,6 +2,7 @@ package org.mimikko.launcher.companion;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.support.v4.view.ViewPager;
 import android.view.View;
@@ -22,10 +23,11 @@ final class OriginalCheckInProbe {
         Clock clock = Clock.fixed(Instant.parse("2026-02-06T12:00:00Z"), ZoneOffset.UTC);
         final Set<Long> stamps = new HashSet<>();
         int writes;
+        boolean hideInRefresh, differentReceipt;
         LocalDate localDay() { return LocalDate.now(clock); }
         Journal journal() {
             Journal dates = new Journal(clock, 4, 4, 0, 0);
-            dates.stamped.addAll(stamps);
+            if (!hideInRefresh) dates.stamped.addAll(stamps);
             return dates;
         }
         CheckInRecords checkIns(CheckInRecords.Window page) {
@@ -42,7 +44,7 @@ final class OriginalCheckInProbe {
             writes++;
             stamps.add(entry.target);
             JournalTable.Receipt receipt = new JournalTable.Receipt();
-            receipt.entry = entry;
+            receipt.entry = differentReceipt ? new Journal.Entry(entry.kind, entry.target - 1) : entry;
             receipt.recorded = localDay().toEpochDay();
             return receipt;
         }
@@ -161,6 +163,14 @@ final class OriginalCheckInProbe {
         click(today);
         retained.accept(today);
         require(panel.store.writes == 2 && !today.enabled, "today not committed once");
+        AlertDialog result = AlertDialog.latest;
+        require(result != board && result.isShowing() && board.isShowing(),
+                "acknowledged Today stamp did not open the result above the same board");
+        require(String.valueOf(result.message).contains("2026-02-06"), "result did not identify exact civil date");
+        click(button(board, R.string.check_in_records));
+        require(AlertDialog.latest == result, "covered board accepted a second route");
+        back(result);
+        require(!result.isShowing() && board.isShowing(), "result Back lost the board");
         panel.defer = true;
         click(button(board, R.string.check_in_records));
         require(panel.pending != null, "missing pending records read");
@@ -203,8 +213,88 @@ final class OriginalCheckInProbe {
         board.dismiss();
     }
 
+    void shareResult(boolean fail) {
+        require(openCheckIn(), "ordinary board failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_today));
+        AlertDialog result = AlertDialog.latest;
+        require(result != board && result.getButton(DialogInterface.BUTTON_NEUTRAL) != null && panel.context.launched == null,
+                "result must offer but never automatically open the share sheet");
+        panel.store.clock = Clock.fixed(Instant.parse("2026-02-07T01:00:00Z"), ZoneOffset.UTC);
+        panel.context.failStart = fail;
+        click(result.getButton(DialogInterface.BUTTON_NEUTRAL));
+        click(result.getButton(DialogInterface.BUTTON_NEUTRAL));
+        require(!result.isShowing() && board.isShowing() && panel.context.launches == 1,
+                "share did not consume only the precise owned result");
+        require(panel.store.writes == 1 && button(board, R.string.checkin_today).enabled,
+                "share changed the check-in or masked the new day");
+        if (fail) {
+            require(panel.context.launched == null, "unavailable handler reported a launch");
+        } else {
+            Intent chooser = panel.context.launched;
+            require(chooser != null && Intent.ACTION_CHOOSER.equals(chooser.action)
+                    && chooser.shared != null && "text/plain".equals(chooser.shared.type)
+                    && chooser.shared.extras.size() == 1
+                    && result.message.equals(chooser.shared.extras.get(Intent.EXTRA_TEXT)),
+                    "share contained anything other than the displayed device-local date");
+        }
+    }
+
+    void rejectHiddenOrWrongReceipt(boolean wrong) {
+        require(openCheckIn(), "ordinary board failed");
+        AlertDialog board = panel.dialog;
+        panel.store.hideInRefresh = !wrong;
+        panel.store.differentReceipt = wrong;
+        click(button(board, R.string.checkin_today));
+        require(AlertDialog.latest == board && panel.store.writes == 1 && panel.context.launches == 0,
+                "unverified or different receipt opened a shareable result");
+    }
+
+    void backgroundShare() {
+        require(openCheckIn(), "ordinary board failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_today));
+        AlertDialog result = AlertDialog.latest;
+        Button share = result.getButton(DialogInterface.BUTTON_NEUTRAL);
+        share.focused = false;
+        click(share);
+        share.focused = true;
+        share.attached = false;
+        click(share);
+        require(panel.context.launches == 0 && result.isShowing(),
+                "background or detached result launched a chooser");
+        share.attached = true;
+        share.setEnabled(false);
+        click(share);
+        require(panel.context.launches == 0 && result.isShowing(),
+                "disabled result action launched a chooser");
+        result.positive.accept(result, 0);
+        require(!result.isShowing() && board.isShowing() && panel.context.launches == 0,
+                "Got it should return directly to the original board without sharing");
+    }
+
+    void retiredResult() {
+        require(openCheckIn(), "ordinary board failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_today));
+        AlertDialog result = AlertDialog.latest;
+        require(result != board && result.getButton(DialogInterface.BUTTON_NEUTRAL) != null, "missing result");
+        panel.checkInBoard.close();
+        require(openCheckIn() && panel.dialog != board, "replacement board failed");
+        click(result.getButton(DialogInterface.BUTTON_NEUTRAL));
+        result.positive.accept(result, 0);
+        require(panel.context.launched == null && panel.dialog.isShowing(),
+                "retired result acted on the replacement board");
+    }
+
     public static void main(String[] args) {
         new OriginalCheckInProbe().test();
+        new OriginalCheckInProbe().shareResult(false);
+        new OriginalCheckInProbe().shareResult(true);
+        new OriginalCheckInProbe().rejectHiddenOrWrongReceipt(false);
+        new OriginalCheckInProbe().rejectHiddenOrWrongReceipt(true);
+        new OriginalCheckInProbe().retiredResult();
+        new OriginalCheckInProbe().backgroundShare();
         for (boolean stamped : new boolean[]{false, true}) {
             for (boolean zoneChange : new boolean[]{false, true}) {
                 new OriginalCheckInProbe().rollover(stamped, zoneChange);

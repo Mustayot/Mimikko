@@ -6,7 +6,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
-import android.widget.GridView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -32,18 +31,16 @@ final class ShortcutChoiceGrid extends LinearLayout {
         TextView hint = new TextView(context);
         hint.setText(R.string.desktop_new_menu_preview_hint);
         addView(hint, new LayoutParams(-1, -2));
-        GridView grid = new GridView(context);
-        grid.setNumColumns(4);
-        grid.setGravity(Gravity.CENTER);
+        ShortcutSpanGrid grid = new ShortcutSpanGrid(context);
         Cells cells = new Cells();
-        grid.setAdapter(cells);
-        grid.setOnItemClickListener((parent, view, index, id) -> {
-            if (view == null || !isShown() || index < 0 || index >= cells.getCount()) return;
+        grid.bindRows(cells, (view, index) -> {
+            if (!isShown() || index < 0 || index >= cells.getCount()) return false;
             Item<AppInfo> item = cells.getItem(index);
-            if (view.getTag() != item || !draft.exchange(index, item)) return;
-            cells.notifyDataSetChanged();
+            if (view.getTag() != item || !draft.exchange(index, item)) return false;
+            grid.refreshRows();
             changed.run();
-        });
+            return true;
+        }, null);
         addView(grid, new LayoutParams(-1, -2, 1));
     }
 

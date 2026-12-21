@@ -57,7 +57,7 @@ def run():
     launch = method(menu, "private void openItem(View view, int index)")
     labels = ("roster_title", "tint_title", "launcher_settings_title", "shortcut_pool_target",
               "shortcut_pool_add_choice", "shortcut_pool_replace_choice", "tool_unavailable",
-              "service_grid_bangumi", "plan_title", "desktop_tools", "service_grid_mine", "service_grid_schedule",
+              "service_grid_bangumi", "shortcut_pool_today_bangumi", "plan_title", "desktop_tools", "service_grid_mine", "service_grid_schedule",
               "desktop_old_menu_system", "service_grid_wallpaper", "desktop_old_menu_empty_slot",
               "service_grid_blocked", "shortcut_pool_wallpaper", "desktop_old_menu_wallpaper")
     shapes = ("ic_menu_agenda", "ic_menu_view", "ic_menu_preferences", "sym_def_app_icon",
@@ -76,6 +76,7 @@ def run():
                 .replace("$OLD", "static " + old)
                 .replace("$POOL", "static " + proper)
                 .replace("$ON_CLICK", launch)
+                .replace("$ACCEPTS_ENTRY", method(menu, "private boolean acceptsNewEntry(View view)"))
                 .replace("$WORKSPACE_HANDOFF", handoff)
                 .replace("$WORKSPACE_ADAPTER", adapter))
     with tempfile.TemporaryDirectory(prefix="mimikko-p6-local-") as folder:

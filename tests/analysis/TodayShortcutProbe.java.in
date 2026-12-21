@@ -1,0 +1,82 @@
+package com.android.launcher3;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.TimeZone;
+import java.util.Collections;
+import java.util.List;
+
+final class TodayShortcutProbe {
+    private static final String TODAY = "today_bangumi";
+    private static final ShortcutSelection.Pin WIDE = ShortcutSelection.Pin.preset(TODAY);
+    private static int checks;
+
+    public static void main(String[] args) {
+        var fresh = ShortcutSelection.read(null, ShortcutPresets.defaults());
+        check(fresh.pins().get(0).id.equals(TODAY), "original Today tile not available on fresh New");
+        check(ShortcutSelection.read("", ShortcutPresets.defaults()).size() == 0, "saved empty reseeded");
+        var catalog = new ShortcutProjection<Object>(Collections.emptyList());
+        var state = ShortcutSelection.read("bangumi\nwallpaper", ShortcutPresets.defaults());
+        var add = ShortcutDraft.begin(state, catalog, null);
+        var option = option(add, TODAY);
+        check(option != null && add.stage(option), "Today cannot stage alongside one-cell Bangumi");
+        check(state.encode().equals("bangumi\nwallpaper"), "staging saved prematurely");
+        add.cancel();
+        check(add.finish(state, catalog, app -> true) == ShortcutDraft.Result.NO_CHANGE, "canceled stage wrote");
+        var commit = ShortcutDraft.begin(state, catalog, null);
+        check(commit.stage(option(commit, TODAY)), "Today not stageable after cancel");
+        check(commit.finish(state, catalog, app -> true) == ShortcutDraft.Result.SAVED, "Today did not apply");
+        check(catalog.pinned(ShortcutSelection.read(state.encode(), null)).stream()
+                .map(i -> i.target()).toList().equals(List.of("local:bangumi", "local:wallpaper", "local:today_bangumi")),
+                "cold identity missing or conflated");
+
+        var slots = new ArrayList<ShortcutSelection.Pin>();
+        for (int i = 0; i < 15; i++) slots.add(ShortcutSelection.Pin.preset("slot" + i));
+        var fifteen = ShortcutSelection.read(null, slots);
+        check(!fifteen.pin(WIDE) && fifteen.pins().equals(slots), "wide Add accepted past packed slot 16");
+        var fourteen = ShortcutSelection.read(null, slots.subList(0, 14));
+        check(fourteen.pin(WIDE), "exact 16 packed entries rejected");
+        check(!fourteen.pin(ShortcutSelection.Pin.preset("extra")), "virtual unit Add allowed past 16");
+        var nearWrap = new ArrayList<>(slots.subList(0, 14));
+        nearWrap.add(0, WIDE);
+        var full = ShortcutSelection.read(null, nearWrap);
+        var before = full.encode();
+        check(!full.swapVisible(TODAY, "slot2") && before.equals(full.encode()),
+                "swap that uses raw 16 but packed 17 was saved");
+        check(!full.reorderVisible(List.of(TODAY, "slot0", "slot1", "slot2"),
+                List.of("slot0", "slot1", "slot2", TODAY)) && before.equals(full.encode()),
+                "reorder that reserves hidden slots and wraps to fifth row was saved");
+        check(full.swapVisible(TODAY, "slot0"), "adjacent valid wide reorder failed");
+        check(full.replace(TODAY, ShortcutSelection.Pin.preset("wallpaper")), "wide to narrow replacement failed");
+        check(!fifteen.replace("slot3", WIDE) && fifteen.pins().equals(slots),
+                "narrow to wide replacement used raw count");
+        check(fifteen.replace("slot0", WIDE), "narrow to wide replacement that exactly fits failed");
+        check(fifteen.remove(TODAY) && !fifteen.encode().contains(TODAY), "exact wide remove failed");
+        Calendar local = Calendar.getInstance(TimeZone.getTimeZone("UTC"));
+        local.setTimeInMillis(Instant.parse("2026-12-20T23:59:00Z").toEpochMilli());
+        for (int day = 0; day < 7; day++) {
+            check(ShortcutTileSpec.todayCover(local) == day, "wrong local weekday cover " + day);
+            local.add(Calendar.DATE, 1);
+        }
+        local.setTimeInMillis(Instant.parse("2026-12-20T23:59:00Z").toEpochMilli());
+        local.setTimeZone(TimeZone.getTimeZone("Asia/Shanghai"));
+        check(ShortcutTileSpec.todayCover(local) == 1, "local midnight/timezone did not change cover");
+        var drag = new ShortcutDragOrder<>(new ArrayList<>(nearWrap), 0);
+        check(!drag.move(0, 3, trial -> ShortcutSelection.read(null, trial).occupied() <= ShortcutSelection.CAPACITY)
+                && drag.preview().equals(nearWrap), "overfull drag altered its preview");
+        check(drag.move(0, 1, trial -> ShortcutSelection.read(null, trial).occupied() <= ShortcutSelection.CAPACITY)
+                && drag.finish(true).get(1).equals(WIDE), "valid drag after a rejected move was lost");
+        System.out.println("Today selection/draft/cold packing, preview and day controls: " + checks);
+    }
+
+    private static ShortcutProjection.Item<Object> option(ShortcutDraft<Object> draft, String id) {
+        for (var option : draft.options) if (option.preset.id.equals(id)) return option;
+        return null;
+    }
+
+    private static void check(boolean ok, String error) {
+        if (!ok) throw new AssertionError(error);
+        checks++;
+    }
+}

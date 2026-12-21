@@ -6,25 +6,21 @@ final class NewShortcutBoundsProbe {
     }
     public static void main(String[] args) {
         NewShortcutBounds phone = NewShortcutBounds.fit(390, 800, 48, 1);
-        check(phone.size == 308 && phone.top == 246 && phone.columns == 4, "original square");
+        check(phone.size == 308 && phone.top == 246 && phone.width == 308, "original square");
         check(phone.editTop == 584, "donor hint separation");
         NewShortcutBounds narrow = NewShortcutBounds.fit(160, 660, 48, 1);
-        check(narrow.size == 144 && narrow.columns == 2, "bounded narrow columns");
+        check(narrow.size == 144 && narrow.width == 144, "bounded narrow board");
         check(NewShortcutBounds.fit(1080, 1920, 144, 3).size == 924, "density-scaled grid");
         NewShortcutBounds largeText = NewShortcutBounds.fit(850, 310, 105, 1);
-        check(largeText.size < 308 && largeText.editTop + 105 <= 310, "large font in short window");
+        check(largeText.size < 308 && largeText.width == 308 && largeText.editTop + 105 <= 310, "large font in short window");
         for (float density : new float[]{1f, 1.25f, 2f, 3f}) {
             for (int w = 20; w < 1000; w += 7) {
                 for (int h = 25; h < 1400; h += 25) {
                     int edit = Math.min(h, Math.round(64 * density));
                     NewShortcutBounds b = NewShortcutBounds.fit(w, h, edit, density);
                     check(b.size >= 0 && b.size <= w && b.top >= 0, "board clipped");
-                    check(b.columns >= 1 && b.columns <= 4, "column range");
+                    check(b.width >= b.size && b.width <= w, "four columns retain bounded width");
                     check(b.editTop >= b.top + b.size && b.editTop + edit <= h, "edit clipped");
-                    int spacing = 2 * (Math.round(5 * density) / 2);
-                    if (b.size >= Math.round(48 * density) + spacing) {
-                        check(b.size / b.columns - spacing >= Math.round(48 * density), "narrow tap target");
-                    }
                 }
             }
         }

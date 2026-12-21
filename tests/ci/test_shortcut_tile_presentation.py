@@ -22,7 +22,7 @@ class ShortcutTilePresentationTest(unittest.TestCase):
                     and row.get(APP + "tf") == "1"]
         source = (LAUNCHER / "ShortcutTileSpec.java").read_text()
         actual = re.findall(r'put\(tiles, "([^"]+)", "([^"]+)", 0x([0-9a-f]+), (true|false)\);', source)
-        self.assertEqual(set(row[0] for row in actual), ids)
+        self.assertEqual(set(row[0] for row in actual), ids - {"today_bangumi"})
         self.assertEqual(actual, expected)
 
     @unittest.skipUnless(shutil.which("java"), "JDK required")
@@ -109,21 +109,25 @@ class ShortcutTilePresentationTest(unittest.TestCase):
         self.assertNotIn("android.sourceSets.main", profile)
 
         pinned = re.findall(r"^ +([a-z0-9_]+): \['([^']+)', '([0-9a-f]{64})'\],$", profile, re.M)
-        self.assertEqual(len(pinned), 62)
-        self.assertEqual(len({name for name, _, _ in pinned}), 62)
+        self.assertEqual(len(pinned), 69)
+        self.assertEqual(len({name for name, _, _ in pinned}), 69)
         donor = ET.parse(archive / "xml/y.xml").getroot()
         known = {row.get(APP + "ta"): row.get(APP + "t_").split('/')[-1]
                  for row in donor if row.get(APP + "tf") == "1"}
-        self.assertEqual({name for name, _, _ in pinned if name not in {"add", "remove"}},
+        covers = dict(zip(("today_bangumi_" + str(i) for i in range(7)),
+                          ("y1", "xz", "y3", "y4", "y2", "xy", "y0")))
+        self.assertEqual({name for name, _, _ in pinned if name not in {"add", "remove", *covers}},
                          set(re.findall(r'(?:app|local)\(catalog, "([^"]+)"',
-                                        (LAUNCHER / "ShortcutPresets.java").read_text())))
+                                        (LAUNCHER / "ShortcutPresets.java").read_text())) - {"today_bangumi"})
+        self.assertEqual({name for name, _, _ in pinned if name.startswith("today_bangumi_")}, set(covers))
         for name, source, digest in pinned:
             wanted = {"add": "drawable/d6.xml", "remove": "drawable/f7.xml"}
-            wanted = wanted[name] if name in wanted else "drawable-xxhdpi/" + known[name] + ".png"
+            wanted = wanted[name] if name in wanted else "drawable-xxhdpi/" + (
+                covers[name] if name in covers else known[name]) + ".png"
             self.assertEqual(source, wanted)
             blob = (archive / source).read_bytes()
             self.assertEqual(hashlib.sha256(blob).hexdigest(), digest)
-            if name not in {"add", "remove"}:
+            if name not in {"add", "remove", *covers}:
                 self.assertEqual(blob[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(int.from_bytes(blob[16:20], "big"), 200)
                 self.assertEqual(int.from_bytes(blob[20:24], "big"), 160)

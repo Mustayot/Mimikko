@@ -21,7 +21,7 @@ pool = (SOURCE / "HomeShortcutPool.java").read_text()
 host = (SOURCE / "HomeMenuDialog.java").read_text()
 
 choice = (SOURCE / "ShortcutChoiceGrid.java").read_text()
-assert "grid.setNumColumns(4)" in choice and "view.getTag() != item" in choice
+assert "new ShortcutSpanGrid(context)" in choice and "view.getTag() != item" in choice
 assert "draft.exchange(index, item)" in choice and "pool.finish(" not in choice and "dismiss()" not in choice
 assert "cancel.setOnClickListener(v -> finishDraft(offered, false))" in editor
 assert "setOnClickListener(v -> finishDraft(offered, true))" in editor

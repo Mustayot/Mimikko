@@ -1,7 +1,6 @@
 package com.android.launcher3;
 
 import android.content.Context;
-import android.support.v7.widget.GridLayoutManager;
 import android.support.v7.widget.RecyclerView;
 import android.support.v7.widget.helper.ItemTouchHelper;
 import android.view.MotionEvent;
@@ -44,7 +43,8 @@ final class ShortcutDragGrid extends RecyclerView {
         this.choose = choose;
         this.settle = settle;
         this.remove = remove;
-        setLayoutManager(new GridLayoutManager(context, 4));
+        setLayoutManager(ShortcutSpanGrid.layout(context, position ->
+                validPosition(position) ? ShortcutSpanGrid.span(rows.get(position)) : 1));
         setNestedScrollingEnabled(false);
         setAdapter(tiles);
     }
@@ -205,7 +205,7 @@ final class ShortcutDragGrid extends RecyclerView {
         @Override public boolean onMove(RecyclerView list, ViewHolder tile, ViewHolder target) {
             int from = tile.getAdapterPosition();
             int to = target.getAdapterPosition();
-            if (!singlePointer || drag == null || !validPosition(to) || !drag.move(from, to)) return false;
+            if (!singlePointer || drag == null || !validPosition(to) || !drag.move(from, to, offer::allows)) return false;
             rows = drag.preview();
             tiles.notifyItemMoved(from, to);
             return true;
@@ -231,6 +231,7 @@ final class ShortcutDragGrid extends RecyclerView {
         }
 
         @Override public void onBindViewHolder(Tile holder, int position) {
+            holder.view.cancelPendingInputEvents();
             if (position == rows.size() && add != null) {
                 CharSequence name = getContext().getText(R.string.shortcut_pool_add);
                 holder.view.bind("add", name, name, getContext().getDrawable(android.R.drawable.ic_input_add),

@@ -31,7 +31,7 @@ final class ShortcutDraft<T> {
     static <T> ShortcutDraft<T> begin(ShortcutSelection state, ShortcutProjection<T> catalog,
             Item<T> expected) {
         Item<T> original = expected == null ? null : catalog.stillPinned(state, expected);
-        if (expected != null ? original == null : state.size() >= ShortcutSelection.CAPACITY) return null;
+        if (expected != null ? original == null : state.occupied() >= ShortcutSelection.CAPACITY) return null;
 
         List<Item<T>> pinned = catalog.pinned(state);
         Map<String, Item<T>> unique = new LinkedHashMap<>();
@@ -40,6 +40,8 @@ final class ShortcutDraft<T> {
             if (containsTarget(pinned, option) || (!sameId && state.find(option.preset.id) >= 0)) {
                 continue;
             }
+            if (original == null ? !state.canPin(option.explicitPin())
+                    : !state.canReplace(original.preset.id, option.explicitPin())) continue;
             if (sameId) unique.put(option.target(), option);
             else unique.putIfAbsent(option.target(), option);
         }
@@ -80,7 +82,7 @@ final class ShortcutDraft<T> {
                 || containsTarget(catalog.pinned(state), current)) return Result.STALE;
         if (original == null) {
             // A virtual Add tile never takes over an unavailable reserved slot.
-            if (state.find(current.preset.id) >= 0 || state.size() >= ShortcutSelection.CAPACITY) {
+            if (state.find(current.preset.id) >= 0 || !state.canPin(current.explicitPin())) {
                 return Result.STALE;
             }
             return state.pin(current.explicitPin()) ? Result.SAVED : Result.NO_CHANGE;

@@ -73,6 +73,12 @@ final class Notebook {
         query = "";
     }
 
+    void showFiles() {
+        query = null;
+        resultFolder = 0;
+        expanded = false;
+    }
+
     void submit(String raw) {
         if (searching()) query = raw.trim();
     }

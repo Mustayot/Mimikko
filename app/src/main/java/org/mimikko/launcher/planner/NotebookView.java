@@ -12,6 +12,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -57,6 +58,7 @@ final class NotebookView {
     private NotebookMenu menu;
     private FolderIndex displayedFolders;
     private TextView heading;
+    private EditText searchInput;
 
     NotebookView(NotebookActions actions, LinearLayout page) {
         this(actions, page, actions.activity.getWindow(), null, null);
@@ -154,6 +156,7 @@ final class NotebookView {
     }
 
     void show() {
+        retireSearchInput();
         planner.retainNotebookFolder(book.parent(), visit);
         NotebookViewport.Place place = place(move != null);
         int returnY = viewport.enter(place, scroll.getScrollY());
@@ -174,9 +177,11 @@ final class NotebookView {
         else if (book.parent() > 0) heading = title;
         else title.setText(title(book.parent()));
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (move == null) bindSearchMode(bar);
         page.addView(bar, -1, -2);
         if (book.results()) {
             EditText field = new EditText(activity);
+            searchInput = field;
             field.setInputType(InputType.TYPE_CLASS_TEXT);
             field.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
             field.setSaveEnabled(false);
@@ -197,7 +202,7 @@ final class NotebookView {
             search.addView(field, new LinearLayout.LayoutParams(0, -2, 1));
             page.addView(search, -1, -2);
             Runnable submit = () -> {
-                if (!book.results() || !activeControl(field)) return;
+                if (searchInput != field || !book.results() || !activeControl(field)) return;
                 book.submit(field.getText().toString());
                 viewport.submitted(place(false));
                 scroll.scrollTo(0, 0);
@@ -209,15 +214,10 @@ final class NotebookView {
                 return true;
             });
             button(search, activity.getString(R.string.book_search), submit);
-            field.requestFocus();
         } else if (!book.searching() && move == null) {
             HorizontalScrollView strip = new HorizontalScrollView(activity);
             LinearLayout tools = new LinearLayout(activity);
             strip.addView(tools);
-            button(tools, activity.getString(R.string.book_search), () -> {
-                book.search();
-                show();
-            });
             int parent = book.parent();
             if (parent != Notebook.ROOT && parent != Notebook.DIARY
                     && planner.canOpenNotebookFolder(parent, null)) {
@@ -231,6 +231,48 @@ final class NotebookView {
         if (move != null) moveBar(move, book.parent());
         refresh();
         restoreViewport(place, presentation, returnY);
+    }
+
+    private void bindSearchMode(LinearLayout bar) {
+        if (book.searching()) {
+            button(bar, activity.getString(R.string.book_files), () -> {
+                book.showFiles();
+                show();
+            });
+        } else button(bar, activity.getString(R.string.book_search), this::startSearch);
+    }
+
+    private void startSearch() {
+        book.search();
+        show();
+        EditText input = searchInput;
+        if (input == null || !activeControl(input) || !input.requestFocus()) return;
+        input.post(() -> showSearchKeyboard(input));
+    }
+
+    private void showSearchKeyboard(EditText input) {
+        if (searchInput != input || !input.hasFocus() || !activeControl(input)) return;
+        try {
+            InputMethodManager ime = input.getContext().getSystemService(InputMethodManager.class);
+            if (ime != null) ime.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+        } catch (RuntimeException unavailable) {
+            // Search remains usable with a hardware keyboard or a later native tap.
+        }
+    }
+
+    private void retireSearchInput() {
+        EditText old = searchInput;
+        searchInput = null;
+        if (old == null || !activeControl(old)) return;
+        try {
+            InputMethodManager ime = old.getContext().getSystemService(InputMethodManager.class);
+            if (ime != null && old.getWindowToken() != null) {
+                ime.hideSoftInputFromWindow(old.getWindowToken(), 0);
+            }
+        } catch (RuntimeException unavailable) {
+            // Clearing focus and switching modes must not depend on an IME.
+        }
+        old.clearFocus();
     }
 
     private void restoreViewport(NotebookViewport.Place expected, long presentation, int offset) {

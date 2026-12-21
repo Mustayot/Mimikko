@@ -3,6 +3,7 @@ package com.android.launcher3;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.support.v7.widget.RecyclerView;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -11,11 +12,9 @@ import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.accessibility.AccessibilityManager;
 import android.widget.ListView;
-import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
-import android.widget.GridView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Toast;
@@ -37,7 +36,7 @@ final class HomeMenuDialog extends AlertDialog {
     private final Launcher home;
     private final HomeOldQuickMenu oldMenu;
     private final HomeShortcutPool shortcuts;
-    private final GridView grid;
+    private final ShortcutSpanGrid grid;
     private final ScrollView oldScroll;
     private final LinearLayout oldRows;
     private final TextView empty;
@@ -59,7 +58,6 @@ final class HomeMenuDialog extends AlertDialog {
     private List<Row<AppInfo>> oldSlots = Collections.emptyList();
     private HomeMenuVersion version;
     private List<Item<AppInfo>> pinned = Collections.emptyList();
-    private Entries entries;
     private boolean closing;
     private boolean captured;
     private boolean oldTouchStream, dropOldTouch;
@@ -73,24 +71,22 @@ final class HomeMenuDialog extends AlertDialog {
         openedUp = direction == Decision.UP;
         prefs = new HomeMenuPreferences(Utilities.getPrefs(home));
         motion = new HomeMenuMotion(home);
-        grid = new GridView(getContext());
+        grid = new ShortcutSpanGrid(getContext());
+        grid.space(Math.round(5 * home.getResources().getDisplayMetrics().density) / 2);
+        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
         tiles = new HomeMenuTileMotion(grid);
-        grid.setOnScrollListener(new AbsListView.OnScrollListener() {
-            @Override public void onScrollStateChanged(AbsListView view, int state) {
-                if (state != SCROLL_STATE_IDLE && !closing) {
+        grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrollStateChanged(RecyclerView view, int state) {
+                if (state != RecyclerView.SCROLL_STATE_IDLE && !closing) {
                     stopWaitingForLayout();
                     tiles.cancel();
                 }
             }
 
-            @Override public void onScroll(AbsListView view, int first, int count, int total) {
-                if (!closing && tiles.layoutChanged(first, count)) tiles.cancel();
+            @Override public void onScrolled(RecyclerView view, int dx, int dy) {
+                if (!closing && tiles.layoutChanged(grid.firstVisible(), view.getChildCount())) tiles.cancel();
             }
         });
-        grid.setOnItemClickListener((parent, view, index, id) -> {
-            if (acceptsNewEntry(view)) openItem(view, index);
-        });
-        grid.setOnItemLongClickListener((parent, view, index, id) -> acceptsNewEntry(view) && openEditor());
         content = new FrameLayout(getContext());
         normal = new FrameLayout(getContext());
         content.addView(normal, new FrameLayout.LayoutParams(-1, -1));
@@ -107,7 +103,6 @@ final class HomeMenuDialog extends AlertDialog {
         oldScroll.setFillViewport(true);
         oldScroll.addView(oldRows, new ScrollView.LayoutParams(-1, -2));
         normal.addView(oldScroll, new FrameLayout.LayoutParams(-1, -1));
-        grid.setEmptyView(empty);
         newModal = new NewShortcutModal(normal, grid, empty, this::openEditor,
                 () -> closeFromSwipe(openedUp ? Decision.UP : Decision.DOWN));
         setView(content);
@@ -126,7 +121,6 @@ final class HomeMenuDialog extends AlertDialog {
         boolean labels = prefs.showsLabels();
         List<Item<AppInfo>> newItems = selected == HomeMenuVersion.SHORTCUT
                 ? shortcuts.pinned() : Collections.emptyList();
-        boolean sameItems = sameTargets(pinned, newItems);
         pinned = newItems;
         empty.setText(selected == HomeMenuVersion.SHORTCUT ? R.string.shortcut_pool_empty : R.string.menu_empty);
         HomeMenuVersion previous = version;
@@ -137,17 +131,15 @@ final class HomeMenuDialog extends AlertDialog {
         if (version == HomeMenuVersion.SHORTCUT) {
             clearOldReveal();
             oldScroll.setVisibility(View.GONE);
-            if (previous != version || !sameItems) {
-                grid.setNumColumns(version.columns);
-                entries = new Entries(shortcuts, labels, () -> pinned);
-                grid.setAdapter(entries);
-            } else if (entries.labels != labels) {
-                entries.labels = labels;
-                entries.notifyDataSetChanged();
-            }
+            grid.bindRows(new Entries(shortcuts, labels, () -> newItems), (tile, index) -> {
+                if (!acceptsNewEntry(tile)) return false;
+                openItem(tile, index);
+                return true;
+            }, (tile, index) -> acceptsNewEntry(tile) && openEditor());
             grid.setVisibility(pinned.isEmpty() ? View.GONE : View.VISIBLE);
             empty.setVisibility(pinned.isEmpty() ? View.VISIBLE : View.GONE);
         } else {
+            grid.bindRows(null, null, null);
             grid.setVisibility(View.GONE);
             empty.setVisibility(View.GONE);
             oldScroll.setVisibility(View.VISIBLE);
@@ -158,15 +150,6 @@ final class HomeMenuDialog extends AlertDialog {
             getButton(BUTTON_POSITIVE).setVisibility(
                     version == HomeMenuVersion.SHORTCUT ? View.VISIBLE : View.GONE);
         }
-    }
-
-    private static boolean sameTargets(List<Item<AppInfo>> a, List<Item<AppInfo>> b) {
-        if (a.size() != b.size()) return false;
-        for (int i = 0; i < a.size(); i++) {
-            if (!a.get(i).preset.id.equals(b.get(i).preset.id)
-                    || !a.get(i).target().equals(b.get(i).target())) return false;
-        }
-        return true;
     }
 
     private boolean acceptsNewEntry(View view) {
@@ -405,6 +388,7 @@ final class HomeMenuDialog extends AlertDialog {
         super.onStart();
         syncNewModal();
         if (version == HomeMenuVersion.SHORTCUT && !pinned.isEmpty()) {
+            grid.refreshRows(); // Read the current local day on every ordinary New visit.
             awaitingLayout = grid.getViewTreeObserver();
             awaitingLayout.addOnPreDrawListener(firstLayout);
         }
@@ -528,7 +512,7 @@ final class HomeMenuDialog extends AlertDialog {
     private static final class Entries extends BaseAdapter {
         private final HomeShortcutPool shortcuts;
         private final Supplier<List<Item<AppInfo>>> rows;
-        private boolean labels;
+        private final boolean labels;
 
         Entries(HomeShortcutPool shortcuts, boolean labels, Supplier<List<Item<AppInfo>>> rows) {
             this.shortcuts = shortcuts;

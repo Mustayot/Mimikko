@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_edge_title">Notes edge gesture</string>
+    <string name="notes_edge_enabled">Enabled</string>
+    <string name="notes_edge_disabled">Disabled</string>
+</resources>

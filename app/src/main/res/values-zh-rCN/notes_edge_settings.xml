@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_edge_title">笔记侧边手势</string>
+    <string name="notes_edge_enabled">开启</string>
+    <string name="notes_edge_disabled">关闭</string>
+</resources>

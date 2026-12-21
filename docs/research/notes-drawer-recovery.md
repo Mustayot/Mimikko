@@ -14,6 +14,9 @@ Only an inward, dominant-horizontal, same-pointer gesture from a genuinely blank
 
 A committed opening creates a separate dialog Window. FLAG_SECURE is required before asking the existing app-private NotebookPane to mount and retained through detachment. The pane can handle Back first. The drawer also closes on a qualifying logical outward drag without blocking a vertically claimed notebook list stream. Cancel restores the already-secure view without touching the notebook. Activity pause, Home, detach and screen off close it. Focus loss to an editor or drawer dialog only cancels a pending gesture. Disposal is idempotent; unrelated Window flags are not changed.
 
+The [private Notes edge gesture choice](notes-edge-setting.md) controls new edge
+gestures and pending peeks, not the manually opened Notebook page.
+
 ## Floating editor chooser
 
 [verified, L3 static] Under `reference/source/com/mimikko/mimikkoui/`, the drawer plug-in (`fetaure_note/b.java`) mounts `NoteMainFragment`, a `NoteListFragment`. The list installs `layout_fab_menu`, listens for editor choice and collapses the menu on row interactions. See the [shared selector evidence](../../app/README.md#ordinary-notebook-floating-editor-chooser) for Note and To-do routes and timing.

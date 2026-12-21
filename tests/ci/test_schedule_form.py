@@ -30,13 +30,13 @@ class ScheduleFormTest(unittest.TestCase):
                          r"draft, initialTone,\s*item != null,")
 
         def method(name):
-            match = re.search(rf"^    private (?:void|boolean) {name}\(", source, re.M)
+            match = re.search(rf"^    private (?:void|boolean|Button) {name}\(", source, re.M)
             self.assertIsNotNone(match, name)
             end = source.index("\n    }", match.end()) + len("\n    }")
             return source[match.start():end]
 
         methods = "\n\n".join(method(name) for name in
-            ("placeReopenedTitleCaret", "renderTitle", "clearReminderTitle", "ownsPicker", "showOwnedPicker", "refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "setControls", "completed", "fail"))
+            ("placeReopenedTitleCaret", "renderTitle", "clearReminderTitle", "ownsPicker", "showOwnedPicker", "refresh", "canToggleVibration", "datePicker", "timePicker", "showPicker", "save", "saveControl", "backControl", "setControls", "completed", "fail"))
         live = source[source.index("    private boolean liveForm()"):].split("\n    }", 1)[0] + "\n    }"
         methods += "\n\n" + live
         template = HARNESS.read_text(encoding="utf-8")

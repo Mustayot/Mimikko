@@ -35,7 +35,7 @@ class IconPackVisitTest(unittest.TestCase):
         maintained = {name: re.findall(r'"([^"]+)"', body) for name, body in families}
         self.assertEqual(len(donor.findall("cns")), 31)
         self.assertEqual(maintained, expected)
-        self.assertIn("fillMissing(calendars, CALENDAR);", source)
+        self.assertIn("firstMapped(calendars, CALENDAR);", source)
         self.assertNotIn("getIdentifier(", source)
         self.assertNotIn("getPackageManager(", source)
         session = (SRC / "IconPackSession.java").read_text(encoding="utf-8")
@@ -69,7 +69,7 @@ public class SharedPreferences {
     public void apply() {}
 }""",
             "PackageManager.java": """package android.content.pm;
-public class PackageManager { public boolean installed = true; }""",
+public class PackageManager { public boolean installed = true, datesReadable = true; }""",
             "Resources.java": "package android.content.res; public class Resources {}",
             "Drawable.java": """package android.graphics.drawable;
 public class Drawable { public final int art; public Drawable(int art) { this.art=art; } }""",

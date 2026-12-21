@@ -14,8 +14,13 @@ final class LocalIconPack {
     final int version = 3;
     final long lastUpdate = 12L;
 
-    LocalIconPack() {
+    private final PackageManager manager;
+
+    LocalIconPack(PackageManager manager) {
+        this.manager = manager;
         mapping.icons.put("com.android.dialer/com.android.dialer.DialtactsActivity", 101);
+        mapping.icons.put("com.android.calendar/com.android.calendar.AllInOneActivity", 102);
+        mapping.icons.put("com.oneplus.calendar/com.android.calendar.AllInOneActivity", 103);
         int[] dates = new int[31];
         for (int i = 0; i < dates.length; i++) dates[i] = 200 + i;
         mapping.calendars.put("com.android.calendar/com.android.calendar.AllInOneActivity", dates);
@@ -23,10 +28,10 @@ final class LocalIconPack {
     }
     boolean hasLayers() { return false; }
     static LocalIconPack load(PackageManager manager, String name) {
-        return manager.installed && name.equals("local.pack") ? new LocalIconPack() : null;
+        return manager.installed && name.equals("local.pack") ? new LocalIconPack(manager) : null;
     }
     Drawable render(String component, int day, Resources resources, Supplier<Drawable> stock) {
-        int art = mapping.calendarIcon(component, day);
+        int art = manager.datesReadable ? mapping.calendarIcon(component, day) : 0;
         if (art == 0) art = mapping.staticIcon(component);
         return art != 0 ? new Drawable(art) : stock.get();
     }
@@ -74,6 +79,11 @@ public final class IconPackAliasCacheProbe {
         date[0] = 4;
         check(cold.refreshDate() && cold.stamp("native", calendar, true).endsWith(":4")
                 && cold.render(calendar, true, resources, stock).art == 203, "date revision and render agree");
+        pm.datesReadable = false;
+        check(cold.render(calendar, true, resources, stock).art == 103
+                && cold.render("com.android.calendar/com.android.calendar.homepage.AllInOneActivity",
+                        true, resources, stock).art == 7, "daily decode failure keeps original static fallbacks");
+        pm.datesReadable = true;
         pm.installed = false;
         check(cold.refreshPackages("local.pack") && cold.selection().equals("local.pack")
                 && cold.stamp("native", phone, true).equals("native")

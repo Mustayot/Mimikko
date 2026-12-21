@@ -67,26 +67,36 @@ final class IconPackSystemAliases {
             "com.transsion.deskclock/com.transsion.deskclock.DeskClock",
     };
 
-    private static final String[][] FAMILIES = {
-            PHONE, CONTACTS, EMAIL, GALLERY, SMS, CAMERA, BROWSER, CALCULATOR, CALENDAR, CLOCK
+    private static final String[][] STATIC_FAMILIES = {
+            PHONE, CONTACTS, EMAIL, GALLERY, SMS, CAMERA, BROWSER, CALCULATOR, CLOCK
     };
 
     static void extend(Map<String, Integer> icons, Map<String, int[]> calendars) {
-        for (String[] family : FAMILIES) fillMissing(icons, family);
-        // Only calendar siblings inherit a complete date series. The parser has already
-        // checked all 31 pack-local IDs, and the read-only mapping owns the shared array.
-        fillMissing(calendars, CALENDAR);
+        for (String[] family : STATIC_FAMILIES) {
+            Integer first = firstMapped(icons, family);
+            if (first == null) continue;
+            for (String component : family) icons.putIfAbsent(component, first);
+        }
+        // Calendar exits the original family loop as soon as it propagates a full date series.
+        // Keep explicit static art (and the absence of it) for a failed daily-icon decode.
+        int[] days = firstMapped(calendars, CALENDAR);
+        if (days != null) {
+            for (String component : CALENDAR) calendars.putIfAbsent(component, days);
+            return;
+        }
+        // Without a full series all Calendar components belong to the donor's fallback list,
+        // including those with an explicit static icon. The first static table match wins.
+        Integer firstStatic = firstMapped(icons, CALENDAR);
+        if (firstStatic != null) {
+            for (String component : CALENDAR) icons.put(component, firstStatic);
+        }
     }
 
-    private static <T> void fillMissing(Map<String, T> mappings, String[] family) {
-        T first = null;
+    private static <T> T firstMapped(Map<String, T> mappings, String[] family) {
         for (String component : family) {
-            first = mappings.get(component);
-            if (first != null) break;
+            T value = mappings.get(component);
+            if (value != null) return value;
         }
-        if (first == null) return;
-        for (String component : family) {
-            mappings.putIfAbsent(component, first);
-        }
+        return null;
     }
 }

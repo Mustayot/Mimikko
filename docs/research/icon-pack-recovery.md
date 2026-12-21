@@ -49,32 +49,40 @@ focus and official paired 2.7.6 remain NOT_RUN.
 
 ### Stock icon families
 
-[Verified, L3 static] [IconPackHelper](../../reference/source/def/IconPackHelper.java#L353-L433)
+[Verified, L3 static] [The compiled family loop](../../archived/decoded/smali_classes3/def/bfi.smali#L695-L849)
 reads the launcher's own extension table. Its resource ID `0x7f15000f` maps
 to [p.xml](../../archived/decoded/res/xml/p.xml), with 31 exact components
 in ten groups: Phone, Contacts, Email, Gallery, SMS, Camera, Browser,
 Calculator, Calendar and Clock. After parsing the selected pack's own
-`appfilter`, the original fills missing names from the first mapped sibling
-in source-table order, without replacing another sibling's explicit mapping.
-The Calendar group also fills missing complete day sets. This is aliasing
-artwork, not choosing a different application or launch target.
+`appfilter`, ordinary groups fill missing names from the first mapped sibling
+in source-table order, keeping another sibling's explicit mapping. Calendar
+has two different branches. A complete 31-day set fills only missing sibling
+day sets and skips static expansion for that group. With no complete set,
+the first mapped static icon in table order takes over all three original
+Calendar components, even those with another static icon. The Java reading
+aid does not show the exit from the complete-set branch correctly. This
+changes artwork, not application or launch identity.
 
 [Provisional] The existing **Icon pack** selection now covers these fixed
 stock families. For example, a pack that names the original Dialer activity
 can theme the table's known alternate Dialer activity while leaving another
-Contacts activity alone. A complete 31-day map can follow a recognized Calendar
-alias; partial calendars still cannot contribute. Explicit pack entries remain
-authoritative, and unlisted components retain their normal fallbacks. This
-does not infer new package/category names, add app discovery or resource
+Contacts activity alone. The first complete explicit 31-day set can follow
+a recognized Calendar alias without synthesizing its static fallback if a
+daily image fails to decode. Partial calendars cannot be donors; when there
+is no complete set, the static Calendar fallback follows the donor branch
+above. Unlisted components keep their normal fallbacks. This does not infer
+new package/category names, add app discovery or resource
 lookups, open pack code, or reproduce ambiguous generic name directives.
 The personal-profile cache path is unchanged except for the derived-art
 revision: older icons rebuild with the same selected pack. Widgets, explicit
 shortcut art, other profiles, pack selection, and all workspace data stay
 outside this change. Select Default to return to the native presentation.
 
-[Verified, host] The two new [mapping tests](../../app/src/test/java/com/android/launcher3/IconPackMappingTest.java)
-fail on the prior exact-only parser and pass with the family rules. The full
-eight-test parser suite passes. The [Settings and cache probes](../../tests/ci/test_icon_pack_visit.py)
+[Verified, host] The first two [mapping regressions](../../app/src/test/java/com/android/launcher3/IconPackMappingTest.java)
+fail on the prior exact-only parser. Two additional controls distinguish both
+static Calendar branches from the first family candidate: without a complete
+series an explicit second static mapping changes to the first; with a complete
+series an unmapped static remains absent. The full ten-test parser suite passes. The [Settings and cache probes](../../tests/ci/test_icon_pack_visit.py)
 check every fixed component against the archived table, exact route ownership,
 cold session reopen, derived stamp change, selected-pack removal/reappearance,
 manual Default, profile separation and dynamic-day change. The cache probe

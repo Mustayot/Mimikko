@@ -58,6 +58,29 @@ attempts rollback and reports failure or uncertainty; leaving without writing
 is available after an error. A supplementary character uses two units without
 being split at the limit.
 
+### Reviewing a long draft
+
+[L3 static] [Layout aj](../../archived/decoded/res/layout/aj.xml) uses a
+140 dp multiline field within a separate scrolling form.
+[FeedbackActivity.b and a(EditText)](../../reference/source/com/mimikko/user/function/feedback/edit/FeedbackActivity.java)
+give touch ownership to the overflowing field without replacing native
+text gestures.
+
+[Provisional] Long drafts scroll within the same bounded field, while
+scrolling elsewhere still moves the form and a short draft does not
+block it. The focused field's native text selection and scrolling keep
+a gesture until it ends. Up, cancel, losing focus and leaving the
+screen release the original parent. Attachment controls, count,
+draft storage and explicit Keep/Discard are unchanged.
+
+[Host callbacks](../../tests/ci/test_feedback_text_scroll.py) pair the
+donor height with the maintained field and replay native callback
+ownership with synthetic scroll ranges. Actual Android scroll
+physics, IME, selection handles, TalkBack and paired 2.7.6 are
+**NOT_RUN**.
+
+### Attachments
+
 An explicit **Add photos** opens one local still-document chooser for the
 current draft. When more than one slot is free, the chooser can return a
 group; the last slot still opens the single-document path. Android owns the

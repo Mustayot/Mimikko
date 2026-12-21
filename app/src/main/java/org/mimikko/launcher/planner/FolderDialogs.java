@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 
@@ -15,6 +16,7 @@ final class FolderDialogs {
     private final NotebookActions actions;
     private final Activity activity;
     private final Planner planner;
+    private AlertDialog namePrompt;
 
     FolderDialogs(NotebookActions actions) {
         this.actions = actions;
@@ -54,7 +56,7 @@ final class FolderDialogs {
                     if (which == items.length - 1) protection.run();
                     else if (which == 0) confirmDelete(opened, source, current);
                     else if (which == 1) move.run();
-                    else if (which == 2) name(source.parent, source);
+                    else if (which == 2) name(source.parent, source, current);
                 })).setNegativeButton(android.R.string.cancel, null).create());
     }
 
@@ -70,12 +72,16 @@ final class FolderDialogs {
                 .setNegativeButton(android.R.string.cancel, null).create());
     }
 
-    void name(int parent, FolderIndex.Folder source) {
+    void name(int parent, FolderIndex.Folder source, BooleanSupplier current) {
+        if (!current.getAsBoolean() || activity.isFinishing() || activity.isDestroyed()) return;
+        if (namePrompt != null) namePrompt.dismiss();
         FolderIndex opened = planner.folderIndex();
+        if (source != null && !opened.current(source)) throw new Planner.StaleEdit();
         EditText name = new EditText(activity);
         name.setInputType(InputType.TYPE_CLASS_TEXT);
+        name.setSingleLine(true);
         name.setSaveEnabled(false);
-        name.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        name.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(1024)});
         name.setHint(R.string.book_folder_name);
         if (source != null) {
@@ -86,8 +92,20 @@ final class FolderDialogs {
                 .setTitle(source == null ? R.string.book_folder_new : R.string.book_folder_rename)
                 .setView(name).setPositiveButton(android.R.string.ok, null)
                 .setNegativeButton(android.R.string.cancel, null).create();
-        actions.privateDialog(prompt);
-        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> actions.guard(() -> {
+        name.requestFocus();
+        prompt.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+        namePrompt = prompt;
+        actions.privateDialog(prompt, () -> {
+            if (namePrompt == prompt) namePrompt = null;
+        });
+        if (!prompt.isShowing()) {
+            if (namePrompt == prompt) namePrompt = null;
+            return;
+        }
+        Runnable submit = () -> actions.guard(() -> {
+            if (namePrompt != prompt || !prompt.isShowing() || activity.isFinishing()
+                    || activity.isDestroyed() || !name.isAttachedToWindow() || !name.hasWindowFocus()
+                    || !current.getAsBoolean()) return;
             String text = name.getText().toString().trim();
             if (text.isEmpty()) {
                 name.setError(activity.getString(R.string.book_folder_name));
@@ -96,6 +114,13 @@ final class FolderDialogs {
             if (source == null) planner.createFolder(opened, parent, text);
             else planner.changeFolder(opened, source, parent, text);
             prompt.dismiss();
-        }));
+        });
+        prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> submit.run());
+        // L3 NoteListFragment.aoH: IME Done creates a folder like the affirmative button.
+        if (source == null) name.setOnEditorActionListener((v, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            submit.run();
+            return true;
+        });
     }
 }

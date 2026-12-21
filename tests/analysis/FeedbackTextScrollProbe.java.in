@@ -1,0 +1,140 @@
+package com.android.launcher3;
+
+interface ViewParent { void requestDisallowInterceptTouchEvent(boolean disallow); }
+
+class DraftOwner {
+    protected void onPause() {}
+    public void onWindowFocusChanged(boolean focused) {}
+}
+
+/** Actual M207 field binding and ordinary focus/pause callbacks over synthetic views. */
+public final class FeedbackTextScrollProbe extends DraftOwner {
+    static class R { static class string { static final int feedback_hint=1; } }
+    static class EditorInfo { static final int IME_FLAG_NO_PERSONALIZED_LEARNING=0x1000000, IME_ACTION_DONE=6; }
+    static class Gravity { static final int TOP=1, START=2; }
+    interface InputFilter { CharSequence filter(CharSequence s,int start,int end,CharSequence d,int ds,int de); }
+    static class FeedbackDraft {
+        static final int LIMIT=500;
+        static int allowance(CharSequence source,int start,int end,int room) { return Math.min(end,start+room); }
+    }
+    static class Initial { String text="Synthetic draft"; }
+    static class Touch {
+        final int action;
+        Touch(int a) { action=a; }
+    }
+    static class MotionEvent extends Touch {
+        static final int ACTION_DOWN=0,ACTION_UP=1,ACTION_MOVE=2,ACTION_CANCEL=3;
+        MotionEvent(int a) { super(a); }
+        int getActionMasked() { return action; }
+    }
+    interface Listener { boolean onTouch(View view, MotionEvent event); }
+
+    static class View {
+        static final int IMPORTANT_FOR_AUTOFILL_NO=2;
+        ViewParent parent;
+        boolean attached=true, focused=true;
+        Listener listener;
+        void setOnTouchListener(Listener click) { listener=click; }
+        ViewParent getParent() { return parent; }
+        boolean isAttachedToWindow() { return attached; }
+        boolean hasWindowFocus() { return focused; }
+    }
+    static class EditText extends View {
+        boolean negative, positive, saved=true;
+        int min, ime, autofill;
+        String content;
+        EditText(FeedbackTextScrollProbe owner) {}
+        void setSaveEnabled(boolean value) { saved=value; }
+        void setHint(int value) {}
+        void setInputType(int value) {}
+        void setImeOptions(int value) { ime=value; }
+        void setImportantForAutofill(int value) { autofill=value; }
+        void setGravity(int value) {}
+        void setMinimumHeight(int value) { min=value; }
+        void setFilters(InputFilter[] filters) {}
+        void setText(String value) { content=value; }
+        boolean canScrollVertically(int sign) { return sign<0 ? negative : positive; }
+        boolean event(int action) { return listener!=null && listener.onTouch(this,new MotionEvent(action)); }
+    }
+    static class Parent implements ViewParent {
+        int gained, released;
+        boolean owner;
+        public void requestDisallowInterceptTouchEvent(boolean disallow) {
+            owner=disallow;
+            if (owner) gained++; else released++;
+        }
+    }
+    static class LinearLayout extends Parent {
+        static class LayoutParams {
+            final int width, height;
+            LayoutParams(int w,int h) { width=w; height=h; }
+        }
+        LayoutParams measured;
+        void addView(View field) { addView(field,new LayoutParams(-2,-2)); }
+        void addView(View field,LayoutParams params) { measured=params; field.parent=this; }
+    }
+
+    EditText text;
+    ViewParent editorGestureParent;
+    boolean resumed=true, finishing, destroyed;
+    int stops;
+    boolean isFinishing() { return finishing; }
+    boolean isDestroyed() { return destroyed; }
+    void stopRead() { stops++; }
+    int dp(int dp) { return dp * 2; }
+
+    void bind(Initial initial, LinearLayout body) {
+$FIELD
+    }
+
+$ROUTES
+
+    static void check(boolean result,String message) { if (!result) throw new AssertionError(message); }
+    public static void main(String[] args) {
+        FeedbackTextScrollProbe p=new FeedbackTextScrollProbe();
+        LinearLayout host=new LinearLayout();
+        Initial draft=new Initial();
+        // Exercise the real field configuration with enough line breaks to exceed the viewport.
+        draft.text="Synthetic line\n".repeat(30);
+        p.bind(draft,host);
+        EditText field=p.text;
+        if ("viewport".equals(args[0])) {
+            check(host.measured.height==p.dp(140) && host.measured.width==-1,
+                    "long draft expands the outer form instead of binding a bounded editor");
+            check(field.content.equals(draft.text) && field.ime==(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING|6)
+                            && !field.saved && field.autofill==View.IMPORTANT_FOR_AUTOFILL_NO,
+                    "binding text viewport changed content or input privacy");
+            return;
+        }
+        check(field.listener!=null, "real Feedback field has no gesture arbitration listener");
+        check(!field.event(MotionEvent.ACTION_DOWN) && !host.owner && host.gained==0,
+                "short draft took outer scrolling away or ate native input");
+        field.event(MotionEvent.ACTION_UP);
+        field.positive=true;
+        check(!field.event(MotionEvent.ACTION_DOWN) && host.owner && host.gained==1,
+                "overflow at the top does not retain native text scrolling");
+        field.positive=false; field.negative=true;
+        check(!field.event(MotionEvent.ACTION_MOVE) && host.owner,
+                "editor released scrolling mid-gesture at the far edge");
+        check(!field.event(MotionEvent.ACTION_UP) && !host.owner && host.released==1,
+                "UP did not return scrolling to the parent");
+        field.event(MotionEvent.ACTION_DOWN);
+        check(host.owner, "overflow at bottom does not retain native text scrolling");
+        field.event(MotionEvent.ACTION_CANCEL);
+        check(!host.owner && host.released==2, "CANCEL left the parent blocked");
+        field.event(MotionEvent.ACTION_DOWN);
+        p.onWindowFocusChanged(false);
+        check(!host.owner && host.released==3, "window focus loss left the parent blocked");
+        field.event(MotionEvent.ACTION_DOWN);
+        Parent replacement=new Parent();
+        field.parent=replacement;
+        p.onPause();
+        check(!host.owner && replacement.released==0 && p.stops==1,
+                "pause did not release the exact original parent and stop media reads");
+        field.event(MotionEvent.ACTION_DOWN);
+        check(!replacement.owner && replacement.gained==0, "paused draft claimed a new gesture");
+        p.resumed=true; field.attached=false;
+        field.event(MotionEvent.ACTION_DOWN);
+        check(replacement.gained==0, "detached field claimed a new gesture");
+    }
+}

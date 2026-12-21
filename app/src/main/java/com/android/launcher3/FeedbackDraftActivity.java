@@ -16,7 +16,9 @@ import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewParent;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
@@ -62,6 +64,7 @@ public final class FeedbackDraftActivity extends Activity {
     private int type, module;
     private String[] modules;
     private EditText text;
+    private ViewParent editorGestureParent;
     private TextView counter;
     private Button moduleChoice, manage, leave;
     private LinearLayout attachments;
@@ -153,7 +156,6 @@ public final class FeedbackDraftActivity extends Activity {
         text.setImeOptions(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_DONE);
         text.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         text.setGravity(Gravity.TOP | Gravity.START);
-        text.setMinimumHeight(dp(140));
         text.setFilters(new InputFilter[]{(source, start, end, dest, dstart, dend) -> {
             if (start == end) return null; // A deletion must always be possible.
             int stop = FeedbackDraft.allowance(source, start, end,
@@ -161,7 +163,9 @@ public final class FeedbackDraftActivity extends Activity {
             return stop == end ? null : source.subSequence(start, stop);
         }});
         text.setText(initial.text);
-        body.addView(text);
+        // M207 aj: the multiline field scrolls within its own 140 dp viewport.
+        body.addView(text, new LinearLayout.LayoutParams(-1, dp(140)));
+        text.setOnTouchListener(this::ownEditorTouch);
         counter = label(body, R.string.feedback_counter, 13);
         counter.setGravity(Gravity.END);
         text.addTextChangedListener(new TextWatcher() {
@@ -222,6 +226,40 @@ public final class FeedbackDraftActivity extends Activity {
         return resumed && !isFinishing() && !isDestroyed();
     }
 
+    private boolean ownEditorTouch(View field, MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                releaseEditorGesture();
+                if (field == text && alive() && field.isAttachedToWindow() && field.hasWindowFocus()
+                        && (text.canScrollVertically(-1) || text.canScrollVertically(1))) {
+                    editorGestureParent = field.getParent();
+                    if (editorGestureParent != null) {
+                        editorGestureParent.requestDisallowInterceptTouchEvent(true);
+                    }
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                releaseEditorGesture();
+                break;
+            default:
+                break;
+        }
+        // Observe only: EditText still places the caret, selects text and scrolls.
+        return false;
+    }
+
+    private void releaseEditorGesture() {
+        ViewParent parent = editorGestureParent;
+        editorGestureParent = null;
+        if (parent != null) parent.requestDisallowInterceptTouchEvent(false);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (!focused) releaseEditorGesture();
+    }
+
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
@@ -231,11 +269,13 @@ public final class FeedbackDraftActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        releaseEditorGesture();
         stopRead();
         super.onPause();
     }
 
     @Override protected void onDestroy() {
+        releaseEditorGesture();
         pickRequest = pickCapacity = 0;
         pendingPhotos = null;
         stopRead();

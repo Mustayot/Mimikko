@@ -221,7 +221,9 @@ final class NotebookView {
             int parent = book.parent();
             if (parent != Notebook.ROOT && parent != Notebook.DIARY
                     && planner.canOpenNotebookFolder(parent, null)) {
-                button(tools, activity.getString(R.string.book_folder_new), () -> dialogs.name(parent, null));
+                button(tools, activity.getString(R.string.book_folder_new), () -> dialogs.name(parent, null,
+                        () -> ownsPage() && viewport.current(presentation) && book.parent() == parent
+                                && !book.searching() && move == null));
             }
             button(tools, activity.getString(R.string.book_paper), stationery::open);
             page.addView(strip, -1, -2);

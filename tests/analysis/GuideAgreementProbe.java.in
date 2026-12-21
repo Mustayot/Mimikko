@@ -1,0 +1,137 @@
+package org.mimikko.launcher;
+
+import java.util.ArrayList;
+import java.util.GregorianCalendar;
+
+// Widget doubles for the exact FirstRun agreement branch and native document binder.
+class R {
+    static class bool { static int shell_original_scene = 1; }
+    static class array { static int shell_original_terms = 2, shell_terms_sections = 3; }
+    static class string { static int shell_terms_notice = 4, guide_no_terms = 5, guide_agreement = 6; }
+    static class layout { static int guide_terms_reader = 7; }
+}
+class Resources {
+    boolean historical;
+    final String[] rows;
+    final int[] headings;
+    int bodyReads;
+    Resources(String[] rows, int[] headings) { this.rows = rows; this.headings = headings; }
+    boolean getBoolean(int id) { return historical; }
+    String[] getStringArray(int id) {
+        if (!historical || id != R.array.shell_original_terms) throw new AssertionError();
+        bodyReads++;
+        return rows;
+    }
+    int[] getIntArray(int id) {
+        if (!historical || id != R.array.shell_terms_sections) throw new AssertionError();
+        return headings;
+    }
+    float density = 2;
+    Resources getDisplayMetrics() { return this; }
+}
+class Context {
+    final Resources res;
+    Context(Resources res) { this.res = res; }
+    Resources getResources() { return res; }
+    String getString(int id) { return "label:" + id; }
+}
+class View {
+    final Context context;
+    View(Context context) { this.context = context; }
+    Context getContext() { return context; }
+    void setBackground(GradientDrawable background) {}
+    void setPadding(int a,int b,int c,int d) {}
+    static View inflate(Context context, int layout, View parent) {
+        if (layout != R.layout.guide_terms_reader || parent != null) throw new AssertionError();
+        return new ScrollView(context);
+    }
+}
+class LinearLayout extends View {
+    static final int VERTICAL = 1;
+    final ArrayList<View> children = new ArrayList<>();
+    final ArrayList<LayoutParams> params = new ArrayList<>();
+    LinearLayout(Context c) { super(c); }
+    void setOrientation(int direction) { if (direction != VERTICAL) throw new AssertionError(); }
+    void addView(View v) { addView(v,null); }
+    void addView(View v, LayoutParams p) { children.add(v); params.add(p); }
+    static class LayoutParams {
+        static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+        int gravity, topMargin;
+        LayoutParams(int w,int h) {}
+        LayoutParams(int w,int h,float weight) {}
+        void setMarginStart(int n) {}
+        void setMargins(int a,int b,int c,int d) {}
+    }
+}
+class TextView extends View {
+    String value; boolean bold, heading;
+    float size, spacing;
+    TextView(Context c) { super(c); }
+    void setText(String s) { value = s; }
+    void setText(int id) { setText(context.getString(id)); }
+    void setTextColor(int color) {}
+    void setTextSize(int unit, float size) { this.size = size; }
+    void setIncludeFontPadding(boolean include) {}
+    void setLineSpacing(float extra, float multiplier) { spacing = multiplier; }
+    Object getTypeface() { return null; }
+    void setTypeface(Object face,int style) { bold = style == Typeface.BOLD; }
+    void setAccessibilityHeading(boolean enabled) { heading = enabled; }
+    float getTextSize() { return size * 2; }
+}
+class ScrollView extends View {
+    View child;
+    ScrollView(Context c) { super(c); }
+    void addView(View v,int w,int h) { if (child != null) throw new AssertionError(); child = v; }
+}
+class GuideForm { static View heading(Context c,int label,int detail,int rail) { return new View(c); } }
+class GradientDrawable { void setColor(int c) {} void setCornerRadius(int r) {} }
+class Gravity { static int START = 1; }
+class Color { static int WHITE = -1; }
+class Typeface { static int BOLD = 1; }
+class TypedValue { static int COMPLEX_UNIT_SP = 2; }
+class Build { static class VERSION { static int SDK_INT = 35; } }
+
+class GuideAgreementProbe {
+    static final int MATCH_PARENT = -1, WRAP_CONTENT = -2;
+    int dp(int value) { return value * 2; }
+    ScrollView agreementScroll;
+    $NATIVE
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    public static void main(String[] args) {
+        int count = Integer.parseInt(args[0]);
+        int[] sections = new int[args.length - 1];
+        for (int i = 0; i < sections.length; i++) sections[i] = Integer.parseInt(args[i + 1]);
+        String[] text = new String[count];
+        for (int i = 0; i < text.length; i++) text[i] = "private paragraph " + i;
+        Resources res = new Resources(text, sections);
+        Context c = new Context(res);
+        GuideAgreementProbe probe = new GuideAgreementProbe();
+        LinearLayout body = new LinearLayout(c);
+        probe.agreement(body);
+        check(probe.agreementScroll == null && res.bodyReads == 0 && body.children.size() == 2);
+        check(((TextView)body.children.get(1)).value.equals(c.getString(R.string.guide_no_terms)));
+        res.historical = true;
+        for (int api : new int[] {25, 28, 35}) {
+            Build.VERSION.SDK_INT = api;
+            body = new LinearLayout(c);
+            probe.agreement(body);
+            check(body.children.size() == 2 && body.children.get(1) == probe.agreementScroll);
+            LinearLayout document = (LinearLayout)probe.agreementScroll.child;
+            check(document.children.size() == count + 1);
+            check(((TextView)document.children.get(0)).value.equals(c.getString(R.string.shell_terms_notice)));
+            for (int i = 0; i < count; i++) {
+                TextView p = (TextView)document.children.get(i + 1);
+                boolean strong = java.util.Arrays.binarySearch(sections, i) >= 0;
+                check(p.value.equals(text[i]) && p.bold == strong && p.heading == (strong && api >= 28));
+                check(p.size == 14 && p.spacing == 1.5f && document.params.get(i + 1).topMargin == 28);
+            }
+        }
+        GuidePresenter guide = new GuidePresenter(new GregorianCalendar(), "local");
+        check(guide.next("",false,0) == GuidePresenter.Action.SHOW && guide.page() == GuidePresenter.Page.AGREEMENT);
+        check(guide.back() && guide.page() == GuidePresenter.Page.WELCOME);
+        guide.next("",false,0);
+        check(guide.next("",false,0) == GuidePresenter.Action.SHOW && guide.page() == GuidePresenter.Page.CAREER);
+        check(guide.back() && guide.page() == GuidePresenter.Page.AGREEMENT);
+    }
+}

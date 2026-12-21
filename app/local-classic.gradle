@@ -58,19 +58,34 @@ new File(layouts, 'shell_stars.xml').setText(stars, 'UTF-8')
 def agreement = new String(read('assets/agreement.html',
         '03ba9836ddbd1e0be7ec00925eb7ecf09f7433ef34d87fbdca64eecea9615d4d'), 'UTF-8')
 def body = agreement.substring(agreement.indexOf('<body>') + 6, agreement.indexOf('</body>'))
-def paragraphs = body.replaceAll('(?s)</?strong>', '').replace('<p>', '').split('</p>')
+// Only these two inert paragraph forms occur in the hash-pinned input.
+def paragraphs = body.trim().split('</p>')
+def headings = []
+int written = 0
 def xml = new StringBuilder('<resources><bool name="shell_original_scene">true</bool>')
 xml.append('<string-array name="shell_original_terms">')
 paragraphs.each { line ->
-    def value = line.trim()
+    def p = line.trim()
+    if (!p.startsWith('<p>')) throw new GradleException('Expected agreement paragraph.')
+    def value = p.substring(3)
+    boolean strong = value.startsWith('<strong>') && value.endsWith('</strong>')
+    if (strong) {
+        value = value.substring(8, value.length() - 9)
+    }
     if (value.contains('<') || value.contains('>')) {
         throw new GradleException('Unexpected agreement markup.')
     }
-    if (value) {
-        xml.append('<item>"').append(value.replace('&', '&amp;').replace('"', '\\"')).append('"</item>')
-    }
+    // HTML collapses ASCII whitespace, but not ideographic spaces.
+    value = value.replaceAll('[ \\t\\n\\r\\f]+', ' ').trim()
+    // Seven whitespace-only p elements collapse between sections; they have no spoken row.
+    if (!value) return
+    if (strong) headings << written
+    written++
+    xml.append('<item>"').append(value.replace('&', '&amp;').replace('"', '\\"')).append('"</item>')
 }
-new File(values, 'shell_scene.xml').setText(xml.append('</string-array></resources>').toString(), 'UTF-8')
+xml.append('</string-array><integer-array name="shell_terms_sections">')
+headings.each { xml.append('<item>').append(it).append('</item>') }
+new File(values, 'shell_scene.xml').setText(xml.append('</integer-array></resources>').toString(), 'UTF-8')
 
 // L3 u.xml type 0, in catalog order. "vip" in a filename is not the entry type.
 // Reuse the private Classic input/output checks above; do not bundle any type-1 rows.

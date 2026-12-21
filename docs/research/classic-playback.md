@@ -19,6 +19,12 @@
 
 [Host tests](../../app/src/test/java/org/mimikko/launcher/companion/ClassicPerformerTest.java) use synthetic schedules, frame, output and clock: accepted-hit preemption, muted lip/body continuity, night wake, stale callbacks and release. [Projection cases](../../app/src/test/java/org/mimikko/launcher/companion/ClassicFrameTest.java) exercise a rotated non-square view, perspective division, clipped planes and geometry retained after the source matrix changes. Android loader, decoder, focus, visual presentation and official paired timing remain NOT_RUN locally. Check off-thread failure before attachment, slow prepare and seek, denial, stale completion during replacement, Home transitions and surface reconstruction on a qualified target.
 
+## Ended speech on a replacement window
+
+**PROVISIONAL #11; same-order surface recreation.** The [L3 sound dispatch](../../reference/source/com/mimikko/servant/utils/g.java#L718) issues the recording for the selected order; Android focus, the media player and a replacement texture are separate lifetimes in the local adapter. For a qualified voice, losing *only* the texture may re-seek the unfinished recording at the original body/lip clock. Receiving a negative focus notification, focus denial, decoder error callback or natural completion ends that speech order even if another texture appears before the action deadline. The next admitted order can use the same recording. Stale callbacks from a superseded player do not retire its replacement. This is a local playback lifecycle correction, not an observed L1 focus policy.
+
+The [host playback regression](../../experiments/classic-runtime/playback-trial/voice-call-host.py) drives the real session, performer and speaker with platform doubles: the old code reopened a focus-interrupted recording, while the changed path keeps it silent, preserves body/lip dispatch, and re-seeks an uninterrupted line after a window-only change. No new provider, media, or persisted state. Device speaker, Android focus, rendered mouth/body and official paired replay remain **NOT_RUN**.
+
 ## Ordinary Home return before initial idle
 
 **PROVISIONAL #11/#40, M143/M188 → P1.** The original

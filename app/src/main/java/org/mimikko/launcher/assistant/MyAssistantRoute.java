@@ -249,9 +249,10 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         randomNoticeControls = new CompanionRandomNoticeControls(context, preferences,
                 content.findViewById(R.id.my_assistant_random_notice), () -> isCurrent(parent, prompt),
                 () -> resetNotice == null);
+        String homeRole = ClassicReadiness.selectedHomeRole();
         content.findViewById(R.id.my_assistant_position_reset)
                 .setOnClickListener(v -> {
-                    if (v.isAttachedToWindow() && v.hasWindowFocus()) resetPosition(parent, prompt);
+                    if (v.isAttachedToWindow() && v.hasWindowFocus()) resetPosition(parent, prompt, homeRole);
                 });
         prompt.setOnDismissListener(v -> {
             if (settings != prompt) return;
@@ -266,10 +267,11 @@ final class MyAssistantRoute implements View.OnAttachStateChangeListener {
         randomNoticeControls.attach();
     }
 
-    private void resetPosition(AlertDialog parent, AlertDialog prompt) {
+    private void resetPosition(AlertDialog parent, AlertDialog prompt, String homeRole) {
         if (!isCurrent(parent, prompt) || resetNotice != null
                 || (randomNoticeControls != null && randomNoticeControls.hasOpenDialog())) return;
-        displayControls.resetPosition();
+        if (!java.util.Objects.equals(homeRole, ClassicReadiness.selectedHomeRole())) return;
+        displayControls.resetPosition(homeRole);
         if (!isCurrent(parent, prompt)) return;
         if (foregroundReset != null) foregroundReset.run();
         if (!isCurrent(parent, prompt)) return;

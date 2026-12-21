@@ -24,11 +24,11 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     private volatile Request current;
 
     private static final class Request {
-        final ClassicPerformer.VoiceSource source;
+        final ClassicPerformer.Speech line;
         final BooleanSupplier window;
 
-        Request(ClassicPerformer.VoiceSource source, BooleanSupplier window) {
-            this.source = source;
+        Request(ClassicPerformer.Speech line, BooleanSupplier window) {
+            this.line = line;
             this.window = window;
         }
     }
@@ -70,9 +70,14 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
 
     @Override public void play(String key, long start, int duration, ClassicPerformer.VoiceSource source,
             BooleanSupplier currentWindow) {
-        Request request = new Request(source, currentWindow);
+        play(new ClassicPerformer.Speech(key, start, duration, source), currentWindow);
+    }
+
+    @Override public void play(ClassicPerformer.Speech line, BooleanSupplier currentWindow) {
+        if (line.retired()) return;
+        Request request = new Request(line, currentWindow);
         current = request;
-        worker.post(() -> open(request, key, start, duration));
+        worker.post(() -> open(request, line.key, line.start, line.duration));
     }
 
     static boolean allows(SharedPreferences settings, ClassicPerformer.VoiceSource source) {
@@ -102,8 +107,8 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
 
     private boolean allowed(Request request) {
         // The mode query can cross a process boundary. Recheck the request and lease afterwards.
-        return current == request && canSpeak(request.source)
-                && current == request && request.window.getAsBoolean();
+        return current == request && !request.line.retired() && canSpeak(request.line.source)
+                && current == request && !request.line.retired() && request.window.getAsBoolean();
     }
 
     private void open(Request request, String key, long start, int duration) {
@@ -116,9 +121,9 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
             MediaPlayer candidate = new MediaPlayer();
             player = candidate;
             candidate.setAudioAttributes(attributes);
-            candidate.setOnCompletionListener(this::finish);
+            candidate.setOnCompletionListener(done -> retire(done, request));
             candidate.setOnErrorListener((failed, what, extra) -> {
-                finish(failed);
+                retire(failed, request);
                 return true;
             });
             candidate.setOnPreparedListener(ready -> {
@@ -170,7 +175,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                         AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                         .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
                         .setOnAudioFocusChangeListener(change -> {
-                            if (change < 0) finish(ready);
+                            if (change < 0) retire(ready, request);
                         }, worker).build();
                 if (manager.requestAudioFocus(attempted) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                     focus = attempted;
@@ -178,6 +183,9 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                         ready.start();
                         return;
                     }
+                } else {
+                    retire(ready, request);
+                    return;
                 }
             }
         } catch (RuntimeException unavailable) {
@@ -189,7 +197,7 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
     /** Opt-in, read-only trial sample on the owning looper. Never exposes the player or output audio. */
     void observeTouchPosition(ObjIntConsumer<Object> sample) {
         Request requested = current;
-        if (requested == null || requested.source != ClassicPerformer.VoiceSource.TOUCH) return;
+        if (requested == null || requested.line.source != ClassicPerformer.VoiceSource.TOUCH) return;
         worker.post(() -> {
             MediaPlayer active = player;
             if (active == null || !allowed(requested)) return;
@@ -220,6 +228,14 @@ final class ClassicVoice implements ClassicPerformer.Speaker,
                 thread.quitSafely();
             }
         }
+    }
+
+    // A terminal platform event ends this utterance across window replacement. Window loss alone
+    // remains recoverable; a stale callback cannot retire another order or a newer player.
+    private void retire(MediaPlayer source, Request request) {
+        if (player != source) return;
+        if (current == request) request.line.retire();
+        dispose();
     }
 
     private void finish(MediaPlayer source) {

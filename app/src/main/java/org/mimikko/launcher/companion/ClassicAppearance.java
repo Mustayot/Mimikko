@@ -21,6 +21,8 @@ final class ClassicAppearance {
         return id;
     }
 
+    static String homePositionPrefix(String role) { return "classic_home:" + checkedId(role) + ":"; }
+
     String key() { return servant + ":" + skin + ":" + color; }
 
     @Override public boolean equals(Object other) {

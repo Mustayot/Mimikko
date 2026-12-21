@@ -22,7 +22,8 @@ def run():
     # Keep the actual saved rows, exchange, launch, labels and resolver. Omit Android row rendering.
     old = (old[old.index("final class HomeOldQuickMenu"):old.index("    BaseAdapter previewRows()")]
            + old[old.index("    private Slots state()"):])
-    assert "if (oldMenu.launch(view, slot)) dismiss();" in menu
+    assert "Row<AppInfo> current = oldSlots.get(slot.index);" in menu
+    assert "if (oldMenu.launch(view, current)) dismiss();" in menu
     desktop = (APP / "DesktopTools.java").read_text()
     workspace = (APP / "WorkspaceMenu.java").read_text()
     assert workspace.count("this::openAssistantShortcut, this::openWallpaperShortcut);") == 2

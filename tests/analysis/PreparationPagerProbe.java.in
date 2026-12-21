@@ -1,0 +1,134 @@
+// Synthetic pager event source: selecting a target does not dispatch idle.
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+public class PreparationPagerProbe {
+    static class Context { }
+    static class Resources {
+        Resources getDisplayMetrics() { return this; }
+        final float density = 1.5f;
+        String getString(int id, Object... args) {
+            check(id == R.string.preparation_feature_position);
+            return Arrays.toString(args);
+        }
+    }
+    static class View {
+        final Context context;
+        final Resources resources = new Resources();
+        int minimumHeight;
+        View(Context c) { context = c; }
+        Context getContext() { return context; }
+        Resources getResources() { return resources; }
+        void setMinimumHeight(int value) { minimumHeight = value; }
+        int getMinimumHeight() { return minimumHeight; }
+        void onMeasure(int width, int height) { }
+    }
+    static class MeasureSpec {
+        static final int UNSPECIFIED = 0, EXACTLY = 1;
+        static int getMode(int value) { return value; }
+        static int makeMeasureSpec(int size, int mode) { return mode; }
+    }
+    static class ViewGroup extends View {
+        final List<View> children = new ArrayList<>();
+        ViewGroup(Context c) { super(c); }
+        void addView(View v) { check(!children.contains(v)); children.add(v); }
+        void removeView(View v) { check(children.remove(v)); }
+    }
+    static class LinearLayout extends ViewGroup {
+        static final int VERTICAL = 1;
+        LinearLayout(Context c) { super(c); }
+        void setOrientation(int value) { }
+        static class LayoutParams {
+            static final int MATCH_PARENT = -1;
+            int bottomMargin;
+            LayoutParams(int w, int h, float weight) { }
+            void setMargins(int a,int b,int c,int d) { }
+        }
+        void addView(View v, LayoutParams p) { addView(v); }
+    }
+    static class Gravity { static final int CENTER = 17; }
+    static class ImageView extends View {
+        enum ScaleType { FIT_CENTER }
+        int image, background;
+        ScaleType scale;
+        String label;
+        ImageView(Context c) { super(c); }
+        void setScaleType(ScaleType s) { scale = s; }
+        void setBackgroundResource(int id) { background = id; }
+        void setImageResource(int id) { image = id; }
+        void setImageDrawable(Object unused) { check(unused == null); image = 0; }
+        void setContentDescription(String value) { label = value; }
+    }
+    static abstract class PagerAdapter {
+        public abstract int getCount();
+        public abstract boolean isViewFromObject(View v, Object o);
+        public abstract Object instantiateItem(ViewGroup parent, int position);
+        public abstract void destroyItem(ViewGroup parent, int position, Object object);
+    }
+    static class ViewPager extends ViewGroup {
+        PagerAdapter adapter;
+        SimpleOnPageChangeListener listener;
+        int[] padding;
+        int gap;
+        boolean clipped = true;
+        ViewPager(Context c) { super(c); }
+        void setPadding(int l,int t,int r,int b) { padding = new int[] {l,t,r,b}; }
+        void setClipToPadding(boolean clip) { clipped = clip; }
+        void setPageMargin(int px) { gap = px; }
+        void setAdapter(PagerAdapter a) { adapter = a; }
+        void addOnPageChangeListener(SimpleOnPageChangeListener l) { listener = l; }
+        static class SimpleOnPageChangeListener {
+            public void onPageSelected(int position) { }
+            public void onPageScrolled(int position,float fraction,int pixels) { }
+            public void onPageScrollStateChanged(int state) { }
+        }
+    }
+    static class R {
+        static class drawable {
+            static final int preparation_card_1 = 1, preparation_card_2 = 2, preparation_card_3 = 3,
+                    preparation_card_4 = 4, preparation_card_5 = 5, preparation_card_6 = 6,
+                    preparation_card_7 = 7, preparation_card_panel = 8;
+        }
+        static class string { static final int preparation_feature_position = 9; }
+    }
+    static class Dots extends LinearLayout {
+        int pos;
+        Dots(Context c) { super(c); }
+        void select(int i) { pos = i; }
+    }
+    static final class PreparationCarousel$CAROUSEL
+
+    static void check(boolean ok) { if (!ok) throw new AssertionError(); }
+    public static void main(String[] args) {
+        Context c = new Context();
+        PreparationCarousel entry = new PreparationCarousel(c);
+        ViewPager pager = (ViewPager) entry.children.get(0);
+        Dots dots = (Dots) entry.children.get(1);
+        check(Arrays.equals(pager.padding, new int[]{9,9,9,9}) && pager.gap == 9 && !pager.clipped);
+        check(pager.adapter.getCount() == 7);
+        for (int i=0; i<7; i++) {
+            ImageView card = (ImageView) pager.adapter.instantiateItem(pager, i);
+            check(pager.children.contains(card) && pager.adapter.isViewFromObject(card, card));
+            check(!pager.adapter.isViewFromObject(card, new View(c)));
+            check(card.image == i+1 && card.background == 8 && card.scale == ImageView.ScaleType.FIT_CENTER);
+            check(card.label.equals("[" + (i+1) + ", 7]"));
+            pager.adapter.destroyItem(pager, i, card);
+            check(card.image == 0 && pager.children.isEmpty());
+        }
+        pager.listener.onPageScrollStateChanged(1);
+        pager.listener.onPageScrolled(0,.45f,100);
+        check(dots.pos == 0);
+        pager.listener.onPageScrollStateChanged(2);
+        pager.listener.onPageSelected(3);
+        check(dots.pos == 3); // Before idle.
+        pager.listener.onPageSelected(2);
+        pager.listener.onPageScrolled(3,.1f,15);
+        check(dots.pos == 2);
+        pager.listener.onPageScrollStateChanged(0);
+        check(dots.pos == 2);
+        PreparationCarousel cold = new PreparationCarousel(c);
+        pager.listener.onPageSelected(6);
+        check(dots.pos == 6 && ((Dots) cold.children.get(1)).pos == 0);
+    }
+}

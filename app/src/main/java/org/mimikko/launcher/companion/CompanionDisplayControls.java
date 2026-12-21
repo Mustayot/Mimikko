@@ -52,9 +52,16 @@ public final class CompanionDisplayControls implements SharedPreferences.OnShare
         bind(control, LOCK, false);
     }
 
-    public void resetPosition() {
-        // The saved coordinates stay dormant until overwritten together by the next drag.
-        if (active() && settings.getBoolean(PLACED, false)) settings.edit().putBoolean(PLACED, false).apply();
+    public void resetPosition(String role) {
+        // An old unowned placement can be explicitly cleared, but never inherited by a new role.
+        String marker = role == null ? PLACED : ClassicAppearance.homePositionPrefix(role) + "placed";
+        if (!active()) return;
+        try {
+            if (!settings.getBoolean(marker, false)) return;
+        } catch (ClassCastException malformed) {
+            // Explicit reset can retire a malformed marker without touching the raw coordinates.
+        }
+        settings.edit().putBoolean(marker, false).apply();
     }
 
     public void attach() {

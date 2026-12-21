@@ -77,6 +77,7 @@ public class MediaPlayer {
     public interface Error { boolean error(MediaPlayer source, int what, int extra); }
     public static MediaPlayer last;
     public Prepared prepared, seeked, finished;
+    public Error error;
     public boolean released;
     public int starts;
     public long position;
@@ -85,7 +86,7 @@ public class MediaPlayer {
     public void setOnPreparedListener(Prepared callback) { prepared = callback; }
     public void setOnSeekCompleteListener(Prepared callback) { seeked = callback; }
     public void setOnCompletionListener(Prepared callback) { finished = callback; }
-    public void setOnErrorListener(Error callback) {}
+    public void setOnErrorListener(Error callback) { error = callback; }
     public void setDataSource(MediaDataSource source) {}
     public void prepareAsync() {}
     public boolean isPlaying() { return starts > 0 && !released; }
@@ -173,6 +174,17 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         check(lips == before + 1 && bodies == lips, "lost motion");
         return MediaPlayer.last;
     }
+    void replaceWindow() {
+        screen.lost();
+        screen.present(null, () -> visible);
+    }
+    void silentOnReturn(MediaPlayer ended, String cause) {
+        int requests = audio.requests, motions = bodies;
+        replaceWindow();
+        check(MediaPlayer.last == ended && ended.released && audio.held == null
+                && audio.requests == requests && bodies == motions && lips == motions,
+                cause + " resurrected on replacement window");
+    }
     void run() {
         performer.bind(session);
         session.resume();
@@ -247,6 +259,36 @@ public class CallHost implements ClassicPerformer.Surface, ClassicSession.Timer 
         check(normal.released && !replacement.released && replacement.starts == 1, "stale loss");
         audio.held.listener.onAudioFocusChange(-2);
         check(replacement.released && audio.held == null && audio.drops == 5, "focus loss");
+        silentOnReturn(replacement, "focus loss");
+
+        // A texture change without an interruption still resumes the same line at its offset.
+        MediaPlayer first = tap(0);
+        first.prepared.accept(first);
+        AudioFocusRequest retiredFocus = audio.held;
+        SystemClock.now += 12;
+        replaceWindow();
+        MediaPlayer resumed = MediaPlayer.last;
+        check(first.released && resumed != first, "uninterrupted line must reacquire");
+        retiredFocus.listener.onAudioFocusChange(-1);
+        first.finished.accept(first);
+        resumed.prepared.accept(resumed);
+        check(resumed.position == 12, "replacement lost shared motion clock");
+        resumed.seeked.accept(resumed);
+        check(resumed.starts == 1 && audio.held != null, "stale event killed resumed line");
+        resumed.finished.accept(resumed);
+        silentOnReturn(resumed, "completion");
+
+        MediaPlayer failure = tap(0);
+        check(failure.error.error(failure, 1, 0), "decoder error unhandled");
+        silentOnReturn(failure, "decoder error");
+        audio.denied = true;
+        MediaPlayer refused = tap(0);
+        refused.prepared.accept(refused);
+        audio.denied = false;
+        silentOnReturn(refused, "focus denial");
+        MediaPlayer fresh = tap(0);
+        fresh.prepared.accept(fresh);
+        check(fresh.starts == 1 && audio.held != null, "fresh order for identical recording refused");
         muted = true;
         check(tap(0) == null, "mute");
         session.release();

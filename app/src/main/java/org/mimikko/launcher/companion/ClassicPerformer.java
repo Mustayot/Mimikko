@@ -74,6 +74,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
 
     interface Speaker {
         void play(String key, long start, int duration, VoiceSource source, BooleanSupplier currentWindow);
+        default void play(Speech line, BooleanSupplier currentWindow) {
+            play(line.key, line.start, line.duration, line.source, currentWindow);
+        }
         void stop();
         void release();
     }
@@ -274,7 +277,13 @@ final class ClassicPerformer implements ClassicSession.Backend {
         this.duration = duration;
     }
 
-    private static final class Speech {
+    // One admitted order, not an asset key: the same recording can start again on a fresh order.
+    static final class Speech {
+        private volatile boolean retired;
+
+        boolean retired() { return retired; }
+        void retire() { retired = true; }
+
         final String key;
         final long start;
         final int duration;
@@ -294,8 +303,9 @@ final class ClassicPerformer implements ClassicSession.Backend {
     }
 
     private void speak(Speech speech) {
-        if (canDispatch() && clock.now() - speech.start < speech.duration && allowsVoice(speech.source)) {
-            speaker.play(speech.key, speech.start, speech.duration, speech.source, presentation.lease());
+        if (!speech.retired() && canDispatch() && clock.now() - speech.start < speech.duration
+                && allowsVoice(speech.source)) {
+            speaker.play(speech, presentation.lease());
         }
     }
 

@@ -26,7 +26,7 @@ a character, infer success or write the package version.
 | Replay | Source and expected effect | Outstanding |
 | --- | --- | --- |
 | Fresh icon/Home, Next, Back, Next, wait 5 s, finish | [L3 StarLayout](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout.java), [wave constants](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout$1.smali), [is](../../archived/decoded/res/layout/is.xml), awq.aw, awn. [GuideSky](../../app/src/main/java/org/mimikko/launcher/GuideSky.java) fades in the backdrop; leaving Welcome zooms and starts seven trails then six more. Back to Welcome or Last reverses the zoom and cancels any delayed wave. | Compare first visible frame, cropping, sound, timing and the extra offline escape. |
-| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) uses the pinned agreement body as inert paragraphs; no WebView, navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
+| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) stages inert paragraphs and their section indices; see the [native historical reader](#historical-agreement-reader). No WebView, external navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
 | Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Launcher saved-state and P9 wiring integrated from 62703572. Force-stop is not a recreation. |
 | M144 missing, failure, retry, offline exit, late result, cold return | [Adapter](../../app/src/main/java/org/mimikko/launcher/ClassicSource.java) binds one cancellable request to Home's process-local generation. Only the same current loaded binding may write version 6. Retry and destruction invalidate old ownership. Enter checks again. | No qualified original runtime in this checkpoint. No original playback or success inferred. |
 
@@ -35,6 +35,30 @@ GuideDraftTest, GuidePresenterTest, GuidePreparationTest and GuideWelcomeTest
 passed 19 tests. The wrong-branch controls reject a reconstructed final timer
 and an invalid civil date. Android execution, cold reopen, native visual
 comparison, L1 parity and independent combined review NOT_RUN.
+
+### Historical agreement reader
+
+**M143.1, PROVISIONAL.** [AgreementFragment](../../reference/source/def/AgreementFragment.java)
+opens one packaged local HTML document. Its actions select Welcome or Career; this is not
+a login form. [er](../../archived/decoded/res/layout/er.xml) keeps the title and page
+actions outside the scrolling panel. The pinned HTML contains 81 paragraph elements: 74 readable rows, including seven bold section titles,
+and seven whitespace-only separators. Blank separators do not become spoken paragraphs. The isolated classic build keeps the ordered
+text and section indices, never HTML or links. The ordinary build still displays just
+the unavailable notice. Back and Next do not record consent.
+
+The private [native reader](../../app/src/main/java/org/mimikko/launcher/GuideAgreement.java)
+puts the historical-use notice before the document, preserves distinct paragraphs and
+bold titles, exposes those titles as headings on API 28+, and uses the 8 dp vertical
+thumb/track from er (p5/p6). Font scaling, native text metrics, historical notice,
+and the deliberate non-consent control labels differ from a WebView. Reuse the adjacent
+viewport checks for Back to Welcome and return from Career; nothing is saved on disk.
+[Host controls](../../tests/ci/test_guide_agreement.py) exercise plain/private binding,
+all section positions, resource boundaries and the actual guide route. With a local
+Gradle Groovy runtime (groovy on PATH or MIMIKKO_TEST_GROOVY_JAR), the additional
+generation test compares every readable output paragraph and section to the pinned input.
+All three reader tests (including actual Groovy 3.0.22 staging), both viewport tests and
+three system-Back tests passed on the host. No APK or device was exercised in this slice.
+Android rendering, TalkBack, scroll physics and paired official 2.7.6 are NOT_RUN.
 
 ### Integrated return routes
 
@@ -443,7 +467,7 @@ Android pointer focus, IME, taps between adjacent choices, Back vs Next and Retr
 
 ### Local preparation preview
 
-**PROVISIONAL #40, M144.** In L3, [NewFeaturesActivity.ZQ and its pager adapter](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java) set up the carousel before binding the original service. Features 1–7 map via `awf$h` and `public.xml` to `u6,u7,u8,u9,u_,ua,ub` under `drawable-xxhdpi`. All seven checked-in images are 945 × 1482 px. The `pw` panel uses a 4 dp radius and `ak` (#44ffffff). [az](../../archived/decoded/res/layout-v21/az.xml) supplies 6 dp pager padding via `dj`, a 6 dp page gap via `setPageMargin`, and the separate 16 dp indicator band and 8 dp gaps. The maintained RecyclerView and snap helper implement the horizontal gesture; see [presentation continuity](#preparation-presentation-continuity) for selection timing and controls.
+**PROVISIONAL #40, M144.** In L3, [NewFeaturesActivity.ZQ and its pager adapter](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/activity/NewFeaturesActivity.java) set up the carousel before binding the original service. Features 1–7 map via `awf$h` and `public.xml` to `u6,u7,u8,u9,u_,ua,ub` under `drawable-xxhdpi`. All seven checked-in images are 945 × 1482 px. The `pw` panel uses a 4 dp radius and `ak` (#44ffffff). [az](../../archived/decoded/res/layout-v21/az.xml) supplies 6 dp pager padding via `dj`, a 6 dp page gap via `setPageMargin`, and the separate 16 dp indicator band and 8 dp gaps. The maintained support ViewPager now implements the horizontal gesture; see [presentation continuity](#preparation-presentation-continuity) for selection timing and controls.
 
 Under the existing `-PlocalSettingsArt=true` offline debug command, the [adapter](../../app/local-preparation-art.gradle) checks the existing source hashes and provides the seven cards. It replaces the unqualified transparent aliases with references to distinct private xxhdpi images, so the stock transparent values cannot still win a lower-density lookup in the comparison build. The [binding](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) presents them above the normal unavailable message, Retry and offline exit. The card index is local to the current guide instance. A retry retains it; a cold process entry starts at the first card. In the standard build the flag remains false; the same action band runs without the preview. Cards are explanatory artwork, not progress, profile state, or evidence that an assistant can load. No change to the reserved original comparison, terms, package readiness, default Home or character integration.
 
@@ -473,7 +497,10 @@ Enter; queued Retry, stale/busy owner, interruption and immediate missing retry;
 changed readiness vs verified Home. Android screen, physical input, opt-in
 packaging, and paired 2.7.6 remain **NOT_RUN**.
 
-For the opt-in preview, [CircleIndicator](../../reference/source/me/relex/circleindicator/CircleIndicator.java) hJ/hK/hL and [its resource IDs](../../reference/source/me/relex/circleindicator/b.java) resolve via public.xml to [ql](../../archived/decoded/res/drawable/ql.xml) and [r](../../archived/decoded/res/animator/r.xml). Each 5 dp oval has 5 dp margins on both sides. Selection grows 1 → 1.8, opacity 0.5 → 1 over the platform short duration; the previous dot uses the reverse linear fraction. [The carousel](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) splits one rounded 6 dp gap between margins and edge padding, rather than adding half a gap outside each edge. Selection follows settled snaps, not ViewPager's target callback; compare timing and interrupted gestures on device.
+For the opt-in preview, [CircleIndicator](../../reference/source/me/relex/circleindicator/CircleIndicator.java) hJ/hK/hL and [its resource IDs](../../reference/source/me/relex/circleindicator/b.java) resolve via public.xml to [ql](../../archived/decoded/res/drawable/ql.xml) and [r](../../archived/decoded/res/animator/r.xml). Each 5 dp oval has 5 dp margins on both sides. Selection grows 1 → 1.8, opacity 0.5 → 1 over the platform short duration; the previous dot uses the reverse linear fraction. [The carousel](../../app/src/main/java/org/mimikko/launcher/PreparationCarousel.java) uses the same support ViewPager family with 6 dp padding on each edge, unclipped padding and a separate 6 dp page margin. Its seven image pages are instantiated on demand by the adapter. The active dot follows `onPageSelected` as the target changes during travel rather than waiting for a RecyclerView idle/snap callback. A partial drag with no new target does not select another dot. One mounted M144 panel still owns the pager across source updates and Retry; a newly entered panel starts at card 1. This remains the local original-art profile only, not an assistant readiness signal.
+
+The [host pager probe](../../tests/ci/test_preparation_carousel.py) runs the production constructor/listener and card adapter against synthetic pager and image callbacks. It checks all seven card identities/labels, page removal, a target change before idle, retargeting in flight, and a new independent panel. It does not simulate Android touch physics, frame timing or original device pixels.
+
 
 Run `python -m unittest discover -s tests/ci -p 'test*preparation*.py'` with a JDK. The host probes exercise the production callback methods against doubles, including Retry focus and rebinding, progress during a single presentation, cancellation and stale attempts. On Android, additionally drag card 4 through a progress change, then retry and verify the same settled card and focus after another immediate miss. Check large text, small windows and the first/last card in both orientations. Installed scrolling, actual focus, animator timing, runtime preparation and official 2.7.6 paired comparison **NOT_RUN**; no readiness or parity inferred.
 

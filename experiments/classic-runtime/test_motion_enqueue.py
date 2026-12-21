@@ -1,0 +1,186 @@
+"""Execute the Android adapter's motion commands with the staged L3 MTN parser and queues."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from stage import repair
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+
+
+class MotionEnqueueTest(unittest.TestCase):
+    def test_body_lip_and_restored_fades_only_sample_on_draw(self):
+        source = HERE / "android/org/mimikko/launcher/companion/ClassicGles.java"
+        java = source.read_text(encoding="utf-8")
+        imports = [line for line in java.splitlines()
+                   if line.startswith(("import def.bvl;", "import jp.live2d.motion."))]
+        begin = java.index("    @Override public void body")
+        end = java.index("    @Override public void position", begin)
+        commands = java[begin:end].replace("@Override public", "public")
+        with tempfile.TemporaryDirectory() as out:
+            tmp = Path(out)
+            paths = []
+            for name in ("def/bvj", "def/bvk", "def/bvl", "def/bvo", "def/bvp",
+                         "jp/live2d/motion/a", "jp/live2d/motion/b", "jp/live2d/motion/d"):
+                donor = (ROOT / "reference/source" / (name + ".java")).read_text(encoding="utf-8")
+                path = tmp / (name.split("/")[-1] + ".java")
+                source = repair(name, donor)
+                if name == "def/bvl":
+                    source = source.replace("System.nanoTime()", "298002000000L")
+                path.write_text(source, encoding="utf-8")
+                paths.append(path)
+            files = {
+                "ALive2DModel.java": MODEL,
+                "b.java": """package jp.live2d;
+public class b {
+    public float qY(int id) { return 1f; }
+    public float qZ(int id) { return -1f; }
+    public float qQ(int id) { return ALive2DModel.last(); }
+}""",
+                "bvi.java": """package def;
+public final class bvi { public static void n(String format, Object... args) {} }""",
+                "Probe.java": PROBE.replace("IMPORTS", "\n".join(imports)).replace("COMMANDS", commands),
+                "ClassicGles.java": """package org.mimikko.launcher.companion;
+class ClassicGles {
+    static void fadeAt(jp.live2d.motion.d queue, long now) { Probe.fadeAt(queue, now); }
+}""",
+            }
+            doubles = tmp / "host"
+            doubles.mkdir()
+            for name, content in files.items():
+                path = doubles / name
+                path.write_text(content, encoding="utf-8")
+                paths.append(path)
+            paths.extend([
+                HERE / "android/jp/live2d/motion/ClassicMotionStart.java",
+                HERE / "android-visual/BodyBlendHost.java",
+                *[ROOT / "app/src/main/java/org/mimikko/launcher/companion" / (name + ".java")
+                  for name in ("ClassicFrame", "ClassicHitAreas", "ClassicMotionState", "ClassicRenderLoop")],
+            ])
+            gesture_sources = ROOT / "app/src/main/java"
+            # The extended renderer uses only the public Presentation/Window contract on the host.
+            # Other production dependency types needed for compilation are discovered here.
+            subprocess.run(["java", "-m", "jdk.compiler/com.sun.tools.javac.Main", "-proc:none",
+                            "-sourcepath", str(gesture_sources), "-d", out, *map(str, paths)], check=True)
+            for probe in ("Probe", "BodyBlendHost"):
+                subprocess.run(["java", "-cp", out, "org.mimikko.launcher.companion." + probe], check=True)
+
+
+MODEL = """
+package jp.live2d;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class ALive2DModel {
+    private static ALive2DModel target;
+    private String last;
+    private final Map<String, Float> live = new HashMap<>(), saved = new HashMap<>();
+    public int writes;
+
+    public int mH(String key) { target = this; last = key; return 0; }
+    public static b aLj() { return new b(); }
+    static float last() { return target.get(target.last); }
+    public float get(String key) { return live.getOrDefault(key, 0f); }
+    public void d(String key, float value) { writes++; live.put(key, value); }
+    public void aLe() { live.clear(); live.putAll(saved); }
+    public void aLf() { saved.clear(); saved.putAll(live); }
+}
+"""
+
+PROBE = """
+package org.mimikko.launcher.companion;
+IMPORTS
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import jp.live2d.ALive2DModel;
+
+public final class Probe {
+    private final d body = new d(), lip = new d();
+    private final ALive2DModel model = new ALive2DModel();
+    private final Pack pack = new Pack();
+
+    private static final class Pack {
+        InputStream open(String key) throws IOException {
+            String data;
+            switch (key) {
+                case "idle": data = "VISIBLE:coat=.4,.4,.4,.4,.4,.4,.4,.4"
+                        + "\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
+                case "tap": data = "VISIBLE:coat=.9,.9,.9,.9,.9,.9,.9,.9\\nbody=.1,.2,.3,.4,.5,.6,.7,.8"; break;
+                case "line": data = "mouth=0,.25,.5,.75,.5,.25,0,0"; break;
+                default: throw new IOException();
+            }
+            return new ByteArrayInputStream(("$fps=10\\n" + data).getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    COMMANDS
+
+    private void draw(long now) {
+        bvl.di(now);
+        try {
+            model.aLe();
+            body.b(model);
+            lip.b(model);
+            model.aLf();
+        } finally {
+            bvl.aMr();
+        }
+    }
+
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    private static void near(float value, float expected, String name) {
+        check(Math.abs(value - expected) < .00001f, name + ": " + value);
+    }
+
+    public static void main(String[] arguments) {
+        Probe live = new Probe();
+        live.body("idle", 100, 400, 1000);
+        check(live.model.writes == 0, "Enqueue sampled the idle pose before a draw");
+        live.draw(1200);
+        near(live.model.get("body"), .3f, "Idle used order start, not delayed draw time");
+        near(live.model.get("VISIBLE:coat"), .4f, "Idle part opacity");
+        int written = live.model.writes;
+        live.lip("line", 1250);
+        live.body("tap", 0, 400, 1250);
+        check(live.model.writes == written, "Enqueue sampled tap, lip, or the older fading body");
+        live.draw(1450);
+        near(live.model.get("body"), .3f, "Tap timeline");
+        near(live.model.get("mouth"), .5f, "Lip timeline");
+        near(live.model.get("VISIBLE:coat"), .9f, "Tap part opacity");
+        check(live.model.writes - written == 5, "Draw must sample each body layer once, then lip once");
+
+        Probe restored = new Probe();
+        restored.fadingBody("idle", 100, 400, 1000, 1250);
+        restored.body("tap", 0, 400, 1250);
+        restored.lip("line", 1250);
+        check(restored.model.writes == 0, "Rebuilding tracks sampled historical poses on the new model");
+        restored.draw(1450);
+        near(restored.model.get("body"), .3f, "Restored tap timeline");
+        near(restored.model.get("mouth"), .5f, "Restored lip timeline");
+        near(restored.model.get("VISIBLE:coat"), .9f, "Restored part opacity");
+        check(restored.model.writes == 5, "Recreated draw lost a body layer");
+
+        restored.lip(null, 1460);
+        written = restored.model.writes;
+        restored.draw(1500);
+        check(restored.model.writes - written == 4, "Cleared lip wrote into the next pose");
+        restored.body("idle", 0, 400, 1630); // Same queue used by the next accepted idle order.
+        written = restored.model.writes;
+        restored.draw(1730);
+        check(restored.model.writes > written, "Idle return never evaluated");
+        near(restored.model.get("VISIBLE:coat"), .4f, "Idle return part opacity");
+        near(restored.model.get("mouth"), .5f, "Cleared queue no longer overwrites mouth state");
+        check(bvl.aMp() == bvl.aMt(), "Synthetic clock leaked");
+        System.out.println("PASS: delayed first draw, body fade, shared lip timeline, opacity, restoration and lip clear");
+    }
+}
+"""
+
+
+if __name__ == "__main__":
+    unittest.main()

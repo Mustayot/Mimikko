@@ -1,0 +1,86 @@
+package com.android.launcher3.allapps.search;
+
+import android.os.Build;
+import android.os.Handler;
+import com.android.launcher3.AppInfo;
+import com.android.launcher3.util.ComponentKey;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+
+final class DrawerSearchProbe implements AllAppsSearchBarController.Callbacks {
+    final ArrayList<AppInfo> mApps = new ArrayList<>();
+    final ArrayList<AppDiscoveryAppInfo> mDiscoveredApps = new ArrayList<>();
+    final HashMap<ComponentKey, AppInfo> mComponentToAppMap = new HashMap<>();
+    final Comparator<AppInfo> mAppNameComparator = Comparator.comparing(a -> a.title.toString());
+    ArrayList<ComponentKey> mSearchResults;
+    int delivered;
+
+    static class AppDiscoveryAppInfo extends AppInfo {
+        boolean isRecent;
+        AppDiscoveryAppInfo() { super("Not used", -1, "not-used"); }
+    }
+
+$FILTER
+
+    @Override public void onSearchResult(String query, ArrayList<ComponentKey> keys) {
+        mSearchResults = keys;
+        delivered++;
+    }
+
+    void bind() {
+        mComponentToAppMap.clear();
+        for (AppInfo app : mApps) mComponentToAppMap.put(app.toComponentKey(), app);
+    }
+
+    void expect(AppInfo... expected) {
+        if (!getFiltersAppInfos().equals(List.of(expected))) {
+            throw new AssertionError("unexpected rendered keys/order: "
+                    + getFiltersAppInfos().stream().map(AppInfo::toComponentKey).toList());
+        }
+    }
+
+    public static void main(String[] none) {
+        var drawer = new DrawerSearchProbe();
+        var interior = new AppInfo("microphysics", 0, "one/.Main");
+        var han = new AppInfo("春江花月夜", 0, "two/.Main");
+        var own = new AppInfo("重庆", 0, "sample/.Main");
+        var work = new AppInfo("重庆 Work", 10, "sample/.Main");
+        var direct = new AppInfo("Zhongqing Notes", 0, "three/.Main");
+        var lookalike = new AppInfo("Zhongqing Notes", 11, "three/.Main");
+        drawer.mApps.addAll(List.of(interior, han, own, work, direct));
+        drawer.bind();
+        var search = new DefaultAppSearchAlgorithm(drawer.mApps);
+        search.doSearch("zhongq", drawer); Handler.drain(); drawer.expect(own, work, direct);
+        search.doSearch("江花", drawer); Handler.drain(); drawer.expect(han);
+        search.doSearch("PHYS", drawer); Handler.drain(); drawer.expect(interior);
+        search.doSearch("m p y", drawer); Handler.drain(); drawer.expect(interior);
+        search.doSearch("missing", drawer); Handler.drain(); drawer.expect();
+
+        // The actual adapter resolves each ordered exact key from the current map again.
+        search.doSearch("zhongq", drawer);
+        drawer.mApps.remove(work); drawer.bind();
+        Handler.drain(); drawer.expect(own, direct);
+
+        int last = drawer.delivered;
+        search.doSearch("zhongq", drawer);
+        search.cancel(true);
+        drawer.mSearchResults = null; // clearSearchResult's native null-filter handoff
+        Handler.drain(); drawer.expect(interior, han, own, direct);
+        if (drawer.delivered != last) throw new AssertionError("a retired query reopened after clear");
+
+        drawer.mApps.add(lookalike);
+        Collections.reverse(drawer.mApps);
+        drawer.bind();
+        var reopened = new DefaultAppSearchAlgorithm(drawer.mApps);
+        reopened.doSearch("zhongq", drawer); Handler.drain(); drawer.expect(lookalike, direct, own);
+
+        Build.VERSION.SDK_INT = 28;
+        var older = new DefaultAppSearchAlgorithm(drawer.mApps);
+        older.doSearch("zhongq", drawer); Handler.drain(); drawer.expect(lookalike, direct);
+        older.doSearch("m p y", drawer); Handler.drain(); drawer.expect(interior);
+        System.out.println("P4 native search: collation, catalog order, exact profile, pending hide, clear and old-SDK reopen passed");
+    }
+}

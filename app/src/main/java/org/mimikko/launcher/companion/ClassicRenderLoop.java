@@ -1,5 +1,6 @@
 package org.mimikko.launcher.companion;
 
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -61,7 +62,7 @@ final class ClassicRenderLoop {
     // UI only: expose one stable lease after the first *unmasked* pose has been published.
     BooleanSupplier inputWindow(ClassicPerformer.Presentation target) {
         Run run = current;
-        return run != null && run.target == target && run.inputReady && run.live()
+        return run != null && run.target == target && run.inputFrame() != null
                 ? run.liveWindow : null;
     }
 
@@ -86,14 +87,26 @@ final class ClassicRenderLoop {
         });
     }
 
+    private static final class SwappedPose {
+        final ClassicFrame frame; // Null is a real publication removing hit geometry.
+        final boolean masked;
+
+        SwappedPose(ClassicFrame frame, boolean masked) {
+            this.frame = frame;
+            this.masked = masked;
+        }
+    }
+
     private final class Run implements Runnable {
         final ClassicPerformer.Presentation target;
         final Scene scene;
         final Consumer<Scene> restore;
         final Consumer<BooleanSupplier> onError;
         final BooleanSupplier liveWindow = this::live;
+        final AtomicBoolean deliveryQueued = new AtomicBoolean();
+        volatile SwappedPose latestPose;
         volatile boolean held;
-        boolean published, inputReady; // UI only
+        boolean published, unmaskedPublished; // UI only
 
         Run(ClassicPerformer.Presentation target, Scene scene, Consumer<Scene> restore,
                 Consumer<BooleanSupplier> onError, boolean held) {
@@ -119,14 +132,9 @@ final class ClassicRenderLoop {
                 // Read before publishing. If the UI accepts immediately, accept() alone schedules
                 // the follow-up frame; no autonomous GL work may invalidate the sealed trial.
                 boolean sealed = held;
-                // Publish on UI so a concurrent resize/pause cannot be undone by this draw.
-                ui.accept(() -> {
-                    if (live()) {
-                        published = true;
-                        inputReady = !sealed && frame != null;
-                        target.present(frame, liveWindow);
-                    }
-                });
+                // Publish a complete swap for hit queries even if UI delivery queues behind input.
+                latestPose = new SwappedPose(frame, sealed);
+                if (deliveryQueued.compareAndSet(false, true)) ui.accept(this::deliverPose);
                 // L3 Live2dRenderer waits only the remainder of a 16 ms frame. Even
                 // an overrun posts one queued frame, never a synchronous catch-up loop.
                 if (!sealed && live()) {
@@ -136,6 +144,22 @@ final class ClassicRenderLoop {
             } catch (RuntimeException | LinkageError failure) {
                 fail();
             }
+        }
+
+        private void deliverPose() {
+            // Clear before reading the swap so a concurrent draw cannot lose its notification.
+            deliveryQueued.set(false);
+            if (!live()) return;
+            SwappedPose pose = latestPose;
+            published = true;
+            if (!pose.masked && pose.frame != null) unmaskedPublished = true;
+            target.presentWindow(liveWindow, this::inputFrame);
+        }
+
+        /** UI query of the exact admitted run, independent of this frame's notification order. */
+        private ClassicFrame inputFrame() {
+            SwappedPose pose = latestPose;
+            return unmaskedPublished && pose != null && !pose.masked && live() ? pose.frame : null;
         }
 
         private volatile boolean failed;

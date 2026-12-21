@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,7 +82,9 @@ DOUBLES = {
             public int getMeasuredHeight() { return 48; }
             public static class MeasureSpec { public static final int UNSPECIFIED = 0; }
             public void setBackgroundColor(int color) {}
+            public static final int OVER_SCROLL_NEVER = 2;
             public void setPadding(int a, int b, int c, int d) {}
+            public void setPaddingRelative(int a, int b, int c, int d) {}
             public void setMinimumHeight(int size) {}
             public void setGravity(int value) {}
             public void setEnabled(boolean value) { enabled = value; }
@@ -128,7 +131,7 @@ DOUBLES = {
             public static final int VERTICAL = 1;
             public void setOrientation(int orientation) {}
             public static class LayoutParams {
-                public static final int WRAP_CONTENT = -2;
+                public static final int WRAP_CONTENT = -2, MATCH_PARENT = -1;
                 public LayoutParams(int width, int height, float weight) {}
             }
         }""",
@@ -137,6 +140,9 @@ DOUBLES = {
             public TextView(android.content.Context c) { super(c); }
             public String text;
             public void setTextSize(float size) {}
+            public void setTextColor(int color) {}
+            public android.graphics.Typeface getTypeface() { return null; }
+            public void setTypeface(android.graphics.Typeface face, int style) {}
             public void setText(String value) { text = value; }
             public void setText(int id) { setText(getContext().getString(id)); }
         }""",
@@ -149,12 +155,25 @@ DOUBLES = {
     "ScrollView": """package android.widget;
         public class ScrollView extends android.view.View {
             public ScrollView(android.content.Context c) { super(c); }
+            public void setOverScrollMode(int mode) {}
+            public void setFillViewport(boolean fill) {}
         }""",
     "Gravity": """package android.view;
         public class Gravity { public static final int CENTER = 17, CENTER_VERTICAL = 16; }""",
     "R": """package android;
         public class R { public static final class string { public static final int ok = 1, cancel = 0; }
-            public static class attr { public static final int borderlessButtonStyle = 1; } }""",
+            public static class attr { public static final int borderlessButtonStyle = 1; }
+            public static class style { public static final int Theme_Material_Light_NoActionBar = 1; } }""",
+    "Typeface": """package android.graphics;
+        public class Typeface { public static final int BOLD = 1; }""",
+    "ColorDrawable": """package android.graphics.drawable;
+        public class ColorDrawable { public ColorDrawable(int color) {} }""",
+    "Window": """package android.view;
+        public class Window {
+            public int width, height;
+            public void setBackgroundDrawable(android.graphics.drawable.ColorDrawable color) {}
+            public void setLayout(int w, int h) { width = w; height = h; }
+        }""",
     "JournalTable": """package org.mimikko.launcher.companion;
         final class JournalTable {
             static final int PAGE = 20;
@@ -176,6 +195,10 @@ DOUBLES = {
             private OnDismissListener dismissed;
             private boolean showing;
             public static AlertDialog latest;
+            private final android.view.Window window = new android.view.Window();
+            public android.view.Window getWindow() { return window; }
+            public void setCanceledOnTouchOutside(boolean value) {}
+            public void setView(View value, int a, int b, int c, int d) { root = value; }
             public void show() { showing = true; latest = this; }
             public boolean isShowing() { return showing; }
             public void setOnDismissListener(OnDismissListener listener) { dismissed = listener; }
@@ -194,6 +217,7 @@ DOUBLES = {
                 private final Context context;
                 private final AlertDialog dialog = new AlertDialog();
                 public Builder(Context context) { this.context = context; }
+                public Builder(Context context, int style) { this(context); }
                 public Context getContext() { return context; }
                 public Builder setTitle(int id) { return this; }
                 public Builder setMessage(Object value) { return this; }
@@ -221,6 +245,20 @@ DOUBLES = {
 
 
 class JournalDialogOwnership(unittest.TestCase):
+    def test_l3_m225_fixed_header_and_distinct_row_contract(self):
+        layouts = ROOT / "archived/decoded/res/layout"
+        screen = ET.parse(layouts / "bu.xml").getroot()
+        self.assertEqual(screen[1][0].attrib["layout"], "@layout/ir")
+        self.assertTrue(screen[1][1].tag.endswith(".RecyclerView"))
+        self.assertEqual(screen[1][1].get("{http://schemas.android.com/apk/res/android}layout_weight"), "1.0")
+        header = ET.parse(layouts / "ir.xml").getroot()
+        row = ET.parse(layouts / "h_.xml").getroot()
+        attr = "{http://schemas.android.com/apk/res/android}"
+        expected = ["4.2", "2.4", "3.4"]
+        self.assertEqual([child.get(attr + "layout_weight") for child in header], expected)
+        self.assertEqual([child.get(attr + "layout_weight") for child in row
+                          if child.get(attr + "layout_weight") is not None], expected)
+
     def test_only_current_dialog_can_transition(self):
         java = shutil.which("java")
         if java is None:
@@ -261,7 +299,7 @@ class JournalDialogOwnership(unittest.TestCase):
                 cwd=work, capture_output=True, text=True, timeout=10,
             )
             self.assertEqual(ordinary.returncode, 0, ordinary.stderr)
-            controls = ("today", "claim", "history", "rules", "records", "active", "replace",
+            controls = ("today", "claim", "history", "rules", "records", "record-layout", "active", "replace",
                         "mixed-history")
             for control in controls:
                 with self.subTest(control=control):

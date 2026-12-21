@@ -1,3 +1,10 @@
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.LocalDate;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -13,6 +20,28 @@ final class P9OwnershipProbe {
 
 $RESOURCES
 
+    static class Context {
+        String getString(int label) { return String.valueOf(label); }
+        String getString(int label, String text) { return label + ":" + text; }
+        Drawable getDrawable(int label) { return null; }
+    }
+    static final class Resources {
+        static class NotFoundException extends RuntimeException {}
+    }
+    static final class Drawable {}
+    static final class AttributeSet {}
+    static final class Bundle {}
+
+    static final class MutableClock extends Clock {
+        Instant time = Instant.parse("2025-01-01T15:59:59Z");
+        private final ZoneId zone = ZoneId.of("Asia/Shanghai");
+        @Override public Instant instant() { return time; }
+        @Override public ZoneId getZone() { return zone; }
+        @Override public Clock withZone(ZoneId target) { return Clock.fixed(time, target); }
+    }
+
+$DAILY_SOURCES
+
     static final class Rect {
         int measuredHeight;
         int height() { return measuredHeight; }
@@ -22,7 +51,11 @@ $RESOURCES
         final Map<Integer, View> children = new HashMap<>();
         final ViewGroup.LayoutParams params = new ViewGroup.LayoutParams(0, 0);
         boolean attached = true, focus = true, shown = true;
-        int height = 48, visibleHeight = 48, headingDispatches;
+        int height = 48, visibleHeight = 48, headingDispatches, minimumHeight;
+        int getMinimumHeight() { return minimumHeight; }
+        void setMinimumHeight(int height) { minimumHeight = height; }
+        protected void onAttachedToWindow() {}
+        public void onWindowFocusChanged(boolean focused) { focus = focused; }
         final List<OnAttachStateChangeListener> owners = new ArrayList<>();
         interface OnAttachStateChangeListener {
             void onViewAttachedToWindow(View view);
@@ -84,6 +117,8 @@ $RESOURCES
         void setScaleType(ScaleType ignored) { }
     }
     static class TextView extends View {
+        TextView() {}
+        TextView(Context ignored, AttributeSet alsoIgnored) {}
         String text;
         void setText(int label) { text = String.valueOf(label); }
         void setText(String label) { text = label; }
@@ -96,6 +131,9 @@ $RESOURCES
         static LayoutInflater from(Object context) { return new LayoutInflater(); }
         View inflate(int layout, ViewGroup parent, boolean attach) {
             if (layout == R.layout.service_quick) return new TextView();
+            if (layout == R.layout.service_daily_card) {
+                return new DailyPostcardCard(new Context(), null, new MutableClock());
+            }
             FrameLayout panel = new FrameLayout();
             for (int id : new int[]{R.id.service_login, R.id.service_heading, R.id.service_settings,
                     R.id.service_sign, R.id.service_mine, R.id.service_store, R.id.service_skin}) {
@@ -111,15 +149,60 @@ $RESOURCES
         int getCurrentPage() { return currentPage; }
         int getNextPage() { return nextPage; }
     }
-    static abstract class Activity {
-        abstract void startActivity(Intent intent);
+    static class Activity extends Context {
+        final Map<Integer, View> screen = new HashMap<>();
+        Intent incoming, offered;
+        boolean focus = true, finishing, destroyed, denyChooser;
+        int shares, toasts;
+        void startActivity(Intent intent) {
+            if (denyChooser) throw new ActivityNotFoundException();
+            offered = intent;
+            shares++;
+        }
+        Intent getIntent() { return incoming; }
+        boolean hasWindowFocus() { return focus; }
+        boolean isFinishing() { return finishing; }
+        boolean isDestroyed() { return destroyed; }
+        void finish() { finishing = true; }
+        void onBackPressed() { finish(); }
+        protected void onCreate(Bundle saved) {}
+        public void onWindowFocusChanged(boolean focused) { focus = focused; }
+        void setContentView(int layout) {
+            check(layout == R.layout.service_daily_postcard, "reader uses the native surface");
+            screen.put(R.id.daily_postcard_heading, new TextView());
+            screen.put(R.id.daily_postcard_passage, new TextView());
+            screen.put(R.id.daily_postcard_back, new View());
+            screen.put(R.id.daily_postcard_share, new View());
+        }
+        @SuppressWarnings("unchecked") <T extends View> T findViewById(int id) {
+            return (T) screen.get(id);
+        }
+    }
+
+    static final class Toast {
+        static final int LENGTH_SHORT = 0;
+        final Activity owner;
+        private Toast(Activity owner) { this.owner = owner; }
+        static Toast makeText(Activity owner, int label, int length) { return new Toast(owner); }
+        void show() { owner.toasts++; }
     }
     static class Launcher extends Activity {
         boolean destroyed, finishing, workspaceLocked, onServices = true, checkIn = true;
         final Workspace workspace = new Workspace();
         int mine, settings, sign, roster, guest, wallpaper, themes, bangumi;
-        int refusal;
+        int refusal, postcards;
+        Intent reader;
         @Override void startActivity(Intent intent) {
+            if (intent.target == DailyPostcardActivity.class) {
+                check(intent.owner == this && intent.flags == Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        && intent.extras.size() == 1 && intent.action == null,
+                        "Daily Share must keep the Services task with one local key");
+                if (refusal == 1) throw new ActivityNotFoundException();
+                if (refusal == 2) throw new SecurityException();
+                postcards++;
+                reader = intent;
+                return;
+            }
             if (intent.target == BangumiCenterActivity.class) {
                 check(intent.owner == this && intent.flags == 0x10008000 && !intent.theme,
                         "Bangumi must start the exact isolated task without tab or theme extras");
@@ -148,11 +231,25 @@ $RESOURCES
     static class Intent {
         final Activity owner;
         final Class<?> target;
-        static final int FLAG_ACTIVITY_NEW_TASK = 0x10000000, FLAG_ACTIVITY_CLEAR_TASK = 0x00008000;
+        static final int FLAG_ACTIVITY_NEW_TASK = 0x10000000, FLAG_ACTIVITY_CLEAR_TASK = 0x00008000,
+                FLAG_ACTIVITY_SINGLE_TOP = 0x20000000;
+        static final String ACTION_SEND = "android.intent.action.SEND", EXTRA_TEXT = "android.intent.extra.TEXT";
+        final Map<String, String> extras = new HashMap<>();
+        String action, type;
+        Intent containedIntent;
         int flags;
         Intent addFlags(int value) { flags |= value; return this; }
         boolean theme;
         Intent(Activity owner, Class<?> target) { this.owner = owner; this.target = target; }
+        Intent(String action) { this(null, null); this.action = action; }
+        Intent setType(String next) { type = next; return this; }
+        Intent putExtra(String key, String value) { extras.put(key, value); return this; }
+        String getStringExtra(String key) { return extras.get(key); }
+        static Intent createChooser(Intent payload, CharSequence title) {
+            Intent chooser = new Intent("chooser");
+            chooser.containedIntent = payload;
+            return chooser;
+        }
         Intent putExtra(String key, boolean value) {
             check("settings_theme".equals(key) && value && !theme, "unexpected Settings extra");
             theme = true;
@@ -494,6 +591,127 @@ $HOME
                 "disposed owner retained a live user action");
     }
 
+    private static void dailyCard() {
+        for (boolean art : new boolean[]{false, true}) {
+            Service service = new Service(art);
+            service.card = Card.DAILY;
+            Holder holder = service.onCreateViewHolder(new ViewGroup(), Card.DAILY.type);
+            service.onBindViewHolder(holder, 0);
+            DailyPostcardCard tile = (DailyPostcardCard) holder.itemView;
+            MutableClock clock = (MutableClock) tile.clock;
+            LocalDate firstDay = LocalDate.of(2025, 1, 1);
+            Catalog catalog = new Edition(service.launcher).load();
+            Catalog.Page first = catalog.daily(firstDay), second = catalog.daily(firstDay.plusDays(1));
+            String cover = tile.getText();
+            service.controls.focus = false;
+            tile.tap();
+            check(cover.equals(tile.getText()) && service.unavailable.isEmpty(),
+                    "unfocused Daily Share row changed before deliberate reveal");
+            service.controls.focus = true;
+            tile.tap();
+            check(tile.getText().contains(first.text) && service.launcher.postcards == 0
+                            && service.unavailable.isEmpty() && service.launcher.toasts == 0,
+                    "first tap on the ordinary P9 Daily Share card failed to reveal its local passage");
+            tile.tap();
+            check(service.launcher.postcards == 1
+                            && first.item.id.equals(service.launcher.reader.getStringExtra("local_postcard")),
+                    "second tap must open the exact revealed passage");
+            Intent originalReader = service.launcher.reader;
+            service.launcher.refusal = 1;
+            tile.tap();
+            check(service.launcher.postcards == 1 && service.launcher.toasts == 1
+                            && tile.getText().contains(first.text),
+                    "failed dispatch did not preserve the revealed face");
+            service.launcher.refusal = 0;
+
+            clock.time = Instant.parse("2025-01-01T16:00:00Z");
+            tile.onWindowFocusChanged(true);
+            check(cover.equals(tile.getText()), "return on a new Shanghai day left a stale revealed face");
+            tile.tap();
+            check(tile.getText().contains(second.text) && service.launcher.postcards == 1,
+                    "new day launched rather than revealing the new passage");
+            tile.tap();
+            check(service.launcher.postcards == 2
+                            && second.item.id.equals(service.launcher.reader.getStringExtra("local_postcard")),
+                    "new day opened a previously revealed passage");
+            clock.time = Instant.parse("2025-01-02T16:00:00Z");
+            tile.tap();
+            check(service.launcher.postcards == 2 && tile.getText().contains(catalog.daily(firstDay.plusDays(2)).text),
+                    "crossing midnight with Services open dispatched old content");
+
+            View.OnClickListener old = tile.click;
+            service.onBindViewHolder(holder, 0);
+            old.onClick(tile);
+            check(cover.equals(tile.getText()) && service.launcher.postcards == 2, "stale rebound card survived");
+            tile.tap();
+            View.OnClickListener stale = tile.click;
+            service.onViewRecycled(holder);
+            stale.onClick(tile);
+            check(cover.equals(tile.getText()) && service.launcher.postcards == 2, "recycled card survived");
+            service.onBindViewHolder(holder, 0);
+            service.launcher.onServices = false;
+            tile.tap();
+            service.launcher.onServices = true;
+            service.launcher.workspace.nextPage = 2;
+            tile.tap();
+            service.launcher.workspace.nextPage = 1;
+            tile.attached = false;
+            tile.tap();
+            check(cover.equals(tile.getText()), "off-page, moving or detached tile revealed text");
+            tile.attached = true;
+            tile.tap();
+            service.dispose();
+            tile.tap();
+            check(service.launcher.postcards == 2, "retired Services owner launched a reader");
+
+            DailyPostcardActivity reader = new DailyPostcardActivity();
+            reader.incoming = originalReader;
+            reader.onCreate(null);
+            TextView excerpt = reader.findViewById(R.id.daily_postcard_passage);
+            check(first.text.equals(excerpt.getText()) && reader.shares == 0,
+                    "reader changed the selected passage or shared on open");
+            View share = reader.findViewById(R.id.daily_postcard_share);
+            reader.onWindowFocusChanged(false);
+            share.tap();
+            check(reader.shares == 0, "background reader offered a chooser");
+            reader.onWindowFocusChanged(true);
+            reader.denyChooser = true;
+            share.tap();
+            check(reader.toasts == 1 && reader.shares == 0 && !reader.finishing,
+                    "chooser failure did not allow deliberate retry in the same reader");
+            reader.denyChooser = false;
+            share.tap();
+            share.tap();
+            check(reader.shares == 1 && "chooser".equals(reader.offered.action)
+                            && Intent.ACTION_SEND.equals(reader.offered.containedIntent.action)
+                            && "text/plain".equals(reader.offered.containedIntent.type)
+                            && reader.offered.containedIntent.flags == 0
+                            && reader.offered.containedIntent.extras.equals(
+                                    Collections.singletonMap(Intent.EXTRA_TEXT, first.text)),
+                    "share offered anything beyond one exact local text payload");
+            reader.onWindowFocusChanged(false);
+            reader.onWindowFocusChanged(true);
+            check(reader.shares == 1 && !reader.finishing, "chooser return shared or finished");
+            reader.findViewById(R.id.daily_postcard_back).tap();
+            share.tap();
+            check(reader.finishing && reader.shares == 1, "toolbar Back let a retired callback share");
+            DailyPostcardActivity recreated = new DailyPostcardActivity();
+            recreated.incoming = originalReader;
+            recreated.onCreate(new Bundle());
+            check(first.text.equals(((TextView) recreated.findViewById(R.id.daily_postcard_passage)).getText())
+                            && recreated.shares == 0,
+                    "reader recreation changed the selection or replayed a share");
+            recreated.onBackPressed();
+            check(recreated.finishing, "ordinary Back did not return from the same-task reader");
+            DailyPostcardActivity invalid = new DailyPostcardActivity();
+            invalid.incoming = new Intent(service.launcher, DailyPostcardActivity.class)
+                    .putExtra("local_postcard", "sky.harbor");
+            invalid.onCreate(null);
+            check(invalid.shares == 0 && invalid.finishing && invalid.screen.isEmpty(),
+                    "non-postcard key mounted a share reader");
+        }
+    }
+
     private static void service() {
         for (boolean art : new boolean[]{false, true}) {
             Service service = new Service(art);
@@ -735,6 +953,7 @@ $HOME
 
     public static void main(String[] args) {
         userActionTapOwnership();
+        dailyCard();
         service();
         editorTeardown();
         home();

@@ -28,6 +28,7 @@ import org.mimikko.launcher.GuestAvatarDisplay;
 import org.mimikko.launcher.LocalMineActivity;
 import org.mimikko.launcher.assistant.ServiceGrid.Card;
 import org.mimikko.launcher.bangumi.BangumiCenterActivity;
+import org.mimikko.launcher.discover.DailyPostcardCard;
 import org.mimikko.launcher.planner.PlannerActivity;
 
 import java.util.EnumSet;
@@ -118,7 +119,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                     () -> editorOwnerReady() && !launcher.isWorkspaceLocked());
             return new Holder(panel);
         }
-        TextView tile = (TextView) inflater.inflate(R.layout.service_quick, parent, false);
+        TextView tile = (TextView) inflater.inflate(type == Card.DAILY.type
+                ? R.layout.service_daily_card : R.layout.service_quick, parent, false);
         if (type == CUSTOM) {
             int inset = dp(tile, 8);
             tile.setPadding(0, inset, 0, inset);
@@ -129,11 +131,8 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         } else if (type == Card.DAILY.type) {
             // hz.xml front image: StaticRatioRoundImageView truncates width * 0.48.
             tile.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> {
-                int height = (int) ((r - l) * 0.48f);
-                if (height > 0 && height != v.getLayoutParams().height) {
-                    v.getLayoutParams().height = height;
-                    v.post(v::requestLayout);
-                }
+                int height = Math.max(dp(v, 48), (int) ((r - l) * 0.48f));
+                if (height != v.getMinimumHeight()) v.setMinimumHeight(height);
             });
         }
         return new Holder(tile);
@@ -240,7 +239,9 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         }
         boolean schedule = card == Card.SCHEDULE;
         boolean nativeEntry = schedule || card == Card.BANGUMI || card == Card.WALLPAPER;
-        tile.setText(schedule ? launcher.getString(R.string.service_grid_local, title)
+        DailyPostcardCard daily = card == Card.DAILY ? (DailyPostcardCard) tile : null;
+        if (daily != null) daily.reset();
+        else tile.setText(schedule ? launcher.getString(R.string.service_grid_local, title)
                 : nativeEntry ? title : launcher.getString(R.string.service_grid_blocked, title));
         Object binding = new Object();
         holder.quickBinding = binding;
@@ -250,7 +251,12 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
                     || cardAt(current) != card || !editorOwnerReady() || editor != null
                     || !controls.hasWindowFocus() || launcher.isWorkspaceLocked()
                     || !v.isAttachedToWindow() || !v.isShown()) return;
-            if (schedule) PlannerActivity.openRoster(launcher);
+            if (daily != null) {
+                if (!daily.activate(launcher)) {
+                    Toast.makeText(launcher, R.string.service_daily_unavailable,
+                            Toast.LENGTH_SHORT).show();
+                }
+            } else if (schedule) PlannerActivity.openRoster(launcher);
             else if (card == Card.WALLPAPER) WallpaperSlotsActivity.open(launcher);
             else if (card == Card.BANGUMI) {
                 // L3 P9.2-2: fresh Bangumi task; never clear the Home or settings task.
@@ -268,6 +274,9 @@ final class ServicePage extends RecyclerView.Adapter<ServicePage.Holder> {
         holder.quickBinding = null;
         holder.userBinding = null;
         holder.customBinding = null;
+        if (holder.itemView instanceof DailyPostcardCard) {
+            ((DailyPostcardCard) holder.itemView).reset();
+        }
         super.onViewRecycled(holder);
     }
 

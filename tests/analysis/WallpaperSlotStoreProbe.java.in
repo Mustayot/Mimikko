@@ -61,6 +61,14 @@ final class WallpaperSlotStoreProbe {
         }).cursorRecorded);
         refuse(() -> files.apply(freshDay, monday, LIVE, bytes -> ++sends));
         check(sends == 1 && files.load().generation == configured.generation);
+        Path capture = privateDir.resolve("wallpaper-slots/backup-current");
+        check(Files.isRegularFile(capture)); // Positive Android acceptance creates the backup source.
+        check(Arrays.equals(first, new WallpaperSlotStore(privateDir).backupCurrent(() -> 1)));
+        refuse(() -> files.backupCurrent(() -> 0));
+        refuse(() -> files.backupCurrent(() -> 3));
+        int[] changedDuringRead = {0};
+        refuse(() -> files.backupCurrent(() -> ++changedDuringRead[0]));
+
 
         WallpaperSlots rotatingPhoto = files.save(configured.generation, cycle, 3, first, LIVE);
         WallpaperSlots rotatingMode = files.mode(rotatingPhoto.generation, cycle, LIVE);
@@ -89,7 +97,7 @@ final class WallpaperSlotStoreProbe {
             java.util.Set<String> present = paths.map(path -> path.getFileName().toString())
                     .collect(java.util.stream.Collectors.toSet());
             check(edge[0] == 4 && present.equals(new java.util.HashSet<>(Arrays.asList(
-                    "slots", "accepted", reopened.get(weekly, 0) + ".jpg", reopened.get(cycle, 3) + ".jpg"))));
+                    "slots", "accepted", "backup-current", reopened.get(weekly, 0) + ".jpg", reopened.get(cycle, 3) + ".jpg"))));
         }
         check(files.load().generation == cleared.generation
                 && Arrays.equals(files.preview(files.offer(cleared.generation, weekly, 0)), first));
@@ -117,6 +125,28 @@ final class WallpaperSlotStoreProbe {
         check(pausedAfterOs[0] && !acknowledged.cursorRecorded && acknowledged.state.cursor == 3
                 && files.load().cursor == 3 && files.load().generation == pending.generation);
         refuse(() -> files.apply(willApply, monday, LIVE, bytes -> ++sends));
+
+        int sentBeforeRestore = sends;
+        refuse(() -> files.applyBackup(second, 10, () -> 11, LIVE, (bytes, fence) -> ++sends));
+        int[] active = {10};
+        refuse(() -> files.applyBackup(second, 10, () -> active[0], LIVE, (bytes, fence) -> {
+            active[0] = 11;
+            fence.check();
+            return ++sends;
+        }));
+        check(sends == sentBeforeRestore);
+        active[0] = 10;
+        refuse(() -> files.applyBackup(second, 10, () -> active[0], LIVE, (bytes, fence) -> 0));
+        files.applyBackup(first, 10, () -> active[0], LIVE, (bytes, fence) -> {
+            fence.check();
+            check(Arrays.equals(bytes, first));
+            active[0] = 42;
+            return 42;
+        });
+        check(Arrays.equals(first, new WallpaperSlotStore(privateDir).backupCurrent(() -> 42))
+                && files.load().generation == pending.generation && files.load().cursor == 3);
+        Files.write(capture, new byte[]{0});
+        refuse(() -> files.backupCurrent(() -> 42));
 
         Files.write(root.resolve("slots"), new byte[]{0});
         refuse(() -> files.clear(cleared.generation, weekly, 0, LIVE));

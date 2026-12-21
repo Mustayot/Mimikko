@@ -53,7 +53,7 @@ class WallpaperSlotsTest(unittest.TestCase):
                                     APP / "WallpaperSlotStore.java", probe], check=True, timeout=30)
             result = subprocess.run(["java", "-cp", tmp, "com.android.launcher3.WallpaperSlotStoreProbe", tmp],
                                     check=True, text=True, capture_output=True, timeout=30)
-            self.assertIn("32 controls passed", result.stdout)
+            self.assertIn("44 controls passed", result.stdout)
 
     def test_activity_receipt_and_explicit_android_transport(self):
         manifest = ET.parse(ROOT / "app/src/main/AndroidManifest.xml")

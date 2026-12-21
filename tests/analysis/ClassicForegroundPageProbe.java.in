@@ -70,6 +70,8 @@ final class ClassicForegroundPageProbe {
             ClassicReadiness.lastVoice = null;
             ClassicReadiness.writes = 0;
             ClassicReadiness.refuseWrite = false;
+            ClassicReadiness.rejectRoleDeadline = false;
+            Toast.shown = 0;
             ClassicReadiness.current = new ClassicReadiness.Snapshot(binding);
             ready.accept(ClassicReadiness.current);
             home.widget=ready;
@@ -440,6 +442,75 @@ final class ClassicForegroundPageProbe {
         f.done();
     }
 
+    private static void ownedForegroundPreparation() {
+        Fixture f = new Fixture();
+        f.open(true); f.present();
+        ClassicHomePlayback old = ClassicHomePlayback.last;
+        old.presented.accept(() -> true);
+        f.page.focus = false; f.visit.focus(false);
+        Origin parent = new Origin();
+        ClassicWardrobeEntry profile = f.visit.profileEntry();
+        ClassicWardrobe.Role target = f.binding.roster.roles.get(1);
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, parent), "missing current role chooser");
+        AlertDialog dialog = AlertDialog.last;
+        check(dialog.choose(target) && dialog.isShowing() && dialog.preparingRole()
+                && ClassicReadiness.pending != null && parent.departures == 0,
+                "dedicated M124 hid the role preparation or left M122 before it finished");
+        ClassicReadiness.Trial back = ClassicReadiness.pending;
+        check(!dialog.choose(target) && ClassicReadiness.pending == back, "repeat status click began another trial");
+        dialog.deferDismiss=true;
+        dialog.dismiss();
+        back.abort.run();
+        back.loaded.accept(back);
+        dialog.deliverDismiss();
+        check(Toast.shown == 0 && ClassicReadiness.pending == null && ClassicReadiness.writes == 0
+                && parent.departures == 0 && ClassicHomePlayback.last == old,
+                "queued timeout or load showed a failure or navigated after native Back");
+
+        check(profile.openAppearance(ClassicWardrobeEntry.Row.ASSISTANT, parent), "could not reopen after Back");
+        dialog = AlertDialog.last;
+        check(dialog.choose(target), "could not start covered control");
+        ClassicReadiness.Trial covered = ClassicReadiness.pending;
+        dialog.focus = false;
+        ClassicReadiness.deliver(new Binding());
+        check(!dialog.preparingRole() && dialog.isShowing() && parent.departures == 0
+                && ClassicReadiness.pending == null && Toast.shown == 0 && ClassicReadiness.writes == 0,
+                "covered role preparation navigated, reported visibly or stranded the chooser");
+        dialog.focus = true;
+        check(dialog.choose(target), "covered result did not restore the same live picker");
+        ClassicReadiness.Trial failed = ClassicReadiness.pending;
+        ClassicReadiness.deliver(null);
+        check(dialog.isShowing() && !dialog.preparingRole() && ClassicReadiness.pending == null
+                && Toast.shown == 1 && parent.departures == 0 && ClassicReadiness.writes == 0,
+                "focused preparation failure did not keep its chooser for retry");
+
+        ClassicReadiness.rejectRoleDeadline = true;
+        check(dialog.choose(target) && dialog.isShowing() && !dialog.preparingRole()
+                && ClassicReadiness.pending == null && Toast.shown == 2,
+                "inline deadline refusal retained a busy control or lost its current error");
+        check(dialog.choose(target), "inline refusal prevented retry");
+        ClassicReadiness.Trial retry = ClassicReadiness.pending;
+        failed.abort.run();
+        covered.loaded.accept(covered);
+        check(ClassicReadiness.pending == retry && Toast.shown == 2 && parent.departures == 0,
+                "a late result mutated another attempt");
+
+        parent.duringLeave = () -> {
+            profile.closeAppearance(parent);
+            f.page.focus = true; f.visit.focus(true);
+        };
+        Binding selected = new Binding();
+        ClassicReadiness.deliver(selected);
+        ClassicHomePlayback held = ClassicHomePlayback.last;
+        check(!dialog.isShowing() && parent.departures == 1 && held != old
+                && ClassicReadiness.writes == 0 && !held.touch.getAsBoolean(),
+                "the exact ready chooser missed the existing held handoff or wrote too early");
+        retry.abort.run();
+        check(Toast.shown == 3 && held.surface.released == 1 && ClassicReadiness.writes == 0,
+                "legitimate failure after candidate handoff lost its feedback or candidate cleanup");
+        f.done();
+    }
+
     private static void abandonRoleSwitch() {
         Fixture f = new Fixture();
         f.open(true); f.present();
@@ -660,6 +731,7 @@ final class ClassicForegroundPageProbe {
         roleSwitch(false);
         roleSwitch(true);
         abandonRoleSwitch();
+        ownedForegroundPreparation();
         for(int outcome=0; outcome<4; outcome++) colorChoice(outcome);
         outfitChoice(0);
         outfitChoice(1);
@@ -769,11 +841,12 @@ class ClassicReadiness {
     static Snapshot current(){ return current; }
     static Trial pending;
     static int writes;
-    static boolean refuseWrite;
+    static boolean refuseWrite, rejectRoleDeadline;
     interface Request { void cancel(); }
     static class Trial implements Request {
         final Snapshot base;
         final Consumer<Trial> loaded;
+        Runnable abort = () -> {};
         Prepared prepared;
         Trial(Snapshot base, Consumer<Trial> loaded){ this.base=base;this.loaded=loaded; }
         public void cancel(){ if(pending==this)pending=null; }
@@ -781,7 +854,13 @@ class ClassicReadiness {
     }
     static Request switchRole(Snapshot base, ClassicWardrobe.Role role, Consumer<Trial> ready, Runnable aborted) {
         if (pending != null || base != current || !base.wardrobe().canSwitch(role)) throw new AssertionError();
-        return pending = new Trial(base,ready);
+        Trial roleTrial = pending = new Trial(base, ready);
+        roleTrial.abort = aborted;
+        if (rejectRoleDeadline) {
+            rejectRoleDeadline = false;
+            aborted.run();
+        }
+        return roleTrial;
     }
     static ClassicWardrobe.Voice lastVoice;
     static Request switchVoice(Snapshot base, ClassicWardrobe.Voice voice, Consumer<Trial> ready, Runnable aborted) {
@@ -803,8 +882,9 @@ class ClassicReadiness {
         return pending = new Trial(base,ready);
     }
     static void deliver(Prepared prepared){
-        pending.prepared=prepared;
-        pending.loaded.accept(pending);
+        Trial delivered = pending;
+        delivered.prepared=prepared;
+        delivered.loaded.accept(prepared == null ? null : delivered);
     }
     static Snapshot commit(Trial trial, BooleanSupplier live) {
         if(pending!=trial || trial.base!=current || trial.prepared()==null || !live.getAsBoolean()) return null;
@@ -888,7 +968,8 @@ class ClassicWardrobe {
 interface DialogInterface {}
 class AlertDialog implements DialogInterface {
     static AlertDialog last;
-    boolean showing, focus=true;
+    boolean showing, focus=true, deferDismiss, queuedDismiss;
+    boolean preparingRole() { return false; }
     Runnable dismissed;
     BiPredicate<AlertDialog,ClassicWardrobe.Role> selected;
     BiPredicate<AlertDialog,ClassicWardrobe.Voice> voice;
@@ -913,6 +994,12 @@ class AlertDialog implements DialogInterface {
     void show(){showing=true;last=this;}
     void dismiss(){if(!showing)return;showing=false;
         if(outfit!=null)outfit.cancel();
+        if(deferDismiss) queuedDismiss=true;
+        else if(dismissed!=null)dismissed.run();
+    }
+    void deliverDismiss() {
+        if (!queuedDismiss) return;
+        queuedDismiss=false;
         if(dismissed!=null)dismissed.run();
     }
     void setOnDismissListener(Consumer<AlertDialog> listener){dismissed=()->listener.accept(this);}
@@ -922,6 +1009,27 @@ class AlertDialog implements DialogInterface {
     }
 }
 class ClassicRoleChooser {
+    static final class Preparation extends AlertDialog {
+        BiPredicate<Preparation,ClassicWardrobe.Role> requested;
+        boolean busy;
+        boolean canLeaveForApply() { return busy && showing && focus; }
+        void retry() { if (showing) busy = false; }
+        @Override boolean preparingRole() { return busy; }
+        @Override boolean choose(ClassicWardrobe.Role role) {
+            if (!showing || !focus || busy) return false;
+            busy = true;
+            boolean accepted = requested.test(this, role);
+            if (!accepted) retry();
+            return accepted;
+        }
+    }
+    static Preparation showPreparation(Activity owner, ClassicWardrobe.Binding binding,
+            BiPredicate<Preparation,ClassicWardrobe.Role> selected) {
+        Preparation dialog = new Preparation();
+        dialog.requested = selected;
+        return dialog;
+    }
+
     static AlertDialog create(Activity owner,ClassicWardrobe.Binding binding,
             BiPredicate<AlertDialog,ClassicWardrobe.Role> selected){
         AlertDialog dialog=new AlertDialog();dialog.selected=selected;return dialog;
@@ -957,8 +1065,9 @@ class ClassicOutfitChooser {
 }
 class Toast {
     static final int LENGTH_SHORT=0;
+    static int shown;
     static Toast makeText(Activity owner,int id,int length){return new Toast();}
-    void show(){}
+    void show(){ shown++; }
 }
 class Binding extends ClassicWardrobe.Binding {
     static final VoiceProfile VOICE = new VoiceProfile();

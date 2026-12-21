@@ -94,10 +94,24 @@ final class SquareCrop {
         if (time >= 1) return fit;
         double remaining = 1 - time;
         double translation = 1 - remaining * remaining * remaining;
-        double scale = time < .5 ? 4 * time * time * time : 1 - 4 * remaining * remaining * remaining;
+        double scale = scaleProgress(time);
         double scaledSpan = span == fit.span ? span : 1 / ((1 - scale) / span + scale / fit.span);
         return new SquareCrop(width, height, frameX, frameY, x + (fit.x - x) * translation,
                 y + (fit.y - y) * translation, scaledSpan, angle, 0, 0, Bounds.RAW);
+    }
+
+    private static double scaleProgress(float time) {
+        double remaining = 1 - time;
+        return time < .5 ? 4 * time * time * time : 1 - 4 * remaining * remaining * remaining;
+    }
+
+    /** One square-crop zoom step at the tapped source pixel, before bounds settlement. */
+    SquareCrop zoomTap(double u, double v, float time) {
+        if (time <= 0 || !Float.isFinite(time)) return this;
+        double targetFactor = Math.min(Math.pow(10, .2), span / (Math.max(width, height) / 10.0));
+        if (targetFactor <= 1) return this; // A rotated panorama can already be tighter than the floor.
+        double scale = time < 1 ? scaleProgress(time) : 1;
+        return change(u, v, u, v, 1 + (targetFactor - 1) * scale, 0, false);
     }
 
     SquareCrop turn(int degrees) { return change(0, 0, 0, 0, 1, degrees); }

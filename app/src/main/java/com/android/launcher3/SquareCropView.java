@@ -18,6 +18,7 @@ import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -36,7 +37,10 @@ final class SquareCropView extends View {
     private final int inset;
     private SquareCrop crop;
     private final boolean releaseBounds;
+    private final int touchSlop;
     private ValueAnimator correction;
+    private boolean tapCorrection;
+    private float downX, downY;
     private AlertDialog adjustments;
     private final SquareCrop.Drag drag = new SquareCrop.Drag();
     private boolean trackingInput;
@@ -160,6 +164,7 @@ final class SquareCropView extends View {
         super(activity);
         this.image = image;
         this.releaseBounds = releaseBounds;
+        touchSlop = ViewConfiguration.get(activity).getScaledTouchSlop();
         crop = start;
         setFocusable(true);
         setContentDescription(activity.getString(R.string.photo_gestures));
@@ -174,10 +179,7 @@ final class SquareCropView extends View {
             }
 
             @Override public boolean onDoubleTap(MotionEvent e) {
-                crop = crop.doubleTap((e.getX() - getWidth() / 2f) / side(),
-                        (e.getY() - getHeight() / 2f) / side());
-                invalidate();
-                return true;
+                return zoomAt(e);
             }
         });
     }
@@ -246,6 +248,7 @@ final class SquareCropView extends View {
     private void stopCorrection() {
         ValueAnimator old = correction;
         correction = null;
+        tapCorrection = false;
         if (old != null) old.cancel();
     }
 
@@ -256,8 +259,31 @@ final class SquareCropView extends View {
         return crop;
     }
 
-    private void settle() {
-        if (!releaseBounds) return;
+    private boolean zoomAt(MotionEvent tap) {
+        double x = (tap.getX() - getWidth() / 2f) / side();
+        double y = (tap.getY() - getHeight() / 2f) / side();
+        if (!releaseBounds) {
+            crop = crop.doubleTap(x, y);
+            invalidate();
+            return true;
+        }
+        if (!trackingInput) return true;
+        stopCorrection();
+        SquareCrop start = crop, target = start.zoomTap(x, y, 1);
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            crop = target.covered();
+            invalidate();
+        } else if (start != target) {
+            animateCrop(200, true, target, time -> start.zoomTap(x, y, (float) time),
+                    () -> settle(true));
+        } else {
+            settle(true);
+        }
+        return true;
+    }
+
+    private void settle(boolean fromTap) {
+        if (!releaseBounds || tapCorrection) return;
         stopCorrection();
         SquareCrop start = crop, fit = start.covered();
         if (start == fit) return;
@@ -266,21 +292,29 @@ final class SquareCropView extends View {
             invalidate();
             return;
         }
+        animateCrop(500, fromTap, fit, time -> start.returningTo(fit, (float) time), null);
+    }
+
+    private void animateCrop(int duration, boolean fromTap, SquareCrop target,
+            java.util.function.DoubleFunction<SquareCrop> frames, Runnable completed) {
         ValueAnimator moving = ValueAnimator.ofFloat(0f, 1f);
         correction = moving;
-        moving.setDuration(500);
+        tapCorrection = fromTap;
+        moving.setDuration(duration);
         moving.setInterpolator(time -> time); // SquareCrop applies the original cubic curves.
         moving.addUpdateListener(frame -> {
             if (correction != frame) return;
-            crop = start.returningTo(fit, (float) frame.getAnimatedValue());
+            crop = frames.apply((float) frame.getAnimatedValue());
             invalidate();
         });
         moving.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator ended) {
                 if (correction != ended) return;
                 correction = null;
-                crop = fit;
+                tapCorrection = false;
+                crop = target;
                 invalidate();
+                if (completed != null) completed.run();
             }
         });
         moving.start();
@@ -305,16 +339,26 @@ final class SquareCropView extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             stopCorrection();
             trackingInput = true;
+            downX = event.getX();
+            downY = event.getY();
         }
         if (!trackingInput) return true;
         taps.onTouchEvent(event);
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) trackingInput = false;
         int count = event.getPointerCount();
+        if (tapCorrection) {
+            // The second tap owns both zoom and edge correction until a real drag or pinch.
+            if (count > 1) stopCorrection();
+            else if (action == MotionEvent.ACTION_MOVE && count == 1) {
+                if (Math.hypot(event.getX() - downX, event.getY() - downY) <= touchSlop) return true;
+                stopCorrection();
+            }
+        }
         if (action != MotionEvent.ACTION_MOVE) drag.reset();
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL
                 || action == MotionEvent.ACTION_POINTER_UP || count < 1 || count > 2) {
             drag.reset();
-            if (action == MotionEvent.ACTION_UP) settle();
+            if (action == MotionEvent.ACTION_UP) settle(false);
             if (releaseBounds && action == MotionEvent.ACTION_CANCEL) coveredCrop();
             return true;
         }

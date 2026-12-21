@@ -48,7 +48,19 @@ final class PhotoAlbumSelection<T> {
 
     Preview<T> preview(Predicate<T> stillAvailable) {
         List<T> pages = finish(stillAvailable);
-        return pages.isEmpty() ? null : new Preview<>(this, pages, stillAvailable);
+        return pages.isEmpty() ? null : new Preview<>(this, pages, 0, stillAvailable);
+    }
+
+    /** Snapshot only the known, explicitly granted rows of the currently rendered folder. */
+    Preview<T> previewFolder(List<T> visible, T tapped, Predicate<T> stillAvailable) {
+        if (closed) return null;
+        List<T> pages = new ArrayList<>();
+        for (T item : sources) {
+            if (visible.contains(item) && stillAvailable.test(item)) pages.add(item);
+        }
+        int start = pages.indexOf(tapped);
+        return start < 0 ? null
+                : new Preview<>(this, Collections.unmodifiableList(pages), start, stillAvailable);
     }
 
     /** Fixed page order; edits go to this visit's live selection, exactly like AlbumPreviewFragment. */
@@ -57,17 +69,20 @@ final class PhotoAlbumSelection<T> {
 
         private final PhotoAlbumSelection<T> album;
         private final List<T> pages;
+        private final int start;
         private final Predicate<T> granted;
         private final Set<T> acknowledgedLoss = new LinkedHashSet<>();
         private boolean active = true;
 
-        private Preview(PhotoAlbumSelection<T> album, List<T> pages, Predicate<T> granted) {
+        private Preview(PhotoAlbumSelection<T> album, List<T> pages, int start, Predicate<T> granted) {
             this.album = album;
             this.pages = pages;
+            this.start = start;
             this.granted = granted;
         }
 
         List<T> pages() { return pages; }
+        int start() { return start; }
         boolean checked(T item) { return active && album.order(item) != 0; }
         int count() { return active ? album.count() : 0; }
         boolean available(T item) {

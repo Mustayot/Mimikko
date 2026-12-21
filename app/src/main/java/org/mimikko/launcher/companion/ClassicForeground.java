@@ -52,21 +52,33 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         BooleanSupplier frame;
     }
 
+    private static final class WaitingChoice {
+        final AlertDialog dialog;
+        final BooleanSupplier canLeave;
+        final Runnable retry;
+
+        WaitingChoice(AlertDialog dialog, BooleanSupplier canLeave, Runnable retry) {
+            this.dialog = dialog;
+            this.canLeave = canLeave;
+            this.retry = retry;
+        }
+    }
+
     private static final class Selection {
         final ClassicReadiness.Snapshot base;
         final ClassicWardrobeEntry.Owner origin;
         final int announcement;
-        final ClassicRoleChooser.Preparation roleDialog;
+        final WaitingChoice waiting;
         ClassicReadiness.Request request;
         ClassicReadiness.Trial trial;
         boolean departing, returned;
 
         Selection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin, int announcement,
-                ClassicRoleChooser.Preparation roleDialog) {
+                WaitingChoice waiting) {
             this.base = base;
             this.origin = origin;
             this.announcement = announcement;
-            this.roleDialog = roleDialog;
+            this.waiting = waiting;
         }
     }
 
@@ -191,7 +203,8 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
         ClassicWardrobe.Binding binding = base.wardrobe();
         AlertDialog dialog = ClassicRoleChooser.showPreparation(activity, binding, (shown, target) ->
                 ownsChoice(shown, origin, base) && binding.canSwitch(target)
-                        && beginSelection(base, origin, R.string.classic_role_changed, shown,
+                        && beginSelection(base, origin, R.string.classic_role_changed,
+                                new WaitingChoice(shown, shown::canLeaveForApply, shown::retry),
                                 (ready, aborted) -> ClassicReadiness.switchRole(base, target, ready, aborted)));
         showChoice(dialog, origin);
         return dialog.isShowing();
@@ -200,9 +213,10 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private boolean openVoices(ClassicWardrobeEntry.Row row, ClassicWardrobeEntry.Owner origin) {
         ClassicReadiness.Snapshot base = source.snapshot;
         ClassicWardrobe.Binding binding = base.wardrobe();
-        return ClassicVoiceChooser.open(activity, binding, row, dialog -> showChoice(dialog, origin),
+        return ClassicVoiceChooser.openPreparing(activity, binding, row, dialog -> showChoice(dialog, origin),
                 shown -> ownsChoice(shown, origin, base),
-                (shown, target) -> beginSelection(base, origin, R.string.classic_voice_changed,
+                (pending, target) -> beginSelection(base, origin, R.string.classic_voice_changed,
+                        new WaitingChoice(pending.dialog, pending::canLeaveForApply, pending::retry),
                         (ready, aborted) -> ClassicReadiness.switchVoice(base, target, ready, aborted)));
     }
 
@@ -246,9 +260,9 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     }
 
     private boolean beginSelection(ClassicReadiness.Snapshot base, ClassicWardrobeEntry.Owner origin,
-            int announcement, ClassicRoleChooser.Preparation roleDialog,
+            int announcement, WaitingChoice waiting,
             BiFunction<Consumer<ClassicReadiness.Trial>, Runnable, ClassicReadiness.Request> stage) {
-        Selection requested = new Selection(base, origin, announcement, roleDialog);
+        Selection requested = new Selection(base, origin, announcement, waiting);
         selection = requested;
         ClassicReadiness.Request began = stage.apply(trial -> stageSelection(requested, trial),
                 () -> finishPreparation(requested, true));
@@ -265,7 +279,7 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
                 choiceDialog = null;
                 chooserOwner = null;
                 Selection pending = selection;
-                if (pending != null && pending.roleDialog == dialog && !pending.departing && !pending.returned) {
+                if (pending != null && pending.waiting != null && pending.waiting.dialog == dialog && !pending.departing && !pending.returned) {
                     cancelSelection(pending, false);
                 }
             }
@@ -283,12 +297,12 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
     private void stageSelection(Selection requested, ClassicReadiness.Trial trial) {
         if (selection != requested) return;
         if (!currentSource() || source.snapshot != requested.base || !requested.origin.current()) {
-            if (requested.roleDialog != null && choiceDialog == requested.roleDialog) dismissChoice();
+            if (requested.waiting != null && choiceDialog == requested.waiting.dialog) dismissChoice();
             cancelSelection(requested, false);
             return;
         }
-        if (requested.roleDialog != null
-                && (!ownsRolePreparation(requested) || !requested.roleDialog.canLeaveForApply())) {
+        if (requested.waiting != null
+                && (!ownsPreparation(requested) || !requested.waiting.canLeave.getAsBoolean())) {
             finishPreparation(requested, false);
             return;
         }
@@ -313,24 +327,24 @@ public final class ClassicForeground implements View.OnAttachStateChangeListener
             return;
         }
         requested.returned = true;
-        if (requested.roleDialog != null && choiceDialog == requested.roleDialog) dismissChoice();
+        if (requested.waiting != null && choiceDialog == requested.waiting.dialog) dismissChoice();
         stopSlot();
         update(); // Only actual foreground focus can start the held replacement.
     }
 
-    private boolean ownsRolePreparation(Selection pending) {
-        return pending.roleDialog != null && choiceDialog == pending.roleDialog && pending.roleDialog.isShowing()
+    private boolean ownsPreparation(Selection pending) {
+        return pending.waiting != null && choiceDialog == pending.waiting.dialog && choiceDialog.isShowing()
                 && chooserOwner == pending.origin && pending.origin.current() && admittedBinding() != null
                 && source.snapshot == pending.base;
     }
 
     private void finishPreparation(Selection pending, boolean report) {
         if (selection != pending) return;
-        boolean retry = ownsRolePreparation(pending);
-        boolean feedback = report && (pending.roleDialog == null || pending.returned
-                || (retry && pending.roleDialog.canLeaveForApply()));
+        boolean retry = ownsPreparation(pending);
+        boolean feedback = report && (pending.waiting == null || pending.returned
+                || (retry && pending.waiting.canLeave.getAsBoolean()));
         cancelSelection(pending, feedback);
-        if (retry && ownsRolePreparation(pending)) pending.roleDialog.retry();
+        if (retry && ownsPreparation(pending)) pending.waiting.retry.run();
     }
 
     private void cancelSelection(Selection requested, boolean report) {

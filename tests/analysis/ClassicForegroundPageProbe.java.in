@@ -548,6 +548,37 @@ final class ClassicForegroundPageProbe {
         check(!dialog.chooseVoice(f.binding.nextVoice), "covered voice confirmation staged");
         dialog.focus = true;
         check(dialog.chooseVoice(f.binding.nextVoice), "valid voice alternative rejected");
+        check(dialog.isShowing() && dialog.preparingVoice() && parent.departures == 0,
+                "hot M122 voice picker dismissed before its approved local package had staged");
+        ClassicReadiness.Trial canceled = ClassicReadiness.pending;
+        check(!dialog.chooseVoice(f.binding.nextVoice) && ClassicReadiness.pending == canceled,
+                "repeat voice confirmation started a second package request");
+        dialog.deferDismiss = true;
+        dialog.dismiss();
+        canceled.abort.run();
+        canceled.loaded.accept(canceled);
+        dialog.deliverDismiss();
+        check(ClassicReadiness.pending == null && ClassicReadiness.writes == 0 && parent.departures == 0
+                && Toast.shown == 0 && ClassicHomePlayback.last == old, "native voice Back leaked a ready or failed result");
+        check(profile.openAppearance(row, parent), "Back prevented reopening the exact voice axis");
+        dialog = AlertDialog.last;
+        check(dialog.chooseVoice(f.binding.nextVoice), "reopen prevented a voice trial");
+        ClassicReadiness.Trial covered = ClassicReadiness.pending;
+        dialog.focus = false;
+        ClassicReadiness.deliver(new Binding());
+        check(dialog.isShowing() && !dialog.preparingVoice() && ClassicReadiness.pending == null
+                && Toast.shown == 0 && parent.departures == 0, "covered voice result left profile or held picker busy");
+        dialog.focus = true;
+        check(dialog.chooseVoice(f.binding.nextVoice), "covered trial prevented retry");
+        ClassicReadiness.deliver(null);
+        check(dialog.isShowing() && !dialog.preparingVoice() && ClassicReadiness.pending == null
+                && Toast.shown == 1 && parent.departures == 0, "current voice failure did not restore live picker");
+        check(dialog.chooseVoice(f.binding.nextVoice), "failed package blocked the retry");
+        ClassicReadiness.Trial retry = ClassicReadiness.pending;
+        covered.abort.run();
+        canceled.loaded.accept(canceled);
+        check(ClassicReadiness.pending == retry && dialog.preparingVoice() && Toast.shown == 1,
+                "a retired voice callback operated the retry");
         check(ClassicReadiness.lastVoice == f.binding.nextVoice && ClassicReadiness.writes == 0
                 && parent.departures == 0, "voice preview skipped staging");
         parent.duringLeave = () -> {
@@ -866,7 +897,9 @@ class ClassicReadiness {
     static Request switchVoice(Snapshot base, ClassicWardrobe.Voice voice, Consumer<Trial> ready, Runnable aborted) {
         if (pending != null || base != current || !base.wardrobe().canUseVoice(voice)) throw new AssertionError();
         lastVoice=voice;
-        return pending = new Trial(base,ready);
+        Trial voiceTrial = pending = new Trial(base,ready);
+        voiceTrial.abort = aborted;
+        return voiceTrial;
     }
     static ClassicWardrobe.Choice lastColor;
     static Request selectFromColorSheet(Snapshot base, ClassicWardrobe.Choice c, Consumer<Trial> ready, Runnable abort) {
@@ -973,8 +1006,19 @@ class AlertDialog implements DialogInterface {
     Runnable dismissed;
     BiPredicate<AlertDialog,ClassicWardrobe.Role> selected;
     BiPredicate<AlertDialog,ClassicWardrobe.Voice> voice;
+    ClassicVoiceChooser.Preparation waitingVoice;
+    BiPredicate<ClassicVoiceChooser.Preparation,ClassicWardrobe.Voice> prepareVoice;
+    boolean preparingVoice() { return waitingVoice != null; }
     boolean chooseVoice(ClassicWardrobe.Voice value) {
-        if (!showing || !focus || !voice.test(this,value)) return false;
+        if (!showing || !focus || preparingVoice()) return false;
+        if (prepareVoice != null) {
+            ClassicVoiceChooser.Preparation trial = new ClassicVoiceChooser.Preparation(this);
+            waitingVoice = trial;
+            boolean accepted = prepareVoice.test(trial, value);
+            if (!accepted) trial.retry();
+            return accepted;
+        }
+        if (!voice.test(this,value)) return false;
         dismiss();return true;
     }
     List<ClassicWardrobeColorSheet.Row<ClassicWardrobe.Choice>> colors;
@@ -1036,6 +1080,22 @@ class ClassicRoleChooser {
     }
 }
 class ClassicVoiceChooser {
+    static final class Preparation {
+        final AlertDialog dialog;
+        Preparation(AlertDialog dialog) { this.dialog = dialog; }
+        boolean canLeaveForApply() { return dialog.showing && dialog.focus && dialog.waitingVoice == this; }
+        void retry() { if (dialog.showing && dialog.waitingVoice == this) dialog.waitingVoice = null; }
+    }
+    static boolean openPreparing(Activity context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
+            Consumer<AlertDialog> show, Predicate<AlertDialog> owns,
+            BiPredicate<Preparation,ClassicWardrobe.Voice> apply) {
+        if (binding.voices(row).size() < 2) return false;
+        AlertDialog dialog = new AlertDialog();
+        dialog.prepareVoice = (hold, choice) -> owns.test(hold.dialog) && binding.canUseVoice(choice)
+                && apply.test(hold, choice);
+        show.accept(dialog);
+        return dialog.isShowing();
+    }
     static boolean open(Activity context, ClassicWardrobe.Binding binding, ClassicWardrobeEntry.Row row,
             Consumer<AlertDialog> show, Predicate<AlertDialog> owns,
             BiPredicate<AlertDialog,ClassicWardrobe.Voice> apply) {

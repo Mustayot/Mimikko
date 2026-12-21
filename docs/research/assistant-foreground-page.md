@@ -125,6 +125,35 @@ checks its visible pending control and Back implementation. No Home
 policy, role data/receipt, voice or appearance chooser is changed.
 Android original frame, playback and paired 2.7.6 are **NOT_RUN**.
 
+### Keep an explicit voice change in its picker while preparing
+
+**PROVISIONAL #11/#33; M128 → M122.** The [original voice picker](../../reference/source/com/mimikko/servant/function/myservant/MyServantActivity.java)
+checks a selection before its explicit OK and attaches verifying or
+processing labels to package rows. The [presenter](../../reference/source/com/mimikko/servant/function/myservant/b.java)
+refuses a voice choice that is still processing. The maintained hot visit
+uses that status behavior for its own local preparation; it does not
+recreate the account, download or original verification path.
+
+On **Voice language**, **Voice level** or **Form of address**, OK on a
+different already-qualified choice keeps the exact picker and its M122
+parent open. The chosen row stays checked, the confirmation says
+**Preparing…**, and no further choice can start until the request exits.
+Back or Cancel retires the request and keeps the old voice. A failed
+attempt in the focused picker restores OK for retry without forcing a
+new profile visit; covered or retired results cannot produce a toast or
+advance the page. Only the current focused prepared choice returns to
+M128, with the same held type-1 frame and existing selection gates still
+required to commit. Home's voice picker and both existing role-chooser
+behaviors are unchanged.
+
+The [native picker probe](../../tests/ci/test_classic_voice_chooser.py)
+drives production clicked, pending, canceled and retry controls. The
+[hot owner probe](../../tests/ci/test_classic_foreground_page.py) drives
+all three exact axes through Back, delayed completion, focus, failed
+staging and held-frame commit with synthetic workers. Neither includes
+real original media, rendered Android output, audibility, or official
+2.7.6 comparison.
+
 ## Verification and limits
 
 The synthetic foreground probe exercises present/missing/revoked/mismatched bindings, noncommuting affine composition and nonfinite inverse refusal, Start/Resume/actual focus gating, first-frame proof, separate window lifetimes, background/re-entry, timeout, stale frame/failure callbacks, preference changes and release in hide/pause/release/remove order. Existing ordinary navigation tests still exercise tabs, return, repeat entry and Exit; transition-resource checks verify both Android API paths. A scoped real SDK 35 check links the layout, four animations and English/Chinese resources with AAPT2 and compiles the six actual activity/owner/playback and transform classes against Android APIs with companion-side seams. The isolated GLES adapter’s new composition wiring is checked in source; its device output is not tested. None of these checks execute a model or read an owner file.

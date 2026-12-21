@@ -1,0 +1,171 @@
+import java.util.ArrayList;
+import java.util.List;
+
+class WorkspaceMenuKeyProbe {
+    static int checks;
+    static final int MENU = KeyEvent.KEYCODE_MENU;
+
+    static void exactly(Launcher host, List<String> events, String desc) {
+        if (!host.events.equals(events)) {
+            throw new AssertionError(desc + ": expected " + events + ", got " + host.events);
+        }
+        checks++;
+    }
+
+    static Launcher release(String description, java.util.function.Consumer<Launcher> change,
+            String... expected) {
+        Launcher host = new Launcher();
+        change.accept(host);
+        if (!host.onKeyUp(MENU, host.event)) throw new AssertionError("MENU must be consumed");
+        exactly(host, List.of(expected), description);
+        return host;
+    }
+
+    public static void main(String[] args) {
+        final String cleanup = "close floating views";
+        final String resize = "exit resize";
+        final String focus = "focus overview";
+        final String enter = "animated overview with button focus";
+        release("Companion must only retire native overlays", h -> h.mWorkspace.screen = 0,
+                cleanup, resize);
+        Launcher ordinary = release("ordinary current page", h -> h.top = new AbstractFloatingView(),
+                cleanup, resize, focus, enter);
+        if (ordinary.mWorkspace.screen != 1003 || ordinary.mWorkspace.current != 2
+                || ordinary.mWorkspace.next != 2) throw new AssertionError("redirected to other page");
+        checks++;
+        release("services stays separate", h -> h.mWorkspace.screen = -301);
+        release("moving toward services", h -> h.custom = true);
+        release("temporary add and error screens", h -> h.mWorkspace.screen = -200, cleanup, resize);
+        release("page moving", h -> h.mWorkspace.pageTransition = true, cleanup, resize);
+        release("current/next differ", h -> h.mWorkspace.next = 1, cleanup, resize);
+        release("touch still owns workspace", h -> h.mWorkspace.touching = true, cleanup, resize);
+        release("workspace transition", h -> h.mWorkspace.switching = true, cleanup, resize);
+        release("app drawer transition", h -> h.mAllAppsController.transition = true, cleanup, resize);
+        release("app drawer remains open", h -> h.mState = Launcher.State.APPS, cleanup, resize);
+        release("widgets remains open", h -> h.mState = Launcher.State.WIDGETS, cleanup, resize);
+        release("already in overview", h -> h.mWorkspace.overview = true, cleanup, resize);
+        release("non-normal workspace", h -> h.mWorkspace.mode = Workspace.State.SPRING_LOADED,
+                cleanup, resize);
+        release("foreign view for bound screen", h -> h.mWorkspace.child = new CellLayout(h.mWorkspace),
+                cleanup, resize);
+        release("physical page detached", h -> h.mWorkspace.bound.attached = false, cleanup, resize);
+        release("foreign parent", h -> h.mWorkspace.bound.parent = new Workspace(new ArrayList<>()),
+                cleanup, resize);
+        release("window retired", h -> h.mHasFocus = false);
+        release("Home paused", h -> h.mHomeResumed = false);
+        release("binding locked", h -> h.locked = true);
+        release("drag remains owned", h -> h.mDragController.dragging = true);
+        release("accessible drag remains owned", h -> h.mAccessibilityDelegate.dragging = true);
+        release("finish pending", h -> h.finishing = true);
+        release("destroyed", h -> h.destroyed = true);
+        release("canceled release", h -> h.event.canceled = true);
+        release("cleanup rebound same ID", h -> h.afterClose = () -> {
+            h.mWorkspace.bound = new CellLayout(h.mWorkspace);
+            h.mWorkspace.child = h.mWorkspace.bound;
+        }, cleanup, resize);
+        release("cleanup lost focus", h -> h.afterClose = () -> h.mHasFocus = false,
+                cleanup, resize);
+        release("cleanup revealed another floating owner", h -> h.afterClose = () -> {
+            h.top = new AbstractFloatingView();
+        }, cleanup, resize);
+        release("button focus callback rebound current page", h -> h.mOverviewPanel.onFocus = () -> {
+            h.mWorkspace.bound = new CellLayout(h.mWorkspace);
+            h.mWorkspace.child = h.mWorkspace.bound;
+        }, cleanup, resize, focus);
+
+        Launcher other = new Launcher();
+        boolean handled = other.onKeyUp(111, other.event);
+        if (handled) throw new AssertionError("non-MENU didn't delegate");
+        exactly(other, List.of("super 111"), "other key");
+        System.out.println(checks + " exact hardware Menu up callback controls PASS");
+    }
+}
+
+class KeyEvent {
+    static final int KEYCODE_MENU = 82;
+    boolean canceled;
+    boolean isCanceled() {return canceled;}
+}
+class Base {
+    final List<String> events = new ArrayList<>();
+    public boolean onKeyUp(int key, KeyEvent event) {events.add("super " + key);return false;}
+}
+class CellLayout {
+    boolean attached = true;
+    Workspace parent;
+    CellLayout(Workspace parent) {this.parent = parent;}
+    Object getParent(){return parent;}
+    boolean isAttachedToWindow(){return attached;}
+}
+class Workspace {
+    enum State {NORMAL, SPRING_LOADED}
+    final List<String> log;
+    int current=2, next=2;
+    long screen=1003;
+    CellLayout bound = new CellLayout(this), child = bound;
+    boolean switching, overview, pageTransition, touching;
+    State mode=State.NORMAL;
+    Workspace(List<String> events){log=events;}
+    boolean isInOverviewMode(){return overview;}
+    boolean isSwitchingState(){return switching;}
+    boolean isPageInTransition(){return pageTransition;}
+    boolean isTouchActive(){return touching;}
+    State getState(){return mode;}
+    void exitWidgetResizeMode(){log.add("exit resize");}
+    int getCurrentPage(){return current;}
+    int getNextPage(){return next;}
+    long getScreenIdForPageIndex(int i){return screen;}
+    CellLayout getScreenWithId(long id){return bound;}
+    CellLayout getChildAt(int i){return child;}
+}
+class AbstractFloatingView {
+    static void closeAllOpenViews(Launcher home) {
+        home.events.add("close floating views");
+        home.top=null;
+        home.afterClose.run();
+    }
+    static AbstractFloatingView getTopOpenView(Launcher home) {return home.top;}
+}
+class HomePages {
+    static final long COMPANION = 0, SERVICE = -301;
+}
+class DragController {
+    boolean dragging;
+    boolean isDragging(){return dragging;}
+}
+class AccessibilityDelegate {
+    boolean dragging;
+    boolean isInAccessibleDrag(){return dragging;}
+}
+class AllAppsController {
+    boolean transition;
+    boolean isTransitioning(){return transition;}
+}
+class OverviewPanel {
+    final List<String> log;
+    Runnable onFocus=()->{};
+    OverviewPanel(List<String> events){log=events;}
+    boolean requestFocus(){log.add("focus overview");onFocus.run();return true;}
+}
+class Launcher extends Base {
+    enum State {WORKSPACE, APPS, WIDGETS}
+    final KeyEvent event = new KeyEvent();
+    final Workspace mWorkspace=new Workspace(events);
+    final DragController mDragController=new DragController();
+    final AccessibilityDelegate mAccessibilityDelegate=new AccessibilityDelegate();
+    final AllAppsController mAllAppsController=new AllAppsController();
+    final OverviewPanel mOverviewPanel=new OverviewPanel(events);
+    State mState=State.WORKSPACE;
+    AbstractFloatingView top;
+    Runnable afterClose = () -> {};
+    boolean mHomeResumed=true, mHasFocus=true, locked, custom, finishing, destroyed;
+    boolean isOnCustomContent(){return custom || mWorkspace.screen == HomePages.SERVICE;}
+    boolean isWorkspaceLocked(){return locked;}
+    boolean isFinishing(){return finishing;}
+    boolean isDestroyed(){return destroyed;}
+    void showOverviewMode(boolean animated, boolean focus) {
+        if (!animated || !focus) throw new AssertionError("lost original motion/focus");
+        events.add("animated overview with button focus");
+    }
+@CALLBACKS@
+}

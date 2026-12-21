@@ -11,8 +11,22 @@ final class ClassicGeometry {
     private static final Pattern ID = Pattern.compile("[a-zA-Z0-9_-]+");
     private static final String BUILTIN_GEOMETRY = "assets/servants/servant_model";
 
+    private static final int MAX_INITIAL_VALUES = 256;
+    private static final int MAX_MODEL_ID_LENGTH = 128;
+
     final String model, physics, hitAreas;
     final List<String> textures;
+    final List<InitialValue> initialParameters, initialPartOpacities;
+
+    static final class InitialValue {
+        final String id;
+        final float value;
+
+        private InitialValue(String id, float value) {
+            this.id = id;
+            this.value = value;
+        }
+    }
 
     static String settingKey(String skin, String color) {
         return "skins/" + id(skin) + "/" + id(color) + "/" + color + ".model.json";
@@ -33,6 +47,39 @@ final class ClassicGeometry {
         }
         if (slots.size() > 16) throw new IllegalArgumentException("Unsupported atlas count");
         textures = Collections.unmodifiableList(slots);
+        initialParameters = initialValues(setting, "init_param", false);
+        initialPartOpacities = initialValues(setting, "init_parts_visible", true);
+    }
+
+    private static List<InitialValue> initialValues(Map<?, ?> setting, String field, boolean opacity) {
+        if (!setting.containsKey(field)) return Collections.emptyList();
+        Object raw = setting.get(field);
+        if (!(raw instanceof List) || ((List<?>) raw).size() > MAX_INITIAL_VALUES) {
+            throw new IllegalArgumentException(field);
+        }
+        List<InitialValue> values = new ArrayList<>();
+        for (Object entry : (List<?>) raw) {
+            Map<?, ?> row = object(entry);
+            Object name = row.get("id"), number = row.get("val");
+            if (!(name instanceof String) || !(number instanceof Number)) {
+                throw new IllegalArgumentException(field);
+            }
+            String id = (String) name;
+            if (id.length() > MAX_MODEL_ID_LENGTH || id.trim().isEmpty()) {
+                throw new IllegalArgumentException(field);
+            }
+            for (int i = 0; i < id.length(); i++) {
+                if (Character.isISOControl(id.charAt(i))) throw new IllegalArgumentException(field);
+            }
+            double precise = ((Number) number).doubleValue();
+            float value = (float) precise;
+            if (!Float.isFinite(value) || (opacity && (precise < 0.0 || precise > 1.0))) {
+                throw new IllegalArgumentException(field);
+            }
+            // Keep source order, including repeated IDs. These are model IDs, never file names.
+            values.add(new InitialValue(id, value));
+        }
+        return Collections.unmodifiableList(values);
     }
 
     private static String geometry(Map<String, ?> pack, Map<?, ?> setting, String field,

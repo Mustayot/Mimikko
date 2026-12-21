@@ -98,6 +98,17 @@ public final class RuntimeSmoke {
                 });
         model.d(gl);
         model.co(0, 71);
+        float defaultX = model.mG("X");
+        float defaultOpacity = model.mJ("P");
+        model.aLf();
+        model.d("X", 0.75f);
+        model.g("P", 0.25f);
+        check(model.mG("X") == 0.75f && model.mJ("P") == 0.25f, "declared initialization");
+        model.aLe();
+        model.update();
+        check(model.mG("X") == defaultX && model.mJ("P") == 0.25f,
+                "Cubism must restore saved parameters without resetting part opacity");
+        model.g("P", defaultOpacity);
         b body = b.ah(("$fps=20\n$fadein=0\n$fadeout=0\nX=0.1,0.2,0.3\n"
                 + "Y=0.9,0.8,0.7\n").getBytes(StandardCharsets.UTF_8));
         check(body.aLV() == 150, "duration");

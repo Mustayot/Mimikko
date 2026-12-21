@@ -386,14 +386,20 @@ final class OriginalCheckInProbe {
         AlertDialog month = AlertDialog.latest;
         click(find(month.root, "‹"));
         View january = pager(month.root).children.get(0);
-        click(find(january.children.get(january.children.size() - 1), "31"));
+        Button chosen = find(january.children.get(january.children.size() - 1), "31");
+        chosen.keyboardFocused = true;
+        click(chosen);
         panel.store.rejectMakeup = true;
         AlertDialog prompt = AlertDialog.latest;
         prompt.positive.accept(prompt, 0);
         AlertDialog updated = AlertDialog.latest;
-        require(updated != month && updated.isShowing() && pager(updated.root).getCurrentItem() == 0
-                && panel.store.writes == 0, "rejected result jumped to latest or recorded a stamp");
-        back(updated);
+        require(updated == prompt && !prompt.isShowing() && month.isShowing()
+                && pager(month.root).getCurrentItem() == 0 && panel.store.writes == 0,
+                "rejected result replaced the mounted calendar or recorded a stamp");
+        Button sameCell = find(january.children.get(january.children.size() - 1), "31");
+        require(sameCell == chosen && sameCell.enabled && chosen.focusRequests == 1,
+                "rejection did not restore the original actionable, focused cell");
+        back(month);
         require(board.isShowing(), "return after rejected result did not keep board");
     }
 
@@ -417,11 +423,107 @@ final class OriginalCheckInProbe {
         require(panel.store.writes == 1, "Back must not roll back an already accepted write");
     }
 
+    void mismatchedMakeup() {
+        require(openCheckIn(), "ordinary entry failed");
+        click(button(panel.dialog, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        click(find(month.root, "‹"));
+        View january = pager(month.root).children.get(0);
+        Button chosen = find(january.children.get(january.children.size() - 1), "31");
+        chosen.keyboardFocused = true;
+        click(chosen);
+        panel.store.differentReceipt = true;
+        AlertDialog prompt = AlertDialog.latest;
+        prompt.positive.accept(prompt, 0);
+        Button nowStamped = find(january.children.get(january.children.size() - 1), "31✓");
+        require(month.isShowing() && !prompt.isShowing() && AlertDialog.latest == prompt
+                && pager(month.root).getCurrentItem() == 0 && nowStamped == chosen
+                && !nowStamped.enabled && chosen.focusRequests == 0 && panel.store.writes == 1,
+                "mismatched acknowledgement replaced the calendar or failed to reflect actual freshness");
+    }
+
+    void revisitUnresolved(boolean readFailed) {
+        require(openCheckIn(), "ordinary entry failed");
+        AlertDialog board = panel.dialog;
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        ViewPager januaryPager = pager(month.root);
+        click(find(month.root, "‹"));
+        View january = januaryPager.children.get(0);
+        Button prior = find(january.children.get(january.children.size() - 1), "31");
+        click(prior);
+        AlertDialog confirm = AlertDialog.latest;
+        panel.defer = true;
+        confirm.positive.accept(confirm, 0);
+        Runnable write = panel.pending;
+        require(write != null, "make-up write was not queued");
+
+        if (readFailed) {
+            write.run();
+            panel.defer = false;
+            panel.failNextRun = true;
+            panel.pending.run();
+            panel.defer = true;
+        }
+        back(month);
+        click(button(board, R.string.checkin_makeup));
+        AlertDialog reopened = AlertDialog.latest;
+        require(reopened != month && reopened.isShowing(), "Back did not reopen ordinary calendar");
+        click(find(reopened.root, "‹"));
+        View januaryAgain = pager(reopened.root).children.get(0);
+        Button guarded = find(januaryAgain.children.get(januaryAgain.children.size() - 1), "31");
+        require(guarded != null && !guarded.enabled, "reopened calendar admitted unresolved January date");
+        click(guarded);
+        require(AlertDialog.latest == reopened, "retained disabled date created a second confirmation");
+
+        Button refresh = button(reopened, R.string.checkin_makeup_refresh);
+        if (!readFailed) {
+            require(!refresh.isShown(), "calendar could refresh before the accepted write returned");
+            write.run();
+            require(refresh.isShown() && panel.pending == write,
+                    "retired write started an automatic reread or lost the refresh action");
+        }
+        require(refresh.isShown() && panel.store.writes == 1, "reopened calendar lost read-only recovery");
+        panel.defer = false;
+        click(refresh);
+        require(panel.store.writes == 1 && board.isShowing(), "read-only recovery submitted the date again");
+        AlertDialog current = AlertDialog.latest;
+        click(find(current.root, "‹"));
+        View verifiedJanuary = pager(current.root).children.get(0);
+        Button done = find(verifiedJanuary.children.get(verifiedJanuary.children.size() - 1), "31✓");
+        require(done != null && !done.enabled, "fresh read did not reflect the recorded date");
+    }
+
+    void disabledWhileWriting() {
+        require(openCheckIn(), "ordinary entry failed");
+        click(button(panel.dialog, R.string.checkin_makeup));
+        AlertDialog month = AlertDialog.latest;
+        click(find(month.root, "‹"));
+        View january = pager(month.root).children.get(0);
+        Button active = find(january.children.get(january.children.size() - 1), "31");
+        click(active);
+        AlertDialog confirm = AlertDialog.latest;
+        panel.defer = true;
+        confirm.positive.accept(confirm, 0);
+        require(!active.enabled && month.isShowing(), "eligible date remained visibly enabled while submitting");
+    }
+
     public static void main(String[] args) {
+        if (args.length != 0) {
+            OriginalCheckInProbe probe = new OriginalCheckInProbe();
+            switch (args[0]) {
+                case "rejected": probe.rejectedMakeup(); return;
+                case "read-failed": probe.revisitUnresolved(true); return;
+                case "retired-write": probe.revisitUnresolved(false); return;
+                case "in-flight": probe.disabledWhileWriting(); return;
+                default: throw new AssertionError(args[0]);
+            }
+        }
         new OriginalCheckInProbe().test();
         new OriginalCheckInProbe().resumeAfterMakeupFailure();
         new OriginalCheckInProbe().refreshMakeupWithoutWriting();
         new OriginalCheckInProbe().rejectedMakeup();
+        new OriginalCheckInProbe().mismatchedMakeup();
         new OriginalCheckInProbe().retiredMakeup();
         new OriginalCheckInProbe().shareResult(false);
         new OriginalCheckInProbe().shareResult(true);

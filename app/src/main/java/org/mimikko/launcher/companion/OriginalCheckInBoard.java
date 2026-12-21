@@ -18,7 +18,6 @@ import android.widget.Toast;
 import com.android.launcher3.R;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.function.Consumer;
 
 /** M223: the ordinary board remains mounted below its child, unlike the local mission fixture. */
@@ -171,7 +170,11 @@ final class OriginalCheckInBoard {
     private void idle() {
         busy = false;
         generation++;
-        makeupAttempt = null;
+        // Leaving the page retires its callbacks, not an authorized write's fence.
+        if (makeupAttempt != null && makeupAttempt.page == calendar) {
+            makeupAttempt.page = null;
+            if (makeupAttempt.phase == MakeupPhase.READING) makeupAttempt.phase = MakeupPhase.NEEDS_REFRESH;
+        }
         calendar = null;
         if (origin != null) origin.requestFocus();
         origin = null;
@@ -207,21 +210,25 @@ final class OriginalCheckInBoard {
     }
 
     private void makeup(long ticket, String result) {
-        showMakeup(ticket, result, null);
-    }
-
-    private void showMakeup(long ticket, String result, YearMonth month) {
         if (!owns(ticket)) return;
         if (calendar != null) calendar.close();
-        calendar = new MakeupDialog(context, journal, result, month, () -> back(ticket),
+        calendar = new MakeupDialog(context, journal, result, () -> back(ticket),
                 (page, entry) -> startMakeup(ticket, page, entry));
+        if (makeupAttempt != null) {
+            if (makeupAttempt.phase == MakeupPhase.NEEDS_REFRESH) offerMakeupRefresh(makeupAttempt);
+            else calendar.checking();
+        }
         calendar.show();
     }
 
+    private enum MakeupPhase { WRITING, READING, NEEDS_REFRESH }
+
+    /** A board-owned fence, independent of whichever calendar visit is showing. */
     private static final class MakeupAttempt {
-        final MakeupDialog page;
         final Journal.Entry entry;
+        MakeupDialog page;
         StampResult response;
+        MakeupPhase phase = MakeupPhase.WRITING;
         int read;
 
         MakeupAttempt(MakeupDialog page, Journal.Entry entry) {
@@ -235,8 +242,12 @@ final class OriginalCheckInBoard {
         }
     }
 
-    private boolean ownsMakeup(long ticket, MakeupAttempt attempt) {
-        return owns(ticket) && calendar == attempt.page && makeupAttempt == attempt;
+    private boolean ownsMakeup(long ticket, MakeupDialog page, MakeupAttempt attempt) {
+        return owns(ticket) && calendar == page && makeupAttempt == attempt;
+    }
+
+    private boolean awaitingMakeupWrite(MakeupAttempt attempt) {
+        return board.isShowing() && makeupAttempt == attempt && attempt.phase == MakeupPhase.WRITING;
     }
 
     private void startMakeup(long ticket, MakeupDialog page, Journal.Entry entry) {
@@ -245,37 +256,58 @@ final class OriginalCheckInBoard {
         makeupAttempt = attempt;
         page.checking();
         data.stamp(entry, false, response -> {
-            if (!ownsMakeup(ticket, attempt) || attempt.response != null) return;
+            if (!awaitingMakeupWrite(attempt)) return;
             attempt.response = response;
-            checkMakeup(ticket, attempt);
+            if (ownsMakeup(ticket, page, attempt) && attempt.page == page) {
+                checkMakeup(ticket, page, attempt);
+            } else offerMakeupRefresh(attempt);
         }, () -> {
-            if (ownsMakeup(ticket, attempt) && attempt.response == null) rejectMakeup(attempt);
+            if (!awaitingMakeupWrite(attempt)) return;
+            if (ownsMakeup(ticket, page, attempt) && attempt.page == page) {
+                makeupAttempt = null;
+                page.rejected();
+            } else offerMakeupRefresh(attempt);
         });
     }
 
-    private void checkMakeup(long ticket, MakeupAttempt attempt) {
-        if (!ownsMakeup(ticket, attempt)) return;
+    private void offerMakeupRefresh(MakeupAttempt attempt) {
+        attempt.phase = MakeupPhase.NEEDS_REFRESH;
+        attempt.page = null;
+        MakeupDialog page = calendar;
+        long ticket = generation;
+        if (page != null && ownsMakeup(ticket, page, attempt)) {
+            page.retryRefresh(() -> {
+                if (ownsMakeup(ticket, page, attempt) && attempt.phase == MakeupPhase.NEEDS_REFRESH) {
+                    checkMakeup(ticket, page, attempt);
+                }
+            });
+        }
+    }
+
+    private boolean readingMakeup(long ticket, MakeupDialog page, MakeupAttempt attempt, int read) {
+        return ownsMakeup(ticket, page, attempt) && attempt.page == page
+                && attempt.phase == MakeupPhase.READING && attempt.read == read;
+    }
+
+    private void checkMakeup(long ticket, MakeupDialog page, MakeupAttempt attempt) {
+        if (!ownsMakeup(ticket, page, attempt) || attempt.phase == MakeupPhase.READING) return;
+        attempt.page = page;
+        attempt.phase = MakeupPhase.READING;
+        page.checking();
         int read = ++attempt.read;
         data.refresh(updated -> {
-            if (!ownsMakeup(ticket, attempt) || attempt.read != read) return;
+            if (!readingMakeup(ticket, page, attempt, read)) return;
             journal = updated;
             makeupAttempt = null;
             boolean recorded = attempt.dateMatches() && updated.stamped.contains(attempt.entry.target);
             String result = recorded ? attempt.response.description : context.getString(R.string.journal_changed);
             bind(result);
-            // The reference selects the latest month after a confirmed success, not after failure.
-            showMakeup(ticket, result, recorded ? null : attempt.page.month());
+            // Only confirmed success selects the latest month. Rejections keep this window and its cells.
+            if (recorded) makeup(ticket, result);
+            else page.rejected(updated);
         }, () -> {
-            if (!ownsMakeup(ticket, attempt) || attempt.read != read) return;
-            ++attempt.read;
-            if (attempt.dateMatches()) attempt.page.retryRefresh(() -> checkMakeup(ticket, attempt));
-            else rejectMakeup(attempt);
+            if (readingMakeup(ticket, page, attempt, read)) offerMakeupRefresh(attempt);
         });
-    }
-
-    private void rejectMakeup(MakeupAttempt attempt) {
-        makeupAttempt = null;
-        attempt.page.rejected();
     }
 
     private void stampToday(long ticket, Journal.Entry entry) {

@@ -2,6 +2,7 @@
 <resources>
     <bool name="shell_original_scene">false</bool>
     <string-array name="shell_original_terms" translatable="false" />
+    <integer-array name="shell_terms_sections" />
     <string name="shell_terms_notice">Historical text for reference only. Next does not record consent.</string>
     <string name="shell_profile_missing">Complete the welcome guide first to edit your launcher info.</string>
     <string name="shell_default_settings">Open system default apps</string>

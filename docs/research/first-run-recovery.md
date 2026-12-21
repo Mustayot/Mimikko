@@ -26,7 +26,7 @@ a character, infer success or write the package version.
 | Replay | Source and expected effect | Outstanding |
 | --- | --- | --- |
 | Fresh icon/Home, Next, Back, Next, wait 5 s, finish | [L3 StarLayout](../../reference/source/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout.java), [wave constants](../../archived/decoded/smali/com/mimikko/mimikkoui/feature_launcher_init/view/StarLayout$1.smali), [is](../../archived/decoded/res/layout/is.xml), awq.aw, awn. [GuideSky](../../app/src/main/java/org/mimikko/launcher/GuideSky.java) fades in the backdrop; leaving Welcome zooms and starts seven trails then six more. Back to Welcome or Last reverses the zoom and cancels any delayed wave. | Compare first visible frame, cropping, sound, timing and the extra offline escape. |
-| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) uses the pinned agreement body as inert paragraphs; no WebView, navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
+| M143.1 scroll to end, Back, return and advance | [awh.aV](../../archived/decoded/smali_classes3/def/awh.smali), [er](../../archived/decoded/res/layout/er.xml). [Local staging](../../app/local-classic.gradle) stages inert paragraphs and their section indices; see the [native historical reader](#historical-agreement-reader). No WebView, external navigation, acceptance action or consent write. | Typography, non-consent labels and scrolling differ. Compare L1 privately. |
 | Interrupt role request or edit, recreate owner, decline, press Next | [Draft](../../app/src/main/java/org/mimikko/launcher/GuidePresenter.java) carries incomplete fields in Android saved instance state only. No replay of the final timer or saved grant. Recheck the actual role at Next, not callback delivery. [Editor](../../app/src/main/java/org/mimikko/launcher/LauncherInfoEditor.java) can reopen a completed profile from another owner; concurrent editors share a compare/write lock. | Launcher saved-state and P9 wiring integrated from 62703572. Force-stop is not a recreation. |
 | M144 missing, failure, retry, offline exit, late result, cold return | [Adapter](../../app/src/main/java/org/mimikko/launcher/ClassicSource.java) binds one cancellable request to Home's process-local generation. Only the same current loaded binding may write version 6. Retry and destruction invalidate old ownership. Enter checks again. | No qualified original runtime in this checkpoint. No original playback or success inferred. |
 
@@ -35,6 +35,30 @@ GuideDraftTest, GuidePresenterTest, GuidePreparationTest and GuideWelcomeTest
 passed 19 tests. The wrong-branch controls reject a reconstructed final timer
 and an invalid civil date. Android execution, cold reopen, native visual
 comparison, L1 parity and independent combined review NOT_RUN.
+
+### Historical agreement reader
+
+**M143.1, PROVISIONAL.** [AgreementFragment](../../reference/source/def/AgreementFragment.java)
+opens one packaged local HTML document. Its actions select Welcome or Career; this is not
+a login form. [er](../../archived/decoded/res/layout/er.xml) keeps the title and page
+actions outside the scrolling panel. The pinned HTML contains 81 paragraph elements: 74 readable rows, including seven bold section titles,
+and seven whitespace-only separators. Blank separators do not become spoken paragraphs. The isolated classic build keeps the ordered
+text and section indices, never HTML or links. The ordinary build still displays just
+the unavailable notice. Back and Next do not record consent.
+
+The private [native reader](../../app/src/main/java/org/mimikko/launcher/GuideAgreement.java)
+puts the historical-use notice before the document, preserves distinct paragraphs and
+bold titles, exposes those titles as headings on API 28+, and uses the 8 dp vertical
+thumb/track from er (p5/p6). Font scaling, native text metrics, historical notice,
+and the deliberate non-consent control labels differ from a WebView. Reuse the adjacent
+viewport checks for Back to Welcome and return from Career; nothing is saved on disk.
+[Host controls](../../tests/ci/test_guide_agreement.py) exercise plain/private binding,
+all section positions, resource boundaries and the actual guide route. With a local
+Gradle Groovy runtime (groovy on PATH or MIMIKKO_TEST_GROOVY_JAR), the additional
+generation test compares every readable output paragraph and section to the pinned input.
+All three reader tests (including actual Groovy 3.0.22 staging), both viewport tests and
+three system-Back tests passed on the host. No APK or device was exercised in this slice.
+Android rendering, TalkBack, scroll physics and paired official 2.7.6 are NOT_RUN.
 
 ### Integrated return routes
 

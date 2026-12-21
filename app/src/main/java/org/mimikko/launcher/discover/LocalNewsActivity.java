@@ -109,7 +109,7 @@ public final class LocalNewsActivity extends Activity {
             renderPages(search(catalog, submitted));
         } else {
             query.requestFocus();
-            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+            getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
         }
     }
 

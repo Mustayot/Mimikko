@@ -236,6 +236,41 @@ Shanghai midnight, exactly selected passage, owner close/reopen, Back and
 chooser failure/return/one payload. Installed Android task behavior, focus,
 layout, chooser delivery and paired official 2.7.6 are **NOT_RUN**.
 
+### Open and search the local News Center (P9.2-0 → M245/M247/M246)
+
+[Verified, L3 static] [QuickMenuCardProvider](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/quickmenu/QuickMenuCardProvider.java)
+dispatches the ordinary News tile with flags 0x10008000 (new and clear task).
+The [original manifest](../../archived/decoded/AndroidManifest.xml) keeps News
+out of Home's task. [NewsActivity](../../reference/source/com/mimikko/mimikkoui/information_feature/function/news/NewsActivity.java)
+starts with Daily Picks; [menu g](../../archived/decoded/res/menu/g.xml)
+selects it or Discover without swiping the outer pager. The toolbar opens
+[NewsSearchActivity](../../reference/source/com/mimikko/mimikkoui/information_feature/function/news_search/NewsSearchActivity.java).
+Search submits explicitly and opens a particular result's detail. Original
+feeds, discovery categories and article rendering depend on historical services.
+
+[Provisional] **Services → News Center** opens a fresh private News task with
+its own affinity, never clearing Home or the Bangumi task. Daily Picks and
+Discover are two fixed controls. They present only the existing offline
+edition's recommendation and news text, respectively, not new or original
+articles. Its native search matches these two texts and opens the exact
+selected article. Back from detail returns to its originating tab or current
+search result list; Back from search returns to the current center tab.
+A running search is local and explicit, with no history, account, external
+route, background work, network access or new grants. The original feed,
+content, category set, web reader, share/rewards and exact styling remain
+unavailable. The separate Discover surface is unchanged.
+
+[Verified, host] The former live Services tile failed the new launch control.
+The [P9 entry probe](../../tests/ci/test_my_assistant_entry.py) exercises the
+actual row listener and isolated intent, refusal and stale owner. The
+[local News probe](../../tests/ci/test_local_news.py) executes the production
+center, search and exact text detail in Android doubles, checks stale results,
+explicit submission, fail-closed IDs, restored tab/search state and the
+same-task child/Back intent boundary. Since the scope links no original data,
+a missing local match does not imply a historic search result was absent.
+Android focus, Back/Recents, task transitions, keyboard and paired 2.7.6
+remain **NOT_RUN**.
+
 ### Customize the current Services page (M147)
 
 **PROVISIONAL #13/#33, L3 static.** The [original entry and activity](../../reference/source/com/mimikko/mimikkoui/launcher_info_assistant/ui/cardedit/ServiceCardEditActivity.java)
